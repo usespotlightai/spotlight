@@ -75,15 +75,29 @@
     {
       "idx": 10,
       "version": "7",
-      "when": 1795883998301,
-      "tag": "20261128163958_record_run_repositories_in_full",
+      "when": 1795883723502,
+      "tag": "20261128163523_insights_left_out_runs_and_chat_spend",
       "breakpoints": true
     },
     {
       "idx": 11,
       "version": "7",
-      "when": 1795884009422,
-      "tag": "20261128164009_backfill_run_repositories_in_full",
+      "when": 1795883725567,
+      "tag": "20261128163525_backfill_run_fact_left_out",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795891143975,
+      "tag": "20261128183903_record_run_repositories_in_full",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795891146418,
+      "tag": "20261128183906_backfill_run_repositories_in_full",
       "breakpoints": true
     }
   ]

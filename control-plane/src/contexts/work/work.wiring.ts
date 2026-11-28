@@ -7,6 +7,10 @@ import {
   type CheckRunsPort,
 } from '@github/application/ports/check-runs.port';
 import {
+  INSTALLATION_PERMISSIONS,
+  type InstallationPermissionsPort,
+} from '@github/application/ports/installation-permissions.port';
+import {
   INSTALLATION_REPOSITORIES,
   type InstallationRepositoriesPort,
 } from '@github/application/ports/installation-repositories.port';
@@ -287,6 +291,7 @@ import {
   CHAT_READER,
   type ChatReaderPort,
 } from '@work/application/ports/chat-reader.port';
+import { CHAT_RUNS } from '@work/application/ports/chat-runs.port';
 import { CHAT_TOOL_EXTENSIONS } from '@work/application/ports/chat-tool-extensions.port';
 import { CONNECTION_ASKS } from '@work/application/ports/connection-asks.port';
 import {
@@ -338,6 +343,10 @@ import {
   PROCESSED_EVENTS,
   type ProcessedEventsPort,
 } from '@work/application/ports/processed-events.port';
+import {
+  PULL_REQUEST_REVIEW_LOCKS,
+  type PullRequestReviewLocksPort,
+} from '@work/application/ports/pull-request-review-locks.port';
 import {
   PULL_REQUEST_REVIEWING,
   type PullRequestReviewingPort,
@@ -541,6 +550,7 @@ import { CarryGitCall } from '@work/application/services/carry-git-call.service'
 import { ChannelChats } from '@work/application/services/channel-chats.service';
 import { ChatLoader } from '@work/application/services/chat-loader.service';
 import { ChatPullRequestToolUse } from '@work/application/services/chat-pull-request.tool-use';
+import { ChatRuns } from '@work/application/services/chat-runs.service';
 import { ChatToolExtensions } from '@work/application/services/chat-tool-extensions.service';
 import { ChecksToolUse } from '@work/application/services/checks.tool-use';
 import { CiSetups } from '@work/application/services/ci-setups.service';
@@ -641,6 +651,7 @@ import { DrizzleTeamWelcomes } from '@work/infrastructure/persistence/drizzle/le
 import { DrizzleToolUses } from '@work/infrastructure/persistence/drizzle/ledgers/tool-uses.ledger';
 import { DrizzleTurnRetakes } from '@work/infrastructure/persistence/drizzle/ledgers/turn-retakes.ledger';
 import { DrizzleWorkStations } from '@work/infrastructure/persistence/drizzle/projections/work-stations.projection';
+import { DrizzlePullRequestReviewLocks } from '@work/infrastructure/persistence/drizzle/pull-request-review-locks';
 import { DrizzleAttachmentReader } from '@work/infrastructure/persistence/drizzle/readers/attachment.reader';
 import { DrizzleChatMarks } from '@work/infrastructure/persistence/drizzle/readers/chat-marks.reader';
 import { DrizzleChatReader } from '@work/infrastructure/persistence/drizzle/readers/chat.reader';
@@ -858,6 +869,10 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   { provide: PROCESSED_EVENTS, useClass: DrizzleProcessedEvents },
+  {
+    provide: PULL_REQUEST_REVIEW_LOCKS,
+    useClass: DrizzlePullRequestReviewLocks,
+  },
 
   DrizzleDispatchRepository,
 
@@ -1146,6 +1161,13 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: CHAT_RUNS,
+    inject: [DISPATCH_REPOSITORY, CHAT_REPOSITORY],
+    useFactory: (dispatches: DispatchRepository, chats: ChatRepository) =>
+      new ChatRuns(dispatches, chats),
+  },
+
+  {
     provide: Turns,
     inject: [
       RUN_TURNS,
@@ -1212,16 +1234,19 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     provide: SetupStatus,
     inject: [
       WORKSPACE_CONNECTIONS,
+      INSTALLATION_PERMISSIONS,
       RUNNER_READINESS,
       CHAT_READER,
       CHAT_REPOSITORY,
     ],
     useFactory: (
       connections: WorkspaceConnectionsPort,
+      permissions: InstallationPermissionsPort,
       runners: RunnerReadinessPort,
       chats: ChatReaderPort,
       chatRepository: ChatRepository,
-    ) => new SetupStatus(connections, runners, chats, chatRepository),
+    ) =>
+      new SetupStatus(connections, permissions, runners, chats, chatRepository),
   },
 
   {
@@ -1347,6 +1372,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       DispatchChat,
       CHANNEL_NOTICES,
       RUN_FACTS,
+      PULL_REQUEST_REVIEW_LOCKS,
     ],
     useFactory: (
       tasks: TaskRepository,
@@ -1366,6 +1392,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       chatDispatch: DispatchChat,
       channelNotices: ChannelNoticesPort,
       runFacts: RunFactsPort,
+      reviewLocks: PullRequestReviewLocksPort,
     ) =>
       new ReactToHappenings(
         tasks,
@@ -1394,6 +1421,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         ),
         runFacts,
         access,
+        reviewLocks,
       ),
   },
 
@@ -1516,12 +1544,18 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: CiSetups,
-    inject: [REPOSITORY_SETTINGS, GITHUB_ACTIONS_TRUSTS, ENV],
+    inject: [
+      REPOSITORY_SETTINGS,
+      GITHUB_ACTIONS_TRUSTS,
+      INSTALLATION_PERMISSIONS,
+      ENV,
+    ],
     useFactory: (
       settings: RepositorySettingsPort,
       trusts: GitHubActionsTrustsPort,
+      permissions: InstallationPermissionsPort,
       env: Env,
-    ) => new CiSetups(settings, trusts, publicUrlOf(env)),
+    ) => new CiSetups(settings, trusts, permissions, publicUrlOf(env)),
   },
 
   {
@@ -1653,6 +1687,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       SAVEPOINT,
       CONTENT_HASH,
       BOUND_SECRETS,
+      INSTALLATION_PERMISSIONS,
     ],
     useFactory: (
       ids: IdGeneratorPort,
@@ -1671,6 +1706,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       savepoint: SavepointPort,
       hash: ContentHashPort,
       bound: BoundSecretsPort,
+      permissions: InstallationPermissionsPort,
     ) =>
       new DispatchTask(
         ids,
@@ -1689,6 +1725,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         savepoint,
         hash,
         bound,
+        permissions,
       ),
   },
 
