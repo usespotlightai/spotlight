@@ -1501,6 +1501,12 @@ export class Task extends EventRecorder {
     return marked;
   }
 
+  reclaimReviewMark(at: Date): Task {
+    return this.reviewedPullRequest
+      ? this.markedBy(Mark.review(this.reviewedPullRequest.url), at)
+      : this;
+  }
+
   releaseMark(mark: Mark): Task {
     if (!this.holdsMark(mark)) {
       return this;
@@ -2669,7 +2675,15 @@ export class Task extends EventRecorder {
         place: each.anchor.place,
         body: each.anchor.body,
       })),
+      reviewsAgain: this.reviewsAgain,
     });
+  }
+
+  private get reviewsAgain(): boolean {
+    return (
+      this.reviewedPullRequest !== null &&
+      this.notes.some((note) => note.voice.run !== null)
+    );
   }
 
   private reviewCommentAt(at: NotePosition): {

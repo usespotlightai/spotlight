@@ -1373,6 +1373,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       CHANNEL_NOTICES,
       RUN_FACTS,
       PULL_REQUEST_REVIEW_LOCKS,
+      PULL_REQUESTS,
     ],
     useFactory: (
       tasks: TaskRepository,
@@ -1393,6 +1394,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       channelNotices: ChannelNoticesPort,
       runFacts: RunFactsPort,
       reviewLocks: PullRequestReviewLocksPort,
+      pullRequests: PullRequestPort,
     ) =>
       new ReactToHappenings(
         tasks,
@@ -1422,6 +1424,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         runFacts,
         access,
         reviewLocks,
+        pullRequests,
       ),
   },
 

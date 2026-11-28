@@ -19,6 +19,7 @@ const MERGED: PullRequestActivity = {
   details: null,
   reviewComment: null,
   ignoredAsBot: false,
+  sentByBot: false,
   checkSuite: null,
   failedChecks: [],
 };
@@ -38,6 +39,7 @@ const OPENED: PullRequestActivity = {
   },
   reviewComment: null,
   ignoredAsBot: false,
+  sentByBot: false,
   checkSuite: null,
   failedChecks: [],
 };
@@ -324,6 +326,19 @@ describe('GitHubWebhookProvider', () => {
     });
 
     expect(reviewRequest.opens?.review?.merged).toBe(true);
+  });
+
+  it('says a bot added the label of a review request, and says nothing where a person did', async () => {
+    const labelled = {
+      ...OPENED,
+      activity: 'labelled',
+      label: 'spotlight',
+    } as const;
+
+    expect(
+      (await readOne({ ...labelled, sentByBot: true })).opens?.review?.byBot,
+    ).toBe(true);
+    expect((await readOne(labelled)).opens?.review).not.toHaveProperty('byBot');
   });
 
   it('reads nothing from a label GitHub did not name', async () => {

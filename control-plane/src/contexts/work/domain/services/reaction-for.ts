@@ -60,7 +60,7 @@ export interface OpenedOn {
 export type ReviewAnswer =
   | { readonly kind: 'nothing' }
   | { readonly kind: 'unconnected' }
-  | { readonly kind: 'merged' }
+  | { readonly kind: 'merged'; readonly replies: boolean }
   | {
       readonly kind: 'reviewsAgain';
       readonly by: Task;
@@ -225,6 +225,7 @@ export const ReactionFor = {
     branchTask: Task | null;
     pullRequestTask: Task | null;
     reviews: readonly Task[];
+    at: Date;
   }): ReviewAnswer {
     const { pullRequest } = input.request;
     const repository = pullRequest.repository;
@@ -234,10 +235,6 @@ export const ReactionFor = {
       !input.workspaceLines.some((line) => line.names(repository))
     ) {
       return { kind: 'unconnected' };
-    }
-
-    if (input.request.merged) {
-      return { kind: 'merged' };
     }
 
     const on = ReactionFor.reviewOn({
@@ -258,9 +255,13 @@ export const ReactionFor = {
       return { kind: 'nothing' };
     }
 
+    if (input.request.merged) {
+      return { kind: 'merged', replies: input.request.askedByAPerson };
+    }
+
     const open = newestOpenedOf(
       input.reviews.filter((each) => each.reviewsOpenOn(on.line, pullRequest)),
-    );
+    )?.reclaimReviewMark(input.at);
 
     return open
       ? {

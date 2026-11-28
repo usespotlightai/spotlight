@@ -258,6 +258,7 @@ const pullRequestActivity = (
     reviewComment:
       reviewCommentOf(payload.comment) ?? reviewCommentOf(payload.review),
     ignoredAsBot: ignoredAsBot(activity, sentByBot(payload)),
+    sentByBot: sentByBot(payload),
     checkSuite: checkSuiteOf(payload),
     failedChecks: [],
   };

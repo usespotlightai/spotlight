@@ -51,6 +51,7 @@ const MERGED: Extract<WebhookEvent, { kind: 'pull-request-activity' }> = {
     details: null,
     reviewComment: null,
     ignoredAsBot: false,
+    sentByBot: false,
     checkSuite: null,
     failedChecks: [],
   },
