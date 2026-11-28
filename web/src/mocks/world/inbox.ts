@@ -7,6 +7,7 @@ import type {
 } from '@/lib/api';
 import type { InboxPart } from '@/lib/inbox';
 import { daysAgo, hoursAgo } from '@/mocks/clock';
+import { PATTERN_ID } from '@/mocks/world/correction-patterns';
 import { foldedAround, lastConversationIn } from '@/mocks/world/folded-visits';
 import { GROWTH_ID } from '@/mocks/world/growth';
 import {
@@ -146,6 +147,7 @@ export const MEMORIES_REQUEST_ID = 'request_retries_memories';
 export const ALERT_REQUEST_ID = 'request_sent_back_alert';
 export const STALLED_NOTICE_ID = 'notice_search_stalled';
 export const PULL_REQUEST_NOTICE_ID = 'notice_config_pull_request';
+export const PATTERN_NOTICE_ID = 'notice_correction_pattern';
 export const ALERT_ID = 'alert_sent_back';
 export const COST_ALERT_REQUEST_ID = 'request_cost_alert';
 export const COST_ALERT_ID = 'alert_cost_per_run';
@@ -338,6 +340,24 @@ const NOTICES: StoredNotice[] = [
     askedAt: daysAgo(3),
     unread: false,
     resolved: true,
+  },
+  {
+    kind: 'notice',
+    id: PATTERN_NOTICE_ID,
+    teamId: PLATFORM_ID,
+    form: 'pattern',
+    headline:
+      'People keep correcting the same mistake on the Delivery line: agents read optional settings without a null check',
+    points: [
+      '3 corrections on 2 tasks in the last 14 days.',
+      'File it as a maintenance task to add a lint rule or a test, or dismiss it.',
+    ],
+    link: `lines/line_delivery/patterns/${PATTERN_ID}`,
+    linkLabel: 'Open the pattern',
+    externalLink: null,
+    askedAt: hoursAgo(5),
+    unread: true,
+    resolved: false,
   },
 ];
 
