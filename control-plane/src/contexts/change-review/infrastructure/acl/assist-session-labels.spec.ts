@@ -36,7 +36,7 @@ describe('ChangeReviewSessionLabels', () => {
     expect(
       labelOf('change-review.grade', 'answer_1:1764240000000:1')?.title,
     ).toBe(
-      'Checking an answer about the change stack for “Add GET /health endpoint”',
+      'Grading a reviewer’s answer on the change stack for “Add GET /health endpoint”',
     );
     expect(
       labelOf('change-review.change-stack', 'stack_1:draft:1', null)?.title,

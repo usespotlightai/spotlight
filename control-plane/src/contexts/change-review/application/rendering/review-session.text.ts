@@ -18,6 +18,9 @@ export const ChangeReviewSessionTitles = {
   },
 
   grading(task: string | null): ChangeReviewSessionTitle {
-    return { title: `Checking an answer about ${stackOf(task)}`, opens: true };
+    return {
+      title: `Grading a reviewer’s answer on ${stackOf(task)}`,
+      opens: true,
+    };
   },
 };
