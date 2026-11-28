@@ -22,7 +22,7 @@ vi.mock('@/hooks/api/useRunners', () => ({
 const host = (over: Record<string, unknown> = {}) => ({
   id: 'K7Q2M4ZC3VYH6N5RB8WX1TDJ9P',
   name: 'leons-mac',
-  source: { kind: 'pool', key: 'my-computer', platform: null },
+  source: { kind: 'pool', key: 'self-hosted', platform: null },
   online: true,
   runners: [],
   idleSandboxes: [],
@@ -35,7 +35,7 @@ const listing = (...hosts: unknown[]) =>
 
 const poolCreated = () =>
   creating.mockReturnValue({
-    data: { key: 'my-computer', token: 'spt_pool_secret' },
+    data: { key: 'self-hosted', token: 'spt_pool_secret' },
   });
 
 vi.mock('@/hooks/api/useWorkspace', () => ({
@@ -104,11 +104,11 @@ describe('AddHost', () => {
 
     const name = screen.getByLabelText('Pool name');
     expect(name).toHaveValue('');
-    expect(name).toHaveAttribute('placeholder', 'my-computer-1');
+    expect(name).toHaveAttribute('placeholder', 'self-hosted');
 
     await person.click(screen.getByRole('button', { name: 'Create pool' }));
 
-    expect(create).toHaveBeenCalledWith('my-computer-1');
+    expect(create).toHaveBeenCalledWith('self-hosted');
   });
 
   it('creates the suggested pool when only spaces are typed', async () => {
@@ -119,14 +119,14 @@ describe('AddHost', () => {
     await person.type(screen.getByLabelText('Pool name'), '   ');
     await person.click(screen.getByRole('button', { name: 'Create pool' }));
 
-    expect(create).toHaveBeenCalledWith('my-computer-1');
+    expect(create).toHaveBeenCalledWith('self-hosted');
   });
 
   it('says that an empty name uses the suggested one', () => {
     renderPage();
 
     expect(screen.getByLabelText('Pool name')).toHaveAccessibleDescription(
-      'Leave it empty to use my-computer-1.',
+      'Leave it empty to use self-hosted.',
     );
   });
 
@@ -143,16 +143,16 @@ describe('AddHost', () => {
 
   it('suggests the first numbered name no pool has yet', () => {
     pools.mockReturnValue([
-      { key: 'my-computer-1' },
-      { key: 'my-computer-2' },
-      { key: 'my-computer-4' },
+      { key: 'self-hosted' },
+      { key: 'self-hosted-2' },
+      { key: 'self-hosted-4' },
     ]);
 
     renderPage();
 
     expect(screen.getByLabelText('Pool name')).toHaveAttribute(
       'placeholder',
-      'my-computer-3',
+      'self-hosted-3',
     );
   });
 
@@ -191,7 +191,7 @@ describe('AddHost', () => {
     const name = screen.getByLabelText('Pool name');
     expect(name).toHaveAttribute('aria-invalid', 'true');
     expect(name).toHaveAccessibleDescription(
-      `${advice} Leave it empty to use my-computer-1.`,
+      `${advice} Leave it empty to use self-hosted.`,
     );
   });
 
@@ -206,7 +206,7 @@ describe('AddHost', () => {
     expect(document.body).not.toHaveTextContent('--token');
     expect(screen.getByText('spt_pool_secret')).toBeInTheDocument();
     expect(
-      screen.getByText('Add the machine to the my-computer pool'),
+      screen.getByText('Add the machine to the self-hosted pool'),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy command' })).toHaveFocus();
     expect(
@@ -248,7 +248,7 @@ describe('AddHost', () => {
     expect(collapsed('Create a pool')).toBe(true);
     expect(screen.getByLabelText('Pool name')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Create pool' })).toBeDisabled();
-    expect(collapsed('Add the machine to the my-computer pool')).toBe(false);
+    expect(collapsed('Add the machine to the self-hosted pool')).toBe(false);
     expect(collapsed('Wait for the host to connect')).toBe(true);
   });
 
@@ -261,17 +261,17 @@ describe('AddHost', () => {
 
     await person.click(screen.getByRole('button', { name: 'Copy command' }));
 
-    expect(collapsed('Add the machine to the my-computer pool')).toBe(false);
+    expect(collapsed('Add the machine to the self-hosted pool')).toBe(false);
 
     act(() => {
       vi.advanceTimersByTime(1_900);
     });
-    expect(collapsed('Add the machine to the my-computer pool')).toBe(false);
+    expect(collapsed('Add the machine to the self-hosted pool')).toBe(false);
 
     act(() => {
       vi.advanceTimersByTime(100);
     });
-    expect(collapsed('Add the machine to the my-computer pool')).toBe(true);
+    expect(collapsed('Add the machine to the self-hosted pool')).toBe(true);
     expect(collapsed('Wait for the host to connect')).toBe(false);
   });
 
@@ -288,16 +288,16 @@ describe('AddHost', () => {
 
     expect(collapsed('Create a pool')).toBe(false);
     expect(pool).toHaveAttribute('aria-expanded', 'true');
-    expect(collapsed('Add the machine to the my-computer pool')).toBe(true);
+    expect(collapsed('Add the machine to the self-hosted pool')).toBe(true);
 
     await person.click(
       screen.getByRole('button', {
-        name: 'Add the machine to the my-computer pool',
+        name: 'Add the machine to the self-hosted pool',
       }),
     );
 
     expect(collapsed('Create a pool')).toBe(true);
-    expect(collapsed('Add the machine to the my-computer pool')).toBe(false);
+    expect(collapsed('Add the machine to the self-hosted pool')).toBe(false);
   });
 
   it('opens the step the page moves on to, even after one was picked', async () => {
@@ -340,7 +340,7 @@ describe('AddHost', () => {
     renderPage();
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Waiting for a host in the my-computer pool',
+      'Waiting for a host in the self-hosted pool',
     );
     expect(screen.queryByText('The runners')).not.toBeInTheDocument();
   });

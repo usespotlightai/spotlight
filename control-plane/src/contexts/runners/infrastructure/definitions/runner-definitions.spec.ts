@@ -52,7 +52,7 @@ describe('RunnerDefinitions', () => {
   });
 
   it('advises how to write a pool key it refuses, under the key alone', () => {
-    const compiled = definitions.pool({ key: 'my-computer-1Dev Host' });
+    const compiled = definitions.pool({ key: 'self-hostedDev Host' });
 
     expect(
       compiled.ok
