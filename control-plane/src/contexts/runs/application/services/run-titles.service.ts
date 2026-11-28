@@ -21,6 +21,7 @@ import {
   TitleAudience,
   type TitleAudienceState,
 } from '@runs/domain/services/title-audience';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -66,6 +67,7 @@ export class RunTitles {
     private readonly viewers: RunViewing,
     private readonly activity: RunnerActivityReaderPort,
     private readonly access: WorkspaceAccessPort,
+    private readonly logger: Pick<LoggerPort, 'warn'>,
   ) {}
 
   async of(
@@ -146,6 +148,8 @@ export class RunTitles {
       }
     }
 
+    this.warnOfCutOffChains(states);
+
     const gates = [...states.values()].flatMap((state) =>
       state.status === 'decided' ? [state.gate] : [],
     );
@@ -194,6 +198,23 @@ export class RunTitles {
         ] as const;
       }),
     );
+  }
+
+  private warnOfCutOffChains(
+    states: ReadonlyMap<string, TitleAudienceState>,
+  ): void {
+    for (const [runId, state] of states) {
+      if (state.status === 'follows') {
+        this.logger.warn(
+          {
+            runId,
+            hops: TitleAudience.MOST_FOLLOWED,
+            followsRunId: state.runId.value,
+          },
+          'A run title follows more runs than RunTitles follows, so the run shows unnamed',
+        );
+      }
+    }
   }
 
   /** The teams among these whose members the viewer is one of, from one read of the workspace's teams. */

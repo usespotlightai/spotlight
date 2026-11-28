@@ -202,6 +202,7 @@ const titling = ({
           .filter((each) => readable.includes(each)),
       ),
   );
+  const warn = vi.fn();
   const runsOf = vi.fn(async (_workspace: unknown, ids: readonly RunId[]) =>
     [
       TASK_RUN,
@@ -229,7 +230,9 @@ const titling = ({
       partial<RunViewing>({ readableAmong }),
       partial<RunnerActivityReaderPort>({ runsOf }),
       partial<WorkspaceAccessPort>({ teamAccessIn }),
+      { warn },
     ),
+    warn,
     runsOf,
     readableAmong,
     teamAccessIn,
@@ -420,7 +423,10 @@ describe('RunTitles', () => {
   });
 
   it('names plainly a run whose chain to a listed run is longer than the most it follows, with one read of runs per hop', async () => {
-    const { titles, runsOf } = titling({ readable: ['run_task'], teams: [] });
+    const { titles, runsOf, warn } = titling({
+      readable: ['run_task'],
+      teams: [],
+    });
 
     const titled = await titles.of(
       MEMBERSHIP,
@@ -435,6 +441,19 @@ describe('RunTitles', () => {
       'Judging Implementation on “Incident owners 2/5”',
     );
     expect(runsOf).toHaveBeenCalledTimes(TitleAudience.MOST_FOLLOWED);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      { runId: 'run_three_hops', hops: 2, followsRunId: 'run_task' },
+      'A run title follows more runs than RunTitles follows, so the run shows unnamed',
+    );
+  });
+
+  it('warns of no chain that ends within the runs it follows', async () => {
+    const { titles, warn } = titling({ readable: ['run_task'], teams: [] });
+
+    await titles.of(MEMBERSHIP, [SESSION_ON_SESSION, JUDGING], VIEWER);
+
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('never shows the title of an unlisted run to the readers of the run itself, whoever reads it', async () => {

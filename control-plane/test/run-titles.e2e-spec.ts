@@ -31,6 +31,7 @@ import { DrizzleWorkTitlesReader } from '@work/infrastructure/persistence/drizzl
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { silentLogger } from './support/logger';
 import {
   aDispatch,
   requestedByChat,
@@ -362,7 +363,7 @@ describe('the titles of the runs on the Runners page, for viewers on different t
         ),
     });
 
-    return new RunTitles(labels, viewing, activity, access);
+    return new RunTitles(labels, viewing, activity, access, silentLogger);
   };
 
   it('shows each title only to whoever may read it, and says why it is hidden from the others', async () => {

@@ -626,13 +626,15 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       RunViewing,
       RUNNER_ACTIVITY_READER,
       WORKSPACE_ACCESS,
+      LOGGER,
     ],
     useFactory: (
       labels: RunRequesterLabels,
       viewers: RunViewing,
       activity: RunnerActivityReaderPort,
       access: WorkspaceAccessPort,
-    ) => new RunTitles(labels, viewers, activity, access),
+      logger: LoggerPort,
+    ) => new RunTitles(labels, viewers, activity, access, logger),
   },
 
   { provide: HARNESS_LAUNCH, useExisting: BuiltInHarnesses },

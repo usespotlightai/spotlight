@@ -111,6 +111,7 @@ const listing = (member: boolean) => {
       viewers,
       { leasedIn, lastRunsOf, runsOf: vi.fn(async () => []) },
       access,
+      { warn: vi.fn() },
     ),
   );
 
