@@ -75,15 +75,22 @@
     {
       "idx": 10,
       "version": "7",
-      "when": 1795883654079,
-      "tag": "20261128163414_host_outages_and_workspace_notices",
+      "when": 1795883723502,
+      "tag": "20261128163523_insights_left_out_runs_and_chat_spend",
       "breakpoints": true
     },
     {
       "idx": 11,
       "version": "7",
-      "when": 1795883668510,
-      "tag": "20261128163428_notice_auto_resolve",
+      "when": 1795883725567,
+      "tag": "20261128163525_backfill_run_fact_left_out",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795890444807,
+      "tag": "20261128182724_host_outages_and_workspace_notices",
       "breakpoints": true
     }
   ]

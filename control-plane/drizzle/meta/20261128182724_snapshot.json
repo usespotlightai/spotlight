@@ -1,6 +1,6 @@
 {
-  "id": "52b12487-08b8-49f1-8fd1-3cb5e4839fe6",
-  "prevId": "24224542-3bd7-4e3d-9c57-a2387cfed8d1",
+  "id": "bec1eafd-f4b9-4bfb-b781-c21517a99a20",
+  "prevId": "e1acd69c-8eab-415c-8568-9baab00e14ea",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5475,6 +5475,112 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.chat_run_spend": {
+      "name": "chat_run_spend",
+      "schema": "",
+      "columns": {
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "chat_id": {
+          "name": "chat_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "team_id": {
+          "name": "team_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "harness": {
+          "name": "harness",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "repositories": {
+          "name": "repositories",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cost": {
+          "name": "cost",
+          "type": "numeric(24, 12)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "spent_at": {
+          "name": "spent_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "chat_run_spend_team_idx": {
+          "name": "chat_run_spend_team_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "team_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "spent_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "chat_run_spend_currency_code": {
+          "name": "chat_run_spend_currency_code",
+          "value": "\"chat_run_spend\".\"currency\" ~ '^[A-Z]{3}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.deleted_task": {
       "name": "deleted_task",
       "schema": "",
@@ -6329,6 +6435,13 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": true
+        },
+        "left_out": {
+          "name": "left_out",
+          "type": "run_left_out",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
         },
         "ran_a_config": {
           "name": "ran_a_config",
@@ -19813,6 +19926,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "auto_resolve": {
+          "name": "auto_resolve",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp (3) with time zone",
@@ -21866,6 +21986,16 @@
         "1",
         "2",
         "3+"
+      ]
+    },
+    "public.run_left_out": {
+      "name": "run_left_out",
+      "schema": "public",
+      "values": [
+        "refused",
+        "setup",
+        "infrastructure",
+        "cancelled"
       ]
     },
     "public.run_record_checks": {
