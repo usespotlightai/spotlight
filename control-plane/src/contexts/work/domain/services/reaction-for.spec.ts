@@ -925,7 +925,36 @@ describe('ReactionFor.happened for a pull request closed unmerged that a reactio
 
     expect(moved.stationId.value).toBe('station_1');
     expect(moved.notes.map((each) => each.kind)).toEqual(['passed']);
+    expect(moved.notes[0]?.move?.madeOutsideARun).toBe(true);
     expect(moved.wantsRun(toWork)).toBe(true);
+    expect(moved.awaitingReview).toBe(false);
+  });
+
+  it('tells the run that takes the task up why the line moved it', () => {
+    const toWork = lineSending('station_1');
+    const task = finishedInReview();
+    const moved = present(task.reactTo(on(toWork, task), ON));
+
+    expect(moved.briefedOn(toWork).notes.map((each) => each.body)).toContain(
+      'Moved to Implementation. The pull request was closed without being merged.',
+    );
+  });
+
+  it('asks nobody where the reaction completes the task, and still records the move', () => {
+    const toCompleted = lineSending('station_3');
+    const task = finishedInReview();
+    const moved = present(task.reactTo(on(toCompleted, task), ON));
+
+    expect(moved.stationId.value).toBe('station_3');
+    expect(moved.notes.map((each) => each.kind)).toEqual(['passed']);
+    expect(moved.notes[0]?.body.value).toBe(
+      'Moved to Completed. The pull request was closed without being merged.',
+    );
+    expect(moved.notes[0]?.move?.madeOutsideARun).toBe(true);
+    expect(moved.awaitingReview).toBe(false);
+    expect(moved.pullEvents().map((each) => each.kind)).not.toContain(
+      'task.asked',
+    );
   });
 
   it('asks nobody when the pull request merged', () => {
