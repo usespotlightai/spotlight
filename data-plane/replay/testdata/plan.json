@@ -76,14 +76,13 @@
          "constant_value": "claude-code"
         },
         "judge": {
-         "rubric": {
-          "constant_value": "scores: yes-no\nDid it drain the queue?"
+         "claims": {
+          "constant_value": [
+           "The run drains the queue."
+          ]
          },
-         "sample": {
-          "constant_value": 0.5
-         },
-         "min_agreement": {
-          "constant_value": 0.6
+         "pass_threshold": {
+          "constant_value": 1
          }
         },
         "key": {
@@ -372,9 +371,10 @@
         "ends": false,
         "harness": "claude-code",
         "judge": {
-         "rubric": "scores: yes-no\nDid it drain the queue?",
-         "sample": 0.5,
-         "min_agreement": 0.6
+         "claims": [
+          "The run drains the queue."
+         ],
+         "pass_threshold": 1
         },
         "key": "build",
         "kind": "work",
@@ -905,9 +905,10 @@
        "ends": false,
        "harness": "claude-code",
        "judge": {
-        "rubric": "scores: yes-no\nDid it drain the queue?",
-        "sample": 0.5,
-        "min_agreement": 0.6
+        "claims": [
+         "The run drains the queue."
+        ],
+        "pass_threshold": 1
        },
        "key": "build",
        "kind": "work",

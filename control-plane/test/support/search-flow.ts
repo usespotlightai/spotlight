@@ -13,12 +13,16 @@ import {
   type RepositoryCommit,
   type RepositoryContentsPort,
 } from '@github/application/ports/repository-contents.port';
-import { JUDGE, type JudgePort } from '@insights/application/ports/judge.port';
 import type { LineDefinitionStation } from '@lines/application/contracts/line-definition.contract';
 import type { INestApplication } from '@nestjs/common';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import {
+  CHANGE_JUDGE_SESSIONS,
+  type ChangeJudgeSessionsPort,
+} from '@replays/application/ports/change-judge-sessions.port';
+import { SIDE_BY_SIDE_JUDGE_SESSIONS } from '@replays/application/ports/side-by-side-judge-sessions.port';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
 import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
@@ -51,6 +55,7 @@ import { and, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import type { Agent, Test } from 'supertest';
 import { afterAll, beforeAll, expect } from 'vitest';
 
+import { acceptedByAPerson, journaledChange } from './accepted-runs';
 import { openApp, served, TEST_USER_HEADER } from './app';
 import {
   type SearchedStation,
@@ -62,6 +67,7 @@ import { bodyOf } from './body';
 import { insertRuns } from './ended-runs';
 import { eventually } from './eventually';
 import { posted, said, spent } from './harness-events';
+import { scoredVerdict, tiedPairJudge } from './judges';
 import { keptSet } from './kept-sets';
 import { writtenStation } from './replays';
 import { aDispatch, requestedByTask } from './runs';
@@ -107,7 +113,7 @@ const archiveStore: WorkingCopyArchiveStorePort = {
   remove: async () => {},
 };
 
-const judge: JudgePort = {
+const judge: ChangeJudgeSessionsPort = {
   roundOf: () => null,
   judge: async (request) => {
     const scoredStep = request.steps.find((each) => SCORED.test(each.text));
@@ -117,19 +123,15 @@ const judge: JudgePort = {
       status: 'judged' as const,
       model: 'stub/judge',
       guidance: value <= 2 ? STUB_GUIDANCE : null,
-      verdict: {
-        claims: CLAIMS.map((_, index) => ({
-          index,
-          met: index < value - 1,
-          reasons: [
-            {
-              text: `It drains the queue as a ${value}.`,
-              steps: scoredStep ? [scoredStep.index] : [],
-              hunks: [],
-            },
-          ],
-        })),
-      },
+      verdict: scoredVerdict(
+        value,
+        CLAIMS,
+        `It drains the queue as a ${value}.`,
+        {
+          steps: scoredStep ? [scoredStep.index] : [],
+          hunks: [],
+        },
+      ),
     };
   },
 };
@@ -154,9 +156,7 @@ export const CONFIG_LINE = `resource "spotlight_line" "core_delivery" {
     memories  = false
 
     judge {
-      claims        = ${JSON.stringify(CLAIMS)}
-      sample        = 0.1
-      min_agreement = 0.6
+      claims = ${JSON.stringify(CLAIMS)}
     }
   }
 }
@@ -388,6 +388,19 @@ export const anOriginal = async (stationId = BUILD): Promise<Original> => {
     grantedAt: at,
     completedAt: at,
   });
+  await journaledChange(db, runId);
+  await acceptedByAPerson(
+    app,
+    {
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      lineId: DELIVERY,
+      stationId,
+      taskId,
+      runId,
+    },
+    at,
+  );
 
   return { taskId, runId };
 };
@@ -659,6 +672,63 @@ const unsettledReplayEntries = async () =>
       ),
     );
 
+const REPLAY_STARTS = [
+  'replays.start-planned-search-replays',
+  'replays.start-replay-of-started-check',
+  'replays.start-oracle-after-baseline',
+];
+
+const replaysStarted = async (): Promise<boolean> => {
+  const rows = await db
+    .select({ deliveredAt: schema.eventDelivery.deliveredAt })
+    .from(schema.eventDelivery)
+    .where(inArray(schema.eventDelivery.subscriber, REPLAY_STARTS));
+
+  return rows.every((each) => each.deliveredAt !== null);
+};
+
+const ORACLE_SCORE = 5;
+
+const heldSearchRuns: Claimed[] = [];
+
+const runRowOf = async (runId: string) =>
+  firstOf(await db.select().from(schema.run).where(eq(schema.run.id, runId)));
+
+const heldBack = async (assignment: Claimed): Promise<void> => {
+  const row = await runRowOf(assignment.runId);
+
+  if (row?.requesterKind !== 'search') {
+    throw new Error(`claimed ${assignment.runId}, which is no replay run`);
+  }
+
+  heldSearchRuns.push(assignment);
+};
+
+const takenHeld = async (
+  searchId: string,
+  iteration: number,
+): Promise<Claimed | null> => {
+  for (const [place, each] of heldSearchRuns.entries()) {
+    const row = await runRowOf(each.runId);
+
+    if (
+      row?.requesterId === searchId &&
+      row.requesterToken === String(iteration)
+    ) {
+      heldSearchRuns.splice(place, 1);
+      return each;
+    }
+  }
+
+  return null;
+};
+
+const isOracle = async (replayId: string): Promise<boolean> => {
+  const row = await replayRow(replayId);
+
+  return row !== undefined && row.answers !== null;
+};
+
 const settled = async (): Promise<boolean> => {
   const deadline = Date.now() + SETTLE_WITHIN_MS;
 
@@ -679,18 +749,15 @@ const settled = async (): Promise<boolean> => {
   throw new Error('the replay entries never settled');
 };
 
-const REPLAY_STARTS = [
-  'replays.start-planned-search-replays',
-  'replays.start-replay-of-started-check',
-];
-
-const replaysStarted = async (): Promise<boolean> => {
-  const rows = await db
-    .select({ deliveredAt: schema.eventDelivery.deliveredAt })
-    .from(schema.eventDelivery)
-    .where(inArray(schema.eventDelivery.subscriber, REPLAY_STARTS));
-
-  return rows.every((each) => each.deliveredAt !== null);
+export const oraclesForgotten = async (): Promise<void> => {
+  await db
+    .delete(schema.replay)
+    .where(
+      and(
+        eq(schema.replay.workspaceId, team.workspaceId.value),
+        isNotNull(schema.replay.answers),
+      ),
+    );
 };
 
 export const drained = async (plan: Plan): Promise<void> => {
@@ -715,12 +782,17 @@ export const drained = async (plan: Plan): Promise<void> => {
     const entry = await entryOf(assignment.runId);
 
     if (!entry) {
-      throw new Error(`claimed ${assignment.runId}, which is no replay run`);
+      await heldBack(assignment);
+      continue;
     }
 
-    const { score, cost } = plan(entry.replayId, entry.repeat);
+    const planned = plan(entry.replayId, entry.repeat);
 
-    await finished(assignment, score, cost);
+    await finished(
+      assignment,
+      (await isOracle(entry.replayId)) ? ORACLE_SCORE : planned.score,
+      planned.cost,
+    );
     await judged();
   }
 
@@ -743,6 +815,12 @@ export const leasedSearchRun = async (
   searchId: string,
   iteration: number,
 ): Promise<Claimed> => {
+  const held = await takenHeld(searchId, iteration);
+
+  if (held) {
+    return held;
+  }
+
   await eventually(async () => {
     await app.get(AdvanceSearches).processDue();
     const runs = await searchRunsOf(searchId);
@@ -850,14 +928,17 @@ export const openSearchFlow = (): void => {
     github.statuses.clear();
     github.failing = null;
     github.commentFailing = null;
+    heldSearchRuns.length = 0;
     app = await openApp((module) =>
       module
         .overrideProvider(WORKING_COPY_ARCHIVE_STORE)
         .useValue(archiveStore)
         .overrideProvider(ATTACHMENT_STORE)
         .useValue(attachmentStore)
-        .overrideProvider(JUDGE)
+        .overrideProvider(CHANGE_JUDGE_SESSIONS)
         .useValue(judge)
+        .overrideProvider(SIDE_BY_SIDE_JUDGE_SESSIONS)
+        .useValue(tiedPairJudge)
         .overrideProvider(REPOSITORY_CONTENTS)
         .useValue(repositoryContents)
         .overrideProvider(PULL_REQUESTS)
@@ -885,8 +966,6 @@ export const openSearchFlow = (): void => {
     const judged = {
       claims: CLAIMS,
       passThreshold: 1,
-      sample: 0.1,
-      minAgreement: 0.6,
     };
     await insertStations(db, [
       {

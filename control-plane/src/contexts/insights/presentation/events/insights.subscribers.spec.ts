@@ -1,7 +1,6 @@
 import { StationAlertStatesInMemory } from '@insights/alerts.fake-spec';
 import { chatsInMemory } from '@insights/application/ports/chats.fake-spec';
 import { deletionsInMemory } from '@insights/application/ports/deletions.fake-spec';
-import type { SettledSession } from '@insights/application/ports/session-outcomes';
 import type { EndedRun } from '@insights/application/ports/work.port';
 import { AlertInbox } from '@insights/application/services/alert-inbox.service';
 import { DeleteInsights } from '@insights/application/services/delete-insights.service';
@@ -11,7 +10,6 @@ import { RecordChangeChecks } from '@insights/application/services/record-change
 import { RecordChangeShape } from '@insights/application/services/record-change-shape.service';
 import { RecordChatSpend } from '@insights/application/services/record-chat-spend.service';
 import { RecordChat } from '@insights/application/services/record-chat.service';
-import { RecordJudgeScore } from '@insights/application/services/record-judge-score.service';
 import { RecordPullRequests } from '@insights/application/services/record-pull-requests.service';
 import { RecordRunAction } from '@insights/application/services/record-run-action.service';
 import { RecordRunEnding } from '@insights/application/services/record-run-ending.service';
@@ -21,32 +19,19 @@ import { RecordStationPass } from '@insights/application/services/record-station
 import { RecordSupersededRun } from '@insights/application/services/record-superseded-run.service';
 import { RecordTaskAction } from '@insights/application/services/record-task-action.service';
 import { RecordTaskFailure } from '@insights/application/services/record-task-failure.service';
-import { RequestJudging } from '@insights/application/services/request-judging.service';
 import { WatchStations } from '@insights/application/services/watch-stations.service';
-import type { WorkJudgings } from '@insights/application/services/work-judgings.service';
+import {
+  ConfigChangeOutcomeCommentsInMemory,
+  ConfigChangeOutcomesInMemory,
+} from '@insights/config-change-outcomes.fake-spec';
 import { PullRequestRecord } from '@insights/domain/aggregates/pull-request-record.aggregate';
-import { RunJudged } from '@insights/domain/events/run-judged.event';
 import { RunRecordEnded } from '@insights/domain/events/run-record-ended.event';
 import { AlertRule } from '@insights/domain/value-objects/alert-rule.vo';
 import { MeteredSpend } from '@insights/domain/value-objects/metered-spend.vo';
-import { SeenEvidence } from '@insights/domain/value-objects/seen-evidence.vo';
 import {
   TaskFailuresInMemory,
   TaskActionsInMemory,
 } from '@insights/insights.fake-spec';
-import {
-  ClaimsRevisionsInMemory,
-  ClaimsSourcesInMemory,
-  JudgeDisagreementsInMemory,
-} from '@insights/judge-repair.fake-spec';
-import {
-  JudgingsInMemory,
-  judgeScore,
-  queuedJudging,
-  RUBRIC_VERSION,
-  reasonOf,
-  ScoresInMemory,
-} from '@insights/judging.fake-spec';
 import { insightsSubscribers } from '@insights/presentation/events/insights.subscribers';
 import {
   PullRequestRecordsInMemory,
@@ -83,7 +68,6 @@ import { TEAM_DELETED } from '@shared-kernel/application/integration-events/team
 import { WORKSPACE_DELETED } from '@shared-kernel/application/integration-events/workspace-deleted.integration-event';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
-import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LatencyHistogram } from '@shared-kernel/domain/value-objects/latency-histogram.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -104,6 +88,7 @@ const ENDED: EndedRun = {
   stationId: StationId.of('station_1'),
   taskId: TaskId.of('task_1'),
   fingerprint: FIRST_CONFIG,
+  agentFingerprint: FIRST_CONFIG,
   runNumber: 1,
   ...SET_UP,
   endedAt: new Date('2026-09-30T10:00:00.000Z'),
@@ -153,8 +138,6 @@ const subscribed = (alerts: readonly AlertRule[] | null = null) => {
     teamRepositories: async () => [],
     alertsAt: async () => alertsNow,
   };
-  const judgings = new JudgingsInMemory();
-  const scores = new ScoresInMemory();
   const taskActions = new TaskActionsInMemory();
   const failures = new TaskFailuresInMemory();
   const chats = chatsInMemory();
@@ -162,13 +145,7 @@ const subscribed = (alerts: readonly AlertRule[] | null = null) => {
   const shapes = new TaskChangeShapesInMemory();
   const deletions = deletionsInMemory();
   let next = 0;
-  const settled: SettledSession[] = [];
   const subscribers = insightsSubscribers({
-    waking: partial<WorkJudgings>({
-      sessionSettled: async (session: SettledSession) => {
-        settled.push(session);
-      },
-    }),
     ending: new RecordRunEnding(
       WORK,
       records,
@@ -199,54 +176,17 @@ const subscribed = (alerts: readonly AlertRule[] | null = null) => {
     deleting: new DeleteInsights(
       {
         records,
-        judgings,
-        scores,
         taskActions,
         failures,
         shapes,
         pullRequests,
         alertStates,
         chats,
-        disagreements: new JudgeDisagreementsInMemory(),
-        revisions: new ClaimsRevisionsInMemory(),
-        sources: new ClaimsSourcesInMemory(),
+        outcomes: new ConfigChangeOutcomesInMemory(),
+        outcomeComments: new ConfigChangeOutcomeCommentsInMemory(),
       },
       deletions,
       inTransaction,
-    ),
-    judging: new RequestJudging(
-      WORK,
-      {
-        hasTask: async () => true,
-        of: async () => null,
-      },
-      {
-        judgesOnTeam: async () => new Map(),
-        judgeAt: async () => ({
-          teamId: TeamId.of('team_1'),
-          lineId: LineId.of('line_1'),
-          rubricVersion: RUBRIC_VERSION,
-          claims: ['It retries the upload.'],
-          passThreshold: 1,
-          sample: 1,
-          minAgreement: 0.6,
-        }),
-      },
-      judgings,
-      new FactRecorder(deletions),
-      inTransaction,
-      CLOCK,
-    ),
-    scoring: new RecordJudgeScore(
-      scores,
-      new FactRecorder(deletions),
-      inTransaction,
-      {
-        generate: () => {
-          next += 1;
-          return `score_${next}`;
-        },
-      },
     ),
     recordingUsage: new RecordRunUsageSummary(
       WORK,
@@ -336,8 +276,6 @@ const subscribed = (alerts: readonly AlertRule[] | null = null) => {
     ownedPullRequest: async (taskId: string) =>
       (await pullRequests.ownedBy([TaskId.of(taskId)]))[0]?.ownedPullRequest ??
       null,
-    judgings,
-    scores,
     taskActions,
     failures,
     chats,
@@ -349,7 +287,6 @@ const subscribed = (alerts: readonly AlertRule[] | null = null) => {
       alertsNow = next;
     },
     subscribers,
-    settled,
     deliver,
     record: () => records.of(RunId.of('run_1')),
   };
@@ -416,29 +353,6 @@ describe('insightsSubscribers', () => {
     expect(new Set(subscribers.map((each) => each.name)).size).toBe(
       subscribers.length,
     );
-  });
-
-  it('wakes the judging that waits on an assist session once the session settles', async () => {
-    const subscriber = subscribed();
-
-    await subscriber.deliver(
-      'insights.wake-judging-after-assist-session-settled',
-      {
-        kind: 'assist.session-settled.v1',
-        workspaceId: 'ws_1',
-        purpose: 'insights.judge',
-        key: 'judging:run_1:x:1',
-        outcome: 'submitted',
-      },
-    );
-
-    expect(subscriber.settled).toEqual([
-      {
-        workspaceId: 'ws_1',
-        purpose: 'insights.judge',
-        key: 'judging:run_1:x:1',
-      },
-    ]);
   });
 
   it('records a run that ended at a station', async () => {
@@ -1584,122 +1498,6 @@ describe('insightsSubscribers', () => {
 
     expect(subscriber.records.stored.size).toBe(0);
     expect(subscriber.pullRequests.stored.size).toBe(0);
-  });
-
-  it('requests a judge’s verdict on a run that ended at a judged station', async () => {
-    const subscriber = subscribed();
-
-    await subscriber.deliver('insights.judge-ended-run', runEnded());
-    await subscriber.deliver('insights.judge-ended-run', runEnded());
-
-    const judging = await subscriber.judgings.of(RunId.of('run_1'));
-    expect(judging?.hasPendingJob).toBe(true);
-    expect(judging?.rubric.version).toBe(RUBRIC_VERSION);
-    expect(subscriber.judgings.stored.size).toBe(1);
-  });
-
-  it('judges neither a cancelled run nor one at no station', async () => {
-    const subscriber = subscribed();
-
-    await subscriber.deliver(
-      'insights.judge-ended-run',
-      runEnded({ outcome: 'cancelled' }),
-    );
-    await subscriber.deliver(
-      'insights.judge-ended-run',
-      runEnded({ stationId: null }),
-    );
-
-    expect(subscriber.judgings.stored.size).toBe(0);
-  });
-
-  it('records the judge’s score once, however often the verdict is received', async () => {
-    const subscriber = subscribed();
-    const judged = new RunJudged(
-      RunId.of('run_1'),
-      queuedJudging().workspaceId,
-      queuedJudging().location,
-      null,
-      RUBRIC_VERSION,
-      [true],
-      1,
-      'some/model',
-      [reasonOf('It retried.', 0)],
-      SeenEvidence.none(),
-      new Date('2026-09-30T10:05:00.000Z'),
-    );
-
-    await subscriber.deliver('insights.judge-ended-run', runEnded());
-    await subscriber.deliver('insights.record-judge-score', judged);
-    await subscriber.deliver('insights.record-judge-score', judged);
-
-    const [score, ...rest] = [...subscriber.scores.stored.values()];
-    expect(rest).toEqual([]);
-    expect(score.value).toBe(1);
-  });
-
-  it('requests no judging of a run whose end is received after its task was deleted', async () => {
-    const subscriber = subscribed();
-    await subscriber.deliver('insights.delete-runs-of-deleted-task', {
-      kind: TASK_DELETED,
-      taskId: 'task_1',
-      workspaceId: 'ws_1',
-    });
-
-    await subscriber.deliver('insights.judge-ended-run', runEnded());
-
-    expect(subscriber.judgings.stored.size).toBe(0);
-  });
-
-  it('records no score for a verdict received after its task was deleted', async () => {
-    const subscriber = subscribed();
-    await subscriber.deliver('insights.judge-ended-run', runEnded());
-    await subscriber.deliver('insights.delete-judgings-of-deleted-task', {
-      kind: TASK_DELETED,
-      taskId: 'task_1',
-      workspaceId: 'ws_1',
-    });
-
-    await subscriber.deliver(
-      'insights.record-judge-score',
-      new RunJudged(
-        RunId.of('run_1'),
-        queuedJudging().workspaceId,
-        queuedJudging().location,
-        null,
-        RUBRIC_VERSION,
-        [true],
-        1,
-        'some/model',
-        [reasonOf('It retried.', 0)],
-        SeenEvidence.none(),
-        new Date('2026-09-30T10:05:00.000Z'),
-      ),
-    );
-
-    expect(subscriber.scores.stored.size).toBe(0);
-  });
-
-  it('deletes the judgings and the scores of a deleted task, each in its own reaction', async () => {
-    const subscriber = subscribed();
-    await subscriber.deliver('insights.judge-ended-run', runEnded());
-    await subscriber.scores.add(
-      judgeScore('run_1', [true], { taskId: 'task_1' }),
-    );
-    const deleted = {
-      kind: TASK_DELETED,
-      taskId: 'task_1',
-      workspaceId: 'ws_1',
-    };
-
-    await subscriber.deliver(
-      'insights.delete-judgings-of-deleted-task',
-      deleted,
-    );
-    await subscriber.deliver('insights.delete-scores-of-deleted-task', deleted);
-
-    expect(subscriber.judgings.stored.size).toBe(0);
-    expect(subscriber.scores.stored.size).toBe(0);
   });
 
   describe('every pull request in the team’s repositories', () => {

@@ -13,7 +13,6 @@ import {
   readRunMemories,
   readRunNotes,
   readTaskReview,
-  readRunScores,
   readStationAlert,
   readStationInsights,
   readTaskDecisions,
@@ -144,7 +143,7 @@ describe('one run history across the mock', () => {
     );
   }, 20_000);
 
-  it('opens a past run like a core one: memories, changes, scores, review, trace, journal and runs', async () => {
+  it('opens a past run like a core one: memories, changes, review, trace, journal and runs', async () => {
     const runs = await teamRuns();
     const past = runs.filter((run) => !run.id.match(/^run_[a-z]+_\d$/));
     const sample = past.filter((_, at) => at % 40 === 0);
@@ -152,11 +151,10 @@ describe('one run history across the mock', () => {
     for (const run of sample) {
       const path = { teamId, runId: run.id };
       const taskId = run.taskId ?? '';
-      const [memories, stacks, scores, review, trace, journal, ofTask] =
+      const [memories, stacks, review, trace, journal, ofTask] =
         await Promise.all([
           readRunMemories({ path }),
           listRunChangeStacks({ path }),
-          readRunScores({ path }),
           readTaskReview({ path: { teamId, taskId } }),
           readTaskTrace({ path: { teamId, taskId } }),
           readTaskJournal({ path: { slug: SLUG, taskId, runId: run.id } }),
@@ -164,10 +162,10 @@ describe('one run history across the mock', () => {
         ]);
 
       expect(
-        [memories, stacks, scores, review, trace, journal, ofTask].map(
+        [memories, stacks, review, trace, journal, ofTask].map(
           (each) => each.response?.status,
         ),
-      ).toEqual([200, 200, 200, 200, 200, 200, 200]);
+      ).toEqual([200, 200, 200, 200, 200, 200]);
       expect(trace.data?.roots.map((root) => root.id)).toContain(
         `run:${run.id}`,
       );

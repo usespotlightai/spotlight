@@ -1,0 +1,285 @@
+import type {
+  LinesPort,
+  MaintainedLine,
+} from '@maintenance/application/ports/lines.port';
+import type { RoutesPort } from '@maintenance/application/ports/routes.port';
+import type { WorkPort } from '@maintenance/application/ports/work.port';
+import type { CorrectionPattern } from '@maintenance/domain/aggregates/correction-pattern.aggregate';
+import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
+import { UnknownPatternError } from '@maintenance/domain/exceptions/unknown-pattern.error';
+import type { CorrectionPatternRepository } from '@maintenance/domain/repositories/correction-pattern.repository';
+import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
+import {
+  maintenanceBrief,
+  maintenanceTitle,
+} from '@maintenance/domain/services/maintenance-brief';
+import { ensureSlotFree } from '@maintenance/domain/services/maintenance-slots';
+import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import type { PatternRoute } from '@maintenance/domain/value-objects/pattern-route';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+
+const busiestStation = (pattern: CorrectionPattern): StationId => {
+  const counts = new Map<string, { id: StationId; count: number }>();
+
+  for (const member of pattern.members) {
+    const seen = counts.get(member.stationId.value);
+    counts.set(member.stationId.value, {
+      id: member.stationId,
+      count: (seen?.count ?? 0) + 1,
+    });
+  }
+
+  return [...counts.values()].sort((a, b) => b.count - a.count)[0].id;
+};
+
+interface SearchClaim {
+  readonly pattern: CorrectionPattern;
+  readonly by: UserId;
+  readonly at: Date;
+}
+
+type Filing =
+  | { readonly kind: 'filed'; readonly pattern: CorrectionPattern }
+  | { readonly kind: 'claimed'; readonly claim: SearchClaim };
+
+export class PatternFiling {
+  constructor(
+    private readonly patterns: CorrectionPatternRepository,
+    private readonly corrections: CorrectionRepository,
+    private readonly lines: LinesPort,
+    private readonly work: WorkPort,
+    private readonly routes: RoutesPort,
+    private readonly clock: ClockPort,
+    private readonly transaction: TransactionPort,
+  ) {}
+
+  async file(
+    patternId: PatternId,
+    by: UserId | null,
+  ): Promise<CorrectionPattern> {
+    const filing = await this.transaction.inTransaction(
+      async (): Promise<Filing> => {
+        const { pattern, line, onLine } = await this.lockedOrUnknown(patternId);
+        const now = this.clock.now();
+
+        pattern.ensureFileable(now);
+
+        switch (pattern.type) {
+          case 'codebase':
+            return {
+              kind: 'filed',
+              pattern: await this.filedToTask(pattern, line, onLine, by),
+            };
+          case 'station':
+            return {
+              kind: 'claimed',
+              claim: await this.claimedForSearch(pattern, by, now),
+            };
+          case 'process':
+            return {
+              kind: 'filed',
+              pattern: await this.filedTo(
+                pattern,
+                await this.remembered(pattern),
+              ),
+            };
+        }
+      },
+    );
+
+    return filing.kind === 'filed'
+      ? filing.pattern
+      : this.searched(filing.claim);
+  }
+
+  fileAutomatically(patternId: PatternId): Promise<void> {
+    return this.transaction.inTransaction(async () => {
+      const locked = await this.locked(patternId);
+
+      if (
+        !locked?.line.files ||
+        locked.pattern.type !== 'codebase' ||
+        locked.pattern.state !== 'surfaced' ||
+        !locked.line.station
+      ) {
+        return;
+      }
+
+      if (
+        locked.onLine.filter((each) => each.holdsSlot).length >=
+        locked.line.maxOpen
+      ) {
+        return;
+      }
+
+      await this.filedToTask(locked.pattern, locked.line, locked.onLine, null);
+    });
+  }
+
+  private async lockedOrUnknown(patternId: PatternId): Promise<{
+    pattern: CorrectionPattern;
+    line: MaintainedLine;
+    onLine: readonly CorrectionPattern[];
+  }> {
+    const locked = await this.locked(patternId);
+
+    if (!locked) {
+      throw new UnknownPatternError(patternId.value);
+    }
+
+    return locked;
+  }
+
+  private async locked(patternId: PatternId): Promise<{
+    pattern: CorrectionPattern;
+    line: MaintainedLine;
+    onLine: readonly CorrectionPattern[];
+  } | null> {
+    const found = await this.patterns.find(patternId);
+    const line = found && (await this.lines.line(found.lineId));
+
+    if (!found || !line) {
+      return null;
+    }
+
+    const onLine = await this.patterns.ofLineLocked(found.lineId);
+    const pattern = onLine.find((each) => each.id.equals(patternId));
+
+    return pattern ? { pattern, line, onLine } : null;
+  }
+
+  private async filedToTask(
+    pattern: CorrectionPattern,
+    line: MaintainedLine,
+    onLine: readonly CorrectionPattern[],
+    by: UserId | null,
+  ): Promise<CorrectionPattern> {
+    const station = line.station;
+
+    if (!station) {
+      throw new PatternNotRoutableError(
+        'the line has no work station to file it at',
+      );
+    }
+
+    ensureSlotFree(onLine, line.maxOpen);
+
+    const corrections = await this.corrections.find(
+      pattern.members.map((each) => each.correctionId),
+    );
+    const taskId = await this.work.file({
+      lineId: pattern.lineId,
+      stationId: station.id,
+      title: maintenanceTitle(pattern),
+      description: maintenanceBrief(pattern, corrections),
+      filedBy: by,
+    });
+
+    return this.filedTo(pattern, { kind: 'task', taskId });
+  }
+
+  private async claimedForSearch(
+    pattern: CorrectionPattern,
+    by: UserId | null,
+    now: Date,
+  ): Promise<SearchClaim> {
+    if (!by) {
+      throw new PatternNotRoutableError(
+        'a station search needs a person to ask for it',
+      );
+    }
+
+    const claimed = pattern.claimedForSearch(now);
+
+    await this.patterns.save(claimed);
+    return { pattern: claimed, by, at: now };
+  }
+
+  private async searched(claim: SearchClaim): Promise<CorrectionPattern> {
+    const { pattern, by, at } = claim;
+    const outcome = await this.routes
+      .search({
+        patternId: pattern.id,
+        workspaceId: pattern.workspaceId,
+        teamId: pattern.teamId,
+        lineId: pattern.lineId,
+        stationId: busiestStation(pattern),
+        requester: by,
+        summary: pattern.summary,
+      })
+      .catch(async (error: unknown) => {
+        await this.released(claim);
+        throw error;
+      });
+
+    if (outcome.outcome === 'refused') {
+      await this.released(claim);
+      throw new PatternNotRoutableError(outcome.reason);
+    }
+
+    return this.transaction.inTransaction(async () => {
+      const { pattern: current } = await this.lockedOrUnknown(pattern.id);
+      const filed = current.filedToSearch(at, this.clock.now());
+
+      await this.patterns.save(filed);
+      return filed;
+    });
+  }
+
+  private released(claim: SearchClaim): Promise<void> {
+    return this.transaction.inTransaction(async () => {
+      const locked = await this.locked(claim.pattern.id);
+
+      const released = locked?.pattern.claimReleased(claim.at);
+
+      if (released && released !== locked?.pattern) {
+        await this.patterns.save(released);
+      }
+    });
+  }
+
+  private async remembered(pattern: CorrectionPattern): Promise<PatternRoute> {
+    const corrections = await this.corrections.find(
+      pattern.members.map((each) => each.correctionId),
+    );
+    const cited = [...corrections]
+      .reverse()
+      .find((each) => each.notePosition !== null);
+
+    if (!cited) {
+      throw new PatternNotRoutableError(
+        'a memory cites a person’s message, and none of its corrections is one',
+      );
+    }
+
+    const notes = corrections
+      .filter((each) => each.taskId.equals(cited.taskId))
+      .flatMap((each) =>
+        each.notePosition === null ? [] : [each.notePosition],
+      );
+    const memoryId = await this.routes.remember({
+      workspaceId: pattern.workspaceId,
+      teamId: pattern.teamId,
+      lineId: pattern.lineId,
+      taskId: cited.taskId,
+      runId: cited.runId,
+      notes,
+      summary: pattern.summary,
+    });
+
+    return { kind: 'memory', memoryId };
+  }
+
+  private async filedTo(
+    pattern: CorrectionPattern,
+    route: PatternRoute,
+  ): Promise<CorrectionPattern> {
+    const filed = pattern.filed(route, this.clock.now());
+
+    await this.patterns.save(filed);
+    return filed;
+  }
+}

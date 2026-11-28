@@ -1,8 +1,8 @@
 import { SPOTLIGHT_SHARE_SERIES } from '@/components/features/insights/chart-series';
 import { StackedRows } from '@/components/features/insights/StackedRows';
+import { formatDay } from '@/lib/date-format';
 import { formatShare } from '@/lib/insights';
 import type { WeekShare } from '@/lib/insights-pull-requests';
-import { formatDay } from '@/lib/judge';
 
 export function SpotlightShareChart({
   weeks,

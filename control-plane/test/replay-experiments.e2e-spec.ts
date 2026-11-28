@@ -68,6 +68,7 @@ import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { acceptedByAPerson } from './support/accepted-runs';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { insertRuns } from './support/ended-runs';
@@ -227,6 +228,18 @@ const anOriginal = async (
       orderedAt: at,
       endedAt: at,
     }),
+  );
+  await acceptedByAPerson(
+    app,
+    {
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      lineId: DELIVERY,
+      stationId,
+      taskId,
+      runId,
+    },
+    at,
   );
   await db.insert(schema.workingCopyArchive).values({
     id: archiveId,

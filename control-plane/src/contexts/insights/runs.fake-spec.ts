@@ -1,16 +1,11 @@
 import type { PeoplePort } from '@insights/application/ports/people.port';
 import type {
-  LiveJudgedRun,
-  LiveJudgedSince,
   FiredAlert,
   StationFactsPort,
   StationRuns,
-  StationScores,
-  StationsScores,
 } from '@insights/application/ports/station-facts.port';
 import { PullRequestRecord } from '@insights/domain/aggregates/pull-request-record.aggregate';
 import { RunRecord } from '@insights/domain/aggregates/run-record.aggregate';
-import type { Score } from '@insights/domain/aggregates/score.aggregate';
 import type { StationAlertState } from '@insights/domain/aggregates/station-alert-state.aggregate';
 import type { TaskActions } from '@insights/domain/aggregates/task-actions.aggregate';
 import type { TaskFailures } from '@insights/domain/aggregates/task-failures.aggregate';
@@ -43,8 +38,6 @@ import type { RunFact } from '@insights/domain/value-objects/run-fact.vo';
 import { RunLocation } from '@insights/domain/value-objects/run-location.vo';
 import { RunTools } from '@insights/domain/value-objects/run-tools.vo';
 import { RunUsage } from '@insights/domain/value-objects/run-usage.vo';
-import { ScoreFact } from '@insights/domain/value-objects/score-fact.vo';
-import { LIVE } from '@insights/domain/value-objects/score-origin';
 import { RunEndings } from '@insights/infrastructure/acl/run-endings.adapter';
 import { inScope, removeVersioned } from '@insights/scoped.fake-spec';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
@@ -75,6 +68,7 @@ export const endOf = (
     taskId?: string;
     stationId?: string;
     fingerprint?: string | null;
+    agentFingerprint?: string | null;
     endedAt?: Date;
     queuedAt?: Date | null;
     startedAt?: Date | null;
@@ -94,11 +88,16 @@ export const endOf = (
   const queuedAt = change.queuedAt === undefined ? null : change.queuedAt;
   const startedAt = change.startedAt === undefined ? null : change.startedAt;
   const endedAt = change.endedAt ?? new Date('2026-09-30T10:00:00.000Z');
+  const fingerprint =
+    change.fingerprint === undefined ? FIRST_CONFIG : change.fingerprint;
 
   return RunEnd.of({
     location: locationOf(change.taskId, change.stationId),
-    fingerprint:
-      change.fingerprint === undefined ? FIRST_CONFIG : change.fingerprint,
+    fingerprint,
+    agentFingerprint:
+      change.agentFingerprint === undefined
+        ? fingerprint
+        : change.agentFingerprint,
     agentConfig: RunAgentConfig.of({
       harness: change.harness ?? 'claude-code',
       model: change.model === undefined ? 'sonnet' : change.model,
@@ -363,24 +362,8 @@ export interface FactSources {
   readonly taskActions?: {
     ofTasks(taskIds: readonly TaskId[]): Promise<readonly TaskActions[]>;
   };
-  readonly scores?: { readonly stored: ReadonlyMap<string, Score> };
   readonly failures?: { readonly stored: ReadonlyMap<string, TaskFailures> };
 }
-
-export const scoreFactOf = (score: Score): ScoreFact =>
-  ScoreFact.of({
-    id: score.id,
-    runId: score.runId,
-    location: score.location,
-    origin: score.origin,
-    claimResults: score.claimResults,
-    passThreshold: score.passThreshold,
-    rubricVersion: score.rubricVersion,
-    model: score.model,
-    reasons: score.reasons,
-    seen: score.seen,
-    at: score.at,
-  });
 
 export class StationFactsInMemory implements StationFactsPort {
   constructor(
@@ -479,92 +462,6 @@ export class StationFactsInMemory implements StationFactsPort {
           )
           .map((occurrence) => ({ taskId: each.taskId.value, occurrence })),
       );
-  }
-
-  async scoresOfRuns(runIds: readonly RunId[]): Promise<readonly ScoreFact[]> {
-    return this.scores().filter((each) =>
-      runIds.some((runId) => runId.equals(each.runId)),
-    );
-  }
-
-  async judgedAtStation(
-    criteria: StationScores,
-  ): Promise<readonly ScoreFact[]> {
-    return [...(this.sources.scores?.stored.values() ?? [])]
-      .filter(
-        (each) =>
-          each.workspaceId.equals(criteria.workspaceId) &&
-          each.location.teamId.equals(criteria.teamId) &&
-          each.location.lineId.equals(criteria.lineId) &&
-          each.location.stationId.equals(criteria.stationId) &&
-          (criteria.rubricVersion === undefined ||
-            each.rubricVersion === criteria.rubricVersion),
-      )
-      .sort(
-        (a, b) =>
-          b.at.getTime() - a.at.getTime() ||
-          (b.id.value < a.id.value ? -1 : b.id.value > a.id.value ? 1 : 0),
-      )
-      .slice(0, criteria.last)
-      .map(scoreFactOf);
-  }
-
-  async liveJudgedSince(
-    criteria: LiveJudgedSince,
-  ): Promise<readonly LiveJudgedRun[]> {
-    return [...(this.sources.scores?.stored.values() ?? [])]
-      .filter(
-        (each) =>
-          each.origin === LIVE &&
-          each.at.getTime() >= criteria.since.getTime() &&
-          (criteria.after === null ||
-            each.at.getTime() > criteria.after.at.getTime() ||
-            (each.at.getTime() === criteria.after.at.getTime() &&
-              each.id.value > criteria.after.scoreId.value)),
-      )
-      .sort(
-        (a, b) =>
-          a.at.getTime() - b.at.getTime() || (a.id.value < b.id.value ? -1 : 1),
-      )
-      .slice(0, criteria.max)
-      .map((each) => ({
-        scoreId: each.id,
-        at: each.at,
-        runId: each.runId,
-        workspaceId: each.workspaceId,
-        location: each.location,
-      }));
-  }
-
-  async judgedAtStations(
-    criteria: StationsScores,
-  ): Promise<readonly ScoreFact[]> {
-    const stations = [
-      ...new Map(
-        criteria.stations.map((each) => [
-          JSON.stringify([each.lineId, each.stationId, each.rubricVersion]),
-          each,
-        ]),
-      ).values(),
-    ];
-    const judged = await Promise.all(
-      stations.map((each) =>
-        this.judgedAtStation({
-          workspaceId: criteria.workspaceId,
-          teamId: criteria.teamId,
-          lineId: each.lineId,
-          stationId: each.stationId,
-          rubricVersion: each.rubricVersion,
-          last: criteria.last,
-        }),
-      ),
-    );
-
-    return judged.flat();
-  }
-
-  private scores(): readonly ScoreFact[] {
-    return [...(this.sources.scores?.stored.values() ?? [])].map(scoreFactOf);
   }
 
   private async atStation(runs: StationRuns): Promise<RunFact[]> {

@@ -90,8 +90,6 @@ export const renderLine = (line: Line): LineDefinition => {
         ? {
             claims: [...station.judge.claims],
             passThreshold: station.judge.passThreshold,
-            sample: station.judge.sample,
-            minAgreement: station.judge.minAgreement,
           }
         : null,
     ),
@@ -159,6 +157,16 @@ export const renderLine = (line: Line): LineDefinition => {
         }
       : {}),
     ...present('search', line.search && renderLineSearch(line.search)),
+    ...(line.maintenance
+      ? {
+          maintenance: {
+            enabled: line.maintenance.enabled,
+            ...present('station', line.maintenance.station?.value ?? null),
+            maxOpen: line.maintenance.maxOpen,
+            file: line.maintenance.file,
+          },
+        }
+      : {}),
     ...(line.source
       ? {
           source: {

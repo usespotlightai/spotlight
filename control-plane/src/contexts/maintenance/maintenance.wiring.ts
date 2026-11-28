@@ -1,0 +1,485 @@
+import {
+  ASSIST_SESSIONS,
+  type AssistSessionsPort,
+} from '@assist/application/ports/assist-sessions.port';
+import {
+  WORKSPACE_ACCESS,
+  type WorkspaceAccessPort,
+} from '@identity/application/ports/workspace-access.port';
+import {
+  STATION_RUN_COUNTS,
+  type StationRunCountsPort,
+} from '@insights/application/ports/station-run-counts.port';
+import {
+  LINES as LINES_VIEW,
+  type LinesPort as LinesViewPort,
+} from '@lines/application/ports/lines.port';
+import { DismissPatternCommand } from '@maintenance/application/commands/dismiss-pattern.command';
+import { FilePatternCommand } from '@maintenance/application/commands/file-pattern.command';
+import { DismissPatternHandler } from '@maintenance/application/commands/handlers/dismiss-pattern.handler';
+import { FilePatternHandler } from '@maintenance/application/commands/handlers/file-pattern.handler';
+import { RecordHistoryCheckHandler } from '@maintenance/application/commands/handlers/record-history-check.handler';
+import { RecordHistoryCheckCommand } from '@maintenance/application/commands/record-history-check.command';
+import { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
+import {
+  CORRECTION_GROUPER,
+  type CorrectionGrouperPort,
+} from '@maintenance/application/ports/correction-grouper.port';
+import {
+  HELD_RUNS,
+  type HeldRunsPort,
+} from '@maintenance/application/ports/held-runs.port';
+import {
+  LINES,
+  type LinesPort,
+} from '@maintenance/application/ports/lines.port';
+import {
+  PATTERN_NOTICES,
+  type PatternNoticesPort,
+} from '@maintenance/application/ports/pattern-notices.port';
+import {
+  PEOPLE,
+  type PeoplePort,
+} from '@maintenance/application/ports/people.port';
+import {
+  ROUTES,
+  type RoutesPort,
+} from '@maintenance/application/ports/routes.port';
+import {
+  RUN_COUNTS,
+  type RunCountsPort,
+} from '@maintenance/application/ports/run-counts.port';
+import { WORK, type WorkPort } from '@maintenance/application/ports/work.port';
+import { ListLinePatternsHandler } from '@maintenance/application/queries/handlers/list-line-patterns.handler';
+import { ReadCheckCorrectionsHandler } from '@maintenance/application/queries/handlers/read-check-corrections.handler';
+import { ReadPatternHandler } from '@maintenance/application/queries/handlers/read-pattern.handler';
+import { ReadTaskMaintenanceHandler } from '@maintenance/application/queries/handlers/read-task-maintenance.handler';
+import { ListLinePatternsQuery } from '@maintenance/application/queries/list-line-patterns.query';
+import { ReadCheckCorrectionsQuery } from '@maintenance/application/queries/read-check-corrections.query';
+import { ReadPatternQuery } from '@maintenance/application/queries/read-pattern.query';
+import { ReadTaskMaintenanceQuery } from '@maintenance/application/queries/read-task-maintenance.query';
+import { CheckedRuns } from '@maintenance/application/services/checked-runs.service';
+import { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
+import { FollowThrough } from '@maintenance/application/services/follow-through.service';
+import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
+import { MaintenanceAccess } from '@maintenance/application/services/maintenance-access.service';
+import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import { PatternViews } from '@maintenance/application/services/pattern-views.service';
+import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import { TeamPatterns } from '@maintenance/application/services/team-patterns.service';
+import {
+  CORRECTION_PATTERNS,
+  type CorrectionPatternRepository,
+} from '@maintenance/domain/repositories/correction-pattern.repository';
+import {
+  CORRECTIONS,
+  type CorrectionRepository,
+} from '@maintenance/domain/repositories/correction.repository';
+import {
+  GROUPING_SPENDS,
+  type GroupingSpendRepository,
+} from '@maintenance/domain/repositories/grouping-spend.repository';
+import {
+  TASK_GROUPINGS,
+  type TaskGroupingRepository,
+} from '@maintenance/domain/repositories/task-grouping.repository';
+import { HeldRuns } from '@maintenance/infrastructure/acl/held-runs.adapter';
+import { Lines } from '@maintenance/infrastructure/acl/lines.adapter';
+import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.adapter';
+import { People } from '@maintenance/infrastructure/acl/people.adapter';
+import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
+import { RunCounts } from '@maintenance/infrastructure/acl/run-counts.adapter';
+import { Work } from '@maintenance/infrastructure/acl/work.adapter';
+import { MAINTENANCE_PAYLOAD_TYPES } from '@maintenance/infrastructure/events/maintenance-payload-types';
+import { AssistCorrectionGrouper } from '@maintenance/infrastructure/grouping/assist-correction-grouper';
+import { DrizzleCorrectionPatternRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/correction-pattern.repository';
+import { DrizzleCorrectionRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/correction.repository';
+import { DrizzleGroupingSpendRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/grouping-spend.repository';
+import { DrizzleTaskGroupingRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/task-grouping.repository';
+import { maintenanceSubscribers } from '@maintenance/presentation/events/maintenance.subscribers';
+import { MaintenanceController } from '@maintenance/presentation/http/controllers/maintenance.controller';
+import { RunnerMaintenanceController } from '@maintenance/presentation/http/controllers/runner-maintenance.controller';
+import {
+  PROPOSED_MEMORIES,
+  type ProposedMemoriesPort,
+} from '@memory/application/ports/proposed-memories.port';
+import type { Provider, Type } from '@nestjs/common';
+import { bindCommandHandler } from '@platform/cqrs/bind-command-handler';
+import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
+import { EventSubscribers } from '@platform/events/event-subscribers';
+import { PayloadTypes } from '@platform/events/payload-types';
+import { PendingJobWorker } from '@platform/workers/pending-job.worker';
+import {
+  STATION_SEARCH_REQUESTS,
+  type StationSearchRequestsPort,
+} from '@replays/application/ports/station-search-requests.port';
+import {
+  CLOCK,
+  type ClockPort,
+} from '@shared-kernel/application/ports/clock.port';
+import {
+  ERROR_REPORTS,
+  type ErrorReportsPort,
+} from '@shared-kernel/application/ports/error-reports.port';
+import {
+  ID_GENERATOR,
+  type IdGeneratorPort,
+} from '@shared-kernel/application/ports/id-generator.port';
+import {
+  LOGGER,
+  type LoggerPort,
+} from '@shared-kernel/application/ports/logger.port';
+import {
+  TELEMETRY,
+  type TelemetryPort,
+} from '@shared-kernel/application/ports/telemetry.port';
+import {
+  TRANSACTION,
+  type TransactionPort,
+} from '@shared-kernel/application/ports/transaction.port';
+import {
+  FILED_TASKS,
+  type FiledTasksPort,
+} from '@work/application/ports/filed-tasks.port';
+import {
+  NOTICES,
+  type NoticesPort,
+} from '@work/application/ports/notices.port';
+import {
+  TASK_HISTORY,
+  type TaskHistoryPort,
+} from '@work/application/ports/task-history.port';
+import {
+  WORK_RUN_LOOKUP,
+  type WorkRunLookupPort,
+} from '@work/application/ports/work-run-lookup.port';
+import {
+  WORK_TASK_LOOKUP,
+  type WorkTaskLookupPort,
+} from '@work/application/ports/work-task-lookup.port';
+
+const MAINTENANCE_EVENTS = Symbol('MAINTENANCE_EVENTS');
+
+export const MAINTENANCE_CONTROLLERS: readonly Type[] = [
+  MaintenanceController,
+  RunnerMaintenanceController,
+];
+
+export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
+  {
+    provide: WORK,
+    inject: [TASK_HISTORY, WORK_TASK_LOOKUP, FILED_TASKS],
+    useFactory: (
+      history: TaskHistoryPort,
+      lookup: WorkTaskLookupPort,
+      filed: FiledTasksPort,
+    ) => new Work(history, lookup, filed),
+  },
+  {
+    provide: HELD_RUNS,
+    inject: [WORK_RUN_LOOKUP],
+    useFactory: (runs: WorkRunLookupPort) => new HeldRuns(runs),
+  },
+  {
+    provide: PEOPLE,
+    inject: [WORKSPACE_ACCESS],
+    useFactory: (access: WorkspaceAccessPort) => new People(access),
+  },
+  {
+    provide: LINES,
+    inject: [LINES_VIEW],
+    useFactory: (lines: LinesViewPort) => new Lines(lines),
+  },
+  {
+    provide: PATTERN_NOTICES,
+    inject: [NOTICES],
+    useFactory: (notices: NoticesPort) => new PatternNotices(notices),
+  },
+  {
+    provide: ROUTES,
+    inject: [STATION_SEARCH_REQUESTS, PROPOSED_MEMORIES],
+    useFactory: (
+      searches: StationSearchRequestsPort,
+      memories: ProposedMemoriesPort,
+    ) => new Routes(searches, memories),
+  },
+  {
+    provide: RUN_COUNTS,
+    inject: [STATION_RUN_COUNTS],
+    useFactory: (counts: StationRunCountsPort) => new RunCounts(counts),
+  },
+  {
+    provide: CORRECTION_GROUPER,
+    inject: [ASSIST_SESSIONS],
+    useFactory: (sessions: AssistSessionsPort) =>
+      new AssistCorrectionGrouper(sessions),
+  },
+  { provide: CORRECTIONS, useClass: DrizzleCorrectionRepository },
+  {
+    provide: CORRECTION_PATTERNS,
+    useClass: DrizzleCorrectionPatternRepository,
+  },
+  { provide: TASK_GROUPINGS, useClass: DrizzleTaskGroupingRepository },
+  { provide: GROUPING_SPENDS, useClass: DrizzleGroupingSpendRepository },
+  {
+    provide: MaintenanceAccess,
+    inject: [PEOPLE],
+    useFactory: (people: PeoplePort) => new MaintenanceAccess(people),
+  },
+  {
+    provide: TeamPatterns,
+    inject: [MaintenanceAccess, CORRECTION_PATTERNS],
+    useFactory: (
+      access: MaintenanceAccess,
+      patterns: CorrectionPatternRepository,
+    ) => new TeamPatterns(access, patterns),
+  },
+  {
+    provide: CheckedRuns,
+    inject: [HELD_RUNS, CORRECTION_PATTERNS],
+    useFactory: (runs: HeldRunsPort, patterns: CorrectionPatternRepository) =>
+      new CheckedRuns(runs, patterns),
+  },
+  {
+    provide: PatternViews,
+    inject: [CORRECTIONS, RUN_COUNTS, CLOCK],
+    useFactory: (
+      corrections: CorrectionRepository,
+      runs: RunCountsPort,
+      clock: ClockPort,
+    ) => new PatternViews(corrections, runs, clock),
+  },
+  {
+    provide: RecordCorrections,
+    inject: [
+      WORK,
+      PEOPLE,
+      LINES,
+      CORRECTIONS,
+      TASK_GROUPINGS,
+      ID_GENERATOR,
+      TRANSACTION,
+    ],
+    useFactory: (
+      work: WorkPort,
+      people: PeoplePort,
+      lines: LinesPort,
+      corrections: CorrectionRepository,
+      groupings: TaskGroupingRepository,
+      ids: IdGeneratorPort,
+      transaction: TransactionPort,
+    ) =>
+      new RecordCorrections(
+        work,
+        people,
+        lines,
+        corrections,
+        groupings,
+        ids,
+        transaction,
+      ),
+  },
+  {
+    provide: GroupCorrections,
+    inject: [
+      TASK_GROUPINGS,
+      CORRECTIONS,
+      CORRECTION_PATTERNS,
+      GROUPING_SPENDS,
+      CORRECTION_GROUPER,
+      LINES,
+      WORK,
+      ID_GENERATOR,
+      CLOCK,
+      LOGGER,
+      TRANSACTION,
+      ERROR_REPORTS,
+      TELEMETRY,
+    ],
+    useFactory: (
+      groupings: TaskGroupingRepository,
+      corrections: CorrectionRepository,
+      patterns: CorrectionPatternRepository,
+      spends: GroupingSpendRepository,
+      grouper: CorrectionGrouperPort,
+      lines: LinesPort,
+      work: WorkPort,
+      ids: IdGeneratorPort,
+      clock: ClockPort,
+      logger: LoggerPort,
+      transaction: TransactionPort,
+      reports: ErrorReportsPort,
+      telemetry: TelemetryPort,
+    ) =>
+      new GroupCorrections(
+        groupings,
+        corrections,
+        patterns,
+        spends,
+        grouper,
+        lines,
+        work,
+        ids,
+        clock,
+        logger,
+        transaction,
+        reports,
+        telemetry,
+      ),
+  },
+  {
+    provide: PatternFiling,
+    inject: [
+      CORRECTION_PATTERNS,
+      CORRECTIONS,
+      LINES,
+      WORK,
+      ROUTES,
+      CLOCK,
+      TRANSACTION,
+    ],
+    useFactory: (
+      patterns: CorrectionPatternRepository,
+      corrections: CorrectionRepository,
+      lines: LinesPort,
+      work: WorkPort,
+      routes: RoutesPort,
+      clock: ClockPort,
+      transaction: TransactionPort,
+    ) =>
+      new PatternFiling(
+        patterns,
+        corrections,
+        lines,
+        work,
+        routes,
+        clock,
+        transaction,
+      ),
+  },
+  {
+    provide: FollowThrough,
+    inject: [CORRECTION_PATTERNS, RecordCorrections, WORK, CLOCK, TRANSACTION],
+    useFactory: (
+      patterns: CorrectionPatternRepository,
+      recording: RecordCorrections,
+      work: WorkPort,
+      clock: ClockPort,
+      transaction: TransactionPort,
+    ) => new FollowThrough(patterns, recording, work, clock, transaction),
+  },
+  {
+    provide: PatternReactions,
+    inject: [PATTERN_NOTICES, PatternFiling, WORK],
+    useFactory: (
+      notices: PatternNoticesPort,
+      filing: PatternFiling,
+      work: WorkPort,
+    ) => new PatternReactions(notices, filing, work),
+  },
+  {
+    provide: EraseMaintenance,
+    inject: [
+      CORRECTIONS,
+      CORRECTION_PATTERNS,
+      TASK_GROUPINGS,
+      GROUPING_SPENDS,
+      CLOCK,
+      TRANSACTION,
+    ],
+    useFactory: (
+      corrections: CorrectionRepository,
+      patterns: CorrectionPatternRepository,
+      groupings: TaskGroupingRepository,
+      spends: GroupingSpendRepository,
+      clock: ClockPort,
+      transaction: TransactionPort,
+    ) =>
+      new EraseMaintenance(
+        corrections,
+        patterns,
+        groupings,
+        spends,
+        clock,
+        transaction,
+      ),
+  },
+  ...bindCommandHandler(FilePatternCommand, FilePatternHandler, [
+    TeamPatterns,
+    PatternFiling,
+  ]),
+  ...bindCommandHandler(DismissPatternCommand, DismissPatternHandler, [
+    TeamPatterns,
+    CORRECTION_PATTERNS,
+    CLOCK,
+  ]),
+  ...bindCommandHandler(RecordHistoryCheckCommand, RecordHistoryCheckHandler, [
+    CheckedRuns,
+    CORRECTION_PATTERNS,
+    CLOCK,
+  ]),
+  ...bindQueryHandler(ListLinePatternsQuery, ListLinePatternsHandler, [
+    MaintenanceAccess,
+    LINES,
+    CORRECTION_PATTERNS,
+    GROUPING_SPENDS,
+    PatternViews,
+    CLOCK,
+  ]),
+  ...bindQueryHandler(ReadPatternQuery, ReadPatternHandler, [
+    TeamPatterns,
+    PatternViews,
+  ]),
+  ...bindQueryHandler(ReadTaskMaintenanceQuery, ReadTaskMaintenanceHandler, [
+    MaintenanceAccess,
+    WORK,
+    CORRECTION_PATTERNS,
+    PatternViews,
+  ]),
+  ...bindQueryHandler(ReadCheckCorrectionsQuery, ReadCheckCorrectionsHandler, [
+    CheckedRuns,
+    CORRECTIONS,
+  ]),
+  {
+    provide: PendingJobWorker,
+    inject: [GroupCorrections, FollowThrough, LOGGER],
+    useFactory: (
+      grouping: GroupCorrections,
+      following: FollowThrough,
+      logger: LoggerPort,
+    ) => new PendingJobWorker([grouping, following], logger),
+  },
+  {
+    provide: MAINTENANCE_EVENTS,
+    inject: [
+      PayloadTypes,
+      EventSubscribers,
+      RecordCorrections,
+      GroupCorrections,
+      FollowThrough,
+      PatternReactions,
+      EraseMaintenance,
+    ],
+    useFactory: (
+      types: PayloadTypes,
+      subscribers: EventSubscribers,
+      recording: RecordCorrections,
+      grouping: GroupCorrections,
+      following: FollowThrough,
+      reactions: PatternReactions,
+      erasing: EraseMaintenance,
+    ) => {
+      types.register('maintenance', MAINTENANCE_PAYLOAD_TYPES);
+      subscribers.register(
+        maintenanceSubscribers(
+          recording,
+          grouping,
+          following,
+          reactions,
+          erasing,
+        ),
+      );
+      return true;
+    },
+  },
+];

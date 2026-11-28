@@ -11,6 +11,7 @@ import {
   later,
   measuresOf,
   NOW,
+  REFERENCE_MET,
   slots,
 } from '@replays/domain/replays.fake-spec';
 import { chargeOf } from '@replays/domain/services/replay-charge';
@@ -68,7 +69,8 @@ const replayed = (
         .confirm(run, FINGERPRINT, NOW)
         .recordRunEnd(run, endOf('completed'))
         .recordReview(run, PASSED, null, later(1))
-        .measure(run, measuresOf(cost), later(2));
+        .measure(run, measuresOf(cost), later(2))
+        .recordVerdict(run, REFERENCE_MET, later(3));
     }
   }
 

@@ -7,6 +7,7 @@ import type { SkillToolsPort } from '@lines/application/ports/skill-tools.port';
 import { ListLinesHandler } from '@lines/application/queries/handlers/list-lines.handler';
 import { ListLinesQuery } from '@lines/application/queries/list-lines.query';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { REFERENCE_QUESTION } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const LINE_SEARCH = {
@@ -118,6 +119,7 @@ describe('ListLinesHandler', () => {
             name: 'Triage',
             position: 0,
             ...bare,
+            referenceQuestion: REFERENCE_QUESTION,
           },
           {
             id: 'station_2',
@@ -126,6 +128,7 @@ describe('ListLinesHandler', () => {
             position: 1,
             ...bare,
             harness: 'dev',
+            referenceQuestion: REFERENCE_QUESTION,
           },
         ],
         reactions: [

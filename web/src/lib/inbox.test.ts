@@ -113,10 +113,9 @@ describe('previewOf', () => {
 
   const part = (over: Partial<InboxPart>): InboxPart => ({
     id: 'request_1',
-    kind: 'judge-question',
-    form: 'judge-disagreement',
-    about: 'disagreement_1',
-    asks: 1,
+    kind: 'alert',
+    form: 'alert',
+    about: 'alert_1',
     at: '2026-11-27T09:00:00.000Z',
     open: true,
     unread: false,
@@ -221,10 +220,10 @@ describe('previewOf', () => {
     ).toBe('Request: add rate limiting to the API');
   });
 
-  it('counts the judge questions that are new', () => {
-    expect(
-      previewOf(item(null, { latest: { kind: 'judge-question', count: 2 } })),
-    ).toBe('2 judge questions');
+  it('counts the station alerts that are new', () => {
+    expect(previewOf(item(null, { latest: { kind: 'alert', count: 2 } }))).toBe(
+      '2 station alerts fired',
+    );
   });
 
   it('says a station alert fired, and that it resolved', () => {
@@ -236,19 +235,6 @@ describe('previewOf', () => {
 
     expect(previewOf(alert(true))).toBe('Station alert fired.');
     expect(previewOf(alert(false))).toBe('Station alert resolved.');
-  });
-
-  it('says the judge and people disagree on a run, and that someone answered', () => {
-    const disagreement = (open: boolean) =>
-      item(null, {
-        latest: open ? { kind: 'judge-question', count: 1 } : null,
-        parts: [part({ open })],
-      });
-
-    expect(previewOf(disagreement(true))).toBe(
-      'The judge and people disagree on a run. Spotlight asks why.',
-    );
-    expect(previewOf(disagreement(false))).toBe('Disagreement resolved.');
   });
 });
 
@@ -713,7 +699,7 @@ describe('actOnParts', () => {
     const done = actOnParts(
       [
         part('task_1:1', null),
-        part('request_1', 'judge-disagreement'),
+        part('request_1', 'alert'),
         part('task_1:2', null),
         part('request_2', 'memories'),
       ],

@@ -85,8 +85,6 @@ const DELIVERY_STATIONS: StationResponseDto[] = [
         'The note says what the run could not do',
       ],
       passThreshold: 1,
-      sample: 0.2,
-      minAgreement: 0.6,
     },
     search: {
       ...LINE_SEARCH,
@@ -245,6 +243,7 @@ const task = (
   assignee: null,
   note: null,
   source: null,
+  origin: 'person',
   ...over,
 });
 
@@ -271,6 +270,7 @@ export const PLATFORM_TASKS: TaskResponseDto[] = [
   task({
     id: 'task_retry_after',
     title: 'Send Retry-After with 503 responses',
+    origin: 'maintenance',
     stationId: 'station_spec',
     awaitingReview: { conversationId: 'task_retry_after:0' },
     assignee: SAM,

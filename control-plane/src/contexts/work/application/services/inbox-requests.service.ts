@@ -1,10 +1,7 @@
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
-import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type {
-  AskedInboxRequest,
   InboxRequestFormName,
   InboxRequestOf,
   InboxRequestsPort,
@@ -12,7 +9,6 @@ import type {
 import { InboxRequest } from '@work/domain/aggregates/inbox-request.aggregate';
 import type { InboxRequestRepository } from '@work/domain/repositories/inbox-request.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
-import { InboxRequestAsks } from '@work/domain/value-objects/inbox-request-asks.vo';
 import type { InboxRequestForm } from '@work/domain/value-objects/inbox-request-form';
 import { InboxRequestId } from '@work/domain/value-objects/inbox-request-id.vo';
 import { InboxRequestSubject } from '@work/domain/value-objects/inbox-request-subject.vo';
@@ -20,7 +16,6 @@ import { InboxRequestSubject } from '@work/domain/value-objects/inbox-request-su
 const FORMS: Readonly<Record<InboxRequestFormName, InboxRequestForm>> = {
   memories: 'memories',
   alert: 'alert',
-  'judge-disagreement': 'judge-disagreement',
 };
 
 export class InboxRequests implements InboxRequestsPort {
@@ -32,31 +27,23 @@ export class InboxRequests implements InboxRequestsPort {
     private readonly clock: ClockPort,
   ) {}
 
-  create(input: AskedInboxRequest): Promise<void> {
+  create(input: InboxRequestOf): Promise<void> {
     const inboxRequest = {
       ...input,
       about: InboxRequestSubject.of(input.about),
-      asks:
-        input.asks === undefined
-          ? InboxRequestAsks.ONE
-          : InboxRequestAsks.of(input.asks),
     };
 
     return this.transaction.inTransaction(async () => {
-      const existing = await this.inboxRequests.about(
-        inboxRequest.taskId,
-        FORMS[inboxRequest.form],
-        inboxRequest.about,
-      );
-
-      if (existing) {
-        await this.changed(existing, existing.stillAsks(inboxRequest.asks));
-        return;
-      }
-
       const task = await this.tasks.find(inboxRequest.taskId);
 
-      if (!task) {
+      if (
+        !task ||
+        (await this.inboxRequests.about(
+          inboxRequest.taskId,
+          FORMS[inboxRequest.form],
+          inboxRequest.about,
+        ))
+      ) {
         return;
       }
 
@@ -67,8 +54,6 @@ export class InboxRequests implements InboxRequestsPort {
           taskId: task.id,
           form: FORMS[inboxRequest.form],
           about: inboxRequest.about,
-          asks: inboxRequest.asks,
-          askedOf: nonEmpty(input.askedOf) ? UserId.of(input.askedOf) : null,
           now: this.clock.now(),
         }),
       );
@@ -103,7 +88,6 @@ export class InboxRequests implements InboxRequestsPort {
             taskId: task.id,
             form: FORMS[inboxRequest.form],
             about: inboxRequest.about,
-            askedOf: null,
             now: this.clock.now(),
           }),
         );
@@ -121,7 +105,7 @@ export class InboxRequests implements InboxRequestsPort {
     return existing?.id.value ?? null;
   }
 
-  resolve(input: AskedInboxRequest): Promise<void> {
+  resolve(input: InboxRequestOf): Promise<void> {
     const inboxRequest = {
       ...input,
       about: InboxRequestSubject.of(input.about),
@@ -151,7 +135,6 @@ export class InboxRequests implements InboxRequestsPort {
             taskId: task.id,
             form: FORMS[inboxRequest.form],
             about: inboxRequest.about,
-            askedOf: nonEmpty(input.askedOf) ? UserId.of(input.askedOf) : null,
             now,
           }).resolve(now),
         );

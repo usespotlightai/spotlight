@@ -48,7 +48,6 @@ const policyOf = (over: Partial<Parameters<typeof SearchPolicy.of>[0]> = {}) =>
 
 const due = (over: Partial<DueInput> = {}): DueInput => ({
   policy: policyOf(),
-  scores: true,
   lastStartedAt: null,
   alertPendingSince: null,
   now: NOW,
@@ -63,6 +62,7 @@ const set = (over: Partial<SetInput> = {}): SetInput => ({
   now: NOW,
   tooSmall: false,
   warnings: [],
+  objective: 'success',
   freshHeldOut: true,
   affordable: true,
   agent: AGENT,
@@ -86,17 +86,6 @@ describe('dueVerdict', () => {
       waiting,
     );
     expect(dueVerdict(due({ policy: null }))).toEqual(waiting);
-  });
-
-  it('skips a station with no judge and no check before anything else but the policy, and looks again a day later', () => {
-    expect(dueVerdict(due({ scores: false, busy: true }))).toEqual({
-      kind: 'skip',
-      reason: 'no-scoring',
-      checkAfter: ahead(DAY),
-    });
-    expect(
-      dueVerdict(due({ scores: false, policy: policyOf({ enabled: false }) })),
-    ).toEqual({ kind: 'wait', checkAfter: ahead(DAY) });
   });
 
   it('waits an hour while a search of the station runs', () => {
@@ -208,19 +197,6 @@ describe('setVerdict', () => {
       [
         {
           warnings: [
-            {
-              kind: 'judge-disagrees-with-people',
-              agreement: 0.2,
-              minAgreement: 0.6,
-              pairs: 12,
-            },
-          ],
-        },
-        'judge-disagrees-with-people',
-      ],
-      [
-        {
-          warnings: [
             { kind: 'no-headroom', gain: 0, low: -0.1, high: 0.1, answered: 5 },
           ],
         },
@@ -241,18 +217,45 @@ describe('setVerdict', () => {
     }
   });
 
-  it('starts despite warnings that do not skip: unmeasured noise, saturation and a judge nobody checked against people yet', () => {
+  it('starts despite warnings that do not skip: unmeasured noise and saturation', () => {
     expect(
       setVerdict(
         set({
           warnings: [
             { kind: 'noise-unmeasured' },
             { kind: 'saturated', rate: 1 },
-            { kind: 'judge-unmeasured', pairs: 3, minPairs: 10 },
           ],
         }),
       ),
     ).toEqual({ kind: 'go', agent: AGENT });
+  });
+
+  it('looks for the same success at less cost when the answers raise no success, and skips a search for more success', () => {
+    const noHeadroom = {
+      warnings: [
+        { kind: 'saturated', rate: 1 },
+        { kind: 'no-headroom', gain: 0, low: -0.1, high: 0.1, answered: 5 },
+      ],
+    } satisfies Partial<SetInput>;
+
+    expect(setVerdict(set({ ...noHeadroom, objective: 'cost' }))).toEqual({
+      kind: 'go',
+      agent: AGENT,
+    });
+    expect(
+      setVerdict(set({ ...noHeadroom, objective: 'success' })),
+    ).toMatchObject({ kind: 'skip', reason: 'no-headroom' });
+  });
+
+  it('skips a cost search for the health warnings that make any comparison unsafe', () => {
+    expect(
+      setVerdict(
+        set({
+          objective: 'cost',
+          warnings: [{ kind: 'flaky-checks', flaky: 1, rechecked: 5 }],
+        }),
+      ),
+    ).toMatchObject({ kind: 'skip', reason: 'flaky-checks' });
   });
 });
 
@@ -300,13 +303,12 @@ describe('requestRefusalOf', () => {
     pullRequestOpen: false,
     fitsMonth: true,
     takesRequest: true,
-    scores: true,
   };
 
-  it('takes a request at a free station that scores, else names the first reason it refuses', () => {
+  it('takes a request at a free station, else names the first reason it refuses', () => {
     expect(requestRefusalOf(free)).toBeNull();
     expect(
-      requestRefusalOf({ ...free, resultPending: true, scores: false }),
+      requestRefusalOf({ ...free, resultPending: true, takesRequest: false }),
     ).toBe('result-pending');
     expect(requestRefusalOf({ ...free, pullRequestOpen: true })).toBe(
       'pull-request-open',
@@ -317,6 +319,5 @@ describe('requestRefusalOf', () => {
     expect(requestRefusalOf({ ...free, takesRequest: false })).toBe(
       'request-limit',
     );
-    expect(requestRefusalOf({ ...free, scores: false })).toBe('no-scoring');
   });
 });

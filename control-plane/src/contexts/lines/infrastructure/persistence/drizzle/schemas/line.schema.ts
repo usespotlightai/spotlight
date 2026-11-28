@@ -28,6 +28,13 @@ export interface ReviewsRow {
   };
 }
 
+export interface MaintenanceRow {
+  readonly enabled: boolean;
+  readonly station: string | null;
+  readonly maxOpen: number;
+  readonly file: string;
+}
+
 export interface ReplayCheckRow {
   readonly maxRegressions: number;
   readonly ceiling: number;
@@ -71,8 +78,6 @@ export interface ConfigSourceRow {
 export interface StationJudgeRow {
   readonly claims: readonly string[];
   readonly passThreshold: number;
-  readonly sample: number;
-  readonly minAgreement: number;
 }
 
 export interface StationAlertRow {
@@ -99,6 +104,7 @@ export const line = pgTable(
     replayCheck: jsonb('replay_check').$type<ReplayCheckRow>(),
     search: jsonb('search').$type<LineSearchRow>(),
     source: jsonb('source').$type<ConfigSourceRow>(),
+    maintenance: jsonb('maintenance').$type<MaintenanceRow>(),
     runners: jsonb('runners').$type<string[]>().notNull().default([]),
     warmSandboxes: integer('warm_sandboxes').notNull().default(0),
     defaultAssignee: text('default_assignee'),

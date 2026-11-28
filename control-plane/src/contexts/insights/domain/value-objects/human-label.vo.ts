@@ -44,8 +44,4 @@ export class HumanLabel {
   get mergedOnly(): boolean {
     return this.from === 'merged';
   }
-
-  agreesWith(judge: { readonly passes: boolean }): boolean {
-    return judge.passes === this.passes;
-  }
 }

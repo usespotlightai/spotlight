@@ -51,14 +51,6 @@ export class RunEvidences implements RunEvidencePort {
     private readonly readings: RunJournalReadingsPort,
   ) {}
 
-  async hasTask(runId: string): Promise<boolean> {
-    const subject = (await this.dispatches.find(RunId.of(runId)))?.subject;
-
-    return Boolean(
-      subject?.kind === 'task' && (await this.tasks.find(subject.taskId)),
-    );
-  }
-
   async of(runId: string): Promise<EvidencedRun | null> {
     const run = await this.found(RunId.of(runId));
     const dispatch = run ? await this.dispatches.find(run.runId) : null;

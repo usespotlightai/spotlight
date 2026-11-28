@@ -94,14 +94,6 @@ export type StationJudgeResponseDto = {
    * The share of claims a run must meet to pass, above 0, up to 1. 1 means every claim
    */
   passThreshold: number;
-  /**
-   * The share of runs judged, from 0 to 1
-   */
-  sample: number;
-  /**
-   * How often the judge must agree with people, from 0 to 1, before its verdicts show on runs.
-   */
-  minAgreement: number;
 };
 
 export type StationAlertResponseDto = {
@@ -245,6 +237,10 @@ export type StationResponseDto = {
    * Judges the station’s runs against checkable claims. Null when none is set.
    */
   judge: StationJudgeResponseDto | null;
+  /**
+   * The question the judge asks of every replay of the station, before its claims. Null for a backlog or the completed station.
+   */
+  referenceQuestion: string | null;
   /**
    * When a measure of the station’s runs worsens enough to warn about, in the order they were written
    */
@@ -2840,21 +2836,6 @@ export type SkillViewResponseDto = {
   hash: string;
 };
 
-export type JudgeViewResponseDto = {
-  /**
-   * The SHA-256 of the judge's claims and pass threshold
-   */
-  rubricHash: string;
-  /**
-   * The share of runs judged
-   */
-  sample: number;
-  /**
-   * How often the judge must agree with people
-   */
-  minAgreement: number;
-};
-
 export type RunStationConfigResponseDto = {
   prompt: string | null;
   harness: string;
@@ -2867,7 +2848,6 @@ export type RunStationConfigResponseDto = {
   tools: Array<string>;
   decisions: boolean;
   memories: boolean;
-  judge: JudgeViewResponseDto | null;
 };
 
 export type HistoryConfigResponseDto = {
@@ -3154,9 +3134,9 @@ export type InboxPartPreviewResponseDto = {
   /**
    * The kind of the newest unread part, preferring one that blocks the line
    */
-  kind: 'question' | 'failure' | 'judge-question' | 'memories' | 'alert';
+  kind: 'question' | 'failure' | 'memories' | 'alert';
   /**
-   * How many unread questions are of that kind
+   * How many unread parts are of that kind
    */
   count: number;
 };
@@ -3167,21 +3147,17 @@ export type InboxPartResponseDto = {
    */
   id: string;
   /**
-   * What waits: question when a station asks, failure when a run failed or was refused and waits for an answer, judge-question when the judge and people disagree on a run, memories when a run proposed memories, alert when a station alert fired. Only question and failure block the line
+   * What waits: question when a station asks, failure when a run failed or was refused and waits for an answer, memories when a run proposed memories, alert when a station alert fired. Only question and failure block the line
    */
-  kind: 'question' | 'failure' | 'judge-question' | 'memories' | 'alert';
+  kind: 'question' | 'failure' | 'memories' | 'alert';
   /**
    * The form of the inbox request; null for a conversation
    */
-  form: 'memories' | 'alert' | 'judge-disagreement' | null;
+  form: 'memories' | 'alert' | null;
   /**
-   * What the inbox request is about: for memories, the run that proposed them; for alert, the alert; for judge-disagreement, the disagreement. Null for a conversation
+   * What the inbox request is about: for memories, the run that proposed them; for alert, the alert. Null for a conversation
    */
   about: string | null;
-  /**
-   * How many questions it puts to the person: one, or for a judge question each disputed claim still unanswered. The unread count and the preview count in questions
-   */
-  asks: number;
   /**
    * When it last arrived
    */
@@ -3454,17 +3430,13 @@ export type InboxItemResponseDto = {
    */
   unread: boolean;
   /**
-   * How many questions on it the person has not seen yet: one per part, or per disputed claim still unanswered for a judge question. The inbox badge is the sum of these over the open entries
+   * How many parts of it the person has not seen yet. The inbox badge is the sum of these over the open entries
    */
   unreadCount: number;
   /**
    * What the row previews: the newest unread part, preferring one that blocks the line; once all is read, the newest part that still waits on the person. Null when nothing is unread and nothing waits
    */
   latest: InboxPartPreviewResponseDto | null;
-  /**
-   * True when what the row previews is only judge questions, so none of it blocks the line
-   */
-  quiet: boolean;
   /**
    * The conversation it opens on, to answer, read or resolve; null when the task has no conversation waiting on the person
    */
@@ -3509,7 +3481,7 @@ export type InboxNoticeResponseDto = {
   /**
    * ended when work the person started has ended and they may want to act on how; advice when it carries on but suggests something they could fix
    */
-  form: 'ended' | 'advice';
+  form: 'ended' | 'advice' | 'pattern';
   headline: string;
   /**
    * What happened, then what it suggests, one point each
@@ -3730,17 +3702,13 @@ export type InboxItemViewResponseDto = {
    */
   unread: boolean;
   /**
-   * How many questions on it the person has not seen yet: one per part, or per disputed claim still unanswered for a judge question. The inbox badge is the sum of these over the open entries
+   * How many parts of it the person has not seen yet. The inbox badge is the sum of these over the open entries
    */
   unreadCount: number;
   /**
    * What the row previews: the newest unread part, preferring one that blocks the line; once all is read, the newest part that still waits on the person. Null when nothing is unread and nothing waits
    */
   latest: InboxPartPreviewResponseDto | null;
-  /**
-   * True when what the row previews is only judge questions, so none of it blocks the line
-   */
-  quiet: boolean;
   /**
    * The conversation it opens on, to answer, read or resolve; null when the task has no conversation waiting on the person
    */
@@ -3899,6 +3867,11 @@ export type TaskNoteResponseDto = {
   body: string;
 };
 
+/**
+ * Who opened the task: a person, an integration, or maintenance, which files a task to fix the cause of a repeated correction
+ */
+export type TaskOrigin = 'person' | 'integration' | 'maintenance';
+
 export type TaskHoldResponseDto = {
   by: TaskPersonResponseDto;
   startedAt: string;
@@ -4004,6 +3977,10 @@ export type TaskResponseDto = {
    * The integration that opened it, or null where a person created it
    */
   source: string | null;
+  /**
+   * Who opened the task: a person, an integration, or maintenance, which files a task to fix the cause of a repeated correction
+   */
+  origin: TaskOrigin;
   /**
    * The person who drives the task at its station in place of the line, or null where the line drives it
    */
@@ -4130,7 +4107,7 @@ export type TeamRunPageResponseDto = {
 export type RunConfigChangeResponseDto = {
   part: 'prompt' | 'harness' | 'model' | 'effort' | 'profile' | 'image' | 'repository' | 'skill' | 'tool' | 'decisions' | 'memories' | 'judge';
   /**
-   * The repository, skill or tool changed, where the part has several, or the judge setting changed
+   * The repository, skill or tool changed, where the part has several, or claims when the claims of the judge changed
    */
   name: string | null;
   kind: 'added' | 'removed' | 'changed';
@@ -4879,1313 +4856,247 @@ export type PushUnsubscriptionRequestDto = {
   endpoint: string;
 };
 
-export type SubmitAssistResultRequestDto = {
+export type GroupingSpendResponseDto = {
+  month: string;
+  spentUsd: number;
+  capUsd: number;
   /**
-   * The one JSON result of the assist session, in the shape its kind asks for
+   * Sessions that ran with no price in USD, each charged 0.25 USD against the cap
    */
-  result: {
-    [key: string]: unknown;
-  };
+  unpriced: number;
+  /**
+   * Sessions whose cost was never reported, because they failed to finish, waited too long or their task was deleted, each charged 0.25 USD against the cap
+   */
+  estimated: number;
 };
 
-export type AssistResultAcceptedResponseDto = {
-  accepted: true;
+/**
+ * insufficient while either side has fewer than 5 runs
+ */
+export type CorrectionRateVerdict = 'better' | 'worse' | 'unchanged' | 'insufficient';
+
+export type CorrectionRateChangeResponseDto = {
+  /**
+   * Corrections per run before
+   */
+  before: number | null;
+  /**
+   * Corrections per run after
+   */
+  after: number | null;
+  /**
+   * insufficient while either side has fewer than 5 runs
+   */
+  verdict: CorrectionRateVerdict;
 };
 
-export type TeamSkillResponseDto = {
-  key: string;
-  description: string;
+export type MaintenanceMeasuresResponseDto = {
+  /**
+   * Patterns filed as a maintenance task, a station search or a memory
+   */
+  filed: number;
+  /**
+   * Patterns a person dismissed
+   */
+  dismissed: number;
+  /**
+   * Maintenance tasks whose pull request merged
+   */
+  merged: number;
+  /**
+   * Maintenance tasks closed or completed without a merge
+   */
+  closed: number;
+  /**
+   * Corrections a history check caught
+   */
+  caught: number;
+  /**
+   * Corrections a history check could check
+   */
+  checked: number;
 };
 
-export type TeamSkillsResponseDto = {
-  skills: Array<TeamSkillResponseDto>;
+export type CorrectionPatternType = 'codebase' | 'station' | 'process';
+
+export type CorrectionPatternState = 'watching' | 'surfaced' | 'filed' | 'fixing' | 'resolved' | 'dismissed';
+
+export type PatternRouteKind = 'task' | 'search' | 'memory';
+
+export type PatternRouteResponseDto = {
+  kind: PatternRouteKind;
+  taskId: string | null;
+  memoryId: string | null;
 };
 
-export type SkillSecretResponseDto = {
-  name: string;
-  description: string;
-};
-
-export type SkillResourceResponseDto = {
-  /**
-   * Issued by Spotlight when the resource is created, and never changed
-   */
-  id: string;
-  /**
-   * Rises with every change; the ETag carries it, and a write sends it back as If-Match
-   */
-  version: number;
-  /**
-   * Names the resource within its workspace; terraform import takes it
-   */
-  address: string;
-  /**
-   * What would work better, though nothing stops it working; not settable
-   */
-  warnings: Array<FieldErrorResponseDto>;
-  /**
-   * The team it belongs to
-   */
-  teamId: string;
-  /**
-   * What stations enable it by. Immutable: changing it means replacing the skill
-   */
-  key: string;
-  /**
-   * Each file in the skill’s folder, by its path within it; SKILL.md is the one the skill is read from
-   */
-  files: {
-    [key: string]: string;
-  };
-  /**
-   * What SKILL.md says it is for; not settable
-   */
-  description: string;
-  /**
-   * The secrets SKILL.md requires; not settable
-   */
-  secrets: Array<SkillSecretResponseDto>;
-  /**
-   * The tools SKILL.md uses; not settable
-   */
-  tools: Array<string>;
-};
-
-export type SkillResourceListResponseDto = {
-  /**
-   * Every one there is, each as a read returns it, in address order
-   */
-  items: Array<SkillResourceResponseDto>;
-};
-
-export type PermissionsResponseDto = {
-  /**
-   * What the harness may do without asking: read, edit or execute, alone or with a pattern
-   */
-  allow: Array<string>;
-  /**
-   * What the harness asks a person about first; the ask goes to their inbox as an approval
-   */
-  ask: Array<string>;
-  /**
-   * What the harness may never do
-   */
-  deny: Array<string>;
-};
-
-export type McpServerResponseDto = {
-  name: string;
+export type HistoryCheckResponseDto = {
   command: string;
-  args: Array<string>;
-  /**
-   * Environment for the server. A value is plain text, stored and shown as written, or a reference to a workspace secret, as in secret.LINEAR_API_KEY: the reference must name a secret the workspace has, and the server gets only a stand-in, since egress injects the value into its requests to the hosts the secret is bound to.
-   */
-  env: {
-    [key: string]: string;
-  };
+  at: string;
+  caught: number;
+  missed: number;
+  tooWide: number;
+  notCheckable: number;
 };
 
-export type HarnessProfileResourceResponseDto = {
-  /**
-   * Issued by Spotlight when the resource is created, and never changed
-   */
+export type CorrectionPatternResponseDto = {
   id: string;
-  /**
-   * Rises with every change; the ETag carries it, and a write sends it back as If-Match
-   */
-  version: number;
-  /**
-   * Names the resource within its workspace; terraform import takes it
-   */
-  address: string;
-  /**
-   * What would work better, though nothing stops it working; not settable
-   */
-  warnings: Array<FieldErrorResponseDto>;
-  /**
-   * The team it belongs to
-   */
-  teamId: string;
-  /**
-   * What stations name it by. Immutable: changing it means replacing the profile
-   */
+  lineId: string;
   key: string;
-  /**
-   * Coarse rules every harness is told in its own terms; where one cannot say a rule, warnings name the approximation
-   */
-  permissions: PermissionsResponseDto;
-  /**
-   * Stdio MCP servers, handed to each harness in its own format
-   */
-  mcpServers: Array<McpServerResponseDto>;
-  /**
-   * Each harness’s own settings, passed through as it reads them: Claude Code settings JSON, Codex config.toml text, Cursor CLI config JSON
-   */
-  native: {
-    [key: string]: unknown;
-  };
-  /**
-   * Workspace secrets that the runs of this profile get, by name. Egress puts each value in place of its stand-in in the requests a run sends to the hosts the secret is bound to, and the run never sees the value. The run’s briefing says where to send each stand-in. Each name must be a secret the workspace has.
-   */
-  secrets: Array<string>;
-  /**
-   * Environment variables that the runs of this profile get, each the real value of a workspace secret, as in GITHUB_APP_PRIVATE_KEY = DEV_GITHUB_APP_KEY. The agent and every process in the sandbox can read the value, so name only secrets made for this. Each secret must have sandbox = "env". The runner sets PATH, HOME, USER, LOGNAME, SHELL, TERM, COLORTERM, the SPOTLIGHT_ variables, the proxy variables and the CA variables, so these are refused, in any case. A variable that a harness sets itself, such as ANTHROPIC_API_KEY, and TRACEPARENT, which the harness command sets on every run, are refused too.
-   */
-  env: {
-    [key: string]: string;
-  };
-};
-
-export type HarnessProfileResourceListResponseDto = {
-  /**
-   * Every one there is, each as a read returns it, in address order
-   */
-  items: Array<HarnessProfileResourceResponseDto>;
-};
-
-export type TerraformFileResponseDto = {
-  /**
-   * Where the file goes, relative to the Terraform module
-   */
-  path: string;
-  content: string;
-};
-
-export type WorkspaceTerraformResponseDto = {
-  /**
-   * terraform.tf with the required provider; imports.tf with an import block for each resource; one file per concern (workspace.tf, secrets.tf, runners.tf, and per team team-<team>.tf, line-<team>-<line>.tf, integration-<team>-<integration>.tf, skills-<team>.tf, hooks-<team>.tf, profiles-<team>.tf) with references between them; variables.tf, declaring a sensitive variable for each value Spotlight never returns (secret values, runner tokens); .gitignore; and every prompt and skill file the module reads with file(), byte for byte; ordered by path
-   */
-  files: Array<TerraformFileResponseDto>;
-};
-
-export type ResourceHclResponseDto = {
-  /**
-   * The resource as HCL, formatted as terraform fmt would: any variable it reads, then an import block that imports it, then the resource, referring to the resources it names
-   */
-  hcl: string;
-  /**
-   * The prompt and skill files the HCL reads with file()
-   */
-  files: Array<TerraformFileResponseDto>;
-};
-
-export type DiffHunkResponseDto = {
-  id: string;
-  oldStart: number;
-  oldLines: number;
-  newStart: number;
-  newLines: number;
-  /**
-   * The hunk as git diff prints it, from its @@ line; empty where the file has no lines to show
-   */
-  patch: string;
-};
-
-export type DiffFileResponseDto = {
-  path: string;
-  previousPath: string | null;
-  status: 'added' | 'deleted' | 'modified' | 'renamed';
-  binary: boolean;
-  hunks: Array<DiffHunkResponseDto>;
-};
-
-export type StackHunkResponseDto = {
-  /**
-   * A hunk of the layer
-   */
-  hunk: string;
-};
-
-export type FileNoteResponseDto = {
-  path: string;
-  /**
-   * What changed in the file for this layer, and why
-   */
-  note: string;
-};
-
-export type QuestionAnswerResponseDto = {
-  questionId: string;
-  /**
-   * What the reviewer answered; null when they did not know
-   */
-  reply: string | null;
-  /**
-   * Where grading the reply stands: pending until a session grades it, failed when none could, graded once the verdict is in. An answer of "I don’t know" is graded at once
-   */
-  grading: 'pending' | 'graded' | 'failed';
-  /**
-   * The grade of the reply; null until it is graded
-   */
-  verdict: 'right' | 'partly-right' | 'missed' | null;
-  /**
-   * What the answer missed or got wrong, or one fact it left out
-   */
-  feedback: string | null;
-  /**
-   * The answer that Spotlight expected; null while the answer is outdated, so it is shown only once the reviewer answers the question as it is asked now
-   */
-  expected: string | null;
-  /**
-   * True when the reviewer answered the question while it expected another answer; the reply and verdict are then the earlier ones, and feedback and expected are null
-   */
-  outdated: boolean;
-};
-
-export type LayerQuestionResponseDto = {
-  id: string;
-  question: string;
-  /**
-   * The hunks that show the answer
-   */
-  hunks: Array<string>;
-  /**
-   * The caller’s answer, with the expected answer; null until the caller answers
-   */
-  answered: QuestionAnswerResponseDto | null;
-};
-
-export type LayerRevisionResponseDto = {
-  /**
-   * How the layer compares with the previous stack: unchanged, modified or added
-   */
-  status: 'unchanged' | 'modified' | 'added';
-  /**
-   * The layer it follows in the previous stack; null when the layer is added
-   */
-  previous: string | null;
-};
-
-export type StackLayerResponseDto = {
-  id: string;
-  title: string;
   summary: string;
-  hunks: Array<StackHunkResponseDto>;
+  type: CorrectionPatternType;
+  state: CorrectionPatternState;
   /**
-   * One note per file the layer touches; empty for incidental changes
+   * Corrections times tasks within the last 14 days
    */
-  notes: Array<FileNoteResponseDto>;
+  rank: number;
+  corrections: number;
+  tasks: number;
   /**
-   * Questions that test whether the reviewer understood the layer; empty for incidental changes
+   * Within the last 14 days
    */
-  questions: Array<LayerQuestionResponseDto>;
+  recentCorrections: number;
   /**
-   * How the layer compares with the previous stack; null when the stack follows no previous stack
+   * Within the last 14 days
    */
-  revision: LayerRevisionResponseDto | null;
+  recentTasks: number;
+  lastCorrectedAt: string;
+  surfacedAt: string | null;
+  fixingSince: string | null;
+  dismissedUntil: string | null;
+  route: PatternRouteResponseDto | null;
+  historyCheck: HistoryCheckResponseDto | null;
+  /**
+   * How often people corrected this in the 30 days before the fix against since, per run at its stations
+   */
+  fix: CorrectionRateChangeResponseDto | null;
 };
 
-export type StackCohortResponseDto = {
+export type LineMaintenanceResponseDto = {
+  lineId: string;
+  /**
+   * Whether patterns surface on this line
+   */
+  enabled: boolean;
+  /**
+   * Whether codebase patterns are filed as tasks without asking
+   */
+  automatic: boolean;
+  maxOpen: number;
+  /**
+   * Maintenance tasks open now
+   */
+  open: number;
+  /**
+   * The station maintenance tasks are filed at
+   */
+  station: string | null;
+  /**
+   * Whether maintenance is off because the line has several work stations and names none for maintenance tasks
+   */
+  needsStation: boolean;
+  spend: GroupingSpendResponseDto;
+  /**
+   * Corrections per run on the line in the last 30 days against the 30 before
+   */
+  correctionRate: CorrectionRateChangeResponseDto;
+  measures: MaintenanceMeasuresResponseDto;
+  patterns: Array<CorrectionPatternResponseDto>;
+};
+
+export type CorrectionSource = 'message' | 'sent-back' | 'held' | 'review-comment' | 'push' | 'revert';
+
+/**
+ * What the history check found for it
+ */
+export type CorrectionCheckOutcome = 'caught' | 'missed' | 'too-wide' | 'not-checkable';
+
+export type CorrectionResponseDto = {
   id: string;
-  kind: 'change' | 'incidental';
-  title: string;
-  intent: string;
-  layers: Array<StackLayerResponseDto>;
-};
-
-export type RemovedLayerResponseDto = {
-  /**
-   * The layer in the previous stack
-   */
-  previous: string;
-  cohort: string;
-  title: string;
-};
-
-export type CheckedStepResponseDto = {
-  /**
-   * The step it ran: whole, or the layer it checked
-   */
-  step: string;
-  passed: boolean;
-  /**
-   * The end of what the check printed
-   */
-  output: string;
-  durationMs: number;
-};
-
-export type StackCheckResponseDto = {
-  command: string;
-  status: 'waiting' | 'checked' | 'skipped';
-  /**
-   * Why it was skipped, where it was
-   */
-  reason: string | null;
-  whole: CheckedStepResponseDto | null;
-  layers: Array<CheckedStepResponseDto>;
-};
-
-export type PushOriginResponseDto = {
-  /**
-   * The commit that the person pushed
-   */
-  head: string;
-  /**
-   * The GitHub login of the person who pushed
-   */
-  pushedBy: string | null;
-};
-
-export type ChangeStackResponseDto = {
-  id: string;
-  repository: string | null;
-  state: 'generating' | 'ready' | 'failed';
-  failure: string | null;
-  files: Array<DiffFileResponseDto>;
-  cohorts: Array<StackCohortResponseDto>;
-  /**
-   * Layers of the previous stack that this stack no longer has
-   */
-  removed: Array<RemovedLayerResponseDto>;
-  /**
-   * What the check ran and what each step printed
-   */
-  check: StackCheckResponseDto | null;
-  /**
-   * The run whose changes the stack shows, or null for a push
-   */
-  runId: string | null;
-  /**
-   * The push to the pull request that the stack shows, or null for a run
-   */
-  push: PushOriginResponseDto | null;
-};
-
-export type ChangeStacksResponseDto = {
-  /**
-   * Newest first
-   */
-  stacks: Array<ChangeStackResponseDto>;
-};
-
-export type AnswerQuestionRequestDto = {
-  /**
-   * The answer in the reviewer’s own words; null to say they do not know
-   */
-  reply: string | null;
-};
-
-export type LatestChangeStackResponseDto = {
-  repository: string | null;
-  state: 'generating' | 'ready' | 'failed';
-  checkStatus: 'waiting' | 'checked' | 'skipped' | null;
-  /**
-   * Lines added across the stack
-   */
-  added: number;
-  /**
-   * Lines removed across the stack
-   */
-  removed: number;
-};
-
-export type NewestChangeStackResponseDto = {
-  /**
-   * The newest change stack generated, if any
-   */
-  latest: LatestChangeStackResponseDto | null;
-};
-
-export type PublicLayerQuestionResponseDto = {
-  id: string;
-  question: string;
-  /**
-   * The hunks that show the answer
-   */
-  hunks: Array<string>;
-};
-
-export type PublicStackLayerResponseDto = {
-  id: string;
-  title: string;
-  summary: string;
-  hunks: Array<StackHunkResponseDto>;
-  notes: Array<FileNoteResponseDto>;
-  questions: Array<PublicLayerQuestionResponseDto>;
-  revision: LayerRevisionResponseDto | null;
-};
-
-export type PublicStackCohortResponseDto = {
-  id: string;
-  kind: 'change' | 'incidental';
-  title: string;
-  intent: string;
-  layers: Array<PublicStackLayerResponseDto>;
-};
-
-export type PublicChangeStackResponseDto = {
-  id: string;
-  repository: string;
-  state: 'generating' | 'ready' | 'failed';
-  files: Array<DiffFileResponseDto>;
-  cohorts: Array<PublicStackCohortResponseDto>;
-  /**
-   * Layers of the previous stack that this stack no longer has
-   */
-  removed: Array<RemovedLayerResponseDto>;
-};
-
-export type PublicChangeStacksResponseDto = {
-  stacks: Array<PublicChangeStackResponseDto>;
-};
-
-export type DecisionMergeResponseDto = {
-  repository: string;
-  /**
-   * The commit the merge made
-   */
-  commit: string;
-  at: string;
-};
-
-export type DisputeResponseDto = {
-  id: string;
-  /**
-   * The file of the decision it is about
-   */
-  path: string;
-  /**
-   * The person who disputed it
-   */
-  by: string;
-  byName: string | null;
-  reason: string;
-  at: string;
-};
-
-export type DecisionResponseDto = {
-  /**
-   * Disputes name the decision by this
-   */
-  id: string;
-  kind: 'trade-off' | 'assumption' | 'limitation' | 'rejected-approach' | 'deviation';
-  title: string;
-  /**
-   * What led the agent to it, and what it costs
-   */
-  why: string;
-  /**
-   * The options the agent weighed and set aside
-   */
-  alternatives: Array<string>;
-  /**
-   * The changed files it covers, from the working copy root
-   */
-  paths: Array<string>;
-  /**
-   * The run whose agent recorded it; its journal holds the journal steps
-   */
-  runId: string;
-  /**
-   * Where the agent reasoned it, as numbers of steps in the journal of its run: (attempt − 1) × 1,000,000 + its position in that attempt’s journal, from 0. Empty when the agent recorded the decision itself; only decisions drafted from a journal cite steps
-   */
-  journalSteps: Array<number>;
-  /**
-   * Who says it is wrong or out of date, and why
-   */
-  disputes: Array<DisputeResponseDto>;
-};
-
-export type TaskDecisionsResponseDto = {
-  status: 'proposed' | 'merged';
-  /**
-   * One merge for each repository whose pull request merged, oldest first
-   */
-  merges: Array<DecisionMergeResponseDto>;
-  /**
-   * Deviations and limitations first
-   */
-  decisions: Array<DecisionResponseDto>;
-};
-
-export type DisputeDecisionRequestDto = {
-  /**
-   * Why the decision is wrong or out of date
-   */
-  reason: string;
-  /**
-   * The file of the decision the dispute is about
-   */
-  path: string;
-};
-
-export type MergedDecisionsResponseDto = {
   taskId: string;
-  repository: string;
-  /**
-   * The commit the merge made
-   */
-  commit: string;
-  mergedAt: string;
-  /**
-   * Those that cover the paths in the query; deviations and limitations first
-   */
-  decisions: Array<DecisionResponseDto>;
-};
-
-export type MergedDecisionListResponseDto = {
-  /**
-   * Newest merge first, at most fifty
-   */
-  merges: Array<MergedDecisionsResponseDto>;
-};
-
-export type GenerateChangeStackRequestDto = {
-  /**
-   * The changes, as the output of git diff
-   */
-  diff: string;
-  /**
-   * Which checkout the changes are from
-   */
-  repository: {
-    [key: string]: unknown;
-  } | null;
-  /**
-   * The commit of the checkout when the run began
-   */
-  base: {
-    [key: string]: unknown;
-  } | null;
-};
-
-export type SkippedCheckRequestDto = {
-  /**
-   * Why the runner could not check the stack at all
-   */
-  code: 'no-base' | 'no-checkout' | 'checkout-failed' | 'setup-failed' | 'working-copy-failed' | 'out-of-time' | 'no-image';
-  /**
-   * What it printed while trying, where that helps
-   */
-  detail?: string | null;
-};
-
-export type CheckedStepRequestDto = {
-  /**
-   * The step it ran: "whole", or the layer it checked
-   */
-  step: string;
-  passed: boolean;
-  /**
-   * The end of what the check printed
-   */
-  output: string;
-  durationMs: number;
-};
-
-export type RecordChangeStackCheckRequestDto = {
-  /**
-   * Set where the stack could not be checked at all
-   */
-  skipped?: SkippedCheckRequestDto | null;
-  steps?: Array<CheckedStepRequestDto>;
-};
-
-export type RecordPushDiffRequestDto = {
-  /**
-   * The changes of the pull request, as the output of git diff
-   */
-  diff: string;
-  /**
-   * The merge base of the pushed head and the base branch
-   */
-  base: string;
-};
-
-export type FailPushDiffRequestDto = {
-  /**
-   * Why the runner could not make the diff
-   */
-  reason: string;
-};
-
-export type RecordedDecisionRequestDto = {
-  kind: 'trade-off' | 'assumption' | 'limitation' | 'rejected-approach' | 'deviation';
-  /**
-   * What the agent chose, at most 120 characters
-   */
-  title: string;
-  /**
-   * What led the agent to it, and what it costs, at most 2000 characters
-   */
-  why: string;
-  /**
-   * At most five options the agent weighed and set aside
-   */
-  alternatives: Array<string>;
-  /**
-   * One to twenty changed files it covers, from the working copy root
-   */
-  paths: Array<string>;
-};
-
-export type RecordDecisionsRequestDto = {
-  /**
-   * One to twenty decisions
-   */
-  decisions: Array<RecordedDecisionRequestDto>;
-};
-
-export type RecordedDecisionsResponseDto = {
-  /**
-   * The id of each decision among the task’s decisions, in the order sent. A decision the task holds already keeps its id
-   */
-  ids: Array<string>;
-};
-
-export type PullRequestLandingResponseDto = {
-  /**
-   * The repository a review or comment names; none for one that names no repository
-   */
+  source: CorrectionSource;
+  text: string | null;
   repository: string | null;
+  path: string | null;
+  lineStart: number | null;
+  lineEnd: number | null;
   /**
-   * routed: lands on pullRequest; waiting: lands when the task opens a pull request in the repository; ambiguous: names no repository while the task has more than one pull request, and lands nowhere
+   * The agent commit a person pushed over
    */
-  route: 'routed' | 'waiting' | 'ambiguous';
+  before: string | null;
   /**
-   * The pull request it lands on, when routed
+   * The commit the person pushed
    */
-  pullRequest: string | null;
+  after: string | null;
+  at: string;
+  /**
+   * What the history check found for it
+   */
+  checked: CorrectionCheckOutcome | null;
 };
 
-export type ReviewCommentResponseDto = {
-  id: string;
-  /**
-   * The repository the file is in; none when it was not named
-   */
-  repository: string | null;
-  path: string;
-  /**
-   * Which side of the change its lines are on; none on the whole file
-   */
-  side: 'new' | 'old';
-  /**
-   * The line it ends on; none for a comment on the whole file
-   */
-  line: number | null;
-  /**
-   * Where it starts, when it is on several lines
-   */
-  startLine: number | null;
-  /**
-   * Markdown
-   */
-  body: string;
-  authorName: string;
-  authorLogin: string | null;
-  /**
-   * Their picture
-   */
-  authorImage: string | null;
-  /**
-   * Whether the caller wrote it
-   */
-  viewerIsAuthor: boolean;
-  /**
-   * Whether an agent wrote it, reviewing
-   */
-  isAgentAuthored: boolean;
-  /**
-   * The first comment of the thread this answers
-   */
-  replyTo: string | null;
-  /**
-   * draft: only its author sees it; sending: on its way to GitHub; posted: on GitHub; failed: GitHub answered with an error
-   */
-  state: 'draft' | 'sending' | 'posted' | 'failed';
-  failure: string | null;
-  url: string | null;
-  createdAt: string;
-  editedAt: string | null;
+export type CorrectionPatternDetailResponseDto = {
+  pattern: CorrectionPatternResponseDto;
+  corrections: Array<CorrectionResponseDto>;
 };
 
-export type ReviewResponseDto = {
-  id: string;
+export type TaskMaintenanceResponseDto = {
   /**
-   * The repository it reviews; none when it was not named
+   * The pattern the task was filed to fix, when it was
    */
-  repository: string | null;
-  authorName: string;
-  viewerIsAuthor: boolean;
-  /**
-   * Whether an agent submitted it
-   */
-  isAgentAuthored: boolean;
-  verdict: 'comment' | 'approve' | 'request-changes';
-  body: string;
-  state: 'draft' | 'sending' | 'posted' | 'failed';
-  failure: string | null;
-  submittedAt: string;
+  fixes: CorrectionPatternDetailResponseDto | null;
 };
 
-export type CodeReviewResponseDto = {
-  /**
-   * Where a review or comment lands: one entry for no repository, and one for the repository of each pull request of the task. A repository not in the list waits for its pull request
-   */
-  landings: Array<PullRequestLandingResponseDto>;
-  comments: Array<ReviewCommentResponseDto>;
-  reviews: Array<ReviewResponseDto>;
-};
-
-export type DraftReviewCommentRequestDto = {
-  body: string;
-  /**
-   * The repository the file is in, as the run checked it out; its comments go to that repository’s pull request
-   */
-  repository?: string;
-  path?: string;
-  /**
-   * The side of the change the lines are on; none on the whole file
-   */
-  side?: 'new' | 'old';
-  /**
-   * The line it ends on; none for a comment on the whole file
-   */
-  line?: number;
-  /**
-   * Where a comment on several lines starts, on the same side
-   */
-  startLine?: number | null;
-  /**
-   * The comment this answers; the reply lands on its line. A comment on the whole file answers the file’s thread by itself
-   */
-  replyTo?: string;
-};
-
-export type CreatedIdResponseDto = {
-  id: string;
-};
-
-export type EditReviewCommentRequestDto = {
-  body: string;
-};
-
-export type SubmitReviewRequestDto = {
-  verdict: 'comment' | 'approve' | 'request-changes';
-  body?: string;
-  /**
-   * The repository the review is on; it takes that repository’s drafts and goes to its pull request
-   */
-  repository?: string;
-};
-
-export type ConnectIntegrationRequestDto = {
-  /**
-   * Whose connection to make: the team’s, which only an admin makes, or the requester’s own
-   */
-  actsAs?: 'team' | 'requester';
-  /**
-   * Where in the app to return to after the connection, as a path in a workspace’s inbox or settings. For any other value, the app returns to the team’s integrations.
-   */
-  returnTo?: string;
-};
-
-export type OAuth2StartResponseDto = {
-  /**
-   * Where to send the person to authorize the connection
-   */
-  url: string;
-};
-
-export type ConnectionToolRuleResponseDto = {
-  tool: string;
-  /**
-   * What the caller requires of calls made with their connection: allowed follows the team, needs-approval asks them first, blocked never sends
-   */
-  rule: 'allowed' | 'needs-approval' | 'blocked';
-};
-
-export type MyConnectionResponseDto = {
-  integration: string;
-  /**
-   * The account name of the person on the service
-   */
-  linkedAccount: string | null;
-  connectedAt: string;
-  /**
-   * Each tool the integration offers, with the caller’s rule for calls made with this connection
-   */
-  tools: Array<ConnectionToolRuleResponseDto>;
-};
-
-export type PersonConnectionResponseDto = {
-  integration: string;
-  /**
-   * The account name of the person on the service
-   */
-  linkedAccount: string | null;
-  connectedAt: string;
-  personId: string;
-  name: string;
-};
-
-export type IntegrationConnectionsResponseDto = {
-  /**
-   * The connections the caller made themselves
-   */
-  mine: Array<MyConnectionResponseDto>;
-  /**
-   * Who in the team has connected what, shown to admins only; it never contains a token
-   */
-  people: Array<PersonConnectionResponseDto> | null;
-};
-
-export type SetToolRuleRequestDto = {
-  /**
-   * What to require of calls made with the caller’s connection; it can only make the team’s rule stricter
-   */
-  rule: 'allowed' | 'needs-approval' | 'blocked';
-};
-
-export type ApiSpecResponseDto = {
-  /**
-   * The kind of API spec that its tools are generated from: an OpenAPI document, a GraphQL schema or an MCP server
-   */
-  kind: 'openapi' | 'graphql' | 'mcp';
-  /**
-   * The sha256 of the spec that Spotlight last fetched. It does not change when a later fetch fails. It is null when Spotlight never fetched the spec
-   */
-  hash: string | null;
-  /**
-   * When Spotlight last fetched the spec
-   */
-  readAt: string;
-  /**
-   * Why Spotlight could not fetch the spec the last time, or null when it could. Spotlight fetches the spec again when its url, document, baseUrl, revision or depth changes, on each update after a failed fetch, and when the integration is connected. Spotlight lists the tools of an MCP server again every SPOTLIGHT_MCP_RELIST_SECONDS
-   */
-  problem: string | null;
-  /**
-   * How many of its tools were generated from the spec
-   */
-  tools: number;
-};
-
-export type IntegrationResourceResponseDto = {
-  /**
-   * Issued by Spotlight when the resource is created, and never changed
-   */
-  id: string;
-  /**
-   * Rises with every change; the ETag carries it, and a write sends it back as If-Match
-   */
-  version: number;
-  /**
-   * Names the resource within its workspace; terraform import takes it
-   */
-  address: string;
-  /**
-   * What would work better, though nothing stops it working; not settable
-   */
-  warnings: Array<FieldErrorResponseDto>;
-  /**
-   * The team it belongs to
-   */
-  teamId: string;
-  /**
-   * The name of the integration, as in linear. It cannot change. To change it, replace the integration
-   */
-  integration: string;
-  /**
-   * The integration as it was defined, with every field it left out filled in
-   */
-  definition: {
-    [key: string]: unknown;
-  };
-  /**
-   * Each tool the integration provides, hand-written or generated from its API spec, by its name within the integration, to the name that a station or hook uses for it; not settable
-   */
-  tools: {
-    [key: string]: string;
-  };
-  /**
-   * The API spec that its tools are generated from, as Spotlight last fetched it; null when it names none; not settable
-   */
-  spec: ApiSpecResponseDto | null;
-};
-
-export type IntegrationResourceListResponseDto = {
-  /**
-   * Every one there is, each as a read returns it, in address order
-   */
-  items: Array<IntegrationResourceResponseDto>;
-};
-
-export type CheckExpressionRequestDto = {
-  /**
-   * The attribute that contains the expression, within the definition, written as its problems would name it
-   */
-  position: string;
-  /**
-   * The CEL expression alone, without ${{ }}; a templated attribute is checked one ${{ }} at a time
-   */
-  expression: string;
-  /**
-   * The whole definition of the integration, as it would be created. It sets the variables at the position
-   */
-  definition: {
-    [key: string]: unknown;
-  };
-};
-
-export type ExpressionSpanResponseDto = {
-  /**
-   * Where it starts, in characters
-   */
+export type CheckLinesResponseDto = {
   start: number;
-  /**
-   * Where it ends, exclusive
-   */
   end: number;
 };
 
-export type ExpressionErrorResponseDto = {
-  message: string;
-  /**
-   * The part of the expression it is about
-   */
-  span: ExpressionSpanResponseDto | null;
-  /**
-   * The declared name nearest one that is not there
-   */
-  suggestion: string | null;
+export type CheckCorrectionResponseDto = {
+  id: string;
+  source: CorrectionSource;
+  text: string | null;
+  repository: string | null;
+  path: string | null;
+  lines: CheckLinesResponseDto | null;
+  before: string | null;
+  after: string | null;
 };
 
-export type ExpressionWarningResponseDto = {
-  /**
-   * The attribute it is about
-   */
-  position: string;
-  message: string;
-};
-
-export type ExpressionCheckResponseDto = {
-  /**
-   * The CEL type it evaluates to; dyn where that depends on what the service sends, null where it does not check at all
-   */
-  type: string | null;
-  /**
-   * Empty when the expression is sound where it is written
-   */
-  errors: Array<ExpressionErrorResponseDto>;
-  /**
-   * What the definition does that the expression may not expect, such as a capture shadowing a built-in name
-   */
-  warnings: Array<ExpressionWarningResponseDto>;
-};
-
-export type ExpressionDeclarationResponseDto = {
-  name: string;
-  /**
-   * A CEL type, or object where it has fields
-   */
-  type: string;
-  fields: Array<ExpressionDeclarationResponseDto>;
-};
-
-export type ExpressionCallResponseDto = {
-  /**
-   * What calls the expression: a binding of a task, chat, inbox-request or notice event, a tool, a lookup, or a schedule
-   */
-  by: 'task' | 'chat' | 'inbox-request' | 'notice' | 'tool' | 'lookup' | 'schedule';
-  /**
-   * The variables that depend on what calls the expression, and that this caller gives
-   */
-  variables: Array<string>;
-};
-
-export type ExpressionPositionResponseDto = {
-  /**
-   * Where an expression is written, with [*] for any list index or map key; a check names the concrete attribute and resolves it against the supplied definition
-   */
-  position: string;
-  /**
-   * What an expression here must return, where it matters
-   */
-  returns: 'bool' | 'list';
-  /**
-   * The names an expression here may read before the definition adds its own; type hints in the definition refine body and response
-   */
-  variables: Array<ExpressionDeclarationResponseDto>;
-  /**
-   * What the definition adds here: item where the event has a forEach, the names its lookup captures, lookup where the lookup calls a tool, the inputs of the tools that do the action
-   */
-  addedVariables: Array<'item' | 'captures' | 'lookup' | 'inputs'>;
-  /**
-   * What can call an expression here, each with the variables it gives. The expression is checked for each caller that the definition has: a binding for the events whose bindings name it, a tool or a schedule for the actions they name, and a lookup for the actions of read-only tools. Where the definition has no such caller, it is checked against all of them. Empty where the variables do not depend on what calls the expression
-   */
-  calls: Array<ExpressionCallResponseDto>;
-};
-
-export type HappeningResponseDto = {
-  happening: string;
-  integration: string;
-  label: string;
+export type CheckCorrectionsResponseDto = {
+  patternId: string;
   summary: string;
+  /**
+   * The setup command of each repository, by owner/name
+   */
+  setups: {
+    [key: string]: string;
+  };
+  corrections: Array<CheckCorrectionResponseDto>;
 };
 
-export type ApiSpecViewResponseDto = {
+export type CheckedCorrectionRequestDto = {
+  correctionId: string;
+  outcome: CorrectionCheckOutcome;
   /**
-   * The kind of API spec that its tools are generated from: an OpenAPI document, a GraphQL schema or an MCP server
-   */
-  kind: 'openapi' | 'graphql' | 'mcp';
-  /**
-   * How many tools were generated from it
-   */
-  tools: number;
-  /**
-   * When Spotlight last fetched the spec
-   */
-  readAt: string;
-  /**
-   * Why it could not be read when it was last requested. The tools from the last good read stay available
-   */
-  problem: string | null;
-};
-
-export type IntegrationViewResponseDto = {
-  /**
-   * The name of the integration, as in slack
-   */
-  integration: string;
-  name: string;
-  /**
-   * The mark of the integration, as a base64 image data URI or an https address. Null where its definition names none
-   */
-  logo: string | null;
-  /**
-   * Where the integration is defined
-   */
-  path: string;
-  /**
-   * Whether the team is connected to the integration. The integration needs no connection, is disconnected, or is connected.
-   */
-  connectionStatus: 'not-required' | 'disconnected' | 'connected';
-  /**
-   * Why the team connection no longer works: it was made through another OAuth client than the definition names now, or its token stopped working and did not refresh. Null while it works or where there is none
-   */
-  connectionProblem: 'other-client' | 'refresh-failed' | null;
-  /**
-   * Whose connection its tools act with: the team’s, or that of the person who started the task
-   */
-  actsAs: 'team' | 'requester';
-  /**
-   * The account name of the team on the service once connected, where the service gives one
-   */
-  linkedAccount: string | null;
-  /**
-   * The API spec that its tools are generated from, as last read. Null where it names none
-   */
-  spec: ApiSpecViewResponseDto | null;
-};
-
-export type ConfigurationResponseDto = {
-  integrations: Array<IntegrationViewResponseDto>;
-};
-
-export type HookMatchDto = {
-  /**
-   * Tools the hook fires for, as integration.tool; only on tool.using and tool.used
-   */
-  tools: Array<string>;
-  /**
-   * Line keys whose tasks the hook fires for
-   */
-  lines: Array<string>;
-  /**
-   * Station keys whose tasks the hook fires for
-   */
-  stations: Array<string>;
-  /**
-   * Repositories, as owner/name, the hook fires for
-   */
-  repositories: Array<string>;
-  /**
-   * Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged
+   * Paths the check flagged
    */
   paths: Array<string>;
+  /**
+   * Paths the check flagged past the first 100, or longer than 1000 characters, which it left out
+   */
+  pathsOmitted: number;
 };
 
-export type HookRequestDto = {
-  /**
-   * Where the request goes; may contain ${{ }} expressions
-   */
-  url: string;
-  /**
-   * Headers to send besides the ones Spotlight signs with
-   */
-  headers: {
-    [key: string]: string;
-  };
-  /**
-   * The JSON body, any JSON value; strings may contain ${{ }} expressions. Left out, Spotlight sends the event, task and run
-   */
-  body?: {
-    [key: string]: unknown;
-  } | Array<unknown> | string | number | boolean;
-  /**
-   * spotlight sends it from Spotlight to an allowed host; network has a host of the workspace send it from inside its network, through egress
-   */
-  from: 'spotlight' | 'network';
+export type HistoryCheckRequestDto = {
+  command: string;
+  results: Array<CheckedCorrectionRequestDto>;
 };
 
-export type HookStepDto = {
-  /**
-   * Names the step; later steps read its output as step.<name>
-   */
-  name: string;
-  /**
-   * The tool the step calls, as integration.tool
-   */
-  call?: string;
-  /**
-   * The inputs the step sends to its tool
-   */
-  with?: {
-    [key: string]: unknown;
-  };
-  /**
-   * The request the step makes
-   */
-  request?: HookRequestDto;
-};
-
-export type HookOidcDto = {
-  /**
-   * The audience the token is for, as the endpoint checks it
-   */
-  audience: string;
-};
-
-export type HookSigningRequestDto = {
-  /**
-   * The version of secret; change it to rotate secret
-   */
-  secretVersion?: number;
-  /**
-   * Sign each request with a short-lived OIDC token instead
-   */
-  oidc?: HookOidcDto;
-};
-
-export type HookDefinitionRequestDto = {
-  key: string;
-  on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
-  match?: HookMatchDto;
-  when?: string;
-  vars?: {
-    [key: string]: string;
-  };
-  steps: Array<HookStepDto>;
-  /**
-   * Text Spotlight adds to the briefing of the run before the agent starts; may contain ${{ }} expressions that read the steps. On run.starting only
-   */
-  brief?: string;
-  signing?: HookSigningRequestDto | null;
-  failure?: 'continue' | 'block';
-  timeoutSeconds?: number;
-};
-
-export type HookSigningDto = {
-  /**
-   * The version of the HMAC secret; changed to rotate secret, which is write-only and never returned
-   */
-  secretVersion?: number;
-  /**
-   * Sign each request with a short-lived OIDC token instead
-   */
-  oidc?: HookOidcDto;
-};
-
-export type HookResourceResponseDto = {
-  /**
-   * Issued by Spotlight when the resource is created, and never changed
-   */
-  id: string;
-  /**
-   * Rises with every change; the ETag carries it, and a write sends it back as If-Match
-   */
-  version: number;
-  /**
-   * Names the resource within its workspace; terraform import takes it
-   */
-  address: string;
-  /**
-   * What would work better, though nothing stops it working; not settable
-   */
-  warnings: Array<FieldErrorResponseDto>;
-  /**
-   * The team it belongs to
-   */
-  teamId: string;
-  /**
-   * Names the hook within its team. Immutable: changing it means replacing the hook
-   */
-  key: string;
-  /**
-   * The event the hook fires on
-   */
-  on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
-  match: HookMatchDto;
-  /**
-   * A CEL condition the event must meet, besides match
-   */
-  when?: string;
-  /**
-   * Values the expressions read as vars.<name>
-   */
-  vars: {
-    [key: string]: string;
-  };
-  steps: Array<HookStepDto>;
-  /**
-   * Text Spotlight adds to the briefing of the run before the agent starts; may contain ${{ }} expressions that read the steps. On run.starting only
-   */
-  brief?: string;
-  signing?: HookSigningDto | null;
-  /**
-   * What a failed step does to the event: continue lets it go on; block stops it, before an event only
-   */
-  failure: 'continue' | 'block';
-  /**
-   * How long each request may take, and a before-hook as a whole
-   */
-  timeoutSeconds: number;
-};
-
-export type HookResourceListResponseDto = {
-  /**
-   * Every one there is, each as a read returns it, in address order
-   */
-  items: Array<HookResourceResponseDto>;
-};
-
-export type CallbackTaskResponseDto = {
-  id: string;
-  title: string;
-  url: string;
-  line: string;
-  station: string;
-  stationKey: string;
-  marks: {
-    [key: string]: string;
-  };
-  repositories: Array<string>;
-  /**
-   * The pull requests of the task: the one it reviews, or the ones it opened
-   */
-  pullRequests: Array<string>;
-  /**
-   * The hook that the token was issued to
-   */
-  hook: string;
-};
-
-export type CallbackNoteRequestDto = {
-  /**
-   * The note to add to the task, as the hook
-   */
-  body: string;
+export type CheckTallyResponseDto = {
+  caught: number;
+  missed: number;
+  tooWide: number;
+  notCheckable: number;
 };
 
 export type RetiringResponseDto = {
@@ -6706,21 +5617,6 @@ export type ConfigSkillResponseDto = {
   hash: string;
 };
 
-export type ConfigJudgeResponseDto = {
-  /**
-   * The version of the claims the runs were judged by
-   */
-  rubricVersion: string;
-  /**
-   * The share of runs judged
-   */
-  sample: number;
-  /**
-   * How often the judge must agree with people
-   */
-  minAgreement: number;
-};
-
 export type InsightsStationConfigResponseDto = {
   prompt: string | null;
   harness: string;
@@ -6739,7 +5635,6 @@ export type InsightsStationConfigResponseDto = {
    * Whether its runs may propose memories with spotlight remember
    */
   memories: boolean;
-  judge: ConfigJudgeResponseDto | null;
 };
 
 export type InsightsConfigChangeResponseDto = {
@@ -7036,297 +5931,6 @@ export type StationInsightsResponseDto = {
    * The config the station last ran, as of the listed runs, with its tally; there under a config carried on from before the listing even when no listed run ran a config, and none when the station had run no config by the newest listed run
    */
   inForce: ConfigInForceResponseDto | null;
-};
-
-export type StationJudgeSettingsResponseDto = {
-  /**
-   * The SHA-256 of the station’s current claims
-   */
-  rubricVersion: string;
-  /**
-   * Whether the judge’s claims can be read
-   */
-  readable: boolean;
-  /**
-   * The claims the judge marks met or not met, in order
-   */
-  claims: Array<string>;
-  /**
-   * The share of claims a run must meet to pass, from 0 to 1
-   */
-  passThreshold: number;
-  sample: number;
-  minAgreement: number;
-};
-
-export type JudgeCalibrationResponseDto = {
-  /**
-   * Whether the judge agrees with people often enough for its verdicts to count
-   */
-  qualified: boolean;
-  /**
-   * Cohen’s kappa of the judge’s pass or fail against people’s, on the current claims
-   */
-  agreement: number | null;
-  /**
-   * How strong the kappa is: almost perfect from 0.81, substantial from 0.61, moderate from 0.41, fair from 0.21, slight from 0.01, no better than chance at 0 and below; none without a kappa
-   */
-  reading: 'almost-perfect' | 'substantial' | 'moderate' | 'fair' | 'slight' | 'chance' | null;
-  /**
-   * Runs of the current claims with both a judge verdict and people’s
-   */
-  pairs: number;
-  /**
-   * Runs with both a judge verdict and people’s that agreement needs before it counts
-   */
-  minPairs: number;
-  minAgreement: number | null;
-  /**
-   * Why the judge’s verdicts are hidden, where they are
-   */
-  hiddenReason: 'no-judge' | 'unreadable-rubric' | 'too-few-pairs' | 'no-agreement' | 'below-min-agreement' | null;
-  /**
-   * Whether the judge’s verdicts are hidden for a reason other than too few runs with both verdicts
-   */
-  failing: boolean;
-};
-
-export type AgreementResponseDto = {
-  pairs: number;
-  /**
-   * Whether enough runs have both verdicts for the figures below to count
-   */
-  measured: boolean;
-  /**
-   * How far the pairs are towards the minimum that agreement needs, from 0 to 1
-   */
-  pairsProgress: number;
-  /**
-   * Runs where the judge and people gave the same verdict, pass or fail
-   */
-  agreed: number;
-  /**
-   * Runs compared
-   */
-  compared: number;
-  /**
-   * Whether the kappa is below the minimum agreement
-   */
-  belowMinimum: boolean;
-  /**
-   * The share of pairs where the judge and people gave the same verdict
-   */
-  observed: number | null;
-  kappa: number | null;
-  /**
-   * How strong the kappa is: almost perfect from 0.81, substantial from 0.61, moderate from 0.41, fair from 0.21, slight from 0.01, no better than chance at 0 and below; none without a kappa
-   */
-  reading: 'almost-perfect' | 'substantial' | 'moderate' | 'fair' | 'slight' | 'chance' | null;
-  /**
-   * The F1 score of the judge’s pass against people’s; none where neither passed the run
-   */
-  f1: number | null;
-};
-
-export type ConfusionResponseDto = {
-  labels: Array<string>;
-  /**
-   * Counts of runs, a row for each judge verdict and a column for each verdict people gave
-   */
-  cells: Array<Array<number>>;
-};
-
-export type ScoreCountResponseDto = {
-  label: string;
-  /**
-   * Runs the judge gave this verdict, among runs with both verdicts
-   */
-  judge: number;
-  /**
-   * Runs people gave this verdict, among runs with both verdicts
-   */
-  people: number;
-};
-
-export type TrendPointResponseDto = {
-  day: string;
-  judged: number;
-  /**
-   * The share of the day’s runs the judge passed, or null while this claims version is not the current qualified one
-   */
-  judge: number | null;
-  labelled: number;
-  /**
-   * The share of the same runs that people passed
-   */
-  people: number | null;
-};
-
-export type ClaimsSourcePullRequestResponseDto = {
-  number: number;
-  url: string;
-  title: string;
-};
-
-export type ClaimsSourceResponseDto = {
-  repository: string;
-  sha: string;
-  shortSha: string;
-  /**
-   * The commit on GitHub
-   */
-  url: string;
-  /**
-   * The pull request that merged the commit, or the first one that has it; null while none is known
-   */
-  pullRequest: ClaimsSourcePullRequestResponseDto | null;
-};
-
-export type RubricVersionResponseDto = {
-  rubricVersion: string;
-  /**
-   * Whether these are the station’s claims now
-   */
-  current: boolean;
-  judged: number;
-  agreement: AgreementResponseDto;
-  confusion: ConfusionResponseDto;
-  /**
-   * How often each verdict was given, in the confusion’s order
-   */
-  distribution: Array<ScoreCountResponseDto>;
-  /**
-   * Daily pass rates of the judge and of people, the judge’s included while its verdicts are hidden on runs
-   */
-  trend: Array<TrendPointResponseDto>;
-  /**
-   * Whether enough runs have both verdicts, over more than one day, to draw the trend
-   */
-  trendShown: boolean;
-  /**
-   * Runs with both verdicts that the trend needs
-   */
-  trendMinPairs: number;
-  firstAt: string;
-  lastAt: string;
-  /**
-   * The first commit that wrote these claims, as its line write named it in Spotlight-Source-Commit; null when no write named one
-   */
-  source: ClaimsSourceResponseDto | null;
-};
-
-export type JudgeCoverageRatesResponseDto = {
-  both: number | null;
-  judgeOnly: number | null;
-  peopleOnly: number | null;
-  neither: number | null;
-};
-
-export type JudgeCoverageResponseDto = {
-  /**
-   * The station’s latest runs that ran
-   */
-  runs: number;
-  both: number;
-  judgeOnly: number;
-  peopleOnly: number;
-  neither: number;
-  /**
-   * Each count as a fraction of the runs
-   */
-  rates: JudgeCoverageRatesResponseDto;
-};
-
-export type StationJudgeAgreementResponseDto = {
-  stationId: string;
-  judge: StationJudgeSettingsResponseDto | null;
-  calibration: JudgeCalibrationResponseDto;
-  /**
-   * How the judge agreed with people under each claims version, the latest first
-   */
-  versions: Array<RubricVersionResponseDto>;
-  coverage: JudgeCoverageResponseDto;
-};
-
-export type CitedStepResponseDto = {
-  /**
-   * The number of the step in its run’s journal: (attempt − 1) × 1,000,000 + its position in that attempt’s journal, from 0
-   */
-  index: number;
-  kind: string | null;
-  tool: string | null;
-  /**
-   * What the step says, as the judge read it; none once it is gone
-   */
-  text: string | null;
-};
-
-export type CitedHunkResponseDto = {
-  id: string;
-  path: string | null;
-  header: string | null;
-  lines: Array<string>;
-};
-
-export type CitationResponseDto = {
-  kind: 'step' | 'hunk';
-  step: CitedStepResponseDto | null;
-  hunk: CitedHunkResponseDto | null;
-};
-
-export type JudgeReasonResponseDto = {
-  text: string;
-  citations: Array<CitationResponseDto>;
-  /**
-   * The place of the claim this reason is about, from 0; none only on a reason that names no claim
-   */
-  claim: number | null;
-};
-
-export type JudgeScoreResponseDto = {
-  /**
-   * The claims the judge checked, in order
-   */
-  claims: Array<string>;
-  /**
-   * The share of claims met
-   */
-  value: number;
-  /**
-   * Whether each claim was met, in order
-   */
-  claimResults: Array<boolean>;
-  /**
-   * Whether the run passes: the share of claims met reaches the pass threshold
-   */
-  passes: boolean;
-  rubricVersion: string;
-  model: string;
-  at: string;
-  reasons: Array<JudgeReasonResponseDto>;
-};
-
-export type RunScoresResponseDto = {
-  runId: string;
-  taskId: string;
-  stationId: string;
-  /**
-   * Whether the judge checked the run
-   */
-  judged: boolean;
-  /**
-   * The judge’s verdict and its reasons; none where it did not check the run, or where its verdicts are hidden
-   */
-  judge: JudgeScoreResponseDto | null;
-  calibration: JudgeCalibrationResponseDto;
-  /**
-   * What gave people’s verdict on the run: its deciding action when that is an accept (counted only for a run that completed or stopped), a send back, or a hold that ended with the reason The line got it wrong; otherwise the merge of all of the task’s pull requests, which counts only for the station’s last completed run on the task. Null where neither gives a verdict
-   */
-  labelFrom: 'accepted' | 'sent-back' | 'merged' | 'held-as-wrong' | null;
-  /**
-   * Whether the judge’s verdict is people’s verdict; none where the judge’s verdict is hidden or the run has no people’s verdict
-   */
-  agrees: boolean | null;
 };
 
 export type InsightsPeriodResponseDto = {
@@ -8362,17 +6966,6 @@ export type MeasureVerdictResponseDto = {
   change: DeltaResponseDto | null;
 };
 
-export type JudgeRateResponseDto = {
-  /**
-   * The share of judged runs the judge passed, from 0 to 1; none where it judged none of the runs
-   */
-  mean: number | null;
-  /**
-   * Runs the judge checked
-   */
-  judged: number;
-};
-
 export type ChangeMarkerResponseDto = {
   lineId: string;
   stationId: string;
@@ -8405,55 +6998,9 @@ export type ChangeMarkerResponseDto = {
    */
   verdicts: Array<MeasureVerdictResponseDto>;
   /**
-   * The judge’s verdicts on the runs before, only where the station’s judge is qualified
-   */
-  judgeBefore: JudgeRateResponseDto | null;
-  /**
-   * The judge’s verdicts on the runs after, only where the station’s judge is qualified
-   */
-  judgeAfter: JudgeRateResponseDto | null;
-  /**
-   * The judge’s pass rate after against before, in points; none where either side went unjudged
-   */
-  judgeChange: DeltaResponseDto | null;
-  /**
    * How the new config differs from the one before it
    */
   changes: Array<InsightsConfigChangeResponseDto>;
-};
-
-export type StationJudgeCalibrationResponseDto = {
-  /**
-   * Whether the judge agrees with people often enough for its verdicts to count
-   */
-  qualified: boolean;
-  /**
-   * Cohen’s kappa of the judge’s pass or fail against people’s, on the current claims
-   */
-  agreement: number | null;
-  /**
-   * How strong the kappa is: almost perfect from 0.81, substantial from 0.61, moderate from 0.41, fair from 0.21, slight from 0.01, no better than chance at 0 and below; none without a kappa
-   */
-  reading: 'almost-perfect' | 'substantial' | 'moderate' | 'fair' | 'slight' | 'chance' | null;
-  /**
-   * Runs of the current claims with both a judge verdict and people’s
-   */
-  pairs: number;
-  /**
-   * Runs with both a judge verdict and people’s that agreement needs before it counts
-   */
-  minPairs: number;
-  minAgreement: number | null;
-  /**
-   * Why the judge’s verdicts are hidden, where they are
-   */
-  hiddenReason: 'no-judge' | 'unreadable-rubric' | 'too-few-pairs' | 'no-agreement' | 'below-min-agreement' | null;
-  /**
-   * Whether the judge’s verdicts are hidden for a reason other than too few runs with both verdicts
-   */
-  failing: boolean;
-  lineId: string;
-  stationId: string;
 };
 
 export type InsightsChangesResponseDto = {
@@ -8462,10 +7009,6 @@ export type InsightsChangesResponseDto = {
    * Every station config change in the period, the oldest first, with the station’s tally before and after it
    */
   markers: Array<ChangeMarkerResponseDto>;
-  /**
-   * The calibration of each changed station’s judge, where it has one
-   */
-  judges: Array<StationJudgeCalibrationResponseDto>;
 };
 
 export type SizeBoundResponseDto = {
@@ -8501,10 +7044,6 @@ export type AgentConfigOutcomesResponseDto = {
    * Of the runs’ tasks whose pull requests are no longer open, the share whose pull requests all merged
    */
   merged: number | null;
-  /**
-   * The share of runs the judge passed, from 0 to 1, over runs at stations whose judge is qualified
-   */
-  judge: number | null;
 };
 
 export type AgentConfigOutcomeResponseDto = {
@@ -8524,13 +7063,9 @@ export type AgentConfigOutcomeResponseDto = {
   priced: boolean;
   outcomes: AgentConfigOutcomesResponseDto;
   /**
-   * The judge’s verdicts on this agent config’s runs; none unless the comparison is narrowed to one station
-   */
-  judge: JudgeRateResponseDto | null;
-  /**
    * The outcomes this agent config sits on the cost frontier for: no other agent config with enough runs did as well or better for less
    */
-  frontier: Array<'accepted' | 'sent_back' | 'passed' | 'checks_passed' | 'merged' | 'judge'>;
+  frontier: Array<'accepted' | 'sent_back' | 'passed' | 'checks_passed' | 'merged'>;
 };
 
 export type InsightsAgentConfigsResponseDto = {
@@ -8559,14 +7094,6 @@ export type InsightsAgentConfigsResponseDto = {
    * How runs went on each harness, model, effort and profile, the most runs first
    */
   agentConfigs: Array<AgentConfigOutcomeResponseDto>;
-  /**
-   * Why no judge verdicts are compared: no_station where the comparison spans stations, whose judges each check runs against their own claims
-   */
-  judgeOmitted: 'no_station' | null;
-  /**
-   * The calibration of the station’s judge, where one station is picked and it has a judge
-   */
-  judges: Array<StationJudgeCalibrationResponseDto>;
 };
 
 export type CutMemoryResponseDto = {
@@ -9408,130 +7935,281 @@ export type InsightsTracesResponseDto = {
   people: Array<PersonNameResponseDto>;
 };
 
-export type DisagreementCitationResponseDto = {
-  kind: 'step' | 'hunk';
+export type ChangeDifferenceResponseDto = {
   /**
-   * The journal place of the cited step
+   * The measure after the change less the measure before it
    */
-  step: number | null;
+  estimate: number;
   /**
-   * The id of the cited hunk
+   * The low end of the 95% bootstrap interval of the difference
    */
-  hunk: string | null;
+  low: number;
+  /**
+   * The high end of the 95% bootstrap interval of the difference
+   */
+  high: number;
 };
 
-export type DisagreementReasonResponseDto = {
-  text: string;
-  citations: Array<DisagreementCitationResponseDto>;
+export type ChangeMeasureOutcomeResponseDto = {
+  /**
+   * Person messages on the task per run between the run end and the decision on it, the share of runs sent back or held as wrong, or the cost per accepted run. Lower is better for each
+   */
+  measure: 'follow-ups-per-run' | 'sent-back-or-held-rate' | 'cost-per-accepted-run';
+  /**
+   * The measure over the runs before the change; none where no run counts for it
+   */
+  before: number | null;
+  /**
+   * The measure over the runs after the change; none where no run counts for it
+   */
+  after: number | null;
+  /**
+   * The difference with its interval; none below 10 counted runs on either side, or where the costs are in different currencies
+   */
+  difference: ChangeDifferenceResponseDto | null;
+  /**
+   * Better or worse where the whole interval is below or above zero, otherwise no clear difference; none for an outcome a newer change superseded
+   */
+  verdict: 'better' | 'worse' | 'no-clear-difference' | null;
+  /**
+   * The currency of a cost; none for the other measures
+   */
+  currency: string | null;
+  /**
+   * Runs before the change that count for the measure, at most the last 30
+   */
+  runsBefore: number;
+  /**
+   * Runs after the change that count for the measure
+   */
+  runsAfter: number;
+  /**
+   * Whether runs of each size are compared with runs of the same size. Otherwise runs of all sizes are compared together
+   */
+  likeWithLike: boolean;
 };
 
-export type DisagreementClaimResponseDto = {
-  /**
-   * The place of the claim, from 0
-   */
-  index: number;
-  text: string;
-  /**
-   * Whether the judge found the claim met
-   */
-  judgeMet: boolean;
-  reasons: Array<DisagreementReasonResponseDto>;
-};
-
-export type ClaimAnswerResponseDto = {
-  /**
-   * The place of the claim, from 0
-   */
-  claim: number;
-  /**
-   * judge-right: the judge read the claim correctly. claim-wrong: the claim does not fit this run
-   */
-  answer: 'judge-right' | 'claim-wrong';
-  /**
-   * Why the person answered this claim so
-   */
-  note: string | null;
-  answeredBy: string;
-  answeredAt: string;
-};
-
-export type NotMetAnswerResponseDto = {
-  /**
-   * The claim that should have failed, or null where no claim covers what was wrong
-   */
-  claim: number | null;
-  /**
-   * What was wrong; always given where no claim covers it
-   */
-  note: string | null;
-  answeredBy: string;
-  answeredAt: string;
-};
-
-export type JudgeDisagreementResponseDto = {
+export type ConfigChangeOutcomeResponseDto = {
   id: string;
-  runId: string;
-  taskId: string;
   lineId: string;
   stationId: string;
-  rubricVersion: string;
   /**
-   * judge-failed: the judge failed a run that people passed. judge-passed: the judge passed a run that people failed
+   * The first run on the config after the change
    */
-  direction: 'judge-failed' | 'judge-passed';
+  runId: string;
   /**
-   * open: the question waits for an answer to a claim in dispute, or, with none in dispute, for what was not met. answered: every claim in dispute has an answer, or, with none in dispute, what was not met. withdrawn: Spotlight withdrew the question, also after an answer
+   * When the first run on the config after the change began
    */
-  state: 'open' | 'answered' | 'withdrawn';
+  tookEffectAt: string;
   /**
-   * What gave people’s verdict on the run when the disagreement opened, which disagrees with the judge’s
+   * The config pull request that proposed the config after the change; none where Spotlight did not propose it
    */
-  labelFrom: 'accepted' | 'sent-back' | 'merged' | 'held-as-wrong';
-  openedAt: string;
-  claims: Array<DisagreementClaimResponseDto>;
+  pullRequest: string | null;
   /**
-   * The places of the claims in dispute, each answered on its own, fixed when the question opened: where the judge failed the run, the claims it failed; else none, and the one answer says what was not met
+   * Collecting until the first 10 runs after the change have a person's verdict, then closed with one verdict for each measure. Superseded when a newer config change took effect first: the measures cover the runs before it, with no verdict
    */
-  disputedClaims: Array<number>;
+  window: 'collecting' | 'closed' | 'superseded';
   /**
-   * One answer for each claim in dispute answered so far, in claim order
+   * Runs after the change with a person's verdict, up to the window
    */
-  answers: Array<ClaimAnswerResponseDto>;
+  collected: number;
   /**
-   * Where no claim is in dispute: the answer, naming the claim that should have failed or saying what was wrong
+   * Runs the window closes at
    */
-  notMet: NotMetAnswerResponseDto | null;
+  windowRuns: number;
   /**
-   * The one person who can answer: the person whose action gave people’s verdict when the disagreement opened. Null when a merged pull request opened it: then anyone who can read it can answer
+   * When the window closed or a newer change superseded it; none while it collects
    */
-  askedOf: string | null;
+  closedAt: string | null;
   /**
-   * When Spotlight withdrew the question
+   * One outcome for each measure once the window is closed or superseded; none while it collects
    */
-  withdrawnAt: string | null;
-  /**
-   * Why Spotlight withdrew the question: verdicts-agree, the judge and people agree on the run now; claims-changed, the judge’s claims changed after the run, or the judge was removed; label-gone, the run no longer has people’s verdict. Null while not withdrawn
-   */
-  withdrawnBecause: 'verdicts-agree' | 'claims-changed' | 'label-gone' | null;
+  measures: Array<ChangeMeasureOutcomeResponseDto>;
 };
 
-export type AnswerJudgeDisagreementRequestDto = {
+export type InsightsConfigChangeOutcomesResponseDto = {
+  period: InsightsPeriodResponseDto;
   /**
-   * The place of the claim that should have failed, from 0, or null where no claim covers what was wrong; always given
+   * The outcome of each station config change that took effect in the period, newest first
    */
-  shouldHaveFailed: number | null;
-  /**
-   * What was wrong: required where no claim is named, optional otherwise; at most 2,000 characters
-   */
-  note: string | null;
+  outcomes: Array<ConfigChangeOutcomeResponseDto>;
 };
 
-export type AnswerDisagreementClaimRequestDto = {
-  answer: 'judge-right' | 'claim-wrong';
+export type TeamSkillResponseDto = {
+  key: string;
+  description: string;
+};
+
+export type TeamSkillsResponseDto = {
+  skills: Array<TeamSkillResponseDto>;
+};
+
+export type SkillSecretResponseDto = {
+  name: string;
+  description: string;
+};
+
+export type SkillResourceResponseDto = {
   /**
-   * Why, optional; at most 2,000 characters
+   * Issued by Spotlight when the resource is created, and never changed
    */
-  note: string | null;
+  id: string;
+  /**
+   * Rises with every change; the ETag carries it, and a write sends it back as If-Match
+   */
+  version: number;
+  /**
+   * Names the resource within its workspace; terraform import takes it
+   */
+  address: string;
+  /**
+   * What would work better, though nothing stops it working; not settable
+   */
+  warnings: Array<FieldErrorResponseDto>;
+  /**
+   * The team it belongs to
+   */
+  teamId: string;
+  /**
+   * What stations enable it by. Immutable: changing it means replacing the skill
+   */
+  key: string;
+  /**
+   * Each file in the skill’s folder, by its path within it; SKILL.md is the one the skill is read from
+   */
+  files: {
+    [key: string]: string;
+  };
+  /**
+   * What SKILL.md says it is for; not settable
+   */
+  description: string;
+  /**
+   * The secrets SKILL.md requires; not settable
+   */
+  secrets: Array<SkillSecretResponseDto>;
+  /**
+   * The tools SKILL.md uses; not settable
+   */
+  tools: Array<string>;
+};
+
+export type SkillResourceListResponseDto = {
+  /**
+   * Every one there is, each as a read returns it, in address order
+   */
+  items: Array<SkillResourceResponseDto>;
+};
+
+export type PermissionsResponseDto = {
+  /**
+   * What the harness may do without asking: read, edit or execute, alone or with a pattern
+   */
+  allow: Array<string>;
+  /**
+   * What the harness asks a person about first; the ask goes to their inbox as an approval
+   */
+  ask: Array<string>;
+  /**
+   * What the harness may never do
+   */
+  deny: Array<string>;
+};
+
+export type McpServerResponseDto = {
+  name: string;
+  command: string;
+  args: Array<string>;
+  /**
+   * Environment for the server. A value is plain text, stored and shown as written, or a reference to a workspace secret, as in secret.LINEAR_API_KEY: the reference must name a secret the workspace has, and the server gets only a stand-in, since egress injects the value into its requests to the hosts the secret is bound to.
+   */
+  env: {
+    [key: string]: string;
+  };
+};
+
+export type HarnessProfileResourceResponseDto = {
+  /**
+   * Issued by Spotlight when the resource is created, and never changed
+   */
+  id: string;
+  /**
+   * Rises with every change; the ETag carries it, and a write sends it back as If-Match
+   */
+  version: number;
+  /**
+   * Names the resource within its workspace; terraform import takes it
+   */
+  address: string;
+  /**
+   * What would work better, though nothing stops it working; not settable
+   */
+  warnings: Array<FieldErrorResponseDto>;
+  /**
+   * The team it belongs to
+   */
+  teamId: string;
+  /**
+   * What stations name it by. Immutable: changing it means replacing the profile
+   */
+  key: string;
+  /**
+   * Coarse rules every harness is told in its own terms; where one cannot say a rule, warnings name the approximation
+   */
+  permissions: PermissionsResponseDto;
+  /**
+   * Stdio MCP servers, handed to each harness in its own format
+   */
+  mcpServers: Array<McpServerResponseDto>;
+  /**
+   * Each harness’s own settings, passed through as it reads them: Claude Code settings JSON, Codex config.toml text, Cursor CLI config JSON
+   */
+  native: {
+    [key: string]: unknown;
+  };
+  /**
+   * Workspace secrets that the runs of this profile get, by name. Egress puts each value in place of its stand-in in the requests a run sends to the hosts the secret is bound to, and the run never sees the value. The run’s briefing says where to send each stand-in. Each name must be a secret the workspace has.
+   */
+  secrets: Array<string>;
+  /**
+   * Environment variables that the runs of this profile get, each the real value of a workspace secret, as in GITHUB_APP_PRIVATE_KEY = DEV_GITHUB_APP_KEY. The agent and every process in the sandbox can read the value, so name only secrets made for this. Each secret must have sandbox = "env". The runner sets PATH, HOME, USER, LOGNAME, SHELL, TERM, COLORTERM, the SPOTLIGHT_ variables, the proxy variables and the CA variables, so these are refused, in any case. A variable that a harness sets itself, such as ANTHROPIC_API_KEY, and TRACEPARENT, which the harness command sets on every run, are refused too.
+   */
+  env: {
+    [key: string]: string;
+  };
+};
+
+export type HarnessProfileResourceListResponseDto = {
+  /**
+   * Every one there is, each as a read returns it, in address order
+   */
+  items: Array<HarnessProfileResourceResponseDto>;
+};
+
+export type TerraformFileResponseDto = {
+  /**
+   * Where the file goes, relative to the Terraform module
+   */
+  path: string;
+  content: string;
+};
+
+export type WorkspaceTerraformResponseDto = {
+  /**
+   * terraform.tf with the required provider; imports.tf with an import block for each resource; one file per concern (workspace.tf, secrets.tf, runners.tf, and per team team-<team>.tf, line-<team>-<line>.tf, integration-<team>-<integration>.tf, skills-<team>.tf, hooks-<team>.tf, profiles-<team>.tf) with references between them; variables.tf, declaring a sensitive variable for each value Spotlight never returns (secret values, runner tokens); .gitignore; and every prompt and skill file the module reads with file(), byte for byte; ordered by path
+   */
+  files: Array<TerraformFileResponseDto>;
+};
+
+export type ResourceHclResponseDto = {
+  /**
+   * The resource as HCL, formatted as terraform fmt would: any variable it reads, then an import block that imports it, then the resource, referring to the resources it names
+   */
+  hcl: string;
+  /**
+   * The prompt and skill files the HCL reads with file()
+   */
+  files: Array<TerraformFileResponseDto>;
 };
 
 export type PlannedIntegrationRequestDto = {
@@ -9589,7 +8267,7 @@ export type PlannedChangesRequestDto = {
   hooks?: Array<PlannedHookRequestDto>;
 };
 
-export type PlannedReferenceRequestDto = {
+export type PlannedRefRequestDto = {
   /**
    * The commit that plans the change
    */
@@ -9619,14 +8297,14 @@ export type StartReplayCheckRequestDto = {
    * What else the plan creates, changes or deletes for the station’s team; when the station depends on one of them, the check answers dependency-changed, since a replay uses only what is live; a run.starting hook whose steps call only read-only tools is the one exception, which candidate runs replay as planned
    */
   changed?: PlannedChangesRequestDto;
-  reference?: PlannedReferenceRequestDto;
+  reference?: PlannedRefRequestDto;
   /**
    * How many times the check replays each run of the set, 1 when left out; the line’s ceiling covers all of them
    */
   repeats?: number;
 };
 
-export type ReplayCheckReferenceResponseDto = {
+export type ReplayCheckRefResponseDto = {
   commit: string | null;
   pullRequest: number | null;
 };
@@ -9675,29 +8353,6 @@ export type GainEstimateResponseDto = {
    * The tasks both sides scored, paired
    */
   tasks: number;
-};
-
-export type ReplayCheckJudgeResponseDto = {
-  /**
-   * qualified when the verdicts of the live judge agree with the verdicts of people well enough; unmeasured while too few runs have both verdicts, or while people give every such run the same verdict; failing when they do not agree well enough, or the claims of the judge cannot be read
-   */
-  state: 'qualified' | 'unmeasured' | 'failing';
-  /**
-   * Cohen’s kappa of the verdicts of the judge against the verdicts of people
-   */
-  agreement: number | null;
-  /**
-   * How many runs have both a verdict from the judge and from people
-   */
-  pairs: number;
-  /**
-   * How many such runs Spotlight needs before it measures the agreement
-   */
-  minPairs: number;
-  /**
-   * The minimum agreement the station sets in `min_agreement`
-   */
-  minAgreement: number | null;
 };
 
 export type RateIntervalResponseDto = {
@@ -9846,7 +8501,7 @@ export type ReplayCheckResponseDto = {
    * Counts the checks of the same change against the same live config, from 1; a new attempt starts when an earlier one cannot be reused
    */
   attempt: number;
-  reference: ReplayCheckReferenceResponseDto;
+  reference: ReplayCheckRefResponseDto;
   liveFingerprint: string;
   candidateFingerprint: string;
   /**
@@ -9863,18 +8518,14 @@ export type ReplayCheckResponseDto = {
    */
   gain: GainEstimateResponseDto | null;
   /**
-   * failed as soon as more tasks regressed than the threshold allows, or when the check uses the live judge and its verdicts do not agree with the verdicts of people well enough; running while either replay runs; undecided when the replay stopped or reached its ceiling, the baseline did not finish, or fewer than half the tasks were scored on both sides; passed otherwise
+   * failed as soon as more tasks regressed than the threshold allows; running while either replay runs; undecided when the replay stopped or reached its ceiling, the baseline did not finish, or fewer than half the tasks were scored on both sides; passed otherwise
    */
   result: 'running' | 'passed' | 'failed' | 'undecided';
   undecidedBecause: 'replay-gone' | 'stopped' | 'over-ceiling' | 'baseline-unfinished' | 'no-baseline' | 'too-few-scored' | null;
   /**
    * Why the check failed; none unless it failed
    */
-  failedBecause: 'too-many-regressions' | 'judge-disagrees-with-people' | null;
-  /**
-   * How the verdicts of the live judge agree with the verdicts of people; none where the check is not scored by a judge
-   */
-  judge: ReplayCheckJudgeResponseDto | null;
+  failedBecause: 'too-many-regressions' | null;
   /**
    * How many tasks the station’s replay set replays
    */
@@ -10332,7 +8983,7 @@ export type StationChangeResponseDto = {
    */
   part: string;
   /**
-   * Which one of the part changed: the repository, skill or tool, or the judge’s claims, sample or minimum agreement
+   * Which one of the part changed: the repository, skill or tool, or the judge’s claims
    */
   name: string | null;
   kind: 'added' | 'removed' | 'changed';
@@ -10651,6 +9302,1138 @@ export type ReplayedCandidatesResponseDto = {
    * Stations with a candidate replayed in the period, newest first
    */
   stations: Array<ReplayedStationResponseDto>;
+};
+
+export type DiffHunkResponseDto = {
+  id: string;
+  oldStart: number;
+  oldLines: number;
+  newStart: number;
+  newLines: number;
+  /**
+   * The hunk as git diff prints it, from its @@ line; empty where the file has no lines to show
+   */
+  patch: string;
+};
+
+export type DiffFileResponseDto = {
+  path: string;
+  previousPath: string | null;
+  status: 'added' | 'deleted' | 'modified' | 'renamed';
+  binary: boolean;
+  hunks: Array<DiffHunkResponseDto>;
+};
+
+export type StackHunkResponseDto = {
+  /**
+   * A hunk of the layer
+   */
+  hunk: string;
+};
+
+export type FileNoteResponseDto = {
+  path: string;
+  /**
+   * What changed in the file for this layer, and why
+   */
+  note: string;
+};
+
+export type QuestionAnswerResponseDto = {
+  questionId: string;
+  /**
+   * What the reviewer answered; null when they did not know
+   */
+  reply: string | null;
+  /**
+   * Where grading the reply stands: pending until a session grades it, failed when none could, graded once the verdict is in. An answer of "I don’t know" is graded at once
+   */
+  grading: 'pending' | 'graded' | 'failed';
+  /**
+   * The grade of the reply; null until it is graded
+   */
+  verdict: 'right' | 'partly-right' | 'missed' | null;
+  /**
+   * What the answer missed or got wrong, or one fact it left out
+   */
+  feedback: string | null;
+  /**
+   * The answer that Spotlight expected; null while the answer is outdated, so it is shown only once the reviewer answers the question as it is asked now
+   */
+  expected: string | null;
+  /**
+   * True when the reviewer answered the question while it expected another answer; the reply and verdict are then the earlier ones, and feedback and expected are null
+   */
+  outdated: boolean;
+};
+
+export type LayerQuestionResponseDto = {
+  id: string;
+  question: string;
+  /**
+   * The hunks that show the answer
+   */
+  hunks: Array<string>;
+  /**
+   * The caller’s answer, with the expected answer; null until the caller answers
+   */
+  answered: QuestionAnswerResponseDto | null;
+};
+
+export type LayerRevisionResponseDto = {
+  /**
+   * How the layer compares with the previous stack: unchanged, modified or added
+   */
+  status: 'unchanged' | 'modified' | 'added';
+  /**
+   * The layer it follows in the previous stack; null when the layer is added
+   */
+  previous: string | null;
+};
+
+export type StackLayerResponseDto = {
+  id: string;
+  title: string;
+  summary: string;
+  hunks: Array<StackHunkResponseDto>;
+  /**
+   * One note per file the layer touches; empty for incidental changes
+   */
+  notes: Array<FileNoteResponseDto>;
+  /**
+   * Questions that test whether the reviewer understood the layer; empty for incidental changes
+   */
+  questions: Array<LayerQuestionResponseDto>;
+  /**
+   * How the layer compares with the previous stack; null when the stack follows no previous stack
+   */
+  revision: LayerRevisionResponseDto | null;
+};
+
+export type StackCohortResponseDto = {
+  id: string;
+  kind: 'change' | 'incidental';
+  title: string;
+  intent: string;
+  layers: Array<StackLayerResponseDto>;
+};
+
+export type RemovedLayerResponseDto = {
+  /**
+   * The layer in the previous stack
+   */
+  previous: string;
+  cohort: string;
+  title: string;
+};
+
+export type CheckedStepResponseDto = {
+  /**
+   * The step it ran: whole, or the layer it checked
+   */
+  step: string;
+  passed: boolean;
+  /**
+   * The end of what the check printed
+   */
+  output: string;
+  durationMs: number;
+};
+
+export type StackCheckResponseDto = {
+  command: string;
+  status: 'waiting' | 'checked' | 'skipped';
+  /**
+   * Why it was skipped, where it was
+   */
+  reason: string | null;
+  whole: CheckedStepResponseDto | null;
+  layers: Array<CheckedStepResponseDto>;
+};
+
+export type PushOriginResponseDto = {
+  /**
+   * The commit that the person pushed
+   */
+  head: string;
+  /**
+   * The GitHub login of the person who pushed
+   */
+  pushedBy: string | null;
+};
+
+export type ChangeStackResponseDto = {
+  id: string;
+  repository: string | null;
+  state: 'generating' | 'ready' | 'failed';
+  failure: string | null;
+  files: Array<DiffFileResponseDto>;
+  cohorts: Array<StackCohortResponseDto>;
+  /**
+   * Layers of the previous stack that this stack no longer has
+   */
+  removed: Array<RemovedLayerResponseDto>;
+  /**
+   * What the check ran and what each step printed
+   */
+  check: StackCheckResponseDto | null;
+  /**
+   * The run whose changes the stack shows, or null for a push
+   */
+  runId: string | null;
+  /**
+   * The push to the pull request that the stack shows, or null for a run
+   */
+  push: PushOriginResponseDto | null;
+};
+
+export type ChangeStacksResponseDto = {
+  /**
+   * Newest first
+   */
+  stacks: Array<ChangeStackResponseDto>;
+};
+
+export type AnswerQuestionRequestDto = {
+  /**
+   * The answer in the reviewer’s own words; null to say they do not know
+   */
+  reply: string | null;
+};
+
+export type LatestChangeStackResponseDto = {
+  repository: string | null;
+  state: 'generating' | 'ready' | 'failed';
+  checkStatus: 'waiting' | 'checked' | 'skipped' | null;
+  /**
+   * Lines added across the stack
+   */
+  added: number;
+  /**
+   * Lines removed across the stack
+   */
+  removed: number;
+};
+
+export type NewestChangeStackResponseDto = {
+  /**
+   * The newest change stack generated, if any
+   */
+  latest: LatestChangeStackResponseDto | null;
+};
+
+export type PublicLayerQuestionResponseDto = {
+  id: string;
+  question: string;
+  /**
+   * The hunks that show the answer
+   */
+  hunks: Array<string>;
+};
+
+export type PublicStackLayerResponseDto = {
+  id: string;
+  title: string;
+  summary: string;
+  hunks: Array<StackHunkResponseDto>;
+  notes: Array<FileNoteResponseDto>;
+  questions: Array<PublicLayerQuestionResponseDto>;
+  revision: LayerRevisionResponseDto | null;
+};
+
+export type PublicStackCohortResponseDto = {
+  id: string;
+  kind: 'change' | 'incidental';
+  title: string;
+  intent: string;
+  layers: Array<PublicStackLayerResponseDto>;
+};
+
+export type PublicChangeStackResponseDto = {
+  id: string;
+  repository: string;
+  state: 'generating' | 'ready' | 'failed';
+  files: Array<DiffFileResponseDto>;
+  cohorts: Array<PublicStackCohortResponseDto>;
+  /**
+   * Layers of the previous stack that this stack no longer has
+   */
+  removed: Array<RemovedLayerResponseDto>;
+};
+
+export type PublicChangeStacksResponseDto = {
+  stacks: Array<PublicChangeStackResponseDto>;
+};
+
+export type DecisionMergeResponseDto = {
+  repository: string;
+  /**
+   * The commit the merge made
+   */
+  commit: string;
+  at: string;
+};
+
+export type DisputeResponseDto = {
+  id: string;
+  /**
+   * The file of the decision it is about
+   */
+  path: string;
+  /**
+   * The person who disputed it
+   */
+  by: string;
+  byName: string | null;
+  reason: string;
+  at: string;
+};
+
+export type DecisionResponseDto = {
+  /**
+   * Disputes name the decision by this
+   */
+  id: string;
+  kind: 'trade-off' | 'assumption' | 'limitation' | 'rejected-approach' | 'deviation';
+  title: string;
+  /**
+   * What led the agent to it, and what it costs
+   */
+  why: string;
+  /**
+   * The options the agent weighed and set aside
+   */
+  alternatives: Array<string>;
+  /**
+   * The changed files it covers, from the working copy root
+   */
+  paths: Array<string>;
+  /**
+   * The run whose agent recorded it; its journal holds the journal steps
+   */
+  runId: string;
+  /**
+   * Where the agent reasoned it, as numbers of steps in the journal of its run: (attempt − 1) × 1,000,000 + its position in that attempt’s journal, from 0. Empty when the agent recorded the decision itself; only decisions drafted from a journal cite steps
+   */
+  journalSteps: Array<number>;
+  /**
+   * Who says it is wrong or out of date, and why
+   */
+  disputes: Array<DisputeResponseDto>;
+};
+
+export type TaskDecisionsResponseDto = {
+  status: 'proposed' | 'merged';
+  /**
+   * One merge for each repository whose pull request merged, oldest first
+   */
+  merges: Array<DecisionMergeResponseDto>;
+  /**
+   * Deviations and limitations first
+   */
+  decisions: Array<DecisionResponseDto>;
+};
+
+export type DisputeDecisionRequestDto = {
+  /**
+   * Why the decision is wrong or out of date
+   */
+  reason: string;
+  /**
+   * The file of the decision the dispute is about
+   */
+  path: string;
+};
+
+export type MergedDecisionsResponseDto = {
+  taskId: string;
+  repository: string;
+  /**
+   * The commit the merge made
+   */
+  commit: string;
+  mergedAt: string;
+  /**
+   * Those that cover the paths in the query; deviations and limitations first
+   */
+  decisions: Array<DecisionResponseDto>;
+};
+
+export type MergedDecisionListResponseDto = {
+  /**
+   * Newest merge first, at most fifty
+   */
+  merges: Array<MergedDecisionsResponseDto>;
+};
+
+export type GenerateChangeStackRequestDto = {
+  /**
+   * The changes, as the output of git diff
+   */
+  diff: string;
+  /**
+   * Which checkout the changes are from
+   */
+  repository: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * The commit of the checkout when the run began
+   */
+  base: {
+    [key: string]: unknown;
+  } | null;
+};
+
+export type SkippedCheckRequestDto = {
+  /**
+   * Why the runner could not check the stack at all
+   */
+  code: 'no-base' | 'no-checkout' | 'checkout-failed' | 'setup-failed' | 'working-copy-failed' | 'out-of-time' | 'no-image';
+  /**
+   * What it printed while trying, where that helps
+   */
+  detail?: string | null;
+};
+
+export type CheckedStepRequestDto = {
+  /**
+   * The step it ran: "whole", or the layer it checked
+   */
+  step: string;
+  passed: boolean;
+  /**
+   * The end of what the check printed
+   */
+  output: string;
+  durationMs: number;
+};
+
+export type RecordChangeStackCheckRequestDto = {
+  /**
+   * Set where the stack could not be checked at all
+   */
+  skipped?: SkippedCheckRequestDto | null;
+  steps?: Array<CheckedStepRequestDto>;
+};
+
+export type RecordPushDiffRequestDto = {
+  /**
+   * The changes of the pull request, as the output of git diff
+   */
+  diff: string;
+  /**
+   * The merge base of the pushed head and the base branch
+   */
+  base: string;
+};
+
+export type FailPushDiffRequestDto = {
+  /**
+   * Why the runner could not make the diff
+   */
+  reason: string;
+};
+
+export type RecordedDecisionRequestDto = {
+  kind: 'trade-off' | 'assumption' | 'limitation' | 'rejected-approach' | 'deviation';
+  /**
+   * What the agent chose, at most 120 characters
+   */
+  title: string;
+  /**
+   * What led the agent to it, and what it costs, at most 2000 characters
+   */
+  why: string;
+  /**
+   * At most five options the agent weighed and set aside
+   */
+  alternatives: Array<string>;
+  /**
+   * One to twenty changed files it covers, from the working copy root
+   */
+  paths: Array<string>;
+};
+
+export type RecordDecisionsRequestDto = {
+  /**
+   * One to twenty decisions
+   */
+  decisions: Array<RecordedDecisionRequestDto>;
+};
+
+export type RecordedDecisionsResponseDto = {
+  /**
+   * The id of each decision among the task’s decisions, in the order sent. A decision the task holds already keeps its id
+   */
+  ids: Array<string>;
+};
+
+export type PullRequestLandingResponseDto = {
+  /**
+   * The repository a review or comment names; none for one that names no repository
+   */
+  repository: string | null;
+  /**
+   * routed: lands on pullRequest; waiting: lands when the task opens a pull request in the repository; ambiguous: names no repository while the task has more than one pull request, and lands nowhere
+   */
+  route: 'routed' | 'waiting' | 'ambiguous';
+  /**
+   * The pull request it lands on, when routed
+   */
+  pullRequest: string | null;
+};
+
+export type ReviewCommentResponseDto = {
+  id: string;
+  /**
+   * The repository the file is in; none when it was not named
+   */
+  repository: string | null;
+  path: string;
+  /**
+   * Which side of the change its lines are on; none on the whole file
+   */
+  side: 'new' | 'old';
+  /**
+   * The line it ends on; none for a comment on the whole file
+   */
+  line: number | null;
+  /**
+   * Where it starts, when it is on several lines
+   */
+  startLine: number | null;
+  /**
+   * Markdown
+   */
+  body: string;
+  authorName: string;
+  authorLogin: string | null;
+  /**
+   * Their picture
+   */
+  authorImage: string | null;
+  /**
+   * Whether the caller wrote it
+   */
+  viewerIsAuthor: boolean;
+  /**
+   * Whether an agent wrote it, reviewing
+   */
+  isAgentAuthored: boolean;
+  /**
+   * The first comment of the thread this answers
+   */
+  replyTo: string | null;
+  /**
+   * draft: only its author sees it; sending: on its way to GitHub; posted: on GitHub; failed: GitHub answered with an error
+   */
+  state: 'draft' | 'sending' | 'posted' | 'failed';
+  failure: string | null;
+  url: string | null;
+  createdAt: string;
+  editedAt: string | null;
+};
+
+export type ReviewResponseDto = {
+  id: string;
+  /**
+   * The repository it reviews; none when it was not named
+   */
+  repository: string | null;
+  authorName: string;
+  viewerIsAuthor: boolean;
+  /**
+   * Whether an agent submitted it
+   */
+  isAgentAuthored: boolean;
+  verdict: 'comment' | 'approve' | 'request-changes';
+  body: string;
+  state: 'draft' | 'sending' | 'posted' | 'failed';
+  failure: string | null;
+  submittedAt: string;
+};
+
+export type CodeReviewResponseDto = {
+  /**
+   * Where a review or comment lands: one entry for no repository, and one for the repository of each pull request of the task. A repository not in the list waits for its pull request
+   */
+  landings: Array<PullRequestLandingResponseDto>;
+  comments: Array<ReviewCommentResponseDto>;
+  reviews: Array<ReviewResponseDto>;
+};
+
+export type DraftReviewCommentRequestDto = {
+  body: string;
+  /**
+   * The repository the file is in, as the run checked it out; its comments go to that repository’s pull request
+   */
+  repository?: string;
+  path?: string;
+  /**
+   * The side of the change the lines are on; none on the whole file
+   */
+  side?: 'new' | 'old';
+  /**
+   * The line it ends on; none for a comment on the whole file
+   */
+  line?: number;
+  /**
+   * Where a comment on several lines starts, on the same side
+   */
+  startLine?: number | null;
+  /**
+   * The comment this answers; the reply lands on its line. A comment on the whole file answers the file’s thread by itself
+   */
+  replyTo?: string;
+};
+
+export type CreatedIdResponseDto = {
+  id: string;
+};
+
+export type EditReviewCommentRequestDto = {
+  body: string;
+};
+
+export type SubmitReviewRequestDto = {
+  verdict: 'comment' | 'approve' | 'request-changes';
+  body?: string;
+  /**
+   * The repository the review is on; it takes that repository’s drafts and goes to its pull request
+   */
+  repository?: string;
+};
+
+export type SubmitAssistResultRequestDto = {
+  /**
+   * The one JSON result of the assist session, in the shape its kind asks for
+   */
+  result: {
+    [key: string]: unknown;
+  };
+};
+
+export type AssistResultAcceptedResponseDto = {
+  accepted: true;
+};
+
+export type ConnectIntegrationRequestDto = {
+  /**
+   * Whose connection to make: the team’s, which only an admin makes, or the requester’s own
+   */
+  actsAs?: 'team' | 'requester';
+  /**
+   * Where in the app to return to after the connection, as a path in a workspace’s inbox or settings. For any other value, the app returns to the team’s integrations.
+   */
+  returnTo?: string;
+};
+
+export type OAuth2StartResponseDto = {
+  /**
+   * Where to send the person to authorize the connection
+   */
+  url: string;
+};
+
+export type ConnectionToolRuleResponseDto = {
+  tool: string;
+  /**
+   * What the caller requires of calls made with their connection: allowed follows the team, needs-approval asks them first, blocked never sends
+   */
+  rule: 'allowed' | 'needs-approval' | 'blocked';
+};
+
+export type MyConnectionResponseDto = {
+  integration: string;
+  /**
+   * The account name of the person on the service
+   */
+  linkedAccount: string | null;
+  connectedAt: string;
+  /**
+   * Each tool the integration offers, with the caller’s rule for calls made with this connection
+   */
+  tools: Array<ConnectionToolRuleResponseDto>;
+};
+
+export type PersonConnectionResponseDto = {
+  integration: string;
+  /**
+   * The account name of the person on the service
+   */
+  linkedAccount: string | null;
+  connectedAt: string;
+  personId: string;
+  name: string;
+};
+
+export type IntegrationConnectionsResponseDto = {
+  /**
+   * The connections the caller made themselves
+   */
+  mine: Array<MyConnectionResponseDto>;
+  /**
+   * Who in the team has connected what, shown to admins only; it never contains a token
+   */
+  people: Array<PersonConnectionResponseDto> | null;
+};
+
+export type SetToolRuleRequestDto = {
+  /**
+   * What to require of calls made with the caller’s connection; it can only make the team’s rule stricter
+   */
+  rule: 'allowed' | 'needs-approval' | 'blocked';
+};
+
+export type ApiSpecResponseDto = {
+  /**
+   * The kind of API spec that its tools are generated from: an OpenAPI document, a GraphQL schema or an MCP server
+   */
+  kind: 'openapi' | 'graphql' | 'mcp';
+  /**
+   * The sha256 of the spec that Spotlight last fetched. It does not change when a later fetch fails. It is null when Spotlight never fetched the spec
+   */
+  hash: string | null;
+  /**
+   * When Spotlight last fetched the spec
+   */
+  readAt: string;
+  /**
+   * Why Spotlight could not fetch the spec the last time, or null when it could. Spotlight fetches the spec again when its url, document, baseUrl, revision or depth changes, on each update after a failed fetch, and when the integration is connected. Spotlight lists the tools of an MCP server again every SPOTLIGHT_MCP_RELIST_SECONDS
+   */
+  problem: string | null;
+  /**
+   * How many of its tools were generated from the spec
+   */
+  tools: number;
+};
+
+export type IntegrationResourceResponseDto = {
+  /**
+   * Issued by Spotlight when the resource is created, and never changed
+   */
+  id: string;
+  /**
+   * Rises with every change; the ETag carries it, and a write sends it back as If-Match
+   */
+  version: number;
+  /**
+   * Names the resource within its workspace; terraform import takes it
+   */
+  address: string;
+  /**
+   * What would work better, though nothing stops it working; not settable
+   */
+  warnings: Array<FieldErrorResponseDto>;
+  /**
+   * The team it belongs to
+   */
+  teamId: string;
+  /**
+   * The name of the integration, as in linear. It cannot change. To change it, replace the integration
+   */
+  integration: string;
+  /**
+   * The integration as it was defined, with every field it left out filled in
+   */
+  definition: {
+    [key: string]: unknown;
+  };
+  /**
+   * Each tool the integration provides, hand-written or generated from its API spec, by its name within the integration, to the name that a station or hook uses for it; not settable
+   */
+  tools: {
+    [key: string]: string;
+  };
+  /**
+   * The API spec that its tools are generated from, as Spotlight last fetched it; null when it names none; not settable
+   */
+  spec: ApiSpecResponseDto | null;
+};
+
+export type IntegrationResourceListResponseDto = {
+  /**
+   * Every one there is, each as a read returns it, in address order
+   */
+  items: Array<IntegrationResourceResponseDto>;
+};
+
+export type CheckExpressionRequestDto = {
+  /**
+   * The attribute that contains the expression, within the definition, written as its problems would name it
+   */
+  position: string;
+  /**
+   * The CEL expression alone, without ${{ }}; a templated attribute is checked one ${{ }} at a time
+   */
+  expression: string;
+  /**
+   * The whole definition of the integration, as it would be created. It sets the variables at the position
+   */
+  definition: {
+    [key: string]: unknown;
+  };
+};
+
+export type ExpressionSpanResponseDto = {
+  /**
+   * Where it starts, in characters
+   */
+  start: number;
+  /**
+   * Where it ends, exclusive
+   */
+  end: number;
+};
+
+export type ExpressionErrorResponseDto = {
+  message: string;
+  /**
+   * The part of the expression it is about
+   */
+  span: ExpressionSpanResponseDto | null;
+  /**
+   * The declared name nearest one that is not there
+   */
+  suggestion: string | null;
+};
+
+export type ExpressionWarningResponseDto = {
+  /**
+   * The attribute it is about
+   */
+  position: string;
+  message: string;
+};
+
+export type ExpressionCheckResponseDto = {
+  /**
+   * The CEL type it evaluates to; dyn where that depends on what the service sends, null where it does not check at all
+   */
+  type: string | null;
+  /**
+   * Empty when the expression is sound where it is written
+   */
+  errors: Array<ExpressionErrorResponseDto>;
+  /**
+   * What the definition does that the expression may not expect, such as a capture shadowing a built-in name
+   */
+  warnings: Array<ExpressionWarningResponseDto>;
+};
+
+export type ExpressionDeclarationResponseDto = {
+  name: string;
+  /**
+   * A CEL type, or object where it has fields
+   */
+  type: string;
+  fields: Array<ExpressionDeclarationResponseDto>;
+};
+
+export type ExpressionCallResponseDto = {
+  /**
+   * What calls the expression: a binding of a task, chat, inbox-request or notice event, a tool, a lookup, or a schedule
+   */
+  by: 'task' | 'chat' | 'inbox-request' | 'notice' | 'tool' | 'lookup' | 'schedule';
+  /**
+   * The variables that depend on what calls the expression, and that this caller gives
+   */
+  variables: Array<string>;
+};
+
+export type ExpressionPositionResponseDto = {
+  /**
+   * Where an expression is written, with [*] for any list index or map key; a check names the concrete attribute and resolves it against the supplied definition
+   */
+  position: string;
+  /**
+   * What an expression here must return, where it matters
+   */
+  returns: 'bool' | 'list';
+  /**
+   * The names an expression here may read before the definition adds its own; type hints in the definition refine body and response
+   */
+  variables: Array<ExpressionDeclarationResponseDto>;
+  /**
+   * What the definition adds here: item where the event has a forEach, the names its lookup captures, lookup where the lookup calls a tool, the inputs of the tools that do the action
+   */
+  addedVariables: Array<'item' | 'captures' | 'lookup' | 'inputs'>;
+  /**
+   * What can call an expression here, each with the variables it gives. The expression is checked for each caller that the definition has: a binding for the events whose bindings name it, a tool or a schedule for the actions they name, and a lookup for the actions of read-only tools. Where the definition has no such caller, it is checked against all of them. Empty where the variables do not depend on what calls the expression
+   */
+  calls: Array<ExpressionCallResponseDto>;
+};
+
+export type HappeningResponseDto = {
+  happening: string;
+  integration: string;
+  label: string;
+  summary: string;
+};
+
+export type ApiSpecViewResponseDto = {
+  /**
+   * The kind of API spec that its tools are generated from: an OpenAPI document, a GraphQL schema or an MCP server
+   */
+  kind: 'openapi' | 'graphql' | 'mcp';
+  /**
+   * How many tools were generated from it
+   */
+  tools: number;
+  /**
+   * When Spotlight last fetched the spec
+   */
+  readAt: string;
+  /**
+   * Why it could not be read when it was last requested. The tools from the last good read stay available
+   */
+  problem: string | null;
+};
+
+export type IntegrationViewResponseDto = {
+  /**
+   * The name of the integration, as in slack
+   */
+  integration: string;
+  name: string;
+  /**
+   * The mark of the integration, as a base64 image data URI or an https address. Null where its definition names none
+   */
+  logo: string | null;
+  /**
+   * Where the integration is defined
+   */
+  path: string;
+  /**
+   * Whether the team is connected to the integration. The integration needs no connection, is disconnected, or is connected.
+   */
+  connectionStatus: 'not-required' | 'disconnected' | 'connected';
+  /**
+   * Why the team connection no longer works: it was made through another OAuth client than the definition names now, or its token stopped working and did not refresh. Null while it works or where there is none
+   */
+  connectionProblem: 'other-client' | 'refresh-failed' | null;
+  /**
+   * Whose connection its tools act with: the team’s, or that of the person who started the task
+   */
+  actsAs: 'team' | 'requester';
+  /**
+   * The account name of the team on the service once connected, where the service gives one
+   */
+  linkedAccount: string | null;
+  /**
+   * The API spec that its tools are generated from, as last read. Null where it names none
+   */
+  spec: ApiSpecViewResponseDto | null;
+};
+
+export type ConfigurationResponseDto = {
+  integrations: Array<IntegrationViewResponseDto>;
+};
+
+export type HookMatchDto = {
+  /**
+   * Tools the hook fires for, as integration.tool; only on tool.using and tool.used
+   */
+  tools: Array<string>;
+  /**
+   * Line keys whose tasks the hook fires for
+   */
+  lines: Array<string>;
+  /**
+   * Station keys whose tasks the hook fires for
+   */
+  stations: Array<string>;
+  /**
+   * Repositories, as owner/name, the hook fires for
+   */
+  repositories: Array<string>;
+  /**
+   * Changed paths the hook fires for, as globs; only on pull-request.opening and pull-request.merged
+   */
+  paths: Array<string>;
+};
+
+export type HookRequestDto = {
+  /**
+   * Where the request goes; may contain ${{ }} expressions
+   */
+  url: string;
+  /**
+   * Headers to send besides the ones Spotlight signs with
+   */
+  headers: {
+    [key: string]: string;
+  };
+  /**
+   * The JSON body, any JSON value; strings may contain ${{ }} expressions. Left out, Spotlight sends the event, task and run
+   */
+  body?: {
+    [key: string]: unknown;
+  } | Array<unknown> | string | number | boolean;
+  /**
+   * spotlight sends it from Spotlight to an allowed host; network has a host of the workspace send it from inside its network, through egress
+   */
+  from: 'spotlight' | 'network';
+};
+
+export type HookStepDto = {
+  /**
+   * Names the step; later steps read its output as step.<name>
+   */
+  name: string;
+  /**
+   * The tool the step calls, as integration.tool
+   */
+  call?: string;
+  /**
+   * The inputs the step sends to its tool
+   */
+  with?: {
+    [key: string]: unknown;
+  };
+  /**
+   * The request the step makes
+   */
+  request?: HookRequestDto;
+};
+
+export type HookOidcDto = {
+  /**
+   * The audience the token is for, as the endpoint checks it
+   */
+  audience: string;
+};
+
+export type HookSigningRequestDto = {
+  /**
+   * The version of secret; change it to rotate secret
+   */
+  secretVersion?: number;
+  /**
+   * Sign each request with a short-lived OIDC token instead
+   */
+  oidc?: HookOidcDto;
+};
+
+export type HookDefinitionRequestDto = {
+  key: string;
+  on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
+  match?: HookMatchDto;
+  when?: string;
+  vars?: {
+    [key: string]: string;
+  };
+  steps: Array<HookStepDto>;
+  /**
+   * Text Spotlight adds to the briefing of the run before the agent starts; may contain ${{ }} expressions that read the steps. On run.starting only
+   */
+  brief?: string;
+  signing?: HookSigningRequestDto | null;
+  failure?: 'continue' | 'block';
+  timeoutSeconds?: number;
+};
+
+export type HookSigningDto = {
+  /**
+   * The version of the HMAC secret; changed to rotate secret, which is write-only and never returned
+   */
+  secretVersion?: number;
+  /**
+   * Sign each request with a short-lived OIDC token instead
+   */
+  oidc?: HookOidcDto;
+};
+
+export type HookResourceResponseDto = {
+  /**
+   * Issued by Spotlight when the resource is created, and never changed
+   */
+  id: string;
+  /**
+   * Rises with every change; the ETag carries it, and a write sends it back as If-Match
+   */
+  version: number;
+  /**
+   * Names the resource within its workspace; terraform import takes it
+   */
+  address: string;
+  /**
+   * What would work better, though nothing stops it working; not settable
+   */
+  warnings: Array<FieldErrorResponseDto>;
+  /**
+   * The team it belongs to
+   */
+  teamId: string;
+  /**
+   * Names the hook within its team. Immutable: changing it means replacing the hook
+   */
+  key: string;
+  /**
+   * The event the hook fires on
+   */
+  on: 'tool.using' | 'tool.used' | 'run.starting' | 'run.ended' | 'handover.submitting' | 'pull-request.opening' | 'pull-request.merged' | 'task.opened' | 'task.moved';
+  match: HookMatchDto;
+  /**
+   * A CEL condition the event must meet, besides match
+   */
+  when?: string;
+  /**
+   * Values the expressions read as vars.<name>
+   */
+  vars: {
+    [key: string]: string;
+  };
+  steps: Array<HookStepDto>;
+  /**
+   * Text Spotlight adds to the briefing of the run before the agent starts; may contain ${{ }} expressions that read the steps. On run.starting only
+   */
+  brief?: string;
+  signing?: HookSigningDto | null;
+  /**
+   * What a failed step does to the event: continue lets it go on; block stops it, before an event only
+   */
+  failure: 'continue' | 'block';
+  /**
+   * How long each request may take, and a before-hook as a whole
+   */
+  timeoutSeconds: number;
+};
+
+export type HookResourceListResponseDto = {
+  /**
+   * Every one there is, each as a read returns it, in address order
+   */
+  items: Array<HookResourceResponseDto>;
+};
+
+export type CallbackTaskResponseDto = {
+  id: string;
+  title: string;
+  url: string;
+  line: string;
+  station: string;
+  stationKey: string;
+  marks: {
+    [key: string]: string;
+  };
+  repositories: Array<string>;
+  /**
+   * The pull requests of the task: the one it reviews, or the ones it opened
+   */
+  pullRequests: Array<string>;
+  /**
+   * The hook that the token was issued to
+   */
+  hook: string;
+};
+
+export type CallbackNoteRequestDto = {
+  /**
+   * The note to add to the task, as the hook
+   */
+  body: string;
 };
 
 export type HookSigningRequestDtoWritable = {
@@ -19077,41 +18860,1549 @@ export type SubscribeToPushResponses = {
 
 export type SubscribeToPushResponse = SubscribeToPushResponses[keyof SubscribeToPushResponses];
 
-export type SubmitAssistResultData = {
-  body: SubmitAssistResultRequestDto;
+export type ListCorrectionPatternsData = {
+  body?: never;
+  path: {
+    teamId: string;
+    lineId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/lines/{lineId}/maintenance/patterns';
+};
+
+export type ListCorrectionPatternsErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+};
+
+export type ListCorrectionPatternsResponses = {
+  200: LineMaintenanceResponseDto;
+};
+
+export type ListCorrectionPatternsResponse = ListCorrectionPatternsResponses[keyof ListCorrectionPatternsResponses];
+
+export type ReadCorrectionPatternData = {
+  body?: never;
+  path: {
+    teamId: string;
+    patternId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/maintenance/patterns/{patternId}';
+};
+
+export type ReadCorrectionPatternErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+};
+
+export type ReadCorrectionPatternResponses = {
+  200: CorrectionPatternDetailResponseDto;
+};
+
+export type ReadCorrectionPatternResponse = ReadCorrectionPatternResponses[keyof ReadCorrectionPatternResponses];
+
+export type FileCorrectionPatternData = {
+  body?: never;
+  path: {
+    teamId: string;
+    patternId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/maintenance/patterns/{patternId}/file';
+};
+
+export type FileCorrectionPatternErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+  /**
+   * The line has its most open maintenance tasks, or the pattern cannot be routed
+   */
+  409: unknown;
+  /**
+   * The pattern does not wait for the team
+   */
+  422: unknown;
+};
+
+export type FileCorrectionPatternResponses = {
+  200: CorrectionPatternDetailResponseDto;
+};
+
+export type FileCorrectionPatternResponse = FileCorrectionPatternResponses[keyof FileCorrectionPatternResponses];
+
+export type DismissCorrectionPatternData = {
+  body?: never;
+  path: {
+    teamId: string;
+    patternId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/maintenance/patterns/{patternId}/dismiss';
+};
+
+export type DismissCorrectionPatternErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+  /**
+   * The pattern does not wait for the team
+   */
+  422: unknown;
+};
+
+export type DismissCorrectionPatternResponses = {
+  200: CorrectionPatternDetailResponseDto;
+};
+
+export type DismissCorrectionPatternResponse = DismissCorrectionPatternResponses[keyof DismissCorrectionPatternResponses];
+
+export type ReadTaskMaintenanceData = {
+  body?: never;
+  path: {
+    teamId: string;
+    taskId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/tasks/{taskId}/maintenance';
+};
+
+export type ReadTaskMaintenanceErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+};
+
+export type ReadTaskMaintenanceResponses = {
+  200: TaskMaintenanceResponseDto;
+};
+
+export type ReadTaskMaintenanceResponse = ReadTaskMaintenanceResponses[keyof ReadTaskMaintenanceResponses];
+
+export type ReadMaintenanceCorrectionsData = {
+  body?: never;
   path: {
     runId: string;
   };
   query?: never;
-  url: '/runs/{runId}/assist-result';
+  url: '/runs/{runId}/maintenance/corrections';
 };
 
-export type SubmitAssistResultErrors = {
+export type ReadMaintenanceCorrectionsErrors = {
   /**
    * Missing, no longer valid or wrong runner token
    */
   401: unknown;
   /**
-   * This runner does not lease the run
+   * No such run leased by this runner, or it fixes no correction pattern
    */
-  404: ProblemResponseDto;
-  /**
-   * The run is no assist session, or its session accepted a result already or failed
-   */
-  409: ProblemResponseDto;
-  /**
-   * A result that does not fit the shape its kind asks for; errors name each problem’s path in the result
-   */
-  422: ProblemResponseDto;
+  404: unknown;
 };
 
-export type SubmitAssistResultError = SubmitAssistResultErrors[keyof SubmitAssistResultErrors];
-
-export type SubmitAssistResultResponses = {
-  200: AssistResultAcceptedResponseDto;
+export type ReadMaintenanceCorrectionsResponses = {
+  200: CheckCorrectionsResponseDto;
 };
 
-export type SubmitAssistResultResponse = SubmitAssistResultResponses[keyof SubmitAssistResultResponses];
+export type ReadMaintenanceCorrectionsResponse = ReadMaintenanceCorrectionsResponses[keyof ReadMaintenanceCorrectionsResponses];
+
+export type RecordMaintenanceCheckData = {
+  body: HistoryCheckRequestDto;
+  path: {
+    runId: string;
+  };
+  query?: never;
+  url: '/runs/{runId}/maintenance/checks';
+};
+
+export type RecordMaintenanceCheckErrors = {
+  /**
+   * Missing, no longer valid or wrong runner token
+   */
+  401: unknown;
+  /**
+   * No such run leased by this runner, or it fixes no correction pattern
+   */
+  404: unknown;
+  /**
+   * No command, no results, or a result about another pattern
+   */
+  422: unknown;
+};
+
+export type RecordMaintenanceCheckResponses = {
+  200: CheckTallyResponseDto;
+};
+
+export type RecordMaintenanceCheckResponse = RecordMaintenanceCheckResponses[keyof RecordMaintenanceCheckResponses];
+
+export type ReadMemoryReviewData = {
+  body?: never;
+  path: {
+    teamId: string;
+    taskId: string;
+    runId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/tasks/{taskId}/runs/{runId}/memories';
+};
+
+export type ReadMemoryReviewErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such task for this caller
+   */
+  404: unknown;
+};
+
+export type ReadMemoryReviewResponses = {
+  200: MemoryReviewResponseDto;
+};
+
+export type ReadMemoryReviewResponse = ReadMemoryReviewResponses[keyof ReadMemoryReviewResponses];
+
+export type ApproveMemoriesData = {
+  body: ApproveMemoriesRequestDto;
+  path: {
+    teamId: string;
+    taskId: string;
+    runId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/tasks/{taskId}/runs/{runId}/memories/approve';
+};
+
+export type ApproveMemoriesErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such memory for this caller
+   */
+  404: unknown;
+  /**
+   * It was decided meanwhile
+   */
+  409: unknown;
+  /**
+   * No memories named, one named twice, an edit too long, or one from outside the team approved with others
+   */
+  422: unknown;
+};
+
+export type ApproveMemoriesResponses = {
+  200: MemoryReviewResponseDto;
+};
+
+export type ApproveMemoriesResponse = ApproveMemoriesResponses[keyof ApproveMemoriesResponses];
+
+export type RestoreMemoryData = {
+  body?: never;
+  path: {
+    teamId: string;
+    taskId: string;
+    runId: string;
+    memoryId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/tasks/{taskId}/runs/{runId}/memories/{memoryId}/reject';
+};
+
+export type RestoreMemoryErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such memory for this caller
+   */
+  404: unknown;
+  /**
+   * The memory is not rejected
+   */
+  409: unknown;
+};
+
+export type RestoreMemoryResponses = {
+  200: MemoryReviewResponseDto;
+};
+
+export type RestoreMemoryResponse = RestoreMemoryResponses[keyof RestoreMemoryResponses];
+
+export type RejectMemoryData = {
+  body?: never;
+  path: {
+    teamId: string;
+    taskId: string;
+    runId: string;
+    memoryId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/tasks/{taskId}/runs/{runId}/memories/{memoryId}/reject';
+};
+
+export type RejectMemoryErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such memory for this caller
+   */
+  404: unknown;
+  /**
+   * It was decided meanwhile
+   */
+  409: unknown;
+};
+
+export type RejectMemoryResponses = {
+  200: MemoryReviewResponseDto;
+};
+
+export type RejectMemoryResponse = RejectMemoryResponses[keyof RejectMemoryResponses];
+
+export type ListTeamMemoriesData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    /**
+     * Memories about paths beginning with this one
+     */
+    path?: string;
+    repository?: string;
+    stationId?: string;
+    lineId?: string;
+    kind?: string;
+    status?: 'active' | 'retired';
+  };
+  url: '/teams/{teamId}/memories';
+};
+
+export type ListTeamMemoriesErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+  /**
+   * A status or kind that no memory has
+   */
+  422: unknown;
+};
+
+export type ListTeamMemoriesResponses = {
+  200: Array<TeamMemoryResponseDto>;
+};
+
+export type ListTeamMemoriesResponse = ListTeamMemoriesResponses[keyof ListTeamMemoriesResponses];
+
+export type WriteMemoryData = {
+  body: WriteMemoryRequestDto;
+  path: {
+    teamId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/memories';
+};
+
+export type WriteMemoryErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+  /**
+   * An unknown kind, a body too long, or a line, station or repository the team does not have
+   */
+  422: unknown;
+};
+
+export type WriteMemoryResponses = {
+  201: TeamMemoryDetailResponseDto;
+};
+
+export type WriteMemoryResponse = WriteMemoryResponses[keyof WriteMemoryResponses];
+
+export type ReadTeamMemoryData = {
+  body?: never;
+  path: {
+    teamId: string;
+    memoryId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/memories/{memoryId}';
+};
+
+export type ReadTeamMemoryErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such memory for this caller
+   */
+  404: unknown;
+};
+
+export type ReadTeamMemoryResponses = {
+  200: TeamMemoryDetailResponseDto;
+};
+
+export type ReadTeamMemoryResponse = ReadTeamMemoryResponses[keyof ReadTeamMemoryResponses];
+
+export type EditMemoryData = {
+  body: WriteMemoryRequestDto;
+  path: {
+    teamId: string;
+    memoryId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/memories/{memoryId}/edit';
+};
+
+export type EditMemoryErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such memory for this caller
+   */
+  404: unknown;
+  /**
+   * It was already retired
+   */
+  409: unknown;
+  /**
+   * An unknown kind, a body too long, or a line, station or repository the team does not have
+   */
+  422: unknown;
+};
+
+export type EditMemoryResponses = {
+  201: TeamMemoryDetailResponseDto;
+};
+
+export type EditMemoryResponse = EditMemoryResponses[keyof EditMemoryResponses];
+
+export type RetireMemoryData = {
+  body: RetireMemoryRequestDto;
+  path: {
+    teamId: string;
+    memoryId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/memories/{memoryId}/retire';
+};
+
+export type RetireMemoryErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such memory for this caller
+   */
+  404: unknown;
+  /**
+   * It was already retired
+   */
+  409: unknown;
+  /**
+   * The reason is missing or too long
+   */
+  422: unknown;
+};
+
+export type RetireMemoryResponses = {
+  200: TeamMemoryDetailResponseDto;
+};
+
+export type RetireMemoryResponse = RetireMemoryResponses[keyof RetireMemoryResponses];
+
+export type RestoreTeamMemoryData = {
+  body?: never;
+  path: {
+    teamId: string;
+    memoryId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/memories/{memoryId}/restore';
+};
+
+export type RestoreTeamMemoryErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such memory for this caller
+   */
+  404: unknown;
+  /**
+   * It is not retired, or a newer memory replaced it
+   */
+  409: unknown;
+};
+
+export type RestoreTeamMemoryResponses = {
+  200: TeamMemoryDetailResponseDto;
+};
+
+export type RestoreTeamMemoryResponse = RestoreTeamMemoryResponses[keyof RestoreTeamMemoryResponses];
+
+export type ReadRunMemoriesData = {
+  body?: never;
+  path: {
+    teamId: string;
+    runId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/runs/{runId}/memories';
+};
+
+export type ReadRunMemoriesErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such run of this team for this caller
+   */
+  404: unknown;
+};
+
+export type ReadRunMemoriesResponses = {
+  200: RunMemoriesResponseDto;
+};
+
+export type ReadRunMemoriesResponse = ReadRunMemoriesResponses[keyof ReadRunMemoriesResponses];
+
+export type RecallMemoriesData = {
+  body: RecallMemoriesRequestDto;
+  path: {
+    runId: string;
+  };
+  query?: never;
+  url: '/runs/{runId}/memories/recall';
+};
+
+export type RecallMemoriesErrors = {
+  /**
+   * Missing, no longer valid or wrong runner token
+   */
+  401: unknown;
+  /**
+   * No such run leased by this runner
+   */
+  404: unknown;
+  /**
+   * The run is a search, which recalls nothing the team remembers
+   */
+  409: unknown;
+  /**
+   * Nothing to look for
+   */
+  422: unknown;
+};
+
+export type RecallMemoriesResponses = {
+  200: Array<TeamMemoryResponseDto>;
+};
+
+export type RecallMemoriesResponse = RecallMemoriesResponses[keyof RecallMemoriesResponses];
+
+export type RecordDeliveredMemoriesData = {
+  body: DeliveredMemoriesRequestDto;
+  path: {
+    runId: string;
+  };
+  query?: never;
+  url: '/runs/{runId}/memories/delivered';
+};
+
+export type RecordDeliveredMemoriesErrors = {
+  /**
+   * Missing, no longer valid or wrong runner token
+   */
+  401: unknown;
+  /**
+   * No such run leased by this runner
+   */
+  404: unknown;
+  /**
+   * The run is a search, which is shown nothing the team remembers
+   */
+  409: unknown;
+  /**
+   * Not a handle like M-12
+   */
+  422: unknown;
+};
+
+export type RecordDeliveredMemoriesResponses = {
+  /**
+   * Recorded
+   */
+  204: void;
+};
+
+export type RecordDeliveredMemoriesResponse = RecordDeliveredMemoriesResponses[keyof RecordDeliveredMemoriesResponses];
+
+export type RecallMemoryData = {
+  body?: never;
+  path: {
+    runId: string;
+    handle: string;
+  };
+  query?: never;
+  url: '/runs/{runId}/memories/{handle}/recall';
+};
+
+export type RecallMemoryErrors = {
+  /**
+   * Missing, no longer valid or wrong runner token
+   */
+  401: unknown;
+  /**
+   * No such run leased by this runner
+   */
+  404: unknown;
+  /**
+   * The run is a search, which recalls nothing the team remembers
+   */
+  409: unknown;
+  /**
+   * Not a handle like M-12
+   */
+  422: unknown;
+};
+
+export type RecallMemoryResponses = {
+  200: RecalledMemoryResponseDto;
+};
+
+export type RecallMemoryResponse = RecallMemoryResponses[keyof RecallMemoryResponses];
+
+export type RememberData = {
+  body: RememberRequestDto;
+  path: {
+    runId: string;
+  };
+  query?: never;
+  url: '/runs/{runId}/memories';
+};
+
+export type RememberErrors = {
+  /**
+   * Missing, no longer valid or wrong runner token
+   */
+  401: unknown;
+  /**
+   * No such run leased by this runner
+   */
+  404: unknown;
+  /**
+   * The run is isolated from the team or set at a past time, and remembers nothing for the team
+   */
+  409: unknown;
+  /**
+   * An unknown kind or scope, a path outside the run’s repositories, or a chat run
+   */
+  422: unknown;
+};
+
+export type RememberResponses = {
+  201: ProposedMemoryResponseDto;
+};
+
+export type RememberResponse = RememberResponses[keyof RememberResponses];
+
+export type ForgetData = {
+  body: ForgetRequestDto;
+  path: {
+    runId: string;
+    handle: string;
+  };
+  query?: never;
+  url: '/runs/{runId}/memories/{handle}/forget';
+};
+
+export type ForgetErrors = {
+  /**
+   * Missing, no longer valid or wrong runner token
+   */
+  401: unknown;
+  /**
+   * No such run leased by this runner
+   */
+  404: unknown;
+  /**
+   * The run is isolated from the team or set at a past time, and changes nothing the team remembers
+   */
+  409: unknown;
+  /**
+   * Not a handle like M-12, a memory that is not active in the run’s team, no reason, or a chat run
+   */
+  422: unknown;
+};
+
+export type ForgetResponses = {
+  201: ProposedMemoryResponseDto;
+};
+
+export type ForgetResponse = ForgetResponses[keyof ForgetResponses];
+
+export type ReadMemoryFilesData = {
+  body?: never;
+  path: {
+    runId: string;
+  };
+  query?: never;
+  url: '/runs/{runId}/memory-files';
+};
+
+export type ReadMemoryFilesErrors = {
+  /**
+   * Missing, no longer valid or wrong runner token
+   */
+  401: unknown;
+  /**
+   * No such run leased by this runner
+   */
+  404: unknown;
+};
+
+export type ReadMemoryFilesResponses = {
+  200: Array<MemoryFileResponseDto>;
+};
+
+export type ReadMemoryFilesResponse = ReadMemoryFilesResponses[keyof ReadMemoryFilesResponses];
+
+export type ReadMemoryUpkeepData = {
+  body?: never;
+  path: {
+    teamId: string;
+    upkeepId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/memory-upkeep/{upkeepId}';
+};
+
+export type ReadMemoryUpkeepErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such upkeep for this caller
+   */
+  404: unknown;
+};
+
+export type ReadMemoryUpkeepResponses = {
+  200: MemoryUpkeepResponseDto;
+};
+
+export type ReadMemoryUpkeepResponse = ReadMemoryUpkeepResponses[keyof ReadMemoryUpkeepResponses];
+
+export type ApproveUpkeepProposalData = {
+  body?: never;
+  path: {
+    teamId: string;
+    upkeepId: string;
+    proposalId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/memory-upkeep/{upkeepId}/proposals/{proposalId}/approve';
+};
+
+export type ApproveUpkeepProposalErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such upkeep for this caller
+   */
+  404: unknown;
+  /**
+   * It was decided meanwhile
+   */
+  409: unknown;
+};
+
+export type ApproveUpkeepProposalResponses = {
+  200: MemoryUpkeepResponseDto;
+};
+
+export type ApproveUpkeepProposalResponse = ApproveUpkeepProposalResponses[keyof ApproveUpkeepProposalResponses];
+
+export type RejectUpkeepProposalData = {
+  body?: never;
+  path: {
+    teamId: string;
+    upkeepId: string;
+    proposalId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/memory-upkeep/{upkeepId}/proposals/{proposalId}/reject';
+};
+
+export type RejectUpkeepProposalErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such upkeep for this caller
+   */
+  404: unknown;
+  /**
+   * It was decided meanwhile
+   */
+  409: unknown;
+};
+
+export type RejectUpkeepProposalResponses = {
+  200: MemoryUpkeepResponseDto;
+};
+
+export type RejectUpkeepProposalResponse = RejectUpkeepProposalResponses[keyof RejectUpkeepProposalResponses];
+
+export type ReadStationInsightsData = {
+  body?: never;
+  path: {
+    teamId: string;
+    lineId: string;
+    stationId: string;
+  };
+  query?: {
+    /**
+     * How many of the latest-started runs to look at: 50 by default, 200 at most
+     */
+    last?: number;
+  };
+  url: '/teams/{teamId}/lines/{lineId}/stations/{stationId}/insights';
+};
+
+export type ReadStationInsightsErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+};
+
+export type ReadStationInsightsResponses = {
+  200: StationInsightsResponseDto;
+};
+
+export type ReadStationInsightsResponse = ReadStationInsightsResponses[keyof ReadStationInsightsResponses];
+
+export type ReadInsightsOverviewData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    /**
+     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
+     */
+    period?: '7d' | '30d' | '90d';
+  };
+  url: '/teams/{teamId}/insights/overview';
+};
+
+export type ReadInsightsOverviewErrors = {
+  /**
+   * No valid session or token
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+  /**
+   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
+   */
+  422: unknown;
+};
+
+export type ReadInsightsOverviewResponses = {
+  200: InsightsOverviewResponseDto;
+};
+
+export type ReadInsightsOverviewResponse = ReadInsightsOverviewResponses[keyof ReadInsightsOverviewResponses];
+
+export type ReadInsightsFlowData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    /**
+     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
+     */
+    period?: '7d' | '30d' | '90d';
+  };
+  url: '/teams/{teamId}/insights/flow';
+};
+
+export type ReadInsightsFlowErrors = {
+  /**
+   * No valid session or token
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+  /**
+   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
+   */
+  422: unknown;
+};
+
+export type ReadInsightsFlowResponses = {
+  200: InsightsFlowResponseDto;
+};
+
+export type ReadInsightsFlowResponse = ReadInsightsFlowResponses[keyof ReadInsightsFlowResponses];
+
+export type ReadInsightsStationsData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    /**
+     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
+     */
+    period?: '7d' | '30d' | '90d';
+  };
+  url: '/teams/{teamId}/insights/stations';
+};
+
+export type ReadInsightsStationsErrors = {
+  /**
+   * No valid session or token
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+  /**
+   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
+   */
+  422: unknown;
+};
+
+export type ReadInsightsStationsResponses = {
+  200: InsightsStationsResponseDto;
+};
+
+export type ReadInsightsStationsResponse = ReadInsightsStationsResponses[keyof ReadInsightsStationsResponses];
+
+export type ReadInsightsPeopleData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    /**
+     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
+     */
+    period?: '7d' | '30d' | '90d';
+  };
+  url: '/teams/{teamId}/insights/people';
+};
+
+export type ReadInsightsPeopleErrors = {
+  /**
+   * No valid session or token
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+  /**
+   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
+   */
+  422: unknown;
+};
+
+export type ReadInsightsPeopleResponses = {
+  200: InsightsPeopleResponseDto;
+};
+
+export type ReadInsightsPeopleResponse = ReadInsightsPeopleResponses[keyof ReadInsightsPeopleResponses];
+
+export type ReadInsightsCostData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    /**
+     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
+     */
+    period?: '7d' | '30d' | '90d';
+  };
+  url: '/teams/{teamId}/insights/cost';
+};
+
+export type ReadInsightsCostErrors = {
+  /**
+   * No valid session or token
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+  /**
+   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
+   */
+  422: unknown;
+};
+
+export type ReadInsightsCostResponses = {
+  200: InsightsCostResponseDto;
+};
+
+export type ReadInsightsCostResponse = ReadInsightsCostResponses[keyof ReadInsightsCostResponses];
+
+export type ReadInsightsToolsData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    /**
+     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
+     */
+    period?: '7d' | '30d' | '90d';
+  };
+  url: '/teams/{teamId}/insights/tools';
+};
+
+export type ReadInsightsToolsErrors = {
+  /**
+   * No valid session or token
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+  /**
+   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
+   */
+  422: unknown;
+};
+
+export type ReadInsightsToolsResponses = {
+  200: InsightsToolsResponseDto;
+};
+
+export type ReadInsightsToolsResponse = ReadInsightsToolsResponses[keyof ReadInsightsToolsResponses];
+
+export type ReadInsightsChangesData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    /**
+     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
+     */
+    period?: '7d' | '30d' | '90d';
+  };
+  url: '/teams/{teamId}/insights/changes';
+};
+
+export type ReadInsightsChangesErrors = {
+  /**
+   * No valid session or token
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+  /**
+   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
+   */
+  422: unknown;
+};
+
+export type ReadInsightsChangesResponses = {
+  200: InsightsChangesResponseDto;
+};
+
+export type ReadInsightsChangesResponse = ReadInsightsChangesResponses[keyof ReadInsightsChangesResponses];
+
+export type ReadInsightsAgentConfigsData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    /**
+     * Only runs of this size, told by the lines their changes removed and added, or by their steps where they changed none
+     */
+    size?: 'small' | 'medium' | 'large';
+    /**
+     * Only runs at this station
+     */
+    stationId?: string;
+    /**
+     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
+     */
+    period?: '7d' | '30d' | '90d';
+  };
+  url: '/teams/{teamId}/insights/agent-configs';
+};
+
+export type ReadInsightsAgentConfigsErrors = {
+  /**
+   * No valid session or token
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+  /**
+   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
+   */
+  422: unknown;
+};
+
+export type ReadInsightsAgentConfigsResponses = {
+  200: InsightsAgentConfigsResponseDto;
+};
+
+export type ReadInsightsAgentConfigsResponse = ReadInsightsAgentConfigsResponses[keyof ReadInsightsAgentConfigsResponses];
+
+export type ReadInsightsMemoryData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    /**
+     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
+     */
+    period?: '7d' | '30d' | '90d';
+  };
+  url: '/teams/{teamId}/insights/memory';
+};
+
+export type ReadInsightsMemoryErrors = {
+  /**
+   * No valid session or token
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+  /**
+   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
+   */
+  422: unknown;
+};
+
+export type ReadInsightsMemoryResponses = {
+  200: InsightsMemoryResponseDto;
+};
+
+export type ReadInsightsMemoryResponse = ReadInsightsMemoryResponses[keyof ReadInsightsMemoryResponses];
+
+export type ReadStationAlertData = {
+  body?: never;
+  path: {
+    teamId: string;
+    alertId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/insights/alerts/{alertId}';
+};
+
+export type ReadStationAlertErrors = {
+  /**
+   * No valid session or token
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+  /**
+   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
+   */
+  422: unknown;
+};
+
+export type ReadStationAlertResponses = {
+  200: StationAlertFiringResponseDto;
+};
+
+export type ReadStationAlertResponse = ReadStationAlertResponses[keyof ReadStationAlertResponses];
+
+export type ReadInsightsPullRequestsData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    /**
+     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
+     */
+    period?: '7d' | '30d' | '90d';
+  };
+  url: '/teams/{teamId}/insights/pull-requests';
+};
+
+export type ReadInsightsPullRequestsErrors = {
+  /**
+   * No valid session or token
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+  /**
+   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
+   */
+  422: unknown;
+};
+
+export type ReadInsightsPullRequestsResponses = {
+  200: InsightsPullRequestsResponseDto;
+};
+
+export type ReadInsightsPullRequestsResponse = ReadInsightsPullRequestsResponses[keyof ReadInsightsPullRequestsResponses];
+
+export type ReadInsightsShippingData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    /**
+     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
+     */
+    period?: '7d' | '30d' | '90d';
+  };
+  url: '/teams/{teamId}/insights/shipping';
+};
+
+export type ReadInsightsShippingErrors = {
+  /**
+   * No valid session or token
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+  /**
+   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
+   */
+  422: unknown;
+};
+
+export type ReadInsightsShippingResponses = {
+  200: InsightsShippingResponseDto;
+};
+
+export type ReadInsightsShippingResponse = ReadInsightsShippingResponses[keyof ReadInsightsShippingResponses];
+
+export type ListInsightsPullRequestsData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    /**
+     * Pull requests per page: 50 by default, 200 at most
+     */
+    size?: number;
+    /**
+     * Which page, from 1
+     */
+    page?: number;
+    /**
+     * Only pull requests that needed this many review rounds
+     */
+    rounds?: '0' | '1' | '2' | '3+';
+    /**
+     * true for only pull requests in the repositories Spotlight merged into in the period, the ones its pull requests are set against people’s in
+     */
+    compared?: boolean;
+    /**
+     * true for only pull requests another merged pull request reverted
+     */
+    reverted?: boolean;
+    /**
+     * Only pull requests that closed in the week starting this UTC day, as YYYY-MM-DD
+     */
+    week?: string;
+    /**
+     * merged or closed for those that closed so in the period, open for those still open
+     */
+    state?: 'open' | 'merged' | 'closed';
+    /**
+     * Only pull requests of this type
+     */
+    type?: 'feature' | 'fix' | 'refactor' | 'tests' | 'chore' | 'other';
+    /**
+     * spotlight for those a task opened, reviewed for others’ a Spotlight review task was opened on, bots for bots’ with no such task, people for the rest
+     */
+    author?: 'spotlight' | 'reviewed' | 'people' | 'bots';
+    /**
+     * Only pull requests in these repositories, comma-separated or repeated, at most 50
+     */
+    repository?: string;
+    /**
+     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
+     */
+    period?: '7d' | '30d' | '90d';
+  };
+  url: '/teams/{teamId}/insights/pull-requests/list';
+};
+
+export type ListInsightsPullRequestsErrors = {
+  /**
+   * No valid session or token
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+  /**
+   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
+   */
+  422: unknown;
+};
+
+export type ListInsightsPullRequestsResponses = {
+  200: InsightsPullRequestListResponseDto;
+};
+
+export type ListInsightsPullRequestsResponse = ListInsightsPullRequestsResponses[keyof ListInsightsPullRequestsResponses];
+
+export type ListInsightsTracesData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    /**
+     * true for only runs of tasks that asked someone in the inbox during the period
+     */
+    asked?: boolean;
+    /**
+     * Only runs that ran and have this resolution
+     */
+    resolution?: 'accepted' | 'sent-back' | 'moved-on' | 'failed' | 'other';
+    /**
+     * Only runs a person decided this way. Answered: only runs a person answered and did not decide
+     */
+    humanAction?: 'started' | 'parked' | 'accepted' | 'sent-back' | 'held-as-wrong' | 'answered';
+    /**
+     * Only runs of tasks whose pull requests have this combined status: open while one is open, merged when all merged, else closed
+     */
+    pullRequestState?: 'open' | 'merged' | 'closed';
+    /**
+     * Only runs in which a person dismissed an approval for a tool of this MCP server; none for tools of no server
+     */
+    dismissedServer?: string;
+    /**
+     * Only runs in which a person dismissed an approval for this tool
+     */
+    dismissedTool?: string;
+    /**
+     * Only runs that failed where the run’s last call to this MCP server failed
+     */
+    failedAfter?: string;
+    /**
+     * Only runs with a call to this MCP server that failed
+     */
+    serverFailed?: string;
+    /**
+     * Only runs that called this MCP server
+     */
+    server?: string;
+    /**
+     * Only runs that read this skill
+     */
+    skillUsed?: string;
+    /**
+     * Only runs whose station config enabled this skill
+     */
+    skillEnabled?: string;
+    /**
+     * Only runs that ended in the week starting this UTC Monday, as YYYY-MM-DD
+     */
+    week?: string;
+    /**
+     * Only runs that ended on this UTC day, as YYYY-MM-DD
+     */
+    day?: string;
+    /**
+     * Only runs of tasks this person opened
+     */
+    personId?: string;
+    /**
+     * Only runs of these tasks, comma-separated, at most 200
+     */
+    taskIds?: string;
+    /**
+     * Only runs of this task
+     */
+    taskId?: string;
+    /**
+     * Only runs with this station config
+     */
+    fingerprint?: string;
+    /**
+     * Only runs that worked this repository; none for runs that worked none
+     */
+    repository?: string;
+    /**
+     * Only runs with this model; ~default for runs that named none and used the harness’s own
+     */
+    model?: string;
+    /**
+     * Only runs on this harness
+     */
+    harness?: string;
+    /**
+     * Only runs that ended this way
+     */
+    outcome?: 'completed' | 'failed' | 'stopped' | 'exhausted' | 'cancelled' | 'superseded';
+    /**
+     * Only runs at this station
+     */
+    stationId?: string;
+    /**
+     * Only runs on this line
+     */
+    lineId?: string;
+    /**
+     * How far back from now to look, counting runs that ended since; 30d by default
+     */
+    range?: '30m' | '1h' | '6h' | '1d' | '3d' | '7d' | '14d' | '30d' | '90d';
+  };
+  url: '/teams/{teamId}/insights/traces';
+};
+
+export type ListInsightsTracesErrors = {
+  /**
+   * No valid session or token
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+  /**
+   * No such range, or a filter that is not valid
+   */
+  422: unknown;
+};
+
+export type ListInsightsTracesResponses = {
+  200: InsightsTracesResponseDto;
+};
+
+export type ListInsightsTracesResponse = ListInsightsTracesResponses[keyof ListInsightsTracesResponses];
+
+export type ReadConfigChangeOutcomesData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    /**
+     * How many whole UTC days, up to and including today, to look at; 30d by default
+     */
+    period?: '7d' | '30d' | '90d';
+  };
+  url: '/teams/{teamId}/insights/config-change-outcomes';
+};
+
+export type ReadConfigChangeOutcomesErrors = {
+  /**
+   * No valid session or token
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+  /**
+   * No such period
+   */
+  422: unknown;
+};
+
+export type ReadConfigChangeOutcomesResponses = {
+  200: InsightsConfigChangeOutcomesResponseDto;
+};
+
+export type ReadConfigChangeOutcomesResponse = ReadConfigChangeOutcomesResponses[keyof ReadConfigChangeOutcomesResponses];
 
 export type ListTeamSkillsData = {
   body?: never;
@@ -19950,6 +21241,265 @@ export type ReadResourceHclResponses = {
 
 export type ReadResourceHclResponse = ReadResourceHclResponses[keyof ReadResourceHclResponses];
 
+export type StartReplayCheckData = {
+  body: StartReplayCheckRequestDto;
+  headers: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+    /**
+     * Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more
+     */
+    'Idempotency-Key': string;
+  };
+  path: {
+    teamId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/replay-checks';
+};
+
+export type StartReplayCheckErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * A caller who may read the team but not plan
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team, station or check for this caller
+   */
+  404: ProblemResponseDto;
+  /**
+   * The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); a run.starting hook whose steps call only read-only tools is replayed as planned instead
+   */
+  409: ProblemResponseDto;
+  /**
+   * The planned station is not one the line takes, naming each problem
+   */
+  422: ProblemResponseDto;
+};
+
+export type StartReplayCheckError = StartReplayCheckErrors[keyof StartReplayCheckErrors];
+
+export type StartReplayCheckResponses = {
+  /**
+   * The check this change already has against the same live config, set runs and threshold, while it runs, passed or failed; reused is true
+   */
+  200: ReplayCheckResponseDto;
+  /**
+   * The check started, as a read returns it; or, on a retry with the same Idempotency-Key, the check that the first attempt returned
+   */
+  201: ReplayCheckResponseDto;
+};
+
+export type StartReplayCheckResponse = StartReplayCheckResponses[keyof StartReplayCheckResponses];
+
+export type ReadReplayCheckData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    checkId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/replay-checks/{checkId}';
+};
+
+export type ReadReplayCheckErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such team, station or check for this caller
+   */
+  404: ProblemResponseDto;
+};
+
+export type ReadReplayCheckError = ReadReplayCheckErrors[keyof ReadReplayCheckErrors];
+
+export type ReadReplayCheckResponses = {
+  200: ReplayCheckResponseDto;
+};
+
+export type ReadReplayCheckResponse = ReadReplayCheckResponses[keyof ReadReplayCheckResponses];
+
+export type ProposeSearchCandidateData = {
+  body: ProposeSearchCandidateRequestDto;
+  path: {
+    runId: string;
+  };
+  query?: never;
+  url: '/runs/{runId}/search-candidates';
+};
+
+export type ProposeSearchCandidateErrors = {
+  /**
+   * Missing, no longer valid or wrong runner token
+   */
+  401: unknown;
+  /**
+   * This run is no longer the active run of the search, or it is not a search run that this runner leases
+   */
+  404: ProblemResponseDto;
+  /**
+   * The iteration proposed all the candidates it may, or tried too often, or another iteration uses the name already
+   */
+  409: ProblemResponseDto;
+  /**
+   * A name that is no slug, no hypothesis, or a station block the line rejects or that changes what a search may not; errors name each problem’s path
+   */
+  422: ProblemResponseDto;
+};
+
+export type ProposeSearchCandidateError = ProposeSearchCandidateErrors[keyof ProposeSearchCandidateErrors];
+
+export type ProposeSearchCandidateResponses = {
+  201: SearchCandidateProposedResponseDto;
+};
+
+export type ProposeSearchCandidateResponse = ProposeSearchCandidateResponses[keyof ProposeSearchCandidateResponses];
+
+export type RecordFailureCauseData = {
+  body: RecordFailureCauseRequestDto;
+  path: {
+    runId: string;
+  };
+  query?: never;
+  url: '/runs/{runId}/failure-causes';
+};
+
+export type RecordFailureCauseErrors = {
+  /**
+   * Missing, no longer valid or wrong runner token
+   */
+  401: unknown;
+  /**
+   * This run is no longer the active run of the search, it is not a search run that this runner leases, or the reflection does not look into the task
+   */
+  404: ProblemResponseDto;
+  /**
+   * The run proposes candidates; it looks into no causes
+   */
+  409: ProblemResponseDto;
+  /**
+   * A cause that is none of config, task, judge, check or infra, no evidence, or text too long
+   */
+  422: ProblemResponseDto;
+};
+
+export type RecordFailureCauseError = RecordFailureCauseErrors[keyof RecordFailureCauseErrors];
+
+export type RecordFailureCauseResponses = {
+  201: FailureCauseRecordedResponseDto;
+};
+
+export type RecordFailureCauseResponse = RecordFailureCauseResponses[keyof RecordFailureCauseResponses];
+
+export type ReadSearchViewData = {
+  body?: never;
+  path: {
+    runId: string;
+  };
+  query?: never;
+  url: '/runs/{runId}/search-view';
+};
+
+export type ReadSearchViewErrors = {
+  /**
+   * Missing, no longer valid or wrong runner token
+   */
+  401: unknown;
+  /**
+   * This run is no longer the active run of the search, or it is not a search run that this runner leases
+   */
+  404: ProblemResponseDto;
+};
+
+export type ReadSearchViewError = ReadSearchViewErrors[keyof ReadSearchViewErrors];
+
+export type ReadSearchViewResponses = {
+  200: SearchViewResponseDto;
+};
+
+export type ReadSearchViewResponse = ReadSearchViewResponses[keyof ReadSearchViewResponses];
+
+export type ReadReplayedCandidatesData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+  };
+  query?: {
+    /**
+     * How many whole UTC days, up to and including today, to look at; 30d by default
+     */
+    period?: '7d' | '30d' | '90d';
+  };
+  url: '/teams/{teamId}/replayed-candidates';
+};
+
+export type ReadReplayedCandidatesErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such team for this caller
+   */
+  404: ProblemResponseDto;
+  /**
+   * No such period
+   */
+  422: ProblemResponseDto;
+};
+
+export type ReadReplayedCandidatesError = ReadReplayedCandidatesErrors[keyof ReadReplayedCandidatesErrors];
+
+export type ReadReplayedCandidatesResponses = {
+  200: ReplayedCandidatesResponseDto;
+};
+
+export type ReadReplayedCandidatesResponse = ReadReplayedCandidatesResponses[keyof ReadReplayedCandidatesResponses];
+
 export type ListRunChangeStacksData = {
   body?: never;
   path: {
@@ -20525,6 +22075,42 @@ export type EditReviewCommentResponses = {
 };
 
 export type EditReviewCommentResponse = EditReviewCommentResponses[keyof EditReviewCommentResponses];
+
+export type SubmitAssistResultData = {
+  body: SubmitAssistResultRequestDto;
+  path: {
+    runId: string;
+  };
+  query?: never;
+  url: '/runs/{runId}/assist-result';
+};
+
+export type SubmitAssistResultErrors = {
+  /**
+   * Missing, no longer valid or wrong runner token
+   */
+  401: unknown;
+  /**
+   * This runner does not lease the run
+   */
+  404: ProblemResponseDto;
+  /**
+   * The run is no assist session, or its session accepted a result already or failed
+   */
+  409: ProblemResponseDto;
+  /**
+   * A result that does not fit the shape its kind asks for; errors name each problem’s path in the result
+   */
+  422: ProblemResponseDto;
+};
+
+export type SubmitAssistResultError = SubmitAssistResultErrors[keyof SubmitAssistResultErrors];
+
+export type SubmitAssistResultResponses = {
+  200: AssistResultAcceptedResponseDto;
+};
+
+export type SubmitAssistResultResponse = SubmitAssistResultResponses[keyof SubmitAssistResultResponses];
 
 export type ConnectIntegrationData = {
   body?: ConnectIntegrationRequestDto;
@@ -21529,1736 +23115,3 @@ export type NoteOnHookTaskResponses = {
 };
 
 export type NoteOnHookTaskResponse = NoteOnHookTaskResponses[keyof NoteOnHookTaskResponses];
-
-export type ReadMemoryReviewData = {
-  body?: never;
-  path: {
-    teamId: string;
-    taskId: string;
-    runId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/tasks/{taskId}/runs/{runId}/memories';
-};
-
-export type ReadMemoryReviewErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such task for this caller
-   */
-  404: unknown;
-};
-
-export type ReadMemoryReviewResponses = {
-  200: MemoryReviewResponseDto;
-};
-
-export type ReadMemoryReviewResponse = ReadMemoryReviewResponses[keyof ReadMemoryReviewResponses];
-
-export type ApproveMemoriesData = {
-  body: ApproveMemoriesRequestDto;
-  path: {
-    teamId: string;
-    taskId: string;
-    runId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/tasks/{taskId}/runs/{runId}/memories/approve';
-};
-
-export type ApproveMemoriesErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such memory for this caller
-   */
-  404: unknown;
-  /**
-   * It was decided meanwhile
-   */
-  409: unknown;
-  /**
-   * No memories named, one named twice, an edit too long, or one from outside the team approved with others
-   */
-  422: unknown;
-};
-
-export type ApproveMemoriesResponses = {
-  200: MemoryReviewResponseDto;
-};
-
-export type ApproveMemoriesResponse = ApproveMemoriesResponses[keyof ApproveMemoriesResponses];
-
-export type RestoreMemoryData = {
-  body?: never;
-  path: {
-    teamId: string;
-    taskId: string;
-    runId: string;
-    memoryId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/tasks/{taskId}/runs/{runId}/memories/{memoryId}/reject';
-};
-
-export type RestoreMemoryErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such memory for this caller
-   */
-  404: unknown;
-  /**
-   * The memory is not rejected
-   */
-  409: unknown;
-};
-
-export type RestoreMemoryResponses = {
-  200: MemoryReviewResponseDto;
-};
-
-export type RestoreMemoryResponse = RestoreMemoryResponses[keyof RestoreMemoryResponses];
-
-export type RejectMemoryData = {
-  body?: never;
-  path: {
-    teamId: string;
-    taskId: string;
-    runId: string;
-    memoryId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/tasks/{taskId}/runs/{runId}/memories/{memoryId}/reject';
-};
-
-export type RejectMemoryErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such memory for this caller
-   */
-  404: unknown;
-  /**
-   * It was decided meanwhile
-   */
-  409: unknown;
-};
-
-export type RejectMemoryResponses = {
-  200: MemoryReviewResponseDto;
-};
-
-export type RejectMemoryResponse = RejectMemoryResponses[keyof RejectMemoryResponses];
-
-export type ListTeamMemoriesData = {
-  body?: never;
-  path: {
-    teamId: string;
-  };
-  query?: {
-    /**
-     * Memories about paths beginning with this one
-     */
-    path?: string;
-    repository?: string;
-    stationId?: string;
-    lineId?: string;
-    kind?: string;
-    status?: 'active' | 'retired';
-  };
-  url: '/teams/{teamId}/memories';
-};
-
-export type ListTeamMemoriesErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such team for this caller
-   */
-  404: unknown;
-  /**
-   * A status or kind that no memory has
-   */
-  422: unknown;
-};
-
-export type ListTeamMemoriesResponses = {
-  200: Array<TeamMemoryResponseDto>;
-};
-
-export type ListTeamMemoriesResponse = ListTeamMemoriesResponses[keyof ListTeamMemoriesResponses];
-
-export type WriteMemoryData = {
-  body: WriteMemoryRequestDto;
-  path: {
-    teamId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/memories';
-};
-
-export type WriteMemoryErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such team for this caller
-   */
-  404: unknown;
-  /**
-   * An unknown kind, a body too long, or a line, station or repository the team does not have
-   */
-  422: unknown;
-};
-
-export type WriteMemoryResponses = {
-  201: TeamMemoryDetailResponseDto;
-};
-
-export type WriteMemoryResponse = WriteMemoryResponses[keyof WriteMemoryResponses];
-
-export type ReadTeamMemoryData = {
-  body?: never;
-  path: {
-    teamId: string;
-    memoryId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/memories/{memoryId}';
-};
-
-export type ReadTeamMemoryErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such memory for this caller
-   */
-  404: unknown;
-};
-
-export type ReadTeamMemoryResponses = {
-  200: TeamMemoryDetailResponseDto;
-};
-
-export type ReadTeamMemoryResponse = ReadTeamMemoryResponses[keyof ReadTeamMemoryResponses];
-
-export type EditMemoryData = {
-  body: WriteMemoryRequestDto;
-  path: {
-    teamId: string;
-    memoryId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/memories/{memoryId}/edit';
-};
-
-export type EditMemoryErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such memory for this caller
-   */
-  404: unknown;
-  /**
-   * It was already retired
-   */
-  409: unknown;
-  /**
-   * An unknown kind, a body too long, or a line, station or repository the team does not have
-   */
-  422: unknown;
-};
-
-export type EditMemoryResponses = {
-  201: TeamMemoryDetailResponseDto;
-};
-
-export type EditMemoryResponse = EditMemoryResponses[keyof EditMemoryResponses];
-
-export type RetireMemoryData = {
-  body: RetireMemoryRequestDto;
-  path: {
-    teamId: string;
-    memoryId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/memories/{memoryId}/retire';
-};
-
-export type RetireMemoryErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such memory for this caller
-   */
-  404: unknown;
-  /**
-   * It was already retired
-   */
-  409: unknown;
-  /**
-   * The reason is missing or too long
-   */
-  422: unknown;
-};
-
-export type RetireMemoryResponses = {
-  200: TeamMemoryDetailResponseDto;
-};
-
-export type RetireMemoryResponse = RetireMemoryResponses[keyof RetireMemoryResponses];
-
-export type RestoreTeamMemoryData = {
-  body?: never;
-  path: {
-    teamId: string;
-    memoryId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/memories/{memoryId}/restore';
-};
-
-export type RestoreTeamMemoryErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such memory for this caller
-   */
-  404: unknown;
-  /**
-   * It is not retired, or a newer memory replaced it
-   */
-  409: unknown;
-};
-
-export type RestoreTeamMemoryResponses = {
-  200: TeamMemoryDetailResponseDto;
-};
-
-export type RestoreTeamMemoryResponse = RestoreTeamMemoryResponses[keyof RestoreTeamMemoryResponses];
-
-export type ReadRunMemoriesData = {
-  body?: never;
-  path: {
-    teamId: string;
-    runId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/runs/{runId}/memories';
-};
-
-export type ReadRunMemoriesErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such run of this team for this caller
-   */
-  404: unknown;
-};
-
-export type ReadRunMemoriesResponses = {
-  200: RunMemoriesResponseDto;
-};
-
-export type ReadRunMemoriesResponse = ReadRunMemoriesResponses[keyof ReadRunMemoriesResponses];
-
-export type RecallMemoriesData = {
-  body: RecallMemoriesRequestDto;
-  path: {
-    runId: string;
-  };
-  query?: never;
-  url: '/runs/{runId}/memories/recall';
-};
-
-export type RecallMemoriesErrors = {
-  /**
-   * Missing, no longer valid or wrong runner token
-   */
-  401: unknown;
-  /**
-   * No such run leased by this runner
-   */
-  404: unknown;
-  /**
-   * The run is a search, which recalls nothing the team remembers
-   */
-  409: unknown;
-  /**
-   * Nothing to look for
-   */
-  422: unknown;
-};
-
-export type RecallMemoriesResponses = {
-  200: Array<TeamMemoryResponseDto>;
-};
-
-export type RecallMemoriesResponse = RecallMemoriesResponses[keyof RecallMemoriesResponses];
-
-export type RecordDeliveredMemoriesData = {
-  body: DeliveredMemoriesRequestDto;
-  path: {
-    runId: string;
-  };
-  query?: never;
-  url: '/runs/{runId}/memories/delivered';
-};
-
-export type RecordDeliveredMemoriesErrors = {
-  /**
-   * Missing, no longer valid or wrong runner token
-   */
-  401: unknown;
-  /**
-   * No such run leased by this runner
-   */
-  404: unknown;
-  /**
-   * The run is a search, which is shown nothing the team remembers
-   */
-  409: unknown;
-  /**
-   * Not a handle like M-12
-   */
-  422: unknown;
-};
-
-export type RecordDeliveredMemoriesResponses = {
-  /**
-   * Recorded
-   */
-  204: void;
-};
-
-export type RecordDeliveredMemoriesResponse = RecordDeliveredMemoriesResponses[keyof RecordDeliveredMemoriesResponses];
-
-export type RecallMemoryData = {
-  body?: never;
-  path: {
-    runId: string;
-    handle: string;
-  };
-  query?: never;
-  url: '/runs/{runId}/memories/{handle}/recall';
-};
-
-export type RecallMemoryErrors = {
-  /**
-   * Missing, no longer valid or wrong runner token
-   */
-  401: unknown;
-  /**
-   * No such run leased by this runner
-   */
-  404: unknown;
-  /**
-   * The run is a search, which recalls nothing the team remembers
-   */
-  409: unknown;
-  /**
-   * Not a handle like M-12
-   */
-  422: unknown;
-};
-
-export type RecallMemoryResponses = {
-  200: RecalledMemoryResponseDto;
-};
-
-export type RecallMemoryResponse = RecallMemoryResponses[keyof RecallMemoryResponses];
-
-export type RememberData = {
-  body: RememberRequestDto;
-  path: {
-    runId: string;
-  };
-  query?: never;
-  url: '/runs/{runId}/memories';
-};
-
-export type RememberErrors = {
-  /**
-   * Missing, no longer valid or wrong runner token
-   */
-  401: unknown;
-  /**
-   * No such run leased by this runner
-   */
-  404: unknown;
-  /**
-   * The run is isolated from the team or set at a past time, and remembers nothing for the team
-   */
-  409: unknown;
-  /**
-   * An unknown kind or scope, a path outside the run’s repositories, or a chat run
-   */
-  422: unknown;
-};
-
-export type RememberResponses = {
-  201: ProposedMemoryResponseDto;
-};
-
-export type RememberResponse = RememberResponses[keyof RememberResponses];
-
-export type ForgetData = {
-  body: ForgetRequestDto;
-  path: {
-    runId: string;
-    handle: string;
-  };
-  query?: never;
-  url: '/runs/{runId}/memories/{handle}/forget';
-};
-
-export type ForgetErrors = {
-  /**
-   * Missing, no longer valid or wrong runner token
-   */
-  401: unknown;
-  /**
-   * No such run leased by this runner
-   */
-  404: unknown;
-  /**
-   * The run is isolated from the team or set at a past time, and changes nothing the team remembers
-   */
-  409: unknown;
-  /**
-   * Not a handle like M-12, a memory that is not active in the run’s team, no reason, or a chat run
-   */
-  422: unknown;
-};
-
-export type ForgetResponses = {
-  201: ProposedMemoryResponseDto;
-};
-
-export type ForgetResponse = ForgetResponses[keyof ForgetResponses];
-
-export type ReadMemoryFilesData = {
-  body?: never;
-  path: {
-    runId: string;
-  };
-  query?: never;
-  url: '/runs/{runId}/memory-files';
-};
-
-export type ReadMemoryFilesErrors = {
-  /**
-   * Missing, no longer valid or wrong runner token
-   */
-  401: unknown;
-  /**
-   * No such run leased by this runner
-   */
-  404: unknown;
-};
-
-export type ReadMemoryFilesResponses = {
-  200: Array<MemoryFileResponseDto>;
-};
-
-export type ReadMemoryFilesResponse = ReadMemoryFilesResponses[keyof ReadMemoryFilesResponses];
-
-export type ReadMemoryUpkeepData = {
-  body?: never;
-  path: {
-    teamId: string;
-    upkeepId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/memory-upkeep/{upkeepId}';
-};
-
-export type ReadMemoryUpkeepErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such upkeep for this caller
-   */
-  404: unknown;
-};
-
-export type ReadMemoryUpkeepResponses = {
-  200: MemoryUpkeepResponseDto;
-};
-
-export type ReadMemoryUpkeepResponse = ReadMemoryUpkeepResponses[keyof ReadMemoryUpkeepResponses];
-
-export type ApproveUpkeepProposalData = {
-  body?: never;
-  path: {
-    teamId: string;
-    upkeepId: string;
-    proposalId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/memory-upkeep/{upkeepId}/proposals/{proposalId}/approve';
-};
-
-export type ApproveUpkeepProposalErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such upkeep for this caller
-   */
-  404: unknown;
-  /**
-   * It was decided meanwhile
-   */
-  409: unknown;
-};
-
-export type ApproveUpkeepProposalResponses = {
-  200: MemoryUpkeepResponseDto;
-};
-
-export type ApproveUpkeepProposalResponse = ApproveUpkeepProposalResponses[keyof ApproveUpkeepProposalResponses];
-
-export type RejectUpkeepProposalData = {
-  body?: never;
-  path: {
-    teamId: string;
-    upkeepId: string;
-    proposalId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/memory-upkeep/{upkeepId}/proposals/{proposalId}/reject';
-};
-
-export type RejectUpkeepProposalErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such upkeep for this caller
-   */
-  404: unknown;
-  /**
-   * It was decided meanwhile
-   */
-  409: unknown;
-};
-
-export type RejectUpkeepProposalResponses = {
-  200: MemoryUpkeepResponseDto;
-};
-
-export type RejectUpkeepProposalResponse = RejectUpkeepProposalResponses[keyof RejectUpkeepProposalResponses];
-
-export type ReadStationInsightsData = {
-  body?: never;
-  path: {
-    teamId: string;
-    lineId: string;
-    stationId: string;
-  };
-  query?: {
-    /**
-     * How many of the latest-started runs to look at: 50 by default, 200 at most
-     */
-    last?: number;
-  };
-  url: '/teams/{teamId}/lines/{lineId}/stations/{stationId}/insights';
-};
-
-export type ReadStationInsightsErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such team for this caller
-   */
-  404: unknown;
-};
-
-export type ReadStationInsightsResponses = {
-  200: StationInsightsResponseDto;
-};
-
-export type ReadStationInsightsResponse = ReadStationInsightsResponses[keyof ReadStationInsightsResponses];
-
-export type ReadStationJudgeData = {
-  body?: never;
-  path: {
-    teamId: string;
-    lineId: string;
-    stationId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/lines/{lineId}/stations/{stationId}/judge';
-};
-
-export type ReadStationJudgeErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such team for this caller
-   */
-  404: unknown;
-};
-
-export type ReadStationJudgeResponses = {
-  200: StationJudgeAgreementResponseDto;
-};
-
-export type ReadStationJudgeResponse = ReadStationJudgeResponses[keyof ReadStationJudgeResponses];
-
-export type ReadRunScoresData = {
-  body?: never;
-  path: {
-    teamId: string;
-    runId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/runs/{runId}/scores';
-};
-
-export type ReadRunScoresErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such run for this caller
-   */
-  404: unknown;
-};
-
-export type ReadRunScoresResponses = {
-  200: RunScoresResponseDto;
-};
-
-export type ReadRunScoresResponse = ReadRunScoresResponses[keyof ReadRunScoresResponses];
-
-export type ReadInsightsOverviewData = {
-  body?: never;
-  path: {
-    teamId: string;
-  };
-  query?: {
-    /**
-     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
-     */
-    period?: '7d' | '30d' | '90d';
-  };
-  url: '/teams/{teamId}/insights/overview';
-};
-
-export type ReadInsightsOverviewErrors = {
-  /**
-   * No valid session or token
-   */
-  401: unknown;
-  /**
-   * No such team for this caller
-   */
-  404: unknown;
-  /**
-   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
-   */
-  422: unknown;
-};
-
-export type ReadInsightsOverviewResponses = {
-  200: InsightsOverviewResponseDto;
-};
-
-export type ReadInsightsOverviewResponse = ReadInsightsOverviewResponses[keyof ReadInsightsOverviewResponses];
-
-export type ReadInsightsFlowData = {
-  body?: never;
-  path: {
-    teamId: string;
-  };
-  query?: {
-    /**
-     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
-     */
-    period?: '7d' | '30d' | '90d';
-  };
-  url: '/teams/{teamId}/insights/flow';
-};
-
-export type ReadInsightsFlowErrors = {
-  /**
-   * No valid session or token
-   */
-  401: unknown;
-  /**
-   * No such team for this caller
-   */
-  404: unknown;
-  /**
-   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
-   */
-  422: unknown;
-};
-
-export type ReadInsightsFlowResponses = {
-  200: InsightsFlowResponseDto;
-};
-
-export type ReadInsightsFlowResponse = ReadInsightsFlowResponses[keyof ReadInsightsFlowResponses];
-
-export type ReadInsightsStationsData = {
-  body?: never;
-  path: {
-    teamId: string;
-  };
-  query?: {
-    /**
-     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
-     */
-    period?: '7d' | '30d' | '90d';
-  };
-  url: '/teams/{teamId}/insights/stations';
-};
-
-export type ReadInsightsStationsErrors = {
-  /**
-   * No valid session or token
-   */
-  401: unknown;
-  /**
-   * No such team for this caller
-   */
-  404: unknown;
-  /**
-   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
-   */
-  422: unknown;
-};
-
-export type ReadInsightsStationsResponses = {
-  200: InsightsStationsResponseDto;
-};
-
-export type ReadInsightsStationsResponse = ReadInsightsStationsResponses[keyof ReadInsightsStationsResponses];
-
-export type ReadInsightsPeopleData = {
-  body?: never;
-  path: {
-    teamId: string;
-  };
-  query?: {
-    /**
-     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
-     */
-    period?: '7d' | '30d' | '90d';
-  };
-  url: '/teams/{teamId}/insights/people';
-};
-
-export type ReadInsightsPeopleErrors = {
-  /**
-   * No valid session or token
-   */
-  401: unknown;
-  /**
-   * No such team for this caller
-   */
-  404: unknown;
-  /**
-   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
-   */
-  422: unknown;
-};
-
-export type ReadInsightsPeopleResponses = {
-  200: InsightsPeopleResponseDto;
-};
-
-export type ReadInsightsPeopleResponse = ReadInsightsPeopleResponses[keyof ReadInsightsPeopleResponses];
-
-export type ReadInsightsCostData = {
-  body?: never;
-  path: {
-    teamId: string;
-  };
-  query?: {
-    /**
-     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
-     */
-    period?: '7d' | '30d' | '90d';
-  };
-  url: '/teams/{teamId}/insights/cost';
-};
-
-export type ReadInsightsCostErrors = {
-  /**
-   * No valid session or token
-   */
-  401: unknown;
-  /**
-   * No such team for this caller
-   */
-  404: unknown;
-  /**
-   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
-   */
-  422: unknown;
-};
-
-export type ReadInsightsCostResponses = {
-  200: InsightsCostResponseDto;
-};
-
-export type ReadInsightsCostResponse = ReadInsightsCostResponses[keyof ReadInsightsCostResponses];
-
-export type ReadInsightsToolsData = {
-  body?: never;
-  path: {
-    teamId: string;
-  };
-  query?: {
-    /**
-     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
-     */
-    period?: '7d' | '30d' | '90d';
-  };
-  url: '/teams/{teamId}/insights/tools';
-};
-
-export type ReadInsightsToolsErrors = {
-  /**
-   * No valid session or token
-   */
-  401: unknown;
-  /**
-   * No such team for this caller
-   */
-  404: unknown;
-  /**
-   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
-   */
-  422: unknown;
-};
-
-export type ReadInsightsToolsResponses = {
-  200: InsightsToolsResponseDto;
-};
-
-export type ReadInsightsToolsResponse = ReadInsightsToolsResponses[keyof ReadInsightsToolsResponses];
-
-export type ReadInsightsChangesData = {
-  body?: never;
-  path: {
-    teamId: string;
-  };
-  query?: {
-    /**
-     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
-     */
-    period?: '7d' | '30d' | '90d';
-  };
-  url: '/teams/{teamId}/insights/changes';
-};
-
-export type ReadInsightsChangesErrors = {
-  /**
-   * No valid session or token
-   */
-  401: unknown;
-  /**
-   * No such team for this caller
-   */
-  404: unknown;
-  /**
-   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
-   */
-  422: unknown;
-};
-
-export type ReadInsightsChangesResponses = {
-  200: InsightsChangesResponseDto;
-};
-
-export type ReadInsightsChangesResponse = ReadInsightsChangesResponses[keyof ReadInsightsChangesResponses];
-
-export type ReadInsightsAgentConfigsData = {
-  body?: never;
-  path: {
-    teamId: string;
-  };
-  query?: {
-    /**
-     * Only runs of this size, told by the lines their changes removed and added, or by their steps where they changed none
-     */
-    size?: 'small' | 'medium' | 'large';
-    /**
-     * Only runs at this station
-     */
-    stationId?: string;
-    /**
-     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
-     */
-    period?: '7d' | '30d' | '90d';
-  };
-  url: '/teams/{teamId}/insights/agent-configs';
-};
-
-export type ReadInsightsAgentConfigsErrors = {
-  /**
-   * No valid session or token
-   */
-  401: unknown;
-  /**
-   * No such team for this caller
-   */
-  404: unknown;
-  /**
-   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
-   */
-  422: unknown;
-};
-
-export type ReadInsightsAgentConfigsResponses = {
-  200: InsightsAgentConfigsResponseDto;
-};
-
-export type ReadInsightsAgentConfigsResponse = ReadInsightsAgentConfigsResponses[keyof ReadInsightsAgentConfigsResponses];
-
-export type ReadInsightsMemoryData = {
-  body?: never;
-  path: {
-    teamId: string;
-  };
-  query?: {
-    /**
-     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
-     */
-    period?: '7d' | '30d' | '90d';
-  };
-  url: '/teams/{teamId}/insights/memory';
-};
-
-export type ReadInsightsMemoryErrors = {
-  /**
-   * No valid session or token
-   */
-  401: unknown;
-  /**
-   * No such team for this caller
-   */
-  404: unknown;
-  /**
-   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
-   */
-  422: unknown;
-};
-
-export type ReadInsightsMemoryResponses = {
-  200: InsightsMemoryResponseDto;
-};
-
-export type ReadInsightsMemoryResponse = ReadInsightsMemoryResponses[keyof ReadInsightsMemoryResponses];
-
-export type ReadStationAlertData = {
-  body?: never;
-  path: {
-    teamId: string;
-    alertId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/insights/alerts/{alertId}';
-};
-
-export type ReadStationAlertErrors = {
-  /**
-   * No valid session or token
-   */
-  401: unknown;
-  /**
-   * No such team for this caller
-   */
-  404: unknown;
-  /**
-   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
-   */
-  422: unknown;
-};
-
-export type ReadStationAlertResponses = {
-  200: StationAlertFiringResponseDto;
-};
-
-export type ReadStationAlertResponse = ReadStationAlertResponses[keyof ReadStationAlertResponses];
-
-export type ReadInsightsPullRequestsData = {
-  body?: never;
-  path: {
-    teamId: string;
-  };
-  query?: {
-    /**
-     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
-     */
-    period?: '7d' | '30d' | '90d';
-  };
-  url: '/teams/{teamId}/insights/pull-requests';
-};
-
-export type ReadInsightsPullRequestsErrors = {
-  /**
-   * No valid session or token
-   */
-  401: unknown;
-  /**
-   * No such team for this caller
-   */
-  404: unknown;
-  /**
-   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
-   */
-  422: unknown;
-};
-
-export type ReadInsightsPullRequestsResponses = {
-  200: InsightsPullRequestsResponseDto;
-};
-
-export type ReadInsightsPullRequestsResponse = ReadInsightsPullRequestsResponses[keyof ReadInsightsPullRequestsResponses];
-
-export type ReadInsightsShippingData = {
-  body?: never;
-  path: {
-    teamId: string;
-  };
-  query?: {
-    /**
-     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
-     */
-    period?: '7d' | '30d' | '90d';
-  };
-  url: '/teams/{teamId}/insights/shipping';
-};
-
-export type ReadInsightsShippingErrors = {
-  /**
-   * No valid session or token
-   */
-  401: unknown;
-  /**
-   * No such team for this caller
-   */
-  404: unknown;
-  /**
-   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
-   */
-  422: unknown;
-};
-
-export type ReadInsightsShippingResponses = {
-  200: InsightsShippingResponseDto;
-};
-
-export type ReadInsightsShippingResponse = ReadInsightsShippingResponses[keyof ReadInsightsShippingResponses];
-
-export type ListInsightsPullRequestsData = {
-  body?: never;
-  path: {
-    teamId: string;
-  };
-  query?: {
-    /**
-     * Pull requests per page: 50 by default, 200 at most
-     */
-    size?: number;
-    /**
-     * Which page, from 1
-     */
-    page?: number;
-    /**
-     * Only pull requests that needed this many review rounds
-     */
-    rounds?: '0' | '1' | '2' | '3+';
-    /**
-     * true for only pull requests in the repositories Spotlight merged into in the period, the ones its pull requests are set against people’s in
-     */
-    compared?: boolean;
-    /**
-     * true for only pull requests another merged pull request reverted
-     */
-    reverted?: boolean;
-    /**
-     * Only pull requests that closed in the week starting this UTC day, as YYYY-MM-DD
-     */
-    week?: string;
-    /**
-     * merged or closed for those that closed so in the period, open for those still open
-     */
-    state?: 'open' | 'merged' | 'closed';
-    /**
-     * Only pull requests of this type
-     */
-    type?: 'feature' | 'fix' | 'refactor' | 'tests' | 'chore' | 'other';
-    /**
-     * spotlight for those a task opened, reviewed for others’ a Spotlight review task was opened on, bots for bots’ with no such task, people for the rest
-     */
-    author?: 'spotlight' | 'reviewed' | 'people' | 'bots';
-    /**
-     * Only pull requests in these repositories, comma-separated or repeated, at most 50
-     */
-    repository?: string;
-    /**
-     * How many whole UTC days, up to and including today, to look at; 30d by default. Every answer also covers the period before, as long
-     */
-    period?: '7d' | '30d' | '90d';
-  };
-  url: '/teams/{teamId}/insights/pull-requests/list';
-};
-
-export type ListInsightsPullRequestsErrors = {
-  /**
-   * No valid session or token
-   */
-  401: unknown;
-  /**
-   * No such team for this caller
-   */
-  404: unknown;
-  /**
-   * No such period, or a filter it does not take: more tasks or repositories than it takes, a value longer than it takes, an unknown value, a value repeated where it takes one, a day outside the period, or a page past the last
-   */
-  422: unknown;
-};
-
-export type ListInsightsPullRequestsResponses = {
-  200: InsightsPullRequestListResponseDto;
-};
-
-export type ListInsightsPullRequestsResponse = ListInsightsPullRequestsResponses[keyof ListInsightsPullRequestsResponses];
-
-export type ListInsightsTracesData = {
-  body?: never;
-  path: {
-    teamId: string;
-  };
-  query?: {
-    /**
-     * true for only runs of tasks that asked someone in the inbox during the period
-     */
-    asked?: boolean;
-    /**
-     * Only runs that ran and have this resolution
-     */
-    resolution?: 'accepted' | 'sent-back' | 'moved-on' | 'failed' | 'other';
-    /**
-     * Only runs a person decided this way. Answered: only runs a person answered and did not decide
-     */
-    humanAction?: 'started' | 'parked' | 'accepted' | 'sent-back' | 'held-as-wrong' | 'answered';
-    /**
-     * Only runs of tasks whose pull requests have this combined status: open while one is open, merged when all merged, else closed
-     */
-    pullRequestState?: 'open' | 'merged' | 'closed';
-    /**
-     * Only runs in which a person dismissed an approval for a tool of this MCP server; none for tools of no server
-     */
-    dismissedServer?: string;
-    /**
-     * Only runs in which a person dismissed an approval for this tool
-     */
-    dismissedTool?: string;
-    /**
-     * Only runs that failed where the run’s last call to this MCP server failed
-     */
-    failedAfter?: string;
-    /**
-     * Only runs with a call to this MCP server that failed
-     */
-    serverFailed?: string;
-    /**
-     * Only runs that called this MCP server
-     */
-    server?: string;
-    /**
-     * Only runs that read this skill
-     */
-    skillUsed?: string;
-    /**
-     * Only runs whose station config enabled this skill
-     */
-    skillEnabled?: string;
-    /**
-     * Only runs that ended in the week starting this UTC Monday, as YYYY-MM-DD
-     */
-    week?: string;
-    /**
-     * Only runs that ended on this UTC day, as YYYY-MM-DD
-     */
-    day?: string;
-    /**
-     * Only runs of tasks this person opened
-     */
-    personId?: string;
-    /**
-     * Only runs of these tasks, comma-separated, at most 200
-     */
-    taskIds?: string;
-    /**
-     * Only runs of this task
-     */
-    taskId?: string;
-    /**
-     * Only runs with this station config
-     */
-    fingerprint?: string;
-    /**
-     * Only runs that worked this repository; none for runs that worked none
-     */
-    repository?: string;
-    /**
-     * Only runs with this model; ~default for runs that named none and used the harness’s own
-     */
-    model?: string;
-    /**
-     * Only runs on this harness
-     */
-    harness?: string;
-    /**
-     * Only runs that ended this way
-     */
-    outcome?: 'completed' | 'failed' | 'stopped' | 'exhausted' | 'cancelled' | 'superseded';
-    /**
-     * Only runs at this station
-     */
-    stationId?: string;
-    /**
-     * Only runs on this line
-     */
-    lineId?: string;
-    /**
-     * How far back from now to look, counting runs that ended since; 30d by default
-     */
-    range?: '30m' | '1h' | '6h' | '1d' | '3d' | '7d' | '14d' | '30d' | '90d';
-  };
-  url: '/teams/{teamId}/insights/traces';
-};
-
-export type ListInsightsTracesErrors = {
-  /**
-   * No valid session or token
-   */
-  401: unknown;
-  /**
-   * No such team for this caller
-   */
-  404: unknown;
-  /**
-   * No such range, or a filter that is not valid
-   */
-  422: unknown;
-};
-
-export type ListInsightsTracesResponses = {
-  200: InsightsTracesResponseDto;
-};
-
-export type ListInsightsTracesResponse = ListInsightsTracesResponses[keyof ListInsightsTracesResponses];
-
-export type ReadJudgeDisagreementData = {
-  body?: never;
-  path: {
-    teamId: string;
-    disagreementId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/judge-disagreements/{disagreementId}';
-};
-
-export type ReadJudgeDisagreementErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such disagreement for this caller
-   */
-  404: unknown;
-};
-
-export type ReadJudgeDisagreementResponses = {
-  200: JudgeDisagreementResponseDto;
-};
-
-export type ReadJudgeDisagreementResponse = ReadJudgeDisagreementResponses[keyof ReadJudgeDisagreementResponses];
-
-export type AnswerJudgeDisagreementData = {
-  body: AnswerJudgeDisagreementRequestDto;
-  path: {
-    teamId: string;
-    disagreementId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/judge-disagreements/{disagreementId}/answer';
-};
-
-export type AnswerJudgeDisagreementErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * The question was asked of another person
-   */
-  403: unknown;
-  /**
-   * No such disagreement for this caller
-   */
-  404: unknown;
-  /**
-   * The disagreement already has an answer, is withdrawn, or changed meanwhile
-   */
-  409: unknown;
-  /**
-   * The judge failed the run, so each claim in dispute takes its own answer; the claim named is missing, not a number, not one of the judge’s, below 0 or not a whole number; the answer names no claim and says nothing; or the note is over 2,000 characters
-   */
-  422: unknown;
-};
-
-export type AnswerJudgeDisagreementResponses = {
-  200: JudgeDisagreementResponseDto;
-};
-
-export type AnswerJudgeDisagreementResponse = AnswerJudgeDisagreementResponses[keyof AnswerJudgeDisagreementResponses];
-
-export type AnswerJudgeDisagreementClaimData = {
-  body: AnswerDisagreementClaimRequestDto;
-  path: {
-    teamId: string;
-    disagreementId: string;
-    /**
-     * The place of the claim, from 0
-     */
-    claim: number;
-  };
-  query?: never;
-  url: '/teams/{teamId}/judge-disagreements/{disagreementId}/claims/{claim}/answer';
-};
-
-export type AnswerJudgeDisagreementClaimErrors = {
-  /**
-   * The claim is not a whole number
-   */
-  400: unknown;
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * The question was asked of another person
-   */
-  403: unknown;
-  /**
-   * No such disagreement for this caller
-   */
-  404: unknown;
-  /**
-   * The claim already has an answer, the disagreement is withdrawn, or it changed meanwhile
-   */
-  409: unknown;
-  /**
-   * The claim is not in dispute, the answer is not judge-right or claim-wrong, or the note is over 2,000 characters
-   */
-  422: unknown;
-};
-
-export type AnswerJudgeDisagreementClaimResponses = {
-  200: JudgeDisagreementResponseDto;
-};
-
-export type AnswerJudgeDisagreementClaimResponse = AnswerJudgeDisagreementClaimResponses[keyof AnswerJudgeDisagreementClaimResponses];
-
-export type StartReplayCheckData = {
-  body: StartReplayCheckRequestDto;
-  headers: {
-    /**
-     * The API version the client was written against; every response names the version that it uses
-     */
-    'Spotlight-Api-Version'?: '2026-09-23';
-    /**
-     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
-     */
-    'Spotlight-Client'?: string;
-    /**
-     * Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more
-     */
-    'Idempotency-Key': string;
-  };
-  path: {
-    teamId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/replay-checks';
-};
-
-export type StartReplayCheckErrors = {
-  /**
-   * Malformed, or requests an API version this server does not serve
-   */
-  400: ProblemResponseDto;
-  /**
-   * No valid credentials
-   */
-  401: ProblemResponseDto;
-  /**
-   * A caller who may read the team but not plan
-   */
-  403: ProblemResponseDto;
-  /**
-   * No such team, station or check for this caller
-   */
-  404: ProblemResponseDto;
-  /**
-   * The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); a run.starting hook whose steps call only read-only tools is replayed as planned instead
-   */
-  409: ProblemResponseDto;
-  /**
-   * The planned station is not one the line takes, naming each problem
-   */
-  422: ProblemResponseDto;
-};
-
-export type StartReplayCheckError = StartReplayCheckErrors[keyof StartReplayCheckErrors];
-
-export type StartReplayCheckResponses = {
-  /**
-   * The check this change already has against the same live config, set runs and threshold, while it runs, passed or failed; reused is true
-   */
-  200: ReplayCheckResponseDto;
-  /**
-   * The check started, as a read returns it; or, on a retry with the same Idempotency-Key, the check that the first attempt returned
-   */
-  201: ReplayCheckResponseDto;
-};
-
-export type StartReplayCheckResponse = StartReplayCheckResponses[keyof StartReplayCheckResponses];
-
-export type ReadReplayCheckData = {
-  body?: never;
-  headers?: {
-    /**
-     * The API version the client was written against; every response names the version that it uses
-     */
-    'Spotlight-Api-Version'?: '2026-09-23';
-    /**
-     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
-     */
-    'Spotlight-Client'?: string;
-  };
-  path: {
-    teamId: string;
-    checkId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/replay-checks/{checkId}';
-};
-
-export type ReadReplayCheckErrors = {
-  /**
-   * Malformed, or requests an API version this server does not serve
-   */
-  400: ProblemResponseDto;
-  /**
-   * No valid credentials
-   */
-  401: ProblemResponseDto;
-  /**
-   * No such team, station or check for this caller
-   */
-  404: ProblemResponseDto;
-};
-
-export type ReadReplayCheckError = ReadReplayCheckErrors[keyof ReadReplayCheckErrors];
-
-export type ReadReplayCheckResponses = {
-  200: ReplayCheckResponseDto;
-};
-
-export type ReadReplayCheckResponse = ReadReplayCheckResponses[keyof ReadReplayCheckResponses];
-
-export type ProposeSearchCandidateData = {
-  body: ProposeSearchCandidateRequestDto;
-  path: {
-    runId: string;
-  };
-  query?: never;
-  url: '/runs/{runId}/search-candidates';
-};
-
-export type ProposeSearchCandidateErrors = {
-  /**
-   * Missing, no longer valid or wrong runner token
-   */
-  401: unknown;
-  /**
-   * This run is no longer the active run of the search, or it is not a search run that this runner leases
-   */
-  404: ProblemResponseDto;
-  /**
-   * The iteration proposed all the candidates it may, or tried too often, or another iteration uses the name already
-   */
-  409: ProblemResponseDto;
-  /**
-   * A name that is no slug, no hypothesis, or a station block the line rejects or that changes what a search may not; errors name each problem’s path
-   */
-  422: ProblemResponseDto;
-};
-
-export type ProposeSearchCandidateError = ProposeSearchCandidateErrors[keyof ProposeSearchCandidateErrors];
-
-export type ProposeSearchCandidateResponses = {
-  201: SearchCandidateProposedResponseDto;
-};
-
-export type ProposeSearchCandidateResponse = ProposeSearchCandidateResponses[keyof ProposeSearchCandidateResponses];
-
-export type RecordFailureCauseData = {
-  body: RecordFailureCauseRequestDto;
-  path: {
-    runId: string;
-  };
-  query?: never;
-  url: '/runs/{runId}/failure-causes';
-};
-
-export type RecordFailureCauseErrors = {
-  /**
-   * Missing, no longer valid or wrong runner token
-   */
-  401: unknown;
-  /**
-   * This run is no longer the active run of the search, it is not a search run that this runner leases, or the reflection does not look into the task
-   */
-  404: ProblemResponseDto;
-  /**
-   * The run proposes candidates; it looks into no causes
-   */
-  409: ProblemResponseDto;
-  /**
-   * A cause that is none of config, task, judge, check or infra, no evidence, or text too long
-   */
-  422: ProblemResponseDto;
-};
-
-export type RecordFailureCauseError = RecordFailureCauseErrors[keyof RecordFailureCauseErrors];
-
-export type RecordFailureCauseResponses = {
-  201: FailureCauseRecordedResponseDto;
-};
-
-export type RecordFailureCauseResponse = RecordFailureCauseResponses[keyof RecordFailureCauseResponses];
-
-export type ReadSearchViewData = {
-  body?: never;
-  path: {
-    runId: string;
-  };
-  query?: never;
-  url: '/runs/{runId}/search-view';
-};
-
-export type ReadSearchViewErrors = {
-  /**
-   * Missing, no longer valid or wrong runner token
-   */
-  401: unknown;
-  /**
-   * This run is no longer the active run of the search, or it is not a search run that this runner leases
-   */
-  404: ProblemResponseDto;
-};
-
-export type ReadSearchViewError = ReadSearchViewErrors[keyof ReadSearchViewErrors];
-
-export type ReadSearchViewResponses = {
-  200: SearchViewResponseDto;
-};
-
-export type ReadSearchViewResponse = ReadSearchViewResponses[keyof ReadSearchViewResponses];
-
-export type ReadReplayedCandidatesData = {
-  body?: never;
-  headers?: {
-    /**
-     * The API version the client was written against; every response names the version that it uses
-     */
-    'Spotlight-Api-Version'?: '2026-09-23';
-    /**
-     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
-     */
-    'Spotlight-Client'?: string;
-  };
-  path: {
-    teamId: string;
-  };
-  query?: {
-    /**
-     * How many whole UTC days, up to and including today, to look at; 30d by default
-     */
-    period?: '7d' | '30d' | '90d';
-  };
-  url: '/teams/{teamId}/replayed-candidates';
-};
-
-export type ReadReplayedCandidatesErrors = {
-  /**
-   * Malformed, or requests an API version this server does not serve
-   */
-  400: ProblemResponseDto;
-  /**
-   * No valid credentials
-   */
-  401: ProblemResponseDto;
-  /**
-   * No such team for this caller
-   */
-  404: ProblemResponseDto;
-  /**
-   * No such period
-   */
-  422: ProblemResponseDto;
-};
-
-export type ReadReplayedCandidatesError = ReadReplayedCandidatesErrors[keyof ReadReplayedCandidatesErrors];
-
-export type ReadReplayedCandidatesResponses = {
-  200: ReplayedCandidatesResponseDto;
-};
-
-export type ReadReplayedCandidatesResponse = ReadReplayedCandidatesResponses[keyof ReadReplayedCandidatesResponses];

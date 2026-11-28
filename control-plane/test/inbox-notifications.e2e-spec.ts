@@ -39,6 +39,7 @@ const noticeAbout = (
     teamId: team.teamId,
     addressee,
     form: 'advice',
+    autoResolve: false,
     subject,
     link: 'insights',
     linkLabel: 'Open Insights',

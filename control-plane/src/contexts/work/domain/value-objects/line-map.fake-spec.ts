@@ -78,12 +78,12 @@ export const stationOf = (input: {
     ends: input.routes?.ends ?? false,
   });
 
-export const judgeOf = (input: {
-  claims?: readonly string[] | null;
-  passThreshold?: number | null;
-  sample: number;
-  minAgreement: number;
-}): JudgeSettings =>
+export const judgeOf = (
+  input: {
+    claims?: readonly string[] | null;
+    passThreshold?: number | null;
+  } = {},
+): JudgeSettings =>
   JudgeSettings.of({
     claims: input.claims ?? ['It retries the upload.'],
     passThreshold: input.passThreshold ?? 1,
@@ -95,8 +95,6 @@ export const judgeOf = (input: {
         }),
       )
       .digest('hex'),
-    sample: input.sample,
-    minAgreement: input.minAgreement,
   });
 
 export interface RepositorySpec {

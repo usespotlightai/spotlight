@@ -5,6 +5,7 @@ import {
   InsightsTable,
 } from '@/components/features/insights/InsightsTable';
 import { WithTooltip } from '@/components/shared/WithTooltip';
+import { formatDay } from '@/lib/date-format';
 import { formatCount, formatShare } from '@/lib/insights';
 import {
   BY_REPOSITORY_NOTE,
@@ -13,7 +14,6 @@ import {
   type WeekShare,
   weekFilter,
 } from '@/lib/insights-pull-requests';
-import { formatDay } from '@/lib/judge';
 
 type RepositorySpotlightShareProps = {
   weeks: readonly string[];

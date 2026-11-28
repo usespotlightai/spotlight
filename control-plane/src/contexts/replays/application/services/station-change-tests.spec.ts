@@ -10,6 +10,7 @@ import {
   InMemoryReplays,
   peopleWho,
   refreshingFor,
+  withAcceptedChanges,
   snapshotsFor,
   stepsFor,
   TRANSACTION,
@@ -44,7 +45,6 @@ import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
 import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
-import { JudgeCalibration } from '@replays/domain/value-objects/judge-calibration';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
@@ -56,6 +56,7 @@ import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -64,18 +65,9 @@ const DAY = 24 * 60 * 60 * 1000;
 
 const CHECKED = CandidateScoring.of({
   checksChanges: true,
-  judge: null,
+  judge: JudgeCriteria.of({ claims: [] }),
   rubricVersion: null,
 });
-
-const calibrationIn = (state: 'qualified' | 'unmeasured' | 'failing') =>
-  JudgeCalibration.of({
-    state,
-    agreement: state === 'unmeasured' ? null : 0.3,
-    pairs: 12,
-    minPairs: 10,
-    minAgreement: 0.6,
-  });
 
 const JUDGED = CandidateScoring.of({
   checksChanges: true,
@@ -137,7 +129,6 @@ const tests = () => {
     new CheckSearchReadiness(
       memory.setRepository,
       healths,
-      suppliers.calibrations,
       suppliers.dispatch,
       { sha256: (text: string) => text },
       IDS,
@@ -205,7 +196,7 @@ const finished = (id: string, spent: number): Search =>
 
 const withSet = async (set: ReplaySet) => {
   memory.sets.clear();
-  await memory.setRepository.add(set);
+  await memory.setRepository.add(withAcceptedChanges(suppliers.insights, set));
 };
 
 const verdictOf = (claimResults: readonly boolean[]) =>
@@ -214,7 +205,7 @@ const verdictOf = (claimResults: readonly boolean[]) =>
     claims: [...JUDGE.claims],
     passThreshold: 1,
     model: 'judge/model',
-    referenced: false,
+    reference: true,
     reasons: [],
     guidance: null,
   });
@@ -297,7 +288,7 @@ beforeEach(async () => {
 
   const set = aSet(10);
 
-  await memory.setRepository.add(set);
+  await memory.setRepository.add(withAcceptedChanges(suppliers.insights, set));
   await memory.scheduleRepository.add(
     StationSearchSchedule.create({ station: STATION, setId: set.id, at: NOW }),
   );
@@ -404,16 +395,7 @@ describe('StationChangeTests', () => {
     expect(await asked()).toMatchObject({ code: 'search-off' });
   });
 
-  it('refuses a station with no replay set, no scoring, or too few tasks', async () => {
-    scoring = CandidateScoring.of({
-      checksChanges: false,
-      judge: null,
-      rubricVersion: null,
-    });
-
-    expect(await asked()).toMatchObject({ code: 'no-scoring' });
-
-    scoring = CHECKED;
+  it('refuses a station with no replay set, or too few tasks', async () => {
     await withSet(aSet(4));
 
     expect(await asked()).toMatchObject({
@@ -424,22 +406,6 @@ describe('StationChangeTests', () => {
     memory.sets.clear();
 
     expect(await asked()).toMatchObject({ code: 'no-replay-set' });
-  });
-
-  it('refuses a station whose judge disagrees with people, but not one whose judge nobody checked yet', async () => {
-    scoring = JUDGED;
-    suppliers.insights.calibration = calibrationIn('failing');
-
-    expect(await asked()).toMatchObject({
-      outcome: 'refused',
-      code: 'judge-disagrees-with-people',
-      reason:
-        'The verdicts of the judge of the station do not agree with the verdicts of people often enough. Spotlight cannot trust the verdicts of the judge to score a config. Please change the claims of the judge until its verdicts agree with the verdicts of people.',
-    });
-
-    suppliers.insights.calibration = calibrationIn('unmeasured');
-
-    expect(await asked()).toMatchObject({ outcome: 'started' });
   });
 
   it('refuses a station whose judge disagrees with itself, with how often it agreed and the claims that changed most', async () => {

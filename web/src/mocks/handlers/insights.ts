@@ -2,6 +2,7 @@ import type { JsonBodyType, RequestHandler } from 'msw';
 
 import { api, json, notFound } from '@/mocks/http';
 import { world } from '@/mocks/world';
+import { configChangeOutcomesOf } from '@/mocks/world/config-change-outcomes';
 import {
   costOf,
   flowOf,
@@ -74,6 +75,10 @@ export const insightsHandlers: RequestHandler[] = [
   api.get('/teams/:teamId/insights/tools', forPeriod(toolsOf)),
   api.get('/teams/:teamId/insights/memory', forPeriod(memoryOf)),
   api.get('/teams/:teamId/insights/changes', forPeriod(changesOf)),
+  api.get(
+    '/teams/:teamId/insights/config-change-outcomes',
+    forPeriod(configChangeOutcomesOf),
+  ),
   api.get('/teams/:teamId/insights/agent-configs', forQuery(agentConfigsFor)),
   api.get(
     '/teams/:teamId/insights/pull-requests/list',

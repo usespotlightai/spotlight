@@ -1,13 +1,15 @@
 import { InvalidJudgeCriteriaError } from '@shared-kernel/domain/exceptions/invalid-judge-criteria.error';
 import {
   ALL_CLAIMS,
-  claimsPass,
   isPassThreshold,
 } from '@shared-kernel/domain/value-objects/claim-share';
 
 export const MAX_CLAIMS = 20;
 
 export const MAX_CLAIM_LENGTH = 500;
+
+export const REFERENCE_QUESTION =
+  'Does the candidate’s change do what the accepted change did?';
 
 export class JudgeCriteria {
   private constructor(
@@ -22,9 +24,9 @@ export class JudgeCriteria {
     const claims = input.claims.map((each) => each.trim());
     const passThreshold = input.passThreshold ?? ALL_CLAIMS;
 
-    if (claims.length === 0 || claims.length > MAX_CLAIMS) {
+    if (claims.length > MAX_CLAIMS) {
       throw new InvalidJudgeCriteriaError(
-        `must list 1 to ${MAX_CLAIMS} claims`,
+        `must list at most ${MAX_CLAIMS} claims`,
       );
     }
     if (claims.some((each) => !each || each.length > MAX_CLAIM_LENGTH)) {
@@ -35,6 +37,11 @@ export class JudgeCriteria {
     if (!isPassThreshold(passThreshold)) {
       throw new InvalidJudgeCriteriaError(
         'pass threshold must be above 0, up to 1',
+      );
+    }
+    if (claims.length === 0 && passThreshold !== ALL_CLAIMS) {
+      throw new InvalidJudgeCriteriaError(
+        'pass threshold applies only to claims',
       );
     }
 
@@ -53,13 +60,6 @@ export class JudgeCriteria {
       }
       throw error;
     }
-  }
-
-  passes(claimResults: readonly boolean[]): boolean {
-    return (
-      claimResults.length === this.claims.length &&
-      claimsPass(claimResults, this.passThreshold)
-    );
   }
 
   equals(other: JudgeCriteria): boolean {

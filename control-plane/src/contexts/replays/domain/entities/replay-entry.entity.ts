@@ -385,9 +385,8 @@ export class ReplayEntry {
     return resultOf(this.state, scoring).concluded;
   }
 
-  wantsJudging(scoring: Scoring): boolean {
+  get wantsJudging(): boolean {
     return (
-      scoring.judges &&
       this.state.judging === null &&
       this.state.unreplayableReason === null &&
       this.state.end?.ending === 'completed' &&

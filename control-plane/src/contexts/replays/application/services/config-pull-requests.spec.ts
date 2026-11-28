@@ -270,7 +270,6 @@ const opening = () =>
     ),
     memory.setRepository,
     new SearchFindings(suppliers.trialableRuns),
-    suppliers.calibrations,
   );
 
 const following = () =>
@@ -436,6 +435,27 @@ describe('picking a search candidate', () => {
         expect.objectContaining({ path: 'README.md' }),
       ],
     });
+  });
+
+  it('fails a pull request still opening once its search or candidate is gone, so it no longer holds the station', async () => {
+    await pick();
+    memory.searches.delete(search.id.value);
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'failed' });
+    expect(only().reason?.code).toBe('block-not-found');
+    expect(await pullRequests.openAtStation(search.station.stationId)).toBe(
+      false,
+    );
+
+    pullRequests.stored.clear();
+    memory.searches.set(search.id.value, search);
+    await pick();
+    memory.candidates.delete(TERSE.value);
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'failed' });
+    expect(configs.commits).toEqual([]);
   });
 
   it('opens nothing for a candidate the search never proposed', async () => {

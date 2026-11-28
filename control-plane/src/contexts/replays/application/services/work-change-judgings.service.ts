@@ -110,6 +110,7 @@ export class WorkChangeJudgings implements PendingJobsPort {
       round: judging.round,
       criteria: judging.criteria,
       reference: judging.reference,
+      referenceStacks: judging.referenceStacks,
       guidanceRequested: judging.guidanceRequested,
     });
 

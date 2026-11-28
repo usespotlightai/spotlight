@@ -994,6 +994,7 @@ describe('GitHubWebhookParser', () => {
       body: 'Why not a constant?',
       in_reply_to_id: 200,
       user: { login: 'octocat' },
+      author_association: 'MEMBER',
       created_at: '2026-09-16T09:00:00Z',
     };
 
@@ -1014,6 +1015,7 @@ describe('GitHubWebhookParser', () => {
             body: 'Why not a constant?',
             inReplyToId: 200,
             login: 'octocat',
+            outside: false,
             byBot: false,
             writtenAt: new Date('2026-09-16T09:00:00Z'),
           },
@@ -1024,6 +1026,18 @@ describe('GitHubWebhookParser', () => {
         action: 'deleted',
       });
       expect(commented('resolved', COMMENT)).toEqual([]);
+    });
+
+    it('reads a comment from someone outside the repository as outside', () => {
+      expect(
+        commented('created', {
+          ...COMMENT,
+          author_association: 'CONTRIBUTOR',
+        })[0],
+      ).toMatchObject({ comment: { outside: true } });
+      expect(
+        commented('created', { ...COMMENT, author_association: undefined })[0],
+      ).toMatchObject({ comment: { outside: true } });
     });
 
     it('reads the old side and the line it was first left on', () => {

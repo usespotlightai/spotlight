@@ -4,6 +4,7 @@ import { FilterMenu } from '@/components/shared/filter/FilterMenu';
 import { FilterRow } from '@/components/shared/filter/FilterRow';
 import { ChoiceSelect } from '@/components/shared/form/ChoiceSelect';
 import { Pill } from '@/components/shared/Pill';
+import { formatDay } from '@/lib/date-format';
 import {
   formatAuthor,
   formatPullRequestFilterValue,
@@ -17,7 +18,6 @@ import {
   pullRequestFilterLabel,
   pullRequestsNarrowedBy,
 } from '@/lib/insights-pull-requests';
-import { formatDay } from '@/lib/judge';
 import { nonEmpty } from '@/lib/non-empty';
 import { isOneOf } from '@/lib/one-of';
 

@@ -6,18 +6,20 @@ const (
 )
 
 const (
-	AgentAPIToolsPath              = "/tools/"
-	AgentAPIReviewCommentReplyPath = "/review-comment-replies"
-	AgentAPITracePath              = "/trace"
-	AgentAPIRecallPath             = "/recall"
-	AgentAPIRememberPath           = "/remember"
-	AgentAPIForgetPath             = "/forget"
-	AgentAPITouchedPath            = "/touched"
-	AgentAPIHistoryPath            = "/history"
-	AgentAPICandidatePath          = "/candidates"
-	AgentAPICausePath              = "/causes"
-	AgentAPISubmitPath             = "/submit"
-	AgentAPIDecisionPath           = "/decisions"
+	AgentAPIToolsPath                  = "/tools/"
+	AgentAPIReviewCommentReplyPath     = "/review-comment-replies"
+	AgentAPITracePath                  = "/trace"
+	AgentAPIRecallPath                 = "/recall"
+	AgentAPIRememberPath               = "/remember"
+	AgentAPIForgetPath                 = "/forget"
+	AgentAPITouchedPath                = "/touched"
+	AgentAPIHistoryPath                = "/history"
+	AgentAPICandidatePath              = "/candidates"
+	AgentAPICausePath                  = "/causes"
+	AgentAPISubmitPath                 = "/submit"
+	AgentAPIDecisionPath               = "/decisions"
+	AgentAPIMaintenanceCorrectionsPath = "/maintenance/corrections"
+	AgentAPIMaintenanceChecksPath      = "/maintenance/checks"
 )
 
 const (

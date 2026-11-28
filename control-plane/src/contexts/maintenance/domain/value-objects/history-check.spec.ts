@@ -1,0 +1,54 @@
+import { InvalidCorrectionPatternError } from '@maintenance/domain/exceptions/invalid-correction-pattern.error';
+import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import {
+  HistoryCheck,
+  MAX_CHECKED_PATH,
+  MAX_CHECKED_PATHS,
+} from '@maintenance/domain/value-objects/history-check';
+import { describe, expect, it } from 'vitest';
+
+const checked = (paths: readonly string[], pathsOmitted = 0) =>
+  HistoryCheck.of({
+    command: 'npm run lint',
+    at: new Date('2026-11-20T10:00:00.000Z'),
+    results: [
+      {
+        correctionId: CorrectionId.of('corr_1'),
+        outcome: 'caught',
+        paths,
+        pathsOmitted,
+      },
+    ],
+  });
+
+describe('a history check', () => {
+  it('keeps the paths a check flagged up to its limits', () => {
+    const paths = Array.from(
+      { length: MAX_CHECKED_PATHS },
+      (_, at) =>
+        `${'a'.repeat(MAX_CHECKED_PATH - 8)}/${String(at).padStart(4, '0')}.ts`,
+    );
+
+    expect(checked(paths).results[0]?.paths).toHaveLength(MAX_CHECKED_PATHS);
+  });
+
+  it('refuses too many paths for one correction', () => {
+    expect(() =>
+      checked(
+        Array.from({ length: MAX_CHECKED_PATHS + 1 }, (_, at) => `${at}.ts`),
+      ),
+    ).toThrow(InvalidCorrectionPatternError);
+  });
+
+  it('refuses a path that is too long', () => {
+    expect(() => checked(['a'.repeat(MAX_CHECKED_PATH + 1)])).toThrow(
+      InvalidCorrectionPatternError,
+    );
+  });
+
+  it('keeps how many paths the runner left out, and refuses a count that is not a whole number of at least 0', () => {
+    expect(checked(['a.ts'], 120).results[0]?.pathsOmitted).toBe(120);
+    expect(() => checked(['a.ts'], -1)).toThrow(InvalidCorrectionPatternError);
+    expect(() => checked(['a.ts'], 1.5)).toThrow(InvalidCorrectionPatternError);
+  });
+});

@@ -1,10 +1,5 @@
-import { ComparedLabel } from '@/components/features/insights/ComparedLabel';
 import { DeltaGlyph } from '@/components/features/insights/DeltaGlyph';
-import {
-  type ComparedRow,
-  comparedRows,
-  type MeasureVerdict,
-} from '@/lib/tally-comparison';
+import { comparedRows, type MeasureVerdict } from '@/lib/tally-comparison';
 import { cn } from '@/lib/utils';
 
 type TallyComparisonProps = {
@@ -13,7 +8,6 @@ type TallyComparisonProps = {
   otherLabel: string;
   runs: { readonly one: number; readonly other: number };
   verdicts: readonly MeasureVerdict[];
-  extra?: readonly ComparedRow[];
 };
 
 export function TallyComparison({
@@ -22,7 +16,6 @@ export function TallyComparison({
   otherLabel,
   runs,
   verdicts,
-  extra = [],
 }: TallyComparisonProps) {
   return (
     <table
@@ -47,7 +40,7 @@ export function TallyComparison({
         </tr>
       </thead>
       <tbody>
-        {[...comparedRows(runs, verdicts), ...extra].map((row) => (
+        {comparedRows(runs, verdicts).map((row) => (
           <tr key={row.id} className={cn('border-border border-t-[0.5px]')}>
             <th
               scope="row"
@@ -55,7 +48,7 @@ export function TallyComparison({
                 'py-1.5 text-left font-normal text-muted-foreground',
               )}
             >
-              <ComparedLabel row={row} />
+              {row.label}
             </th>
             <td
               className={cn('py-1.5 text-right text-foreground tabular-nums')}

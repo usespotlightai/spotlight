@@ -7,16 +7,6 @@ import type {
 } from '@/lib/api';
 import type { InboxPart } from '@/lib/inbox';
 import { daysAgo, hoursAgo } from '@/mocks/clock';
-import {
-  acceptedRun,
-  claimsChangedRun,
-  labelGoneRun,
-  mergedRun,
-  type Opening,
-  openingOfRun,
-  sentBackRun,
-  verdictsAgreeRun,
-} from '@/mocks/world/disagreement-runs';
 import { foldedAround, lastConversationIn } from '@/mocks/world/folded-visits';
 import { GROWTH_ID } from '@/mocks/world/growth';
 import {
@@ -33,13 +23,12 @@ import {
   seededTask,
 } from '@/mocks/world/inbox-places';
 import { pastTaskOf } from '@/mocks/world/past-work';
-import { SAM } from '@/mocks/world/people';
 import { PLATFORM_ID } from '@/mocks/world/platform';
 import { notesOfRun, type StoryNote } from '@/mocks/world/run-stories';
 
 type Shown = 'section' | 'reopenable' | 'unreadCount';
 
-type Grouped = 'conversationId' | 'latest' | 'quiet' | 'parts' | 'firstUnread';
+type Grouped = 'conversationId' | 'latest' | 'parts' | 'firstUnread';
 
 // The mock keeps what the control plane keeps: each conversation and each
 // inbox request on its own. The handlers show them one item per task.
@@ -161,24 +150,6 @@ export const ALERT_ID = 'alert_sent_back';
 export const COST_ALERT_REQUEST_ID = 'request_cost_alert';
 export const COST_ALERT_ID = 'alert_cost_per_run';
 export const DECIDED_MEMORIES_REQUEST_ID = 'request_disk_memories';
-export const SEARCH_DISAGREEMENT_ID = 'disagreement_search_2';
-export const SEARCH_DISAGREEMENT_REQUEST_ID = 'request_search_disagreement';
-export const VERDICTS_AGREE_DISAGREEMENT_ID = 'disagreement_verdicts_agree';
-export const VERDICTS_AGREE_DISAGREEMENT_REQUEST_ID =
-  'request_verdicts_agree_disagreement';
-export const SENT_BACK_DISAGREEMENT_ID = 'disagreement_sent_back';
-export const SENT_BACK_DISAGREEMENT_REQUEST_ID =
-  'request_sent_back_disagreement';
-export const ACCEPTED_DISAGREEMENT_ID = 'disagreement_accepted';
-export const ACCEPTED_DISAGREEMENT_REQUEST_ID = 'request_accepted_disagreement';
-export const MERGED_DISAGREEMENT_ID = 'disagreement_merged';
-export const MERGED_DISAGREEMENT_REQUEST_ID = 'request_merged_disagreement';
-export const CLAIMS_CHANGED_DISAGREEMENT_ID = 'disagreement_claims_changed';
-export const CLAIMS_CHANGED_DISAGREEMENT_REQUEST_ID =
-  'request_claims_changed_disagreement';
-export const LABEL_GONE_DISAGREEMENT_ID = 'disagreement_label_gone';
-export const LABEL_GONE_DISAGREEMENT_REQUEST_ID =
-  'request_label_gone_disagreement';
 export const SETUP_ITEM_ID = 'task_setup_platform:0';
 
 const numbered = (notes: readonly StoryNote[]): NoteResponseDto[] =>
@@ -491,79 +462,6 @@ const alertInboxRequest = (
       ]
     : [];
 
-type DisagreementRequest = {
-  readonly id: string;
-  readonly about: string;
-  readonly opening: Opening | null;
-  readonly unread?: boolean;
-  readonly resolved?: boolean;
-};
-
-const disagreementRequest = ({
-  id,
-  about,
-  opening,
-  unread = false,
-  resolved = false,
-}: DisagreementRequest): InboxConversation[] =>
-  opening
-    ? [
-        inboxRequestOf({
-          id,
-          taskId: opening.run.taskId,
-          teamId: PLATFORM_ID,
-          askedAt: opening.openedAt,
-          unread,
-          resolved,
-          inboxRequest: { form: 'judge-disagreement', about },
-          standing: opening.askedOf === SAM.id ? 'assignee' : 'team',
-        }),
-      ]
-    : [];
-
-const disagreementRequests = (): InboxConversation[] =>
-  [
-    {
-      id: SEARCH_DISAGREEMENT_REQUEST_ID,
-      about: SEARCH_DISAGREEMENT_ID,
-      opening: openingOfRun('run_search_2'),
-      unread: true,
-    },
-    {
-      id: SENT_BACK_DISAGREEMENT_REQUEST_ID,
-      about: SENT_BACK_DISAGREEMENT_ID,
-      opening: sentBackRun(),
-    },
-    {
-      id: ACCEPTED_DISAGREEMENT_REQUEST_ID,
-      about: ACCEPTED_DISAGREEMENT_ID,
-      opening: acceptedRun(),
-    },
-    {
-      id: MERGED_DISAGREEMENT_REQUEST_ID,
-      about: MERGED_DISAGREEMENT_ID,
-      opening: mergedRun(),
-    },
-    {
-      id: VERDICTS_AGREE_DISAGREEMENT_REQUEST_ID,
-      about: VERDICTS_AGREE_DISAGREEMENT_ID,
-      opening: verdictsAgreeRun(),
-      resolved: true,
-    },
-    {
-      id: CLAIMS_CHANGED_DISAGREEMENT_REQUEST_ID,
-      about: CLAIMS_CHANGED_DISAGREEMENT_ID,
-      opening: claimsChangedRun(),
-      resolved: true,
-    },
-    {
-      id: LABEL_GONE_DISAGREEMENT_REQUEST_ID,
-      about: LABEL_GONE_DISAGREEMENT_ID,
-      opening: labelGoneRun(),
-      resolved: true,
-    },
-  ].flatMap(disagreementRequest);
-
 const INBOX_REQUESTS = (): InboxConversation[] => [
   inboxRequestOf({
     id: MEMORIES_REQUEST_ID,
@@ -583,7 +481,6 @@ const INBOX_REQUESTS = (): InboxConversation[] => [
   }),
   ...alertInboxRequest(ALERT_REQUEST_ID, ALERT_ID, alertFiring()),
   ...alertInboxRequest(COST_ALERT_REQUEST_ID, COST_ALERT_ID, costAlertFiring()),
-  ...disagreementRequests(),
 ];
 
 const SETUP_ABOUT = {

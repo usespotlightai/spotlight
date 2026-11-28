@@ -1,3 +1,4 @@
+import { CorrectionPatternReview } from '@/components/features/maintenance/CorrectionPatternReview';
 import { ExternalPillLink } from '@/components/shared/ExternalPillLink';
 import { PillLink } from '@/components/shared/PillLink';
 import {
@@ -6,6 +7,7 @@ import {
   noticeLinkPath,
   openedAt,
 } from '@/lib/inbox';
+import { patternIdOfLink } from '@/lib/maintenance';
 
 type NoticeCardProps = {
   slug: string;
@@ -13,6 +15,10 @@ type NoticeCardProps = {
 };
 
 export function NoticeCard({ slug, notice }: NoticeCardProps) {
+  const patternId =
+    notice.form === 'pattern' ? patternIdOfLink(notice.link) : null;
+  const patternTeamId = patternId === null ? null : notice.teamId;
+
   return (
     <article
       data-slot="notice"
@@ -48,6 +54,14 @@ export function NoticeCard({ slug, notice }: NoticeCardProps) {
             ))}
           </ul>
         </section>
+      )}
+
+      {patternId !== null && patternTeamId !== null && (
+        <CorrectionPatternReview
+          slug={slug}
+          teamId={patternTeamId}
+          patternId={patternId}
+        />
       )}
 
       <div className="flex flex-wrap items-center gap-2">

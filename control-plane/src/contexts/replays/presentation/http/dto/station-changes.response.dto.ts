@@ -14,7 +14,7 @@ export class StationChangeResponseDto {
     type: String,
     example: null,
     description:
-      'Which one of the part changed: the repository, skill or tool, or the judge’s claims, sample or minimum agreement',
+      'Which one of the part changed: the repository, skill or tool, or the judge’s claims',
   })
   readonly name: string | null;
 

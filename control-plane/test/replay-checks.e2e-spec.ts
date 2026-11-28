@@ -6,8 +6,7 @@ import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
-import { JudgeCalibration } from '@replays/domain/value-objects/judge-calibration';
-import { PlannedReference } from '@replays/domain/value-objects/planned-reference.vo';
+import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
@@ -38,6 +37,7 @@ import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { acceptedByAPerson, journaledChange } from './support/accepted-runs';
 import {
   type Answer,
   openApp,
@@ -148,8 +148,6 @@ const planned = (more: Record<string, unknown> = {}) => ({
   diffs: false,
   judge: {
     claims: ['It builds.'],
-    sample: 1,
-    minAgreement: 0.5,
   },
   passesTo: ['ship'],
   ...more,
@@ -265,6 +263,19 @@ const anOriginal = async (): Promise<string> => {
     grantedAt: at,
     completedAt: at,
   });
+  await journaledChange(db, runId);
+  await acceptedByAPerson(
+    app,
+    {
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      lineId: DELIVERY,
+      stationId: BUILD,
+      taskId,
+      runId,
+    },
+    at,
+  );
 
   return runId;
 };
@@ -349,6 +360,21 @@ const endReplay = async (
             failedAt: scored === false ? ['api'] : [],
             why: null,
           },
+          judging:
+            scored === null
+              ? { verdict: null, unjudged: 'no-reference' }
+              : {
+                  verdict: {
+                    reference: true,
+                    claimResults: [],
+                    claims: [],
+                    passThreshold: 1,
+                    model: 'stub/judge',
+                    reasons: [],
+                    guidance: null,
+                  },
+                  unjudged: null,
+                },
           succeeded: scored,
           reasons:
             scored === false
@@ -636,7 +662,6 @@ describe('a replay check', () => {
       .where(eq(schema.replay.id, check.replayId));
     expect(replay).toMatchObject({
       checked: true,
-      judges: false,
       ceilingAmount: 4,
       ceilingCurrency: 'USD',
     });
@@ -977,7 +1002,7 @@ describe('a stored replay check', () => {
       replayId: ReplayId.of(randomUUID()),
       setRuns: set.runs,
       reused,
-      reference: PlannedReference.of({ pullRequest: 4242 }),
+      ref: PlannedRef.of({ pullRequest: 4242 }),
       liveFingerprint: StationFingerprint.of('a'.repeat(64)),
       candidateFingerprint: StationFingerprint.of('b'.repeat(64)),
       liveHashes: StationHashes.of({
@@ -996,13 +1021,6 @@ describe('a stored replay check', () => {
       }),
       repeats: 1,
       scoringPinnedToLive: [],
-      judge: JudgeCalibration.of({
-        state: 'failing',
-        agreement: 0.31,
-        pairs: 12,
-        minPairs: 10,
-        minAgreement: 0.6,
-      }),
       createdAt: new Date(),
       by: ChangeActor.spotlight(set.workspaceId),
     });
@@ -1010,8 +1028,6 @@ describe('a stored replay check', () => {
     await checks.add(started);
 
     const found = await checks.find(started.id);
-
-    expect(found?.judge).toEqual(started.judge);
 
     expect(found?.replayId).toBeNull();
     expect(found?.reused?.seed.value).toBe(reused.seed.value);

@@ -17,7 +17,6 @@ const ALL = 'all';
 type AgentConfigFiltersProps = {
   narrowed: AgentConfigsNarrowed;
   measure: OutcomeMeasure;
-  judged: boolean;
   names: StationNames;
   sizes: readonly SizeBound[];
   onNarrow: (narrowed: AgentConfigsNarrowed) => void;
@@ -30,15 +29,15 @@ const picked = (options: readonly PickerOption[], value: string) =>
 export function AgentConfigFilters({
   narrowed,
   measure,
-  judged,
   names,
   sizes,
   onNarrow,
   onMeasure,
 }: AgentConfigFiltersProps) {
-  const measures = OUTCOME_MEASURES.filter(
-    (each) => each.id !== 'judge' || judged,
-  ).map((each) => ({ id: each.id, label: each.label }));
+  const measures = OUTCOME_MEASURES.map((each) => ({
+    id: each.id,
+    label: each.label,
+  }));
   const stations = [
     { id: ALL, label: 'All stations' },
     ...[...names.values()]

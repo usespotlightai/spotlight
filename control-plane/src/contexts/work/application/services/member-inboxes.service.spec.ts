@@ -45,10 +45,9 @@ const part = (
   over: Partial<InboxPartSummary> = {},
 ): InboxPartSummary => ({
   id,
-  kind: 'judge-question',
-  form: 'judge-disagreement',
+  kind: 'alert',
+  form: 'alert',
   about: `about_${id}`,
-  asks: 1,
   open: true,
   waits: true,
   unread: true,

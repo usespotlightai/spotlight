@@ -77,4 +77,15 @@ describe('Insights', () => {
       screen.getByRole('button', { name: 'Time range' }),
     ).toHaveTextContent('Past 7 days');
   });
+
+  it('offers no time range on the Patterns tab, which counts no period', () => {
+    showing('/w/acme/team/team_1/insights?tab=patterns');
+
+    expect(
+      screen.getByRole('heading', { name: /Platform\s*Insights\s*Patterns/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Time range' }),
+    ).not.toBeInTheDocument();
+  });
 });

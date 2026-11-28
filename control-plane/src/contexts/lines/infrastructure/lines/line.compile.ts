@@ -8,6 +8,7 @@ import {
 } from '@lines/application/rendering/line-problems';
 import { InvalidConfigSourceError } from '@lines/domain/exceptions/invalid-config-source.error';
 import { InvalidLinePlanError } from '@lines/domain/exceptions/invalid-line-plan.error';
+import { InvalidMaintenancePolicyError } from '@lines/domain/exceptions/invalid-maintenance-policy.error';
 import { InvalidReplayCheckPolicyError } from '@lines/domain/exceptions/invalid-replay-check-policy.error';
 import { InvalidSearchPolicyError } from '@lines/domain/exceptions/invalid-search-policy.error';
 import { InvalidStationAlertError } from '@lines/domain/exceptions/invalid-station-alert.error';
@@ -21,6 +22,7 @@ import {
   type StationPlan,
 } from '@lines/domain/value-objects/line-plan.vo';
 import { LineRepositoryConfig } from '@lines/domain/value-objects/line-repository-config.vo';
+import { MaintenancePolicy } from '@lines/domain/value-objects/maintenance-policy.vo';
 import type { PlanFlaw } from '@lines/domain/value-objects/plan-flaw';
 import { ReplayCheckPolicy } from '@lines/domain/value-objects/replay-check-policy.vo';
 import { RepositorySetup } from '@lines/domain/value-objects/repository-setup.vo';
@@ -564,6 +566,26 @@ export const compileLine = (input: unknown): ParsedLine => {
     );
   }
 
+  let maintenance: MaintenancePolicy | null = null;
+
+  try {
+    maintenance = definition.maintenance
+      ? MaintenancePolicy.withDefaults(definition.maintenance)
+      : null;
+  } catch (error) {
+    problems.push(
+      ConfigurationProblem.of({
+        path,
+        at: FieldPath.of(
+          error instanceof InvalidMaintenancePolicyError
+            ? ['maintenance', error.field]
+            : ['maintenance'],
+        ),
+        reason: reasoned(error),
+      }),
+    );
+  }
+
   const stations: StationPlan[] = [];
 
   for (const [at, station] of definition.stations.entries()) {
@@ -601,6 +623,7 @@ export const compileLine = (input: unknown): ParsedLine => {
         replayCheck,
         search,
         source,
+        maintenance,
       }),
     };
   } catch (error) {

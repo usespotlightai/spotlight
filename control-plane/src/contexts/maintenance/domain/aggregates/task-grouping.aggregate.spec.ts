@@ -1,0 +1,72 @@
+import {
+  ESTIMATED,
+  reported,
+} from '@maintenance/domain/aggregates/grouping-spend.aggregate';
+import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
+import { InvalidTaskGroupingError } from '@maintenance/domain/exceptions/invalid-task-grouping.error';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { describe, expect, it } from 'vitest';
+
+const NOW = new Date('2026-11-20T10:00:00.000Z');
+
+const decided = () =>
+  TaskGrouping.decided({
+    taskId: TaskId.of('task_1'),
+    workspaceId: WorkspaceId.of('ws_1'),
+    teamId: TeamId.of('team_1'),
+    lineId: LineId.of('line_1'),
+  });
+
+describe('a task grouping', () => {
+  it('is due as soon as the task is decided', () => {
+    expect(decided().isDue(NOW)).toBe(true);
+    expect(decided().round).toBe(1);
+  });
+
+  it('groups in a new round when the task is decided again', () => {
+    const grouped = decided().leaseJob(NOW).grouped();
+
+    expect(grouped.isDue(NOW)).toBe(false);
+    expect(() => grouped.leaseJob(NOW)).toThrow(InvalidTaskGroupingError);
+
+    const again = grouped.decidedAgain();
+
+    expect(again.round).toBe(2);
+    expect(again.isDue(NOW)).toBe(true);
+    expect(again.decidedAgain()).toBe(again);
+  });
+
+  it('waits for its session and wakes only for its own round', () => {
+    const waiting = decided().leaseJob(NOW).waitJob(NOW);
+
+    expect(waiting.isDue(NOW)).toBe(false);
+    expect(waiting.wake(2, NOW)).toBe(waiting);
+    expect(waiting.wake(1, NOW).isDue(NOW)).toBe(true);
+  });
+
+  it('is held until a given time without counting an attempt', () => {
+    const later = new Date('2026-12-01T00:00:00.000Z');
+    const held = decided().leaseJob(NOW).heldUntil(later);
+
+    expect(held.isDue(NOW)).toBe(false);
+    expect(held.isDue(later)).toBe(true);
+    expect(held.job.attempts).toBe(0);
+  });
+
+  it('charges its session the estimate when it ends without a reported cost', () => {
+    const leased = decided().leaseJob(NOW);
+
+    expect(leased.charge).toBeNull();
+    expect(leased.grouped().charge).toEqual(ESTIMATED);
+    expect(leased.deadLetter().charge).toEqual(ESTIMATED);
+  });
+
+  it('charges its session the cost the session reported', () => {
+    const charge = reported({ amount: 0.02, currency: 'USD' });
+
+    expect(decided().leaseJob(NOW).grouped(charge).charge).toBe(charge);
+  });
+});

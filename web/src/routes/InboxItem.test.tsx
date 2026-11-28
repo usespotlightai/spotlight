@@ -113,9 +113,9 @@ vi.mock('@/hooks/api/useMarkInboxRequestRead', () => ({
   useMarkInboxRequestRead: () => ({ mutate: markInboxRequestRead }),
 }));
 
-vi.mock('@/components/features/inbox/parts/JudgeQuestionPart', () => ({
-  JudgeQuestionPart: ({ disagreementId }: { disagreementId: string }) => (
-    <p>The question about {disagreementId}</p>
+vi.mock('@/components/features/inbox/memories/ProposedMemories', () => ({
+  ProposedMemories: ({ runId }: { runId: string }) => (
+    <p>The memories run {runId} proposed</p>
   ),
 }));
 
@@ -124,17 +124,6 @@ vi.mock('@/components/features/inbox/memories/MemoryThread', () => ({
     <p>The thread of run {runId}, with the memories it proposed</p>
   ),
 }));
-
-vi.mock(
-  '@/components/features/inbox/disagreements/JudgeDisagreementThread',
-  () => ({
-    JudgeDisagreementThread: ({
-      disagreementId,
-    }: {
-      disagreementId: string;
-    }) => <p>The thread of disagreement {disagreementId}</p>,
-  }),
-);
 
 const note = (over: Record<string, unknown> = {}) => ({
   position: 0,
@@ -185,7 +174,6 @@ const item = (
     unreadCount: 0,
     conversationId: 'task_1:0',
     latest: null,
-    quiet: false,
     parts: [
       {
         id: 'task_1:0',
@@ -269,11 +257,7 @@ describe('InboxItem', () => {
     });
   });
 
-  const requestOn = (
-    form: 'memories' | 'judge-disagreement',
-    about: string,
-    unread: boolean,
-  ) => [
+  const memoriesOf = (about: string, unread: boolean) => [
     {
       ...item([])[0],
       id: 'task_1',
@@ -283,8 +267,8 @@ describe('InboxItem', () => {
       parts: [
         {
           id: 'request_1',
-          kind: form === 'memories' ? 'memories' : 'judge-question',
-          form,
+          kind: 'memories',
+          form: 'memories',
           about,
           at: '2026-08-29T12:00:00.000Z',
           open: true,
@@ -296,7 +280,7 @@ describe('InboxItem', () => {
 
   describe('when it asks for a review of memories', () => {
     it('opens the run’s thread with the memories it proposed, without waiting on the work', () => {
-      waiting.mockReturnValue(requestOn('memories', 'run_7', false));
+      waiting.mockReturnValue(memoriesOf('run_7', false));
       journal.mockReturnValue(undefined);
 
       renderItem('request_1');
@@ -311,7 +295,7 @@ describe('InboxItem', () => {
 
     it('marks it seen as an inbox request, not as a conversation', () => {
       markInboxRequestRead.mockClear();
-      waiting.mockReturnValue(requestOn('memories', 'run_7', true));
+      waiting.mockReturnValue(memoriesOf('run_7', true));
 
       renderItem('request_1');
 
@@ -323,27 +307,12 @@ describe('InboxItem', () => {
     });
   });
 
-  describe('when it asks why the judge disagrees with people', () => {
-    it('shows the question about the disagreement it names', () => {
-      waiting.mockReturnValue(
-        requestOn('judge-disagreement', 'disagreement_1', false),
-      );
-      journal.mockReturnValue(undefined);
-
-      renderItem('request_1');
-
-      expect(
-        screen.getByText('The thread of disagreement disagreement_1'),
-      ).toBeInTheDocument();
-    });
-  });
-
-  describe('when its task has a question and several judge questions', () => {
-    const judged = (id: string, unread: boolean) => ({
+  describe('when its task has a question and several proposed memories', () => {
+    const proposed = (id: string, unread: boolean) => ({
       id,
-      kind: 'judge-question',
-      form: 'judge-disagreement',
-      about: `disagreement_${id}`,
+      kind: 'memories',
+      form: 'memories',
+      about: `run_${id}`,
       at: '2026-08-29T12:30:00.000Z',
       open: true,
       unread,
@@ -355,9 +324,9 @@ describe('InboxItem', () => {
         unread: true,
         unreadCount: 4,
         parts: [
-          judged('request_1', true),
-          judged('request_2', true),
-          judged('request_3', true),
+          proposed('request_1', true),
+          proposed('request_2', true),
+          proposed('request_3', true),
           {
             id: 'task_1:0',
             kind: 'question',
@@ -372,7 +341,7 @@ describe('InboxItem', () => {
       },
     ];
 
-    it('shows the conversation and a card for each judge question in it', () => {
+    it('shows the conversation and the memories each run proposed in it', () => {
       waiting.mockReturnValue(grouped());
 
       renderItem('task_1');
@@ -381,7 +350,7 @@ describe('InboxItem', () => {
       expect(
         within(
           screen.getByRole('list', { name: 'Also waiting on this task' }),
-        ).getAllByRole('listitem', { name: 'Judge question' }),
+        ).getAllByRole('listitem', { name: 'Proposed memories' }),
       ).toHaveLength(3);
     });
 
@@ -1349,9 +1318,9 @@ describe('InboxItem', () => {
           ...each.parts,
           {
             id: 'request_1',
-            kind: 'judge-question',
-            form: 'judge-disagreement',
-            about: 'disagreement_1',
+            kind: 'memories',
+            form: 'memories',
+            about: 'run_1',
             at: '2026-08-29T12:30:00.000Z',
             open: true,
             unread: false,

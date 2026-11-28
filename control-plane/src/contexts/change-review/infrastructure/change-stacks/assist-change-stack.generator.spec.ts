@@ -196,6 +196,7 @@ describe('AssistChangeStackGenerator', () => {
       await sessions({
         status: 'failed',
         reason: 'no-harness',
+        usage: null,
       }).generator.generate(REQUEST),
     ).toEqual({ status: 'failed', failure: SessionFailure.of('no-harness') });
     expect(

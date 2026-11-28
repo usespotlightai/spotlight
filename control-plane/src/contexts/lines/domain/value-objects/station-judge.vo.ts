@@ -3,7 +3,6 @@ import { WrittenText } from '@lines/domain/value-objects/written-text';
 import {
   ALL_CLAIMS,
   isPassThreshold,
-  isShare,
 } from '@shared-kernel/domain/value-objects/claim-share';
 import {
   MAX_CLAIM_LENGTH,
@@ -39,15 +38,11 @@ export class StationJudge {
   private constructor(
     readonly claims: readonly string[],
     readonly passThreshold: number,
-    readonly sample: number,
-    readonly minAgreement: number,
   ) {}
 
   static of(input: {
     claims: readonly string[];
     passThreshold?: number | null;
-    sample: number;
-    minAgreement: number;
   }): StationJudge {
     const claims = claimsOf(input.claims);
     const passThreshold = input.passThreshold ?? ALL_CLAIMS;
@@ -58,19 +53,7 @@ export class StationJudge {
         'must be above 0, up to 1',
       );
     }
-    if (!isShare(input.sample)) {
-      throw new InvalidStationJudgeError('sample', 'must be from 0 to 1');
-    }
-    if (!isShare(input.minAgreement)) {
-      throw new InvalidStationJudgeError('minAgreement', 'must be from 0 to 1');
-    }
-
-    return new StationJudge(
-      claims,
-      passThreshold,
-      input.sample,
-      input.minAgreement,
-    );
+    return new StationJudge(claims, passThreshold);
   }
 
   get criteria(): string {
@@ -84,15 +67,7 @@ export class StationJudge {
     return sha256(this.criteria);
   }
 
-  sameClaimsAs(other: StationJudge): boolean {
-    return this.criteria === other.criteria;
-  }
-
   equals(other: StationJudge): boolean {
-    return (
-      this.criteria === other.criteria &&
-      this.sample === other.sample &&
-      this.minAgreement === other.minAgreement
-    );
+    return this.criteria === other.criteria;
   }
 }

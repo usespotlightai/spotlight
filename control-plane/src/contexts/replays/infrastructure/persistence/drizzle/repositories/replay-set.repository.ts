@@ -12,6 +12,7 @@ import {
 import { ReplaySetVersionConflictError } from '@replays/domain/exceptions/replay-set-version-conflict.error';
 import { StationHasReplaySetError } from '@replays/domain/exceptions/station-has-replay-set.error';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
+import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import {
@@ -81,6 +82,10 @@ const toSet = (row: SetRow, entries: readonly EntryRow[]): ReplaySet =>
           taskId: TaskId.of(each.taskId),
           endedAt: each.endedAt,
           addedAt: each.addedAt,
+          reference: AcceptedReference.of({
+            run: RunId.of(each.referenceRunId),
+            stacks: each.referenceStacks,
+          }),
         }),
       ),
     createdAt: row.createdAt,
@@ -232,6 +237,8 @@ export class DrizzleReplaySetRepository implements ReplaySetRepository {
           taskId: each.taskId.value,
           endedAt: each.endedAt,
           addedAt: each.addedAt,
+          referenceRunId: each.reference.run.value,
+          referenceStacks: [...each.reference.stacks],
         })),
       );
     }

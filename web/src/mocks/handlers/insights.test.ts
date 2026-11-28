@@ -163,10 +163,9 @@ describe('the mock insights', () => {
     expect(data.markers.map((each) => each.fingerprint)).toContain(
       FINGERPRINTS.effort,
     );
-    expect(data.judges[0]?.stationId).toBe(IMPLEMENTATION);
   });
 
-  it('compares agent configs, with the judge only at one station', async () => {
+  it('compares agent configs for the team and for one station', async () => {
     const [team_, station] = await Promise.all([
       readInsightsAgentConfigs({
         path: team,
@@ -180,7 +179,6 @@ describe('the mock insights', () => {
       }),
     ]);
 
-    expect(team_.data.judgeOmitted).toBe('no_station');
     expect(team_.data.agentConfigs.map((each) => each.harness)).toContain(
       'codex',
     );
@@ -189,7 +187,6 @@ describe('the mock insights', () => {
         .map((each) => each.effort)
         .sort((a, b) => (a ?? '').localeCompare(b ?? '')),
     ).toEqual(['high', 'medium']);
-    expect(station.data.judges).toHaveLength(1);
   });
 
   it('answers the tools and memory of the period', async () => {

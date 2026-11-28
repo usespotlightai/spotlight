@@ -473,27 +473,29 @@ describe('the inbox, open and resolved', () => {
 
   it('moves a task to the top when something new arrives on it, as one entry that counts each part', async () => {
     const line = await aLine();
-    const judged = await line.addTask({ stationId: line.work });
+    const requested = await line.addTask({ stationId: line.work });
     const asked = await line.addTask({ stationId: line.work });
 
-    await line.addNotes(judged, [{ kind: 'asked', at: at(0), unseen: true }]);
-    await line.addRequest({ taskId: judged, openedAt: at(1) });
-    await line.addRequest({ taskId: judged, openedAt: at(2) });
+    await line.addNotes(requested, [
+      { kind: 'asked', at: at(0), unseen: true },
+    ]);
+    await line.addRequest({ taskId: requested, openedAt: at(1) });
+    await line.addRequest({ taskId: requested, openedAt: at(2) });
     await line.addNotes(asked, [{ kind: 'asked', at: at(10) }]);
 
-    expect(await openIds(line)).toEqual([asked, judged]);
+    expect(await openIds(line)).toEqual([asked, requested]);
 
-    await line.addRequest({ taskId: judged, openedAt: at(20) });
+    await line.addRequest({ taskId: requested, openedAt: at(20) });
 
     const open = await inboxOf(
       line.workspaceId,
       line.teamId,
     ).openForWorkspaceMember('acme', UserId.of(line.viewer));
 
-    expect(open.map((each) => each.id)).toEqual([judged, asked]);
+    expect(open.map((each) => each.id)).toEqual([requested, asked]);
     expect(taskOf(firstOf(open))).toMatchObject({
       unreadCount: 4,
-      conversationId: `${judged}:0`,
+      conversationId: `${requested}:0`,
     });
     expect(taskOf(firstOf(open))?.parts).toHaveLength(4);
   });

@@ -143,17 +143,11 @@ const PAGES_TO_SKIP_OVER = 5;
 
 const requestAudience = (audience: InboxRequestAudience): SQL | undefined =>
   or(
-    eq(inboxRequest.askedOfId, audience.askedOf.value),
-    and(
-      isNull(inboxRequest.askedOfId),
-      or(
-        eq(task.assigneeId, audience.assignee.value),
-        audience.unassigned ? isNull(task.assigneeId) : undefined,
-        audience.formsForTeamActors.length > 0
-          ? inArray(inboxRequest.form, [...audience.formsForTeamActors])
-          : undefined,
-      ),
-    ),
+    eq(task.assigneeId, audience.assignee.value),
+    audience.unassigned ? isNull(task.assigneeId) : undefined,
+    audience.formsForTeamActors.length > 0
+      ? inArray(inboxRequest.form, [...audience.formsForTeamActors])
+      : undefined,
   );
 
 const noticeAudience = (audience: NoticeAudience): SQL | undefined =>
@@ -429,8 +423,6 @@ const requestsWhere = (
       id: inboxRequest.id,
       form: inboxRequest.form,
       about: inboxRequest.about,
-      asks: inboxRequest.asks,
-      askedOfId: inboxRequest.askedOfId,
       requestOpenedAt: inboxRequest.openedAt,
       cursorAt: sortableTime(orderedBy),
       readAt: inboxRequestRead.readAt,
@@ -704,7 +696,6 @@ const conversationPiece = (
       kind: TaskInbox.kindOfConversation(item.failure !== null),
       form: null,
       about: null,
-      asks: 1,
       open: !item.resolved,
       waits: !item.resolved && item.progress === null,
       unread: item.unread,
@@ -771,7 +762,6 @@ const requestVisibilityOf = (
   form: row.form,
   viewer: scope.viewer,
   assignee: nonEmpty(row.assigneeId) ? UserId.of(row.assigneeId) : null,
-  askedOf: nonEmpty(row.askedOfId) ? UserId.of(row.askedOfId) : null,
   team: teamStandingOf(scope, row.teamId),
 });
 
@@ -1525,7 +1515,6 @@ export class DrizzleInboxReader implements InboxReaderPort {
           kind: TaskInbox.kindOfRequest(row.form),
           form: row.form,
           about: row.about,
-          asks: row.asks,
           open: row.resolvedAt === null,
           waits: row.resolvedAt === null,
           unread,

@@ -1,10 +1,6 @@
 import { InvalidInboxRequestError } from '@work/domain/exceptions/invalid-inbox-request.error';
 
-export const INBOX_REQUEST_FORMS = [
-  'memories',
-  'alert',
-  'judge-disagreement',
-] as const;
+export const INBOX_REQUEST_FORMS = ['memories', 'alert'] as const;
 
 export type InboxRequestForm = (typeof INBOX_REQUEST_FORMS)[number];
 

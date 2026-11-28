@@ -25,6 +25,12 @@ interface DeclaredWriters {
 }
 
 const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
+  applied_commit: {
+    why: 'Lines ledger of the commit that applied each line version to a station, written from line events',
+    writers: [
+      'contexts/lines/infrastructure/persistence/drizzle/readers/applied-commits.reader.ts',
+    ],
+  },
   chat_record: {
     why: 'Insights ledger of chats, written from chat events',
     writers: [

@@ -41,6 +41,7 @@ import {
   leasedSearchRun,
   liveBlock,
   openSearchFlow,
+  oraclesForgotten,
   PROMPT_FILE,
   proposing,
   replayEnded,
@@ -176,6 +177,7 @@ describe('a search for a better station config, ranking and picking its candidat
       tasks.push(await anOriginal());
     }
     await createSet(tasks);
+    await oraclesForgotten();
     github.files.set(CONFIG_FILE, CONFIG_LINE);
     github.files.set(PROMPT_FILE, 'Build it.');
     const noticedBefore = (await teamNotices()).map((each) => each.id);

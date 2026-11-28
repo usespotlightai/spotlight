@@ -67,19 +67,14 @@ describe('InboxRequests', () => {
     expect(stored[0]?.workspaceId.value).toBe('ws_1');
   });
 
-  it('keeps how many questions an open request still asks, as its asker says', async () => {
+  it('leaves a resolved request resolved when the same thing is asked again', async () => {
     const { inboxRequests, stored } = asiding();
 
-    await inboxRequests.create({ ...MEMORIES, asks: 3 });
-    await inboxRequests.create({ ...MEMORIES, asks: 2 });
+    await inboxRequests.create(MEMORIES);
+    await inboxRequests.resolve(MEMORIES);
+    await inboxRequests.create(MEMORIES);
 
     expect(stored).toHaveLength(1);
-    expect(stored[0]?.asks.value).toBe(2);
-
-    await inboxRequests.resolve(MEMORIES);
-    await inboxRequests.create({ ...MEMORIES, asks: 1 });
-
-    expect(stored[0]?.asks.value).toBe(2);
     expect(stored[0]?.open).toBe(false);
   });
 
@@ -122,23 +117,6 @@ describe('InboxRequests', () => {
     await inboxRequests.create(MEMORIES);
 
     expect(stored).toHaveLength(1);
-    expect(stored[0]?.open).toBe(false);
-  });
-
-  it('keeps who a question asks when its resolution arrives before its creation', async () => {
-    const { inboxRequests, stored } = asiding();
-    const question = {
-      taskId: TASK,
-      form: 'judge-disagreement' as const,
-      about: 'disagreement_1',
-      askedOf: 'user_ada',
-    };
-
-    await inboxRequests.resolve(question);
-    await inboxRequests.create(question);
-
-    expect(stored).toHaveLength(1);
-    expect(stored[0]?.askedOf?.value).toBe('user_ada');
     expect(stored[0]?.open).toBe(false);
   });
 

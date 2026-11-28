@@ -1,0 +1,59 @@
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+export const TASK_HISTORY = Symbol('TASK_HISTORY');
+
+export interface HistoryNote {
+  readonly position: number;
+  readonly kind: string;
+  readonly voice: 'station' | 'person' | 'world';
+  readonly author: UserId | null;
+  readonly text: string;
+  readonly at: Date;
+}
+
+export interface AgentRun {
+  readonly runId: RunId;
+  readonly teamId: TeamId;
+  readonly lineId: LineId;
+  readonly stationId: StationId;
+  readonly orderedAt: Date;
+}
+
+interface HistoryPullRequest {
+  readonly url: string;
+  readonly merged: boolean;
+  readonly closed: boolean;
+}
+
+export interface HistoryTask {
+  readonly id: TaskId;
+  readonly workspaceId: WorkspaceId;
+  readonly teamId: TeamId;
+  readonly lineId: LineId;
+  readonly stationId: StationId;
+  readonly stationKind: 'backlog' | 'work' | 'completed';
+  readonly title: string;
+  readonly pullRequests: readonly HistoryPullRequest[];
+}
+
+export interface TaskHistoryPort {
+  task(taskId: TaskId): Promise<HistoryTask | null>;
+
+  note(taskId: TaskId, position: number): Promise<HistoryNote | null>;
+
+  personNoteAt(
+    taskId: TaskId,
+    by: UserId,
+    at: Date,
+  ): Promise<HistoryNote | null>;
+
+  agentRunBefore(taskId: TaskId, at: Date): Promise<AgentRun | null>;
+
+  pushedHead(taskId: TaskId, repository: string): Promise<string | null>;
+}

@@ -36,7 +36,6 @@ export const totalCostOf = (measures: OutcomeMeasures): Money | null => {
 
 export interface OutcomeVerdict {
   readonly value: number;
-  readonly referenced: boolean;
 }
 
 interface OutcomeChecks {

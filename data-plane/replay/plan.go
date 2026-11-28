@@ -691,7 +691,7 @@ func (s stationState) block() map[string]any {
 
 	if judge, ok := s.known("judge").(map[string]any); ok {
 		written := map[string]any{}
-		for name, key := range map[string]string{"rubric": "rubric", "sample": "sample", "min_agreement": "minAgreement"} {
+		for name, key := range map[string]string{"claims": "claims", "pass_threshold": "passThreshold"} {
 			if value := judge[name]; value != nil {
 				written[key] = value
 			}

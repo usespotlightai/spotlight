@@ -29,9 +29,7 @@ const agentConfig = (over: Partial<AgentConfigOutcome>): AgentConfigOutcome =>
       passed: null,
       checks_passed: null,
       merged: null,
-      judge: null,
     },
-    judge: { mean: null, judged: 0 },
     frontier: [],
     ...over,
   });
@@ -85,7 +83,7 @@ describe('agentConfigPoints', () => {
         agentConfig({ model: 'opus', costPerRun: null, priced: false }),
         agentConfig({ model: 'haiku', currency: 'EUR', priced: false }),
         agentConfig({
-          model: 'judged',
+          model: 'unmeasured',
           outcomes: { ...agentConfig({}).outcomes, accepted: null },
         }),
       ],

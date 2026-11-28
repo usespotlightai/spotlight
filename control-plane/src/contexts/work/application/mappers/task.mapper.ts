@@ -67,6 +67,7 @@ export const TaskMapper = {
       createdBy: summary.createdBy,
       assignee: summary.assignee,
       source: summary.source,
+      origin: summary.origin,
       hold: summary.hold ? holdToDto(summary.hold, viewer) : null,
       runNotStarted: summary.runNotStarted,
       handMoves: HandMoves.of(

@@ -39,6 +39,7 @@ const shared = {
       '@work': resolve(__dirname, 'src/contexts/work'),
       '@runners': resolve(__dirname, 'src/contexts/runners'),
       '@change-review': resolve(__dirname, 'src/contexts/change-review'),
+      '@maintenance': resolve(__dirname, 'src/contexts/maintenance'),
       '@memory': resolve(__dirname, 'src/contexts/memory'),
       '@insights': resolve(__dirname, 'src/contexts/insights'),
       '@replays': resolve(__dirname, 'src/contexts/replays'),

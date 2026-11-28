@@ -4,6 +4,7 @@ import { AgentPrompt } from '@lines/domain/value-objects/agent-prompt.vo';
 import { ConfigSource } from '@lines/domain/value-objects/config-source.vo';
 import { DefaultAssignee } from '@lines/domain/value-objects/default-assignee.vo';
 import { LineRepositoryConfig } from '@lines/domain/value-objects/line-repository-config.vo';
+import { MaintenancePolicy } from '@lines/domain/value-objects/maintenance-policy.vo';
 import { Reaction } from '@lines/domain/value-objects/reaction.vo';
 import { ReplayCheckPolicy } from '@lines/domain/value-objects/replay-check-policy.vo';
 import { RepositorySetup } from '@lines/domain/value-objects/repository-setup.vo';
@@ -86,8 +87,6 @@ const toStation = (row: StationRow, ways: Ways): Station =>
       ? StationJudge.of({
           claims: row.judge.claims,
           passThreshold: row.judge.passThreshold,
-          sample: row.judge.sample,
-          minAgreement: row.judge.minAgreement,
         })
       : null,
     alerts: row.alerts.map((each) => StationAlert.of(each)),
@@ -123,6 +122,9 @@ const toLine = (
       : null,
     search: lineSearchOf(line.search),
     source: line.source ? ConfigSource.of(line.source) : null,
+    maintenance: line.maintenance
+      ? MaintenancePolicy.of(line.maintenance)
+      : null,
     placement: RunnerPlacement.of(line.runners),
     warmSandboxes: WarmSandboxCount.of(line.warmSandboxes),
     defaultAssignee: nonEmpty(line.defaultAssignee)

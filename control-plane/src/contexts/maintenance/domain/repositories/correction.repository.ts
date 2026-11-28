@@ -1,0 +1,21 @@
+import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
+import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+export const CORRECTIONS = Symbol('CORRECTIONS');
+
+export interface CorrectionRepository {
+  ofTask(taskId: TaskId): Promise<Correction[]>;
+  withKey(taskId: TaskId, key: string): Promise<Correction | null>;
+  find(ids: readonly CorrectionId[]): Promise<Correction[]>;
+  countAtStation(stationId: string, from: Date, to: Date): Promise<number>;
+  add(correction: Correction): Promise<void>;
+  save(correction: Correction): Promise<void>;
+  ofLine(lineId: LineId): Promise<Correction[]>;
+  ofTeam(teamId: TeamId): Promise<Correction[]>;
+  ofWorkspace(workspaceId: WorkspaceId): Promise<Correction[]>;
+  remove(correction: Correction): Promise<void>;
+}

@@ -1,0 +1,125 @@
+import type { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
+import type { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
+import type { FollowThrough } from '@maintenance/application/services/follow-through.service';
+import type { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
+import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import { maintenanceSubscribers } from '@maintenance/presentation/events/maintenance.subscribers';
+import type { LineChangedIntegrationEvent } from '@shared-kernel/application/integration-events/line-changed.integration-event';
+import type { ReviewCommentReceivedIntegrationEvent } from '@shared-kernel/application/integration-events/review-comment-received.integration-event';
+import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { describe, expect, it, vi } from 'vitest';
+
+const COMMENT: ReviewCommentReceivedIntegrationEvent = {
+  kind: 'github.review-comment-received.v1',
+  workspaceId: 'ws_1',
+  action: 'created',
+  pullRequest: 'https://github.com/acme/api/pull/7',
+  commentId: 300,
+  url: 'https://github.com/acme/api/pull/7#discussion_r300',
+  path: 'src/a.ts',
+  subject: 'file',
+  body: 'Check the timeout for null first',
+  inReplyToId: null,
+  login: 'grace',
+  byBot: false,
+  outside: false,
+  writtenAt: '2026-11-20T10:00:00.000Z',
+};
+
+const recordingComments = () => {
+  const commented = vi.fn(async () => {});
+  const subscriber = maintenanceSubscribers(
+    partial<RecordCorrections>({ commented }),
+    partial<GroupCorrections>({}),
+    partial<FollowThrough>({}),
+    partial<PatternReactions>({}),
+    partial<EraseMaintenance>({}),
+  ).find(
+    (each) => each.name === 'maintenance.record-correction-from-review-comment',
+  );
+
+  if (!subscriber) {
+    throw new Error('nobody records a review comment');
+  }
+
+  return { subscriber, commented };
+};
+
+describe('maintenance recording review comments', () => {
+  it('records a person’s review comment as a correction', async () => {
+    const { subscriber, commented } = recordingComments();
+
+    await subscriber.handle(COMMENT, anOutboxRecord());
+
+    expect(commented).toHaveBeenCalledOnce();
+  });
+
+  it('leaves out a review comment a bot wrote', async () => {
+    const { subscriber, commented } = recordingComments();
+
+    const byBot: ReviewCommentReceivedIntegrationEvent = {
+      ...COMMENT,
+      byBot: true,
+    };
+
+    await subscriber.handle(byBot, anOutboxRecord());
+
+    expect(commented).not.toHaveBeenCalled();
+  });
+});
+
+const LINE: LineChangedIntegrationEvent = {
+  kind: 'lines.line-changed.v1',
+  lineId: 'line_1',
+  workspaceId: 'ws_1',
+  teamId: 'team_1',
+  version: 3,
+  lineKey: 'default',
+  lineName: 'Default',
+  deleted: true,
+  stations: [],
+  stationIds: [],
+  sourceCommit: null,
+};
+
+const erasingLines = () => {
+  const lineDeleted = vi.fn(async () => {});
+  const subscriber = maintenanceSubscribers(
+    partial<RecordCorrections>({}),
+    partial<GroupCorrections>({}),
+    partial<FollowThrough>({}),
+    partial<PatternReactions>({}),
+    partial<EraseMaintenance>({ lineDeleted }),
+  ).find(
+    (each) => each.name === 'maintenance.erase-maintenance-of-deleted-line',
+  );
+
+  if (!subscriber) {
+    throw new Error('nobody erases the maintenance of a deleted line');
+  }
+
+  return { subscriber, lineDeleted };
+};
+
+describe('maintenance erasing a deleted line', () => {
+  it('erases the maintenance of a line that was deleted', async () => {
+    const { subscriber, lineDeleted } = erasingLines();
+
+    await subscriber.handle(LINE, anOutboxRecord());
+
+    expect(lineDeleted).toHaveBeenCalledWith(
+      expect.objectContaining({ value: 'line_1' }),
+    );
+  });
+
+  it('keeps the maintenance of a line that only changed', async () => {
+    const { subscriber, lineDeleted } = erasingLines();
+
+    const changed: LineChangedIntegrationEvent = { ...LINE, deleted: false };
+
+    await subscriber.handle(changed, anOutboxRecord());
+
+    expect(lineDeleted).not.toHaveBeenCalled();
+  });
+});

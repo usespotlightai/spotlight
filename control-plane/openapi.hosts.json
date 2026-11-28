@@ -2096,10 +2096,46 @@
         ]
       }
     },
-    "/runs/{runId}/assist-result": {
+    "/runs/{runId}/maintenance/corrections": {
+      "get": {
+        "operationId": "readMaintenanceCorrections",
+        "parameters": [
+          {
+            "name": "runId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckCorrectionsResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, no longer valid or wrong runner token"
+          },
+          "404": {
+            "description": "No such run leased by this runner, or it fixes no correction pattern"
+          }
+        },
+        "summary": "The corrections behind the pattern the run’s maintenance task fixes, for checking a new check against history",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
+    "/runs/{runId}/maintenance/checks": {
       "post": {
-        "description": "A result that does not fit may be fixed and submitted again. Once a result is accepted, the session takes no other.",
-        "operationId": "submitAssistResult",
+        "operationId": "recordMaintenanceCheck",
         "parameters": [
           {
             "name": "runId",
@@ -2115,7 +2151,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SubmitAssistResultRequestDto"
+                "$ref": "#/components/schemas/HistoryCheckRequestDto"
               }
             }
           }
@@ -2126,7 +2162,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AssistResultAcceptedResponseDto"
+                  "$ref": "#/components/schemas/CheckTallyResponseDto"
                 }
               }
             }
@@ -2135,303 +2171,13 @@
             "description": "Missing, no longer valid or wrong runner token"
           },
           "404": {
-            "description": "This runner does not lease the run",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemResponseDto"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The run is no assist session, or its session accepted a result already or failed",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemResponseDto"
-                }
-              }
-            }
+            "description": "No such run leased by this runner, or it fixes no correction pattern"
           },
           "422": {
-            "description": "A result that does not fit the shape its kind asks for; errors name each problem’s path in the result",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemResponseDto"
-                }
-              }
-            }
+            "description": "No command, no results, or a result about another pattern"
           }
         },
-        "summary": "Submit the result of an assist session from inside its run; Spotlight checks it against the shape its kind asks for",
-        "tags": [
-          "runners"
-        ]
-      }
-    },
-    "/runs/{runId}/change-stacks": {
-      "post": {
-        "description": "Spotlight generates a change stack for each run of a station that asks for diffs: the runner hands over the diff of each checkout.",
-        "operationId": "generateChangeStack",
-        "parameters": [
-          {
-            "name": "runId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GenerateChangeStackRequestDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "401": {
-            "description": "Missing, no longer valid or wrong runner token"
-          },
-          "404": {
-            "description": "Not a run this runner claimed"
-          },
-          "409": {
-            "description": "The run has no checkouts, so it changes no repository"
-          }
-        },
-        "summary": "Hand over what a run changed, so that Spotlight generates a change stack from it",
-        "tags": [
-          "runners"
-        ]
-      }
-    },
-    "/change-stacks/{stackId}/checks": {
-      "post": {
-        "operationId": "recordChangeStackCheck",
-        "parameters": [
-          {
-            "name": "stackId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "recheck",
-            "required": false,
-            "in": "query",
-            "description": "true when the check is the recheck of a trial’s change, as its claim said",
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RecordChangeStackCheckRequestDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "401": {
-            "description": "Missing, no longer valid or wrong runner token"
-          },
-          "404": {
-            "description": "No change stack with a check to record"
-          },
-          "409": {
-            "description": "This runner does not have the lease on the check of that stack"
-          },
-          "422": {
-            "description": "The stack was already checked, or names steps it has not"
-          }
-        },
-        "summary": "Report whether each layer of a change stack passed its check",
-        "tags": [
-          "runners"
-        ]
-      }
-    },
-    "/push-diffs/{diffId}/diff": {
-      "post": {
-        "operationId": "recordPushDiff",
-        "parameters": [
-          {
-            "name": "diffId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RecordPushDiffRequestDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "The diff is recorded. Spotlight records a diff it refuses to stack as failed. A diff it cannot stack for now goes back to wait, or fails once every runner attempt is used. A report on a diff already settled answers the same."
-          },
-          "400": {
-            "description": "The body has no diff or no base as text"
-          },
-          "401": {
-            "description": "Missing, no longer valid or wrong runner token"
-          },
-          "404": {
-            "description": "No such push diff"
-          },
-          "409": {
-            "description": "The diff still waits and this runner does not hold its lease, or the push diff kept changing while it was recorded"
-          }
-        },
-        "summary": "Hand over the diff of a push to a pull request, so that Spotlight redrafts its change stack",
-        "tags": [
-          "runners"
-        ]
-      }
-    },
-    "/push-diffs/{diffId}/failure": {
-      "post": {
-        "operationId": "failPushDiff",
-        "parameters": [
-          {
-            "name": "diffId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FailPushDiffRequestDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "The report is taken: the diff goes back to wait, or fails once every runner attempt is used. A report on a diff already settled answers the same."
-          },
-          "400": {
-            "description": "The body has no reason as text"
-          },
-          "401": {
-            "description": "Missing, no longer valid or wrong runner token"
-          },
-          "404": {
-            "description": "No such push diff"
-          },
-          "409": {
-            "description": "The diff still waits and this runner does not hold its lease, or the push diff kept changing while it was recorded"
-          }
-        },
-        "summary": "Report that the runner could not make the diff of a push",
-        "tags": [
-          "runners"
-        ]
-      }
-    },
-    "/runs/{runId}/decisions": {
-      "post": {
-        "description": "They join the decisions of the task’s earlier runs, each kept with the run that recorded it. A decision the task holds already is kept once, with the run that first recorded it.",
-        "operationId": "recordDecisions",
-        "parameters": [
-          {
-            "name": "runId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RecordDecisionsRequestDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RecordedDecisionsResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, no longer valid or wrong runner token"
-          },
-          "404": {
-            "description": "Not a run this runner leases",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemResponseDto"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The run’s station keeps no decisions, the run works no task of its own or reviews a pull request, the task merged, or it holds as many decisions as it may",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemResponseDto"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "An unknown kind, a missing or too long text, too many alternatives, or no changed file; errors name each problem’s path",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Record decisions the agent made while it worked, for review beside the task’s change",
+        "summary": "Keep what a check found on each correction behind the run’s pattern, for the team to see on the task",
         "tags": [
           "runners"
         ]
@@ -2937,6 +2683,347 @@
           }
         },
         "summary": "Read what a search’s agent run may see of its search: the candidates proposed so far, their replay runs, and the station block it started from",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
+    "/runs/{runId}/change-stacks": {
+      "post": {
+        "description": "Spotlight generates a change stack for each run of a station that asks for diffs: the runner hands over the diff of each checkout.",
+        "operationId": "generateChangeStack",
+        "parameters": [
+          {
+            "name": "runId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateChangeStackRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, no longer valid or wrong runner token"
+          },
+          "404": {
+            "description": "Not a run this runner claimed"
+          },
+          "409": {
+            "description": "The run has no checkouts, so it changes no repository"
+          }
+        },
+        "summary": "Hand over what a run changed, so that Spotlight generates a change stack from it",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
+    "/change-stacks/{stackId}/checks": {
+      "post": {
+        "operationId": "recordChangeStackCheck",
+        "parameters": [
+          {
+            "name": "stackId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recheck",
+            "required": false,
+            "in": "query",
+            "description": "true when the check is the recheck of a trial’s change, as its claim said",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordChangeStackCheckRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, no longer valid or wrong runner token"
+          },
+          "404": {
+            "description": "No change stack with a check to record"
+          },
+          "409": {
+            "description": "This runner does not have the lease on the check of that stack"
+          },
+          "422": {
+            "description": "The stack was already checked, or names steps it has not"
+          }
+        },
+        "summary": "Report whether each layer of a change stack passed its check",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
+    "/push-diffs/{diffId}/diff": {
+      "post": {
+        "operationId": "recordPushDiff",
+        "parameters": [
+          {
+            "name": "diffId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordPushDiffRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The diff is recorded. Spotlight records a diff it refuses to stack as failed. A diff it cannot stack for now goes back to wait, or fails once every runner attempt is used. A report on a diff already settled answers the same."
+          },
+          "400": {
+            "description": "The body has no diff or no base as text"
+          },
+          "401": {
+            "description": "Missing, no longer valid or wrong runner token"
+          },
+          "404": {
+            "description": "No such push diff"
+          },
+          "409": {
+            "description": "The diff still waits and this runner does not hold its lease, or the push diff kept changing while it was recorded"
+          }
+        },
+        "summary": "Hand over the diff of a push to a pull request, so that Spotlight redrafts its change stack",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
+    "/push-diffs/{diffId}/failure": {
+      "post": {
+        "operationId": "failPushDiff",
+        "parameters": [
+          {
+            "name": "diffId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FailPushDiffRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The report is taken: the diff goes back to wait, or fails once every runner attempt is used. A report on a diff already settled answers the same."
+          },
+          "400": {
+            "description": "The body has no reason as text"
+          },
+          "401": {
+            "description": "Missing, no longer valid or wrong runner token"
+          },
+          "404": {
+            "description": "No such push diff"
+          },
+          "409": {
+            "description": "The diff still waits and this runner does not hold its lease, or the push diff kept changing while it was recorded"
+          }
+        },
+        "summary": "Report that the runner could not make the diff of a push",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
+    "/runs/{runId}/decisions": {
+      "post": {
+        "description": "They join the decisions of the task’s earlier runs, each kept with the run that recorded it. A decision the task holds already is kept once, with the run that first recorded it.",
+        "operationId": "recordDecisions",
+        "parameters": [
+          {
+            "name": "runId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordDecisionsRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordedDecisionsResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, no longer valid or wrong runner token"
+          },
+          "404": {
+            "description": "Not a run this runner leases",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The run’s station keeps no decisions, the run works no task of its own or reviews a pull request, the task merged, or it holds as many decisions as it may",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "An unknown kind, a missing or too long text, too many alternatives, or no changed file; errors name each problem’s path",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Record decisions the agent made while it worked, for review beside the task’s change",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
+    "/runs/{runId}/assist-result": {
+      "post": {
+        "description": "A result that does not fit may be fixed and submitted again. Once a result is accepted, the session takes no other.",
+        "operationId": "submitAssistResult",
+        "parameters": [
+          {
+            "name": "runId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitAssistResultRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistResultAcceptedResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, no longer valid or wrong runner token"
+          },
+          "404": {
+            "description": "This runner does not lease the run",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The run is no assist session, or its session accepted a result already or failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A result that does not fit the shape its kind asks for; errors name each problem’s path in the result",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Submit the result of an assist session from inside its run; Spotlight checks it against the shape its kind asks for",
         "tags": [
           "runners"
         ]
@@ -5348,30 +5435,6 @@
           "hash"
         ]
       },
-      "JudgeViewResponseDto": {
-        "type": "object",
-        "properties": {
-          "rubricHash": {
-            "type": "string",
-            "description": "The SHA-256 of the judge's claims and pass threshold"
-          },
-          "sample": {
-            "type": "number",
-            "example": 0.2,
-            "description": "The share of runs judged"
-          },
-          "minAgreement": {
-            "type": "number",
-            "example": 0.6,
-            "description": "How often the judge must agree with people"
-          }
-        },
-        "required": [
-          "rubricHash",
-          "sample",
-          "minAgreement"
-        ]
-      },
       "RunStationConfigResponseDto": {
         "type": "object",
         "properties": {
@@ -5433,15 +5496,6 @@
           },
           "memories": {
             "type": "boolean"
-          },
-          "judge": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/JudgeViewResponseDto"
-              }
-            ]
           }
         },
         "required": [
@@ -5455,8 +5509,7 @@
           "skills",
           "tools",
           "decisions",
-          "memories",
-          "judge"
+          "memories"
         ]
       },
       "HistoryConfigResponseDto": {
@@ -5951,236 +6004,219 @@
           "body"
         ]
       },
-      "SubmitAssistResultRequestDto": {
-        "type": "object",
-        "properties": {
-          "result": {
-            "type": "object",
-            "description": "The one JSON result of the assist session, in the shape its kind asks for"
-          }
-        },
-        "required": [
-          "result"
+      "CorrectionSource": {
+        "type": "string",
+        "enum": [
+          "message",
+          "sent-back",
+          "held",
+          "review-comment",
+          "push",
+          "revert"
         ]
       },
-      "AssistResultAcceptedResponseDto": {
-        "type": "object",
-        "properties": {
-          "accepted": {
-            "type": "boolean",
-            "enum": [
-              true
-            ],
-            "example": true
-          }
-        },
-        "required": [
-          "accepted"
-        ]
+      "CorrectionCheckOutcome": {
+        "type": "string",
+        "enum": [
+          "caught",
+          "missed",
+          "too-wide",
+          "not-checkable"
+        ],
+        "description": "What the history check found for it"
       },
-      "GenerateChangeStackRequestDto": {
+      "CheckLinesResponseDto": {
         "type": "object",
         "properties": {
-          "diff": {
-            "type": "string",
-            "description": "The changes, as the output of git diff"
-          },
-          "repository": {
-            "type": "object",
-            "nullable": true,
-            "description": "Which checkout the changes are from"
-          },
-          "base": {
-            "type": "object",
-            "nullable": true,
-            "description": "The commit of the checkout when the run began"
-          }
-        },
-        "required": [
-          "diff",
-          "repository",
-          "base"
-        ]
-      },
-      "SkippedCheckRequestDto": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "no-base",
-              "no-checkout",
-              "checkout-failed",
-              "setup-failed",
-              "working-copy-failed",
-              "out-of-time",
-              "no-image"
-            ],
-            "description": "Why the runner could not check the stack at all"
-          },
-          "detail": {
-            "type": "string",
-            "nullable": true,
-            "description": "What it printed while trying, where that helps"
-          }
-        },
-        "required": [
-          "code"
-        ]
-      },
-      "CheckedStepRequestDto": {
-        "type": "object",
-        "properties": {
-          "step": {
-            "type": "string",
-            "example": "c1.l2",
-            "description": "The step it ran: \"whole\", or the layer it checked"
-          },
-          "passed": {
-            "type": "boolean"
-          },
-          "output": {
-            "type": "string",
-            "description": "The end of what the check printed"
-          },
-          "durationMs": {
+          "start": {
             "type": "number",
-            "example": 42000
+            "example": 12
+          },
+          "end": {
+            "type": "number",
+            "example": 14
           }
         },
         "required": [
-          "step",
-          "passed",
-          "output",
-          "durationMs"
+          "start",
+          "end"
         ]
       },
-      "RecordChangeStackCheckRequestDto": {
+      "CheckCorrectionResponseDto": {
         "type": "object",
         "properties": {
-          "skipped": {
-            "nullable": true,
-            "description": "Set where the stack could not be checked at all",
-            "type": "object",
+          "id": {
+            "type": "string",
+            "example": "corr_1"
+          },
+          "source": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/SkippedCheckRequestDto"
+                "$ref": "#/components/schemas/CorrectionSource"
               }
             ]
           },
-          "steps": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CheckedStepRequestDto"
-            }
-          }
-        }
-      },
-      "RecordPushDiffRequestDto": {
-        "type": "object",
-        "properties": {
-          "diff": {
+          "text": {
             "type": "string",
-            "description": "The changes of the pull request, as the output of git diff"
+            "nullable": true
           },
-          "base": {
+          "repository": {
             "type": "string",
-            "description": "The merge base of the pushed head and the base branch"
-          }
-        },
-        "required": [
-          "diff",
-          "base"
-        ]
-      },
-      "FailPushDiffRequestDto": {
-        "type": "object",
-        "properties": {
-          "reason": {
+            "nullable": true,
+            "example": "acme/api"
+          },
+          "path": {
             "type": "string",
-            "description": "Why the runner could not make the diff"
-          }
-        },
-        "required": [
-          "reason"
-        ]
-      },
-      "RecordedDecisionRequestDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "trade-off",
-              "assumption",
-              "limitation",
-              "rejected-approach",
-              "deviation"
+            "nullable": true
+          },
+          "lines": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CheckLinesResponseDto"
+              }
             ]
           },
-          "title": {
+          "before": {
             "type": "string",
-            "example": "Retries uploads in the request, not from a queue",
-            "description": "What the agent chose, at most 120 characters"
+            "nullable": true
           },
-          "why": {
+          "after": {
             "type": "string",
-            "description": "What led the agent to it, and what it costs, at most 2000 characters"
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "text",
+          "repository",
+          "path",
+          "lines",
+          "before",
+          "after"
+        ]
+      },
+      "CheckCorrectionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "patternId": {
+            "type": "string",
+            "example": "pattern_1"
           },
-          "alternatives": {
-            "description": "At most five options the agent weighed and set aside",
+          "summary": {
+            "type": "string",
+            "example": "Agents forget the null check on optional settings"
+          },
+          "setups": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "example": {
+              "acme/api": "npm ci"
+            },
+            "description": "The setup command of each repository, by owner/name"
+          },
+          "corrections": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/CheckCorrectionResponseDto"
             }
+          }
+        },
+        "required": [
+          "patternId",
+          "summary",
+          "setups",
+          "corrections"
+        ]
+      },
+      "CheckedCorrectionRequestDto": {
+        "type": "object",
+        "properties": {
+          "correctionId": {
+            "type": "string",
+            "example": "corr_1"
+          },
+          "outcome": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrectionCheckOutcome"
+              }
+            ]
           },
           "paths": {
+            "maxItems": 100,
             "example": [
-              "api/src/uploads.ts"
+              "src/settings.ts"
             ],
-            "description": "One to twenty changed files it covers, from the working copy root",
+            "description": "Paths the check flagged",
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 1000
             }
+          },
+          "pathsOmitted": {
+            "type": "integer",
+            "minimum": 0,
+            "example": 0,
+            "description": "Paths the check flagged past the first 100, or longer than 1000 characters, which it left out"
           }
         },
         "required": [
-          "kind",
-          "title",
-          "why",
-          "alternatives",
-          "paths"
+          "correctionId",
+          "outcome",
+          "paths",
+          "pathsOmitted"
         ]
       },
-      "RecordDecisionsRequestDto": {
+      "HistoryCheckRequestDto": {
         "type": "object",
         "properties": {
-          "decisions": {
-            "description": "One to twenty decisions",
+          "command": {
+            "type": "string",
+            "example": "npm run lint"
+          },
+          "results": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/RecordedDecisionRequestDto"
+              "$ref": "#/components/schemas/CheckedCorrectionRequestDto"
             }
           }
         },
         "required": [
-          "decisions"
+          "command",
+          "results"
         ]
       },
-      "RecordedDecisionsResponseDto": {
+      "CheckTallyResponseDto": {
         "type": "object",
         "properties": {
-          "ids": {
-            "description": "The id of each decision among the task’s decisions, in the order sent. A decision the task holds already keeps its id",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "caught": {
+            "type": "number",
+            "example": 3
+          },
+          "missed": {
+            "type": "number",
+            "example": 1
+          },
+          "tooWide": {
+            "type": "number",
+            "example": 0
+          },
+          "notCheckable": {
+            "type": "number",
+            "example": 1
           }
         },
         "required": [
-          "ids"
+          "caught",
+          "missed",
+          "tooWide",
+          "notCheckable"
         ]
       },
       "RetiringResponseDto": {
@@ -7465,6 +7501,238 @@
           "configs",
           "candidates",
           "seedBlock"
+        ]
+      },
+      "GenerateChangeStackRequestDto": {
+        "type": "object",
+        "properties": {
+          "diff": {
+            "type": "string",
+            "description": "The changes, as the output of git diff"
+          },
+          "repository": {
+            "type": "object",
+            "nullable": true,
+            "description": "Which checkout the changes are from"
+          },
+          "base": {
+            "type": "object",
+            "nullable": true,
+            "description": "The commit of the checkout when the run began"
+          }
+        },
+        "required": [
+          "diff",
+          "repository",
+          "base"
+        ]
+      },
+      "SkippedCheckRequestDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "no-base",
+              "no-checkout",
+              "checkout-failed",
+              "setup-failed",
+              "working-copy-failed",
+              "out-of-time",
+              "no-image"
+            ],
+            "description": "Why the runner could not check the stack at all"
+          },
+          "detail": {
+            "type": "string",
+            "nullable": true,
+            "description": "What it printed while trying, where that helps"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "CheckedStepRequestDto": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "string",
+            "example": "c1.l2",
+            "description": "The step it ran: \"whole\", or the layer it checked"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "output": {
+            "type": "string",
+            "description": "The end of what the check printed"
+          },
+          "durationMs": {
+            "type": "number",
+            "example": 42000
+          }
+        },
+        "required": [
+          "step",
+          "passed",
+          "output",
+          "durationMs"
+        ]
+      },
+      "RecordChangeStackCheckRequestDto": {
+        "type": "object",
+        "properties": {
+          "skipped": {
+            "nullable": true,
+            "description": "Set where the stack could not be checked at all",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SkippedCheckRequestDto"
+              }
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckedStepRequestDto"
+            }
+          }
+        }
+      },
+      "RecordPushDiffRequestDto": {
+        "type": "object",
+        "properties": {
+          "diff": {
+            "type": "string",
+            "description": "The changes of the pull request, as the output of git diff"
+          },
+          "base": {
+            "type": "string",
+            "description": "The merge base of the pushed head and the base branch"
+          }
+        },
+        "required": [
+          "diff",
+          "base"
+        ]
+      },
+      "FailPushDiffRequestDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Why the runner could not make the diff"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "RecordedDecisionRequestDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "trade-off",
+              "assumption",
+              "limitation",
+              "rejected-approach",
+              "deviation"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "example": "Retries uploads in the request, not from a queue",
+            "description": "What the agent chose, at most 120 characters"
+          },
+          "why": {
+            "type": "string",
+            "description": "What led the agent to it, and what it costs, at most 2000 characters"
+          },
+          "alternatives": {
+            "description": "At most five options the agent weighed and set aside",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "paths": {
+            "example": [
+              "api/src/uploads.ts"
+            ],
+            "description": "One to twenty changed files it covers, from the working copy root",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "why",
+          "alternatives",
+          "paths"
+        ]
+      },
+      "RecordDecisionsRequestDto": {
+        "type": "object",
+        "properties": {
+          "decisions": {
+            "description": "One to twenty decisions",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordedDecisionRequestDto"
+            }
+          }
+        },
+        "required": [
+          "decisions"
+        ]
+      },
+      "RecordedDecisionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "description": "The id of each decision among the task’s decisions, in the order sent. A decision the task holds already keeps its id",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "ids"
+        ]
+      },
+      "SubmitAssistResultRequestDto": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "The one JSON result of the assist session, in the shape its kind asks for"
+          }
+        },
+        "required": [
+          "result"
+        ]
+      },
+      "AssistResultAcceptedResponseDto": {
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "example": true
+          }
+        },
+        "required": [
+          "accepted"
         ]
       }
     }

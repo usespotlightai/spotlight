@@ -1,11 +1,11 @@
 import { WithTooltip } from '@/components/shared/WithTooltip';
+import { formatDay } from '@/lib/date-format';
 import { formatShare } from '@/lib/insights';
 import {
   SKILL_WEEK_BAR,
   SKILL_WEEK_GAP,
   type SkillWeek,
 } from '@/lib/insights-tools';
-import { formatDay } from '@/lib/judge';
 import { type TooltipNote, tooltipText } from '@/lib/tooltip-note';
 import { cn } from '@/lib/utils';
 

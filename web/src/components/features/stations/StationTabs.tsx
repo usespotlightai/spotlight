@@ -1,6 +1,6 @@
 import { TabLinks } from '@/components/shared/TabLinks';
 import type { StationResponseDto } from '@/lib/api';
-import { type StationTab, stationTabPath, stationTabsOf } from '@/lib/station';
+import { STATION_TABS, type StationTab, stationTabPath } from '@/lib/station';
 import { cn } from '@/lib/utils';
 
 type StationTabsProps = {
@@ -26,7 +26,7 @@ export function StationTabs({
       current={current}
       variant="underline"
       className={cn('-ml-2', className)}
-      tabs={stationTabsOf(station).map((tab) => ({
+      tabs={STATION_TABS.map((tab) => ({
         id: tab.id,
         label: tab.label,
         to: stationTabPath(slug, teamId, lineId, station.id, tab.id),

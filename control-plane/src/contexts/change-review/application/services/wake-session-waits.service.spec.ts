@@ -158,7 +158,10 @@ describe('waking the jobs that wait for assist sessions', () => {
   it('wakes nothing for a session change review did not order', async () => {
     const woken = waking(null);
 
-    await woken.service.settled({ purpose: 'insights.judge', key: 'run-1' });
+    await woken.service.settled({
+      purpose: 'replays.change-judge',
+      key: 'run-1',
+    });
 
     expect(woken.stack().job.isDue(SETTLED)).toBe(false);
     expect(woken.answer().job.isDue(SETTLED)).toBe(false);

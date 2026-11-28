@@ -25,7 +25,7 @@ import {
 } from '@replays/domain/services/baseline';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
-import { PlannedReference } from '@replays/domain/value-objects/planned-reference.vo';
+import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
@@ -81,7 +81,7 @@ export const plannedCandidate = async (
     hashes: validated.hashes,
     scoring: validated.scoring,
     changedFrom: validated.changedFrom,
-    reference: PlannedReference.of({ pullRequest: planned }),
+    ref: PlannedRef.of({ pullRequest: planned }),
     line: null,
     hooks: ReplayedHooks.none(),
     at: new Date(),

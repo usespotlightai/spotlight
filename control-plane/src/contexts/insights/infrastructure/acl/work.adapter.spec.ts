@@ -22,6 +22,7 @@ const endedRun = (fingerprint: string | null): EndedStationRun => ({
   stationId: 'station_1',
   taskId: 'task_1',
   fingerprint,
+  agentFingerprint: fingerprint,
   runNumber: 1,
   harness: 'claude-code',
   model: null,

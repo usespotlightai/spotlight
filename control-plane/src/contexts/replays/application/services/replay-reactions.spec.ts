@@ -21,9 +21,11 @@ import {
   REPLAY_REVISION_PAUSE_MS,
 } from '@replays/application/services/replay-revisions';
 import {
+  acceptedChangesFor,
   CLOCK,
   FakeChangeReview,
   FakeInsights,
+  FakePulledChanges,
   FakeSuppliers,
   IDS,
   InMemoryReplayRunDecisions,
@@ -37,9 +39,10 @@ import { RequestReplayRecheck } from '@replays/application/services/request-repl
 import { RequestReplayRejudging } from '@replays/application/services/request-replay-rejudging.service';
 import { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import { ReplayRunDecision } from '@replays/domain/aggregates/replay-run-decision.aggregate';
+import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { MAX_QUEUE_ATTEMPTS } from '@replays/domain/entities/replay-entry.entity';
-import type { ReplayJudgingRequested } from '@replays/domain/events/replay-judging-requested.event';
+import { ReplayJudgingRequested } from '@replays/domain/events/replay-judging-requested.event';
 import type { ReplayRecheckRequested } from '@replays/domain/events/replay-recheck-requested.event';
 import type { ReplayRejudgingRequested } from '@replays/domain/events/replay-rejudging-requested.event';
 import { ReplayStopped } from '@replays/domain/events/replay-stopped.event';
@@ -73,11 +76,13 @@ import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -506,7 +511,7 @@ const endingOf = (replays: ReplayRepository) =>
   );
 
 describe('RecordReplayRunEnding and RecordReplayRunUsage', () => {
-  it('record a replay run’s end and usage on its entry, counting what its tools cost', async () => {
+  it('record a replay run’s end and usage on its entry, counting what its tools cost, and wait for its verdict', async () => {
     await memory.replayRepository.add(aReplay({ count: 1 }));
     await dispatching().processDue();
     const run = memory.replays.get('replay_1')?.entries[0]?.run?.value ?? '';
@@ -548,7 +553,8 @@ describe('RecordReplayRunEnding and RecordReplayRunUsage', () => {
     });
 
     const replay = memory.replays.get('replay_1');
-    expect(replay?.current).toBe('finished');
+    expect(replay?.current).toBe('running');
+    expect(replay?.entries[0]?.judging?.pending).toBe(true);
     expect(replay?.entries[0]?.ending).toBe('completed');
     expect(replay?.entries[0]?.totalCost).toEqual(Money.of(0.75, 'USD'));
     expect(replay?.entries[0]?.measures?.metered.cost).toEqual(
@@ -638,7 +644,8 @@ describe('RecordReplayRunEnding and RecordReplayRunUsage', () => {
 
     const replay = memory.replays.get('replay_1');
     expect(saves).toBe(2);
-    expect(replay?.current).toBe('finished');
+    expect(replay?.current).toBe('running');
+    expect(replay?.entries[0]?.judging?.pending).toBe(true);
     expect(replay?.entries[0]?.ending).toBe('completed');
     expect(replay?.spent.amount).toBe(0.5);
   });
@@ -718,6 +725,20 @@ describe('RecordReplayRunUsage once runs record a run’s usage', () => {
   const recording = () =>
     new RecordReplayRunUsage(memory.replayRepository, TRANSACTION, CLOCK);
 
+  const judged = (run: string) =>
+    new RecordReplayVerdict(memory.replayRepository, TRANSACTION, CLOCK).judged(
+      RunId.of(run),
+      JudgeVerdict.of({
+        claimResults: [true],
+        claims: ['It drains the queue without dropping a job.'],
+        passThreshold: 1,
+        model: 'judge/model',
+        reference: true,
+        reasons: [],
+        guidance: null,
+      }),
+    );
+
   const unknownUsageOf = (runId: string): ReplayRunUsageReceived => ({
     runId,
     usage: { known: false },
@@ -741,7 +762,7 @@ describe('RecordReplayRunUsage once runs record a run’s usage', () => {
     return run;
   };
 
-  it('finishes a replay whose checked run’s usage is unknown, saying its change is unknown, and counting one unpriced run', async () => {
+  it('finishes a replay whose checked run’s usage is unknown once it is judged, saying its change is unknown, and counting one unpriced run', async () => {
     const run = await ended(
       candidateOf('searched', 'candidate_checked', null, 'npm test'),
     );
@@ -750,11 +771,16 @@ describe('RecordReplayRunUsage once runs record a run’s usage', () => {
 
     await recording().usageRecorded(unknownUsageOf(run));
 
+    expect(memory.replays.get('replay_1')?.current).toBe('running');
+
+    await judged(run);
+
     const replay = memory.replays.get('replay_1');
     expect(replay?.current).toBe('finished');
     expect(replay?.entries[0]?.measures?.changedLines).toBeNull();
     expect(replay?.entries[0]?.reasons.map((each) => each.code)).toEqual([
       'change-unknown',
+      'judged',
     ]);
     expect(replay?.unpricedRuns).toBe(1);
     expect(replay?.spent).toEqual(Money.of(0, 'USD'));
@@ -765,6 +791,7 @@ describe('RecordReplayRunUsage once runs record a run’s usage', () => {
 
     await recording().usageRecorded(usageOf(run));
     await recording().usageRecorded(usageOf(run));
+    await judged(run);
 
     const replay = memory.replays.get('replay_1');
     expect(replay?.current).toBe('finished');
@@ -966,7 +993,7 @@ describe('scoring a replayed task', () => {
     new RequestReplayJudging(
       memory.replayRepository,
       memory.candidateRepository,
-      insights,
+      memory.setRepository,
       changeJudgingRequestsFor(changeJudgings),
       TRANSACTION,
       CLOCK,
@@ -986,7 +1013,10 @@ describe('scoring a replayed task', () => {
       endedAt: CLOCK.now(),
     });
 
-  const started = async (candidate = JUDGED): Promise<string> => {
+  const started = async (
+    candidate = JUDGED,
+    set: ReplaySet | null = aSet(1),
+  ): Promise<string> => {
     const replay = aReplay({
       count: 1,
       candidate: candidateOf('searched', candidate, JUDGE),
@@ -994,6 +1024,9 @@ describe('scoring a replayed task', () => {
     await memory.candidateRepository.add(
       candidateOf('searched', JUDGED, JUDGE),
     );
+    if (set) {
+      await memory.setRepository.add(set);
+    }
     await memory.replayRepository.add(replay);
     memory.events.length = 0;
     return 'replay_run_0';
@@ -1038,7 +1071,6 @@ describe('scoring a replayed task', () => {
 
   it('requests the judge to compare the run with the change people accepted for the original', async () => {
     const run = await started();
-    insights.accepted.add('original_0');
 
     await completed(run);
     const wanted = memory.events.find(
@@ -1056,11 +1088,69 @@ describe('scoring a replayed task', () => {
     expect(judging.workspaceId).toEqual(STATION.workspaceId);
     expect(judging.teamId).toEqual(STATION.teamId);
     expect(judging.criteria.equals(JUDGE)).toBe(true);
-    expect(judging.reference).toEqual(RunId.of('original_0'));
+    expect(judging.reference).toEqual(RunId.of('accepted_original_0'));
   });
 
-  it('requests judging on the claims alone when people did not accept the original’s change', async () => {
-    const run = await started();
+  it('judges every run of a search against the reference its set pinned, even after a later push', async () => {
+    const pulled = new FakePulledChanges();
+    pulled.pushed.set('accepted_original_0', ['cs_baseline']);
+    insights.acceptedLater.set('original_0', 'accepted_original_0');
+    const references = await acceptedChangesFor(insights, pulled).referencesOf([
+      RunId.of('original_0'),
+    ]);
+    const pinned = aSet().refresh(
+      {
+        add: [
+          {
+            runId: RunId.of('original_0'),
+            taskId: TaskId.of('task_0'),
+            stationId: STATION.stationId,
+            unreplayableReason: null,
+            reason: null,
+            endedAt: NOW,
+          },
+        ],
+        remove: [],
+        references,
+      },
+      NOW,
+      SetUsers.none(),
+    );
+    const run = await started(JUDGED, pinned);
+    await completed(run);
+    const wanted = present(
+      memory.events.find(
+        (each): each is ReplayJudgingRequested =>
+          each.kind === 'replay.judging-requested',
+      ),
+    );
+
+    await requestingJudging().requested(wanted);
+    pulled.pushed.set('accepted_original_0', ['cs_baseline', 'cs_fix']);
+    await requestingJudging().requested(
+      new ReplayJudgingRequested(
+        wanted.replayId,
+        wanted.workspaceId,
+        wanted.candidateId,
+        RunId.of('candidate_run_0'),
+        wanted.original,
+      ),
+    );
+
+    expect(
+      [...changeJudgings.stored.values()].map((each) => [
+        each.runId.value,
+        each.reference.value,
+        each.referenceStacks,
+      ]),
+    ).toEqual([
+      [run, 'accepted_original_0', ['cs_baseline']],
+      ['candidate_run_0', 'accepted_original_0', ['cs_baseline']],
+    ]);
+  });
+
+  it('leaves a replayed task unjudged, with no reference, when its set no longer holds the original', async () => {
+    const run = await started(JUDGED, null);
 
     await completed(run);
     await requestingJudging().requested(
@@ -1072,7 +1162,8 @@ describe('scoring a replayed task', () => {
       ),
     );
 
-    expect([...changeJudgings.stored.values()][0]?.reference).toBeNull();
+    expect(changeJudgings.stored.size).toBe(0);
+    expect(entry()?.judging?.unjudged).toBe('no-reference');
   });
 
   const checkFailed = (): StackStatus => ({
@@ -1089,7 +1180,7 @@ describe('scoring a replayed task', () => {
       claims: ['It drains the queue without dropping a job.'],
       passThreshold: 1,
       model: 'judge/model',
-      referenced: true,
+      reference: true,
       reasons: [{ text: 'It drops a job.', steps: [2], hunks: [], claim: 0 }],
       guidance: null,
     });
@@ -1131,7 +1222,7 @@ describe('scoring a replayed task', () => {
     expect(saves()).toBe(2);
     expect(reads).toBe(1);
     expect(entry()?.checks?.failedAt).toEqual(['the whole change']);
-    expect(entry()?.verdict?.referenced).toBe(true);
+    expect(entry()?.verdict?.reference).toBe(true);
   });
 
   it('records the judge’s verdict on top of a change review another delivery saved first', async () => {
@@ -1143,7 +1234,7 @@ describe('scoring a replayed task', () => {
     await judging().judged(RunId.of(run), dropsAJob());
 
     expect(saves()).toBe(2);
-    expect(entry()?.verdict?.referenced).toBe(true);
+    expect(entry()?.verdict?.reference).toBe(true);
     expect(entry()?.checks?.failedAt).toEqual(['the whole change']);
   });
 
@@ -1158,14 +1249,14 @@ describe('scoring a replayed task', () => {
         claims: ['It drains the queue without dropping a job.'],
         passThreshold: 1,
         model: 'judge/model',
-        referenced: true,
+        reference: true,
         reasons: [{ text: 'It drops a job.', steps: [2], hunks: [], claim: 0 }],
         guidance: 'Finish the jobs already taken before stopping.',
       }),
     );
 
     expect(entry()?.succeeded).toBe(false);
-    expect(entry()?.verdict?.referenced).toBe(true);
+    expect(entry()?.verdict?.reference).toBe(true);
     expect(entry()?.verdict?.guidance).toBe(
       'Finish the jobs already taken before stopping.',
     );
@@ -1268,7 +1359,7 @@ describe('probing a set', () => {
             claims: ['It drains the queue without dropping a job.'],
             passThreshold: 1,
             model: 'judge/model',
-            referenced: false,
+            reference: true,
             reasons: [],
             guidance: null,
           }),
@@ -1368,7 +1459,7 @@ describe('probing a set', () => {
         claims: ['It drains the queue without dropping a job.'],
         passThreshold: 1,
         model: 'judge/model',
-        referenced: false,
+        reference: true,
         reasons: [],
         guidance: null,
       }),

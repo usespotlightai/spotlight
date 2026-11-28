@@ -23,8 +23,6 @@ interface ConfiguredSkill {
 
 interface ConfiguredJudge {
   readonly rubricHash: string;
-  readonly sample: number;
-  readonly minAgreement: number;
 }
 
 export interface StationConfigParts {
@@ -112,8 +110,6 @@ const ordered = (parts: StationConfigParts): StationConfigParts => ({
     ? {
         judge: {
           rubricHash: parts.judge.rubricHash,
-          sample: parts.judge.sample,
-          minAgreement: parts.judge.minAgreement,
         },
       }
     : {}),
@@ -196,38 +192,17 @@ const judgeChanges = (
         ];
   }
 
-  const setting = (
-    name: 'sample' | 'minAgreement',
-    before: number,
-    after: number,
-  ): ConfigChange[] =>
-    before === after
-      ? []
-      : [
-          {
-            part: 'judge',
-            name,
-            kind: 'changed',
-            was: String(before),
-            now: String(after),
-          },
-        ];
-
-  return [
-    ...(was.rubricHash === now.rubricHash
-      ? []
-      : [
-          {
-            part: 'judge' as const,
-            name: 'claims',
-            kind: 'changed' as const,
-            was: null,
-            now: null,
-          },
-        ]),
-    ...setting('sample', was.sample, now.sample),
-    ...setting('minAgreement', was.minAgreement, now.minAgreement),
-  ];
+  return was.rubricHash === now.rubricHash
+    ? []
+    : [
+        {
+          part: 'judge',
+          name: 'claims',
+          kind: 'changed',
+          was: null,
+          now: null,
+        },
+      ];
 };
 
 export class StationConfig {
@@ -242,6 +217,15 @@ export class StationConfig {
 
   static canonical(parts: StationConfigParts): string {
     return canonicalText(ordered(parts));
+  }
+
+  static agentFingerprintOf(
+    parts: StationConfigParts,
+    fingerprintOf: (canonical: string) => string,
+  ): string {
+    const { judge: _judge, ...agent } = ordered(parts);
+
+    return fingerprintOf(canonicalText(agent));
   }
 
   static of(

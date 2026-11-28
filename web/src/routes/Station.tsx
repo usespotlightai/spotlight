@@ -1,4 +1,4 @@
-import { useParams } from 'react-router';
+import { Navigate, useParams } from 'react-router';
 
 import { StationBody } from '@/components/features/stations/StationBody';
 import { StationHeading } from '@/components/features/stations/StationHeading';
@@ -15,7 +15,7 @@ import { useStationTabLoading } from '@/hooks/useStationTabLoading';
 import { useStationTrail } from '@/hooks/useStationTrail';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
-import { DEFAULT_STATION_TAB, stationTab } from '@/lib/station';
+import { DEFAULT_STATION_TAB, stationPath, stationTab } from '@/lib/station';
 import { TrailContext, useTrail } from '@/lib/trail';
 
 export function Station() {
@@ -32,6 +32,18 @@ export function Station() {
   );
 
   useScrollToHash(Boolean(station) && !tabLoading);
+
+  if (
+    !tab &&
+    nonEmpty(slug) &&
+    nonEmpty(teamId) &&
+    nonEmpty(lineId) &&
+    nonEmpty(stationId)
+  ) {
+    return (
+      <Navigate to={stationPath(slug, teamId, lineId, stationId)} replace />
+    );
+  }
 
   if (loading(lines)) {
     return <StationSkeleton tab={tab ?? DEFAULT_STATION_TAB} />;

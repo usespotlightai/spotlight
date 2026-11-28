@@ -15,6 +15,8 @@ const NOW = new Date('2026-10-02T10:05:00.000Z');
 
 const RUN = RunId.of('replay_1');
 
+const ACCEPTED = RunId.of('run_1');
+
 const CLAIMS = ['It retries.', 'It logs.', 'It has a test.'];
 
 const requested = () =>
@@ -23,13 +25,15 @@ const requested = () =>
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
     criteria: JudgeCriteria.of({ claims: CLAIMS }),
-    reference: null,
+    reference: ACCEPTED,
+    referenceStacks: ['cs_1'],
     now: NOW,
   });
 
 const judged = (guidance: string | null, met = [true, false, false]) =>
   ({
     judged: true,
+    reference: false,
     claimResults: met,
     reasons: met.map((_, claim) => ({
       text: 'It retries.',
@@ -38,7 +42,6 @@ const judged = (guidance: string | null, met = [true, false, false]) =>
       claim,
     })),
     guidance,
-    referenced: false,
     model: 'some/model',
   }) satisfies JudgedChange;
 
@@ -54,6 +57,7 @@ describe('ChangeJudging', () => {
         teamId: TeamId.of('team_1'),
         criteria: JudgeCriteria.of({ claims: CLAIMS }),
         reference: RUN,
+        referenceStacks: ['cs_1'],
         now: NOW,
       }),
     ).toThrow(InvalidJudgingError);
@@ -139,6 +143,10 @@ describe('ChangeJudging', () => {
 
   it('can be judged again only once it was judged', () => {
     expect(() => requested().requeued(NOW)).toThrow(InvalidJudgingError);
+  });
+
+  it('keeps the reference it pinned when requeued', () => {
+    expect(judgedOnce(null).requeued(NOW).referenceStacks).toEqual(['cs_1']);
   });
 
   it('is deleted by itself, keeping its version for the versioned removal', () => {

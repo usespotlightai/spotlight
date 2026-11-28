@@ -18,12 +18,10 @@ export const PLAIN_STATION_COLOR: string = StationColor.plain().value;
 
 export type StationKindView = 'backlog' | 'work' | 'completed';
 
-export interface StationJudgeView {
+interface StationJudgeView {
   readonly claims: readonly string[];
   readonly passThreshold: number;
   readonly rubricVersion: string;
-  readonly sample: number;
-  readonly minAgreement: number;
 }
 
 interface SearchAgentView {
@@ -108,6 +106,14 @@ interface ReplayCheckView {
   readonly minGain: number;
 }
 
+interface MaintenanceView {
+  readonly enabled: boolean;
+  readonly station: string | null;
+  readonly maxOpen: number;
+  readonly file: 'ask' | 'automatic';
+  readonly needsStation: boolean;
+}
+
 interface ReactionView {
   readonly happening: string;
   readonly from: string | null;
@@ -128,6 +134,7 @@ export interface LineView {
   readonly repositories: readonly LineRepositoryView[];
   readonly reviews: ReviewPolicyView | null;
   readonly replayCheck: ReplayCheckView | null;
+  readonly maintenance: MaintenanceView;
   readonly source: {
     readonly repository: string;
     readonly path: string;

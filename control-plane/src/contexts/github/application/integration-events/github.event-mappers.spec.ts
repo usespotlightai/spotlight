@@ -38,6 +38,8 @@ describe('GITHUB_EVENT_MAPPERS', () => {
           body: 'Why not a constant?',
           inReplyToId: 200,
           login: 'octocat',
+          byBot: false,
+          outside: false,
           writtenAt: new Date('2026-09-16T09:00:00Z'),
         }),
       ),
@@ -57,6 +59,8 @@ describe('GITHUB_EVENT_MAPPERS', () => {
         body: 'Why not a constant?',
         inReplyToId: 200,
         login: 'octocat',
+        byBot: false,
+        outside: false,
         writtenAt: '2026-09-16T09:00:00.000Z',
       },
     ]);

@@ -88,14 +88,12 @@ const item = (failure: InboxItemSummary['failure']): InboxItemSummary => ({
   conversationId: 'task_1:0',
   unreadCount: 1,
   latest: { kind: failure ? 'failure' : 'question', count: 1 },
-  quiet: false,
   parts: [
     {
       id: 'task_1:0',
       kind: failure ? 'failure' : 'question',
       form: null,
       about: null,
-      asks: 1,
       open: true,
       waits: true,
       unread: true,
@@ -234,7 +232,6 @@ describe('ListInboxHandler', () => {
         kind: 'question',
         form: null,
         about: null,
-        asks: 1,
         at: '2026-09-26T09:15:00.000Z',
         open: true,
         unread: true,

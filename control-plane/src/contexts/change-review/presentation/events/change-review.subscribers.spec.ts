@@ -65,6 +65,8 @@ const RECEIVED: ReviewCommentReceivedIntegrationEvent = {
   body: 'Why not a constant?',
   inReplyToId: null,
   login: 'octocat',
+  byBot: false,
+  outside: false,
   writtenAt: '2026-09-16T09:00:00.000Z',
 };
 

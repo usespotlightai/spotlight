@@ -15,6 +15,9 @@ export const LINE_SEARCH: LineSearchResponseDto = {
   requestsPerDay: 3,
 };
 
+export const REFERENCE_QUESTION =
+  'Does the candidate’s change do what the accepted change did?';
+
 export const station = (
   over: Partial<StationResponseDto> & {
     id: string;
@@ -30,6 +33,8 @@ export const station = (
   effort: null,
   agentPrompt: null,
   judge: null,
+  referenceQuestion:
+    (over.kind ?? 'work') === 'work' ? REFERENCE_QUESTION : null,
   alerts: [],
   search:
     (over.kind ?? 'work') === 'work'

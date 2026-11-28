@@ -150,8 +150,6 @@ describe('compileLine', () => {
         ...DELIVERY.stations[1],
         judge: {
           claims: ['It keeps the change small.'],
-          sample: 0.2,
-          minAgreement: 0.6,
         },
         alerts: [
           { measure: 'sent_back_rate', risesBy: 0.2, over: 20 },
@@ -166,8 +164,6 @@ describe('compileLine', () => {
     expect(judged?.judge).toMatchObject({
       claims: ['It keeps the change small.'],
       passThreshold: 1,
-      sample: 0.2,
-      minAgreement: 0.6,
     });
     expect(judged?.alerts.map((each) => each.measure)).toEqual([
       'sent_back_rate',
@@ -181,17 +177,6 @@ describe('compileLine', () => {
     expect(compiled.ok && compiled.line.stations[0]?.alerts).toEqual([]);
   });
 
-  it('rejects a judge setting at its own path', () => {
-    expect(
-      problemsOf(
-        withStation(1, {
-          ...DELIVERY.stations[1],
-          judge: { claims: ['A claim.'], sample: 1.5, minAgreement: 0.6 },
-        }),
-      )[0],
-    ).toMatchObject({ field: FieldPath.dotted('stations.1.judge.sample') });
-  });
-
   it('reads a judge of claims, and rejects one with no claims at its claims', () => {
     const compiled = compileLine(
       withStation(1, {
@@ -199,8 +184,6 @@ describe('compileLine', () => {
         judge: {
           claims: ['It adds a test.'],
           passThreshold: 1,
-          sample: 0.2,
-          minAgreement: 0.6,
         },
       }),
     );
@@ -213,7 +196,7 @@ describe('compileLine', () => {
       problemsOf(
         withStation(1, {
           ...DELIVERY.stations[1],
-          judge: { sample: 0.2, minAgreement: 0.6 },
+          judge: {},
         }),
       )[0],
     ).toMatchObject({ field: FieldPath.dotted('stations.1.judge.claims') });
@@ -224,8 +207,6 @@ describe('compileLine', () => {
           judge: {
             claims: ['A claim.'],
             passThreshold: 2,
-            sample: 0.2,
-            minAgreement: 0.6,
           },
         }),
       )[0],
@@ -278,7 +259,7 @@ describe('compileLine', () => {
       problemsOf(
         withStation(0, {
           ...DELIVERY.stations[0],
-          judge: { claims: ['A claim.'], sample: 0.2, minAgreement: 0.6 },
+          judge: { claims: ['A claim.'] },
         }),
       )[0],
     ).toMatchObject({ field: FieldPath.dotted('stations.0.judge') });

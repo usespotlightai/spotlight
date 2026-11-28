@@ -326,6 +326,38 @@ func (c *Client) DeliveredMemories(ctx context.Context, runID string, handles []
 	return nil
 }
 
+func (c *Client) MaintenanceCorrections(ctx context.Context, runID string) (json.RawMessage, error) {
+	var out json.RawMessage
+	path := fmt.Sprintf("/api/runs/%s/maintenance/corrections", url.PathEscape(runID))
+
+	if err := c.do(ctx, http.MethodGet, path, nil, &out); err != nil {
+		return nil, fmt.Errorf("get the corrections of the maintenance task: %w", err)
+	}
+
+	return out, nil
+}
+
+func (c *Client) RecordMaintenanceCheck(
+	ctx context.Context, runID string, check protocol.MaintenanceCheck,
+) (json.RawMessage, error) {
+	var out json.RawMessage
+	path := fmt.Sprintf("/api/runs/%s/maintenance/checks", url.PathEscape(runID))
+
+	sent := protocol.MaintenanceCheck{Command: check.Command, Results: make([]protocol.MaintenanceResult, 0, len(check.Results))}
+	for _, each := range check.Results {
+		if each.Paths == nil {
+			each.Paths = []string{}
+		}
+		sent.Results = append(sent.Results, each)
+	}
+
+	if err := c.do(ctx, http.MethodPost, path, sent, &out); err != nil {
+		return nil, fmt.Errorf("record the maintenance check: %w", err)
+	}
+
+	return out, nil
+}
+
 func (c *Client) ProposeCandidate(
 	ctx context.Context, runID string, proposal protocol.CandidateProposal,
 ) (json.RawMessage, error) {

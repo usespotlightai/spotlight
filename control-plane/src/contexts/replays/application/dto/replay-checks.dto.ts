@@ -9,7 +9,6 @@ import type {
   FailedBecause,
   UndecidedBecause,
 } from '@replays/domain/services/replay-check-result';
-import type { JudgeCalibrationState } from '@replays/domain/value-objects/judge-calibration';
 import type { ReplayStopCause } from '@replays/domain/value-objects/replay-stop-cause';
 
 export interface SkippedHookDto {
@@ -47,14 +46,6 @@ export interface CheckSideDto {
   readonly skippedHooks: readonly SkippedHookDto[];
 }
 
-export interface CheckJudgeDto {
-  readonly state: JudgeCalibrationState;
-  readonly agreement: number | null;
-  readonly pairs: number;
-  readonly minPairs: number;
-  readonly minAgreement: number | null;
-}
-
 export interface ReplayCheckDto {
   readonly id: string;
   readonly teamId: string;
@@ -85,7 +76,6 @@ export interface ReplayCheckDto {
   readonly result: CheckResult;
   readonly undecidedBecause: UndecidedBecause | null;
   readonly failedBecause: FailedBecause | null;
-  readonly judge: CheckJudgeDto | null;
   readonly taskCount: number;
   readonly compared: number;
   readonly candidate: CheckSideDto;

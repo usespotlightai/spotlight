@@ -7,6 +7,7 @@ import {
   SEED_LINES,
   type SeedLines,
 } from '@lines/application/events/handlers/seed-lines.handler';
+import type { AppliedCommitLedgerPort } from '@lines/application/ports/applied-commit-ledger.port';
 import {
   TEAM_CREATED,
   type TeamCreatedIntegrationEvent,
@@ -15,6 +16,10 @@ import {
   TEAM_DELETED,
   type TeamDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/team-deleted.integration-event';
+import {
+  WORKSPACE_DELETED,
+  type WorkspaceDeletedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/workspace-deleted.integration-event';
 import {
   WORKSPACE_MEMBER_ACCESS_ENDED,
   type WorkspaceMemberAccessEndedIntegrationEvent,
@@ -31,6 +36,7 @@ export const linesSubscribers = (reactions: {
   seeding: SeedLines;
   deleting: DeleteTeamLines;
   clearing: ClearDefaultAssignees;
+  ledger: AppliedCommitLedgerPort;
 }): readonly DomainEventSubscriber[] => [
   subscribing<TeamCreatedIntegrationEvent>(
     SEED_LINES,
@@ -58,5 +64,24 @@ export const linesSubscribers = (reactions: {
     [TEAM_DELETED],
     (event) => reactions.deleting.deleteForTeam(TeamId.of(event.teamId)),
     { callsOut: true },
+  ),
+  subscribing<TeamDeletedIntegrationEvent>(
+    'lines.erase-applied-commits-of-deleted-team',
+    [TEAM_DELETED],
+    (event) =>
+      reactions.ledger.erase({
+        kind: 'team',
+        workspaceId: WorkspaceId.of(event.workspaceId),
+        teamId: TeamId.of(event.teamId),
+      }),
+  ),
+  subscribing<WorkspaceDeletedIntegrationEvent>(
+    'lines.erase-applied-commits-of-deleted-workspace',
+    [WORKSPACE_DELETED],
+    (event) =>
+      reactions.ledger.erase({
+        kind: 'workspace',
+        workspaceId: WorkspaceId.of(event.workspaceId),
+      }),
   ),
 ];

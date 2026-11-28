@@ -1,5 +1,4 @@
 import type { HashPort } from '@replays/application/ports/hash.port';
-import type { JudgeCalibrations } from '@replays/application/services/judge-calibrations.service';
 import type { SearchRunDispatching } from '@replays/application/services/search-run-dispatch.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
@@ -61,7 +60,6 @@ export class CheckSearchReadiness {
   constructor(
     private readonly sets: ReplaySetRepository,
     private readonly healths: SetHealths,
-    private readonly calibrations: Pick<JudgeCalibrations, 'liveAt'>,
     private readonly searchRuns: SearchRunDispatching,
     private readonly hash: HashPort,
     private readonly ids: IdGeneratorPort,
@@ -88,15 +86,12 @@ export class CheckSearchReadiness {
     const calibrates =
       standard.fingerprint !== null &&
       (await this.healths.calibrationWanted(set, standard.fingerprint));
+    const objective = objectiveFor(policy.objective, health);
     const verdict = setVerdict({
       now: this.clock.now(),
       tooSmall: split === 'too-small',
-      warnings: searchWarningsOf(
-        health,
-        standard.minGain,
-        budget.repeats,
-        await this.calibrations.liveAt(set),
-      ),
+      warnings: searchWarningsOf(health, standard.minGain, budget.repeats),
+      objective,
       freshHeldOut: split !== 'no-fresh',
       affordable:
         typeof split === 'string' || budget.affords(split, calibrates),
@@ -130,7 +125,7 @@ export class CheckSearchReadiness {
       agent: verdict.agent,
       budget,
       calibrates,
-      objective: objectiveFor(policy.objective, health),
+      objective,
       split,
     };
   }

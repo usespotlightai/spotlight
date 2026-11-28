@@ -87,8 +87,8 @@ export class ReadReplayCheckHandler implements QueryHandlerPort<
         baselineReplayId: baseline?.id.value ?? null,
         attempt: check.attempt,
         reference: {
-          commit: check.reference.commit,
-          pullRequest: check.reference.pullRequest,
+          commit: check.ref.commit,
+          pullRequest: check.ref.pullRequest,
         },
         liveFingerprint: check.liveFingerprint.value,
         candidateFingerprint: check.candidateFingerprint.value,
@@ -106,13 +106,6 @@ export class ReadReplayCheckHandler implements QueryHandlerPort<
         result: evaluation.result,
         undecidedBecause: evaluation.because,
         failedBecause: evaluation.failedBecause,
-        judge: evaluation.judge && {
-          state: evaluation.judge.state,
-          agreement: evaluation.judge.agreement,
-          pairs: evaluation.judge.pairs,
-          minPairs: evaluation.judge.minPairs,
-          minAgreement: evaluation.judge.minAgreement,
-        },
         taskCount: evaluation.entries,
         compared: evaluation.compared,
         candidate: sideOf(

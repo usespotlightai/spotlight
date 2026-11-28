@@ -16,6 +16,7 @@ import { ReplayEntryConcluded } from '@replays/domain/events/replay-entry-conclu
 import type { ReplaySideBySideJudgingRequested } from '@replays/domain/events/replay-side-by-side-judging-requested.event';
 import {
   aReplay,
+  aSet,
   BY,
   candidateOf,
   concludedAll,
@@ -64,6 +65,7 @@ beforeEach(async () => {
   insights.accepted.add('original_0');
   insights.accepted.add('original_1');
   await memory.candidateRepository.add(proposed);
+  await memory.setRepository.add(aSet(2));
   await stored(
     concludedAll(
       aReplay({ id: 'baseline_1', count: 2, baseline: true, candidate: live }),
@@ -166,6 +168,7 @@ describe('RequestReplaySideBySideJudging and RecordReplayPairVerdict', () => {
     new RequestReplaySideBySideJudging(
       memory.replayRepository,
       memory.candidateRepository,
+      memory.setRepository,
       sideBySideJudgingRequestsFor(judgings),
       new RecordReplayPairVerdict(memory.replayRepository, TRANSACTION, CLOCK),
     );
@@ -179,10 +182,8 @@ describe('RequestReplaySideBySideJudging and RecordReplayPairVerdict', () => {
     const [judging] = [...judgings.stored.values()];
     expect(judging.runId).toEqual(RunId.of('replay_1_run_0'));
     expect(judging.otherRunId).toEqual(RunId.of('baseline_1_run_0'));
-    expect(judging.reference).toEqual(RunId.of('original_0'));
-    expect(proposed.judge && judging.criteria.equals(proposed.judge)).toBe(
-      true,
-    );
+    expect(judging.reference).toEqual(RunId.of('accepted_original_0'));
+    expect(judging.criteria.equals(proposed.judge)).toBe(true);
   });
 
   it('records the verdict it received', async () => {

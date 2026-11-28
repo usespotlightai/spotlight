@@ -1,5 +1,6 @@
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
 import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
+import type { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
@@ -12,7 +13,7 @@ export interface ChangeJudgingRequest {
   readonly workspaceId: WorkspaceId;
   readonly teamId: TeamId;
   readonly criteria: JudgeCriteria;
-  readonly reference: RunId | null;
+  readonly reference: AcceptedReference;
 }
 
 export type ChangeJudgingAnswer = 'requested';
@@ -27,19 +28,22 @@ export class RequestChangeJudging {
   ) {}
 
   async request(request: ChangeJudgingRequest): Promise<ChangeJudgingAnswer> {
-    const judging = ChangeJudging.requested({
-      runId: request.run,
-      workspaceId: request.workspaceId,
-      teamId: request.teamId,
-      criteria: request.criteria,
-      reference: request.reference,
-      now: this.clock.now(),
-    });
-
     await this.transaction.inTransaction(async () => {
-      if (!(await this.judgings.of(judging.runId, judging.attempt))) {
-        await this.judgings.add(judging);
+      if (await this.judgings.of(request.run, 1)) {
+        return;
       }
+
+      await this.judgings.add(
+        ChangeJudging.requested({
+          runId: request.run,
+          workspaceId: request.workspaceId,
+          teamId: request.teamId,
+          criteria: request.criteria,
+          reference: request.reference.run,
+          referenceStacks: request.reference.stacks,
+          now: this.clock.now(),
+        }),
+      );
     });
 
     return 'requested';

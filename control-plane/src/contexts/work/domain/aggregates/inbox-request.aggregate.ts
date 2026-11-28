@@ -9,7 +9,6 @@ import { InboxRequestOpened } from '@work/domain/events/inbox-request-opened.eve
 import { InboxRequestReopened } from '@work/domain/events/inbox-request-reopened.event';
 import { InboxRequestResolved } from '@work/domain/events/inbox-request-resolved.event';
 import type { ConversationStanding } from '@work/domain/services/conversation-audience';
-import { InboxRequestAsks } from '@work/domain/value-objects/inbox-request-asks.vo';
 import {
   INBOX_REQUEST_FORMS,
   type InboxRequestForm,
@@ -25,12 +24,10 @@ export interface InboxRequestVisibility {
   readonly form: InboxRequestForm;
   readonly viewer: UserId;
   readonly assignee: UserId | null;
-  readonly askedOf: UserId | null;
   readonly team: TeamStanding;
 }
 
 export interface InboxRequestAudience {
-  readonly askedOf: UserId;
   readonly assignee: UserId;
   readonly unassigned: boolean;
   readonly formsForTeamActors: readonly InboxRequestForm[];
@@ -43,8 +40,6 @@ export class InboxRequest extends EventRecorder {
     readonly taskId: TaskId,
     readonly form: InboxRequestForm,
     readonly about: InboxRequestSubject,
-    readonly asks: InboxRequestAsks,
-    readonly askedOf: UserId | null,
     readonly createdAt: Date,
     readonly openedAt: Date,
     readonly reads: readonly InboxRequestRead[],
@@ -61,8 +56,6 @@ export class InboxRequest extends EventRecorder {
     taskId: TaskId;
     form: InboxRequestForm;
     about: InboxRequestSubject;
-    asks?: InboxRequestAsks;
-    askedOf: UserId | null;
     now: Date;
   }): InboxRequest {
     const created = new InboxRequest(
@@ -71,8 +64,6 @@ export class InboxRequest extends EventRecorder {
       input.taskId,
       input.form,
       input.about,
-      input.asks ?? InboxRequestAsks.ONE,
-      input.askedOf,
       input.now,
       input.now,
       [],
@@ -98,8 +89,6 @@ export class InboxRequest extends EventRecorder {
     taskId: TaskId;
     form: InboxRequestForm;
     about: InboxRequestSubject;
-    asks: InboxRequestAsks;
-    askedOf: UserId | null;
     createdAt: Date;
     openedAt: Date;
     reads: readonly InboxRequestRead[];
@@ -158,8 +147,6 @@ export class InboxRequest extends EventRecorder {
       input.taskId,
       input.form,
       input.about,
-      input.asks,
-      input.askedOf,
       input.createdAt,
       input.openedAt,
       input.reads,
@@ -186,7 +173,7 @@ export class InboxRequest extends EventRecorder {
   }
 
   // Reopening a task's item brings back what a person resolved, not what
-  // was settled where it was asked, such as an answered judge question.
+  // was settled where it was asked, such as an alert that recovered.
   static reopensWithItem(
     team: TeamStanding,
     resolved: { readonly at: Date | null; readonly byAPerson: boolean },
@@ -197,7 +184,6 @@ export class InboxRequest extends EventRecorder {
   static requiredAccess(form: InboxRequestForm): InboxRequestAccess {
     switch (form) {
       case 'memories':
-      case 'judge-disagreement':
         return 'seesTasks';
       case 'alert':
         return 'actsOnTasks';
@@ -206,7 +192,6 @@ export class InboxRequest extends EventRecorder {
 
   static audienceOf(viewer: UserId): InboxRequestAudience {
     return {
-      askedOf: viewer,
       assignee: viewer,
       unassigned: true,
       formsForTeamActors: INBOX_REQUEST_FORMS.filter(
@@ -218,13 +203,6 @@ export class InboxRequest extends EventRecorder {
   static visibleTo(visibility: InboxRequestVisibility): boolean {
     const audience = InboxRequest.audienceOf(visibility.viewer);
 
-    if (visibility.askedOf) {
-      return (
-        visibility.askedOf.equals(audience.askedOf) &&
-        InboxRequest.allows(visibility.team, visibility.form)
-      );
-    }
-
     if (audience.formsForTeamActors.includes(visibility.form)) {
       return visibility.team.actsOnTasks;
     }
@@ -234,22 +212,9 @@ export class InboxRequest extends EventRecorder {
       : audience.unassigned && visibility.team.seesTasks;
   }
 
-  private static allows(team: TeamStanding, form: InboxRequestForm): boolean {
-    switch (InboxRequest.requiredAccess(form)) {
-      case 'actsOnTasks':
-        return team.actsOnTasks;
-      case 'seesTasks':
-        return team.seesTasks;
-    }
-  }
-
   static standingOf(
     visibility: InboxRequestVisibility,
   ): ConversationStanding | null {
-    if (visibility.askedOf) {
-      return visibility.askedOf.equals(visibility.viewer) ? 'assignee' : null;
-    }
-
     if (visibility.assignee?.equals(visibility.viewer)) {
       return 'assignee';
     }
@@ -301,12 +266,6 @@ export class InboxRequest extends EventRecorder {
     return read;
   }
 
-  // While it is open, the asker can say how many questions are left; an
-  // answered one does not count as new again.
-  stillAsks(asks: InboxRequestAsks): InboxRequest {
-    return !this.open || this.asks.equals(asks) ? this : this.with({ asks });
-  }
-
   resolve(now: Date, byAPerson = false): InboxRequest {
     if (!this.open) {
       return this;
@@ -339,8 +298,6 @@ export class InboxRequest extends EventRecorder {
       this.taskId,
       this.form,
       this.about,
-      this.asks,
-      this.askedOf,
       this.createdAt,
       now,
       [],
@@ -363,7 +320,6 @@ export class InboxRequest extends EventRecorder {
 
   private with(
     change: {
-      asks?: InboxRequestAsks;
       reads?: readonly InboxRequestRead[];
       resolvedAt?: Date;
       resolvedByAPerson?: boolean;
@@ -376,8 +332,6 @@ export class InboxRequest extends EventRecorder {
       this.taskId,
       this.form,
       this.about,
-      change.asks ?? this.asks,
-      this.askedOf,
       this.createdAt,
       this.openedAt,
       change.reads ?? this.reads,

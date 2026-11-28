@@ -51,32 +51,6 @@ export class SkillViewResponseDto {
   }
 }
 
-export class JudgeViewResponseDto {
-  @ApiProperty({
-    description: "The SHA-256 of the judge's claims and pass threshold",
-  })
-  readonly rubricHash: string;
-
-  @ApiProperty({ example: 0.2, description: 'The share of runs judged' })
-  readonly sample: number;
-
-  @ApiProperty({
-    example: 0.6,
-    description: 'How often the judge must agree with people',
-  })
-  readonly minAgreement: number;
-
-  constructor(from: {
-    rubricHash: string;
-    sample: number;
-    minAgreement: number;
-  }) {
-    this.rubricHash = from.rubricHash;
-    this.sample = from.sample;
-    this.minAgreement = from.minAgreement;
-  }
-}
-
 export class RunStationConfigResponseDto {
   @ApiProperty({ nullable: true, type: String })
   readonly prompt: string | null;
@@ -111,9 +85,6 @@ export class RunStationConfigResponseDto {
   @ApiProperty()
   readonly memories: boolean;
 
-  @ApiProperty({ nullable: true, type: () => JudgeViewResponseDto })
-  readonly judge: JudgeViewResponseDto | null;
-
   constructor(from: StationConfigShape) {
     this.prompt = from.prompt;
     this.harness = from.harness;
@@ -130,7 +101,6 @@ export class RunStationConfigResponseDto {
     this.tools = [...from.tools];
     this.decisions = from.decisions;
     this.memories = from.memories;
-    this.judge = from.judge ? new JudgeViewResponseDto(from.judge) : null;
   }
 }
 
@@ -157,7 +127,7 @@ export class RunConfigChangeResponseDto {
     nullable: true,
     type: String,
     description:
-      'The repository, skill or tool changed, where the part has several, or the judge setting changed',
+      'The repository, skill or tool changed, where the part has several, or claims when the claims of the judge changed',
   })
   readonly name: string | null;
 

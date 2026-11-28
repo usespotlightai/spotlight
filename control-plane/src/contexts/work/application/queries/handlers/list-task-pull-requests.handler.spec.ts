@@ -34,6 +34,7 @@ const task: TaskSummary = {
   assignee: null,
   note: null,
   source: null,
+  origin: 'person',
   hold: null,
   runNotStarted: null,
 };

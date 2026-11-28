@@ -11,7 +11,6 @@ import {
   totalsOf,
   usageChangeOf,
 } from '@replays/domain/services/replay-results';
-import type { JudgeCalibration } from '@replays/domain/value-objects/judge-calibration';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 
 export const CHECK_RESULTS = [
@@ -34,10 +33,7 @@ export const UNDECIDED_BECAUSE = [
 
 export type UndecidedBecause = (typeof UNDECIDED_BECAUSE)[number];
 
-export const FAILED_BECAUSE = [
-  'too-many-regressions',
-  'judge-disagrees-with-people',
-] as const;
+export const FAILED_BECAUSE = ['too-many-regressions'] as const;
 
 export type FailedBecause = (typeof FAILED_BECAUSE)[number];
 
@@ -45,7 +41,6 @@ export interface CheckEvaluation {
   readonly result: CheckResult;
   readonly because: UndecidedBecause | null;
   readonly failedBecause: FailedBecause | null;
-  readonly judge: JudgeCalibration | null;
   readonly entries: number;
   readonly compared: number;
   readonly tasks: readonly EntryComparison[];
@@ -88,26 +83,15 @@ export const evaluationOf = (
   baseline: ReplayOutcome | null,
   awaitingBaseline: boolean,
 ): CheckEvaluation => {
-  const { judge } = check;
-  const judgeFails = judge?.fails() ?? false;
-  const failedByJudge = {
-    result: 'failed',
-    because: null,
-    failedBecause: 'judge-disagrees-with-people',
-  } as const;
-
   if (!replay) {
     return {
-      ...(judgeFails
-        ? failedByJudge
-        : awaitingBaseline
-          ? { result: 'running', because: null, failedBecause: null }
-          : {
-              result: 'undecided',
-              because: 'replay-gone',
-              failedBecause: null,
-            }),
-      judge,
+      ...(awaitingBaseline
+        ? { result: 'running', because: null, failedBecause: null }
+        : {
+            result: 'undecided',
+            because: 'replay-gone',
+            failedBecause: null,
+          }),
       entries: 0,
       compared: 0,
       tasks: [],
@@ -125,7 +109,6 @@ export const evaluationOf = (
   const candidate = totalsOf(replay);
   const baselineTotals = baseline && totalsOf(baseline);
   const evaluation = {
-    judge,
     entries,
     compared: scored,
     tasks: compared,
@@ -136,9 +119,6 @@ export const evaluationOf = (
     gain: baseline && gainBetween(replay, baseline, check.threshold.minGain),
   };
 
-  if (judgeFails) {
-    return { ...evaluation, ...failedByJudge };
-  }
   if (!check.threshold.allows(regressions.length)) {
     return {
       ...evaluation,

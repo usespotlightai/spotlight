@@ -12,8 +12,8 @@ import { ChartLegend } from '@/components/features/insights/shipping/ChartLegend
 import { ChartTip } from '@/components/shared/chart/ChartTip';
 import { ResponsiveChart } from '@/components/shared/chart/ResponsiveChart';
 import { type TipPlacement, useCursorTooltip } from '@/hooks/useCursorTooltip';
+import { formatDay } from '@/lib/date-format';
 import { durationTicks, formatDurationTick } from '@/lib/insights-shipping';
-import { formatDay } from '@/lib/judge';
 
 type DaySeries = {
   readonly key: string;

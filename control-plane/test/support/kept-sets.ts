@@ -6,6 +6,7 @@ import {
   TRIALABLE_RUNS as REPLAYS_TRIALABLE_RUNS,
   type TrialableRunsPort as ReplaysTrialableRunsPort,
 } from '@replays/application/ports/trialable-runs.port';
+import { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import { DrizzleReplaySetRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay-set.repository';
 import { DrizzleStationSearchScheduleRepository } from '@replays/infrastructure/persistence/drizzle/repositories/station-search-schedule.repository';
@@ -137,6 +138,7 @@ export const keptSet = async (
   const setId = await keptSetOf(app, at);
   const sets = app.get(DrizzleReplaySetRepository);
   const wanted = runs.map((each) => RunId.of(each));
+  const references = await app.get(AcceptedChanges).referencesOf(wanted);
 
   await app.get<TransactionPort>(TRANSACTION).inTransaction(async () => {
     const set = await sets.ofStation(StationId.of(at.stationId));
@@ -162,7 +164,7 @@ export const keptSet = async (
     const kept = ordered.reduce(
       (set, each, index) =>
         set.refresh(
-          { add: [each], remove: [] },
+          { add: [each], remove: [], references },
           new Date(start + index + 1),
           SetUsers.none(),
         ),
@@ -172,6 +174,7 @@ export const keptSet = async (
           remove: locked.runs.filter(
             (each) => !wanted.some((run) => run.equals(each)),
           ),
+          references,
         },
         new Date(start),
         SetUsers.none(),

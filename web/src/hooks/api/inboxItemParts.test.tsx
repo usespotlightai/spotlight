@@ -25,10 +25,9 @@ vi.mock('@/lib/api', async (importOriginal) => ({
 
 const part = (id: string, over: Partial<InboxPart> = {}): InboxPart => ({
   id,
-  kind: 'judge-question',
-  form: 'judge-disagreement',
-  about: `disagreement_${id}`,
-  asks: 1,
+  kind: 'alert',
+  form: 'alert',
+  about: `alert_${id}`,
   at: '2026-11-27T09:00:00.000Z',
   open: true,
   unread: true,

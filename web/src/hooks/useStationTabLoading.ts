@@ -1,7 +1,6 @@
 import { useHarnesses } from '@/hooks/api/useHarnesses';
 import { useInsightsOverview } from '@/hooks/api/useInsightsOverview';
 import { useStationInsights } from '@/hooks/api/useStationInsights';
-import { useStationJudge } from '@/hooks/api/useStationJudge';
 import { DEFAULT_PERIOD } from '@/lib/insights';
 import { loading } from '@/lib/query';
 import type { StationTab } from '@/lib/station';
@@ -17,7 +16,6 @@ export function useStationTabLoading(
   { teamId, lineId, stationId }: StationIds,
 ): boolean {
   const outcomes = useStationInsights(teamId, lineId, stationId);
-  const judge = useStationJudge(teamId, lineId, stationId);
   const overview = useInsightsOverview(
     tab === 'activity' ? teamId : undefined,
     DEFAULT_PERIOD,
@@ -25,13 +23,10 @@ export function useStationTabLoading(
   const harnesses = useHarnesses();
 
   if (tab === 'activity') {
-    return [outcomes, overview, judge].some(loading);
-  }
-  if (tab === 'judge') {
-    return loading(judge);
+    return [outcomes, overview].some(loading);
   }
   if (tab === 'config') {
-    return [outcomes, judge, harnesses].some(loading);
+    return [outcomes, harnesses].some(loading);
   }
   return false;
 }

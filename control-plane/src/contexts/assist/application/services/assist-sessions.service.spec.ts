@@ -23,7 +23,7 @@ const NOW = new Date('2026-11-21T10:00:00.000Z');
 
 const ORDER: AssistOrder = {
   workspaceId: 'ws_1',
-  purpose: 'insights.judge',
+  purpose: 'replays.change-judge',
   key: 'judging:run_1:1',
   basedOnRun: 'run_1',
   briefing: 'Read .spotlight/assist/diff.patch and submit a score.',
@@ -42,6 +42,7 @@ class InMemorySessions implements AssistSessionRepository {
   readonly stored = new Map<string, AssistSession>();
   readonly events: DomainEvent[] = [];
   conflicts = 0;
+  readonly calls: string[] = [];
   raced: 'none' | 'lost' | 'vanished' = 'none';
 
   async findOrdered(
@@ -60,6 +61,7 @@ class InMemorySessions implements AssistSessionRepository {
   }
 
   async findByRun(run: RunId) {
+    this.calls.push('findByRun');
     return (
       [...this.stored.values()].find((each) => each.run.equals(run)) ?? null
     );
@@ -87,12 +89,23 @@ class InMemorySessions implements AssistSessionRepository {
   }
 
   async save(session: AssistSession) {
+    this.calls.push('save');
     if (this.conflicts > 0) {
       this.conflicts -= 1;
       throw new AssistSessionVersionConflictError();
     }
     this.stored.set(session.id.value, session);
     this.events.push(...session.pullEvents());
+  }
+
+  async unsettledOf(purposes: readonly AssistPurpose[]) {
+    this.calls.push('unsettledOf');
+    return [...this.stored.values()].filter(
+      (each) =>
+        purposes.some((purpose) => purpose.equals(each.purpose)) &&
+        (each.progress.status === 'ordered' ||
+          each.progress.status === 'running'),
+    );
   }
 
   async ofWorkspace(workspaceId: WorkspaceId) {
@@ -118,6 +131,7 @@ const servicing = ({
 } = {}) => {
   const sessions = new InMemorySessions();
   const enqueued: AssistRunOrder[] = [];
+  const cancelled: string[] = [];
   const runs: RunsPort = {
     enqueue: async (order) => {
       enqueued.push(order);
@@ -125,6 +139,9 @@ const servicing = ({
     },
     isLeasedBy: async () => leased,
     workOf: async () => [],
+    cancel: async (run) => {
+      cancelled.push(run.value);
+    },
   };
   let next = 0;
 
@@ -155,7 +172,7 @@ const servicing = ({
     return state;
   };
 
-  return { service, sessions, enqueued, ordered };
+  return { service, sessions, enqueued, cancelled, ordered };
 };
 
 const submitted = (result: unknown, runId = 'id_2') => ({
@@ -193,7 +210,7 @@ describe('AssistSessions', () => {
           files: ORDER.files,
         }),
       ]);
-      expect(enqueued[0]?.purpose.value).toBe('insights.judge');
+      expect(enqueued[0]?.purpose.value).toBe('replays.change-judge');
       expect(enqueued[0]?.session.value).toBe('id_1');
     });
 
@@ -256,6 +273,7 @@ describe('AssistSessions', () => {
         await expect(service.request(ORDER)).resolves.toEqual({
           status: 'failed',
           reason,
+          usage: null,
         });
         expect(sessions.events).toEqual([
           expect.objectContaining({
@@ -378,6 +396,7 @@ describe('AssistSessions', () => {
       await expect(service.request(ORDER)).resolves.toEqual({
         status: 'failed',
         reason: 'no-result',
+        usage: null,
       });
     });
 
@@ -390,6 +409,7 @@ describe('AssistSessions', () => {
       await expect(service.request(ORDER)).resolves.toEqual({
         status: 'failed',
         reason: 'run-failed',
+        usage: null,
       });
     });
 
@@ -399,6 +419,48 @@ describe('AssistSessions', () => {
       await service.runEnded({ runId: 'run_9', failed: true, endedAt: NOW });
 
       expect(sessions.stored.size).toBe(0);
+    });
+  });
+
+  describe('retiring purposes no context orders any more', () => {
+    it('reads its sessions once and does nothing more when none is unsettled', async () => {
+      const { service, sessions, cancelled, ordered } = servicing();
+      await ordered();
+      sessions.calls.length = 0;
+
+      await service.retire(['insights.judge', 'insights.claims']);
+
+      expect(sessions.calls).toEqual(['unsettledOf']);
+      expect(cancelled).toEqual([]);
+    });
+
+    it('fails their unsettled sessions and cancels their runs, and leaves other sessions and settled ones alone', async () => {
+      const { service, sessions, cancelled, ordered } = servicing();
+      await ordered({ ...ORDER, purpose: 'insights.judge', key: 'running' });
+      await service.request({
+        ...ORDER,
+        purpose: 'insights.claims',
+        key: 'ordered',
+      });
+      await ordered({ ...ORDER, purpose: 'insights.judge', key: 'settled' });
+      await service.runEnded({ runId: 'id_6', failed: true, endedAt: NOW });
+      await ordered();
+      sessions.conflicts = 1;
+
+      await service.retire(['insights.judge', 'insights.claims']);
+
+      expect(
+        [...sessions.stored.values()].map((each) => [
+          each.key.value,
+          each.progress,
+        ]),
+      ).toEqual([
+        ['running', { status: 'failed', reason: 'no-result' }],
+        ['ordered', { status: 'failed', reason: 'no-result' }],
+        ['settled', { status: 'failed', reason: 'run-failed' }],
+        [ORDER.key, expect.objectContaining({ status: 'running' })],
+      ]);
+      expect(cancelled).toEqual(['id_2', 'id_4']);
     });
   });
 

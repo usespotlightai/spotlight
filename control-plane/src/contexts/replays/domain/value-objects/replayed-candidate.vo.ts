@@ -9,7 +9,6 @@ interface State {
   readonly stationId: StationId;
   readonly isLive: boolean;
   readonly isOracle: boolean;
-  readonly judges: boolean;
   readonly checksChanges: boolean;
   readonly rubricVersion: RubricVersion | null;
   readonly scoringHash: ScoringHash;
@@ -33,10 +32,6 @@ export class ReplayedCandidate {
 
   get isOracle(): boolean {
     return this.state.isOracle;
-  }
-
-  get judges(): boolean {
-    return this.state.judges;
   }
 
   get checksChanges(): boolean {

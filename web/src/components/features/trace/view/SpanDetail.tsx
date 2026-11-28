@@ -1,7 +1,6 @@
 import { X } from 'lucide-react';
 import type { Ref } from 'react';
 
-import { RunJudgeScore } from '@/components/features/runs/judge/RunJudgeScore';
 import { RunNetwork } from '@/components/features/runs/network/RunNetwork';
 import { DetailDescription } from '@/components/features/trace/view/detail/DetailDescription';
 import { DetailFields } from '@/components/features/trace/view/detail/DetailFields';
@@ -11,7 +10,6 @@ import { CodeDiff } from '@/components/shared/CodeDiff';
 import { IconAction } from '@/components/shared/IconAction';
 import { type PaneConfig, SidePane } from '@/components/shared/SidePane';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import type { LineRange } from '@/lib/changes';
 import {
   answeredBy,
   contentsOf,
@@ -35,7 +33,6 @@ export function SpanDetail({
   node,
   teamId,
   open,
-  lines = null,
   duration,
   ref,
   onClose,
@@ -43,7 +40,6 @@ export function SpanDetail({
   node: TraceNode;
   teamId: string;
   open: boolean;
-  lines?: LineRange | null;
   onClose: () => void;
   duration?: number;
   ref?: Ref<HTMLElement>;
@@ -86,7 +82,6 @@ export function SpanDetail({
           }
         />
 
-        {nonEmpty(runId) && <RunJudgeScore teamId={teamId} runId={runId} />}
         {nonEmpty(runId) && <RunNetwork teamId={teamId} runId={runId} />}
 
         {cause && <DetailDescription description={cause} />}
@@ -113,7 +108,6 @@ export function SpanDetail({
               path={step.change.path}
               before={step.change.before}
               after={step.change.after}
-              lines={lines}
             />
           </DetailSection>
         )}

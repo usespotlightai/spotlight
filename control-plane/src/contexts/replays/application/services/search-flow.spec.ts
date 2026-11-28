@@ -25,6 +25,7 @@ import {
   peopleWho,
   QUIET,
   refreshingFor,
+  withAcceptedChanges,
   snapshotsFor,
   stepsFor,
   TRANSACTION,
@@ -454,7 +455,9 @@ beforeEach(async () => {
     search: null,
     agent: null,
   });
-  await memory.setRepository.add(aSet(10));
+  await memory.setRepository.add(
+    withAcceptedChanges(suppliers.insights, aSet(10)),
+  );
   memory.events.splice(0);
 });
 
@@ -1035,7 +1038,7 @@ describe('SearchVisibilities', () => {
               claims: [...JUDGE.claims],
               passThreshold: 1,
               model: 'judge/model',
-              referenced: false,
+              reference: true,
               reasons: [
                 {
                   text: `It does not ${RUBRIC_PHRASE}.`,

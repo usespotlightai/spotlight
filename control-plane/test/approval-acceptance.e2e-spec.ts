@@ -200,7 +200,9 @@ describe('a run a person answered a tool approval for (e2e)', () => {
   it('is accepted or sent back by what the person did next, never by the approval', async () => {
     const acceptance = app.get<RunAcceptancePort>(RUN_ACCEPTANCE);
     const accepted = async (name: RunName) =>
-      acceptance.acceptedAfter(runOf(name).value);
+      (await acceptance.dispositions([runOf(name).value])).get(
+        runOf(name).value,
+      ) === 'accepted';
 
     expect(await accepted('approvedThenClosed')).toBe(true);
     expect(await accepted('closedReceivedBeforeTheDismissalBeforeIt')).toBe(

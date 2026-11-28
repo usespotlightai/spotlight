@@ -9,7 +9,7 @@ import type { HarnessResponseDto } from '@/lib/api';
 import { formatHarness } from '@/lib/insights';
 import {
   type AgentConfigOutcome,
-  agentConfigHeadings,
+  AGENT_CONFIG_HEADINGS,
   agentConfigKey,
   harnessGroupsOf,
   type OutcomeMeasure,
@@ -19,21 +19,19 @@ type AgentConfigTableProps = {
   agentConfigs: readonly AgentConfigOutcome[];
   measure: OutcomeMeasure;
   harnesses: readonly HarnessResponseDto[] | undefined;
-  judged: boolean;
 };
 
 export function AgentConfigTable({
   agentConfigs,
   measure,
   harnesses,
-  judged,
 }: AgentConfigTableProps) {
   const collapsibles = useCollapsibles();
 
   return (
     <NestedTable
       label="Harness, model, effort and profile"
-      headings={agentConfigHeadings(judged)}
+      headings={AGENT_CONFIG_HEADINGS}
     >
       {harnessGroupsOf(agentConfigs).map((group) => {
         const name = formatHarness(harnesses, group.harness);
@@ -55,7 +53,6 @@ export function AgentConfigTable({
                   key={agentConfigKey(agentConfig)}
                   agentConfig={agentConfig}
                   measure={measure}
-                  judged={judged}
                 />
               ))}
             </CollapsibleRows>

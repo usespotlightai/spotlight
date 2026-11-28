@@ -179,11 +179,11 @@ const judgingOf = (stored: StoredEntryJudging | null): EntryJudging | null => {
 const judgingRow = (judging: EntryJudging | null): StoredEntryJudging | null =>
   judging && {
     verdict: judging.verdict && {
+      reference: judging.verdict.reference,
       claimResults: [...judging.verdict.claimResults],
       claims: [...judging.verdict.claims],
       passThreshold: judging.verdict.passThreshold,
       model: judging.verdict.model,
-      referenced: judging.verdict.referenced,
       reasons: judging.verdict.reasons.map((each) => ({
         text: each.text,
         steps: [...each.steps],
@@ -273,7 +273,6 @@ const toReplay = (row: ReplayRow, entries: readonly EntryRow[]): Replay =>
     candidateId: CandidateId.of(row.candidateId),
     liveCandidate: row.liveCandidate,
     baseline: row.baseline,
-    judges: row.judges,
     checked: row.checked,
     rubricVersion: RubricVersion.optional(row.rubricVersion),
     scoringHash: ScoringHash.of(row.scoringHash),
@@ -542,7 +541,6 @@ export class DrizzleReplayRepository implements ReplayRepository {
       liveCandidate: aggregate.liveCandidate,
       baseline: aggregate.baseline,
       takesPairings: aggregate.takesPairings,
-      judges: aggregate.judges,
       checked: aggregate.checked,
       rubricVersion: aggregate.rubricVersion,
       scoringHash: aggregate.scoringHash,

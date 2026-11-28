@@ -22,7 +22,6 @@ interface Attempt {
 
 interface Side {
   readonly claims: number;
-  readonly referenced: boolean;
   readonly attempts: readonly Attempt[];
 }
 
@@ -70,24 +69,18 @@ const attemptOf = (claims: number, lean: Lean): fc.Arbitrary<Attempt> =>
     ),
   });
 
-const sideOf = (claims: number, referenced: boolean): fc.Arbitrary<Side> =>
+const sideOf = (claims: number): fc.Arbitrary<Side> =>
   fc
     .constantFrom<Lean>('passing', 'failing', 'mixed')
     .chain((lean) =>
       fc.array(attemptOf(claims, lean), { minLength: 1, maxLength: 6 }),
     )
-    .map((attempts) => ({ claims, referenced, attempts }));
+    .map((attempts) => ({ claims, attempts }));
 
 const task: fc.Arbitrary<Task> = fc
-  .record({
-    claims: fc.integer({ min: 1, max: 6 }),
-    referenced: fc.boolean(),
-  })
-  .chain(({ claims, referenced }) =>
-    fc.record({
-      candidate: sideOf(claims, referenced),
-      baseline: sideOf(claims, referenced),
-    }),
+  .integer({ min: 1, max: 6 })
+  .chain((claims) =>
+    fc.record({ candidate: sideOf(claims), baseline: sideOf(claims) }),
   );
 
 const tasks = fc.array(task, { minLength: 1, maxLength: 4 });
@@ -121,10 +114,7 @@ const entriesOf = (
       verdict:
         attempt.passedClaims === null
           ? null
-          : {
-              value: attempt.passedClaims / side.claims,
-              referenced: side.referenced,
-            },
+          : { value: attempt.passedClaims / side.claims },
       pair: null,
       secondJudging: null,
       judgeAgreed: null,

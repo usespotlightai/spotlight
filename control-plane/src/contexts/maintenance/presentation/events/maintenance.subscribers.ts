@@ -1,0 +1,242 @@
+import type { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
+import type { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
+import type { FollowThrough } from '@maintenance/application/services/follow-through.service';
+import type { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
+import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import type { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
+import type { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
+import type { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
+import {
+  ASSIST_SESSION_SETTLED,
+  type AssistSessionSettledIntegrationEvent,
+} from '@shared-kernel/application/integration-events/assist-session-settled.integration-event';
+import {
+  LINE_CHANGED,
+  type LineChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/line-changed.integration-event';
+import {
+  PULL_REQUEST_CLOSED,
+  type PullRequestClosedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/pull-request-closed.integration-event';
+import {
+  PULL_REQUEST_PUSHED,
+  type PullRequestPushedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/pull-request-pushed.integration-event';
+import {
+  PULL_REQUEST_UPDATED,
+  type PullRequestUpdatedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/pull-request-updated.integration-event';
+import {
+  REVIEW_COMMENT_RECEIVED,
+  type ReviewCommentReceivedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/review-comment-received.integration-event';
+import {
+  TASK_ACTED_ON,
+  type TaskActedOnIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-acted-on.integration-event';
+import {
+  TASK_DELETED,
+  type TaskDeletedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-deleted.integration-event';
+import {
+  TASK_HELD,
+  type TaskHeldIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-held.integration-event';
+import {
+  TASK_NOTED,
+  type TaskNotedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-noted.integration-event';
+import {
+  TEAM_DELETED,
+  type TeamDeletedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/team-deleted.integration-event';
+import {
+  WORKSPACE_DELETED,
+  type WorkspaceDeletedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/workspace-deleted.integration-event';
+import {
+  type DomainEventSubscriber,
+  subscribing,
+} from '@shared-kernel/application/ports/domain-event-subscriber.port';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+const linesOf = (
+  event: ReviewCommentReceivedIntegrationEvent,
+): { start: number; end: number } | null => {
+  if (event.subject !== 'line' || event.line === null) {
+    return null;
+  }
+
+  const start = event.startLine ?? event.line;
+
+  return start <= event.line ? { start, end: event.line } : null;
+};
+
+export const maintenanceSubscribers = (
+  recording: RecordCorrections,
+  grouping: GroupCorrections,
+  following: FollowThrough,
+  reactions: PatternReactions,
+  erasing: EraseMaintenance,
+): readonly DomainEventSubscriber[] => [
+  subscribing<TaskNotedIntegrationEvent>(
+    'maintenance.record-correction-from-message',
+    [TASK_NOTED],
+    (event) =>
+      recording.noted(TaskId.of(event.taskId), event.position, event.noteKind),
+  ),
+  subscribing<TaskActedOnIntegrationEvent>(
+    'maintenance.record-correction-from-action',
+    [TASK_ACTED_ON],
+    (event) =>
+      recording.actedOn({
+        taskId: TaskId.of(event.taskId),
+        action: event.action,
+        by: UserId.of(event.by),
+        at: new Date(event.at),
+      }),
+  ),
+  subscribing<TaskActedOnIntegrationEvent>(
+    'maintenance.dismiss-pattern-of-dismissed-task',
+    [TASK_ACTED_ON],
+    async (event) => {
+      if (event.action === 'dismissed') {
+        await following.taskDismissed(TaskId.of(event.taskId));
+      }
+    },
+  ),
+  subscribing<TaskHeldIntegrationEvent>(
+    'maintenance.record-correction-from-hold',
+    [TASK_HELD],
+    (event) =>
+      recording.held(
+        TaskId.of(event.taskId),
+        UserId.of(event.by),
+        new Date(event.at),
+      ),
+  ),
+  subscribing<ReviewCommentReceivedIntegrationEvent>(
+    'maintenance.record-correction-from-review-comment',
+    [REVIEW_COMMENT_RECEIVED],
+    async (event, record) => {
+      const repository = PullRequestUrl.of(event.pullRequest).repository;
+
+      if (
+        event.action !== 'created' ||
+        event.byBot ||
+        event.inReplyToId !== null ||
+        !repository
+      ) {
+        return;
+      }
+
+      await recording.commented({
+        workspaceId: WorkspaceId.of(event.workspaceId),
+        pullRequest: event.pullRequest,
+        repository: repository.value,
+        commentId: event.commentId,
+        body: event.body,
+        path: event.path,
+        lines: linesOf(event),
+        outside: event.outside,
+        at: nonEmpty(event.writtenAt)
+          ? new Date(event.writtenAt)
+          : record.recordedAt,
+      });
+    },
+  ),
+  subscribing<PullRequestPushedIntegrationEvent>(
+    'maintenance.record-correction-from-push',
+    [PULL_REQUEST_PUSHED],
+    async (event) => {
+      if (event.byBot) {
+        return;
+      }
+
+      await recording.pushed({
+        workspaceId: WorkspaceId.of(event.workspaceId),
+        pullRequest: event.pullRequest,
+        repository: event.repository,
+        head: event.head,
+        at: new Date(event.pushedAt),
+      });
+    },
+  ),
+  subscribing<PullRequestUpdatedIntegrationEvent>(
+    'maintenance.record-correction-from-revert',
+    [PULL_REQUEST_UPDATED],
+    async (event) => {
+      if (!nonEmpty(event.revertedBy)) {
+        return;
+      }
+
+      await recording.reverted({
+        workspaceId: WorkspaceId.of(event.workspaceId),
+        pullRequest: event.pullRequest,
+        repository: event.repository,
+        revertedBy: event.revertedBy,
+        at: new Date(event.updatedAt),
+      });
+    },
+  ),
+  subscribing<PullRequestClosedIntegrationEvent>(
+    'maintenance.follow-through-on-closed-pull-request',
+    [PULL_REQUEST_CLOSED],
+    (event) =>
+      following.closed({
+        workspaceId: WorkspaceId.of(event.workspaceId),
+        pullRequest: event.pullRequest,
+        merged: event.merged,
+      }),
+  ),
+  subscribing<AssistSessionSettledIntegrationEvent>(
+    'maintenance.wake-grouping-on-assist-session-settled',
+    [ASSIST_SESSION_SETTLED],
+    (event) => grouping.settled({ purpose: event.purpose, key: event.key }),
+  ),
+  subscribing<PatternSurfaced>(
+    'maintenance.notify-surfaced-pattern',
+    ['correction-pattern.surfaced'],
+    (event) => reactions.onSurfaced(event),
+  ),
+  subscribing<PatternSettled>(
+    'maintenance.resolve-settled-pattern-notice',
+    ['correction-pattern.settled'],
+    (event) => reactions.onSettled(event),
+  ),
+  subscribing<PatternReopened>(
+    'maintenance.note-reopened-pattern-on-its-fix',
+    ['correction-pattern.reopened'],
+    (event) => reactions.onReopened(event),
+  ),
+  subscribing<TaskDeletedIntegrationEvent>(
+    'maintenance.erase-corrections-of-deleted-task',
+    [TASK_DELETED],
+    (event) => erasing.taskDeleted(TaskId.of(event.taskId)),
+  ),
+  subscribing<LineChangedIntegrationEvent>(
+    'maintenance.erase-maintenance-of-deleted-line',
+    [LINE_CHANGED],
+    async (event) => {
+      if (event.deleted) {
+        await erasing.lineDeleted(LineId.of(event.lineId));
+      }
+    },
+  ),
+  subscribing<TeamDeletedIntegrationEvent>(
+    'maintenance.erase-maintenance-of-deleted-team',
+    [TEAM_DELETED],
+    (event) => erasing.teamDeleted(TeamId.of(event.teamId)),
+  ),
+  subscribing<WorkspaceDeletedIntegrationEvent>(
+    'maintenance.erase-maintenance-of-deleted-workspace',
+    [WORKSPACE_DELETED],
+    (event) => erasing.workspaceDeleted(WorkspaceId.of(event.workspaceId)),
+  ),
+];

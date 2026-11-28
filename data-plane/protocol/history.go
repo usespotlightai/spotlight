@@ -84,9 +84,7 @@ type StationConfig struct {
 }
 
 type ConfigJudge struct {
-	RubricHash   string  `json:"rubricHash"`
-	Sample       float64 `json:"sample"`
-	MinAgreement float64 `json:"minAgreement"`
+	RubricHash string `json:"rubricHash"`
 }
 
 type ConfigProfile struct {

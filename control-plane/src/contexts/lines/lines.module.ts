@@ -1,5 +1,6 @@
 import { CatalogModule } from '@catalog/catalog.module';
 import { IdentityModule } from '@identity/identity.module';
+import { APPLIED_COMMITS } from '@lines/application/ports/applied-commits.port';
 import { ENABLED_AT_STATIONS } from '@lines/application/ports/enabled-at-stations.port';
 import { LINE_IMAGES } from '@lines/application/ports/line-images.port';
 import { LINE_RESOURCES } from '@lines/application/ports/line-resources.port';
@@ -11,6 +12,12 @@ import { Module } from '@nestjs/common';
   imports: [IdentityModule, CatalogModule],
   controllers: [...LINES_CONTROLLERS],
   providers: [...LINES_PROVIDERS],
-  exports: [LINES, LINE_RESOURCES, LINE_IMAGES, ENABLED_AT_STATIONS],
+  exports: [
+    LINES,
+    LINE_RESOURCES,
+    LINE_IMAGES,
+    ENABLED_AT_STATIONS,
+    APPLIED_COMMITS,
+  ],
 })
 export class LinesModule {}

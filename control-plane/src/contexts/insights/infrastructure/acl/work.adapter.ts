@@ -11,7 +11,6 @@ import type {
 } from '@insights/application/ports/work.port';
 import type { UnfinishedRun } from '@insights/domain/services/unfinished-runs';
 import { ConfigFingerprint } from '@insights/domain/value-objects/config-fingerprint.vo';
-import { RubricVersion } from '@insights/domain/value-objects/rubric-version.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -41,15 +40,6 @@ const configViewOf = (config: StationConfigShape): StationConfigView => ({
   tools: config.tools,
   decisions: config.decisions,
   memories: config.memories,
-  ...(config.judge
-    ? {
-        judge: {
-          rubricVersion: RubricVersion.of(config.judge.rubricHash),
-          sample: config.judge.sample,
-          minAgreement: config.judge.minAgreement,
-        },
-      }
-    : {}),
 });
 
 export class Work implements WorkPort {
@@ -74,6 +64,7 @@ export class Work implements WorkPort {
       stationId: StationId.of(run.stationId),
       taskId: TaskId.of(run.taskId),
       fingerprint: this.fingerprintOf(run),
+      agentFingerprint: ConfigFingerprint.readable(run.agentFingerprint),
       runNumber: run.runNumber,
       harness: run.harness,
       model: run.model,

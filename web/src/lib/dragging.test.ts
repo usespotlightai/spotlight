@@ -21,6 +21,7 @@ const task = (id: string, stationId: string): Task => ({
   pullRequests: [],
   note: null,
   source: null,
+  origin: 'person',
   hold: null,
   runNotStarted: null,
   handMoves: [],

@@ -1,4 +1,5 @@
 import { LineProblems } from '@lines/application/rendering/line-problems';
+import { InvalidMaintenancePolicyError } from '@lines/domain/exceptions/invalid-maintenance-policy.error';
 import { InvalidReviewPolicyError } from '@lines/domain/exceptions/invalid-review-policy.error';
 import { InvalidStationLayoutError } from '@lines/domain/exceptions/invalid-station-layout.error';
 import { LineInUseError } from '@lines/domain/exceptions/line-in-use.error';
@@ -37,6 +38,19 @@ export const lineRejection = (
       outcome: 'invalid',
       problems: [
         LineProblems.unapplied(key, FieldPath.of(['stations']), error),
+      ],
+    };
+  }
+
+  if (error instanceof InvalidMaintenancePolicyError) {
+    return {
+      outcome: 'invalid',
+      problems: [
+        LineProblems.unapplied(
+          key,
+          FieldPath.of(['maintenance', error.field]),
+          error,
+        ),
       ],
     };
   }

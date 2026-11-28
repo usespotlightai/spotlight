@@ -6,12 +6,12 @@ import {
 import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
+import { formatDay } from '@/lib/date-format';
 import {
   FLAGGED_HEADINGS,
   FLAGGED_NOTE,
   type FlaggedMemory,
 } from '@/lib/insights-memory';
-import { formatDay } from '@/lib/judge';
 import { memoryPath } from '@/lib/memory';
 import { cn } from '@/lib/utils';
 

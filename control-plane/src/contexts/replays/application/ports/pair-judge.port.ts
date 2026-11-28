@@ -14,6 +14,7 @@ export interface PairJudgeOrder {
   readonly workspaceId: string;
   readonly round: SideBySideJudgingRound;
   readonly reference: RunId;
+  readonly referenceStacks: readonly string[];
   readonly criteria: JudgeCriteria;
   readonly orders: readonly PairOrder[];
 }

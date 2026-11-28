@@ -1,12 +1,10 @@
 export const SEARCH_SKIP_REASONS = [
   'no-agent',
-  'no-scoring',
   'set-too-small',
   'no-fresh-held-out',
   'ceiling-too-low',
   'noisy',
   'judge-unstable',
-  'judge-disagrees-with-people',
   'flaky-checks',
   'no-headroom',
   'monthly-ceiling',

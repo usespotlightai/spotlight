@@ -7,6 +7,7 @@ import { DefaultAssignee } from '@lines/domain/value-objects/default-assignee.vo
 import { LinePlan } from '@lines/domain/value-objects/line-plan.vo';
 import { LineRepositories } from '@lines/domain/value-objects/line-repositories.vo';
 import { LineRepositoryConfig } from '@lines/domain/value-objects/line-repository-config.vo';
+import { MaintenancePolicy } from '@lines/domain/value-objects/maintenance-policy.vo';
 import { Reaction } from '@lines/domain/value-objects/reaction.vo';
 import { ReplayCheckPolicy } from '@lines/domain/value-objects/replay-check-policy.vo';
 import { RepositorySetup } from '@lines/domain/value-objects/repository-setup.vo';
@@ -40,6 +41,7 @@ export const LINES_PAYLOAD_TYPES = [
   LineRepositoryConfig,
   Reaction,
   ReplayCheckPolicy,
+  MaintenancePolicy,
   RepositorySetup,
   ReviewPolicy,
   SearchInterval,

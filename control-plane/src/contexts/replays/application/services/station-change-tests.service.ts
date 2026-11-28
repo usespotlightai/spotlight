@@ -209,7 +209,6 @@ export class StationChangeTests {
         ),
       ),
       takesRequest: schedule.takesRequestOn(now, policy.requestsPerDay),
-      scores: live.scoring.judges || live.scoring.checksChanges,
     });
 
     if (refusal) {

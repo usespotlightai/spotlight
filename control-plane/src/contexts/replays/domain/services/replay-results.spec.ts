@@ -2,6 +2,7 @@ import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import {
   aReplay,
   aSet,
+  BY,
   candidateOf,
   endOf,
   FINGERPRINT,
@@ -10,6 +11,7 @@ import {
   measuresOf,
   NOW,
   ranToEnd,
+  REFERENCE_MET,
   replayedAs,
   replayFor,
   runIds,
@@ -36,7 +38,7 @@ import { describe, expect, it } from 'vitest';
 
 const run = (at: number) => RunId.of(`replay_run_${at}`);
 
-type Ran = 'passed' | 'failed-check' | 'failed-run' | 'unchecked';
+type Ran = 'passed' | 'failed-check' | 'failed-run' | 'unchecked' | 'unjudged';
 
 const checksOf = (state: StackState) =>
   ChangeChecks.of([
@@ -49,7 +51,13 @@ const checksOf = (state: StackState) =>
     },
   ]);
 
-const ranToEndHow = (replay: Replay, at: number, how: Ran, cost: number) => {
+const ranToEndHow = (
+  replay: Replay,
+  at: number,
+  how: Ran,
+  cost: number,
+  judged: boolean,
+) => {
   const confirmed = replay
     .confirm(run(at), FINGERPRINT, NOW)
     .recordRunEnd(
@@ -58,7 +66,7 @@ const ranToEndHow = (replay: Replay, at: number, how: Ran, cost: number) => {
     );
   const reviewed = confirmed.recordReview(
     run(at),
-    how === 'passed'
+    how === 'passed' || how === 'unjudged'
       ? checksOf('passed')
       : how === 'failed-check'
         ? checksOf('failed')
@@ -67,7 +75,20 @@ const ranToEndHow = (replay: Replay, at: number, how: Ran, cost: number) => {
     later(60_000),
   );
 
-  return reviewed.measure(run(at), measuresOf(cost), later(61_000));
+  const measured = reviewed.measure(run(at), measuresOf(cost), later(61_000));
+
+  if (how === 'unjudged') {
+    return measured.recordJudgingFailure(
+      run(at),
+      'no-reference',
+      later(62_000),
+      BY,
+    );
+  }
+
+  return judged
+    ? measured.recordVerdict(run(at), REFERENCE_MET, later(62_000))
+    : measured;
 };
 
 const ran = (
@@ -78,7 +99,8 @@ const ran = (
   judge: JudgeCriteria | null = null,
 ) =>
   runs.reduce(
-    (replay, how, at) => ranToEndHow(replay, at, how, costs[at] ?? 1),
+    (replay, how, at) =>
+      ranToEndHow(replay, at, how, costs[at] ?? 1, judge === null),
     aReplay({
       id,
       count: runs.length,
@@ -92,13 +114,13 @@ const ran = (
     }).reserving(slots(runs.length), runIds()),
   );
 
-const scoredAs = (score: number) =>
+const scoredAs = (score: number, passThreshold = 0.75) =>
   JudgeVerdict.of({
     claimResults: [2, 3, 4, 5].map((each) => score >= each),
     claims: ['One.', 'Two.', 'Three.', 'Four.'],
-    passThreshold: 0.75,
+    passThreshold,
     model: 'judge/model',
-    referenced: true,
+    reference: true,
     reasons: [
       { text: 'It drains the queue.', steps: [3], hunks: [], claim: 0 },
     ],
@@ -155,7 +177,7 @@ describe('totalsOf', () => {
     const totals = totalsOf(
       ran(
         'replay_1',
-        ['passed', 'failed-check', 'unchecked', 'passed'],
+        ['passed', 'failed-check', 'unjudged', 'passed'],
         [],
       ).outcome(),
     );
@@ -220,7 +242,7 @@ describe('taskComparisons', () => {
     expect(compared[0]?.costDelta).toBe(-0.5);
     expect(compared[0]?.msDelta).toBe(0);
     expect(compared[0]?.stepsDelta).toBe(0);
-    expect(compared[0]?.scoreDelta).toBeNull();
+    expect(compared[0]?.scoreDelta).toBe(0);
   });
 
   it('compares the judge’s scores, and takes one lower score against one as noise', () => {
@@ -244,18 +266,20 @@ describe('taskComparisons', () => {
     expect(
       compared.map((each) => [
         each.original,
-        each.scoreDelta,
+        each.scoreDelta === null
+          ? null
+          : Math.round(each.scoreDelta * 100) / 100,
         each.regressed,
         each.candidateSuccess,
       ]),
     ).toEqual([
-      ['original_0', -0.25, false, 1],
-      ['original_1', 0.25, false, 1],
+      ['original_0', -0.2, false, 1],
+      ['original_1', 0.2, false, 1],
     ]);
   });
 
-  it('compares no scores the two judged by other rubrics, or against a reference only one had, and says why', () => {
-    const judged = (replay: Replay, referenced: boolean) =>
+  it('compares no scores the two judged by other rubrics, and says why', () => {
+    const judged = (replay: Replay) =>
       replay.recordVerdict(
         run(0),
         JudgeVerdict.of({
@@ -263,13 +287,13 @@ describe('taskComparisons', () => {
           claims: ['It drains.'],
           passThreshold: 1,
           model: 'judge/model',
-          referenced,
+          reference: true,
           reasons: [],
           guidance: null,
         }),
         later(90_000),
       );
-    const baseline = judged(ran('baseline', ['passed'], [], true, JUDGE), true);
+    const baseline = judged(ran('baseline', ['passed'], [], true, JUDGE));
 
     expect(
       taskComparisons(
@@ -281,20 +305,13 @@ describe('taskComparisons', () => {
             false,
             JudgeCriteria.of({ claims: [...JUDGE.claims, 'More.'] }),
           ),
-          true,
         ).outcome(),
         baseline.outcome(),
       )[0],
     ).toMatchObject({ scoreDelta: null, scoreUncompared: 'other-rubric' });
     expect(
       taskComparisons(
-        judged(ran('candidate', ['passed'], [], false, JUDGE), false).outcome(),
-        baseline.outcome(),
-      )[0],
-    ).toMatchObject({ scoreDelta: null, scoreUncompared: 'other-reference' });
-    expect(
-      taskComparisons(
-        judged(ran('candidate', ['passed'], [], false, JUDGE), true).outcome(),
+        judged(ran('candidate', ['passed'], [], false, JUDGE)).outcome(),
         baseline.outcome(),
       )[0],
     ).toMatchObject({ scoreDelta: 0, scoreUncompared: null });
@@ -366,6 +383,7 @@ describe('results with repeats', () => {
     repeats: number,
     failing: readonly string[],
     live = false,
+    verdictOf?: (original: string, repeat: number) => JudgeVerdict,
   ) =>
     replayedAs(
       replayFor(
@@ -378,6 +396,9 @@ describe('results with repeats', () => {
       ),
       (original, repeat) =>
         failing.includes(`${original}#${repeat}`) ? 'failed' : 'completed',
+      1,
+      'USD',
+      verdictOf,
     );
 
   it('rates one repeat each exactly as the share of scored runs that succeeded', () => {
@@ -521,28 +542,23 @@ describe('results with repeats', () => {
   });
 
   it('counts a drop in the judge’s score as a regression where the candidate is clearly worse, even where all succeeded, and puts it first', () => {
-    const judgedAs = (
-      replay: Replay,
-      scoreOf: (original: string, repeat: number) => number,
-    ) =>
-      replay.entries.reduce(
-        (built, entry) =>
-          built.recordVerdict(
-            present(entry.run),
-            scoredAs(scoreOf(entry.original.value, entry.repeat)),
-            later(90_000),
-          ),
-        replay,
-      );
-    const baseline = judgedAs(withRepeats('replay_live', 3, [], true), () => 5);
-    const candidate = judgedAs(
-      withRepeats('replay_candidate', 3, []),
+    const baseline = withRepeats('replay_live', 3, [], true, () =>
+      scoredAs(5, 0.25),
+    );
+    const candidate = withRepeats(
+      'replay_candidate',
+      3,
+      [],
+      false,
       (original, repeat) =>
-        original === 'original_2'
-          ? 2
-          : original === 'original_1' && repeat === 1
-            ? 4
-            : 5,
+        scoredAs(
+          original === 'original_2'
+            ? 2
+            : original === 'original_1' && repeat === 1
+              ? 4
+              : 5,
+          0.25,
+        ),
     );
 
     expect(

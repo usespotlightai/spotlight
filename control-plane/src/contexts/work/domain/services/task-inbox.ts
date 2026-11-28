@@ -7,11 +7,10 @@ import type { InboxRequestForm } from '@work/domain/value-objects/inbox-request-
 
 // Everything on one task that waits on a person is one inbox item: the
 // station's question or failed run, and each inbox request raised about the
-// task (judge questions, proposed memories, station alerts).
+// task (proposed memories, station alerts).
 export const INBOX_PART_KINDS = [
   'question',
   'failure',
-  'judge-question',
   'memories',
   'alert',
 ] as const;
@@ -20,10 +19,6 @@ export type InboxPartKind = (typeof INBOX_PART_KINDS)[number];
 
 export interface InboxPart {
   readonly kind: InboxPartKind;
-  // How many questions it puts to people: one, or for a judge disagreement
-  // each disputed claim still unanswered. Counts are in questions, so the
-  // item's "N new", its preview and the badge all count what people see.
-  readonly asks: number;
   readonly open: boolean;
   // Open and waiting on a person now: a conversation whose run works on the
   // answer is open but waits on the run.
@@ -47,7 +42,6 @@ export interface TaskInboxStanding {
   readonly resolved: boolean;
   readonly listedAsOpen: boolean;
   readonly latest: InboxPartPreview | null;
-  readonly quiet: boolean;
   readonly arrivedAt: Date;
   readonly interactedAt: Date;
   readonly resolvedAt: Date | null;
@@ -56,7 +50,6 @@ export interface TaskInboxStanding {
 }
 
 const KIND_OF_REQUEST: Readonly<Record<InboxRequestForm, InboxPartKind>> = {
-  'judge-disagreement': 'judge-question',
   memories: 'memories',
   alert: 'alert',
 };
@@ -82,9 +75,6 @@ const latestResolution = (parts: readonly InboxPart[]): Date | null =>
     null,
   );
 
-const questionsIn = (parts: readonly InboxPart[]): number =>
-  parts.reduce((sum, part) => sum + part.asks, 0);
-
 const previewOf = (unread: readonly InboxPart[]): InboxPartPreview | null => {
   const newest =
     newestFirst(unread).find((part) => TaskInbox.blocksTheLine(part.kind)) ??
@@ -93,7 +83,7 @@ const previewOf = (unread: readonly InboxPart[]): InboxPartPreview | null => {
   return newest
     ? {
         kind: newest.kind,
-        count: questionsIn(unread.filter((part) => part.kind === newest.kind)),
+        count: unread.filter((part) => part.kind === newest.kind).length,
       }
     : null;
 };
@@ -156,13 +146,10 @@ export const TaskInbox = {
       unread.length > 0 ? unread : parts.filter((part) => part.waits);
 
     return {
-      unreadCount: questionsIn(unread),
+      unreadCount: unread.length,
       resolved,
       listedAsOpen: !resolved || unread.length > 0,
       latest: previewOf(previewed),
-      quiet:
-        previewed.length > 0 &&
-        previewed.every((part) => part.kind === 'judge-question'),
       arrivedAt: parts.reduce(
         (latest, part) => later(latest, part.arrivedAt),
         first.arrivedAt,

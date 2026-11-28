@@ -6,6 +6,7 @@ import type { LineRepository } from '@lines/domain/repositories/line.repository'
 import { hydratedLines } from '@lines/infrastructure/persistence/drizzle/line-hydration';
 import {
   reactionRowsOf,
+  maintenanceRow,
   replayCheckRow,
   repositoryRowsOf,
   reviewsRow,
@@ -86,6 +87,7 @@ export class DrizzleLineRepository implements LineRepository {
         replayCheck: replayCheckRow(added.replayCheck),
         search: lineSearchRow(added.search),
         source: sourceRow(added.source),
+        maintenance: maintenanceRow(added.maintenance),
         runners: [...added.placement.requiredLabels],
         warmSandboxes: added.warmSandboxes.value,
         defaultAssignee: added.defaultAssignee?.email ?? null,
@@ -127,6 +129,7 @@ export class DrizzleLineRepository implements LineRepository {
         replayCheck: replayCheckRow(saved.replayCheck),
         search: lineSearchRow(saved.search),
         source: sourceRow(saved.source),
+        maintenance: maintenanceRow(saved.maintenance),
         runners: [...saved.placement.requiredLabels],
         warmSandboxes: saved.warmSandboxes.value,
         defaultAssignee: saved.defaultAssignee?.email ?? null,

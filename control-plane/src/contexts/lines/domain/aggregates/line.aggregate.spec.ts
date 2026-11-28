@@ -527,8 +527,8 @@ describe('Line, what it records of its changes', () => {
     });
 
     it('tells which stations got new claims or a new pass threshold', () => {
-      const judge = (claims: string[], passThreshold = 1, sample = 1) =>
-        StationJudge.of({ claims, passThreshold, sample, minAgreement: 0.6 });
+      const judge = (claims: string[], passThreshold = 1) =>
+        StationJudge.of({ claims, passThreshold });
       const judged = (position: number, givenJudge: StationJudge | null) =>
         Station.of({
           id: StationId.of(`station_${position}`),
@@ -551,7 +551,7 @@ describe('Line, what it records of its changes', () => {
           name: line.name,
           stations: [
             backlog(),
-            judged(1, judge(['Tests pass'], 1, 0.5)),
+            judged(1, judge(['Tests pass'])),
             judged(2, judge(['Tests pass', 'Lint passes'])),
             judged(3, judge(['Tests pass'], 0.5)),
             judged(4, judge(['Tests pass'])),

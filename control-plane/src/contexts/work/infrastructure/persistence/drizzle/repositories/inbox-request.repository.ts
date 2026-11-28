@@ -9,7 +9,6 @@ import {
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -17,7 +16,6 @@ import { InboxRequest } from '@work/domain/aggregates/inbox-request.aggregate';
 import { InboxRequestAlreadyOpenError } from '@work/domain/exceptions/inbox-request-already-open.error';
 import { InboxRequestVersionConflictError } from '@work/domain/exceptions/inbox-request-version-conflict.error';
 import type { InboxRequestRepository } from '@work/domain/repositories/inbox-request.repository';
-import { InboxRequestAsks } from '@work/domain/value-objects/inbox-request-asks.vo';
 import type { InboxRequestForm } from '@work/domain/value-objects/inbox-request-form';
 import { InboxRequestId } from '@work/domain/value-objects/inbox-request-id.vo';
 import { InboxRequestRead } from '@work/domain/value-objects/inbox-request-read.vo';
@@ -38,8 +36,6 @@ const toInboxRequest = (row: Row, reads: readonly ReadRow[]): InboxRequest =>
     taskId: TaskId.of(row.taskId),
     form: row.form,
     about: InboxRequestSubject.of(row.about),
-    asks: InboxRequestAsks.of(row.asks),
-    askedOf: nonEmpty(row.askedOfId) ? UserId.of(row.askedOfId) : null,
     createdAt: row.createdAt,
     openedAt: row.openedAt,
     reads: reads.map((each) =>
@@ -67,8 +63,6 @@ export class DrizzleInboxRequestRepository implements InboxRequestRepository {
           taskId: added.taskId.value,
           form: added.form,
           about: added.about.value,
-          asks: added.asks.value,
-          askedOfId: added.askedOf?.value ?? null,
           createdAt: added.createdAt,
           openedAt: added.openedAt,
           resolvedAt: added.resolvedAt,
@@ -96,7 +90,6 @@ export class DrizzleInboxRequestRepository implements InboxRequestRepository {
       const written = await this.context.db
         .update(inboxRequest)
         .set({
-          asks: saved.asks.value,
           openedAt: saved.openedAt,
           resolvedAt: saved.resolvedAt,
           resolvedByAPerson: saved.resolvedByAPerson,

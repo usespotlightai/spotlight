@@ -1,6 +1,7 @@
 import { NoFreshHeldOutError } from '@replays/domain/exceptions/no-fresh-held-out.error';
 import { SearchSetTooSmallError } from '@replays/domain/exceptions/search-set-too-small.error';
 import { NOW, SEARCH_ID, sha256 } from '@replays/domain/replays.fake-spec';
+import { acceptedOf } from '@replays/domain/value-objects/accepted-reference.fake-spec';
 import {
   FEWEST_SEARCH_TASKS,
   HeldOutSplit,
@@ -19,6 +20,7 @@ const entries = (tasks: readonly string[]): ReplaySetEntry[] =>
       taskId: TaskId.of(task),
       endedAt: NOW,
       addedAt: NOW,
+      reference: acceptedOf(RunId.of(`run_${at}`)),
     }),
   );
 

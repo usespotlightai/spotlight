@@ -8,13 +8,13 @@ import {
 import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { WithTooltip } from '@/components/shared/WithTooltip';
+import { formatDay } from '@/lib/date-format';
 import {
   dayOf,
   formatCount,
   type InsightsPeople,
   PEOPLE_HEADINGS,
 } from '@/lib/insights';
-import { formatDay } from '@/lib/judge';
 import { since } from '@/lib/since';
 import { cn } from '@/lib/utils';
 

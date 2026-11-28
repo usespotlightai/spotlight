@@ -7,7 +7,6 @@ import {
   type InboxRequestVisibility,
 } from '@work/domain/aggregates/inbox-request.aggregate';
 import { InvalidInboxRequestError } from '@work/domain/exceptions/invalid-inbox-request.error';
-import { InboxRequestAsks } from '@work/domain/value-objects/inbox-request-asks.vo';
 import { inboxRequestForm } from '@work/domain/value-objects/inbox-request-form';
 import { InboxRequestId } from '@work/domain/value-objects/inbox-request-id.vo';
 import { InboxRequestRead } from '@work/domain/value-objects/inbox-request-read.vo';
@@ -36,16 +35,13 @@ const SEES = TeamStanding.of({
 });
 const OUTSIDE = TeamStanding.outside();
 
-const created = (
-  change: { form?: string; about?: string; askedOf?: UserId } = {},
-) =>
+const created = (change: { form?: string; about?: string } = {}) =>
   InboxRequest.create({
     id: InboxRequestId.of('request_1'),
     workspaceId: WorkspaceId.of('ws_1'),
     taskId: TaskId.of('task_1'),
     form: inboxRequestForm(change.form ?? 'memories'),
     about: InboxRequestSubject.of(change.about ?? ' run_1 '),
-    askedOf: change.askedOf ?? null,
     now: NOW,
   });
 
@@ -69,26 +65,6 @@ describe('InboxRequest', () => {
     expect(resolved.open).toBe(false);
     expect(resolved.resolvedAt).toEqual(LATER);
     expect(resolved.resolve(NOW)).toBe(resolved);
-  });
-
-  it('counts the questions it still asks while it is open, one to begin with', () => {
-    const asking = created();
-    const fewer = asking
-      .stillAsks(InboxRequestAsks.of(3))
-      .stillAsks(InboxRequestAsks.of(2));
-
-    expect(asking.asks.value).toBe(1);
-    expect(fewer.asks.value).toBe(2);
-    expect(fewer.unreadBy(ADA)).toBe(true);
-
-    const resolved = fewer.resolve(LATER);
-
-    expect(resolved.stillAsks(InboxRequestAsks.of(5))).toBe(resolved);
-  });
-
-  it('rejects asking no question at all', () => {
-    expect(() => InboxRequestAsks.of(0)).toThrow(InvalidInboxRequestError);
-    expect(() => InboxRequestAsks.of(1.5)).toThrow(InvalidInboxRequestError);
   });
 
   it('remembers whether a person resolved it, until it reopens', () => {
@@ -189,8 +165,6 @@ describe('InboxRequest', () => {
         taskId: TaskId.of('task_1'),
         form: 'memories',
         about: InboxRequestSubject.of('run_1'),
-        asks: InboxRequestAsks.ONE,
-        askedOf: null,
         createdAt: NOW,
         openedAt: LATER,
         reads,
@@ -213,8 +187,6 @@ describe('InboxRequest', () => {
           taskId: TaskId.of('task_1'),
           form: 'memories',
           about: InboxRequestSubject.of('run_1'),
-          asks: InboxRequestAsks.ONE,
-          askedOf: null,
           createdAt: LATER,
           openedAt: NOW,
           reads: [],
@@ -244,7 +216,6 @@ describe('InboxRequest', () => {
         form: 'memories',
         viewer: BEA,
         assignee: null,
-        askedOf: null,
         team,
         ...change,
       });
@@ -270,35 +241,18 @@ describe('InboxRequest', () => {
       ).toBe(false);
     });
 
-    it('is only the person it asks, while that person sees the team', () => {
-      const asked = { form: 'judge-disagreement', askedOf: ADA } as const;
-
-      expect(attending({ ...asked, viewer: ADA, assignee: BEA })).toBe(true);
-      expect(attending({ ...asked, viewer: BEA, assignee: BEA })).toBe(false);
-      expect(attending({ ...asked, viewer: BEA })).toBe(false);
-      expect(attending({ ...asked, viewer: ADA }, OUTSIDE)).toBe(false);
-    });
-
     it('needs only the access its form requires', () => {
       expect(InboxRequest.requiredAccess('memories')).toBe('seesTasks');
       expect(InboxRequest.requiredAccess('alert')).toBe('actsOnTasks');
-      expect(InboxRequest.requiredAccess('judge-disagreement')).toBe(
-        'seesTasks',
-      );
     });
   });
 
   describe('how it reaches a person', () => {
-    const seen = (
-      assignee: UserId | null,
-      team: TeamStanding,
-      askedOf: UserId | null = null,
-    ) =>
+    const seen = (assignee: UserId | null, team: TeamStanding) =>
       InboxRequest.standingOf({
         form: 'memories',
         viewer: ADA,
         assignee,
-        askedOf,
         team,
       });
 
@@ -324,7 +278,6 @@ describe('InboxRequest', () => {
           form: 'alert',
           viewer: ADA,
           assignee: null,
-          askedOf: null,
           team,
         });
 
@@ -335,12 +288,6 @@ describe('InboxRequest', () => {
 
     it('reaches nobody else as the assignee or the team', () => {
       expect(seen(BEA, MEMBER)).toBeNull();
-    });
-
-    it('reaches only the person it asks, as the assignee', () => {
-      expect(seen(BEA, MEMBER, ADA)).toBe('assignee');
-      expect(seen(ADA, MEMBER, BEA)).toBeNull();
-      expect(seen(null, MEMBER, BEA)).toBeNull();
     });
   });
 

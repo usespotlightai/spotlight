@@ -52,32 +52,6 @@ export class ConfigSkillResponseDto {
   }
 }
 
-export class ConfigJudgeResponseDto {
-  @ApiProperty({
-    description: 'The version of the claims the runs were judged by',
-  })
-  readonly rubricVersion: string;
-
-  @ApiProperty({ example: 0.2, description: 'The share of runs judged' })
-  readonly sample: number;
-
-  @ApiProperty({
-    example: 0.6,
-    description: 'How often the judge must agree with people',
-  })
-  readonly minAgreement: number;
-
-  constructor(judge: {
-    rubricVersion: string;
-    sample: number;
-    minAgreement: number;
-  }) {
-    this.rubricVersion = judge.rubricVersion;
-    this.sample = judge.sample;
-    this.minAgreement = judge.minAgreement;
-  }
-}
-
 export class InsightsStationConfigResponseDto {
   @ApiProperty({ nullable: true, type: String })
   readonly prompt: string | null;
@@ -115,9 +89,6 @@ export class InsightsStationConfigResponseDto {
   })
   readonly memories: boolean;
 
-  @ApiProperty({ type: ConfigJudgeResponseDto, nullable: true })
-  readonly judge: ConfigJudgeResponseDto | null;
-
   constructor(config: StationConfigView) {
     this.prompt = config.prompt;
     this.harness = config.harness;
@@ -134,7 +105,6 @@ export class InsightsStationConfigResponseDto {
     this.tools = [...config.tools];
     this.decisions = config.decisions;
     this.memories = config.memories;
-    this.judge = config.judge ? new ConfigJudgeResponseDto(config.judge) : null;
   }
 }
 

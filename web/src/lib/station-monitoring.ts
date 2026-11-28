@@ -1,10 +1,5 @@
-import type {
-  StationAlertResponseDto,
-  StationJudgeResponseDto,
-} from '@/lib/api';
+import type { StationAlertResponseDto } from '@/lib/api';
 import { amountIn } from '@/lib/inbox';
-
-export type JudgeSettings = StationJudgeResponseDto;
 
 export type AlertRule = StationAlertResponseDto;
 

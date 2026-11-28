@@ -171,7 +171,7 @@ const scored = (ended: ReplayRunEnded) =>
       checks: null,
       judging: null,
     },
-    { judges: false, checks: false },
+    { checks: false },
   );
 
 describe('how a replay run’s ending becomes its score, from Work’s events to Replays (e2e)', () => {
@@ -330,7 +330,7 @@ describe('a replay run’s ending, stored on its replay through Replays (e2e)', 
           NOW,
         ),
       ),
-    ).toEqual({ succeeded: null, reasons: [['nothing-judges', null]] });
+    ).toEqual({ succeeded: null, reasons: [] });
   });
 
   it('stores a run that failed before its agent received it as unscored', async () => {

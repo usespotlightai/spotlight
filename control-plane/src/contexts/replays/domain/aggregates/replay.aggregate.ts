@@ -83,7 +83,6 @@ interface State {
   readonly candidateId: CandidateId;
   readonly liveCandidate: boolean;
   readonly baseline: boolean;
-  readonly judges: boolean;
   readonly checked: boolean;
   readonly rubricVersion: RubricVersion | null;
   readonly scoringHash: ScoringHash;
@@ -274,7 +273,6 @@ export class Replay extends EventRecorder {
       candidateId: input.candidate.id,
       liveCandidate: input.candidate.isLive,
       baseline: input.baseline,
-      judges: input.candidate.judges,
       checked: input.candidate.checksChanges,
       rubricVersion: input.candidate.rubricVersion,
       scoringHash: input.candidate.scoringHash,
@@ -480,10 +478,6 @@ export class Replay extends EventRecorder {
     });
   }
 
-  get judges(): boolean {
-    return this.state.judges;
-  }
-
   get checked(): boolean {
     return this.state.checked;
   }
@@ -497,7 +491,7 @@ export class Replay extends EventRecorder {
   }
 
   get scoring(): Scoring {
-    return { judges: this.state.judges, checks: this.state.checked };
+    return { checks: this.state.checked };
   }
 
   get pairwiseReferenceId(): ReplayId | null {
@@ -505,7 +499,7 @@ export class Replay extends EventRecorder {
   }
 
   get pairs(): boolean {
-    return this.state.judges && this.state.pairwiseReferenceId !== null;
+    return this.state.pairwiseReferenceId !== null;
   }
 
   get takesPairings(): boolean {
@@ -729,10 +723,7 @@ export class Replay extends EventRecorder {
           meteredCost: each.measures.metered.cost,
           tokens: each.tokens,
         },
-        verdict: each.verdict && {
-          value: each.verdict.value,
-          referenced: each.verdict.referenced,
-        },
+        verdict: each.verdict && { value: each.verdict.value },
         pair: each.pairing?.verdict?.outcome ?? null,
         secondJudging: each.secondJudging && {
           pending: each.secondJudging.pending,
@@ -1093,7 +1084,7 @@ export class Replay extends EventRecorder {
     let entry: ReplayEntry;
     let wanted = false;
 
-    if (!changed.wantsJudging(scoring)) {
+    if (!changed.wantsJudging) {
       entry = changed.scored(scoring);
     } else if (!this.isDispatching) {
       entry = changed.judgingFailed(STOPPED_BEFORE_JUDGING).scored(scoring);
@@ -1113,7 +1104,11 @@ export class Replay extends EventRecorder {
   }
 
   private ceilingReachedAt(at: Date): Replay {
-    if (!this.isDispatching || !this.charged.meets(this.state.ceiling)) {
+    if (
+      !this.isDispatching ||
+      !this.charged.meets(this.state.ceiling) ||
+      this.state.entries.every((each) => each.hasEnded)
+    ) {
       return this;
     }
 

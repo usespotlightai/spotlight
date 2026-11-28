@@ -27,12 +27,13 @@ import {
   UNSCORED,
 } from '@replays/domain/replays.fake-spec';
 import { scoresOf } from '@replays/domain/services/search-scores';
+import { referenced } from '@replays/domain/value-objects/accepted-reference.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
-import { PlannedReference } from '@replays/domain/value-objects/planned-reference.vo';
+import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
@@ -56,6 +57,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type TestDatabase } from './support/database';
 
 let database: TestDatabase;
+let context: DrizzleContext;
 let searches: DrizzleSearchRepository;
 let sets: DrizzleReplaySetRepository;
 let candidates: DrizzleCandidateRepository;
@@ -65,7 +67,7 @@ const dispatched: DomainEvent[] = [];
 
 beforeAll(async () => {
   database = await openDatabase('replay_searches');
-  const context = new DrizzleContext(database.db);
+  context = new DrizzleContext(database.db);
   const dispatcher = {
     dispatch: async (events: readonly DomainEvent[]) => {
       dispatched.push(...events);
@@ -271,6 +273,20 @@ describe('DrizzleSearchRepository', () => {
     ).toHaveLength(2);
   });
 
+  it('refuses a second active search at the station inside a transaction, and the transaction carries on', async () => {
+    await searches.add(aSearch());
+
+    const active = await context.inTransaction(async () => {
+      await expect(searches.add(searchAt('search_2'))).rejects.toThrow(
+        SearchInProgressError,
+      );
+
+      return searches.activeAtStation(STATION.stationId);
+    });
+
+    expect(active?.id).toEqual(SEARCH_ID);
+  });
+
   it('rejects a write from a search that changed, and deletes a stopped one', async () => {
     const started = aSearch();
 
@@ -322,7 +338,7 @@ describe('replays, candidates and sets a search stores', () => {
         ...made,
         id: CandidateId.of('candidate_b'),
         changedFrom: StationChanges.none(LIVE_FINGERPRINT),
-        reference: PlannedReference.of({ commit: 'abcdef0', pullRequest: 7 }),
+        ref: PlannedRef.of({ commit: 'abcdef0', pullRequest: 7 }),
         line: null,
         hooks: ReplayedHooks.none(),
       }),
@@ -337,13 +353,11 @@ describe('replays, candidates and sets a search stores', () => {
     expect(one.search?.searchId).toEqual(SEARCH_ID);
     expect(one.search?.iteration).toBe(1);
     expect(one.search?.hypothesis.value).toBe('Shorter keeps it on task.');
-    expect(one.reference).toBeNull();
+    expect(one.ref).toBeNull();
     expect(two.kind).toBe('planned');
     expect(two.name.value).toBe('Planned change, PR #7');
     expect(
-      two.reference?.equals(
-        PlannedReference.of({ commit: 'abcdef0', pullRequest: 7 }),
-      ),
+      two.ref?.equals(PlannedRef.of({ commit: 'abcdef0', pullRequest: 7 })),
     ).toBe(true);
     expect(two.search).toBeNull();
   });
@@ -403,7 +417,7 @@ describe('replays, candidates and sets a search stores', () => {
 
     await sets.save(
       kept.refresh(
-        {
+        referenced({
           add: aSet(2).entries.map((each) => ({
             runId: each.runId,
             taskId: each.taskId,
@@ -413,7 +427,7 @@ describe('replays, candidates and sets a search stores', () => {
             endedAt: NOW,
           })),
           remove: [],
-        },
+        }),
         NOW,
         SetUsers.none(),
       ),
@@ -457,7 +471,7 @@ describe('replays, candidates and sets a search stores', () => {
       if (daysAgo !== null) {
         await sets.save(
           created.refresh(
-            { add: [], remove: [] },
+            referenced({ add: [], remove: [] }),
             new Date(NOW.getTime() - daysAgo * DAY_MS),
             SetUsers.none(),
           ),

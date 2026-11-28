@@ -13,7 +13,6 @@ import type {
   StationResponseDto,
 } from '@/lib/api';
 import { formatDate } from '@/lib/date-format';
-import { OPEN_PREVIEW, RESOLVED_PREVIEW } from '@/lib/judge-disagreement';
 import { nonEmpty } from '@/lib/non-empty';
 import type { Person } from '@/lib/person';
 import type { ShownProgress } from '@/lib/run';
@@ -493,8 +492,6 @@ const waitingPreviewOf = (
         ? `${item.station} stopped: ${body}`
         : `${item.station} asks: ${body}`;
     }
-    case 'judge-question':
-      return plural(count, OPEN_PREVIEW, 'judge questions');
     case 'memories':
       return plural(
         count,
@@ -511,8 +508,6 @@ const settledPreviewOf = (item: InboxItem, part: InboxPart): string => {
     case 'question':
     case 'failure':
       return askedBody(item) ?? `Waiting at ${item.station}`;
-    case 'judge-question':
-      return RESOLVED_PREVIEW;
     case 'memories':
       return 'Proposed memories decided.';
     case 'alert':
@@ -545,8 +540,12 @@ export const previewOf = (item: InboxItem): string => {
 export const unreadCountOf = (entries: readonly InboxEntry[]): number =>
   entries.reduce((sum, entry) => sum + entry.unreadCount, 0);
 
-export const requestPartsOf = (item: InboxItem): InboxPart[] =>
-  item.parts.filter((part) => part.form !== null);
+export type InboxRequestPart = InboxPart & {
+  readonly form: NonNullable<InboxPart['form']>;
+};
+
+export const requestPartsOf = (item: InboxItem): InboxRequestPart[] =>
+  item.parts.filter((part): part is InboxRequestPart => part.form !== null);
 
 export const conversationClosed = (
   item: InboxItem,

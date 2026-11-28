@@ -80,11 +80,7 @@ export interface PairTally {
   readonly ties: number;
 }
 
-const SCORES_UNCOMPARED = [
-  'unjudged',
-  'other-rubric',
-  'other-reference',
-] as const;
+const SCORES_UNCOMPARED = ['unjudged', 'other-rubric'] as const;
 
 type ScoreUncompared = (typeof SCORES_UNCOMPARED)[number];
 
@@ -402,17 +398,12 @@ const scoresOf = (
 ): ScoreComparison => {
   const ours = verdictsOf(candidate.repeats);
   const theirs = verdictsOf(baseline.repeats);
-  const every = [...ours, ...theirs];
-  const first = firstOf(every);
 
-  if (ours.length === 0 || theirs.length === 0 || !first) {
+  if (ours.length === 0 || theirs.length === 0) {
     return { delta: null, uncompared: 'unjudged', worse: false };
   }
   if (candidate.rubric !== baseline.rubric) {
     return { delta: null, uncompared: 'other-rubric', worse: false };
-  }
-  if (every.some((each) => each.referenced !== first.referenced)) {
-    return { delta: null, uncompared: 'other-reference', worse: false };
   }
   return {
     delta: delta(

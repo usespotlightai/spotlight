@@ -120,6 +120,34 @@
       "when": 1795899245589,
       "tag": "20261128205405_host_outages_and_workspace_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795900944294,
+      "tag": "20261128212224_clear_replay_judging_before_replays_only_scores",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795900946986,
+      "tag": "20261128212226_judge_scores_replays_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795900950203,
+      "tag": "20261128212230_config_change_outcomes",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795900953365,
+      "tag": "20261128212233_maintenance_from_corrections",
+      "breakpoints": true
     }
   ]
 }

@@ -23,8 +23,8 @@ import {
   heldOutBrief,
   type SetCandidate,
 } from '@/lib/insights-candidates';
-import { formatPercent } from '@/lib/judge';
 import { nonEmpty } from '@/lib/non-empty';
+import { formatPercent } from '@/lib/percent';
 import { configChangesOf } from '@/lib/station-config';
 import { cn } from '@/lib/utils';
 

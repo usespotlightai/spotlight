@@ -22,6 +22,7 @@ import { NoticeWording } from '@work/domain/value-objects/notice-wording.vo';
 const FORMS: Readonly<Record<NoticeFormName, NoticeForm>> = {
   ended: 'ended',
   advice: 'advice',
+  pattern: 'pattern',
 };
 
 export class Notices implements NoticesPort {
@@ -34,7 +35,7 @@ export class Notices implements NoticesPort {
   ) {}
 
   async create(input: NoticeOf): Promise<void> {
-    return this.added(this.noticeOf({ ...input, autoResolve: false }));
+    return this.added(this.noticeOf(input));
   }
 
   // A notice about the whole workspace, for its owners and admins: it has no team and no addressee, and its link leads within the workspace.

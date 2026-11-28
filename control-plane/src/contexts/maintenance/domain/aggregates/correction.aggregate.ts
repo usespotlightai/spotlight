@@ -1,0 +1,206 @@
+import { InvalidCorrectionError } from '@maintenance/domain/exceptions/invalid-correction.error';
+import type { CorrectionClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
+import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import type { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
+import type { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
+import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+const MAX_TEXT = 4_000;
+
+const KEY_MAX = 300;
+
+const TEXTUAL: readonly CorrectionSource[] = [
+  'message',
+  'sent-back',
+  'held',
+  'review-comment',
+];
+
+interface CorrectionFields {
+  readonly id: CorrectionId;
+  readonly workspaceId: WorkspaceId;
+  readonly teamId: TeamId;
+  readonly lineId: LineId;
+  readonly stationId: StationId;
+  readonly taskId: TaskId;
+  readonly runId: RunId;
+  readonly source: CorrectionSource;
+  readonly key: string;
+  readonly text: string | null;
+  readonly place: CorrectionPlace | null;
+  readonly pair: CorrectionPair | null;
+  readonly notePosition: number | null;
+  readonly author: UserId | null;
+  readonly at: Date;
+  readonly classification: CorrectionClassification | null;
+  readonly version: number;
+}
+
+type Noted = Omit<CorrectionFields, 'classification' | 'version'>;
+
+const textOf = (raw: string | null): string | null => {
+  if (raw === null) {
+    return null;
+  }
+
+  const text = raw.trim();
+
+  return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)} …` : text;
+};
+
+const checked = (fields: CorrectionFields): CorrectionFields => {
+  if (!fields.key.trim() || fields.key.length > KEY_MAX) {
+    throw new InvalidCorrectionError(
+      `is keyed within its task in at most ${KEY_MAX} characters`,
+    );
+  }
+
+  if (TEXTUAL.includes(fields.source) && !nonEmpty(fields.text)) {
+    throw new InvalidCorrectionError(`from a ${fields.source} says something`);
+  }
+
+  if (fields.source === 'push' && !fields.pair) {
+    throw new InvalidCorrectionError(
+      'from a push pairs the agent commit with the corrected one',
+    );
+  }
+
+  if (fields.source !== 'push' && fields.pair) {
+    throw new InvalidCorrectionError('pairs commits only when it is a push');
+  }
+
+  if (
+    fields.notePosition !== null &&
+    (!Number.isInteger(fields.notePosition) || fields.notePosition < 0)
+  ) {
+    throw new InvalidCorrectionError('cites a note by its position');
+  }
+
+  return fields;
+};
+
+export class Correction {
+  private constructor(private readonly s: CorrectionFields) {}
+
+  static noted(input: Noted): Correction {
+    return new Correction(
+      checked({
+        ...input,
+        text: textOf(input.text),
+        classification: null,
+        version: 0,
+      }),
+    );
+  }
+
+  static rehydrate(fields: CorrectionFields): Correction {
+    if (fields.version < 0) {
+      throw new InconsistentStateError('correction', 'has a negative version');
+    }
+
+    return new Correction(fields);
+  }
+
+  get id(): CorrectionId {
+    return this.s.id;
+  }
+
+  get workspaceId(): WorkspaceId {
+    return this.s.workspaceId;
+  }
+
+  get teamId(): TeamId {
+    return this.s.teamId;
+  }
+
+  get lineId(): LineId {
+    return this.s.lineId;
+  }
+
+  get stationId(): StationId {
+    return this.s.stationId;
+  }
+
+  get taskId(): TaskId {
+    return this.s.taskId;
+  }
+
+  get runId(): RunId {
+    return this.s.runId;
+  }
+
+  get source(): CorrectionSource {
+    return this.s.source;
+  }
+
+  get key(): string {
+    return this.s.key;
+  }
+
+  get text(): string | null {
+    return this.s.text;
+  }
+
+  get place(): CorrectionPlace | null {
+    return this.s.place;
+  }
+
+  get pair(): CorrectionPair | null {
+    return this.s.pair;
+  }
+
+  get notePosition(): number | null {
+    return this.s.notePosition;
+  }
+
+  get author(): UserId | null {
+    return this.s.author;
+  }
+
+  get at(): Date {
+    return this.s.at;
+  }
+
+  get classification(): CorrectionClassification | null {
+    return this.s.classification;
+  }
+
+  get version(): number {
+    return this.s.version;
+  }
+
+  get classified(): boolean {
+    return this.s.classification !== null;
+  }
+
+  as(source: 'sent-back' | 'held'): Correction {
+    if (this.s.source === source) {
+      return this;
+    }
+
+    if (this.s.source !== 'message') {
+      throw new InvalidCorrectionError(
+        `from a ${this.s.source} cannot become one from a ${source}`,
+      );
+    }
+
+    return new Correction({ ...this.s, source });
+  }
+
+  classifiedAs(classification: CorrectionClassification): Correction {
+    if (this.s.classification) {
+      throw new InvalidCorrectionError('is classified only once');
+    }
+
+    return new Correction({ ...this.s, classification });
+  }
+}

@@ -37,6 +37,7 @@ import {
   liveBlock,
   noticesSince,
   openSearchFlow,
+  oraclesForgotten,
   originalsOf,
   owner,
   proposing,
@@ -508,6 +509,7 @@ describe('a search for a better station config', () => {
 
   it('ends when its seed spends past its ceiling, and when its search policy is turned off in the line or at the station alone', async () => {
     await createSet(fiveTasks);
+    await oraclesForgotten();
     const capped = await startSearch({
       iterations: 1,
       ceiling: 1,

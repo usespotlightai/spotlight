@@ -7,6 +7,10 @@ import type { MessageOutcome } from '@work/domain/services/message-effect';
 import { HOLD_ENDS } from '@work/domain/value-objects/hold-end';
 import { HOLD_VERDICTS } from '@work/domain/value-objects/hold-verdict';
 import { PROGRESSES, type Progress } from '@work/domain/value-objects/progress';
+import {
+  TASK_ORIGIN_KINDS,
+  type TaskOriginKind,
+} from '@work/domain/value-objects/task-origin.vo';
 
 export const PROGRESS_NAMES = PROGRESSES;
 
@@ -60,6 +64,7 @@ export interface TaskDto {
   readonly createdBy: TaskPersonDto | null;
   readonly assignee: TaskPersonDto | null;
   readonly source: string | null;
+  readonly origin: TaskOriginName;
   readonly hold: TaskHoldDto | null;
   readonly runNotStarted: TaskRunNotStartedDto | null;
   readonly handMoves: readonly TaskHandMoveDto[];
@@ -75,3 +80,7 @@ interface TaskHandMoveDto {
 interface TaskRunNotStartedDto {
   readonly harness: string;
 }
+
+export const TASK_ORIGIN_NAMES = TASK_ORIGIN_KINDS;
+
+export type TaskOriginName = TaskOriginKind;

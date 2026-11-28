@@ -27,11 +27,12 @@ export const UPSTREAM_CONTEXTS: Readonly<Record<string, readonly string[]>> = {
   configuration: ['work'],
   'change-review': ['work', 'assist'],
   memory: ['work', 'lines', 'assist'],
-  insights: ['change-review', 'memory', 'configuration', 'assist'],
-  replays: ['change-review', 'insights', 'configuration'],
+  insights: ['change-review', 'memory', 'configuration'],
+  replays: ['change-review', 'insights', 'configuration', 'assist'],
   integrations: ['configuration'],
   notifications: ['work'],
   assist: ['work'],
+  maintenance: ['replays', 'memory'],
 };
 
 export const reachableFrom = (context: string): ReadonlySet<string> => {
