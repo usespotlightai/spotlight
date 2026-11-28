@@ -463,18 +463,18 @@ describe('cost', () => {
   });
 
   it('names the spend of Agent chats as a row of its own, beside the stations', () => {
-    expect(named('station', null)).toBe('Agent chats');
-    expect(sliceFilter('station', null)).toBeNull();
+    expect(named('agent-chats', null)).toBe('Agent chats');
+    expect(named('station', null)).toBe('A removed station');
     expect(
       sankeyOf(
         [
           { id: 'model:opus', kind: 'model', key: 'opus' },
-          { id: 'station:', kind: 'station', key: null },
+          { id: 'agent-chats:', kind: 'agent-chats', key: null },
           { id: 'repository:', kind: 'repository', key: null },
         ],
         [
-          { source: 'model:opus', target: 'station:', amount: 0.5 },
-          { source: 'station:', target: 'repository:', amount: 0.5 },
+          { source: 'model:opus', target: 'agent-chats:', amount: 0.5 },
+          { source: 'agent-chats:', target: 'repository:', amount: 0.5 },
         ],
         named,
       ).nodes.map((each) => each.name),

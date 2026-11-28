@@ -14,6 +14,7 @@ import {
   day,
   endedIn,
   factsInPeriod,
+  failed,
   inEndOrder,
   isCurrent,
   iso,
@@ -42,13 +43,10 @@ const COUNTED: Readonly<Record<CountedRuns, SQL>> = {
   'station-work': countsForItsStation,
 };
 
-const fromCountedRun = (counted: CountedRuns, runId: SQL): SQL =>
-  counted === 'every-run'
-    ? sql`true`
-    : sql`not exists (
-        select 1 from ${runFact}
-        where ${runFact.runId} = ${runId} and not (${countsForItsStation})
-      )`;
+const fromStationWork = (runId: SQL): SQL => sql`not exists (
+  select 1 from ${runFact}
+  where ${runFact.runId} = ${runId} and not (${countsForItsStation})
+)`;
 
 interface TallyRow extends TallyColumns, Record<string, unknown> {
   readonly is_current: boolean;
@@ -133,14 +131,13 @@ const talliesIn = async (
 const stationsIn = async (
   db: DrizzleDatabase,
   team: TeamInPeriod,
-  counted: CountedRuns,
 ): Promise<readonly StationRow[]> => {
   const { current } = team.period;
   const result = await db.execute<StationRow>(
     stationsInEndOrder(
       sql`
         select ${runFact}.* from ${runFact}
-        where ${onTeam(team)} and ${endedIn(current.from, current.to)} and ${COUNTED[counted]}`,
+        where ${onTeam(team)} and ${endedIn(current.from, current.to)} and ${countsForItsStation}`,
     ),
   );
 
@@ -150,7 +147,6 @@ const stationsIn = async (
 const runFailuresIn = async (
   db: DrizzleDatabase,
   team: TeamInPeriod,
-  counted: CountedRuns,
 ): Promise<readonly RunFailureRow[]> => {
   const { current } = team.period;
   const result = await db.execute<RunFailureRow>(sql`
@@ -161,8 +157,8 @@ const runFailuresIn = async (
       from ${runFact}
       where ${onTeam(team)}
         and ${endedIn(current.from, current.to)}
-        and ${runFact.ending} = 'failed'
-        and ${COUNTED[counted]}
+        and ${failed}
+        and ${countsForItsStation}
       group by ${runFact.stationId}, ${runFact.failure}
       order by
         count(*) desc,
@@ -177,7 +173,6 @@ export const failingIn = async (
   db: DrizzleDatabase,
   team: TeamInPeriod,
   window: Window,
-  counted: CountedRuns = 'every-run',
 ): Promise<readonly FailingTask[]> => {
   const at = sql`(occurrence.value->>'at')::timestamptz`;
   const result = await db.execute<FailingRow>(sql`
@@ -194,7 +189,7 @@ export const failingIn = async (
         and ${taskFailures.lastAt} >= ${iso(window.from)}::timestamptz
         and ${at} >= ${asUtc(window.from)}
         and ${at} < ${asUtc(window.to)}
-        and ${fromCountedRun(counted, sql`occurrence.value->>'runId'`)}
+        and ${fromStationWork(sql`occurrence.value->>'runId'`)}
       order by ${taskFailures.lastAt} desc, ${taskFailures.taskId} desc, occurrence.position
     `);
 
@@ -227,12 +222,11 @@ export const teamCountsIn = async (
 export const stationCountsIn = async (
   db: DrizzleDatabase,
   team: TeamInPeriod,
-  counted: CountedRuns = 'every-run',
 ): Promise<TeamCounts> => {
-  const tallies = await talliesIn(db, team, counted);
-  const stations = await stationsIn(db, team, counted);
-  const runFailures = await runFailuresIn(db, team, counted);
-  const failing = await failingIn(db, team, team.period.current, counted);
+  const tallies = await talliesIn(db, team, 'station-work');
+  const stations = await stationsIn(db, team);
+  const runFailures = await runFailuresIn(db, team);
+  const failing = await failingIn(db, team, team.period.current);
   const teamTallies = new WindowTallies();
   const stationTallies = new Map<string, WindowTallies>();
 

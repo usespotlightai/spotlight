@@ -236,11 +236,28 @@ describe('runTally', () => {
     expect(tally.p90Ms).toBe(9_000);
   });
 
+  it('counts a run that timed out as failed, whether it failed or ran out of tries, and names it timed out', () => {
+    const tally = tallyWith(
+      [
+        endedRecord('run_1', { ending: 'exhausted', failure: 'timed-out' }),
+        endedRecord('run_2', { ending: 'failed', failure: 'timed-out' }),
+        endedRecord('run_3', { ending: 'failed', failure: 'exited' }),
+        endedRecord('run_4', { ending: 'exhausted', failure: 'runner-lost' }),
+      ],
+      [],
+    );
+
+    expect(tally.runs).toBe(4);
+    expect(tally.failed).toBe(3);
+    expect(tally.timedOut).toBe(2);
+  });
+
   it('tallies nothing without runs', () => {
     expect(tallyWith([], [])).toEqual({
       runs: 0,
       cancelled: 0,
       failed: 0,
+      timedOut: 0,
       failedRate: null,
       stopped: 0,
       checksPassed: 0,

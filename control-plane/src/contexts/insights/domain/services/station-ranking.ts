@@ -35,6 +35,7 @@ export interface SignalReading {
 
 export interface StationWorthImproving extends StationLocation {
   readonly runs: number;
+  readonly timedOut: number;
   readonly signals: readonly SignalReading[];
   readonly worstBy: number;
   readonly mixedCurrencies: boolean;
@@ -173,6 +174,7 @@ export const stationsWorthImprovingFrom = (
             {
               ...location,
               runs,
+              timedOut: station.current.timedOut,
               signals,
               worstBy: Math.max(...signals.map(worseByOf)),
               mixedCurrencies:

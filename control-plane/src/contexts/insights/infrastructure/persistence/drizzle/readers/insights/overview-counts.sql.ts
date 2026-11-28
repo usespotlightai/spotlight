@@ -8,7 +8,13 @@ import type { OverviewCounts } from '@insights/domain/services/overview-counts';
 import type { TallyCounts } from '@insights/domain/services/run-tally';
 import type { LeftOutCount } from '@insights/domain/services/station-ranking';
 import type { LeftOutCause } from '@insights/domain/value-objects/left-out-cause';
+import type { Money } from '@insights/domain/value-objects/run-usage.vo';
 import { configMarkers } from '@insights/infrastructure/persistence/drizzle/readers/insights/config-markers.sql';
+import {
+  spentIn,
+  spentInOrder,
+  spentPriced,
+} from '@insights/infrastructure/persistence/drizzle/readers/insights/cost-counts.sql';
 import { pullRequestDeliveriesIn } from '@insights/infrastructure/persistence/drizzle/readers/insights/pull-request-deliveries.sql';
 import {
   asUtc,
@@ -19,6 +25,8 @@ import {
   msOf,
   onTeam,
   ran,
+  type SpendRow,
+  spendOf,
 } from '@insights/infrastructure/persistence/drizzle/readers/insights/run-fact.sql';
 import {
   failingIn,
@@ -46,6 +54,18 @@ interface ActionsRow extends Record<string, unknown> {
 interface LeftOutRow extends Record<string, unknown> {
   readonly cause: LeftOutCause;
   readonly runs: number;
+}
+
+interface SpendingRow extends SpendRow, Record<string, unknown> {
+  readonly is_current: boolean;
+  readonly day: string | null;
+  readonly all_days: number;
+}
+
+interface Spending {
+  readonly spend: Money | null;
+  readonly unpriced: number;
+  readonly mixedCurrencies: boolean;
 }
 
 interface PersonRow extends Record<string, unknown> {
@@ -121,6 +141,40 @@ const leftOutIn = async (
   return result.rows.map((row) => ({ cause: row.cause, runs: row.runs }));
 };
 
+const spendingOf = (row: SpendingRow | undefined): Spending => ({
+  spend: row ? spendOf(row) : null,
+  unpriced: row?.unpriced ?? 0,
+  mixedCurrencies: (row?.currencies ?? 0) > 1,
+});
+
+const spendingIn = async (
+  db: DrizzleDatabase,
+  team: TeamInPeriod,
+): Promise<readonly SpendingRow[]> => {
+  const { current, previous } = team.period;
+  const result = await db.execute<SpendingRow>(sql`
+    select
+      spent.is_current,
+      spent.day,
+      grouping(spent.day)::int as all_days,
+      sum(spent.cost::float8 order by ${spentInOrder}) filter (where ${spentPriced}) as amount,
+      min(spent.currency) filter (where ${spentPriced}) as currency,
+      count(distinct spent.currency) filter (where ${spentPriced})::int as currencies,
+      count(*) filter (where not (${spentPriced}))::int as unpriced
+    from (
+      select
+        spent.*,
+        spent.ended_at >= ${asUtc(current.from)} as is_current,
+        to_char(spent.ended_at at time zone 'UTC', 'YYYY-MM-DD') as day
+      from (${spentIn(team, { from: previous.from, to: current.to })}) as spent
+    ) as spent
+    group by grouping sets ((spent.is_current), (spent.is_current, spent.day))
+    having spent.is_current or grouping(spent.day) = 1
+  `);
+
+  return result.rows;
+};
+
 const peopleIn = async (
   db: DrizzleDatabase,
   team: TeamInPeriod,
@@ -163,15 +217,14 @@ const markersIn = async (
 
 const headlineCountsFrom = (
   tally: TallyCounts,
+  spending: Spending,
   tasks: TasksRow | undefined,
   actions: ActionsRow | undefined,
   people: readonly string[],
 ): HeadlineCounts => ({
   runs: tally.runs,
   tasks: tasks?.tasks ?? 0,
-  spend: tally.cost,
-  unpriced: tally.unpriced,
-  mixedCurrencies: tally.mixedCurrencies,
+  ...spending,
   actions: actions?.actions ?? 0,
   people: [...people].sort(),
 });
@@ -181,49 +234,47 @@ export const overviewCountsIn = async (
   team: TeamInPeriod,
 ): Promise<OverviewCounts> => {
   const every = await teamCountsIn(db, team);
-  const stations = await stationCountsIn(db, team, 'station-work');
+  const stations = await stationCountsIn(db, team);
   const leftOut = await leftOutIn(db, team);
   const tasks = await tasksIn(db, team);
   const actions = await actionsIn(db, team);
   const people = await peopleIn(db, team);
   const deliveries = await pullRequestDeliveriesIn(db, team);
   const markers = await markersIn(db, team);
-  const failingBefore = await failingIn(
-    db,
-    team,
-    team.period.previous,
-    'station-work',
+  const failingBefore = await failingIn(db, team, team.period.previous);
+  const spending = await spendingIn(db, team);
+  const spentOn = new Map(
+    spending.flatMap((row) =>
+      row.all_days === 0 && row.day !== null ? [[row.day, row] as const] : [],
+    ),
   );
   const headlineOf = (current: boolean, tally: TallyCounts) =>
     headlineCountsFrom(
       tally,
+      spendingOf(
+        spending.find(
+          (each) => each.all_days === 1 && each.is_current === current,
+        ),
+      ),
       tasks.find((each) => each.is_current === current),
       actions.find((each) => each.is_current === current),
       people
         .filter((each) => each.is_current === current)
         .map((each) => each.person),
     );
+  const days = [...new Set([...every.byDay.keys(), ...spentOn.keys()])].sort();
 
   return {
     current: headlineOf(true, every.current),
     previous: headlineOf(false, every.previous),
     deliveries,
     spending: new Map(
-      [...every.byDay].flatMap(([day, tally]): [string, DaySpending][] =>
-        tally.runs > 0
-          ? [
-              [
-                day,
-                {
-                  runs: tally.runs,
-                  spend: tally.cost,
-                  unpriced: tally.unpriced,
-                  mixedCurrencies: tally.mixedCurrencies,
-                },
-              ],
-            ]
-          : [],
-      ),
+      days.flatMap((day): [string, DaySpending][] => {
+        const runs = every.byDay.get(day)?.runs ?? 0;
+        const spent = spentOn.get(day);
+
+        return runs > 0 || spent ? [[day, { runs, ...spendingOf(spent) }]] : [];
+      }),
     ),
     markers,
     stations,

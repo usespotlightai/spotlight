@@ -7,7 +7,10 @@ import type {
   InsightsCostDto,
   StationCacheUseDto,
 } from '@insights/application/dto/insights.dto';
-import { FLOW_NODE_KINDS } from '@insights/domain/services/cost-breakdown';
+import {
+  COST_SLICE_KINDS,
+  FLOW_NODE_KINDS,
+} from '@insights/domain/services/cost-breakdown';
 import {
   DeltaResponseDto,
   deltaResponseOf,
@@ -18,11 +21,19 @@ import { MoneyResponseDto } from '@platform/http/dto/money.response.dto';
 
 export class CostSliceResponseDto {
   @ApiProperty({
+    enum: COST_SLICE_KINDS,
+    example: 'station',
+    description:
+      'What kind of slice it is: the split’s own kind, or agent-chats for the team’s Agent chats among stations',
+  })
+  readonly kind: (typeof COST_SLICE_KINDS)[number];
+
+  @ApiProperty({
     nullable: true,
     type: String,
     example: 'claude-sonnet-4',
     description:
-      'What the slice is: a harness, model, station id or repository; none for the harness’s own model, the team’s Agent chats among stations, or runs with no repository',
+      'Which harness, model, station id or repository; none for the harness’s own model, the Agent chats, or runs with no repository',
   })
   readonly key: string | null;
 
@@ -43,11 +54,20 @@ export class CostSliceResponseDto {
   })
   readonly runs: number;
 
+  @ApiProperty({
+    example: true,
+    description:
+      'Whether Traces lists any of its runs; false for a slice made only of Agent chat runs, which Traces does not list',
+  })
+  readonly traced: boolean;
+
   constructor(slice: CostSliceDto) {
+    this.kind = slice.kind;
     this.key = slice.key;
     this.amount = slice.amount;
     this.share = slice.share;
     this.runs = slice.runs;
+    this.traced = slice.traced;
   }
 }
 
@@ -110,14 +130,14 @@ export class CostFlowNodeResponseDto {
   readonly id: string;
 
   @ApiProperty({ enum: FLOW_NODE_KINDS })
-  readonly kind: string;
+  readonly kind: (typeof FLOW_NODE_KINDS)[number];
 
   @ApiProperty({
     nullable: true,
     type: String,
     example: 'claude-sonnet-4',
     description:
-      'The model, station id or repository; none for the harness’s own model, the team’s Agent chats as a station, or no repository',
+      'The model, station id or repository; none for the harness’s own model, the Agent chats, or no repository',
   })
   readonly key: string | null;
 

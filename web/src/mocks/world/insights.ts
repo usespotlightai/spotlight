@@ -218,6 +218,7 @@ const worthImprovingOf = (
           lineId: profile.lineId,
           stationId: profile.stationId,
           runs: now.length,
+          timedOut: now.filter((run) => run.failure === 'timed-out').length,
           signals,
           worstBy: Math.round(worstBy * 10) / 10,
           mixedCurrencies: false,
@@ -697,16 +698,19 @@ export const peopleOf = (
 const slicesOf = (
   runs: readonly HistoryRun[],
   keyOf: (run: HistoryRun) => string | null,
+  kind: CostSliceResponseDto['kind'],
 ): CostSliceResponseDto[] =>
   distinct(runs.map(keyOf))
     .map((key) => {
       const matching = runs.filter((run) => keyOf(run) === key);
       const amount = sumOf(matching.map((run) => run.cost?.amount ?? 0));
       return {
+        kind,
         key,
         amount: cents(amount),
         share: shareOf(amount, sumOf(runs.map((run) => run.cost?.amount ?? 0))),
         runs: matching.length,
+        traced: true,
       };
     })
     .sort((one, other) => other.amount - one.amount);
@@ -721,7 +725,7 @@ const flowOfCost = (runs: readonly HistoryRun[]) => {
     kind: CostFlowNodeResponseDto['kind'],
     keyOf: (run: HistoryRun) => string | null,
   ): CostFlowNodeResponseDto[] =>
-    slicesOf(priced, keyOf).map(({ key }) => ({
+    slicesOf(priced, keyOf, kind).map(({ key }) => ({
       id: nodeId(kind, key),
       kind,
       key,
@@ -799,10 +803,10 @@ export const costOf = (
       spend: moneyOf(spend),
       unpriced: runs.filter((run) => run.cost === null).length,
       mixedCurrencies: false,
-      byHarness: slicesOf(runs, (run) => run.harness),
-      byModel: slicesOf(runs, (run) => run.model),
-      byStation: slicesOf(runs, (run) => run.stationId),
-      byRepository: slicesOf(runs, repositoryOf),
+      byHarness: slicesOf(runs, (run) => run.harness, 'harness'),
+      byModel: slicesOf(runs, (run) => run.model, 'model'),
+      byStation: slicesOf(runs, (run) => run.stationId, 'station'),
+      byRepository: slicesOf(runs, repositoryOf, 'repository'),
       ...flowOfCost(runs),
       cache: cacheOf(runs),
       cacheByStation: distinct(runs.map((run) => run.stationId))

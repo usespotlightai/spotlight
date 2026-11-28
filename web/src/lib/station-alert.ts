@@ -46,6 +46,16 @@ const MOVED_FROM: Record<
   same: 'the same as',
 };
 
+const timedOutOf = (alert: StationAlertFiring): string => {
+  if (alert.rule.measure !== 'failed_rate' || !(alert.timedOut > 0)) {
+    return '';
+  }
+
+  return alert.rule.over === 1
+    ? ' It timed out.'
+    : ` ${alert.timedOut} of them timed out.`;
+};
+
 export const formatRule = (alert: StationAlertFiring): string =>
   alertPhrase(alert.rule, alert.currency);
 
@@ -65,7 +75,7 @@ export const formatFiring = (alert: StationAlertFiring): string => {
     return `${runs.charAt(0).toUpperCase()}${runs.slice(1)} cost ${shown(alert.value)}${each}${before}.`;
   }
 
-  return `${shown(alert.value)} of ${lastRuns(over)} ${DID[measure][over === 1 ? 1 : 0]}${before}.`;
+  return `${shown(alert.value)} of ${lastRuns(over)} ${DID[measure][over === 1 ? 1 : 0]}${before}.${timedOutOf(alert)}`;
 };
 
 const formatChange = (
