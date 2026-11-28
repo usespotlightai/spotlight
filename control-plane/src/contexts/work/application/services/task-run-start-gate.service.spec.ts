@@ -37,7 +37,7 @@ const gating = (viewed = true, failure: Error | null = null) => {
     before,
     gate: new TaskRunStartGate(
       partial<TaskViewsPort>({ of }),
-      partial<LifecycleHooksPort>({ before }),
+      partial<LifecycleHooksPort>({ beforeRunStart: before }),
     ),
   };
 };
@@ -63,9 +63,36 @@ describe('TaskRunStartGate', () => {
     expect(of).toHaveBeenCalledWith('task_1', 'run_1');
     expect(before).toHaveBeenCalledWith(
       { taskId: 'task_1', runId: 'run_1' },
-      { on: 'run.starting' },
       UNTIL,
     );
+  });
+
+  it('passes on what each hook adds, named by the hook', async () => {
+    const gate = new TaskRunStartGate(
+      partial<TaskViewsPort>({
+        of: async (taskId: string, runId: string | null) =>
+          partial<TaskViewDto>({ taskId, runId }),
+      }),
+      partial<LifecycleHooksPort>({
+        beforeRunStart: async () => ({
+          kind: 'allowed',
+          sections: [{ hook: 'failing-test', text: 'api.spec.ts fails' }],
+        }),
+      }),
+    );
+
+    expect(
+      await gate.mayStart(
+        starting(
+          WorkRequesters.task(TaskId.of('task_1'), TaskRevision.of(0), TEAM),
+        ),
+        UNTIL,
+      ),
+    ).toEqual({
+      kind: 'allowed',
+      sections: [{ hook: 'failing-test', text: 'api.spec.ts fails' }],
+      skipped: null,
+    });
   });
 
   it('lets a chat’s run start without asking a hook', async () => {
@@ -76,7 +103,7 @@ describe('TaskRunStartGate', () => {
         starting(WorkRequesters.chat(ChatId.of('chat_1'), TEAM)),
         UNTIL,
       ),
-    ).toEqual({ kind: 'allowed' });
+    ).toEqual({ kind: 'allowed', sections: [], skipped: null });
     expect(before).not.toHaveBeenCalled();
   });
 
@@ -90,7 +117,7 @@ describe('TaskRunStartGate', () => {
         ),
         UNTIL,
       ),
-    ).toEqual({ kind: 'allowed' });
+    ).toEqual({ kind: 'allowed', sections: [], skipped: null });
     expect(before).not.toHaveBeenCalled();
   });
 

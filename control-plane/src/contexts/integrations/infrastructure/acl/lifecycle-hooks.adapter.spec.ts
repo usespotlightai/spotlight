@@ -1,8 +1,10 @@
 import type { HooksListening } from '@integrations/application/services/hooks-listening.service';
 import type { LifecycleHookTriggers } from '@integrations/application/services/lifecycle-hook-triggers.service';
 import type { RunBeforeHooks } from '@integrations/application/services/run-before-hooks.service';
+import { HookBrief } from '@integrations/domain/value-objects/hook-brief.vo';
 import { HookDecision } from '@integrations/domain/value-objects/hook-decision.vo';
 import { runStarting } from '@integrations/domain/value-objects/hook-event-facts.fake-spec';
+import { HookKey } from '@integrations/domain/value-objects/hook-key.vo';
 import { HookOccurrenceKey } from '@integrations/domain/value-objects/hook-occurrence-key.vo';
 import { LifecycleHooks } from '@integrations/infrastructure/acl/lifecycle-hooks.adapter';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -83,12 +85,13 @@ describe('LifecycleHooks', () => {
       .mockResolvedValueOnce(HookDecision.allowed())
       .mockResolvedValueOnce(HookDecision.denied('The hook dba says no'));
     const { hooks } = setUp(decide);
-    const starting = { on: 'run.starting' as const };
+    const until = new Date('2026-11-27T09:01:00.000Z');
 
-    await expect(hooks.before(TASK, starting)).resolves.toEqual({
+    await expect(hooks.beforeRunStart(TASK, until)).resolves.toEqual({
       kind: 'allowed',
+      sections: [],
     });
-    await expect(hooks.before(TASK, starting)).resolves.toEqual({
+    await expect(hooks.beforeRunStart(TASK, until)).resolves.toEqual({
       kind: 'denied',
       reason: 'The hook dba says no',
     });
@@ -98,7 +101,38 @@ describe('LifecycleHooks', () => {
         runId: RunId.of('run_1'),
       }),
       runStarting(),
-      null,
+      until,
     );
+  });
+
+  it('answers a tool hook with no briefing sections', async () => {
+    const section = HookBrief.from(HookKey.of('audit'), 'some text');
+    const { hooks } = setUp(
+      vi.fn().mockResolvedValue(HookDecision.allowed(section ? [section] : [])),
+    );
+
+    await expect(
+      hooks.before(TASK, { on: 'tool.using', tool: 'ci.rerun', inputs: {} }),
+    ).resolves.toEqual({ kind: 'allowed' });
+  });
+
+  it('hands Work the text the hooks add to the briefing', async () => {
+    const section = HookBrief.from(
+      HookKey.of('failing-test'),
+      'The failing test is api.spec.ts',
+    );
+    const decide = vi
+      .fn()
+      .mockResolvedValue(HookDecision.allowed(section ? [section] : []));
+    const { hooks } = setUp(decide);
+
+    await expect(
+      hooks.beforeRunStart(TASK, new Date('2026-11-27T09:01:00.000Z')),
+    ).resolves.toEqual({
+      kind: 'allowed',
+      sections: [
+        { hook: 'failing-test', text: 'The failing test is api.spec.ts' },
+      ],
+    });
   });
 });

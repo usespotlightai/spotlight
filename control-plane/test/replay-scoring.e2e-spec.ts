@@ -64,6 +64,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
+import { insertRuns, noteEndedRunsOf } from './support/ended-runs';
 import { eventually } from './support/eventually';
 import { changing } from './support/harness-events';
 import { keptSet } from './support/kept-sets';
@@ -245,7 +246,7 @@ const anOriginal = async (accepted: boolean): Promise<Original> => {
     finishedAt: at,
     workingCopyReleasedAt: at,
   });
-  await db.insert(schema.run).values({
+  await insertRuns(db, {
     id: runId,
     workspaceId: team.workspaceId.value,
     ...requestedByTask(taskId, { teamId: team.teamId.value }),
@@ -834,10 +835,16 @@ describe('a task run’s change', () => {
 
     // The replay above can leave a run queued once its entries are scored, and a claim may hand it out before
     // this run: claims take the first runs of each line, not the one run with the highest priority.
-    await db
+    const cancelled = await db
       .update(schema.run)
       .set({ state: 'cancelled', endedAt: new Date() })
-      .where(eq(schema.run.state, 'queued'));
+      .where(eq(schema.run.state, 'queued'))
+      .returning({ id: schema.run.id });
+
+    await noteEndedRunsOf(
+      db,
+      cancelled.map((each) => each.id),
+    );
 
     await db.insert(schema.task).values({
       id: taskId,
@@ -850,7 +857,7 @@ describe('a task run’s change', () => {
       createdById: team.owner.value,
       assigneeId: team.owner.value,
     });
-    await db.insert(schema.run).values({
+    await insertRuns(db, {
       id: runId,
       workspaceId: team.workspaceId.value,
       ...requestedByTask(taskId, { teamId: team.teamId.value }),

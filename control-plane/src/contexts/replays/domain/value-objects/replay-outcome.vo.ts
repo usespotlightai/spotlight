@@ -12,14 +12,27 @@ import type { ReplayState } from '@replays/domain/value-objects/replay-state';
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { runCostOf } from '@shared-kernel/domain/value-objects/model-usage.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 interface OutcomeMeasures {
-  readonly steps: number;
+  readonly steps: number | null;
   readonly ms: number | null;
-  readonly cost: Money | null;
+  readonly harnessCost: Money | null;
+  readonly meteredCalls: number;
+  readonly meteredCost: Money | null;
+  readonly tokens: number | null;
 }
+
+export const totalCostOf = (measures: OutcomeMeasures): Money | null => {
+  const total = runCostOf(measures.harnessCost, {
+    calls: measures.meteredCalls,
+    cost: measures.meteredCost,
+  });
+
+  return total && Money.of(total.amount, total.currency);
+};
 
 export interface OutcomeVerdict {
   readonly value: number;

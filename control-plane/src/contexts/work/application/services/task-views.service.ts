@@ -16,6 +16,10 @@ import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { DispatchRepository } from '@work/domain/repositories/dispatch.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { repositoriesForTask } from '@work/domain/services/task-checkouts';
+import {
+  stationOfDispatch,
+  taskOfDispatch,
+} from '@work/domain/value-objects/dispatch-subject';
 
 export class TaskViews implements TaskViewsPort {
   constructor(
@@ -38,12 +42,13 @@ export class TaskViews implements TaskViewsPort {
       ? (await this.dispatches.find(RunId.of(runId)))?.subject
       : null;
 
+    const ranFor = subject ? taskOfDispatch(subject) : null;
+    const ranAt = subject ? stationOfDispatch(subject) : null;
+
     return this.viewOf(
       task,
       runId ?? task.currentRunId?.value ?? null,
-      subject?.kind === 'task' && subject.taskId.equals(task.id)
-        ? subject.stationId
-        : task.stationId,
+      ranAt && ranFor?.equals(task.id) ? ranAt : task.stationId,
     );
   }
 

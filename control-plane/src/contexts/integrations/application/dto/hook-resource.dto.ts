@@ -34,6 +34,7 @@ export interface HookResourceDto {
   readonly when: string | null;
   readonly vars: Readonly<Record<string, string>>;
   readonly steps: readonly HookStepView[];
+  readonly brief: string | null;
   readonly signing: WrittenHookSigning | null;
   readonly failure: HookOnFailure;
   readonly timeoutSeconds: number;

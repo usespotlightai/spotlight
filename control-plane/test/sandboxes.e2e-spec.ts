@@ -33,6 +33,7 @@ import {
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
+import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
 import { deleteRunnersOf } from './support/runners';
 import {
@@ -111,7 +112,7 @@ describe('sandboxes (e2e)', () => {
         ) ?? null)
       : null;
 
-    await db.insert(schema.run).values({
+    await insertRuns(db, {
       id,
       workspaceId,
       harness: input.harness ?? 'dev',

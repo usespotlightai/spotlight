@@ -9,6 +9,7 @@ import type {
   Delivered,
   HappeningDeclaration,
   WebhookProviderPort,
+  WebhookReading,
 } from '@integrations/application/ports/webhook-provider.port';
 import {
   type PullRequestActivityFacts,
@@ -290,8 +291,11 @@ export class GitHubWebhookProvider
     await this.github.receive(delivered);
   }
 
-  async read(delivered: Delivered): Promise<readonly Happened[]> {
-    return (await this.github.activityIn(delivered)).flatMap(happenedIn);
+  async read(delivered: Delivered): Promise<WebhookReading> {
+    return {
+      happenings: (await this.github.activityIn(delivered)).flatMap(happenedIn),
+      unread: 0,
+    };
   }
 
   conflicted(conflict: ConflictedPullRequest): readonly Happened[] {

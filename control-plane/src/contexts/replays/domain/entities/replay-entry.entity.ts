@@ -13,9 +13,11 @@ import {
 import type { EntryReason } from '@replays/domain/value-objects/entry-reason';
 import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
+import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayEnding } from '@replays/domain/value-objects/replay-ending';
 import { spendOf } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { RunEnd } from '@replays/domain/value-objects/run-end.vo';
+import { SkippedHook } from '@replays/domain/value-objects/skipped-hook.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { UnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -49,6 +51,8 @@ interface EntryState {
   readonly secondJudging: EntryJudging | null;
   readonly recheck: ChangeChecks | null;
   readonly pairing: EntryPairing | null;
+  readonly skippedHooks: readonly SkippedHook[];
+  readonly skippedHooksAttempt: number;
 }
 
 const sameSpend = (one: ModelSpent | null, other: ModelSpent | null): boolean =>
@@ -87,10 +91,22 @@ export class ReplayEntry {
       secondJudging: null,
       recheck: null,
       pairing: null,
+      skippedHooks: [],
+      skippedHooksAttempt: 0,
     });
   }
 
   static rehydrate(state: EntryState): ReplayEntry {
+    if (
+      !Number.isSafeInteger(state.skippedHooksAttempt) ||
+      state.skippedHooksAttempt < 0 ||
+      (state.skippedHooksAttempt === 0 && state.skippedHooks.length > 0)
+    ) {
+      throw new InconsistentStateError(
+        'replay entry',
+        'skipped hooks without saying on which attempt',
+      );
+    }
     if (state.run === null && (state.queued || state.end || state.measures)) {
       throw new InconsistentStateError(
         'replay entry',
@@ -195,6 +211,10 @@ export class ReplayEntry {
     return this.state.measures;
   }
 
+  get runSpent(): ModelSpent | null {
+    return this.state.measures?.spent ?? null;
+  }
+
   get checks(): ChangeChecks | null {
     return this.state.checks;
   }
@@ -207,14 +227,33 @@ export class ReplayEntry {
     return this.state.generationSpent;
   }
 
+  get totalCost(): Money | null {
+    return this.state.measures?.totalCost ?? null;
+  }
+
+  get tokens(): number | null {
+    const counted = this.state.measures?.countedTokens ?? [];
+
+    return counted.length === 0
+      ? null
+      : counted.reduce((sum, each) => sum + each, 0);
+  }
+
   get spent(): ModelSpent {
+    const runSpent = this.runSpent;
+
     return spendOf([
-      ModelSpent.of(
-        this.state.measures?.cost ? [this.state.measures.cost] : [],
-        0,
-      ),
+      ...(runSpent ? [runSpent] : []),
       ...(this.state.generationSpent ? [this.state.generationSpent] : []),
     ]);
+  }
+
+  get skippedHooks(): readonly SkippedHook[] {
+    return this.state.skippedHooks;
+  }
+
+  get skippedHooksAttempt(): number {
+    return this.state.skippedHooksAttempt;
   }
 
   get pairing(): EntryPairing | null {
@@ -222,9 +261,12 @@ export class ReplayEntry {
   }
 
   get changed(): boolean {
+    const changedLines = this.state.measures?.changedLines ?? null;
+
     return (
       this.state.end?.ending === 'completed' &&
-      (this.state.measures?.changedLines ?? 0) > 0
+      changedLines !== null &&
+      changedLines > 0
     );
   }
 
@@ -406,15 +448,15 @@ export class ReplayEntry {
       return true;
     }
 
-    const end = this.state.end;
-
-    return (
-      end !== null && (this.state.measures !== null || !end.isUsageRecorded)
-    );
+    return this.state.end !== null && this.state.measures !== null;
   }
 
   get occupiesARunner(): boolean {
     return this.state.run !== null && !this.hasEnded;
+  }
+
+  get holdsARunner(): boolean {
+    return this.occupiesARunner && this.state.end === null;
   }
 
   get isUnconfirmed(): boolean {
@@ -490,6 +532,24 @@ export class ReplayEntry {
     return this.state.end || this.state.unreplayableReason !== null
       ? this
       : this.with({ end, queued: true });
+  }
+
+  hooksSkipped(attempt: number, skipped: readonly SkippedHook[]): ReplayEntry {
+    const { skippedHooksAttempt, skippedHooks } = this.state;
+
+    if (attempt < skippedHooksAttempt) {
+      return this;
+    }
+
+    const distinct = SkippedHook.distinct(skipped);
+    const same =
+      attempt === skippedHooksAttempt &&
+      distinct.length === skippedHooks.length &&
+      distinct.every((each, at) => each.equals(skippedHooks[at]));
+
+    return same
+      ? this
+      : this.with({ skippedHooks: distinct, skippedHooksAttempt: attempt });
   }
 
   measured(measures: EntryMeasures): ReplayEntry {

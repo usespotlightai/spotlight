@@ -66,8 +66,7 @@ const node = (
   startedAt: iso(0),
   ms: 1_000,
   category: 'agent',
-  cost: null,
-  currency: null,
+  spend: null,
   step: null,
   place: null,
   span: null,
@@ -88,8 +87,12 @@ const trace = (): Trace => ({
       name: 'Implementation',
       kind: 'run',
       ms: 60_000,
-      cost: 0.066,
-      currency: 'USD',
+      spend: {
+        known: true,
+        totalCost: 0.066,
+        meteredCost: null,
+        currency: 'USD',
+      },
       children: [
         node({
           id: 'run_1:prepare',
@@ -210,6 +213,35 @@ describe('TraceView', () => {
     view();
 
     expect(rows()[0]).toHaveTextContent('$0.07');
+  });
+
+  it('says the cost of a run is unknown where Spotlight could not read what it used', async () => {
+    const user = userEvent.setup();
+    const known = trace();
+
+    scores.mockImplementation((runId: string) =>
+      runScoresOf(runId, 'task_1', {}),
+    );
+    render(
+      <TraceView
+        trace={{
+          ...known,
+          roots: known.roots.map((run) => ({
+            ...run,
+            spend: { known: false },
+          })),
+        }}
+        teamId="team_1"
+      />,
+    );
+
+    expect(rows()[0]).toHaveTextContent('cost unknown');
+    expect(rows()[0]).not.toHaveTextContent('$');
+
+    await user.click(screen.getByRole('button', { name: 'Implementation' }));
+
+    expect(screen.getByText('Cost')).toBeInTheDocument();
+    expect(screen.getByText('Unknown')).toBeInTheDocument();
   });
 
   it('marks what failed', () => {

@@ -1,3 +1,4 @@
+import type { RunSpendFacts } from '@runs/application/contracts/run-journal.contract';
 import type {
   Trace,
   TraceNode,
@@ -5,11 +6,22 @@ import type {
 import type {
   TaskTraceDto,
   TraceNodeDto,
+  TraceSpendDto,
 } from '@work/application/dto/task-trace.dto';
 import {
   spanToDto,
   stepToDto,
 } from '@work/application/mappers/run-journal.mapper';
+
+const spendToDto = (spend: RunSpendFacts): TraceSpendDto =>
+  spend.known
+    ? {
+        known: true,
+        totalCost: spend.totalCost?.amount ?? null,
+        meteredCost: spend.meteredCost?.amount ?? null,
+        currency: (spend.totalCost ?? spend.meteredCost)?.currency ?? null,
+      }
+    : { known: false };
 
 const nodeToDto = (node: TraceNode): TraceNodeDto => ({
   id: node.id,
@@ -18,8 +30,7 @@ const nodeToDto = (node: TraceNode): TraceNodeDto => ({
   startedAt: node.from.toISOString(),
   ms: node.to.getTime() - node.from.getTime(),
   category: node.category,
-  cost: node.cost?.amount ?? null,
-  currency: node.cost?.currency ?? null,
+  spend: node.spend && spendToDto(node.spend),
   step: node.step && stepToDto(node.step),
   place: node.place,
   span: node.span && spanToDto(node.span),

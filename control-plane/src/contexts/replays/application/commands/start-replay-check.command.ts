@@ -4,6 +4,8 @@ interface ChangedHook {
   readonly key: string;
   readonly lines: readonly string[];
   readonly stations: readonly string[];
+  readonly definition?: Readonly<Record<string, unknown>> | null;
+  readonly removed?: boolean;
 }
 
 interface ChangedIntegration {

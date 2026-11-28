@@ -458,6 +458,7 @@ import {
   TRIAL_FACTS,
   type TrialFactsPort,
 } from '@work/application/ports/trial-facts.port';
+import { TRIAL_START_HOOKS } from '@work/application/ports/trial-start-hooks.port';
 import { TRIALABLE_RUNS } from '@work/application/ports/trialable-runs.port';
 import {
   TURN_RETAKES,
@@ -612,6 +613,7 @@ import { ToolUsedHooks } from '@work/application/services/tool-used-hooks.servic
 import { TouchedFiles } from '@work/application/services/touched-files';
 import { TraceScopes } from '@work/application/services/trace-scopes.service';
 import { TracesLoader } from '@work/application/services/traces-loader.service';
+import { TrialStartHooks } from '@work/application/services/trial-start-hooks.service';
 import { TrialableRuns } from '@work/application/services/trialable-runs.service';
 import { Turns } from '@work/application/services/turns.service';
 import { WorkAccess } from '@work/application/services/work-access.service';
@@ -1057,6 +1059,15 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
       return gate;
     },
+  },
+  {
+    provide: TRIAL_START_HOOKS,
+    inject: [DISPATCH_REPOSITORY, TASK_VIEWS, LIFECYCLE_HOOKS],
+    useFactory: (
+      dispatches: DispatchRepository,
+      taskViews: TaskViewsPort,
+      hooks: LifecycleHooksPort,
+    ) => new TrialStartHooks(dispatches, taskViews, hooks),
   },
   {
     provide: DrizzleWorkArchiveHolders,

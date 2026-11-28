@@ -1,4 +1,5 @@
 import { BestValueMark } from '@/components/features/insights/BestValueMark';
+import { CandidateCost } from '@/components/features/insights/candidates/CandidateCost';
 import { GainTrack } from '@/components/features/insights/candidates/GainTrack';
 import { ReplayStateIcon } from '@/components/features/insights/candidates/ReplayStateIcon';
 import { ConfigPlan } from '@/components/features/insights/changes/ConfigPlan';
@@ -13,16 +14,10 @@ import {
 } from '@/components/shared/nested-table/nested-rows';
 import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { RowDetail } from '@/components/shared/nested-table/RowDetail';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
 import { configPlan, hasTextDiff } from '@/lib/config-plan';
 import { formatCount } from '@/lib/insights';
 import {
   changeLinkOf,
-  costBasisNote,
   formatCostPerRun,
   formatSource,
   heldOutBrief,
@@ -47,8 +42,6 @@ export function CandidateComparisonRow({
   const entries = configPlan(changes);
   const wide = hasTextDiff(entries);
   const link = changeLinkOf(candidate);
-  const cost = formatCostPerRun(shown.costPerRun, candidate.currency);
-  const costNote = costBasisNote(candidate);
   return (
     <ExpandingRow
       slot="replayed-candidate"
@@ -98,19 +91,7 @@ export function CandidateComparisonRow({
             <GainTrack gain={candidate.gainOverLive} />
           </div>
           <NestedCell heading="Cost per run" strong>
-            {nonEmpty(costNote) ? (
-              <Tooltip>
-                <TooltipTrigger
-                  // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- the trigger renders this button around its children
-                  render={<button type="button" className="outline-none" />}
-                >
-                  {cost}
-                </TooltipTrigger>
-                <TooltipContent className="text-xs">{costNote}</TooltipContent>
-              </Tooltip>
-            ) : (
-              cost
-            )}
+            <CandidateCost candidate={candidate} />
           </NestedCell>
           <NestedCell heading="Live cost">
             {shown.liveCostPerRun === null

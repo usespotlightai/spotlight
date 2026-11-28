@@ -11,7 +11,10 @@ import {
 import { RecordLineChange } from '@replays/application/services/record-line-change.service';
 import { RecordReplayChangeReview } from '@replays/application/services/record-replay-change-review.service';
 import { RecordReplayRunEnding } from '@replays/application/services/record-replay-run-ending.service';
-import { RecordReplayRunUsage } from '@replays/application/services/record-replay-run-usage.service';
+import {
+  RecordReplayRunUsage,
+  type ReplayRunUsageReceived,
+} from '@replays/application/services/record-replay-run-usage.service';
 import { RecordReplayVerdict } from '@replays/application/services/record-replay-verdict.service';
 import {
   REPLAY_REVISION_ATTEMPTS,
@@ -458,14 +461,28 @@ describe('RecordLineChange', () => {
   });
 });
 
-const usageOf = (runId: string) => ({
+type MeasuredUsageReceived = Extract<
+  ReplayRunUsageReceived['usage'],
+  { known: true }
+>;
+
+const usageOf = (
+  runId: string,
+  over: Partial<MeasuredUsageReceived> = {},
+): ReplayRunUsageReceived => ({
   runId,
-  ms: 60_000,
-  steps: 12,
-  changedLines: 4,
-  cost: 0.5,
-  currency: 'USD',
-  tokens: { input: 10, output: 5, cacheRead: null, cacheWrite: null },
+  usage: {
+    known: true,
+    ms: 60_000,
+    steps: 12,
+    changedLines: 4,
+    harnessCost: 0.5,
+    harnessCurrency: 'USD',
+    tokens: { input: 10, output: 5, cacheRead: null, cacheWrite: null },
+    metered: { calls: 0, inputTokens: 0, outputTokens: 0, cost: null },
+    spent: { costs: [{ amount: 0.5, currency: 'USD' }], unpricedCalls: 0 },
+    ...over,
+  },
 });
 
 const endedOf = (runId: string) => ({
@@ -489,24 +506,30 @@ const endingOf = (replays: ReplayRepository) =>
   );
 
 describe('RecordReplayRunEnding and RecordReplayRunUsage', () => {
-  it('record a replay run’s end and usage on its entry, whichever comes first', async () => {
+  it('record a replay run’s end and usage on its entry, counting what its tools cost', async () => {
     await memory.replayRepository.add(aReplay({ count: 1 }));
     await dispatching().processDue();
     const run = memory.replays.get('replay_1')?.entries[0]?.run?.value ?? '';
 
-    await new RecordReplayRunUsage(
+    const recording = new RecordReplayRunUsage(
       memory.replayRepository,
       TRANSACTION,
       CLOCK,
-    ).usageRecorded({
-      runId: run,
-      ms: 60_000,
-      steps: 12,
-      changedLines: 4,
-      cost: 0.5,
-      currency: 'USD',
-      tokens: { input: 10, output: 5, cacheRead: null, cacheWrite: null },
-    });
+    );
+    await recording.usageRecorded(
+      usageOf(run, {
+        metered: {
+          calls: 1,
+          inputTokens: 400,
+          outputTokens: 20,
+          cost: { amount: 0.25, currency: 'USD' },
+        },
+        spent: {
+          costs: [{ amount: 0.75, currency: 'USD' }],
+          unpricedCalls: 0,
+        },
+      }),
+    );
     await new RecordReplayRunEnding(
       memory.replayRepository,
       new InMemoryReplayRunDecisions(),
@@ -527,7 +550,67 @@ describe('RecordReplayRunEnding and RecordReplayRunUsage', () => {
     const replay = memory.replays.get('replay_1');
     expect(replay?.current).toBe('finished');
     expect(replay?.entries[0]?.ending).toBe('completed');
-    expect(replay?.spent.amount).toBe(0.5);
+    expect(replay?.entries[0]?.totalCost).toEqual(Money.of(0.75, 'USD'));
+    expect(replay?.entries[0]?.measures?.metered.cost).toEqual(
+      Money.of(0.25, 'USD'),
+    );
+    expect(replay?.entries[0]?.tokens).toBe(15);
+    expect(replay?.spent.amount).toBe(0.75);
+  });
+
+  it('keep the harness cost of a run in the budget where a tool call is unpriced, and count that call as unpriced', async () => {
+    await memory.replayRepository.add(aReplay({ count: 1 }));
+    await dispatching().processDue();
+    const run = memory.replays.get('replay_1')?.entries[0]?.run?.value ?? '';
+
+    await new RecordReplayRunUsage(
+      memory.replayRepository,
+      TRANSACTION,
+      CLOCK,
+    ).usageRecorded(
+      usageOf(run, {
+        metered: { calls: 1, inputTokens: 400, outputTokens: 20, cost: null },
+        spent: { costs: [{ amount: 0.5, currency: 'USD' }], unpricedCalls: 1 },
+      }),
+    );
+
+    const replay = memory.replays.get('replay_1');
+    expect(replay?.entries[0]?.totalCost).toBeNull();
+    expect(replay?.spent).toEqual(Money.of(0.5, 'USD'));
+    expect(replay?.unpricedRuns).toBe(1);
+  });
+
+  it('keep what a run spent in the replay’s currency, and count what it spent in another as unpriced', async () => {
+    await memory.replayRepository.add(aReplay({ count: 1 }));
+    await dispatching().processDue();
+    const run = memory.replays.get('replay_1')?.entries[0]?.run?.value ?? '';
+
+    await new RecordReplayRunUsage(
+      memory.replayRepository,
+      TRANSACTION,
+      CLOCK,
+    ).usageRecorded(
+      usageOf(run, {
+        metered: {
+          calls: 1,
+          inputTokens: 400,
+          outputTokens: 20,
+          cost: { amount: 0.2, currency: 'EUR' },
+        },
+        spent: {
+          costs: [
+            { amount: 0.5, currency: 'USD' },
+            { amount: 0.2, currency: 'EUR' },
+          ],
+          unpricedCalls: 0,
+        },
+      }),
+    );
+
+    const replay = memory.replays.get('replay_1');
+    expect(replay?.entries[0]?.totalCost).toBeNull();
+    expect(replay?.spent).toEqual(Money.of(0.5, 'USD'));
+    expect(replay?.unpricedRuns).toBe(1);
   });
 
   it('record a run’s end on top of usage another delivery saved first, without handing the delivery back', async () => {
@@ -628,6 +711,78 @@ describe('RecordReplayRunEnding and RecordReplayRunUsage', () => {
     });
 
     expect(memory.replays.size).toBe(0);
+  });
+});
+
+describe('RecordReplayRunUsage once runs record a run’s usage', () => {
+  const recording = () =>
+    new RecordReplayRunUsage(memory.replayRepository, TRANSACTION, CLOCK);
+
+  const unknownUsageOf = (runId: string): ReplayRunUsageReceived => ({
+    runId,
+    usage: { known: false },
+  });
+
+  const ended = async (
+    candidate = candidateOf('searched'),
+    outcome: 'completed' | 'cancelled' = 'completed',
+  ): Promise<string> => {
+    await memory.candidateRepository.add(candidate);
+    await memory.replayRepository.add(aReplay({ count: 1, candidate }));
+    await dispatching().processDue();
+    const run = memory.replays.get('replay_1')?.entries[0]?.run?.value ?? '';
+
+    await endingOf(memory.replayRepository).ended({
+      ...endedOf(run),
+      outcome,
+      next: outcome === 'completed' ? 'ship' : null,
+    });
+
+    return run;
+  };
+
+  it('finishes a replay whose checked run’s usage is unknown, saying its change is unknown, and counting one unpriced run', async () => {
+    const run = await ended(
+      candidateOf('searched', 'candidate_checked', null, 'npm test'),
+    );
+
+    expect(memory.replays.get('replay_1')?.current).toBe('running');
+
+    await recording().usageRecorded(unknownUsageOf(run));
+
+    const replay = memory.replays.get('replay_1');
+    expect(replay?.current).toBe('finished');
+    expect(replay?.entries[0]?.measures?.changedLines).toBeNull();
+    expect(replay?.entries[0]?.reasons.map((each) => each.code)).toEqual([
+      'change-unknown',
+    ]);
+    expect(replay?.unpricedRuns).toBe(1);
+    expect(replay?.spent).toEqual(Money.of(0, 'USD'));
+  });
+
+  it('counts a run once when its usage is announced again', async () => {
+    const run = await ended();
+
+    await recording().usageRecorded(usageOf(run));
+    await recording().usageRecorded(usageOf(run));
+
+    const replay = memory.replays.get('replay_1');
+    expect(replay?.current).toBe('finished');
+    expect(replay?.spent).toEqual(Money.of(0.5, 'USD'));
+    expect(replay?.unpricedRuns).toBe(0);
+  });
+
+  it('keeps the slot of a cancelled run until its usage comes, then counts what it spent', async () => {
+    const run = await ended(candidateOf('searched'), 'cancelled');
+
+    expect(memory.replays.get('replay_1')?.occupying).toHaveLength(1);
+
+    await recording().usageRecorded(usageOf(run));
+
+    const replay = memory.replays.get('replay_1');
+    expect(replay?.occupying).toEqual([]);
+    expect(replay?.entries[0]?.ending).toBe('stopped');
+    expect(replay?.spent).toEqual(Money.of(0.5, 'USD'));
   });
 });
 

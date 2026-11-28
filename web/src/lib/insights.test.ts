@@ -26,6 +26,7 @@ import {
   sankeyOf,
   shownDeltaOf,
   sliceFilter,
+  sliceName,
   sliceNamer,
   stationNamesOf,
   tallyTiles,
@@ -525,6 +526,33 @@ describe('cost', () => {
       ],
       links: [{ source: 0, target: 1, value: 4 }],
     });
+  });
+
+  it('names the spend of models that tools called Tool models, in the flow and in the slices', () => {
+    expect(
+      sankeyOf(
+        [
+          { id: 't', kind: 'tool-models', key: null },
+          { id: 's', kind: 'station', key: 'station_build' },
+        ],
+        [{ source: 't', target: 's', amount: 2 }],
+        named,
+      ).nodes[0],
+    ).toEqual({ name: 'Tool models', kind: 'tool-models' });
+    expect(
+      sliceName(
+        { key: null, toolModels: true, amount: 2, share: 0.1, runs: 3 },
+        'model',
+        named,
+      ),
+    ).toBe('Tool models');
+    expect(
+      sliceName(
+        { key: null, toolModels: false, amount: 2, share: 0.1, runs: 3 },
+        'model',
+        named,
+      ),
+    ).toBe('Harness default');
   });
 });
 

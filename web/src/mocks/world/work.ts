@@ -334,8 +334,7 @@ const node = (
 ): TraceNodeResponseDto => ({
   kind: 'phase',
   category: 'agent',
-  cost: null,
-  currency: null,
+  spend: null,
   step: null,
   place: null,
   span: null,
@@ -408,8 +407,12 @@ const runNode = (run: TaskRunResponseDto): TraceNodeResponseDto => {
   const ms = Math.max(to - from, PREPARE_MS + PUBLISH_MS + SECOND);
   const done = finished(run);
   const turnMs = ms - PREPARE_MS - (done ? PUBLISH_MS : 0);
-  const cost = story.spend?.cost ?? null;
-  const currency = cost === null ? null : 'USD';
+  const spend: TraceNodeResponseDto['spend'] = story.spend && {
+    known: true,
+    totalCost: story.spend.totalCost,
+    meteredCost: story.spend.meteredCost,
+    currency: story.spend.currency,
+  };
 
   return node({
     id: `run:${run.id}`,
@@ -418,8 +421,7 @@ const runNode = (run: TaskRunResponseDto): TraceNodeResponseDto => {
     startedAt: from,
     ms,
     category: run.state === 'failed' ? 'failed' : 'agent',
-    cost,
-    currency,
+    spend,
     egressEnforcement: egressEnforcementOf(run.id),
     children: [
       node({
@@ -434,8 +436,7 @@ const runNode = (run: TaskRunResponseDto): TraceNodeResponseDto => {
         name: `Turn · ${run.harness}`,
         startedAt: from + PREPARE_MS,
         ms: turnMs,
-        cost,
-        currency,
+        spend,
         children: withConnections(run, stepNodes(run, story)),
       }),
       ...(done

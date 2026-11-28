@@ -805,11 +805,27 @@ export type SankeyShown = {
   readonly links: { source: number; target: number; value: number }[];
 };
 
-const KIND_DIMENSION: Record<CostFlowNode['kind'], CostDimension> = {
+const TOOL_MODELS = 'Tool models';
+
+const KIND_DIMENSION: Record<
+  Exclude<CostFlowNode['kind'], 'tool-models'>,
+  CostDimension
+> = {
   model: 'model',
   station: 'station',
   repository: 'repository',
 };
+
+const nodeName = (node: CostFlowNode, named: SliceNamer): string =>
+  node.kind === 'tool-models'
+    ? TOOL_MODELS
+    : named(KIND_DIMENSION[node.kind], node.key);
+
+export const sliceName = (
+  slice: CostSlice,
+  dimension: CostDimension,
+  named: SliceNamer,
+): string => (slice.toolModels ? TOOL_MODELS : named(dimension, slice.key));
 
 export const sankeyOf = (
   nodes: readonly CostFlowNode[],
@@ -820,7 +836,7 @@ export const sankeyOf = (
 
   return {
     nodes: nodes.map((node) => ({
-      name: named(KIND_DIMENSION[node.kind], node.key),
+      name: nodeName(node, named),
       kind: node.kind,
     })),
     links: links.flatMap((link) => {
@@ -836,6 +852,7 @@ export const sankeyOf = (
 
 const SANKEY_DEPTH: Record<CostFlowNode['kind'], number> = {
   model: 0,
+  'tool-models': 0,
   station: 1,
   repository: 2,
 };
@@ -917,6 +934,7 @@ export type FlowLinkRow = {
 
 const STAGE_NAMES: Record<CostFlowNode['kind'], string> = {
   model: 'Model to station',
+  'tool-models': 'Model to station',
   station: 'Station to repository',
   repository: 'Repository',
 };

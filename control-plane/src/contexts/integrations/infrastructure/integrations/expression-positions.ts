@@ -93,10 +93,25 @@ const requestAt = (
   at(`${prefix}.capture.${ANY_SEGMENT}`, answered(scope), { addedVariables }),
 ];
 
+const USAGE = ['inputTokens', 'outputTokens', 'cost', 'currency', 'model'];
+
+const usageAt = (prefix: string, scope: Scope) =>
+  each(
+    prefix,
+    USAGE,
+    scope.and({
+      response: OUTSIDE,
+      status: OUTSIDE,
+      capture: 'map<string, dyn>',
+    }),
+    ['inputs'],
+  );
+
 const raiseAt = (prefix: string, scope: Scope) => {
   const addedVariables: readonly ExpressionAddedVariable[] = [
     'item',
     'captures',
+    'lookup',
   ];
   const carried = attaching(scope);
 
@@ -135,8 +150,12 @@ const eventsAt = (prefix: string, trigger: Scope) => {
 
   return [
     at(`${prefix}.forEach`, trigger, { returns: 'list' }),
-    at(`${prefix}.when`, trigger, { returns: 'bool', addedVariables }),
+    at(`${prefix}.when`, trigger, {
+      returns: 'bool',
+      addedVariables: [...addedVariables, 'lookup'],
+    }),
     ...requestAt(`${prefix}.lookup.request`, trigger, addedVariables),
+    at(`${prefix}.lookup.with`, trigger, { addedVariables }),
     at(`${prefix}.lookup.capture.${ANY_SEGMENT}`, answered(trigger), {
       addedVariables,
     }),
@@ -157,6 +176,7 @@ export const EXPRESSION_POSITIONS: readonly ExpressionPosition[] = [
   ...eventsAt(`poll.events.${ANY_SEGMENT}`, POLLED),
   ...callableBy(ACTION_CALLERS, [
     ...requestAt(`actions.${ANY_SEGMENT}.request`, ACTING, ['inputs']),
+    ...usageAt(`actions.${ANY_SEGMENT}.usage`, ACTING),
   ]),
   ...callableBy(ACTION_CALLERS.filter(sendsFiles), [
     at(`actions.${ANY_SEGMENT}.uploads.each`, UPLOADING, {
@@ -169,7 +189,7 @@ export const EXPRESSION_POSITIONS: readonly ExpressionPosition[] = [
   ]),
   at(`tools.${ANY_SEGMENT}.inputs.${ANY_SEGMENT}.default`, DEFAULTING),
   ...callableBy(
-    ['tool'],
+    ['tool', 'lookup'],
     [
       at(
         `tools.${ANY_SEGMENT}.output`,

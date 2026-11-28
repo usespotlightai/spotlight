@@ -4,6 +4,8 @@ import type { RunRequester } from '@runs/domain/value-objects/run-requester.vo';
 import {
   type AttemptReading,
   RunUsage,
+  type UnknownUsageReason,
+  UnknownRunUsage,
 } from '@runs/domain/value-objects/run-usage.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -24,37 +26,43 @@ export class RecordedRunUsage {
 
   static of(input: {
     run: UsingRun;
-    readings: readonly AttemptReading[];
+    readings: () => readonly AttemptReading[];
     skillHomes: readonly string[];
   }): RecordedRunUsage {
     return new RecordedRunUsage(
       input.run,
-      RunUsage.across(input.readings, input.skillHomes),
+      RunUsage.readFrom(input.readings, input.skillHomes),
     );
   }
 
+  static unknown(input: {
+    run: UsingRun;
+    reason: UnknownUsageReason;
+  }): RecordedRunUsage {
+    return new RecordedRunUsage(
+      input.run,
+      UnknownRunUsage.because(input.reason),
+    );
+  }
+
+  static rehydrate(run: UsingRun, usage: RunUsage): RecordedRunUsage {
+    return new RecordedRunUsage(run, usage);
+  }
+
   recordedFirst(inserted: boolean): RunUsageRecorded | null {
+    return inserted ? this.announced() : null;
+  }
+
+  announced(): RunUsageRecorded {
     const { run, usage } = this;
 
-    return inserted
-      ? new RunUsageRecorded(
-          run.id,
-          run.workspaceId,
-          run.requester,
-          run.listed,
-          run.attempt,
-          usage.ms,
-          usage.steps,
-          usage.errors,
-          usage.changedLines,
-          usage.contextTokens,
-          usage.contextWindow,
-          usage.cost,
-          usage.spentCosts,
-          usage.unpricedCalls,
-          usage.tokens,
-          usage.tools,
-        )
-      : null;
+    return new RunUsageRecorded(
+      run.id,
+      run.workspaceId,
+      run.requester,
+      run.listed,
+      run.attempt,
+      usage,
+    );
   }
 }

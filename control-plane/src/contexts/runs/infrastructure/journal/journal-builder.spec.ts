@@ -6,6 +6,7 @@ import {
   STEP_STARTED,
 } from '@runs/domain/value-objects/journal-entry-type';
 import { Money } from '@runs/domain/value-objects/money.vo';
+import { encodedFacts } from '@runs/infrastructure/journal/control-plane-facts';
 import { JournalBuilder } from '@runs/infrastructure/journal/journal-builder';
 import type { Journalled } from '@runs/infrastructure/journal/journalled';
 import { describe, expect, it } from 'vitest';
@@ -440,20 +441,38 @@ describe('JournalBuilder', () => {
     expect(builder.steps()).toEqual([]);
   });
 
-  it('keeps a cost it cannot read as unpriced', () => {
-    const builder = read(
-      event('context.changed', {
+  it('keeps the context of a cost it cannot read, and says its usage is unreadable', () => {
+    for (const cost of [
+      { amount: 3, currency: 'credits' },
+      { amount: -0.5, currency: 'USD' },
+      { amount: 'free', currency: 'USD' },
+    ]) {
+      const builder = read(
+        event('context.changed', { used: 12_173, size: 200_000, cost }),
+      );
+
+      expect(builder.spent()).toEqual({
         used: 12_173,
         size: 200_000,
-        cost: { amount: 3, currency: 'credits' },
+        cost: null,
+      });
+      expect(builder.usageUnreadable()).toBe(true);
+    }
+  });
+
+  it('reads usage as readable where every turn and context change reports it as it should, or reports none', () => {
+    const builder = read(
+      event('turn.ended', { turn: 1, stop: 'ended' }),
+      event('turn.ended', { turn: 2, stop: 'ended', usage: { input: 3 } }),
+      event('context.changed', { used: 10, size: 200 }),
+      event('context.changed', {
+        used: 12,
+        size: 200,
+        cost: { amount: 0.01, currency: 'USD' },
       }),
     );
 
-    expect(builder.spent()).toEqual({
-      used: 12_173,
-      size: 200_000,
-      cost: null,
-    });
+    expect(builder.usageUnreadable()).toBe(false);
   });
 
   it('adds up the tokens each turn reported, count by count', () => {
@@ -499,14 +518,7 @@ describe('JournalBuilder', () => {
   });
 
   it('knows no tokens where no turn reported any', () => {
-    const builder = read(
-      {
-        type: 'turn.ended',
-        message: null,
-        data: Buffer.from('not usage').toString('base64'),
-      },
-      event('turn.ended', { turn: 1, stop: 'ended' }),
-    );
+    const builder = read(event('turn.ended', { turn: 1, stop: 'ended' }));
 
     expect(builder.tokens()).toMatchObject({
       input: null,
@@ -514,9 +526,20 @@ describe('JournalBuilder', () => {
       cacheRead: null,
       cacheWrite: null,
     });
+    expect(builder.usageUnreadable()).toBe(false);
   });
 
-  it('reads a count that is not a whole number of tokens as unreported', () => {
+  it('says its usage is unreadable where a turn’s end does not read at all', () => {
+    const builder = read({
+      type: 'turn.ended',
+      message: null,
+      data: Buffer.from('not usage').toString('base64'),
+    });
+
+    expect(builder.usageUnreadable()).toBe(true);
+  });
+
+  it('counts none of the tokens of a turn whose counts are not whole numbers of tokens, and says its usage is unreadable', () => {
     const builder = read(
       event('turn.ended', {
         turn: 1,
@@ -529,7 +552,75 @@ describe('JournalBuilder', () => {
       input: null,
       output: null,
       cacheRead: null,
-      cacheWrite: 4,
+      cacheWrite: null,
+    });
+    expect(builder.usageUnreadable()).toBe(true);
+  });
+
+  describe('what tools reported their models used', () => {
+    const call = {
+      attempt: 1,
+      tool: 'clairic.extract',
+      integration: 'clairic',
+      hook: null,
+      model: 'clairic-1',
+      inputTokens: 900,
+      outputTokens: 40,
+      cost: { amount: 0.0009, currency: 'USD' },
+    };
+    const metered = (stored: Record<string, unknown>): Row => ({
+      type: 'tool.metered',
+      message: null,
+      data: Buffer.from(JSON.stringify(stored), 'utf8').toString('base64'),
+    });
+
+    it('adds up what each call used', () => {
+      const builder = read(
+        {
+          type: 'tool.metered',
+          message: null,
+          data: encodedFacts({ type: 'tool.metered', at: clock(1), call }),
+        },
+        metered({ ...call, cost: null }),
+      );
+
+      expect(builder.metered()).toMatchObject({
+        calls: 2,
+        inputTokens: 1_800,
+        outputTokens: 80,
+      });
+      expect(builder.usageUnreadable()).toBe(false);
+    });
+
+    it('says its usage is unreadable where a call’s report has a field renamed', () => {
+      const { inputTokens, ...rest } = call;
+      const builder = read(metered({ ...rest, input_tokens: inputTokens }));
+
+      expect(builder.metered().calls).toBe(0);
+      expect(builder.usageUnreadable()).toBe(true);
+    });
+
+    it('says its usage is unreadable where a call’s cost is not a cost', () => {
+      for (const cost of [
+        { amount: -1, currency: 'USD' },
+        { amount: 1, currency: 'usd' },
+        { amount: '1', currency: 'USD' },
+      ]) {
+        const builder = read(metered({ ...call, cost }));
+
+        expect(builder.metered().calls).toBe(0);
+        expect(builder.usageUnreadable()).toBe(true);
+      }
+    });
+
+    it('says its usage is unreadable where a call’s report does not read at all', () => {
+      const builder = read({
+        type: 'tool.metered',
+        message: null,
+        data: Buffer.from('{"tool":', 'utf8').toString('base64'),
+      });
+
+      expect(builder.usageUnreadable()).toBe(true);
     });
   });
 
@@ -830,6 +921,32 @@ describe('JournalBuilder', () => {
       });
 
       expect(builder.steps()).toEqual([]);
+    });
+
+    it('shows what a hook added to the briefing as a hook step', () => {
+      const builder = new JournalBuilder(clock(0));
+      builder.take({
+        type: 'hook.briefed',
+        at: clock(2),
+        message: null,
+        data: encodedFacts({
+          type: 'hook.briefed',
+          at: clock(2),
+          hook: 'failing-test',
+          text: 'api.spec.ts fails',
+        }),
+      });
+
+      expect(builder.steps()).toEqual([
+        expect.objectContaining({
+          kind: 'hook',
+          text: 'Hook failing-test added to the briefing',
+          status: 'ok',
+          tool: null,
+          detail: 'api.spec.ts fails',
+          startedAt: clock(2),
+        }),
+      ]);
     });
 
     it('says where the run turned from preparing to working', () => {

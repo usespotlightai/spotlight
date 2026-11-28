@@ -1,6 +1,9 @@
 import type { RunJournal } from '@runs/application/contracts/run-journal.contract';
 import { connectionsInMemory } from '@runs/application/ports/run-connections.fake-spec';
-import type { RunUsageReaderPort } from '@runs/application/ports/run-usage-reader.port';
+import type {
+  RunUsageFacts,
+  RunUsageReaderPort,
+} from '@runs/application/ports/run-usage-reader.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type {
@@ -91,6 +94,7 @@ const journal = (runId: string): RunJournal => ({
     endedAt: null,
   },
   spent: null,
+  runSpend: { known: true, totalCost: null, meteredCost: null },
   egressEnforcement: null,
   activity: null,
   background: [],
@@ -152,16 +156,22 @@ const reading = ({
   const usages: RunUsageReaderPort = {
     forRuns: async (ids) =>
       new Map(
-        ids.map((id) => [
+        ids.map((id): [string, RunUsageFacts] => [
           id.value,
           {
+            known: true,
             ms: 300_000,
             steps: 12,
             errors: 1,
             changedLines: 0,
             contextTokens: 40_000,
             contextWindow: 200_000,
-            cost: { amount: 0.42, currency: 'USD' },
+            totalCost: { amount: 0.42, currency: 'USD' },
+            meteredCost: null,
+            spent: {
+              costs: [{ amount: 0.42, currency: 'USD' }],
+              unpricedCalls: 0,
+            },
             tokens: {
               input: null,
               output: null,
@@ -273,12 +283,15 @@ describe('ReadRunnerHistoryHandler', () => {
 
     expect(run?.outcome?.ending).toBe('failed');
     expect(run?.outcome?.usage).toEqual({
+      known: true,
       ms: 300_000,
       steps: 12,
       errors: 1,
       contextTokens: 40_000,
-      cost: 0.42,
+      totalCost: 0.42,
       currency: 'USD',
+      spentCosts: [{ amount: 0.42, currency: 'USD' }],
+      unpricedCalls: 0,
     });
     expect(run?.changes).toEqual([
       { path: 'src/queue.ts', before: 'old', after: 'new', omitted: false },

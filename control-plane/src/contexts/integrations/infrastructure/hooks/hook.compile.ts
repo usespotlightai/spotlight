@@ -94,6 +94,7 @@ export interface HookIR {
   readonly when: Expression | null;
   readonly vars: Readonly<Record<string, string>>;
   readonly steps: readonly HookStepIR[];
+  readonly brief: Templated | null;
   readonly signing: HookSigningIR | null;
 }
 
@@ -423,6 +424,7 @@ export const compileHook = (
       signing: signingKind(file),
       failure: file.failure,
       timeoutSeconds: file.timeoutSeconds,
+      briefs: file.brief !== undefined,
     });
   } catch (error) {
     if (!(error instanceof InvalidHookError)) {
@@ -446,6 +448,18 @@ export const compileHook = (
     ),
   );
 
+  const brief =
+    file.brief === undefined
+      ? null
+      : compiler.templated(
+          file.brief,
+          FieldPath.of(['brief']),
+          steppingScope(
+            on,
+            file.steps.map((step) => step.name),
+          ),
+        );
+
   if (!hook || compiler.problems.length > 0) {
     return { ok: false, problems: compiler.problems };
   }
@@ -458,6 +472,7 @@ export const compileHook = (
       when,
       vars: file.vars,
       steps,
+      brief,
       signing: signingOf(file),
     },
     document: documented(file, raw),

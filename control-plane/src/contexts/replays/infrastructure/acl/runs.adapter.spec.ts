@@ -75,7 +75,7 @@ describe('Runs (Replays ACL)', () => {
     });
     expect(order.policy).toEqual({
       holdsTurn: false,
-      gated: false,
+      gated: true,
       actsBeyondItself: false,
       asks: 'recorded',
       listed: false,

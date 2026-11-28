@@ -28,7 +28,7 @@ const marked = async (resumesAtOnce: boolean) => {
     partial<RunJournalPort>({
       appendControlPlaneEntry,
     }),
-  ).onRunPaused(paused(resumesAtOnce));
+  ).onRunPaused(paused(resumesAtOnce), { id: 'evt_1', recordedAt: NOW });
 
   return appendControlPlaneEntry.mock.calls[0]?.[1] as unknown;
 };

@@ -133,7 +133,7 @@ export class ExpressionCallResponseDto {
     enum: [...ACTION_CALLERS],
     example: 'notice',
     description:
-      'What calls the expression: a binding of a task, chat, inbox-request or notice event, a tool, or a schedule',
+      'What calls the expression: a binding of a task, chat, inbox-request or notice event, a tool, a lookup, or a schedule',
   })
   readonly by: string;
 
@@ -181,7 +181,7 @@ export class ExpressionPositionResponseDto {
     isArray: true,
     enum: [...EXPRESSION_ADDED_VARIABLE_NAMES],
     description:
-      'What the definition adds here: item where the event has a forEach, the names its lookup captures, the inputs of the tools that do the action',
+      'What the definition adds here: item where the event has a forEach, the names its lookup captures, lookup where the lookup calls a tool, the inputs of the tools that do the action',
   })
   readonly addedVariables: readonly string[];
 
@@ -189,7 +189,7 @@ export class ExpressionPositionResponseDto {
     type: ExpressionCallResponseDto,
     isArray: true,
     description:
-      'What can call an expression here, each with the variables it gives. The expression is checked for each caller that the definition has: a binding for the events whose bindings name it, a tool or a schedule for the actions they name. Where the definition has no such caller, it is checked against all of them. Empty where the variables do not depend on what calls the expression',
+      'What can call an expression here, each with the variables it gives. The expression is checked for each caller that the definition has: a binding for the events whose bindings name it, a tool or a schedule for the actions they name, and a lookup for the actions of read-only tools. Where the definition has no such caller, it is checked against all of them. Empty where the variables do not depend on what calls the expression',
   })
   readonly calls: readonly ExpressionCallResponseDto[];
 

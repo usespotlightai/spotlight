@@ -2,6 +2,11 @@ import { StartReplayCheckHandler } from '@replays/application/commands/handlers/
 import { StartReplayCheckCommand } from '@replays/application/commands/start-replay-check.command';
 import type { ReplayCheckStartedOutcome } from '@replays/application/dto/replay-outcomes.dto';
 import type { DependencyFactsPort } from '@replays/application/ports/dependency-facts.port';
+import type {
+  LiveStartingHook,
+  PlannedHookReading,
+  PlannedHooksPort,
+} from '@replays/application/ports/planned-hooks.port';
 import { ReadReplayCheckHandler } from '@replays/application/queries/handlers/read-replay-check.handler';
 import { ReadReplayCheckQuery } from '@replays/application/queries/read-replay-check.query';
 import { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
@@ -55,6 +60,7 @@ import type { DependencyFacts } from '@replays/domain/value-objects/dependency-f
 import { JudgeCalibration } from '@replays/domain/value-objects/judge-calibration';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { PlannedChangesInput } from '@replays/domain/value-objects/planned-changes.vo';
+import { PlannedHookDocument } from '@replays/domain/value-objects/planned-hook-document.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { ReplayedCandidate } from '@replays/domain/value-objects/replayed-candidate.vo';
@@ -69,6 +75,7 @@ import { ApplicationError } from '@shared-kernel/application/errors/application-
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdempotentCreatesPort } from '@shared-kernel/application/ports/idempotent-creates.port';
 import type { IdempotentLookupsPort } from '@shared-kernel/application/ports/idempotent-lookups.port';
+import { canonicalJson } from '@shared-kernel/domain/canonical-json';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
@@ -137,6 +144,8 @@ let checks: InMemoryChecks;
 let validated: { block: unknown; line: unknown }[];
 let facts: DependencyFacts;
 let asked: { station: string; hooks: readonly unknown[] }[];
+let hookReadings: PlannedHookReading[];
+let liveStartingHooks: LiveStartingHook[];
 
 const texts = (value: unknown): readonly string[] =>
   Array.isArray(value) ? value.filter((each) => typeof each === 'string') : [];
@@ -171,6 +180,20 @@ const factsOf: DependencyFactsPort = {
       ),
     };
   },
+};
+
+const plannedHooksOf: PlannedHooksPort = {
+  startingAt: async () => liveStartingHooks,
+  read: async (_team, hooks) =>
+    hooks.map(
+      (hook) =>
+        hookReadings.find((each) => each.key === hook.key) ?? {
+          key: hook.key,
+          problems: [],
+          replayable: false,
+          written: null,
+        },
+    ),
 };
 
 const errorOf = async (call: Promise<unknown>) =>
@@ -246,6 +269,7 @@ const start = async (
     QUIET,
     suppliers.calibrations,
     factsOf,
+    plannedHooksOf,
   ).execute(
     new StartReplayCheckCommand(
       'team_1',
@@ -337,6 +361,8 @@ beforeEach(() => {
   validated = [];
   facts = { hooks: [], onMarksAsPlanned: [], secrets: [] };
   asked = [];
+  hookReadings = [];
+  liveStartingHooks = [];
   suppliers.lines.threshold = threshold(1);
   suppliers.configs.live = async () => ({
     lineKey: 'delivery',
@@ -672,7 +698,10 @@ describe('StartReplayCheckHandler', () => {
       ],
     });
     expect(asked).toEqual([
-      { station: 'core/delivery/build', hooks: [notify] },
+      {
+        station: 'core/delivery/build',
+        hooks: [{ ...notify, definition: null, removed: false }],
+      },
     ]);
     expect(memory.events).toEqual([]);
   });
@@ -732,6 +761,180 @@ describe('StartReplayCheckHandler', () => {
       ).outcome,
     ).toBe('created');
     expect(asked).toHaveLength(1);
+  });
+
+  it('replays a planned hook a replay can run, even when the station itself is unchanged, and keeps it with the candidate', async () => {
+    keptAtStation();
+    suppliers.configs.validate = async (_line, _station, block) => ({
+      ok: true,
+      fingerprint: LIVE_FINGERPRINT,
+      hashes: LIVE_HASHES,
+      liveHashes: LIVE_HASHES,
+      scoring: CHECKED,
+      changedFrom: StationChanges.none(LIVE_FINGERPRINT),
+      ...dependingOn(block),
+      block: StationBlock.of(block),
+    });
+    const definition = {
+      key: 'extract',
+      on: 'run.starting',
+      steps: [{ name: 'read', call: 'clairic.extract', with: {} }],
+    };
+    facts = {
+      hooks: [{ key: 'extract', integrations: ['clairic'] }],
+      onMarksAsPlanned: [],
+      secrets: [],
+    };
+    hookReadings = [
+      {
+        key: 'extract',
+        problems: [],
+        replayable: true,
+        written: JSON.stringify(definition),
+      },
+    ];
+
+    const id = idOf(
+      await start(PLAN, true, undefined, CLOCK, {
+        hooks: [
+          { key: 'extract', lines: [], stations: ['build'], definition },
+          {
+            key: 'elsewhere',
+            lines: ['incident'],
+            stations: [],
+            removed: true,
+          },
+        ],
+      }),
+    );
+    const candidate = await memory.candidateRepository.find(
+      checkOf(id).candidateId,
+    );
+
+    expect(candidate?.hooks.hooks).toEqual([
+      {
+        key: 'extract',
+        definition: PlannedHookDocument.of('extract', definition),
+        removed: false,
+      },
+    ]);
+    expect(candidate?.hashes.runsAs(LIVE_HASHES)).toBe(false);
+  });
+
+  it('folds the live run.starting hooks at the station into both behaviour hashes', async () => {
+    keptAtStation();
+    const written = JSON.stringify({ key: 'brief', on: 'run.starting' });
+    liveStartingHooks = [{ key: 'brief', written }];
+    const digest = (behaviour: string) =>
+      sha256(`${behaviour}\n${canonicalJson({ brief: written })}`);
+
+    const id = idOf(await start(PLAN));
+    const candidate = await memory.candidateRepository.find(
+      checkOf(id).candidateId,
+    );
+
+    expect(candidate?.hashes.behaviour).toBe(digest(PLANNED_HASHES.behaviour));
+    expect(checkOf(id).liveHashes.behaviour).toBe(
+      digest(LIVE_HASHES.behaviour),
+    );
+  });
+
+  it('hashes a planned run.starting hook written as the live one the same as the live one', async () => {
+    keptAtStation();
+    const written = JSON.stringify({ on: 'run.starting', steps: [] });
+    liveStartingHooks = [{ key: 'brief', written }];
+    facts = {
+      hooks: [{ key: 'brief', integrations: [] }],
+      onMarksAsPlanned: [],
+      secrets: [],
+    };
+    hookReadings = [{ key: 'brief', problems: [], replayable: true, written }];
+    const digest = (behaviour: string) =>
+      sha256(`${behaviour}\n${canonicalJson({ brief: written })}`);
+
+    const id = idOf(
+      await start(PLAN, true, undefined, CLOCK, {
+        hooks: [
+          {
+            key: 'brief',
+            lines: [],
+            stations: ['build'],
+            definition: { steps: [], on: 'run.starting', key: 'brief' },
+          },
+        ],
+      }),
+    );
+    const candidate = await memory.candidateRepository.find(
+      checkOf(id).candidateId,
+    );
+
+    expect(candidate?.hashes.behaviour).toBe(digest(PLANNED_HASHES.behaviour));
+    expect(checkOf(id).liveHashes.behaviour).toBe(
+      digest(LIVE_HASHES.behaviour),
+    );
+  });
+
+  it('leaves the change unchanged when a planned run.starting hook is written as the live one, at an unchanged station', async () => {
+    keptAtStation();
+    suppliers.configs.validate = async (_line, _station, block) => ({
+      ok: true,
+      fingerprint: LIVE_FINGERPRINT,
+      hashes: LIVE_HASHES,
+      liveHashes: LIVE_HASHES,
+      scoring: CHECKED,
+      changedFrom: StationChanges.none(LIVE_FINGERPRINT),
+      ...dependingOn(block),
+      block: StationBlock.of(block),
+    });
+    const written = JSON.stringify({ on: 'run.starting', steps: [] });
+    liveStartingHooks = [{ key: 'brief', written }];
+    facts = {
+      hooks: [{ key: 'brief', integrations: [] }],
+      onMarksAsPlanned: [],
+      secrets: [],
+    };
+    hookReadings = [{ key: 'brief', problems: [], replayable: true, written }];
+
+    expect(
+      await start(PLAN, true, undefined, CLOCK, {
+        hooks: [
+          {
+            key: 'brief',
+            lines: [],
+            stations: ['build'],
+            definition: { steps: [], on: 'run.starting', key: 'brief' },
+          },
+        ],
+      }),
+    ).toMatchObject({ outcome: 'unchanged' });
+    expect(checks.stored.size).toBe(0);
+  });
+
+  it('refuses a planned hook that does not compile, naming each problem', async () => {
+    keptAtStation();
+    const problem = ConfigurationProblem.of({
+      path: 'hooks/extract',
+      at: FieldPath.of(['steps', '0', 'call']),
+      reason:
+        'names a tool as the integration and the tool, as in grafana.search',
+    });
+    hookReadings = [
+      { key: 'extract', problems: [problem], replayable: false, written: null },
+    ];
+
+    expect(
+      await start(PLAN, true, undefined, CLOCK, {
+        hooks: [
+          {
+            key: 'extract',
+            lines: [],
+            stations: [],
+            definition: { key: 'extract', on: 'run.starting', steps: [] },
+          },
+        ],
+      }),
+    ).toEqual({ outcome: 'invalid', problems: [problem] });
+    expect(checks.stored.size).toBe(0);
   });
 
   it('lets only those who may plan start a check', async () => {

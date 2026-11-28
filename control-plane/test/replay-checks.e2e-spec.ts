@@ -46,6 +46,7 @@ import {
   TEST_USER_HEADER,
 } from './support/app';
 import { bodyOf } from './support/body';
+import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
 import { keptSet } from './support/kept-sets';
 import { deleteRunnersOf } from './support/runners';
@@ -208,7 +209,7 @@ const anOriginal = async (): Promise<string> => {
     finishedAt: at,
     workingCopyReleasedAt: at,
   });
-  await db.insert(schema.run).values({
+  await insertRuns(db, {
     id: runId,
     workspaceId: team.workspaceId.value,
     ...requestedByTask(taskId, { teamId: team.teamId.value }),
@@ -341,8 +342,8 @@ const endReplay = async (
           steps: 10,
           ms: 60_000,
           changedLines: 4,
-          costAmount: 0.25,
-          costCurrency: 'USD',
+          harnessCostAmount: 0.25,
+          harnessCostCurrency: 'USD',
           checks: {
             state: scored === false ? 'failed' : 'passed',
             failedAt: scored === false ? ['api'] : [],

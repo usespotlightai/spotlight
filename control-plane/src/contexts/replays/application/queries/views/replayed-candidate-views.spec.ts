@@ -153,10 +153,20 @@ describe('replayedCandidatesView', () => {
       costPerRun: 2,
       currency: 'USD',
     });
-    expect(candidateNamed('terse').live).toEqual({
+    expect(candidateNamed('terse').live).toMatchObject({
       successRate: 1,
       interval: { rate: 1, low: 1, high: 1 },
       costPerRun: 2,
+      currency: 'USD',
+      usage: {
+        totalCost: { amount: 2, currency: 'USD' },
+        meteredCost: { amount: 0, currency: 'USD' },
+      },
+    });
+    expect(candidateNamed('terse').usageOnCompared?.runs).toBeGreaterThan(0);
+    expect(candidateNamed('terse').usageChangeOverLive?.totalCost).toEqual({
+      amount:
+        (candidateNamed('terse').usageOnCompared?.totalCost?.amount ?? 0) - 2,
       currency: 'USD',
     });
     expect(candidateNamed('wordy').regressions).toBe(0);

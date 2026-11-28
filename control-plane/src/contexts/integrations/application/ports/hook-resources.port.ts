@@ -41,6 +41,7 @@ export interface WrittenHookDocument {
   readonly when: string | null;
   readonly vars: Readonly<Record<string, string>>;
   readonly steps: readonly WrittenHookStep[];
+  readonly brief: string | null;
   readonly signing: WrittenHookSigning | null;
   readonly failure: HookOnFailure | null;
   readonly timeoutSeconds: number | null;

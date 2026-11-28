@@ -853,7 +853,7 @@ const journalOf = (run: TaskRunResponseDto): RunJournalResponseDto => {
     spent: {
       used: usedOf(story),
       size: CONTEXT_SIZE,
-      cost: story.spend?.cost ?? null,
+      cost: story.spend?.totalCost ?? null,
       currency: story.spend ? 'USD' : null,
     },
   };

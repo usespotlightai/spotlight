@@ -138,6 +138,7 @@ const HOOK = Hook.of({
   signing: null,
   failure: 'continue',
   timeoutSeconds: 10,
+  briefs: false,
 });
 
 describe('HookFiring', () => {

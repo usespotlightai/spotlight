@@ -29,6 +29,7 @@ const REASONS: Readonly<Record<EntryReasonCode, string>> = {
   'change-not-generated': 'Spotlight could not make the change',
   'no-change': 'The run changed no files for the checks',
   'no-change-stack': 'The change did not get to Spotlight',
+  'change-unknown': 'Spotlight could not read what the run changed',
   judged: 'Judge passed it',
   'judge-failed': 'Judge failed it',
   unjudged: 'Judge could not judge it',
@@ -133,6 +134,7 @@ const detailOf = (reason: EntryReason): string | null => {
     case 'judged':
     case 'no-change':
     case 'no-change-stack':
+    case 'change-unknown':
     case 'nothing-judges':
     case 'run-stopped':
       return detail;

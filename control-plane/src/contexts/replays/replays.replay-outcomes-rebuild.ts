@@ -23,18 +23,24 @@ const READ_ONLY: DomainEventDispatcher = {
   },
 };
 
+export const replayOutcomesRebuildOf = (
+  context: DrizzleContext,
+): ReplayOutcomesRebuild => {
+  const outcomes = new DrizzleReplayOutcomes(context);
+
+  return new ReplayOutcomesRebuild(
+    context,
+    new DrizzleReplayRepository(context, READ_ONLY, outcomes),
+    outcomes,
+  );
+};
+
 export const openReplayOutcomesRebuild = (): ReplayOutcomesRebuildSession => {
   const env = parseDatabaseEnv();
   const pool = openPool(env, env.DATABASE_URL, logPoolErrorToStderr);
-  const context = new DrizzleContext(createDatabase(pool));
-  const outcomes = new DrizzleReplayOutcomes(context);
 
   return {
-    outcomes: new ReplayOutcomesRebuild(
-      context,
-      new DrizzleReplayRepository(context, READ_ONLY, outcomes),
-      outcomes,
-    ),
+    outcomes: replayOutcomesRebuildOf(new DrizzleContext(createDatabase(pool))),
     close: () => pool.end(),
   };
 };

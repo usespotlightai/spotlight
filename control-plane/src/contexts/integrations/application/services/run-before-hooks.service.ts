@@ -2,19 +2,28 @@ import type {
   HookEventInstance,
   HookRuntimePort,
   ListeningHook,
+  PlannedHookDefinition,
   StepResult,
 } from '@integrations/application/ports/hook-runtime.port';
 import type { RunAttemptsPort } from '@integrations/application/ports/run-attempts.port';
 import type { TaskView } from '@integrations/application/ports/tasks-for-hooks.port';
 import { hookMatches } from '@integrations/application/services/hook-matching';
 import type { HookSteps } from '@integrations/application/services/hook-steps.service';
+import type { HookBrief } from '@integrations/domain/value-objects/hook-brief.vo';
 import { HookDecision } from '@integrations/domain/value-objects/hook-decision.vo';
 import type { HookEventFacts } from '@integrations/domain/value-objects/hook-event-facts.vo';
-import { HookFailure } from '@integrations/domain/value-objects/hook-failure.vo';
+import {
+  HookFailure,
+  type HookFailureCode,
+} from '@integrations/domain/value-objects/hook-failure.vo';
 import { HookOccurrenceKey } from '@integrations/domain/value-objects/hook-occurrence-key.vo';
 import type { HookStepName } from '@integrations/domain/value-objects/hook-step-name.vo';
 import type { HookStepOutcome } from '@integrations/domain/value-objects/hook-step-outcome.vo';
-import type { Hook } from '@integrations/domain/value-objects/hook.vo';
+import type {
+  Hook,
+  StepFailed,
+} from '@integrations/domain/value-objects/hook.vo';
+import { SkippedHook } from '@integrations/domain/value-objects/skipped-hook.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -22,6 +31,9 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const reasonOf = (outcome: HookStepOutcome): string =>
   outcome.status === 'failed' ? outcome.reason : 'had no answer in time';
+
+const codeOf = (outcome: HookStepOutcome): HookFailureCode =>
+  outcome.status === 'failed' ? outcome.code : 'timeout';
 
 const because = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -42,6 +54,15 @@ const errored = (name: HookStepName, error: unknown): StepResult => {
   };
 };
 
+export type HookScope =
+  | { readonly kind: 'run' }
+  | {
+      readonly kind: 'replay';
+      readonly planned: readonly PlannedHookDefinition[];
+    };
+
+const IN_RUN: HookScope = { kind: 'run' };
+
 export class RunBeforeHooks {
   constructor(
     private readonly runtime: HookRuntimePort,
@@ -56,6 +77,7 @@ export class RunBeforeHooks {
     task: TaskView,
     event: HookEventFacts,
     until: Date | null = null,
+    scope: HookScope = IN_RUN,
   ): Promise<HookDecision> {
     const { on } = event;
     const instance: HookEventInstance = {
@@ -68,13 +90,31 @@ export class RunBeforeHooks {
       firing: null,
     };
     const budget = HookDecision.budgetFrom(instance.at, until);
+    const sections: HookBrief[] = [];
+    const skipped: SkippedHook[] = [];
 
-    for (const hook of await this.runtime.listening(task.teamId, on)) {
+    const listening = await this.runtime.listening(
+      task.teamId,
+      on,
+      scope.kind === 'replay' ? scope.planned : [],
+    );
+
+    for (const hook of listening) {
       if (nonEmpty(hook.broken) || !hook.written) {
         this.logger.warn(
           { hook: hook.key.value, reason: hook.broken },
           'A hook no longer reads as it was written',
         );
+
+        if (scope.kind === 'replay') {
+          skipped.push(
+            SkippedHook.of(
+              hook.key,
+              `The hook is broken. Reason: ${hook.broken ?? 'it has no definition'}`,
+            ),
+          );
+          continue;
+        }
 
         const decision = HookDecision.onBrokenHook(
           hook.key.value,
@@ -93,14 +133,26 @@ export class RunBeforeHooks {
         continue;
       }
 
+      const unreplayable =
+        scope.kind === 'replay'
+          ? await this.steps.replayDenial(hook, task)
+          : null;
+
+      if (unreplayable !== null) {
+        skipped.push(SkippedHook.of(hook.key, unreplayable));
+        continue;
+      }
+
       const decision = await this.ran(hook, hook.written, instance, budget);
 
       if (decision.denies) {
         return decision;
       }
+
+      sections.push(...decision.sections);
     }
 
-    return HookDecision.allowed();
+    return HookDecision.allowed(sections, skipped);
   }
 
   private async ran(
@@ -111,6 +163,7 @@ export class RunBeforeHooks {
   ): Promise<HookDecision> {
     const deadline = written.deadlineFrom(this.clock.now(), budget);
     const earlier: HookStepOutcome[] = [];
+    let failed: StepFailed | null = null;
 
     for (const { name: step } of written.steps) {
       const stepResult = await this.steps
@@ -145,11 +198,21 @@ export class RunBeforeHooks {
         failedBecause,
       });
 
-      if (decision) {
+      if (decision?.denies) {
         return decision;
+      }
+
+      if (stepResult.outcome.status !== 'done') {
+        failed = { step, code: codeOf(stepResult.outcome) };
+        break;
       }
     }
 
-    return HookDecision.allowed();
+    const section = written.briefingFrom(
+      this.runtime.briefed(hook, instance, earlier),
+      failed,
+    );
+
+    return HookDecision.allowed(section ? [section] : []);
   }
 }

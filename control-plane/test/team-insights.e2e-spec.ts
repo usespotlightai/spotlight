@@ -29,6 +29,7 @@ import { RunUsageRecorded } from '@runs/domain/events/run-usage-recorded.event';
 import { Money } from '@runs/domain/value-objects/money.vo';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import { RunRequester } from '@runs/domain/value-objects/run-requester.vo';
+import { MeasuredRunUsage } from '@runs/domain/value-objects/run-usage.vo';
 import { Tokens } from '@runs/domain/value-objects/tokens.vo';
 import {
   type ServerCalls,
@@ -46,6 +47,7 @@ import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LatencyHistogram } from '@shared-kernel/domain/value-objects/latency-histogram.vo';
+import { ModelUsage } from '@shared-kernel/domain/value-objects/model-usage.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -67,8 +69,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
+import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
 import { endingFor } from './support/run-ended';
+import { measuredUsageRow } from './support/run-usages';
 import { aDispatch, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 import { createTeam } from './support/team';
@@ -151,19 +155,24 @@ beforeAll(async () => {
     stationId: team.stationId.value,
     title: 'Fix the queue',
   });
-  await db.insert(schema.run).values({
-    id: RUN.value,
-    workspaceId: workspaceId.value,
-    harness: 'dev',
-    ...requestedByTask(TASK.value, { teamId: team.teamId.value }),
-    state: 'completed',
-    spec: SPEC,
-    createdAt: ago(300),
-    startedAt: ago(298),
-    firstStartedAt: ago(298),
-    queuedMs: 2 * MINUTE,
-    runningMs: 58 * MINUTE,
-    ...endingFor('completed', ago(240)),
+  await db.transaction(async (tx) => {
+    await insertRuns(tx, {
+      id: RUN.value,
+      workspaceId: workspaceId.value,
+      harness: 'dev',
+      ...requestedByTask(TASK.value, { teamId: team.teamId.value }),
+      state: 'completed',
+      spec: SPEC,
+      createdAt: ago(300),
+      startedAt: ago(298),
+      firstStartedAt: ago(298),
+      queuedMs: 2 * MINUTE,
+      runningMs: 58 * MINUTE,
+      ...endingFor('completed', ago(240)),
+    });
+    await tx
+      .insert(schema.runUsage)
+      .values(measuredUsageRow({ runId: RUN.value, attempt: 1, steps: 30 }));
   });
   await db.insert(schema.dispatch).values(
     aDispatch({
@@ -286,27 +295,30 @@ beforeAll(async () => {
         taskRequester(TASK),
         true,
         RunAttempt.of(RUN, 1),
-        58 * MINUTE,
-        30,
-        1,
-        120,
-        50_000,
-        200_000,
-        Money.of(1.25, 'USD'),
-        [Money.of(1.25, 'USD')],
-        0,
-        Tokens.of({ input: 2_000, output: 1_000, cacheRead: 90_000 }),
-        ToolUse.of({
-          servers: [
-            {
-              server: 'linear',
-              calls: 3,
-              failed: 1,
-              latency: LatencyHistogram.timing([200, 400, 900]),
-              lastCallFailed: false,
-            },
-          ],
-          skills: ['grafana'],
+        MeasuredRunUsage.of({
+          ms: 58 * MINUTE,
+          steps: 30,
+          errors: 1,
+          changedLines: 120,
+          contextTokens: 50_000,
+          contextWindow: 200_000,
+          harnessCost: Money.of(1.25, 'USD'),
+          spentCosts: [Money.of(1.25, 'USD')],
+          unpricedCalls: 0,
+          tokens: Tokens.of({ input: 2_000, output: 1_000, cacheRead: 90_000 }),
+          tools: ToolUse.of({
+            servers: [
+              {
+                server: 'linear',
+                calls: 3,
+                failed: 1,
+                latency: LatencyHistogram.timing([200, 400, 900]),
+                lastCallFailed: false,
+              },
+            ],
+            skills: ['grafana'],
+          }),
+          metered: ModelUsage.none(),
         }),
       ),
     ],
@@ -450,7 +462,10 @@ describe('what the insights context receives for a team (e2e)', () => {
     const record = await app.get(DrizzleRunRecordRepository).of(RUN);
 
     expect(record?.end?.ending).toBe('completed');
-    expect(record?.usage?.spend).toEqual({ amount: 1.25, currency: 'USD' });
+    expect(record?.usage?.harnessSpend).toEqual({
+      amount: 1.25,
+      currency: 'USD',
+    });
     expect(record?.usage?.tokens).toEqual({
       input: 2_000,
       output: 1_000,
@@ -1010,7 +1025,7 @@ describe('the team’s Tools tab and its drill-downs (e2e)', () => {
     const cancelled = RunId.of(randomUUID());
     const task = TaskId.of(randomUUID());
 
-    await db.insert(schema.run).values({
+    await insertRuns(db, {
       id: cancelled.value,
       workspaceId: team.workspaceId.value,
       harness: 'dev',
@@ -1146,19 +1161,24 @@ describe('the team’s Tools tab and its drill-downs (e2e)', () => {
     const runId = RunId.of(randomUUID());
     const task = TaskId.of(randomUUID());
 
-    await db.insert(schema.run).values({
-      id: runId.value,
-      workspaceId: team.workspaceId.value,
-      harness: 'dev',
-      ...requestedByTask(task.value, { teamId: team.teamId.value }),
-      state: seed.outcome,
-      spec: SPEC,
-      createdAt: ago(100),
-      startedAt: ago(99),
-      firstStartedAt: ago(99),
-      queuedMs: MINUTE,
-      runningMs: 9 * MINUTE,
-      ...endingFor(seed.outcome, ago(90)),
+    await db.transaction(async (tx) => {
+      await insertRuns(tx, {
+        id: runId.value,
+        workspaceId: team.workspaceId.value,
+        harness: 'dev',
+        ...requestedByTask(task.value, { teamId: team.teamId.value }),
+        state: seed.outcome,
+        spec: SPEC,
+        createdAt: ago(100),
+        startedAt: ago(99),
+        firstStartedAt: ago(99),
+        queuedMs: MINUTE,
+        runningMs: 9 * MINUTE,
+        ...endingFor(seed.outcome, ago(90)),
+      });
+      await tx
+        .insert(schema.runUsage)
+        .values(measuredUsageRow({ runId: runId.value, attempt: 1, steps: 4 }));
     });
     await db.insert(schema.dispatch).values(
       aDispatch({
@@ -1207,43 +1227,44 @@ describe('the team’s Tools tab and its drill-downs (e2e)', () => {
       at: new Date().toISOString(),
     };
 
-    await app
-      .get(EventOutbox)
-      .record([
-        ended,
-        new RunUsageRecorded(
-          runId,
-          team.workspaceId,
-          taskRequester(task),
-          true,
-          RunAttempt.of(runId, 1),
-          MINUTE,
-          4,
-          0,
-          0,
-          null,
-          null,
-          null,
-          [],
-          0,
-          Tokens.UNREPORTED,
-          ToolUse.of({ servers: seed.servers, skills: [] }),
-        ),
-        ...seed.dismissed.map(
-          (tool, at) =>
-            new TaskActedOn(
-              task,
-              team.workspaceId,
-              team.stationId,
-              'dismissed',
-              team.owner,
-              runId,
-              ago(80 - at),
-              tool,
-            ),
-        ),
-        ...(seed.superseded ? [superseded] : []),
-      ]);
+    await app.get(EventOutbox).record([
+      ended,
+      new RunUsageRecorded(
+        runId,
+        team.workspaceId,
+        taskRequester(task),
+        true,
+        RunAttempt.of(runId, 1),
+        MeasuredRunUsage.of({
+          ms: MINUTE,
+          steps: 4,
+          errors: 0,
+          changedLines: 0,
+          contextTokens: null,
+          contextWindow: null,
+          harnessCost: null,
+          spentCosts: [],
+          unpricedCalls: 0,
+          tokens: Tokens.UNREPORTED,
+          tools: ToolUse.of({ servers: seed.servers, skills: [] }),
+          metered: ModelUsage.none(),
+        }),
+      ),
+      ...seed.dismissed.map(
+        (tool, at) =>
+          new TaskActedOn(
+            task,
+            team.workspaceId,
+            team.stationId,
+            'dismissed',
+            team.owner,
+            runId,
+            ago(80 - at),
+            tool,
+          ),
+      ),
+      ...(seed.superseded ? [superseded] : []),
+    ]);
     await eventually(async () => {
       await app.get(EventDelivery).drain(2_000);
       const record = await app.get(DrizzleRunRecordRepository).of(runId);

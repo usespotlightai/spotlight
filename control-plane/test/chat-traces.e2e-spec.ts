@@ -20,6 +20,7 @@ import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { insertRuns } from './support/ended-runs';
 import { endingFor } from './support/run-ended';
 import { runFactsOver } from './support/run-facts';
 import { requestedByChat, requestedByTask } from './support/runs';
@@ -72,7 +73,7 @@ const chatRun = async (state: RunState) => {
   const runId = randomUUID();
 
   await chats.add(chat);
-  await db.insert(schema.run).values({
+  await insertRuns(db, {
     ...requestedByChat(chat.id.value, { teamId: 'team_1' }),
     id: runId,
     workspaceId: 'ws_1',
@@ -128,7 +129,7 @@ const taskRun = async (teamId: string) => {
   const { taskId } = await taskOfTeam(teamId);
   const runId = randomUUID();
 
-  await db.insert(schema.run).values({
+  await insertRuns(db, {
     ...requestedByTask(taskId, { teamId }),
     id: runId,
     workspaceId: 'ws_1',

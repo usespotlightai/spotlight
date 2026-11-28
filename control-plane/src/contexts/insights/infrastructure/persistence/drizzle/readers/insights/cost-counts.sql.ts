@@ -13,9 +13,12 @@ import {
   endedIn,
   inEndOrder,
   iso,
+  type MeteredSpendRow,
+  meteredSpendOf,
   onTeam,
   ran,
-  type SpendRow,
+  runCost,
+  runCostOf,
   spendOf,
 } from '@insights/infrastructure/persistence/drizzle/readers/insights/run-fact.sql';
 import {
@@ -25,7 +28,7 @@ import {
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { type SQL, sql } from 'drizzle-orm';
 
-interface SpendingRow extends SpendRow, Record<string, unknown> {
+interface SpendingRow extends MeteredSpendRow, Record<string, unknown> {
   readonly is_current: boolean;
 }
 
@@ -72,8 +75,11 @@ const spentIn = (team: TeamInPeriod, window: Window): SQL => sql`
     ${runFact.model} as model,
     ${runFact.stationId} as station_id,
     ${runFact.repositories} as repositories,
-    ${runFact.cost} as cost,
-    ${runFact.currency} as currency
+    ${runCost} as cost,
+    ${runFact.harnessCurrency} as currency,
+    ${runFact.harnessCost} as harness_cost,
+    ${runFact.meteredCalls} as metered_calls,
+    ${runFact.meteredCost} as metered_cost
   from ${runFact}
   where ${onTeam(team)} and ${endedIn(window.from, window.to)} and ${ran}
   union all
@@ -84,8 +90,11 @@ const spentIn = (team: TeamInPeriod, window: Window): SQL => sql`
     ${chatRunSpend.model},
     null,
     ${chatRunSpend.repositories},
-    ${chatRunSpend.cost},
-    ${chatRunSpend.currency}
+    ${runCostOf(chatRunSpend)},
+    ${chatRunSpend.harnessCurrency},
+    ${chatRunSpend.harnessCost},
+    ${chatRunSpend.meteredCalls},
+    ${chatRunSpend.meteredCost}
   from ${chatRunSpend}
   where ${chatRunSpend.workspaceId} = ${team.workspaceId.value}
     and ${chatRunSpend.teamId} = ${team.teamId.value}
@@ -108,6 +117,8 @@ const sharesOf = sql`
   select null, 1, priced.cost::float8
   where jsonb_array_length(priced.repositories) = 0`;
 
+const toolModelsSpent = sql`priced.metered_calls > 0 and priced.metered_cost is not null`;
+
 const firstAt = (offset: SQL): SQL =>
   sql`min(array[priced.place::int, (${offset})::int])`;
 
@@ -127,7 +138,8 @@ const spendingIn = async (
       sum(spent.cost::float8 order by ${spentInOrder}) filter (where ${spentPriced}) as amount,
       min(spent.currency) filter (where ${spentPriced}) as currency,
       count(distinct spent.currency) filter (where ${spentPriced})::int as currencies,
-      count(*) filter (where not (${spentPriced}))::int as unpriced
+      count(*) filter (where not (${spentPriced}))::int as unpriced,
+      sum(spent.metered_cost::float8 order by ${spentInOrder}) filter (where ${spentPriced} and spent.metered_cost is not null) as metered_amount
     from (${spentIn(team, { from: previous.from, to: current.to })}) as spent
     group by 1
   `);
@@ -141,11 +153,15 @@ const sharesIn = async (
 ): Promise<readonly CostShareCount[]> => {
   const result = await db.execute<ShareRow>(sql`
     with priced as (${pricedIn(team, team.period.current)})
-    select 'harness' as part, priced.harness as key, sum(priced.cost::float8 order by priced.place) as amount, count(*)::int as runs, ${firstAt(sql`0`)} as first
+    select 'harness' as part, priced.harness as key, sum(priced.harness_cost::float8 order by priced.place) as amount, count(*)::int as runs, ${firstAt(sql`0`)} as first
     from priced group by priced.harness
     union all
-    select 'model', priced.model, sum(priced.cost::float8 order by priced.place), count(*)::int, ${firstAt(sql`0`)}
+    select 'model', priced.model, sum(priced.harness_cost::float8 order by priced.place), count(*)::int, ${firstAt(sql`0`)}
     from priced group by priced.model
+    union all
+    select 'tool-models', null, sum(priced.metered_cost::float8 order by priced.place), count(*)::int, ${firstAt(sql`1`)}
+    from priced where ${toolModelsSpent}
+    having count(*) > 0
     union all
     select 'station', priced.station_id, sum(priced.cost::float8 order by priced.place), count(*)::int, ${firstAt(sql`1`)}
     from priced group by priced.station_id
@@ -170,8 +186,12 @@ const linksIn = async (
 ): Promise<readonly CostLinkCount[]> => {
   const result = await db.execute<LinkRow>(sql`
     with priced as (${pricedIn(team, team.period.current)})
-    select 'model' as source_kind, priced.model as source_key, 'station' as target_kind, priced.station_id as target_key, sum(priced.cost::float8 order by priced.place) as amount, ${firstAt(sql`0`)} as first
+    select 'model' as source_kind, priced.model as source_key, 'station' as target_kind, priced.station_id as target_key, sum(priced.harness_cost::float8 order by priced.place) as amount, ${firstAt(sql`0`)} as first
     from priced group by priced.model, priced.station_id
+    union all
+    select 'tool-models', null, 'station', priced.station_id, sum(priced.metered_cost::float8 order by priced.place), ${firstAt(sql`1`)}
+    from priced where ${toolModelsSpent}
+    group by priced.station_id
     union all
     select 'station', priced.station_id, 'repository', share.key, sum(share.amount order by priced.place, share.position), ${firstAt(sql`share.position`)}
     from priced cross join lateral (${sharesOf}) as share
@@ -229,6 +249,7 @@ export const costCountsIn = async (
   const before = spending.find((each) => !each.is_current);
   const current: CostCounts = {
     spend: now ? spendOf(now) : null,
+    meteredSpend: now ? meteredSpendOf(now) : null,
     unpriced: now?.unpriced ?? 0,
     mixedCurrencies: (now?.currencies ?? 0) > 1,
     shares,

@@ -32,7 +32,7 @@ const TURN_POLICY = RunPolicy.of({
   exclusive: true,
 });
 
-export const CONVERSATION_POLICY = RunPolicy.of({
+const CONVERSATION_POLICY = RunPolicy.of({
   holdsTurn: false,
   gated: false,
   actsBeyondItself: true,

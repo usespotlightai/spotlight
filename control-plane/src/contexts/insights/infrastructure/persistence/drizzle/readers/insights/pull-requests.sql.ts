@@ -8,6 +8,8 @@ import { seenOfRow } from '@insights/infrastructure/persistence/drizzle/mappers/
 import {
   inEndOrder,
   iso,
+  pricedRun,
+  runCost,
   spendOf,
 } from '@insights/infrastructure/persistence/drizzle/readers/insights/run-fact.sql';
 import { ofTeamTaskPullRequests } from '@insights/infrastructure/persistence/drizzle/readers/insights/team-scope.sql';
@@ -23,8 +25,6 @@ import { getTableColumns, type SQL, type SQLWrapper, sql } from 'drizzle-orm';
 
 const factOfRecord = sql`${pullRequestFact.workspaceId} = ${pullRequestRecord.workspaceId} and ${pullRequestFact.pullRequest} = ${pullRequestRecord.pullRequest}`;
 
-const pricedRun = sql`${runFact.cost} is not null and coalesce(${runFact.currency}, '') <> ''`;
-
 const seenRecord = sql`${pullRequestRecord.seenVersion} is not null
   and ${pullRequestRecord.repository} is not null
   and ${pullRequestRecord.number} is not null
@@ -35,9 +35,9 @@ const seenRecord = sql`${pullRequestRecord.seenVersion} is not null
 
 const spent = sql`(
   select
-    sum(${runFact.cost}::float8 order by ${inEndOrder}) filter (where ${pricedRun}) as amount,
-    min(${runFact.currency}) filter (where ${pricedRun}) as currency,
-    count(distinct ${runFact.currency}) filter (where ${pricedRun})::int as currencies,
+    sum(${runCost}::float8 order by ${inEndOrder}) filter (where ${pricedRun}) as amount,
+    min(${runFact.harnessCurrency}) filter (where ${pricedRun}) as currency,
+    count(distinct ${runFact.harnessCurrency}) filter (where ${pricedRun})::int as currencies,
     count(*) filter (where ${pricedRun})::int as priced,
     count(*)::int as runs
   from ${runFact}

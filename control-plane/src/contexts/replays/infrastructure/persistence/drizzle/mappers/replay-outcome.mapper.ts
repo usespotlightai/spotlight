@@ -44,6 +44,59 @@ const reasonFrom = (stored: StoredEntryReason): EntryReason => {
   return reasonOf(stored.code, stored.detail, stored);
 };
 
+const unknownMeasures = (): InconsistentStateError =>
+  new InconsistentStateError(
+    'replay outcome',
+    'has run measures in a shape no longer known; run replay-outcomes:rebuild',
+  );
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null;
+
+const countFrom = (value: unknown): number => {
+  if (typeof value !== 'number') {
+    throw unknownMeasures();
+  }
+
+  return value;
+};
+
+const optionalCountFrom = (value: unknown): number | null =>
+  value === null ? null : countFrom(value);
+
+const moneyFrom = (value: unknown): Money | null => {
+  if (value === null) {
+    return null;
+  }
+  if (
+    !isRecord(value) ||
+    typeof value.amount !== 'number' ||
+    typeof value.currency !== 'string'
+  ) {
+    throw unknownMeasures();
+  }
+
+  return Money.of(value.amount, value.currency);
+};
+
+const measuresFrom = (stored: unknown): EntryOutcome['measures'] => {
+  if (stored === null) {
+    return null;
+  }
+  if (!isRecord(stored)) {
+    throw unknownMeasures();
+  }
+
+  return {
+    steps: optionalCountFrom(stored.steps),
+    ms: optionalCountFrom(stored.ms),
+    harnessCost: moneyFrom(stored.harnessCost),
+    meteredCalls: countFrom(stored.meteredCalls),
+    meteredCost: moneyFrom(stored.meteredCost),
+    tokens: optionalCountFrom(stored.tokens),
+  };
+};
+
 const entryFrom = (stored: StoredOutcomeEntry): EntryOutcome => ({
   position: stored.position,
   original: RunId.of(stored.original),
@@ -55,13 +108,7 @@ const entryFrom = (stored: StoredOutcomeEntry): EntryOutcome => ({
   concluded: stored.concluded,
   succeeded: stored.succeeded,
   reasons: stored.reasons.map(reasonFrom),
-  measures: stored.measures && {
-    steps: stored.measures.steps,
-    ms: stored.measures.ms,
-    cost:
-      stored.measures.cost &&
-      Money.of(stored.measures.cost.amount, stored.measures.cost.currency),
-  },
+  measures: measuresFrom(stored.measures),
   verdict: stored.verdict && { ...stored.verdict },
   pair: stored.pair,
   secondJudging: stored.secondJudging && { ...stored.secondJudging },
@@ -91,10 +138,16 @@ const storedEntry = (entry: EntryOutcome): StoredOutcomeEntry => ({
   measures: entry.measures && {
     steps: entry.measures.steps,
     ms: entry.measures.ms,
-    cost: entry.measures.cost && {
-      amount: entry.measures.cost.amount,
-      currency: entry.measures.cost.currency,
+    harnessCost: entry.measures.harnessCost && {
+      amount: entry.measures.harnessCost.amount,
+      currency: entry.measures.harnessCost.currency,
     },
+    meteredCalls: entry.measures.meteredCalls,
+    meteredCost: entry.measures.meteredCost && {
+      amount: entry.measures.meteredCost.amount,
+      currency: entry.measures.meteredCost.currency,
+    },
+    tokens: entry.measures.tokens,
   },
   verdict: entry.verdict && { ...entry.verdict },
   pair: entry.pair,

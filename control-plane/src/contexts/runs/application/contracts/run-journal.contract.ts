@@ -10,7 +10,7 @@ type StepKind =
   | 'reminded'
   | 'turn';
 
-export interface SpentCost {
+interface SpentCost {
   readonly amount: number;
   readonly currency: string;
 }
@@ -41,6 +41,14 @@ export interface JournalStep {
   readonly output: string | null;
   readonly change: StepChange | null;
 }
+
+export type RunSpendFacts =
+  | {
+      readonly known: true;
+      readonly totalCost: SpentCost | null;
+      readonly meteredCost: SpentCost | null;
+    }
+  | { readonly known: false };
 
 interface RunSpent {
   readonly used: number;
@@ -96,6 +104,7 @@ export interface RunJournal {
   readonly ms: number | null;
   readonly marks: RunMarks;
   readonly spent: RunSpent | null;
+  readonly runSpend: RunSpendFacts;
   readonly egressEnforcement: EgressEnforcement | null;
   readonly activity: AgentActivity | null;
   readonly background: readonly BackgroundTask[];

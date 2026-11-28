@@ -111,6 +111,14 @@ import {
   type ListedServersPort,
 } from '@integrations/application/ports/listed-servers.port';
 import {
+  LOOKUP_CALLS,
+  type LookupCallsPort,
+} from '@integrations/application/ports/lookup-calls.port';
+import {
+  METERED_CALLS,
+  type MeteredCallsPort,
+} from '@integrations/application/ports/metered-calls.port';
+import {
   NOTICE_FILE_READER,
   type NoticeFileReaderPort,
 } from '@integrations/application/ports/notice-file-reader.port';
@@ -178,6 +186,7 @@ import { IntegrationSpecs } from '@integrations/application/services/integration
 import { IntegrationViews } from '@integrations/application/services/integration-views.service';
 import { IntegrationsUsingSecret } from '@integrations/application/services/integrations-using-secret.service';
 import { LifecycleHookTriggers } from '@integrations/application/services/lifecycle-hook-triggers.service';
+import { LookupCalls } from '@integrations/application/services/lookup-calls.service';
 import { MemberConnections } from '@integrations/application/services/member-connections.service';
 import { NotifyChannel } from '@integrations/application/services/notify-channel.service';
 import { NotifyTask } from '@integrations/application/services/notify-task.service';
@@ -193,6 +202,7 @@ import { RefreshConnections } from '@integrations/application/services/refresh-c
 import { RelistServers } from '@integrations/application/services/relist-servers.service';
 import { ResolveToolForRun } from '@integrations/application/services/resolve-tool-for-run.service';
 import { RunSchedules } from '@integrations/application/services/run-schedules.service';
+import { UnmeteredCalls } from '@integrations/application/services/unmetered-calls.service';
 import { WebhookProviders } from '@integrations/application/services/webhook-providers.service';
 import {
   HOOK_DEFINITIONS,
@@ -236,6 +246,7 @@ import { ChannelNotices } from '@integrations/infrastructure/acl/channel-notices
 import { WorkDeliveryReactions } from '@integrations/infrastructure/acl/delivery-reactions.adapter';
 import { IntegrationConfigs } from '@integrations/infrastructure/acl/integration-configs.adapter';
 import { IntegrationToolCalls } from '@integrations/infrastructure/acl/integration-tool-calls.adapter';
+import { MeteredCalls } from '@integrations/infrastructure/acl/metered-calls.adapter';
 import { NoticeFileReader } from '@integrations/infrastructure/acl/notice-file-reader.adapter';
 import { OAuth2ClientSecrets } from '@integrations/infrastructure/acl/oauth2-client-secrets.adapter';
 import { IntegrationSecretUses } from '@integrations/infrastructure/acl/secret-uses.adapter';
@@ -336,6 +347,10 @@ import {
   NETWORK_CALLS,
   type NetworkCallsPort,
 } from '@runs/application/ports/network-calls.port';
+import {
+  TOOL_METERS,
+  type ToolMetersPort,
+} from '@runs/application/ports/tool-meters.port';
 import {
   CREDENTIAL_ENCRYPTION,
   type CredentialEncryptionPort,
@@ -814,6 +829,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       CallAuthResolver,
       POLL_CURSORS,
       DELIVERY_REACTIONS,
+      LOOKUP_CALLS,
       CLOCK,
       LOGGER,
     ],
@@ -824,6 +840,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       callAuthResolver: CallAuthResolver,
       cursors: PollCursorRepository,
       reactions: DeliveryReactionsPort,
+      lookups: LookupCallsPort,
       clock: ClockPort,
       logger: LoggerPort,
     ) =>
@@ -834,6 +851,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
         callAuthResolver,
         cursors,
         reactions,
+        lookups,
         clock,
         logger,
       ),
@@ -943,6 +961,24 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
   { provide: OAUTH2_CLIENTS, useExisting: OAuth2ClientResolution },
 
   { provide: TEAM_CONNECTIONS, useExisting: CallAuthResolver },
+
+  {
+    provide: LOOKUP_CALLS,
+    inject: [
+      DEFINED_INTEGRATIONS,
+      INTEGRATION_RUNTIME,
+      CallAuthResolver,
+      LOGGER,
+      TELEMETRY,
+    ],
+    useFactory: (
+      defined: DefinedIntegrationsPort,
+      runtime: IntegrationRuntimePort,
+      callAuth: CallAuthResolver,
+      logger: LoggerPort,
+      telemetry: TelemetryPort,
+    ) => new LookupCalls(defined, runtime, callAuth, logger, telemetry),
+  },
 
   {
     provide: OAuth2ClientResolution,
@@ -1205,6 +1241,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       WORKSPACE_OUTBOUND_SCOPE,
       CLOCK,
       TEAM_CONNECTIONS,
+      LOOKUP_CALLS,
     ],
     useFactory: (
       defined: DefinedIntegrationsPort,
@@ -1216,6 +1253,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       scope: WorkspaceOutboundScopePort,
       clock: ClockPort,
       connections: TeamConnectionsPort,
+      lookups: LookupCallsPort,
     ) =>
       new ConfiguredWebhookProviders(
         defined,
@@ -1227,6 +1265,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
         scope,
         clock,
         connections,
+        lookups,
       ),
   },
 
@@ -1464,6 +1503,9 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       PersonToolRules,
       INBOX_LINKS,
       RecordToolOutputHandler,
+      METERED_CALLS,
+      UnmeteredCalls,
+      CLOCK,
       LOGGER,
     ],
     useFactory: (
@@ -1473,6 +1515,9 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       personRules: PersonToolRules,
       links: InboxLinksPort,
       recording: RecordToolOutputHandler,
+      meters: MeteredCallsPort,
+      unmetered: UnmeteredCalls,
+      clock: ClockPort,
       logger: LoggerPort,
     ) =>
       new ResolveToolForRun(
@@ -1482,8 +1527,25 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
         personRules,
         links,
         recording,
+        meters,
+        unmetered,
+        clock,
         logger,
       ),
+  },
+
+  {
+    provide: UnmeteredCalls,
+    inject: [TELEMETRY, LOGGER],
+    useFactory: (telemetry: TelemetryPort, logger: LoggerPort) =>
+      new UnmeteredCalls(telemetry, logger),
+  },
+
+  {
+    provide: METERED_CALLS,
+    inject: [TOOL_METERS, LOGGER],
+    useFactory: (meters: ToolMetersPort, logger: LoggerPort) =>
+      new MeteredCalls(meters, logger),
   },
 
   {

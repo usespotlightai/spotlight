@@ -73,6 +73,13 @@ export function CostTab({ slug, teamId, period, names }: CostTabProps) {
           delta={shownDeltaOf(spendChange)}
           drill={{ tab: 'traces' }}
         />
+        {breakdown.meteredSpend && breakdown.meteredSpend.amount > 0 && (
+          <InsightsTile
+            label="Tool models"
+            value={formatSpend(breakdown.meteredSpend)}
+            detail="Models that tools called, part of spend"
+          />
+        )}
         <InsightsTile
           label="Cache share"
           value={formatCache(breakdown.cache.cacheRate)}

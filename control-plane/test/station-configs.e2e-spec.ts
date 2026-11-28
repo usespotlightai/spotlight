@@ -29,6 +29,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { insertRuns } from './support/ended-runs';
 import { runFactsOver, runJournalsOver } from './support/run-facts';
 import { aDispatch, aTurn, outcomeOf, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
@@ -147,7 +148,7 @@ const ran = async (
     stationId,
     title: `Task ${runId.slice(0, 4)}`,
   });
-  await db.insert(schema.run).values({
+  await insertRuns(db, {
     id: runId,
     workspaceId: 'ws_1',
     harness: 'dev',
@@ -240,7 +241,7 @@ describe('the station config a run ran with', () => {
       [superseded, '2026-09-02T00:00:00Z'],
       [second, '2026-09-03T00:00:00Z'],
     ] as const) {
-      await db.insert(schema.run).values({
+      await insertRuns(db, {
         id,
         workspaceId: 'ws_1',
         harness: 'dev',

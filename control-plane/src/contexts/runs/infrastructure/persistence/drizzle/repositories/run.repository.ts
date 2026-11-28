@@ -44,6 +44,7 @@ import {
   WorkingCopyKey,
 } from '@runs/domain/value-objects/working-copy-key.vo';
 import { placementMatches } from '@runs/infrastructure/persistence/drizzle/placement-matches';
+import { RunRequesterPersistence } from '@runs/infrastructure/persistence/drizzle/run-requester.persistence';
 import { RunSpecPersistence } from '@runs/infrastructure/persistence/drizzle/run-spec.persistence';
 import { run } from '@runs/infrastructure/persistence/drizzle/schemas/run.schema';
 import {
@@ -63,7 +64,6 @@ import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { RunnerReservation } from '@shared-kernel/domain/value-objects/runner-reservation.vo';
-import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import {
   and,
@@ -707,13 +707,7 @@ export const toRun = ({ run: row }: Selected): Run =>
     workspaceId: WorkspaceId.of(row.workspaceId),
     harness: HarnessId.of(row.harness),
     priority: RunPriority.of(row.priority),
-    requester: RunRequester.of({
-      owner: row.requesterOwner,
-      kind: row.requesterKind,
-      id: row.requesterId,
-      token: row.requesterToken,
-      team: nonEmpty(row.teamId) ? TeamId.of(row.teamId) : null,
-    }),
+    requester: RunRequesterPersistence.fromRow(row),
     policy: RunPolicy.of({
       holdsTurn: row.holdsTurn,
       gated: row.gated,

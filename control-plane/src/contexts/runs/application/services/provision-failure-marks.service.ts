@@ -6,6 +6,7 @@ import type { RunStreamPort } from '@runs/application/ports/run-stream.port';
 import { controlPlaneEntryText } from '@runs/application/rendering/journal-entry.text';
 import type { RunProvisionFailed } from '@runs/domain/events/run-provision-failed.event';
 import { PROVISION_FAILED } from '@runs/domain/value-objects/journal-entry-type';
+import type { OutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.port';
 
 export class ProvisionFailureMarks {
   constructor(
@@ -13,7 +14,10 @@ export class ProvisionFailureMarks {
     private readonly stream: RunStreamPort,
   ) {}
 
-  async onProvisionFailed(event: RunProvisionFailed): Promise<void> {
+  async onProvisionFailed(
+    event: RunProvisionFailed,
+    record: OutboxRecord,
+  ): Promise<void> {
     const entry: ControlPlaneEntry = {
       type: PROVISION_FAILED,
       failure: event.failure,
@@ -23,6 +27,7 @@ export class ProvisionFailureMarks {
     const written = await this.journal.appendControlPlaneEntry(
       event.attempt,
       entry,
+      record.id,
     );
 
     this.stream.publish(event.runId.value, [

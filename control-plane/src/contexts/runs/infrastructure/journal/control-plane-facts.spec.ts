@@ -21,6 +21,7 @@ describe('control-plane journal facts', () => {
       failed: true,
       startedAt: AT,
       ms: 40,
+      note: null,
     };
 
     expect(
@@ -35,6 +36,57 @@ describe('control-plane journal facts', () => {
         data: encodedFacts({ type: 'run.paused', at: AT, resumesAtOnce: true }),
       }),
     ).toEqual({ type: 'run.paused', resumesAtOnce: true });
+  });
+
+  it('reads back what a tool reported its model used, and words it', () => {
+    const call = {
+      attempt: 1,
+      tool: 'clairic.extract',
+      integration: 'clairic',
+      hook: 'core/triage',
+      model: 'clairic-1',
+      inputTokens: 900,
+      outputTokens: null,
+      cost: { amount: 0.0009, currency: 'USD' },
+    };
+    const data = encodedFacts({ type: 'tool.metered', at: AT, call });
+
+    expect(controlPlaneFactsOf({ type: 'tool.metered', data })).toEqual({
+      type: 'tool.metered',
+      call,
+    });
+    expect(
+      journalEntryText({ type: 'tool.metered', message: null, data }),
+    ).toBe('clairic.extract used clairic-1');
+  });
+
+  it('reads no model use whose counts or cost are out of range', () => {
+    const stored = (over: object) =>
+      Buffer.from(
+        JSON.stringify({
+          attempt: 1,
+          tool: 'clairic.extract',
+          integration: 'clairic',
+          hook: null,
+          model: null,
+          inputTokens: 9,
+          outputTokens: 1,
+          cost: null,
+          ...over,
+        }),
+        'utf8',
+      ).toString('base64');
+
+    for (const over of [
+      { inputTokens: -1 },
+      { outputTokens: 1.5 },
+      { cost: { amount: -1, currency: 'USD' } },
+      { cost: { amount: 1, currency: 'usd' } },
+    ]) {
+      expect(
+        controlPlaneFactsOf({ type: 'tool.metered', data: stored(over) }),
+      ).toEqual({ type: 'unreadable', entryType: 'tool.metered' });
+    }
   });
 
   it('names an entry whose facts do not read as unreadable', () => {

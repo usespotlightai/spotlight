@@ -61,7 +61,7 @@ const providerOver = (activity: readonly PullRequestActivity[]) => {
 };
 
 const readOne = async (activity: PullRequestActivity) =>
-  (await providerOver([activity]).provider.read(DELIVERED))[0];
+  (await providerOver([activity]).provider.read(DELIVERED)).happenings[0];
 
 describe('GitHubWebhookProvider', () => {
   it('reads a merged pull request by its branch and pull request', async () => {
@@ -331,23 +331,25 @@ describe('GitHubWebhookProvider', () => {
       await providerOver([
         { ...OPENED, activity: 'labelled', label: null },
       ]).provider.read(DELIVERED),
-    ).toEqual([]);
+    ).toEqual({ happenings: [], unread: 0 });
   });
 
   it('reads a comment naming somebody as a comment and as a mention', async () => {
-    const read = await providerOver([
-      {
-        ...OPENED,
-        activity: 'commented',
-        reviewComment: {
-          body: '@spotlight have a look',
-          path: null,
-          from: null,
-          to: null,
-          id: 'IC_1',
+    const read = (
+      await providerOver([
+        {
+          ...OPENED,
+          activity: 'commented',
+          reviewComment: {
+            body: '@spotlight have a look',
+            path: null,
+            from: null,
+            to: null,
+            id: 'IC_1',
+          },
         },
-      },
-    ]).provider.read(DELIVERED);
+      ]).provider.read(DELIVERED)
+    ).happenings;
 
     expect(read.map((each) => each.happening)).toEqual([
       'github.pull_request.commented',
@@ -362,19 +364,21 @@ describe('GitHubWebhookProvider', () => {
   });
 
   it('finds no mention in a comment naming nobody', async () => {
-    const read = await providerOver([
-      {
-        ...OPENED,
-        activity: 'commented',
-        reviewComment: {
-          body: 'Looks good',
-          path: null,
-          from: null,
-          to: null,
-          id: null,
+    const read = (
+      await providerOver([
+        {
+          ...OPENED,
+          activity: 'commented',
+          reviewComment: {
+            body: 'Looks good',
+            path: null,
+            from: null,
+            to: null,
+            id: null,
+          },
         },
-      },
-    ]).provider.read(DELIVERED);
+      ]).provider.read(DELIVERED)
+    ).happenings;
 
     expect(read.map((each) => each.happening)).toEqual([
       'github.pull_request.commented',
@@ -383,7 +387,8 @@ describe('GitHubWebhookProvider', () => {
   });
 
   it('tells the task reviewing a pull request what happened to it, apart from the task that opened it', async () => {
-    const read = await providerOver([MERGED]).provider.read(DELIVERED);
+    const read = (await providerOver([MERGED]).provider.read(DELIVERED))
+      .happenings;
 
     expect(read.map((each) => each.correlationKeys)).toEqual([
       {
@@ -412,7 +417,10 @@ describe('GitHubWebhookProvider', () => {
   });
 
   it('says nothing where GitHub reported no activity', async () => {
-    expect(await providerOver([]).provider.read(DELIVERED)).toEqual([]);
+    expect(await providerOver([]).provider.read(DELIVERED)).toEqual({
+      happenings: [],
+      unread: 0,
+    });
   });
 
   it('hands GitHub the delivery as a step of its own, apart from reading it', async () => {

@@ -19,11 +19,16 @@ type TraceNode struct {
 	StartedAt string      `json:"startedAt"`
 	Ms        int         `json:"ms"`
 	Category  string      `json:"category"`
-	Cost      *float64    `json:"cost"`
-	Currency  *string     `json:"currency"`
+	Spend     *TraceSpend `json:"spend"`
 	Step      *TraceStep  `json:"step"`
 	Span      *TraceSpan  `json:"span"`
 	Children  []TraceNode `json:"children"`
+}
+
+type TraceSpend struct {
+	Known     bool     `json:"known"`
+	TotalCost *float64 `json:"totalCost"`
+	Currency  *string  `json:"currency"`
 }
 
 type TraceStep struct {

@@ -48,7 +48,7 @@ const failing = (stored: Run, conflicts = 0) => {
     async (_: RunAttempt, entry: { type: string; at: Date }) => {
       const seq = JournalSeq.firstControlPlane - written.length;
       written.push(seq);
-      return { seq, type: entry.type, at: entry.at };
+      return { seq, type: entry.type, at: entry.at, inserted: true };
     },
   );
   const publish = vi.fn();
@@ -66,7 +66,10 @@ const failing = (stored: Run, conflicts = 0) => {
       current = run;
       for (const event of run.pullEvents()) {
         if (event instanceof RunProvisionFailed) {
-          await marks.onProvisionFailed(event);
+          await marks.onProvisionFailed(event, {
+            id: 'evt_1',
+            recordedAt: event.at,
+          });
         }
       }
     }),
@@ -102,12 +105,16 @@ describe('ProvisionFailures', () => {
 
     await failures.failed(RunId.of('run_1'), POOLED, HTTP_ERROR, NOON);
 
-    expect(append).toHaveBeenCalledWith(RunAttempt.of(RunId.of('run_1'), 1), {
-      type: 'provision.failed',
-      failure: 'http-error',
-      detail: 'the pool is draining',
-      at: NOON,
-    });
+    expect(append).toHaveBeenCalledWith(
+      RunAttempt.of(RunId.of('run_1'), 1),
+      {
+        type: 'provision.failed',
+        failure: 'http-error',
+        detail: 'the pool is draining',
+        at: NOON,
+      },
+      'evt_1',
+    );
   });
 
   it('shows the failure to anyone watching the run', async () => {

@@ -138,9 +138,16 @@ describe('the mock insights', () => {
     ).toEqual(['Maya Chen', 'Priya Nair', 'Sam Rivera', 'Tom Becker']);
     expect(
       cost.data.cost.byHarness
+        .filter((each) => !each.toolModels)
         .map((each) => each.key)
         .sort((a, b) => (a ?? '').localeCompare(b ?? '')),
     ).toEqual(['claude-code', 'codex']);
+    expect(
+      cost.data.cost.byHarness.reduce(
+        (sum, each) => sum + (each.share ?? 0),
+        0,
+      ),
+    ).toBeCloseTo(1, 1);
     expect(cost.data.cost.byStation[0]?.key).toBe(IMPLEMENTATION);
   });
 

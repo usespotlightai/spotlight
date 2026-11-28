@@ -31,6 +31,7 @@ const stored = (polledAt: Date | null, cursor: string | null = 'ENG-0') =>
     teamId: TeamId.of('team_1'),
     integration: IntegrationKey.of('linear'),
     cursor,
+    handled: [],
     polledAt,
     version: 1,
   });
@@ -60,12 +61,30 @@ describe('PollCursor', () => {
     expect(stored(NOW).advancedTo('ENG-2').cursor).toBe('ENG-2');
   });
 
+  it('keeps its cursor and what it read of the page where a poll left events for later', () => {
+    const kept = stored(NOW).keptWith(['a', 'b']).keptWith(['b', 'c', 'c']);
+
+    expect(kept.cursor).toBe('ENG-0');
+    expect(kept.handled).toEqual(['b', 'c']);
+  });
+
+  it('forgets what it read once it moves its cursor', () => {
+    expect(stored(NOW).keptWith(['a']).advancedTo('ENG-2').handled).toEqual([]);
+  });
+
+  it('keeps what it read only after a poll', () => {
+    expect(() => started().keptWith(['a'])).toThrow(
+      InvalidCursorTransitionError,
+    );
+  });
+
   it('refuses a stored cursor without a version', () => {
     expect(() =>
       PollCursor.rehydrate({
         teamId: TeamId.of('team_1'),
         integration: IntegrationKey.of('linear'),
         cursor: null,
+        handled: [],
         polledAt: null,
         version: 0,
       }),

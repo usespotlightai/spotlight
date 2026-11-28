@@ -1,6 +1,12 @@
 import type { ToolOutput } from '@integrations/application/ports/integration-runtime.port';
+import { celJson, celJsonText } from '@platform/expressions/cel-json';
 import type { CelVariables } from '@platform/expressions/cel-variables';
 import type { Expression } from '@platform/expressions/expression-engine.port';
+import {
+  ExpressionError,
+  ExpressionFailedError,
+  firstLine,
+} from '@platform/expressions/expression.errors';
 import {
   evaluateText,
   required,
@@ -62,6 +68,22 @@ export const textOf = (
     : joined(template, (each) => evaluateText(each, against));
 };
 
+const jsonOf = (expression: Expression, read: unknown): unknown => {
+  try {
+    return celJson(read);
+  } catch (error) {
+    if (error instanceof ExpressionError) {
+      throw new ExpressionFailedError(
+        expression.location,
+        expression.source,
+        firstLine(error, 'cannot be written as JSON'),
+      );
+    }
+
+    throw error;
+  }
+};
+
 export const requiredValueOf = (
   structured: Structured,
   against: CelVariables,
@@ -73,7 +95,7 @@ export const requiredValueOf = (
       const only = lone(structured.templated);
 
       return only
-        ? required(only, against)
+        ? jsonOf(only, required(only, against))
         : requiredTextOf(structured.templated, against);
     }
     case 'list':
@@ -88,10 +110,31 @@ export const requiredValueOf = (
   }
 };
 
-export const asJson = (value: unknown): string =>
-  JSON.stringify(value, (_key, each: unknown) =>
-    typeof each === 'bigint' ? Number(each) : each,
-  );
+export const asJson = (value: unknown): string => celJsonText(value);
+
+export interface RequestBody {
+  readonly text: string;
+  readonly json: boolean;
+}
+
+export const requiredBodyOf = (
+  structured: Structured,
+  against: CelVariables,
+): RequestBody | null => {
+  const only =
+    structured.kind === 'templated' ? lone(structured.templated) : null;
+  const read = only
+    ? required(only, against)
+    : requiredValueOf(structured, against);
+
+  if (read === null || read === undefined) {
+    return null;
+  }
+
+  return typeof read === 'string'
+    ? { text: read, json: false }
+    : { text: asJson(only ? jsonOf(only, read) : read), json: true };
+};
 
 const isToolOutput = (value: unknown): value is ToolOutput => {
   if (

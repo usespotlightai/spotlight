@@ -1,9 +1,11 @@
 import type { RecordRunUsage } from '@runs/application/events/handlers/record-run-usage.handler';
+import type { BriefingMarks } from '@runs/application/services/briefing-marks.service';
 import type { PauseMarks } from '@runs/application/services/pause-marks.service';
 import type { ProvisionFailureMarks } from '@runs/application/services/provision-failure-marks.service';
 import type { RunCredentials } from '@runs/application/services/run-credentials.service';
 import type { RunnerLeases } from '@runs/application/services/runner-leases.service';
 import type { SandboxLeases } from '@runs/application/services/sandbox-leases.service';
+import type { RunBriefed } from '@runs/domain/events/run-briefed.event';
 import type { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import type { RunEnded } from '@runs/domain/events/run-ended.event';
 import type { RunExhausted } from '@runs/domain/events/run-exhausted.event';
@@ -30,6 +32,7 @@ export const runsSubscribers = (reactions: {
   runners: RunnerLeases;
   sandboxes: SandboxLeases;
   pauseMarks: PauseMarks;
+  briefingMarks: BriefingMarks;
   provisionFailures: ProvisionFailureMarks;
   usages: RecordRunUsage;
 }): readonly DomainEventSubscriber[] => [
@@ -66,12 +69,18 @@ export const runsSubscribers = (reactions: {
   subscribing<RunPaused>(
     'runs.journal-when-a-run-paused',
     ['run.paused'],
-    (event) => reactions.pauseMarks.onRunPaused(event),
+    (event, record) => reactions.pauseMarks.onRunPaused(event, record),
+  ),
+  subscribing<RunBriefed>(
+    'runs.journal-when-a-run-was-briefed',
+    ['run.briefed'],
+    (event, record) => reactions.briefingMarks.onRunBriefed(event, record),
   ),
   subscribing<RunProvisionFailed>(
     'runs.journal-when-provisioning-failed',
     ['run.provision-failed'],
-    (event) => reactions.provisionFailures.onProvisionFailed(event),
+    (event, record) =>
+      reactions.provisionFailures.onProvisionFailed(event, record),
   ),
   subscribing<RunReservationDropped>(
     'runs.release-reserved-runner',
@@ -86,6 +95,11 @@ export const runsSubscribers = (reactions: {
   subscribing<RunExhausted>(
     'runs.record-run-usage.exhausted',
     ['run.exhausted'],
-    (event) => reactions.usages.onRunExhausted(event),
+    (event) => reactions.usages.onRunEnded(event),
+  ),
+  subscribing<RunCancelled>(
+    'runs.record-run-usage.cancelled',
+    ['run.cancelled'],
+    (event) => reactions.usages.onRunEnded(event),
   ),
 ];

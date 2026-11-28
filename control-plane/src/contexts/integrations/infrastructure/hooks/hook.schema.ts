@@ -134,6 +134,10 @@ export const hookSchema = z
       )
       .default({}),
     steps: z.array(stepSchema),
+    brief: z
+      .string()
+      .min(1, 'is the text to add to the briefing of the run')
+      .optional(),
     signing: signingSchema.nullable().default(null),
     failure: z.enum(HOOK_ON_FAILURES).default(Hook.DEFAULTS.failure),
     timeoutSeconds: z.number().default(Hook.DEFAULTS.timeoutSeconds),

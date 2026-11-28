@@ -19,11 +19,14 @@ import {
   BACKGROUND_WAITING,
   EGRESS_CHECKED,
   HARNESS_CONNECTED,
+  HOOK_BRIEFED,
   HOOK_CALLED,
+  HOOK_UNBRIEFED,
   PROVISION_FAILED,
   RUN_PAUSED,
   STEP_ENDED,
   STEP_STARTED,
+  TOOL_METERED,
   TOOL_REFUSED,
 } from '@runs/domain/value-objects/journal-entry-type';
 import { Money } from '@runs/domain/value-objects/money.vo';
@@ -69,11 +72,45 @@ import {
 } from '@runs/infrastructure/journal/journalled';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { ModelUsage } from '@shared-kernel/domain/value-objects/model-usage.vo';
 
 const countOf = (value: unknown): number | null =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
     ? value
     : null;
+
+const isCountWhenGiven = (value: unknown): boolean =>
+  value === undefined || countOf(value) !== null;
+
+const readableTurnUsage = (usage: TurnUsage | undefined): boolean =>
+  usage === undefined ||
+  [usage.input, usage.output, usage.cacheRead, usage.cacheWrite].every(
+    isCountWhenGiven,
+  );
+
+const readableCost = (cost: ContextChanged['cost']): boolean =>
+  cost === undefined ||
+  (typeof cost.amount === 'number' &&
+    Number.isFinite(cost.amount) &&
+    cost.amount >= 0 &&
+    typeof cost.currency === 'string' &&
+    (cost.currency === '' || Money.isCurrency(cost.currency)));
+
+const withoutUnreadableUsage = (event: HarnessEvent): HarnessEvent | null => {
+  if (event.type === 'turn.ended' && !readableTurnUsage(event.data.usage)) {
+    return { ...event, data: { ...event.data, usage: undefined } };
+  }
+  if (event.type === 'context.changed' && !readableCost(event.data.cost)) {
+    return { ...event, data: { ...event.data, cost: undefined } };
+  }
+
+  return null;
+};
+
+const USAGE_EVENTS: ReadonlySet<string> = new Set([
+  'turn.ended',
+  'context.changed',
+]);
 
 const DETAIL_LIMIT = 4_000;
 const OUTPUT_HEAD = 1_000;
@@ -163,6 +200,7 @@ interface HookCalled {
   readonly failed?: unknown;
   readonly startedAt?: unknown;
   readonly ms?: unknown;
+  readonly note?: unknown;
 }
 
 interface RunnerStep {
@@ -333,6 +371,8 @@ export class JournalBuilder {
   #egressEnforcement: EgressEnforcement | null = null;
   readonly #spentBySession = new Map<string, SpentReading>();
   #tokens = Tokens.UNREPORTED;
+  #metered = ModelUsage.none();
+  #usageUnreadable = false;
   #first: Date | null = null;
   #last: Date | null = null;
   readonly #notifiedAt: Date[] = [];
@@ -358,6 +398,16 @@ export class JournalBuilder {
   take(event: Journalled): void {
     if (event.type === HOOK_CALLED) {
       this.hookCalled(event);
+      return;
+    }
+
+    if (event.type === HOOK_BRIEFED || event.type === HOOK_UNBRIEFED) {
+      this.hookBriefed(event);
+      return;
+    }
+
+    if (event.type === TOOL_METERED) {
+      this.meteredBy(event);
       return;
     }
 
@@ -429,10 +479,21 @@ export class JournalBuilder {
   }
 
   private harnessEvent(event: Journalled): void {
-    const read = this.#reading ? harnessEventOf(event) : null;
-    if (read) {
-      this.happened(read, event.at);
+    if (!this.#reading) {
+      return;
     }
+
+    const read = harnessEventOf(event);
+
+    if (!read) {
+      this.#usageUnreadable ||= USAGE_EVENTS.has(event.type);
+      return;
+    }
+
+    const stripped = withoutUnreadableUsage(read);
+
+    this.#usageUnreadable ||= stripped !== null;
+    this.happened(stripped ?? read, event.at);
   }
 
   private happened(event: HarnessEvent, at: Date): void {
@@ -583,7 +644,7 @@ export class JournalBuilder {
       text: journalEntryText(event) ?? '',
       status: called.failed === true ? 'failed' : 'ok',
       tool: typeof called.target === 'string' ? called.target : null,
-      detail: null,
+      detail: typeof called.note === 'string' ? called.note : null,
       ms: typeof called.ms === 'number' ? called.ms : 0,
       startedAt: startedAt(called, event.at),
       locations: [],
@@ -591,6 +652,39 @@ export class JournalBuilder {
       output: written(called.response),
       change: null,
     });
+  }
+
+  private hookBriefed(event: Journalled): void {
+    const facts = controlPlaneFactsOf(event);
+
+    if (facts.type !== HOOK_BRIEFED && facts.type !== HOOK_UNBRIEFED) {
+      return;
+    }
+
+    this.#hooks.push({
+      kind: 'hook',
+      text: journalEntryText(event) ?? '',
+      status: 'ok',
+      tool: null,
+      detail:
+        facts.type === HOOK_BRIEFED ? facts.text.slice(0, DETAIL_LIMIT) : null,
+      ms: 0,
+      startedAt: event.at,
+      locations: [],
+      input: null,
+      output: null,
+      change: null,
+    });
+  }
+
+  private meteredBy(event: Journalled): void {
+    const facts = controlPlaneFactsOf(event);
+
+    if (facts.type === TOOL_METERED) {
+      this.#metered = this.#metered.with(facts.call);
+    } else {
+      this.#usageUnreadable = true;
+    }
   }
 
   private failedToProvision(event: Journalled): void {
@@ -728,6 +822,14 @@ export class JournalBuilder {
 
   tokens(): Tokens {
     return this.#tokens;
+  }
+
+  metered(): ModelUsage {
+    return this.#metered;
+  }
+
+  usageUnreadable(): boolean {
+    return this.#usageUnreadable;
   }
 
   private cost(changed: ContextChanged, session: string): void {

@@ -24,6 +24,7 @@ import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { type Answer, openApp, served, TEST_USER_HEADER } from './support/app';
+import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
 import { aDispatch, outcomeOf, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
@@ -122,7 +123,7 @@ beforeAll(async () => {
     const taskId = TaskId.of(randomUUID());
     runIds.set(name, runId);
 
-    await db.insert(schema.run).values({
+    await insertRuns(db, {
       ...requestedByTask(taskId.value, { teamId: team.teamId.value }),
       id: runId.value,
       workspaceId: team.workspaceId.value,

@@ -91,9 +91,21 @@ export function DetailHeader({
         {nonEmpty(tokens) && (
           <DetailProperty name="Tokens">{tokens}</DetailProperty>
         )}
-        {node.cost !== null && (
-          <DetailProperty name="Cost">{spentOn(node.cost)}</DetailProperty>
+        {node.spend?.known === false && (
+          <DetailProperty name="Cost">Unknown</DetailProperty>
         )}
+        {node.spend?.known && node.spend.totalCost !== null && (
+          <DetailProperty name="Cost">
+            {spentOn(node.spend.totalCost)}
+          </DetailProperty>
+        )}
+        {node.spend?.known &&
+          node.spend.meteredCost !== null &&
+          node.spend.meteredCost > 0 && (
+            <DetailProperty name="Tool models">
+              {spentOn(node.spend.meteredCost)}
+            </DetailProperty>
+          )}
         {contents.rows > 0 && (
           <DetailProperty name="Rows">{contents.rows}</DetailProperty>
         )}

@@ -256,6 +256,52 @@ describe('the Candidates tab', () => {
     ).toHaveTextContent('Live54%Cost per run–Live cost$0.62');
   });
 
+  it('sets a candidate’s mean run usage beside live behind its cost', async () => {
+    const user = userEvent.setup();
+    showing();
+
+    await user.hover(
+      within(row('opus-with-migrations-skill')).getByRole('button', {
+        name: '$0.82',
+      }),
+    );
+
+    const usage = await screen.findByText(
+      'Mean of 18 compared runs',
+      undefined,
+      {
+        timeout: 2000,
+      },
+    );
+    const tip = htmlElement(usage.closest('[data-slot="candidate-usage"]'));
+    expect(tip).toHaveTextContent('Cost$0.82$0.60+$0.22');
+    expect(tip).toHaveTextContent('Harness tokens1.8M1.3M+480k');
+    expect(tip).toHaveTextContent('Wall time6m 3s5m 6s+57s');
+    expect(tip).not.toHaveTextContent('Tool models');
+  });
+
+  it('names what tools spent on models where a candidate or live spent any', async () => {
+    const user = userEvent.setup();
+    showing();
+
+    await user.hover(
+      within(row('review-against-spec')).getByRole('button', {
+        name: '$0.24',
+      }),
+    );
+
+    const usage = await screen.findByText(
+      'Mean of 12 compared runs',
+      undefined,
+      {
+        timeout: 2000,
+      },
+    );
+    expect(
+      htmlElement(usage.closest('[data-slot="candidate-usage"]')),
+    ).toHaveTextContent('Tool models$0.05$0.02+$0.03');
+  });
+
   it('shows the held-out score in one column for every set', () => {
     showing();
 

@@ -9,6 +9,7 @@ const ENTRY_REASON_CODES = [
   'change-not-generated',
   'no-change',
   'no-change-stack',
+  'change-unknown',
   'judged',
   'judge-failed',
   'unjudged',

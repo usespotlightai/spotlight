@@ -22,9 +22,16 @@ export class CostSliceResponseDto {
     type: String,
     example: 'claude-sonnet-4',
     description:
-      'What the slice is: a harness, model, station id or repository; none for the harness’s own model, the team’s Agent chats among stations, or runs with no repository',
+      'What the slice is: a harness, model, station id or repository; none for the harness’s own model, the team’s Agent chats among stations, runs with no repository or the tool models slice',
   })
   readonly key: string | null;
+
+  @ApiProperty({
+    example: false,
+    description:
+      'The slice is the spend of models that tools called. By harness and by model, the other slices count only what the harness spent',
+  })
+  readonly toolModels: boolean;
 
   @ApiProperty({ example: 4.2, description: 'In the spend’s currency' })
   readonly amount: number;
@@ -45,6 +52,7 @@ export class CostSliceResponseDto {
 
   constructor(slice: CostSliceDto) {
     this.key = slice.key;
+    this.toolModels = slice.toolModels;
     this.amount = slice.amount;
     this.share = slice.share;
     this.runs = slice.runs;
@@ -117,7 +125,7 @@ export class CostFlowNodeResponseDto {
     type: String,
     example: 'claude-sonnet-4',
     description:
-      'The model, station id or repository; none for the harness’s own model, the team’s Agent chats as a station, or no repository',
+      'The model, station id or repository; none for the harness’s own model, the team’s Agent chats as a station, no repository or the tool models node',
   })
   readonly key: string | null;
 
@@ -153,6 +161,14 @@ export class CostBreakdownResponseDto {
       'Spend this period, of the stations’ runs and the Agent chats’ runs; none, and every slice empty, where nothing was priced or prices came in more than one currency',
   })
   readonly spend: MoneyResponseDto | null;
+
+  @ApiProperty({
+    type: MoneyResponseDto,
+    nullable: true,
+    description:
+      'The part of spend that tools reported for the models they called; the rest is the agent harness',
+  })
+  readonly meteredSpend: MoneyResponseDto | null;
 
   @ApiProperty({
     example: 1,
@@ -215,6 +231,9 @@ export class CostBreakdownResponseDto {
 
   constructor(cost: CostBreakdownDto) {
     this.spend = cost.spend ? new MoneyResponseDto(cost.spend) : null;
+    this.meteredSpend = cost.meteredSpend
+      ? new MoneyResponseDto(cost.meteredSpend)
+      : null;
     this.unpriced = cost.unpriced;
     this.mixedCurrencies = cost.mixedCurrencies;
     this.byHarness = cost.byHarness.map(

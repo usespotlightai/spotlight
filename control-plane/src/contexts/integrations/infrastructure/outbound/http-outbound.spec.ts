@@ -110,6 +110,67 @@ describe('HttpOutbound', () => {
     expect(headersOf(init)['content-type']).toBe('application/json');
   });
 
+  const bodied = (expression: string): RequestIR => {
+    const read = compileIntegration(
+      parseYaml(`
+integration: demo
+actions:
+  post-message:
+    request:
+      method: POST
+      url: https://slack.com/api/chat.postMessage
+      body: '\${{ ${expression} }}'
+`),
+      expressions,
+    );
+
+    if (!read.ok) {
+      throw new Error(read.problems.map((each) => each.reason).join(', '));
+    }
+
+    return actionOf(read.readable.actions, 'post-message');
+  };
+
+  const sentBody = async (expression: string) => {
+    const fetch = replying({ ok: true });
+
+    await new HttpOutbound(allowingOutbound(['slack.com']), fetch).run(
+      bodied(expression),
+      against,
+      SLACK,
+    );
+
+    const [, init] = callAt(fetch);
+
+    return { text: bodyOf(init), type: headersOf(init)['content-type'] };
+  };
+
+  it('sends a body CEL reads as a string as text, and every other CEL value as JSON', async () => {
+    expect(await sentBody('ask.body')).toEqual({
+      text: 'The queue is stuck.',
+      type: undefined,
+    });
+    expect(await sentBody('string(1)')).toEqual({
+      text: '1',
+      type: undefined,
+    });
+
+    for (const [expression, json] of [
+      ['timestamp("2026-11-28T09:00:00Z")', '"2026-11-28T09:00:00.000Z"'],
+      ['b"hi"', '"aGk="'],
+      ['duration("90s")', '"90s"'],
+      ['type(1)', '"int"'],
+      ['0.0 / 0.0', '"NaN"'],
+      ['9223372036854775807', '"9223372036854775807"'],
+      ['2', '2'],
+    ] as const) {
+      expect(await sentBody(expression)).toEqual({
+        text: json,
+        type: 'application/json',
+      });
+    }
+  });
+
   it('leaves a content-type the file set alone', async () => {
     const FORM = `
 integration: demo

@@ -141,6 +141,11 @@ export interface StoredEntryChecks {
   readonly why: string | null;
 }
 
+export interface StoredSkippedHook {
+  readonly hook: string;
+  readonly because: string;
+}
+
 export interface StoredEntryReason {
   readonly code: string;
   readonly detail: string | null;
@@ -188,6 +193,12 @@ export interface StoredEntryJudging {
 
 export interface StoredPlannedLine {
   readonly repositories: readonly Readonly<Record<string, unknown>>[];
+}
+
+export interface StoredReplayedHook {
+  readonly key: string;
+  readonly definition: Readonly<Record<string, unknown>> | null;
+  readonly removed: boolean;
 }
 
 export interface StoredSplitEntry {
@@ -240,6 +251,11 @@ export interface StoredHeldOutReplay {
   readonly replay: StoredSearchReplay;
 }
 
+interface StoredMoney {
+  readonly amount: number;
+  readonly currency: string;
+}
+
 export interface StoredOutcomeChecks {
   readonly state: ChecksState;
   readonly pending: boolean;
@@ -257,12 +273,12 @@ export interface StoredOutcomeEntry {
   readonly succeeded: boolean | null;
   readonly reasons: readonly StoredEntryReason[];
   readonly measures: {
-    readonly steps: number;
+    readonly steps: number | null;
     readonly ms: number | null;
-    readonly cost: {
-      readonly amount: number;
-      readonly currency: string;
-    } | null;
+    readonly harnessCost: StoredMoney | null;
+    readonly meteredCalls: number;
+    readonly meteredCost: StoredMoney | null;
+    readonly tokens: number | null;
   } | null;
   readonly verdict: {
     readonly value: number;
@@ -349,6 +365,10 @@ export const replayCandidate = pgTable(
     behaviourHash: text('behaviour_hash').notNull(),
     scoringHash: text('scoring_hash').notNull(),
     lineFields: jsonb('line_fields').$type<StoredPlannedLine>(),
+    plannedHooks: jsonb('planned_hooks')
+      .$type<StoredReplayedHook[]>()
+      .notNull()
+      .default([]),
     checksChanges: boolean('checks_changes').notNull(),
     claims: jsonb('claims').$type<string[]>(),
     passThreshold: doublePrecision('pass_threshold'),
@@ -452,12 +472,22 @@ export const replayEntry = pgTable(
     ms: doublePrecision('ms'),
     steps: integer('steps'),
     changedLines: integer('changed_lines'),
-    costAmount: amount('cost_amount'),
-    costCurrency: text('cost_currency'),
+    harnessCostAmount: amount('harness_cost_amount'),
+    harnessCostCurrency: text('harness_cost_currency'),
     inputTokens: bigint('input_tokens', { mode: 'number' }),
     outputTokens: bigint('output_tokens', { mode: 'number' }),
     cacheReadTokens: bigint('cache_read_tokens', { mode: 'number' }),
     cacheWriteTokens: bigint('cache_write_tokens', { mode: 'number' }),
+    meteredCalls: integer('metered_calls').notNull().default(0),
+    meteredInputTokens: bigint('metered_input_tokens', { mode: 'number' })
+      .notNull()
+      .default(0),
+    meteredOutputTokens: bigint('metered_output_tokens', { mode: 'number' })
+      .notNull()
+      .default(0),
+    meteredCostAmount: amount('metered_cost_amount'),
+    meteredCostCurrency: text('metered_cost_currency'),
+    runSpent: jsonb('run_spent').$type<StoredModelSpent>(),
     checks: jsonb('checks').$type<StoredEntryChecks>(),
     generationSpent: jsonb('generation_spent').$type<StoredModelSpent>(),
     judging: jsonb('judging').$type<StoredEntryJudging>(),
@@ -469,6 +499,11 @@ export const replayEntry = pgTable(
     secondJudging: jsonb('second_judging').$type<StoredEntryJudging>(),
     recheck: jsonb('recheck').$type<StoredEntryChecks>(),
     pairing: jsonb('pairing').$type<StoredEntryPairing>(),
+    skippedHooks: jsonb('skipped_hooks')
+      .$type<StoredSkippedHook[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    skippedHooksAttempt: integer('skipped_hooks_attempt').notNull().default(0),
   },
   (table) => [
     check('replay_entry_position_not_negative', sql`${table.position} >= 0`),
@@ -477,9 +512,18 @@ export const replayEntry = pgTable(
       sql`${table.queueAttempts} >= 0`,
     ),
     check(
-      'replay_entry_cost_currency_code',
-      isCurrencyCode(table.costCurrency),
+      'replay_entry_harness_cost_currency_code',
+      isCurrencyCode(table.harnessCostCurrency),
     ),
+    check(
+      'replay_entry_metered_cost_currency_code',
+      isCurrencyCode(table.meteredCostCurrency),
+    ),
+    check(
+      'replay_entry_metered_cost_paired',
+      sql`(${table.meteredCostAmount} is null) = (${table.meteredCostCurrency} is null)`,
+    ),
+
     primaryKey({ columns: [table.replayId, table.position] }),
     uniqueIndex('replay_entry_run_idx').on(table.runId),
     uniqueIndex('replay_entry_slot_idx')

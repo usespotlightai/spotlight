@@ -1,4 +1,5 @@
 import { RunAskedAPerson } from '@runs/domain/events/run-asked-a-person.event';
+import { RunBriefed } from '@runs/domain/events/run-briefed.event';
 import { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import { RunClaimed } from '@runs/domain/events/run-claimed.event';
 import { RunEnded, type RunEnding } from '@runs/domain/events/run-ended.event';
@@ -10,6 +11,7 @@ import { RunRequeued } from '@runs/domain/events/run-requeued.event';
 import { RunReservationDropped } from '@runs/domain/events/run-reservation-dropped.event';
 import { RunReserved } from '@runs/domain/events/run-reserved.event';
 import { RunResumed } from '@runs/domain/events/run-resumed.event';
+import { RunStartHooksSkipped } from '@runs/domain/events/run-start-hooks-skipped.event';
 import { RunStarted } from '@runs/domain/events/run-started.event';
 import { RunStartingPointRecorded } from '@runs/domain/events/run-starting-point-recorded.event';
 import { RunStopRequested } from '@runs/domain/events/run-stop-requested.event';
@@ -31,6 +33,10 @@ import { RequeueCount } from '@runs/domain/value-objects/requeue-count.vo';
 import type { RestoredArchive } from '@runs/domain/value-objects/restored-archive.vo';
 import { RunApiGrant } from '@runs/domain/value-objects/run-api-grant.vo';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
+import type {
+  BriefingSection,
+  SkippedHook,
+} from '@runs/domain/value-objects/run-briefing.vo';
 import { RunExtensions } from '@runs/domain/value-objects/run-extensions.vo';
 import { RunFailure } from '@runs/domain/value-objects/run-failure.vo';
 import { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
@@ -1426,6 +1432,69 @@ export class Run extends EventRecorder {
     );
 
     return ended;
+  }
+
+  briefedBy(
+    by: RunnerId,
+    briefing: {
+      readonly sections: readonly BriefingSection[];
+      readonly skipped: readonly SkippedHook[] | null;
+    },
+    now: Date,
+  ): Run {
+    this.requireClaimedBy(by, 'brief');
+
+    const spec = this.spec.withHookBriefing(
+      this.attempt.number,
+      briefing.sections,
+      briefing.skipped,
+    );
+
+    if (spec === this.spec) {
+      return this;
+    }
+
+    const briefed = this.with({ spec });
+    const earlier = this.spec.hookBriefing;
+    const later = spec.hookBriefing;
+    const { added, removed } = later
+      ? later.changeFrom(earlier)
+      : {
+          added: [],
+          removed:
+            earlier?.attempt === this.attempt.number
+              ? earlier.hooksOutOf(null)
+              : [],
+        };
+
+    if (added.length > 0 || removed.length > 0) {
+      briefed.record(
+        new RunBriefed(
+          this.id,
+          this.workspaceId,
+          this.requester,
+          this.attempt,
+          now,
+          added,
+          removed,
+        ),
+      );
+    }
+
+    if (later?.skipped && later.skippedOtherwiseThan(earlier)) {
+      briefed.record(
+        new RunStartHooksSkipped(
+          this.id,
+          this.workspaceId,
+          this.requester,
+          this.attempt,
+          now,
+          later.skipped,
+        ),
+      );
+    }
+
+    return briefed;
   }
 
   deniedStart(by: RunnerId, reason: string, now: Date): Run {
