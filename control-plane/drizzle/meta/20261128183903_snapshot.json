@@ -1,5 +1,5 @@
 {
-  "id": "bec1eafd-f4b9-4bfb-b781-c21517a99a20",
+  "id": "119033f4-96ee-4a20-8d4f-523678d6725c",
   "prevId": "e1acd69c-8eab-415c-8568-9baab00e14ea",
   "version": "7",
   "dialect": "postgresql",
@@ -15388,105 +15388,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.host_outage": {
-      "name": "host_outage",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "pool_id": {
-          "name": "pool_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "trust_id": {
-          "name": "trust_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "hosts": {
-          "name": "hosts",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "since": {
-          "name": "since",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "raised_at": {
-          "name": "raised_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        }
-      },
-      "indexes": {
-        "host_outage_pool_idx": {
-          "name": "host_outage_pool_idx",
-          "columns": [
-            {
-              "expression": "pool_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "host_outage_trust_idx": {
-          "name": "host_outage_trust_idx",
-          "columns": [
-            {
-              "expression": "trust_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "host_outage_one_credential_source": {
-          "name": "host_outage_one_credential_source",
-          "value": "(\"host_outage\".\"pool_id\" is null) <> (\"host_outage\".\"trust_id\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.runner": {
       "name": "runner",
       "schema": "",
@@ -17993,18 +17894,6 @@
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "quiet_hosts": {
-          "name": "quiet_hosts",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "quiet_since": {
-          "name": "quiet_since",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
@@ -19448,6 +19337,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "repositories": {
+          "name": "repositories",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
         "tools_on_marks": {
           "name": "tools_on_marks",
           "type": "jsonb",
@@ -19869,7 +19765,7 @@
           "name": "team_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "addressee_id": {
           "name": "addressee_id",
@@ -19926,13 +19822,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "auto_resolve": {
-          "name": "auto_resolve",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp (3) with time zone",
@@ -19954,34 +19843,6 @@
         }
       },
       "indexes": {
-        "notice_workspace_subject_idx": {
-          "name": "notice_workspace_subject_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "form",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "subject",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"notice\".\"team_id\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "notice_addressee_idx": {
           "name": "notice_addressee_idx",
           "columns": [
@@ -22535,7 +22396,6 @@
       "schema": "public",
       "values": [
         "hosts-pull",
-        "hosts-offline",
         "no-pool-has-room",
         "platform-pool-not-allowed",
         "no-pool-matches"
