@@ -44,6 +44,7 @@ export interface PullRequestActivity {
   readonly details: PullRequestDetails | null;
   readonly reviewComment: PullRequestReviewComment | null;
   readonly ignoredAsBot: boolean;
+  readonly sentByBot: boolean;
   readonly checkSuite: CheckSuite | null;
   readonly failedChecks: readonly FailedCheck[];
 }

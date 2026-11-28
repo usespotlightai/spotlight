@@ -177,6 +177,7 @@ const reviewRequested = (
         outside: isOutsideAuthor(details.authorAssociation),
         draft: details.draft,
         ...(details.merged ? { merged: true } : {}),
+        ...(event.sentByBot ? { byBot: true } : {}),
         branch: event.branch,
       },
     },

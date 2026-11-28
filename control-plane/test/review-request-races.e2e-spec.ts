@@ -108,6 +108,7 @@ const reactions = (): ReactToHappenings =>
     { of: async () => [] },
     { membersOf: async () => TeamMembers.of([owner]) },
     new DrizzlePullRequestReviewLocks(context),
+    { comment: async () => {} },
   );
 
 const requested = (

@@ -23,6 +23,9 @@ export const ChannelReplies = {
 
   failed: 'Sorry, Spotlight could not finish this answer. Please try again.',
 
+  alreadyMerged:
+    'This pull request is already merged, so Spotlight will not review it.',
+
   mixedImages:
     'Sorry, the lines of this team run in different images, so one chat cannot read all their repositories. Ask a team admin to give the lines one image.',
 

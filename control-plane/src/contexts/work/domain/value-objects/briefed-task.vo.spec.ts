@@ -104,4 +104,24 @@ describe('BriefedTask', () => {
 
     expect(BriefedTask.rehydrate(parts).parts).toEqual(parts);
   });
+
+  it('reads a briefing stored before it said whether the review runs again as a first review', () => {
+    const { reviewsAgain: _left, ...stored } =
+      withBriefing().briefedOn(line).parts;
+
+    expect(BriefedTask.rehydrate(stored).reviewsAgain).toBe(false);
+  });
+
+  it('keeps whether the review runs again', () => {
+    const parts = {
+      ...withBriefing().briefedOn(line).parts,
+      reviewsAgain: true,
+    };
+    const read = BriefedTask.rehydrate(parts);
+
+    expect(read.reviewsAgain).toBe(true);
+    expect(
+      read.equals(BriefedTask.rehydrate({ ...parts, reviewsAgain: false })),
+    ).toBe(false);
+  });
 });

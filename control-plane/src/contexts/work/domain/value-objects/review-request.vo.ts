@@ -29,6 +29,7 @@ export interface ReviewRequestParts {
   readonly outside: boolean;
   readonly draft: boolean;
   readonly merged: boolean;
+  readonly byBot: boolean;
   readonly branch: Branch | null;
 }
 
@@ -41,6 +42,7 @@ export class ReviewRequest implements ReviewRequestParts {
     readonly outside: boolean,
     readonly draft: boolean,
     readonly merged: boolean,
+    readonly byBot: boolean,
     readonly branch: Branch | null,
   ) {}
 
@@ -61,12 +63,20 @@ export class ReviewRequest implements ReviewRequestParts {
       parts.outside,
       parts.draft,
       parts.merged,
+      parts.byBot,
       parts.branch,
     );
   }
 
   with(changed: Partial<ReviewRequestParts>): ReviewRequest {
     return ReviewRequest.of({ ...this.parts, ...changed });
+  }
+
+  get askedByAPerson(): boolean {
+    return (
+      this.trigger === 'mentioned' ||
+      (this.trigger === 'labelled' && !this.byBot)
+    );
   }
 
   get parts(): ReviewRequestParts {
@@ -78,6 +88,7 @@ export class ReviewRequest implements ReviewRequestParts {
       outside: this.outside,
       draft: this.draft,
       merged: this.merged,
+      byBot: this.byBot,
       branch: this.branch,
     };
   }
