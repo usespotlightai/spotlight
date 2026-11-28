@@ -958,6 +958,7 @@ describe('ReactToHappenings', () => {
         channels,
         NO_RUNS,
         TEAMMATES,
+        NO_REVIEW_LOCKS,
       ).react(WorkspaceId.of('ws_1'), null, [happened], 'received-as');
 
     const closedUnmerged: Happened = {
