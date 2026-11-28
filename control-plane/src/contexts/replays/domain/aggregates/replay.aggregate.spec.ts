@@ -10,6 +10,7 @@ import { ReplayEntryConcluded } from '@replays/domain/events/replay-entry-conclu
 import { ReplayJudgingRequested } from '@replays/domain/events/replay-judging-requested.event';
 import { ReplayRecheckRequested } from '@replays/domain/events/replay-recheck-requested.event';
 import { ReplayRejudgingRequested } from '@replays/domain/events/replay-rejudging-requested.event';
+import { ReplaySpendChanged } from '@replays/domain/events/replay-spend-changed.event';
 import { ReplayStarted } from '@replays/domain/events/replay-started.event';
 import { ReplayStopRequested } from '@replays/domain/events/replay-stop-requested.event';
 import { ReplayStopped } from '@replays/domain/events/replay-stopped.event';
@@ -27,6 +28,7 @@ import {
   FINGERPRINT,
   later,
   measuresOf,
+  premeteredMeasuresOf,
   NOW,
   JUDGE,
   ranToEnd,
@@ -36,7 +38,9 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
+import { EntryMeasures } from '@replays/domain/value-objects/entry-measures.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { MeteredUse } from '@replays/domain/value-objects/metered-use.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -641,14 +645,152 @@ describe('Replay', () => {
       ).toBe(false);
     });
 
-    it('ends the entry of a cancelled run without awaiting its usage, as stopped', () => {
-      const replay = reserved(aReplay({ count: 2 }), 1).recordRunEnd(
+    it('ends the entry of a cancelled run once its usage comes, as any other, as stopped', () => {
+      const cancelled = reserved(aReplay({ count: 2 }), 1).recordRunEnd(
+        run(0),
+        endOf('cancelled'),
+      );
+      const measured = cancelled.measure(run(0), measuresOf(1), NOW);
+
+      expect(cancelled.entries[0]?.hasEnded).toBe(false);
+      expect(measured.entries[0]?.hasEnded).toBe(true);
+      expect(measured.entries[0]?.ending).toBe('stopped');
+      expect(measured.spent.amount).toBe(1);
+    });
+
+    it('lets go of the runner slot of an entry once its run ended, while it still waits for its usage', () => {
+      const ended = reserved(aReplay({ count: 2 }), 1).recordRunEnd(
         run(0),
         endOf('cancelled'),
       );
 
-      expect(replay.entries[0]?.hasEnded).toBe(true);
-      expect(replay.entries[0]?.ending).toBe('stopped');
+      expect(ended.occupying).toHaveLength(1);
+      expect(ended.entries[0]?.holdsARunner).toBe(false);
+      expect(reserved(aReplay({ count: 2 }), 1).entries[0]?.holdsARunner).toBe(
+        true,
+      );
+    });
+
+    it('concludes an entry measured after its run ended once, also once its replay finished without the measures, so its pairing still happens', () => {
+      const ended = reserved(aReplay({ count: 1 }), 1)
+        .confirm(run(0), FINGERPRINT, NOW)
+        .recordRunEnd(run(0), endOf('cancelled'));
+      const finishedBefore = Replay.rehydrate({
+        ...stateOf(ended),
+        state: 'finished',
+        endedAt: later(1),
+      });
+
+      ended.pullEvents();
+
+      const concluded = (replay: Replay) =>
+        replay
+          .measure(run(0), measuresOf(1), later(2))
+          .pullEvents()
+          .filter((each) => each instanceof ReplayEntryConcluded);
+
+      expect(concluded(ended)).toHaveLength(1);
+      expect(concluded(finishedBefore)).toHaveLength(1);
+    });
+
+    it('says a finished search replay’s spend changed when a late measure changes it, so its search charges it again', () => {
+      const ended = reserved(aReplay({ count: 1, searchId: SEARCH }), 1)
+        .confirm(run(0), FINGERPRINT, NOW)
+        .recordRunEnd(run(0), endOf('cancelled'));
+      const finishedBefore = Replay.rehydrate({
+        ...stateOf(ended),
+        state: 'finished',
+        endedAt: later(1),
+      });
+      const unsearched = Replay.rehydrate({
+        ...stateOf(
+          reserved(aReplay({ count: 1 }), 1).recordRunEnd(
+            run(0),
+            endOf('cancelled'),
+          ),
+        ),
+        state: 'finished',
+        endedAt: later(1),
+      });
+
+      const spendChanged = (replay: Replay) =>
+        replay
+          .measure(run(0), measuresOf(1), later(2))
+          .pullEvents()
+          .filter((each) => each instanceof ReplaySpendChanged);
+
+      expect(spendChanged(finishedBefore)).toEqual([
+        new ReplaySpendChanged(
+          finishedBefore.id,
+          finishedBefore.workspaceId,
+          SEARCH,
+        ),
+      ]);
+      expect(spendChanged(unsearched)).toEqual([]);
+      expect(
+        finishedBefore
+          .measure(run(0), measuresOf(1), later(2))
+          .measure(run(0), measuresOf(1), later(3))
+          .pullEvents()
+          .filter((each) => each instanceof ReplaySpendChanged),
+      ).toHaveLength(1);
+    });
+
+    it('says nothing of the spend of a search replay still dispatching, since its search charges it once it ends', () => {
+      const dispatching = reserved(aReplay({ count: 2, searchId: SEARCH }), 1)
+        .confirm(run(0), FINGERPRINT, NOW)
+        .recordRunEnd(run(0), endOf('cancelled'));
+
+      dispatching.pullEvents();
+
+      expect(
+        dispatching
+          .measure(run(0), measuresOf(1), later(2))
+          .pullEvents()
+          .filter((each) => each instanceof ReplaySpendChanged),
+      ).toEqual([]);
+    });
+
+    it('finishes a checked replay whose usage is unknown, saying the change is unknown rather than none, and counting one unpriced run', () => {
+      const replay = reserved(
+        aReplay({
+          count: 1,
+          candidate: candidateOf(
+            'searched',
+            'candidate_checked',
+            null,
+            'npm test',
+          ),
+        }),
+        1,
+      )
+        .recordRunEnd(run(0), endOf('completed'))
+        .recordReview(run(0), ChangeChecks.of([]), null, NOW)
+        .measure(
+          run(0),
+          EntryMeasures.of({
+            ms: null,
+            steps: 0,
+            changedLines: null,
+            harnessCost: null,
+            metered: MeteredUse.NONE,
+            runSpent: ModelSpent.of([], 1),
+            tokens: {
+              input: null,
+              output: null,
+              cacheRead: null,
+              cacheWrite: null,
+            },
+          }),
+          NOW,
+        );
+
+      expect(replay.current).toBe('finished');
+      expect(replay.entries[0]?.reasons.map((each) => each.code)).toEqual([
+        'change-unknown',
+      ]);
+      expect(replay.entries[0]?.pairableFor(replay.scoring)).toBe(false);
+      expect(replay.unpricedRuns).toBe(1);
     });
 
     it('tells a run that asked a person, or was stopped, from one that failed', () => {
@@ -679,6 +821,42 @@ describe('Replay', () => {
   });
 
   describe('its budget', () => {
+    it('charges a run measured before tools were metered by what its harness reported, priced or not', () => {
+      const replay = reserved(aReplay({ count: 3, ceiling: 100 }), 3)
+        .measure(run(0), premeteredMeasuresOf(1), NOW)
+        .measure(run(1), premeteredMeasuresOf(null), NOW)
+        .measure(run(2), measuresOf(2), NOW);
+
+      expect(replay.spent.amount).toBeCloseTo(3);
+      expect(replay.unpricedRuns).toBe(1);
+    });
+
+    it('keeps dispatching while the runs measured before tools were metered cost less than its ceiling', () => {
+      const replay = reserved(
+        aReplay({ count: 4, ceiling: 6, unpricedRate: 3 }),
+        4,
+      )
+        .measure(run(0), premeteredMeasuresOf(1), NOW)
+        .measure(run(1), premeteredMeasuresOf(1), NOW)
+        .measure(run(2), measuresOf(1), NOW);
+
+      expect(replay.current).toBe('running');
+      expect(replay.unpricedRuns).toBe(0);
+      expect(replay.charged.amount).toBeCloseTo(3);
+      expect(replay.isDispatching).toBe(true);
+    });
+
+    it('keeps a run that truly spent nothing free', () => {
+      const replay = reserved(aReplay({ count: 1, ceiling: 100 }), 1).measure(
+        run(0),
+        EntryMeasures.of({ ...measuresOf(null), runSpent: ModelSpent.none() }),
+        NOW,
+      );
+
+      expect(replay.unpricedRuns).toBe(0);
+      expect(replay.spent.amount).toBe(0);
+    });
+
     it('adds up what its runs cost in the ceiling’s currency only', () => {
       let replay = reserved(aReplay({ count: 3, ceiling: 100 }), 3);
 

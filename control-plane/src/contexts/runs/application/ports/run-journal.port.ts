@@ -1,8 +1,12 @@
 import type { HookCallTrace } from '@runs/application/ports/hook-traces.port';
+import type { MeteredToolCall } from '@runs/application/ports/tool-meters.port';
 import type {
+  HOOK_BRIEFED,
+  HOOK_UNBRIEFED,
   HOOK_CALLED,
   PROVISION_FAILED,
   RUN_PAUSED,
+  TOOL_METERED,
 } from '@runs/domain/value-objects/journal-entry-type';
 import type { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 
@@ -14,6 +18,10 @@ export interface JournalEntry {
   readonly at: Date;
   readonly message?: string;
   readonly data?: string;
+}
+
+export interface AppendedEntry extends JournalEntry {
+  readonly inserted: boolean;
 }
 
 interface HookCalledFacts {
@@ -32,10 +40,29 @@ interface RunPausedFacts {
   readonly resumesAtOnce: boolean;
 }
 
+interface HookBriefedFacts {
+  readonly type: typeof HOOK_BRIEFED;
+  readonly hook: string;
+  readonly text: string;
+}
+
+interface HookUnbriefedFacts {
+  readonly type: typeof HOOK_UNBRIEFED;
+  readonly hook: string;
+}
+
+interface ToolMeteredFacts {
+  readonly type: typeof TOOL_METERED;
+  readonly call: MeteredToolCall;
+}
+
 export type ControlPlaneFacts =
   | HookCalledFacts
   | ProvisionFailedFacts
-  | RunPausedFacts;
+  | RunPausedFacts
+  | ToolMeteredFacts
+  | HookBriefedFacts
+  | HookUnbriefedFacts;
 
 export interface UnreadableFacts {
   readonly type: 'unreadable';
@@ -50,5 +77,6 @@ export interface RunJournalPort {
   appendControlPlaneEntry(
     attempt: RunAttempt,
     entry: ControlPlaneEntry,
-  ): Promise<JournalEntry>;
+    occurrence: string,
+  ): Promise<AppendedEntry>;
 }

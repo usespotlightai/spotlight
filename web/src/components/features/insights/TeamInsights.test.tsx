@@ -223,6 +223,7 @@ const MIXED_COST = partial<InsightsCost>({
   period: partial<InsightsPeriodResponseDto>({ name: '30d' }),
   cost: {
     spend: null,
+    meteredSpend: null,
     unpriced: 0,
     byHarness: [],
     byModel: [],
@@ -600,6 +601,37 @@ describe('TeamInsights', () => {
         'Merged pull requests per day. Spend not shown. Prices in more than one currency.',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('shows what tools spent on models apart, only where they spent any', () => {
+    answers.cost = queried({
+      ...MIXED_COST,
+      cost: {
+        ...MIXED_COST.cost,
+        spend: { amount: 78, currency: 'USD' },
+        meteredSpend: { amount: 4.2, currency: 'USD' },
+      },
+    });
+
+    showing('?tab=cost');
+
+    expect(screen.getByText('Tool models')).toBeInTheDocument();
+    expect(screen.getByText('$4.20')).toBeInTheDocument();
+  });
+
+  it('leaves tool models out where no tool spent on a model', () => {
+    answers.cost = queried({
+      ...MIXED_COST,
+      cost: {
+        ...MIXED_COST.cost,
+        spend: { amount: 78, currency: 'USD' },
+        meteredSpend: { amount: 0, currency: 'USD' },
+      },
+    });
+
+    showing('?tab=cost');
+
+    expect(screen.queryByText('Tool models')).toBeNull();
   });
 
   it('says when nothing in the period was priced', () => {

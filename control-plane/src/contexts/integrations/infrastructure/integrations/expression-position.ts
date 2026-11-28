@@ -6,6 +6,7 @@ import type {
 import type { ActionCaller } from '@integrations/domain/value-objects/action-caller.vo';
 import {
   ITEM,
+  LOOKUP,
   OUTSIDE,
   CALLER_VARIABLES,
   calledBy,
@@ -25,6 +26,7 @@ export interface Captured {
 
 export interface Additions {
   readonly iterates?: boolean;
+  readonly looksUp?: boolean;
   readonly captured?: readonly Captured[];
   readonly inputs?: Readonly<Record<string, string>>;
   readonly body?: SchemaFields;
@@ -122,6 +124,10 @@ export class ExpressionPosition {
 
     if (this.addsItem(additions)) {
       more[ITEM] = OUTSIDE;
+    }
+
+    if (additions.looksUp === true && this.addedVariables.includes('lookup')) {
+      more[LOOKUP] = OUTSIDE;
     }
 
     for (const captured of this.capturesIn(additions)) {

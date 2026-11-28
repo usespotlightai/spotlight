@@ -219,6 +219,13 @@ func checkAnswer(result string) string {
 	if result == "undecided" {
 		undecided = `"too-few-scored"`
 	}
+	candidateUsage, baselineUsage := ``, ``
+	if result == "hooked" {
+		result = "passed"
+		candidateUsage = `"usage":{"runs":9,"pricedRuns":9,"totalCost":{"amount":0.52,"currency":"USD"},"meteredCost":{"amount":0.02,"currency":"USD"},"tokens":41000,"ms":95000},
+    "skippedHooks":[{"hook":"ticket","because":"Step open calls linear.create-issue, which is not read-only."}],`
+		baselineUsage = `"usage":{"runs":3,"pricedRuns":3,"totalCost":{"amount":0.8,"currency":"USD"},"meteredCost":{"amount":0,"currency":"USD"},"tokens":60000,"ms":140000},`
+	}
 	if result == "stopped" {
 		result = "undecided"
 		undecided = `"stopped"`
@@ -229,8 +236,8 @@ func checkAnswer(result string) string {
   "result":"` + result + `","undecidedBecause":` + undecided + `,"taskCount":3,"compared":3,
   "threshold":{"maxRegressions":0,"minGain":0.05,"ceiling":{"amount":10,"currency":"USD"}},
   "repeats":3,"gain":{"gain":-0.3333,"low":-1,"high":0,"significance":"within-noise","minGain":0.05,"tasks":3},
-  "candidate":{"state":"finished",` + stopped + `"entries":9,"scored":9,"succeeded":6,"successRate":0.6667,"interval":{"rate":0.6667,"low":0.3333,"high":1},"tasksScored":3,"spent":{"amount":1.5,"currency":"USD"}},
-  "baseline":{"state":"finished","entries":3,"scored":3,"succeeded":3,"successRate":1,"interval":{"rate":1,"low":1,"high":1},"tasksScored":3,"spent":{"amount":1.2,"currency":"USD"}},
+  "candidate":{"state":"finished",` + stopped + candidateUsage + `"entries":9,"scored":9,"succeeded":6,"successRate":0.6667,"interval":{"rate":0.6667,"low":0.3333,"high":1},"tasksScored":3,"spent":{"amount":1.5,"currency":"USD"}},
+  "baseline":{"state":"finished",` + baselineUsage + `"entries":3,"scored":3,"succeeded":3,"successRate":1,"interval":{"rate":1,"low":1,"high":1},"tasksScored":3,"spent":{"amount":1.2,"currency":"USD"}},
   "tasks":[
     {"taskId":"task_2","originalRunId":"run_2","title":"Drain the queue","regressed":` + strconv.FormatBool(result == "failed") + `,
      "live":{"result":"succeeded","successRate":1,"reason":"Judge passed it: The queue is empty"},` + drained + `},
@@ -417,6 +424,35 @@ func TestCheckSaysWhenItReusesASearchsReplays(t *testing.T) {
 	}
 	if want := "reuses a search's replays of the same config, against the search's live baseline"; !strings.Contains(got.out, want) {
 		t.Fatalf("output lacks %q:\n%s", want, got.out)
+	}
+}
+
+func TestCheckComparesRunUsageAndNamesTheHooksReplaysSkipped(t *testing.T) {
+	s := &checkServer{t: t, result: []string{"hooked"}}
+	server := s.serve()
+	defer server.Close()
+
+	summary := filepath.Join(t.TempDir(), "summary.md")
+	env := map[string]string{urlVar: server.URL, tokenVar: token, "GITHUB_STEP_SUMMARY": summary}
+	got := runCheck(t, env, withoutUnknowns(t, planFixture(t)))
+
+	if got.code != 0 {
+		t.Fatalf("code = %d, out:\n%s%s", got.code, got.out, got.errOut)
+	}
+	written, err := os.ReadFile(summary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"mean run of the candidate against the baseline: cost 0.52 USD against 0.8 USD, tool cost 0.02 USD against 0 USD, 41000 harness tokens against 60000, 1m35s against 2m20s",
+		"hook ticket did not run in replays: Step open calls linear.create-issue, which is not read-only.",
+	} {
+		if !strings.Contains(got.out, want) {
+			t.Fatalf("output lacks %q:\n%s", want, got.out)
+		}
+	}
+	if !strings.Contains(string(written), "hook ticket did not run in replays") {
+		t.Fatalf("summary lacks the skipped hook:\n%s", written)
 	}
 }
 
@@ -897,7 +933,96 @@ func TestReadPlanSendsTheIntegrationsAndHooksOfTheStationsTeamAndLeavesUndecided
 		},
 		"a hook": {
 			resource: catalogResource("spotlight_hook.core_notify", "spotlight_hook", map[string]any{"team_id": coreTeam, "key": "notify", "match": map[string]any{"stations": []any{"build"}}}),
-			changed:  plannedChanges{Hooks: []plannedHook{{Key: "notify", Lines: []string{}, Stations: []string{"build"}}}},
+			changed:  plannedChanges{Hooks: []plannedHook{{Key: "notify", Lines: []string{}, Stations: []string{"build"}, Definition: map[string]any{"key": "notify", "steps": []any{}, "match": map[string]any{"stations": []any{"build"}}}}}},
+		},
+		"a hook with its planned definition": {
+			resource: func() map[string]any {
+				hook := catalogResource("spotlight_hook.core_extract", "spotlight_hook", map[string]any{"team_id": coreTeam, "key": "extract"})
+				hook["change"].(map[string]any)["after"] = map[string]any{
+					"team_id": coreTeam, "key": "extract", "on": "run.starting", "when": nil, "vars": map[string]any{"limit": "3"},
+					"match":           map[string]any{"tools": nil, "lines": []any{}, "stations": []any{"build"}},
+					"steps":           []any{map[string]any{"name": "extract", "call": "clairic.extract", "with": map[string]any{"text": "${{ task.title }}"}, "request": nil}},
+					"brief":           "Failing test: ${{ step.extract.output.test }}",
+					"signing":         nil,
+					"failure":         "continue",
+					"timeout_seconds": 10,
+				}
+				return hook
+			}(),
+			changed: plannedChanges{Hooks: []plannedHook{{Key: "extract", Lines: []string{}, Stations: []string{"build"}, Definition: map[string]any{
+				"key": "extract", "on": "run.starting", "vars": map[string]any{"limit": "3"},
+				"match":          map[string]any{"stations": []any{"build"}},
+				"steps":          []any{map[string]any{"name": "extract", "call": "clairic.extract", "with": map[string]any{"text": "${{ task.title }}"}}},
+				"brief":          "Failing test: ${{ step.extract.output.test }}",
+				"failure":        "continue",
+				"timeoutSeconds": json.Number("10"),
+			}}}},
+		},
+		"a hook that signs with a secret": {
+			resource: func() map[string]any {
+				hook := catalogResource("spotlight_hook.core_audit", "spotlight_hook", map[string]any{"team_id": coreTeam, "key": "audit"})
+				hook["change"].(map[string]any)["after"] = map[string]any{"team_id": coreTeam, "key": "audit", "signing": map[string]any{"secret_wo": nil, "secret_wo_version": 2, "oidc": nil}}
+				return hook
+			}(),
+			changed: plannedChanges{Hooks: []plannedHook{{Key: "audit", Lines: []string{}, Stations: []string{}, Definition: map[string]any{"key": "audit", "steps": []any{}, "match": map[string]any{}, "signing": map[string]any{"secretVersion": json.Number("2")}}}}},
+		},
+		"a hook the plan removes": {
+			resource: func() map[string]any {
+				hook := catalogResource("spotlight_hook.core_gone", "spotlight_hook", map[string]any{"team_id": coreTeam, "key": "gone"})
+				hook["change"].(map[string]any)["actions"] = []any{"delete"}
+				hook["change"].(map[string]any)["after"] = nil
+				return hook
+			}(),
+			changed: plannedChanges{Hooks: []plannedHook{{Key: "gone", Lines: []string{}, Stations: []string{}, Removed: true}}},
+		},
+		"a hook whose steps are known only after apply": {
+			resource: func() map[string]any {
+				hook := catalogResource("spotlight_hook.core_steps", "spotlight_hook", map[string]any{"team_id": coreTeam, "key": "steps"})
+				hook["change"].(map[string]any)["after_unknown"] = map[string]any{"steps": true}
+				return hook
+			}(),
+			undecided: "build,review", contains: "hook spotlight_hook.core_steps, which the CLI does not send to Spotlight since its planned definition is known only after apply",
+		},
+		"a hook whose planned vars are sensitive": {
+			resource: func() map[string]any {
+				hook := catalogResource("spotlight_hook.core_vars", "spotlight_hook", map[string]any{"team_id": coreTeam, "key": "vars", "vars": map[string]any{"token": "value"}})
+				hook["change"].(map[string]any)["after_sensitive"] = map[string]any{"vars": map[string]any{"token": true}}
+				return hook
+			}(),
+			undecided: "build,review", contains: "hook spotlight_hook.core_vars, which the CLI does not send to Spotlight since its planned definition holds sensitive values",
+		},
+		"a hook whose planned definition is too large to send": {
+			resource: func() map[string]any {
+				hook := catalogResource("spotlight_hook.core_large", "spotlight_hook", map[string]any{"team_id": coreTeam, "key": "large", "brief": strings.Repeat("x", maxDefinitionBytes)})
+				return hook
+			}(),
+			undecided: "build,review", contains: "hook spotlight_hook.core_large, which the CLI does not send to Spotlight since its planned definition is larger than 16 KiB",
+		},
+		"a hook that sets attributes the CLI does not read": {
+			resource: func() map[string]any {
+				hook := catalogResource("spotlight_hook.core_newer", "spotlight_hook", map[string]any{"team_id": coreTeam, "key": "newer"})
+				hook["change"].(map[string]any)["after"] = map[string]any{
+					"team_id": coreTeam, "key": "newer", "on": "run.starting", "retries": 3, "later": nil,
+					"match":   map[string]any{"stations": []any{"build"}, "labels": []any{"urgent"}},
+					"signing": map[string]any{"oidc": map[string]any{"audience": "spotlight", "issuer": "other"}},
+				}
+				return hook
+			}(),
+			undecided: "build,review", contains: "hook spotlight_hook.core_newer, which the CLI does not send to Spotlight since its planned definition sets retries, match.labels, signing.oidc.issuer, which this CLI does not read; update the CLI",
+		},
+		"a hook whose steps set attributes the CLI does not read": {
+			resource: func() map[string]any {
+				hook := catalogResource("spotlight_hook.core_later", "spotlight_hook", map[string]any{"team_id": coreTeam, "key": "later"})
+				hook["change"].(map[string]any)["after"] = map[string]any{
+					"team_id": coreTeam, "key": "later", "on": "run.starting",
+					"steps": []any{
+						map[string]any{"name": "extract", "call": "clairic.extract", "retries": 2},
+						map[string]any{"name": "post", "request": map[string]any{"url": "https://dba.acme.dev", "method": "PUT", "body": nil}},
+					},
+				}
+				return hook
+			}(),
+			undecided: "build,review", contains: "hook spotlight_hook.core_later, which the CLI does not send to Spotlight since its planned definition sets steps[0].retries, steps[1].request.method, which this CLI does not read; update the CLI",
 		},
 		"an integration with its planned definition": {
 			resource: func() map[string]any {

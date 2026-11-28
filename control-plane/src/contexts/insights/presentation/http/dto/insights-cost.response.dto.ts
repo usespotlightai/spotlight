@@ -24,7 +24,7 @@ export class CostSliceResponseDto {
     enum: COST_SLICE_KINDS,
     example: 'station',
     description:
-      'What kind of slice it is: the split’s own kind, or agent-chats for the team’s Agent chats among stations',
+      'What kind of slice it is: the split’s own kind, agent-chats for the team’s Agent chats among stations, or tool-models for what tools spent on models. By harness and by model, the other slices count only what the harness spent',
   })
   readonly kind: (typeof COST_SLICE_KINDS)[number];
 
@@ -33,7 +33,7 @@ export class CostSliceResponseDto {
     type: String,
     example: 'claude-sonnet-4',
     description:
-      'Which harness, model, station id or repository; none for the harness’s own model, the Agent chats, or runs with no repository',
+      'Which harness, model, station id or repository; none for the harness’s own model, the Agent chats, runs with no repository, or the tool models',
   })
   readonly key: string | null;
 
@@ -137,7 +137,7 @@ export class CostFlowNodeResponseDto {
     type: String,
     example: 'claude-sonnet-4',
     description:
-      'The model, station id or repository; none for the harness’s own model, the Agent chats, or no repository',
+      'The model, station id or repository; none for the harness’s own model, the Agent chats, no repository, or the tool models',
   })
   readonly key: string | null;
 
@@ -173,6 +173,14 @@ export class CostBreakdownResponseDto {
       'Spend this period, of the stations’ runs and the Agent chats’ runs; none, and every slice empty, where nothing was priced or prices came in more than one currency',
   })
   readonly spend: MoneyResponseDto | null;
+
+  @ApiProperty({
+    type: MoneyResponseDto,
+    nullable: true,
+    description:
+      'The part of spend that tools reported for the models they called; the rest is the agent harness',
+  })
+  readonly meteredSpend: MoneyResponseDto | null;
 
   @ApiProperty({
     example: 1,
@@ -235,6 +243,9 @@ export class CostBreakdownResponseDto {
 
   constructor(cost: CostBreakdownDto) {
     this.spend = cost.spend ? new MoneyResponseDto(cost.spend) : null;
+    this.meteredSpend = cost.meteredSpend
+      ? new MoneyResponseDto(cost.meteredSpend)
+      : null;
     this.unpriced = cost.unpriced;
     this.mixedCurrencies = cost.mixedCurrencies;
     this.byHarness = cost.byHarness.map(

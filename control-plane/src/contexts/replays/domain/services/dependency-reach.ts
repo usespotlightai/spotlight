@@ -7,12 +7,14 @@ import type {
   Dependency,
   PlannedChanges,
 } from '@replays/domain/value-objects/planned-changes.vo';
+import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 
 class StationReach {
   constructor(
     private readonly dependsOn: readonly StationDependsOn[],
     private readonly facts: DependencyFacts,
+    private readonly replayableHooks: readonly string[],
   ) {}
 
   harnessProfile(key: string): boolean {
@@ -34,7 +36,10 @@ class StationReach {
   }
 
   hook(key: string): boolean {
-    return this.facts.hooks.some((hook) => hook.key === key);
+    return (
+      this.facts.hooks.some((hook) => hook.key === key) &&
+      !this.replayableHooks.includes(key)
+    );
   }
 
   carrier(carrier: SecretCarrier, key: string): boolean {
@@ -53,8 +58,9 @@ export const dependenciesChanged = (
   dependsOn: readonly StationDependsOn[],
   planned: PlannedChanges,
   facts: DependencyFacts,
+  replayableHooks: readonly string[],
 ): readonly Dependency[] => {
-  const reach = new StationReach(dependsOn, facts);
+  const reach = new StationReach(dependsOn, facts, replayableHooks);
   const keyed = (
     kind: Dependency['kind'],
     keys: readonly string[],
@@ -87,3 +93,13 @@ export const dependenciesChanged = (
     ),
   ];
 };
+
+export const hooksToReplay = (
+  planned: PlannedChanges,
+  facts: DependencyFacts,
+): ReplayedHooks =>
+  ReplayedHooks.of(
+    planned.hooks
+      .filter((hook) => facts.hooks.some((each) => each.key === hook.key))
+      .map(({ key, definition, removed }) => ({ key, definition, removed })),
+  );

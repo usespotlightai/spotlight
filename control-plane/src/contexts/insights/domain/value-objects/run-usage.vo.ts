@@ -1,4 +1,6 @@
 import { InvalidOutcomeError } from '@insights/domain/exceptions/invalid-outcome.error';
+import type { MeteredSpend } from '@insights/domain/value-objects/metered-spend.vo';
+import { runCostOf } from '@shared-kernel/domain/value-objects/model-usage.vo';
 
 export interface Money {
   readonly amount: number;
@@ -23,7 +25,8 @@ export class RunUsage {
     readonly changedLines: number,
     readonly contextTokens: number | null,
     readonly contextWindow: number | null,
-    readonly spend: Money | null,
+    readonly harnessSpend: Money | null,
+    readonly metered: MeteredSpend,
     readonly tokens: TokenCounts,
   ) {}
 
@@ -34,8 +37,9 @@ export class RunUsage {
     changedLines: number;
     contextTokens: number | null;
     contextWindow: number | null;
-    amount: number | null;
-    currency: string | null;
+    harnessCost: number | null;
+    harnessCurrency: string | null;
+    metered: MeteredSpend;
     tokens: TokenCounts;
   }): RunUsage {
     const { tokens, changedLines } = input;
@@ -49,7 +53,7 @@ export class RunUsage {
     if (input.ms !== null && input.ms < 0) {
       throw new InvalidOutcomeError('duration cannot be negative');
     }
-    if (input.amount !== null && !(input.amount >= 0)) {
+    if (input.harnessCost !== null && !(input.harnessCost >= 0)) {
       throw new InvalidOutcomeError('cost cannot be negative');
     }
     if (
@@ -67,10 +71,17 @@ export class RunUsage {
       changedLines,
       input.contextTokens,
       input.contextWindow,
-      input.amount !== null && input.currency !== null && input.currency !== ''
-        ? { amount: input.amount, currency: input.currency }
+      input.harnessCost !== null &&
+        input.harnessCurrency !== null &&
+        input.harnessCurrency !== ''
+        ? { amount: input.harnessCost, currency: input.harnessCurrency }
         : null,
+      input.metered,
       tokens,
     );
+  }
+
+  get spend(): Money | null {
+    return runCostOf(this.harnessSpend, this.metered);
   }
 }

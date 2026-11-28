@@ -1,6 +1,6 @@
 {
-  "id": "b76ee9ba-6061-465b-833f-4ed955ec25af",
-  "prevId": "6bd26dc0-bb82-4d0e-af8f-40b6c7e4ead4",
+  "id": "acff0a39-6dff-4a68-b295-c9936d9a4599",
+  "prevId": "15ff7dcb-2367-454e-82e4-83d83574b186",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5521,14 +5521,33 @@
           "primaryKey": false,
           "notNull": true
         },
-        "cost": {
-          "name": "cost",
+        "harness_cost": {
+          "name": "harness_cost",
           "type": "numeric(24, 12)",
           "primaryKey": false,
           "notNull": false
         },
-        "currency": {
-          "name": "currency",
+        "harness_currency": {
+          "name": "harness_currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "metered_calls": {
+          "name": "metered_calls",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "metered_cost": {
+          "name": "metered_cost",
+          "type": "numeric(24, 12)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "metered_currency": {
+          "name": "metered_currency",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -5574,9 +5593,17 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "chat_run_spend_currency_code": {
-          "name": "chat_run_spend_currency_code",
-          "value": "\"chat_run_spend\".\"currency\" ~ '^[A-Z]{3}$'"
+        "chat_run_spend_harness_currency_code": {
+          "name": "chat_run_spend_harness_currency_code",
+          "value": "\"chat_run_spend\".\"harness_currency\" ~ '^[A-Z]{3}$'"
+        },
+        "chat_run_spend_metered_currency_code": {
+          "name": "chat_run_spend_metered_currency_code",
+          "value": "\"chat_run_spend\".\"metered_currency\" ~ '^[A-Z]{3}$'"
+        },
+        "chat_run_spend_metered_cost_paired": {
+          "name": "chat_run_spend_metered_cost_paired",
+          "value": "(\"chat_run_spend\".\"metered_cost\" is null) = (\"chat_run_spend\".\"metered_currency\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -6590,14 +6617,14 @@
           "primaryKey": false,
           "notNull": false
         },
-        "cost": {
-          "name": "cost",
+        "harness_cost": {
+          "name": "harness_cost",
           "type": "numeric(24, 12)",
           "primaryKey": false,
           "notNull": false
         },
-        "currency": {
-          "name": "currency",
+        "harness_currency": {
+          "name": "harness_currency",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -6623,6 +6650,39 @@
         "cache_write_tokens": {
           "name": "cache_write_tokens",
           "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "metered_calls": {
+          "name": "metered_calls",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "metered_input_tokens": {
+          "name": "metered_input_tokens",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "metered_output_tokens": {
+          "name": "metered_output_tokens",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "metered_cost": {
+          "name": "metered_cost",
+          "type": "numeric(24, 12)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "metered_currency": {
+          "name": "metered_currency",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -6852,9 +6912,17 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "run_fact_currency_code": {
-          "name": "run_fact_currency_code",
-          "value": "\"run_fact\".\"currency\" ~ '^[A-Z]{3}$'"
+        "run_fact_harness_currency_code": {
+          "name": "run_fact_harness_currency_code",
+          "value": "\"run_fact\".\"harness_currency\" ~ '^[A-Z]{3}$'"
+        },
+        "run_fact_metered_currency_code": {
+          "name": "run_fact_metered_currency_code",
+          "value": "\"run_fact\".\"metered_currency\" ~ '^[A-Z]{3}$'"
+        },
+        "run_fact_metered_cost_paired": {
+          "name": "run_fact_metered_cost_paired",
+          "value": "(\"run_fact\".\"metered_cost\" is null) = (\"run_fact\".\"metered_currency\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -7102,14 +7170,14 @@
           "primaryKey": false,
           "notNull": false
         },
-        "cost": {
-          "name": "cost",
+        "harness_cost": {
+          "name": "harness_cost",
           "type": "numeric(24, 12)",
           "primaryKey": false,
           "notNull": false
         },
-        "currency": {
-          "name": "currency",
+        "harness_currency": {
+          "name": "harness_currency",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -7135,6 +7203,39 @@
         "cache_write_tokens": {
           "name": "cache_write_tokens",
           "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "metered_calls": {
+          "name": "metered_calls",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "metered_input_tokens": {
+          "name": "metered_input_tokens",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "metered_output_tokens": {
+          "name": "metered_output_tokens",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "metered_cost": {
+          "name": "metered_cost",
+          "type": "numeric(24, 12)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "metered_currency": {
+          "name": "metered_currency",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -7245,9 +7346,17 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "run_record_currency_code": {
-          "name": "run_record_currency_code",
-          "value": "\"run_record\".\"currency\" ~ '^[A-Z]{3}$'"
+        "run_record_harness_currency_code": {
+          "name": "run_record_harness_currency_code",
+          "value": "\"run_record\".\"harness_currency\" ~ '^[A-Z]{3}$'"
+        },
+        "run_record_metered_currency_code": {
+          "name": "run_record_metered_currency_code",
+          "value": "\"run_record\".\"metered_currency\" ~ '^[A-Z]{3}$'"
+        },
+        "run_record_metered_cost_paired": {
+          "name": "run_record_metered_cost_paired",
+          "value": "(\"run_record\".\"metered_cost\" is null) = (\"run_record\".\"metered_currency\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -9835,6 +9944,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "handled": {
+          "name": "handled",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
         },
         "polled_at": {
           "name": "polled_at",
@@ -13208,6 +13324,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "planned_hooks": {
+          "name": "planned_hooks",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
         "checks_changes": {
           "name": "checks_changes",
           "type": "boolean",
@@ -13788,14 +13911,14 @@
           "primaryKey": false,
           "notNull": false
         },
-        "cost_amount": {
-          "name": "cost_amount",
+        "harness_cost_amount": {
+          "name": "harness_cost_amount",
           "type": "numeric(24, 12)",
           "primaryKey": false,
           "notNull": false
         },
-        "cost_currency": {
-          "name": "cost_currency",
+        "harness_cost_currency": {
+          "name": "harness_cost_currency",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -13821,6 +13944,45 @@
         "cache_write_tokens": {
           "name": "cache_write_tokens",
           "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "metered_calls": {
+          "name": "metered_calls",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "metered_input_tokens": {
+          "name": "metered_input_tokens",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "metered_output_tokens": {
+          "name": "metered_output_tokens",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "metered_cost_amount": {
+          "name": "metered_cost_amount",
+          "type": "numeric(24, 12)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "metered_cost_currency": {
+          "name": "metered_cost_currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "run_spent": {
+          "name": "run_spent",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -13872,6 +14034,20 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
+        },
+        "skipped_hooks": {
+          "name": "skipped_hooks",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "skipped_hooks_attempt": {
+          "name": "skipped_hooks_attempt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {
@@ -13948,9 +14124,17 @@
           "name": "replay_entry_queue_attempts_not_negative",
           "value": "\"replay_entry\".\"queue_attempts\" >= 0"
         },
-        "replay_entry_cost_currency_code": {
-          "name": "replay_entry_cost_currency_code",
-          "value": "\"replay_entry\".\"cost_currency\" ~ '^[A-Z]{3}$'"
+        "replay_entry_harness_cost_currency_code": {
+          "name": "replay_entry_harness_cost_currency_code",
+          "value": "\"replay_entry\".\"harness_cost_currency\" ~ '^[A-Z]{3}$'"
+        },
+        "replay_entry_metered_cost_currency_code": {
+          "name": "replay_entry_metered_cost_currency_code",
+          "value": "\"replay_entry\".\"metered_cost_currency\" ~ '^[A-Z]{3}$'"
+        },
+        "replay_entry_metered_cost_paired": {
+          "name": "replay_entry_metered_cost_paired",
+          "value": "(\"replay_entry\".\"metered_cost_amount\" is null) = (\"replay_entry\".\"metered_cost_currency\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -17668,6 +17852,22 @@
           "method": "btree",
           "with": {}
         },
+        "run_ended_updated_idx": {
+          "name": "run_ended_updated_idx",
+          "columns": [
+            {
+              "expression": "updated_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"run\".\"ended_at\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "run_turn_idx": {
           "name": "run_turn_idx",
           "columns": [
@@ -17819,9 +18019,38 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "occurrence": {
+          "name": "occurrence",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "run_journal_entry_occurrence_idx": {
+          "name": "run_journal_entry_occurrence_idx",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurrence",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"run_journal_entry\".\"occurrence\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "run_journal_entry_run_id_attempt_seq_pk": {
@@ -17864,22 +18093,19 @@
           "name": "steps",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true,
-          "default": 0
+          "notNull": false
         },
         "errors": {
           "name": "errors",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true,
-          "default": 0
+          "notNull": false
         },
         "changed_lines": {
           "name": "changed_lines",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true,
-          "default": 0
+          "notNull": false
         },
         "context_tokens": {
           "name": "context_tokens",
@@ -17893,14 +18119,14 @@
           "primaryKey": false,
           "notNull": false
         },
-        "cost": {
-          "name": "cost",
+        "harness_cost": {
+          "name": "harness_cost",
           "type": "numeric(24, 12)",
           "primaryKey": false,
           "notNull": false
         },
-        "currency": {
-          "name": "currency",
+        "harness_currency": {
+          "name": "harness_currency",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -17933,8 +18159,27 @@
           "name": "tools",
           "type": "jsonb",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'{\"servers\":[],\"skills\":[]}'::jsonb"
+          "notNull": false
+        },
+        "metered": {
+          "name": "metered",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "'{\"calls\":0,\"inputTokens\":0,\"outputTokens\":0,\"costs\":[],\"unpriced\":0}'::jsonb"
+        },
+        "spent": {
+          "name": "spent",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "unknown_because": {
+          "name": "unknown_because",
+          "type": "run_usage_unknown_reason",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
         },
         "recorded_at": {
           "name": "recorded_at",
@@ -17944,7 +18189,29 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "run_usage_recorded_idx": {
+          "name": "run_usage_recorded_idx",
+          "columns": [
+            {
+              "expression": "recorded_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "run_usage_run_id_attempt_pk": {
@@ -17958,11 +18225,107 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "run_usage_currency_code": {
-          "name": "run_usage_currency_code",
-          "value": "\"run_usage\".\"currency\" ~ '^[A-Z]{3}$'"
+        "run_usage_harness_currency_code": {
+          "name": "run_usage_harness_currency_code",
+          "value": "\"run_usage\".\"harness_currency\" ~ '^[A-Z]{3}$'"
+        },
+        "run_usage_measured_or_unknown": {
+          "name": "run_usage_measured_or_unknown",
+          "value": "(\"run_usage\".\"unknown_because\" is null and \"run_usage\".\"steps\" is not null and \"run_usage\".\"errors\" is not null and \"run_usage\".\"changed_lines\" is not null and \"run_usage\".\"tools\" is not null and \"run_usage\".\"metered\" is not null) or (\"run_usage\".\"unknown_because\" is not null and \"run_usage\".\"ms\" is null and \"run_usage\".\"steps\" is null and \"run_usage\".\"errors\" is null and \"run_usage\".\"changed_lines\" is null and \"run_usage\".\"context_tokens\" is null and \"run_usage\".\"context_window\" is null and \"run_usage\".\"harness_cost\" is null and \"run_usage\".\"harness_currency\" is null and \"run_usage\".\"input_tokens\" is null and \"run_usage\".\"output_tokens\" is null and \"run_usage\".\"cache_read_tokens\" is null and \"run_usage\".\"cache_write_tokens\" is null and \"run_usage\".\"tools\" is null and \"run_usage\".\"metered\" is null and \"run_usage\".\"spent\" is null)"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.run_usage_due": {
+      "name": "run_usage_due",
+      "schema": "",
+      "columns": {
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "noted_at": {
+          "name": "noted_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "run_usage_due_noted_idx": {
+          "name": "run_usage_due_noted_idx",
+          "columns": [
+            {
+              "expression": "noted_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "run_usage_due_run_id_run_id_fk": {
+          "name": "run_usage_due_run_id_run_id_fk",
+          "tableFrom": "run_usage_due",
+          "tableTo": "run",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "run_usage_due_attempts_not_negative": {
+          "name": "run_usage_due_attempts_not_negative",
+          "value": "\"run_usage_due\".\"attempts\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.run_usage_sweep": {
+      "name": "run_usage_sweep",
+      "schema": "",
+      "columns": {
+        "sweep": {
+          "name": "sweep",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "swept_at": {
+          "name": "swept_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.run_wait": {
@@ -22541,6 +22904,15 @@
       "values": [
         "pending",
         "kept"
+      ]
+    },
+    "public.run_usage_unknown_reason": {
+      "name": "run_usage_unknown_reason",
+      "schema": "public",
+      "values": [
+        "journal-unreadable",
+        "usage-entry-unreadable",
+        "recording-failed"
       ]
     },
     "public.run_wait_reason": {

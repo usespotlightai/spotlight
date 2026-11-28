@@ -4,8 +4,11 @@ import type {
   ConfiguredSkill,
   HookAtStation,
   HookStation,
+  PlannedHookDefinition,
   PlannedHookMatch,
+  PlannedHookReading,
   PlannedIntegration,
+  StartingHookAtStation,
   TeamConfigurationPort,
 } from '@configuration/application/ports/team-configuration.port';
 import type { TeamSkillReading } from '@configuration/application/services/team-skill-reading.service';
@@ -47,5 +50,19 @@ export class TeamConfiguration implements TeamConfigurationPort {
     planned: readonly PlannedHookMatch[],
   ): Promise<readonly HookAtStation[]> {
     return this.teamHooks.mayFireAt(teamId, station, planned);
+  }
+
+  startingHooksAt(
+    teamId: TeamId,
+    station: HookStation,
+  ): Promise<readonly StartingHookAtStation[]> {
+    return this.teamHooks.startingAt(teamId, station);
+  }
+
+  plannedHooks(
+    teamId: TeamId,
+    planned: readonly PlannedHookDefinition[],
+  ): Promise<readonly PlannedHookReading[]> {
+    return this.teamHooks.readPlanned(teamId, planned);
   }
 }

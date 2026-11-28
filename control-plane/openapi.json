@@ -7715,6 +7715,56 @@
         ]
       }
     },
+    "/admin/run-usage/announce": {
+      "post": {
+        "description": "Spotlight announces the usage of each ended run once, when it records it. Replays, searches and Insights count the usage from that announcement. This announces again the usage of the ended runs that Spotlight recorded at or after since, at most limit runs a call, in the order Spotlight recorded their usage, then by run ID. A run whose stored row cannot be read is skipped, logged and not counted in announced. Pass the next of the answer as after to announce the next runs, until next is null. Each of them counts a run once, so a run that they counted before stays as it is. The event webhook gets each announcement too: a receiver drops a repeat by its runId and attempt. Use it after a deploy that changed how Spotlight announces usage, with since a little before the deploy started. Use it too after repairing a stored run that Spotlight could not read: Spotlight recorded that run’s usage as unknown without announcing it, and its replay waits until it is announced. Give since a little before the time of the error that Spotlight logged for the run.",
+        "operationId": "announceRunUsage",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnounceRunUsageRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnounceRunUsageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A body without since as an ISO 8601 time, or with an after or a limit that is not valid"
+          },
+          "401": {
+            "description": "The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token"
+          },
+          "404": {
+            "description": "No admin token is set"
+          },
+          "422": {
+            "description": "An after that a call with this since did not give"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Announce the recorded usage of ended runs again, one page a call",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/v1/resources/workspaces/{workspaceId}/secrets": {
       "post": {
         "operationId": "createSecret",
@@ -23806,7 +23856,7 @@
             }
           },
           "409": {
-            "description": "The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed)",
+            "description": "The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); a run.starting hook whose steps call only read-only tools is replayed as planned instead",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28696,6 +28746,47 @@
           "efforts"
         ]
       },
+      "AnnounceRunUsageRequestDto": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "string",
+            "example": "2026-11-28T09:00:00Z",
+            "description": "Announce the usage of the ended runs whose usage Spotlight recorded at or after this time, as an ISO 8601 time"
+          },
+          "after": {
+            "type": "string",
+            "description": "The `next` cursor of the call before, with the same since. Without it, the call starts at the first run"
+          },
+          "limit": {
+            "type": "number",
+            "example": 50,
+            "description": "At most this many runs in one call, 50 by default, up to 200"
+          }
+        },
+        "required": [
+          "since"
+        ]
+      },
+      "AnnounceRunUsageResponseDto": {
+        "type": "object",
+        "properties": {
+          "announced": {
+            "type": "number",
+            "example": 12,
+            "description": "How many runs this call announced the usage of again"
+          },
+          "next": {
+            "type": "string",
+            "nullable": true,
+            "description": "Pass as `after`, with the same since, to announce the next runs; null after the last"
+          }
+        },
+        "required": [
+          "announced",
+          "next"
+        ]
+      },
       "SecretBindingResponseDto": {
         "type": "object",
         "properties": {
@@ -29959,6 +30050,56 @@
           "headers"
         ]
       },
+      "MeasuredTraceSpendResponseDto": {
+        "type": "object",
+        "properties": {
+          "known": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Spotlight read what the run used"
+          },
+          "totalCost": {
+            "type": "number",
+            "nullable": true,
+            "example": 4.97,
+            "description": "What the run cost: its agent harness and the models its tools called, in one currency"
+          },
+          "meteredCost": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.12,
+            "description": "The part of totalCost that tools reported for the models they called; null where no tool did"
+          },
+          "currency": {
+            "type": "string",
+            "nullable": true,
+            "example": "USD"
+          }
+        },
+        "required": [
+          "known",
+          "totalCost",
+          "meteredCost",
+          "currency"
+        ]
+      },
+      "UnknownTraceSpendResponseDto": {
+        "type": "object",
+        "properties": {
+          "known": {
+            "type": "boolean",
+            "enum": [
+              false
+            ],
+            "description": "Spotlight could not read what the run used, so its cost is unknown"
+          }
+        },
+        "required": [
+          "known"
+        ]
+      },
       "StepLocationResponseDto": {
         "type": "object",
         "properties": {
@@ -30260,15 +30401,17 @@
             "example": "agent",
             "description": "The agent working, the overhead around it, or an error"
           },
-          "cost": {
-            "type": "number",
+          "spend": {
             "nullable": true,
-            "example": 4.97
-          },
-          "currency": {
-            "type": "string",
-            "nullable": true,
-            "example": "USD"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MeasuredTraceSpendResponseDto"
+              },
+              {
+                "$ref": "#/components/schemas/UnknownTraceSpendResponseDto"
+              }
+            ],
+            "description": "On a run row: what the run cost, or that Spotlight could not read it. Null on every other row"
           },
           "step": {
             "nullable": true,
@@ -30328,8 +30471,7 @@
           "startedAt",
           "ms",
           "category",
-          "cost",
-          "currency",
+          "spend",
           "step",
           "place",
           "span",
@@ -30571,9 +30713,33 @@
           "config"
         ]
       },
-      "HistoryRunUsageResponseDto": {
+      "HistoryRunCostResponseDto": {
         "type": "object",
         "properties": {
+          "amount": {
+            "type": "number",
+            "example": 0.42
+          },
+          "currency": {
+            "type": "string",
+            "example": "USD"
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
+        ]
+      },
+      "MeasuredHistoryRunUsageResponseDto": {
+        "type": "object",
+        "properties": {
+          "known": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Spotlight read what the run used"
+          },
           "ms": {
             "type": "number",
             "nullable": true
@@ -30588,22 +30754,62 @@
             "type": "number",
             "nullable": true
           },
-          "cost": {
+          "totalCost": {
             "type": "number",
-            "nullable": true
+            "nullable": true,
+            "description": "What the run cost: the agent harness and the models its tools called, in one currency"
           },
           "currency": {
             "type": "string",
             "nullable": true
+          },
+          "spentCosts": {
+            "description": "Every cost the run is known to have, one per currency: the agent harness and the models its tools called",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryRunCostResponseDto"
+            }
+          },
+          "unpricedCalls": {
+            "type": "number",
+            "description": "How many of the run’s model calls have no known cost: harness sessions and metered tool calls"
           }
         },
         "required": [
+          "known",
           "ms",
           "steps",
           "errors",
           "contextTokens",
-          "cost",
-          "currency"
+          "totalCost",
+          "currency",
+          "spentCosts",
+          "unpricedCalls"
+        ]
+      },
+      "UnknownHistoryRunUsageResponseDto": {
+        "type": "object",
+        "properties": {
+          "known": {
+            "type": "boolean",
+            "enum": [
+              false
+            ],
+            "description": "Spotlight could not read what the run used"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "journal-unreadable",
+              "usage-entry-unreadable",
+              "recording-failed"
+            ],
+            "description": "Why the usage is unknown. journal-unreadable: the run journal could not be read. usage-entry-unreadable: an entry that counts toward usage could not be read. recording-failed: recording the usage failed again and again"
+          }
+        },
+        "required": [
+          "known",
+          "reason"
         ]
       },
       "HistoryHumanActionResponseDto": {
@@ -30655,12 +30861,15 @@
           },
           "usage": {
             "nullable": true,
-            "type": "object",
-            "allOf": [
+            "oneOf": [
               {
-                "$ref": "#/components/schemas/HistoryRunUsageResponseDto"
+                "$ref": "#/components/schemas/MeasuredHistoryRunUsageResponseDto"
+              },
+              {
+                "$ref": "#/components/schemas/UnknownHistoryRunUsageResponseDto"
               }
-            ]
+            ],
+            "description": "What the run used, or that Spotlight could not read it; null until its usage is recorded"
           },
           "checks": {
             "type": "string",
@@ -33662,6 +33871,94 @@
           "toolsOnMarks"
         ]
       },
+      "MeasuredRunSpendResponseDto": {
+        "type": "object",
+        "properties": {
+          "known": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Spotlight read what the run used"
+          },
+          "totalCost": {
+            "type": "number",
+            "example": 0.4213,
+            "nullable": true,
+            "description": "What the run cost: the agent harness and the models its tools called, in one currency"
+          },
+          "meteredCost": {
+            "type": "number",
+            "example": 0.0182,
+            "nullable": true,
+            "description": "The part of totalCost that tools reported for the models they called; null where no tool reported a cost in that currency"
+          },
+          "currency": {
+            "type": "string",
+            "example": "USD",
+            "nullable": true
+          },
+          "inputTokens": {
+            "type": "number",
+            "example": 3120,
+            "nullable": true,
+            "description": "Fresh input tokens; null where the harness did not report them"
+          },
+          "outputTokens": {
+            "type": "number",
+            "example": 8840,
+            "nullable": true,
+            "description": "Output tokens; null where the harness did not report them"
+          },
+          "cacheReadTokens": {
+            "type": "number",
+            "example": 412300,
+            "nullable": true,
+            "description": "Input tokens read from the prompt cache; null where the harness did not report them"
+          },
+          "cacheWriteTokens": {
+            "type": "number",
+            "example": 21400,
+            "nullable": true,
+            "description": "Input tokens written to the prompt cache; null where the harness did not report them"
+          }
+        },
+        "required": [
+          "known",
+          "totalCost",
+          "meteredCost",
+          "currency",
+          "inputTokens",
+          "outputTokens",
+          "cacheReadTokens",
+          "cacheWriteTokens"
+        ]
+      },
+      "UnknownRunSpendResponseDto": {
+        "type": "object",
+        "properties": {
+          "known": {
+            "type": "boolean",
+            "enum": [
+              false
+            ],
+            "description": "Spotlight could not read what the run used"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "journal-unreadable",
+              "usage-entry-unreadable",
+              "recording-failed"
+            ],
+            "description": "Why the usage is unknown. journal-unreadable: the run journal could not be read. usage-entry-unreadable: an entry that counts toward usage could not be read. recording-failed: recording the usage failed again and again"
+          }
+        },
+        "required": [
+          "known",
+          "reason"
+        ]
+      },
       "LatestRunResponseDto": {
         "type": "object",
         "properties": {
@@ -33727,53 +34024,6 @@
           "waitingForYou",
           "yourMessage",
           "stoppableByYou"
-        ]
-      },
-      "RunSpendResponseDto": {
-        "type": "object",
-        "properties": {
-          "cost": {
-            "type": "number",
-            "example": 0.4213,
-            "nullable": true
-          },
-          "currency": {
-            "type": "string",
-            "example": "USD",
-            "nullable": true
-          },
-          "inputTokens": {
-            "type": "number",
-            "example": 3120,
-            "nullable": true,
-            "description": "Fresh input tokens; null where the harness did not report them"
-          },
-          "outputTokens": {
-            "type": "number",
-            "example": 8840,
-            "nullable": true,
-            "description": "Output tokens; null where the harness did not report them"
-          },
-          "cacheReadTokens": {
-            "type": "number",
-            "example": 412300,
-            "nullable": true,
-            "description": "Input tokens read from the prompt cache; null where the harness did not report them"
-          },
-          "cacheWriteTokens": {
-            "type": "number",
-            "example": 21400,
-            "nullable": true,
-            "description": "Input tokens written to the prompt cache; null where the harness did not report them"
-          }
-        },
-        "required": [
-          "cost",
-          "currency",
-          "inputTokens",
-          "outputTokens",
-          "cacheReadTokens",
-          "cacheWriteTokens"
         ]
       },
       "RunNotesResponseDto": {
@@ -33854,13 +34104,15 @@
           },
           "spend": {
             "nullable": true,
-            "description": "What the run spent, once it has ended and its usage is recorded",
-            "type": "object",
-            "allOf": [
+            "oneOf": [
               {
-                "$ref": "#/components/schemas/RunSpendResponseDto"
+                "$ref": "#/components/schemas/MeasuredRunSpendResponseDto"
+              },
+              {
+                "$ref": "#/components/schemas/UnknownRunSpendResponseDto"
               }
-            ]
+            ],
+            "description": "What the run spent once it has ended and its usage is recorded, or that Spotlight could not read it"
           }
         },
         "required": [
@@ -37780,10 +38032,11 @@
               "inbox-request",
               "notice",
               "tool",
+              "lookup",
               "schedule"
             ],
             "example": "notice",
-            "description": "What calls the expression: a binding of a task, chat, inbox-request or notice event, a tool, or a schedule"
+            "description": "What calls the expression: a binding of a task, chat, inbox-request or notice event, a tool, a lookup, or a schedule"
           },
           "variables": {
             "example": [
@@ -37829,18 +38082,19 @@
           },
           "addedVariables": {
             "type": "array",
-            "description": "What the definition adds here: item where the event has a forEach, the names its lookup captures, the inputs of the tools that do the action",
+            "description": "What the definition adds here: item where the event has a forEach, the names its lookup captures, lookup where the lookup calls a tool, the inputs of the tools that do the action",
             "items": {
               "type": "string",
               "enum": [
                 "item",
                 "captures",
+                "lookup",
                 "inputs"
               ]
             }
           },
           "calls": {
-            "description": "What can call an expression here, each with the variables it gives. The expression is checked for each caller that the definition has: a binding for the events whose bindings name it, a tool or a schedule for the actions they name. Where the definition has no such caller, it is checked against all of them. Empty where the variables do not depend on what calls the expression",
+            "description": "What can call an expression here, each with the variables it gives. The expression is checked for each caller that the definition has: a binding for the events whose bindings name it, a tool or a schedule for the actions they name, and a lookup for the actions of read-only tools. Where the definition has no such caller, it is checked against all of them. Empty where the variables do not depend on what calls the expression",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ExpressionCallResponseDto"
@@ -38250,6 +38504,11 @@
               "$ref": "#/components/schemas/HookStepDto"
             }
           },
+          "brief": {
+            "type": "string",
+            "example": "The failing test is ${{ step.extract.output.test }}",
+            "description": "Text Spotlight adds to the briefing of the run before the agent starts; may contain ${{ }} expressions that read the steps. On run.starting only"
+          },
           "signing": {
             "nullable": true,
             "type": "object",
@@ -38372,6 +38631,11 @@
             "items": {
               "$ref": "#/components/schemas/HookStepDto"
             }
+          },
+          "brief": {
+            "type": "string",
+            "example": "The failing test is ${{ step.extract.output.test }}",
+            "description": "Text Spotlight adds to the briefing of the run before the agent starts; may contain ${{ }} expressions that read the steps. On run.starting only"
           },
           "signing": {
             "nullable": true,
@@ -43221,18 +43485,19 @@
             "enum": [
               "harness",
               "model",
+              "tool-models",
               "station",
               "agent-chats",
               "repository"
             ],
             "example": "station",
-            "description": "What kind of slice it is: the split’s own kind, or agent-chats for the team’s Agent chats among stations"
+            "description": "What kind of slice it is: the split’s own kind, agent-chats for the team’s Agent chats among stations, or tool-models for what tools spent on models. By harness and by model, the other slices count only what the harness spent"
           },
           "key": {
             "type": "string",
             "nullable": true,
             "example": "claude-sonnet-4",
-            "description": "Which harness, model, station id or repository; none for the harness’s own model, the Agent chats, or runs with no repository"
+            "description": "Which harness, model, station id or repository; none for the harness’s own model, the Agent chats, runs with no repository, or the tool models"
           },
           "amount": {
             "type": "number",
@@ -43276,6 +43541,7 @@
             "type": "string",
             "enum": [
               "model",
+              "tool-models",
               "station",
               "agent-chats",
               "repository"
@@ -43285,7 +43551,7 @@
             "type": "string",
             "nullable": true,
             "example": "claude-sonnet-4",
-            "description": "The model, station id or repository; none for the harness’s own model, the Agent chats, or no repository"
+            "description": "The model, station id or repository; none for the harness’s own model, the Agent chats, no repository, or the tool models"
           }
         },
         "required": [
@@ -43405,6 +43671,16 @@
               }
             ]
           },
+          "meteredSpend": {
+            "nullable": true,
+            "description": "The part of spend that tools reported for the models they called; the rest is the agent harness",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          },
           "unpriced": {
             "type": "number",
             "example": 1,
@@ -43471,6 +43747,7 @@
         },
         "required": [
           "spend",
+          "meteredSpend",
           "unpriced",
           "mixedCurrencies",
           "byHarness",
@@ -46936,6 +47213,17 @@
             "items": {
               "type": "string"
             }
+          },
+          "definition": {
+            "type": "object",
+            "additionalProperties": true,
+            "nullable": true,
+            "description": "The hook’s definition as the plan would apply it, as the hook resource stores it; a replay of the planned station runs it in place of the live hook. None when the plan removes the hook or Terraform knows it only after apply"
+          },
+          "removed": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether the plan removes the hook"
           }
         },
         "required": [
@@ -46983,7 +47271,7 @@
             }
           },
           "hooks": {
-            "description": "The team’s hooks the plan changes, each with the lines and stations it matches as planned",
+            "description": "The team’s hooks the plan changes, each with the lines and stations it matches and its definition as planned",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PlannedHookRequestDto"
@@ -47048,7 +47336,7 @@
             }
           },
           "changed": {
-            "description": "What else the plan creates, changes or deletes for the station’s team; when the station depends on one of them, the check answers dependency-changed, since a replay uses only what is live",
+            "description": "What else the plan creates, changes or deletes for the station’s team; when the station depends on one of them, the check answers dependency-changed, since a replay uses only what is live; a run.starting hook whose steps call only read-only tools is the one exception, which candidate runs replay as planned",
             "allOf": [
               {
                 "$ref": "#/components/schemas/PlannedChangesRequestDto"
@@ -47242,6 +47530,74 @@
           "high"
         ]
       },
+      "RunUsageResponseDto": {
+        "type": "object",
+        "properties": {
+          "runs": {
+            "type": "number",
+            "description": "Ended runs of this side whose usage is recorded, runs whose usage is unknown included"
+          },
+          "pricedRuns": {
+            "type": "number",
+            "description": "Runs of this side priced in the check’s currency, which totalCost and meteredCost are the mean of"
+          },
+          "totalCost": {
+            "nullable": true,
+            "description": "Mean cost of a priced run: harness and metered tool calls, in the check’s currency",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          },
+          "meteredCost": {
+            "nullable": true,
+            "description": "Mean cost of the metered tool calls of a run",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          },
+          "tokens": {
+            "type": "number",
+            "nullable": true,
+            "description": "Mean harness tokens of a run that reported them, cache tokens included"
+          },
+          "ms": {
+            "type": "number",
+            "nullable": true,
+            "description": "Mean wall time of a run that reported it, in milliseconds"
+          }
+        },
+        "required": [
+          "runs",
+          "pricedRuns",
+          "totalCost",
+          "meteredCost",
+          "tokens",
+          "ms"
+        ]
+      },
+      "SkippedHookResponseDto": {
+        "type": "object",
+        "properties": {
+          "hook": {
+            "type": "string",
+            "example": "ci-brief"
+          },
+          "because": {
+            "type": "string",
+            "example": "Step open-ticket calls linear.create-issue, which is not read-only."
+          }
+        },
+        "required": [
+          "hook",
+          "because"
+        ]
+      },
       "ReplayCheckSideResponseDto": {
         "type": "object",
         "properties": {
@@ -47307,6 +47663,22 @@
             ],
             "nullable": true,
             "description": "Why this side’s replay stopped: superseded by a later check of the same pull request, insufficient credits for the judge model, the search that ran it ended, or the live config moved on so it went stale"
+          },
+          "usage": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RunUsageResponseDto"
+              }
+            ]
+          },
+          "skippedHooks": {
+            "description": "Hooks before run start that this side’s replay runs skipped, since a replay runs only hooks whose steps call read-only tools",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedHookResponseDto"
+            }
           }
         },
         "required": [
@@ -47318,7 +47690,48 @@
           "interval",
           "tasksScored",
           "spent",
-          "stoppedBecause"
+          "stoppedBecause",
+          "usage",
+          "skippedHooks"
+        ]
+      },
+      "RunUsageChangeResponseDto": {
+        "type": "object",
+        "properties": {
+          "totalCost": {
+            "nullable": true,
+            "description": "Mean run cost of the candidate less the baseline; negative when the candidate costs less. Null when a run with usage on either side has no known price in the check’s currency, as the means would then cover different runs",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          },
+          "meteredCost": {
+            "nullable": true,
+            "description": "Mean metered tool cost of the candidate less the baseline. Null when totalCost is null for the same reason",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          },
+          "tokens": {
+            "type": "number",
+            "nullable": true
+          },
+          "ms": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "totalCost",
+          "meteredCost",
+          "tokens",
+          "ms"
         ]
       },
       "ReplayCheckTaskSideResponseDto": {
@@ -47533,6 +47946,16 @@
           "baseline": {
             "$ref": "#/components/schemas/ReplayCheckSideResponseDto"
           },
+          "usageChange": {
+            "nullable": true,
+            "description": "How the candidate’s mean run usage differs from the baseline’s; none without a baseline",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RunUsageChangeResponseDto"
+              }
+            ]
+          },
           "tasks": {
             "description": "Each task of the set with the result of both sides and why, the regressed tasks first",
             "type": "array",
@@ -47576,6 +47999,7 @@
           "compared",
           "candidate",
           "baseline",
+          "usageChange",
           "tasks",
           "reused",
           "createdAt"
@@ -47705,9 +48129,33 @@
           "config"
         ]
       },
-      "SearchViewUsageResponseDto": {
+      "SearchViewCostResponseDto": {
         "type": "object",
         "properties": {
+          "amount": {
+            "type": "number",
+            "example": 0.42
+          },
+          "currency": {
+            "type": "string",
+            "example": "USD"
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
+        ]
+      },
+      "MeasuredSearchViewUsageResponseDto": {
+        "type": "object",
+        "properties": {
+          "known": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Spotlight read what the run used"
+          },
           "ms": {
             "type": "number",
             "nullable": true
@@ -47722,22 +48170,62 @@
             "type": "number",
             "nullable": true
           },
-          "cost": {
+          "totalCost": {
             "type": "number",
-            "nullable": true
+            "nullable": true,
+            "description": "What the run cost: the agent harness and the models its tools called, in one currency"
           },
           "currency": {
             "type": "string",
             "nullable": true
+          },
+          "spentCosts": {
+            "description": "Every cost the run is known to have, one per currency: the agent harness and the models its tools called",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchViewCostResponseDto"
+            }
+          },
+          "unpricedCalls": {
+            "type": "number",
+            "description": "How many of the run’s model calls have no known cost: harness sessions and metered tool calls"
           }
         },
         "required": [
+          "known",
           "ms",
           "steps",
           "errors",
           "contextTokens",
-          "cost",
-          "currency"
+          "totalCost",
+          "currency",
+          "spentCosts",
+          "unpricedCalls"
+        ]
+      },
+      "UnknownSearchViewUsageResponseDto": {
+        "type": "object",
+        "properties": {
+          "known": {
+            "type": "boolean",
+            "enum": [
+              false
+            ],
+            "description": "Spotlight could not read what the run used"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "journal-unreadable",
+              "usage-entry-unreadable",
+              "recording-failed"
+            ],
+            "description": "Why the usage is unknown. journal-unreadable: the run journal could not be read. usage-entry-unreadable: an entry that counts toward usage could not be read. recording-failed: recording the usage failed again and again"
+          }
+        },
+        "required": [
+          "known",
+          "reason"
         ]
       },
       "SearchViewRunResponseDto": {
@@ -47785,13 +48273,15 @@
           },
           "usage": {
             "nullable": true,
-            "description": "What the replay cost; a replay run has no outcome of its own, so the response shows its cost beside the run",
-            "type": "object",
-            "allOf": [
+            "oneOf": [
               {
-                "$ref": "#/components/schemas/SearchViewUsageResponseDto"
+                "$ref": "#/components/schemas/MeasuredSearchViewUsageResponseDto"
+              },
+              {
+                "$ref": "#/components/schemas/UnknownSearchViewUsageResponseDto"
               }
-            ]
+            ],
+            "description": "What the replay cost; a replay run has no outcome of its own, so the response shows its cost beside the run"
           },
           "changes": {
             "type": "array",
@@ -48541,13 +49031,24 @@
             "type": "string",
             "example": "USD",
             "description": "The baseline’s currency, which its cost per run is in; it may differ from the candidate’s"
+          },
+          "usage": {
+            "nullable": true,
+            "description": "Mean usage of a baseline run on the compared runs",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RunUsageResponseDto"
+              }
+            ]
           }
         },
         "required": [
           "successRate",
           "interval",
           "costPerRun",
-          "currency"
+          "currency",
+          "usage"
         ]
       },
       "ReplayedSeedResponseDto": {
@@ -48964,6 +49465,26 @@
             "nullable": true,
             "description": "What the candidate spent per run on the compared runs only, in its own currency, to set beside live; unknown while any of it went unpriced, and null without a baseline"
           },
+          "usageOnCompared": {
+            "nullable": true,
+            "description": "Mean usage of a candidate run on the compared runs, to set beside live; null without a baseline",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RunUsageResponseDto"
+              }
+            ]
+          },
+          "usageChangeOverLive": {
+            "nullable": true,
+            "description": "How its mean run usage on the compared runs differs from the baseline’s; null without a baseline",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RunUsageChangeResponseDto"
+              }
+            ]
+          },
           "regressions": {
             "type": "number",
             "nullable": true,
@@ -49049,6 +49570,8 @@
           "successRateOnCompared",
           "intervalOnCompared",
           "costPerRunOnCompared",
+          "usageOnCompared",
+          "usageChangeOverLive",
           "regressions",
           "compared",
           "gainOverLive",

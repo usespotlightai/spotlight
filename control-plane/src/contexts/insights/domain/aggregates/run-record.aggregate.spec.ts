@@ -4,6 +4,7 @@ import { RunRecordEnded } from '@insights/domain/events/run-record-ended.event';
 import { InvalidOutcomeError } from '@insights/domain/exceptions/invalid-outcome.error';
 import type { CheckVerdict } from '@insights/domain/value-objects/check-verdict';
 import { Dismissal } from '@insights/domain/value-objects/dismissal.vo';
+import { MeteredSpend } from '@insights/domain/value-objects/metered-spend.vo';
 import { PersonAction } from '@insights/domain/value-objects/person-action.vo';
 import { RunActions } from '@insights/domain/value-objects/run-actions.vo';
 import { RunChecks } from '@insights/domain/value-objects/run-checks.vo';
@@ -432,10 +433,26 @@ describe('RunRecord', () => {
     );
     const ended = recorded.recordEnd(endOf());
 
-    expect(ended.usage?.spend?.amount).toBe(0.4);
+    expect(ended.usage?.harnessSpend?.amount).toBe(0.4);
     expect(ended.recordUsage(usageOf({ amount: 9 }), RunTools.NONE)).toBe(
       ended,
     );
+  });
+
+  it('costs a run by the harness and its tools’ models from one usage', () => {
+    const metered = MeteredSpend.of({
+      calls: 1,
+      inputTokens: 100,
+      outputTokens: 10,
+      cost: { amount: 0.1, currency: 'USD' },
+    });
+    const recorded = endedRecord('run_1').recordUsage(
+      usageOf({ amount: 0.4, metered }),
+      RunTools.NONE,
+    );
+
+    expect(recorded.usage?.spend).toEqual({ amount: 0.5, currency: 'USD' });
+    expect(recorded.usage?.metered).toBe(metered);
   });
 
   it('keeps the first station it passed its task to', () => {

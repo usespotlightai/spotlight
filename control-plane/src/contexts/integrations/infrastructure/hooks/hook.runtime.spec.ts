@@ -1,7 +1,10 @@
 import type { HookEventInstance } from '@integrations/application/ports/hook-runtime.port';
 import { taskViewOf } from '@integrations/application/ports/tasks-for-hooks.fake-spec';
 import { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
-import { usedTool } from '@integrations/domain/value-objects/hook-event-facts.fake-spec';
+import {
+  runStarting,
+  usedTool,
+} from '@integrations/domain/value-objects/hook-event-facts.fake-spec';
 import { HookKey } from '@integrations/domain/value-objects/hook-key.vo';
 import { HookOccurrenceKey } from '@integrations/domain/value-objects/hook-occurrence-key.vo';
 import { HookStepName } from '@integrations/domain/value-objects/hook-step-name.vo';
@@ -84,12 +87,14 @@ const setUp = (document: Record<string, unknown> = DOCUMENT) => {
     ),
     withId: vi.fn(async () => definition),
   };
+  let ids = 0;
 
   return {
     hooks,
     hooked: new CompiledHookRuntime(
       partial<DrizzleHookDefinitionsReader>(hooks),
       new CelExpressionEngine(),
+      { generate: () => `planned_${++ids}` },
     ),
   };
 };
@@ -118,6 +123,57 @@ describe('CompiledHookRuntime', () => {
     ]);
     expect(await hooked.listening(TEAM, 'run.ended')).toEqual([]);
     expect(await listened(hooked)).toBe(hook);
+  });
+
+  it('lists a plan’s hooks in place of the live ones with their keys, with the ones it adds and without the ones it removes', async () => {
+    const { hooked } = setUp();
+    const extract = {
+      key: 'extract',
+      on: 'tool.used',
+      steps: [{ name: 'read', call: 'clairic.extract', with: {} }],
+    };
+
+    const replaced = await hooked.listening(TEAM, 'tool.used', [
+      {
+        key: HookKey.of('grafana-reads'),
+        definition: { ...extract, key: 'grafana-reads' },
+      },
+      { key: HookKey.of('extract'), definition: extract },
+      {
+        key: HookKey.of('elsewhere'),
+        definition: { ...extract, key: 'elsewhere', on: 'run.starting' },
+      },
+    ]);
+
+    expect(
+      replaced.map((hook) => [
+        hook.key.value,
+        hook.id.value,
+        hook.written?.steps.map((step) => step.name.value),
+      ]),
+    ).toEqual([
+      ['extract', 'planned_2', ['read']],
+      ['grafana-reads', 'planned_1', ['read']],
+    ]);
+    expect(
+      await hooked.listening(TEAM, 'tool.used', [
+        { key: HookKey.of('grafana-reads'), definition: null },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('lists a planned hook that no longer compiles as broken, so it never blocks', async () => {
+    const { hooked } = setUp();
+
+    const [broken] = await hooked.listening(TEAM, 'run.starting', [
+      {
+        key: HookKey.of('extract'),
+        definition: { key: 'extract', on: 'run.starting', steps: 'none' },
+      },
+    ]);
+
+    expect(broken).toMatchObject({ blocks: false, written: null });
+    expect(broken.broken).toContain('steps');
   });
 
   it('finds a hook by its id', async () => {
@@ -264,6 +320,62 @@ describe('CompiledHookRuntime', () => {
     ).toMatchObject({
       kind: 'unwritable',
       failure: { code: 'broken' },
+    });
+  });
+
+  describe('writing the brief of a hook before a run starts', () => {
+    const briefing = (brief?: string) => ({
+      key: 'failing-test',
+      on: 'run.starting',
+      steps: [{ name: 'extract', call: 'models.extract' }],
+      ...(brief === undefined ? {} : { brief }),
+    });
+    const starting: HookEventInstance = {
+      ...INSTANCE,
+      on: 'run.starting',
+      event: runStarting(),
+    };
+    const extracted = (output: unknown) => [
+      { name: HookStepName.of('extract'), status: 'done' as const, output },
+    ];
+    const briefed = async (brief: string | undefined, output: unknown) => {
+      const { hooked } = setUp(briefing(brief));
+      const hook = await hooked.hook(HookDefinitionId.of('hook_1'));
+
+      if (!hook) throw new Error('no hook');
+
+      return hooked.briefed(hook, starting, extracted(output));
+    };
+
+    it('writes the text with what the steps answered', async () => {
+      await expect(
+        briefed(
+          // oxlint-disable-next-line no-template-curly-in-string -- how a hook expression is written
+          'The failing test is ${{ step.extract.output.test }}: ${{ step.extract.output.error }}',
+          { test: 'api.spec.ts', error: 'error at api.ts:12' },
+        ),
+      ).resolves.toEqual({
+        kind: 'text',
+        text: 'The failing test is api.spec.ts: error at api.ts:12',
+      });
+    });
+
+    it('writes an answer that is not text as JSON', async () => {
+      await expect(
+        // oxlint-disable-next-line no-template-curly-in-string -- how a hook expression is written
+        briefed('Found ${{ step.extract.output }}', { tests: ['a', 'b'] }),
+      ).resolves.toEqual({ kind: 'text', text: 'Found {"tests":["a","b"]}' });
+    });
+
+    it('says why the text could not be written when a step answered nothing', async () => {
+      await expect(
+        // oxlint-disable-next-line no-template-curly-in-string -- how a hook expression is written
+        briefed('The failing test is ${{ step.extract.output.test }}', null),
+      ).resolves.toEqual({ kind: 'failed', because: 'No such key: test' });
+    });
+
+    it('writes nothing for a hook without a brief', async () => {
+      await expect(briefed(undefined, null)).resolves.toBeNull();
     });
   });
 });

@@ -1,5 +1,6 @@
 import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import type { HookResourcesPort } from '@integrations/application/ports/hook-resources.port';
+import type { PlannedHookReadings } from '@integrations/application/services/planned-hook-readings.service';
 import { HookConfigs } from '@integrations/infrastructure/acl/hook-configs.adapter';
 import { compileHook } from '@integrations/infrastructure/hooks/hook.compile';
 import { writtenHookDocumentOf } from '@integrations/infrastructure/hooks/written-hook-document';
@@ -43,6 +44,7 @@ const configsOf = (definition: Readonly<Record<string, unknown>>) =>
         members: [],
       }),
     }),
+    partial<PlannedHookReadings>({}),
   );
 
 const HOOK = {
@@ -157,6 +159,7 @@ describe('HookConfigs.mayFireAt', () => {
       ],
     } satisfies HookResourcesPort,
     partial<TeamDirectoryPort>({ find: async () => null }),
+    partial<PlannedHookReadings>({}),
   );
 
   it('names the live and planned hooks that may fire at a station, with the integrations they call', async () => {
@@ -176,5 +179,80 @@ describe('HookConfigs.mayFireAt', () => {
       { key: 'on-review', integrations: ['linear'] },
       { key: 'added', integrations: [] },
     ]);
+  });
+});
+
+describe('HookConfigs.startingAt and readPlanned', () => {
+  const BRIEF = {
+    key: 'brief',
+    on: 'run.starting',
+    match: { stations: ['build'] },
+    steps: [{ name: 'read', call: 'clairic.extract', with: { id: '1' } }],
+    brief: 'The failing test',
+  };
+  const reordered = {
+    brief: BRIEF.brief,
+    steps: [{ with: { id: '1' }, call: 'clairic.extract', name: 'read' }],
+    match: { stations: ['build'] },
+    on: 'run.starting',
+    key: 'brief',
+  };
+  const configsReading = (planned: Readonly<Record<string, unknown>>) => {
+    const compiled = compileHook(planned, new CelExpressionEngine());
+
+    return new HookConfigs(
+      {
+        withId: async () => null,
+        at: async () => null,
+        ofTeam: async () => [
+          {
+            id: 'hook_brief',
+            teamId: TEAM,
+            key: 'brief',
+            version: 1,
+            written: writtenHookDocumentOf('brief', storedOf(BRIEF)),
+          },
+        ],
+      } satisfies HookResourcesPort,
+      partial<TeamDirectoryPort>({ find: async () => null }),
+      partial<PlannedHookReadings>({
+        read: async () => [
+          {
+            key: 'brief',
+            problems: [],
+            replayable: true,
+            document: compiled.ok ? compiled.document : null,
+          },
+        ],
+      }),
+    );
+  };
+  const station = { lineKey: 'delivery', stationKey: 'build' };
+  const writtenOf = (
+    hooks: readonly { readonly written: string | null }[],
+  ): readonly (string | null)[] => hooks.map(({ written }) => written);
+
+  it('writes a planned hook equal to the live one, in any key order, as the live one', async () => {
+    const configs = configsReading(reordered);
+    const live = await configs.startingAt(TEAM, station);
+    const planned = await configs.readPlanned(TEAM, [
+      { key: 'brief', definition: reordered, removed: false },
+    ]);
+
+    expect(writtenOf(live)).toHaveLength(1);
+    expect(writtenOf(planned)).toEqual(writtenOf(live));
+  });
+
+  it('writes a planned hook that changed apart from the live one', async () => {
+    const changed = { ...BRIEF, brief: 'The passing test' };
+    const configs = configsReading(changed);
+    const live = await configs.startingAt(TEAM, station);
+    const planned = await configs.readPlanned(TEAM, [
+      { key: 'brief', definition: changed, removed: false },
+    ]);
+
+    expect(writtenOf(planned)).toHaveLength(1);
+    expect(writtenOf(planned)).not.toContain(null);
+    expect(writtenOf(planned)).not.toEqual(writtenOf(live));
   });
 });

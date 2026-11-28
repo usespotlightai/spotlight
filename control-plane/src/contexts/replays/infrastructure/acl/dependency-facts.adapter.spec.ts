@@ -15,7 +15,15 @@ const STATION = {
 describe('DependencyFactsReader', () => {
   it('reads the hooks that may fire at the station, and the team’s profiles, integrations and skills that carry each secret', async () => {
     const asked: unknown[] = [];
-    const planned = [{ key: 'notify', lines: [], stations: ['build'] }];
+    const planned = [
+      {
+        key: 'notify',
+        lines: [],
+        stations: ['build'],
+        definition: null,
+        removed: false,
+      },
+    ];
     const reader = new DependencyFactsReader(
       {
         register: () => {},
@@ -49,6 +57,8 @@ describe('DependencyFactsReader', () => {
           asked.push({ integrations });
           return ['posthog'];
         },
+        startingHooksAt: async () => [],
+        plannedHooks: async () => [],
       },
     );
     const API_KEY = SecretName.of('API_KEY');

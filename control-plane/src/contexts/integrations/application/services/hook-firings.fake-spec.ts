@@ -49,7 +49,13 @@ export const hookNamed = (
     blocks = false,
     timeoutSeconds = 10,
     on = 'tool.using',
-  }: { blocks?: boolean; timeoutSeconds?: number; on?: HookEventName } = {},
+    briefs = false,
+  }: {
+    blocks?: boolean;
+    timeoutSeconds?: number;
+    on?: HookEventName;
+    briefs?: boolean;
+  } = {},
 ): ListeningHook => {
   const event = HookEvent.of(on);
 
@@ -74,6 +80,7 @@ export const hookNamed = (
       signing: 'hmac',
       failure: blocks ? 'block' : 'continue',
       timeoutSeconds,
+      briefs,
     }),
   };
 };
@@ -108,6 +115,7 @@ export const done = (
     failed: false,
     startedAt: NOW,
     ms: 3,
+    note: null,
   },
 });
 
@@ -214,6 +222,7 @@ export const firingsInMemory = (
 export const runtimeOf = (
   hooks: ListeningHook[],
   whenHolds: () => boolean = () => true,
+  briefed: HookRuntimePort['briefed'] = () => null,
 ): Mocked<HookRuntimePort> =>
   ({
     listening: vi.fn<HookRuntimePort['listening']>(async () => hooks),
@@ -225,11 +234,13 @@ export const runtimeOf = (
     written: vi.fn<HookRuntimePort['written']>((): WrittenStep => {
       throw new Error('This test writes out no step.');
     }),
+    briefed: vi.fn<HookRuntimePort['briefed']>(briefed),
   }) satisfies HookRuntimePort;
 
 export const stepsOf = (
   step: (request: StepRequest) => StepResult,
   calls: HookCallsPort = { record: vi.fn(async () => {}) },
+  replayDenial: (hook: ListeningHook) => string | null = () => null,
 ): {
   readonly take: Mock<(request: StepRequest) => Promise<StepResult>>;
   readonly traced: Mock<
@@ -254,7 +265,11 @@ export const stepsOf = (
   return {
     take,
     traced,
-    steps: partial<HookSteps>({ take, traced }),
+    steps: partial<HookSteps>({
+      take,
+      traced,
+      replayDenial: async (hook) => replayDenial(hook),
+    }),
   };
 };
 

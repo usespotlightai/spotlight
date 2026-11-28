@@ -7,6 +7,7 @@ import {
 } from '@insights/application/services/record-chat-spend.service';
 import { InvalidOutcomeError } from '@insights/domain/exceptions/invalid-outcome.error';
 import { DeletionScope } from '@insights/domain/value-objects/deletion-scope.vo';
+import { MeteredSpend } from '@insights/domain/value-objects/metered-spend.vo';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -45,14 +46,15 @@ const usage = (change: Partial<ChatUsageReceived> = {}): ChatUsageReceived => ({
   changedLines: 0,
   contextTokens: null,
   contextWindow: null,
-  cost: 0.3,
-  currency: 'USD',
+  harnessCost: 0.3,
+  harnessCurrency: 'USD',
   inputTokens: null,
   outputTokens: null,
   cacheReadTokens: null,
   cacheWriteTokens: null,
   servers: [],
   skillsRead: [],
+  metered: { calls: 0, inputTokens: 0, outputTokens: 0, cost: null },
   ...change,
 });
 
@@ -75,17 +77,38 @@ describe('RecordChatSpend', () => {
 
     expect(chats.spending.get('run_chat')).toMatchObject({
       chatId: 'chat_1',
-      spend: { amount: 0.3, currency: 'USD' },
+      harnessSpend: { amount: 0.3, currency: 'USD' },
+      metered: MeteredSpend.NONE,
       spentAt: AT,
+    });
+  });
+
+  it('keeps what the tool models of a chat run cost apart from its harness', async () => {
+    const { chats, spend } = recording();
+    const metered = {
+      calls: 2,
+      inputTokens: 100,
+      outputTokens: 20,
+      cost: { amount: 0.05, currency: 'USD' },
+    };
+
+    await spend.usageRecorded(usage({ metered }), AT);
+
+    expect(chats.spending.get('run_chat')).toMatchObject({
+      harnessSpend: { amount: 0.3, currency: 'USD' },
+      metered: MeteredSpend.of(metered),
     });
   });
 
   it('keeps a chat run that reports no price, with no spend', async () => {
     const { chats, spend } = recording();
 
-    await spend.usageRecorded(usage({ cost: null, currency: null }), AT);
+    await spend.usageRecorded(
+      usage({ harnessCost: null, harnessCurrency: null }),
+      AT,
+    );
 
-    expect(chats.spending.get('run_chat')?.spend).toBeNull();
+    expect(chats.spending.get('run_chat')?.harnessSpend).toBeNull();
   });
 
   it('passes Work the requester of the run, so Work can tell a task run without reading', async () => {
@@ -134,8 +157,8 @@ describe('RecordChatSpend', () => {
   it('refuses a negative cost', async () => {
     const { spend } = recording();
 
-    await expect(spend.usageRecorded(usage({ cost: -1 }), AT)).rejects.toThrow(
-      InvalidOutcomeError,
-    );
+    await expect(
+      spend.usageRecorded(usage({ harnessCost: -1 }), AT),
+    ).rejects.toThrow(InvalidOutcomeError);
   });
 });

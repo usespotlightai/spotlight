@@ -2,6 +2,7 @@ import type { RunJournal } from '@runs/application/contracts/run-journal.contrac
 import type { RunConnectionsPort } from '@runs/application/ports/run-connections.port';
 import type { RunJournalReadingsPort } from '@runs/application/ports/run-journal-readings.port';
 import type {
+  MeasuredRunUsageFacts,
   RunUsageFacts,
   RunUsageReaderPort,
 } from '@runs/application/ports/run-usage-reader.port';
@@ -22,17 +23,32 @@ import type {
   StationRunRow,
 } from '@work/application/ports/station-run-reader.port';
 
+const measuredUsageOf = (usage: MeasuredRunUsageFacts): HistoryUsage => ({
+  known: true,
+  ms: usage.ms,
+  steps: usage.steps,
+  errors: usage.errors,
+  contextTokens: usage.contextTokens,
+  totalCost: usage.totalCost?.amount ?? null,
+  currency: usage.totalCost?.currency ?? null,
+  spentCosts: usage.spent.costs.map((each) => ({
+    amount: each.amount,
+    currency: each.currency,
+  })),
+  unpricedCalls: usage.spent.unpricedCalls,
+});
+
 export const historyUsageOf = (
   usage: RunUsageFacts | null,
-): HistoryUsage | null =>
-  usage && {
-    ms: usage.ms,
-    steps: usage.steps,
-    errors: usage.errors,
-    contextTokens: usage.contextTokens,
-    cost: usage.cost?.amount ?? null,
-    currency: usage.cost?.currency ?? null,
-  };
+): HistoryUsage | null => {
+  if (!usage) {
+    return null;
+  }
+
+  return usage.known
+    ? measuredUsageOf(usage)
+    : { known: false, reason: usage.reason };
+};
 
 export class StationRunHistories implements StationHistoryPort {
   constructor(

@@ -28,6 +28,7 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import { PlannedReference } from '@replays/domain/value-objects/planned-reference.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
+import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationPath } from '@replays/domain/value-objects/station-path.vo';
 import { DrizzleCandidateRepository } from '@replays/infrastructure/persistence/drizzle/repositories/candidate.repository';
@@ -82,6 +83,7 @@ export const plannedCandidate = async (
     changedFrom: validated.changedFrom,
     reference: PlannedReference.of({ pullRequest: planned }),
     line: null,
+    hooks: ReplayedHooks.none(),
     at: new Date(),
   });
 

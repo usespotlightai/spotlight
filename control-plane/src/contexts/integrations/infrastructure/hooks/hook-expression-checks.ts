@@ -72,6 +72,7 @@ const POSITIONS: readonly ExpressionPositionDto[] = [
   positioned(`${STEP}.request.url`, ANY_STEP, null),
   positioned(`${STEP}.request.headers.${ANY_SEGMENT}`, ANY_STEP, null),
   positioned(`${STEP}.request.body`, ANY_STEP, null),
+  positioned('brief', ANY_STEP, null),
 ];
 
 type Placed = { readonly scope: Scope; readonly returns: Returns } | null;
@@ -85,6 +86,16 @@ const placeOf = (
 
   if (first === 'when' && within.segments.length === 1) {
     return { scope: firingScope(on), returns: 'bool' };
+  }
+
+  if (first === 'brief' && within.segments.length === 1) {
+    return {
+      scope: steppingScope(
+        on,
+        steps.map((step) => step.name),
+      ),
+      returns: null,
+    };
   }
 
   if (

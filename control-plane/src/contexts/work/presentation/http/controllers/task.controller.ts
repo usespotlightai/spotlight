@@ -80,7 +80,7 @@ import { SendMessageRequestDto } from '@work/presentation/http/dto/task-run.requ
 import {
   LatestRunResponseDto,
   RunNotesResponseDto,
-  RunSpendResponseDto,
+  runSpendToResponse,
   RunStationResponseDto,
   TaskRunResponseDto,
   TeamRunPageResponseDto,
@@ -327,16 +327,7 @@ export class TaskController {
       ),
       found.notes.map(NoteHttpMapper.toResponse),
       found.folded.map(NoteHttpMapper.foldedToResponse),
-      found.spend
-        ? new RunSpendResponseDto(
-            found.spend.cost,
-            found.spend.currency,
-            found.spend.inputTokens,
-            found.spend.outputTokens,
-            found.spend.cacheReadTokens,
-            found.spend.cacheWriteTokens,
-          )
-        : null,
+      found.spend && runSpendToResponse(found.spend),
     );
   }
 

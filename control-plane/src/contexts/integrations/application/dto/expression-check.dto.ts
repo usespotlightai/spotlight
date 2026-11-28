@@ -8,6 +8,7 @@ export type ExpressionReturns = (typeof EXPRESSION_RETURNS_NAMES)[number];
 export const EXPRESSION_ADDED_VARIABLE_NAMES = [
   'item',
   'captures',
+  'lookup',
   'inputs',
 ] as const;
 

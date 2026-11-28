@@ -7,6 +7,7 @@ import {
 import {
   type PairTally,
   pairTallyOf,
+  type RunUsageMeans,
   totalsOf,
 } from '@replays/domain/services/replay-results';
 import {
@@ -70,6 +71,7 @@ interface Scored {
   readonly scored: number;
   readonly costPerRun: number | null;
   readonly spent: Money;
+  readonly usage: RunUsageMeans | null;
 }
 
 export const scoredOn = (
@@ -84,6 +86,7 @@ export const scoredOn = (
       scored: 0,
       costPerRun: null,
       spent: Money.none(currency),
+      usage: null,
     };
   }
 
@@ -100,6 +103,7 @@ export const scoredOn = (
     costPerRun:
       priced && totals.scored > 0 ? totals.spent.amount / totals.scored : null,
     spent: totals.spent,
+    usage: totals.usage,
   };
 };
 

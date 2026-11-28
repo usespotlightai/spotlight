@@ -9,6 +9,7 @@ import { ReplayJudgingRequested } from '@replays/domain/events/replay-judging-re
 import { ReplayRecheckRequested } from '@replays/domain/events/replay-recheck-requested.event';
 import { ReplayRejudgingRequested } from '@replays/domain/events/replay-rejudging-requested.event';
 import { ReplaySideBySideJudgingRequested } from '@replays/domain/events/replay-side-by-side-judging-requested.event';
+import { ReplaySpendChanged } from '@replays/domain/events/replay-spend-changed.event';
 import { ReplayStarted } from '@replays/domain/events/replay-started.event';
 import { ReplayStopRequested } from '@replays/domain/events/replay-stop-requested.event';
 import { ReplayStopped } from '@replays/domain/events/replay-stopped.event';
@@ -63,6 +64,7 @@ import type { RunEnd } from '@replays/domain/value-objects/run-end.vo';
 import type { ScoringHash } from '@replays/domain/value-objects/scoring-hash.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SetSnapshot } from '@replays/domain/value-objects/set-snapshot.vo';
+import { SkippedHook } from '@replays/domain/value-objects/skipped-hook.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { UnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
@@ -722,7 +724,10 @@ export class Replay extends EventRecorder {
         measures: each.measures && {
           steps: each.measures.steps,
           ms: each.measures.ms,
-          cost: each.measures.cost,
+          harnessCost: each.measures.harnessCost,
+          meteredCalls: each.measures.metered.calls,
+          meteredCost: each.measures.metered.cost,
+          tokens: each.tokens,
         },
         verdict: each.verdict && {
           value: each.verdict.value,
@@ -745,29 +750,23 @@ export class Replay extends EventRecorder {
     return this.state.unpricedRate;
   }
 
-  private unpricedIn(spent: ModelSpent | null): number {
+  private unpricedIn(spent: ModelSpent): number {
     const ceiling = this.state.ceiling;
 
-    return spent
-      ? spent.unpriced +
-          spent.spends.filter((each) => !each.sameCurrencyAs(ceiling)).length
-      : 0;
+    return (
+      spent.unpriced +
+      spent.spends.filter((each) => !each.sameCurrencyAs(ceiling)).length
+    );
   }
 
   get unpricedRuns(): number {
-    const ceiling = this.state.ceiling;
-
-    return this.state.entries.reduce((count, entry) => {
-      const measures = entry.measures;
-      const called =
-        measures !== null &&
-        (measures.cost !== null ||
-          Object.values(measures.tokens).some((each) => each !== null));
-      const unpricedRun =
-        called && !measures.cost?.sameCurrencyAs(ceiling) ? 1 : 0;
-
-      return count + unpricedRun + this.unpricedIn(entry.generationSpent);
-    }, 0);
+    return this.state.entries.reduce(
+      (count, { runSpent, generationSpent }) =>
+        count +
+        (runSpent ? this.unpricedIn(runSpent) : 0) +
+        (generationSpent ? this.unpricedIn(generationSpent) : 0),
+      0,
+    );
   }
 
   get charged(): Money {
@@ -861,6 +860,26 @@ export class Replay extends EventRecorder {
 
   recordRunEnd(run: RunId, runEnd: RunEnd): Replay {
     return this.changing(run, (entry) => entry.ended(runEnd), runEnd.at);
+  }
+
+  skipHooks(
+    run: RunId,
+    attempt: number,
+    skipped: readonly SkippedHook[],
+  ): Replay {
+    const entries = this.state.entries.map((each) =>
+      each.ranAs(run) ? each.hooksSkipped(attempt, skipped) : each,
+    );
+
+    return entries.every((each, place) => each === this.state.entries[place])
+      ? this
+      : this.with({ entries });
+  }
+
+  get skippedHooks(): readonly SkippedHook[] {
+    return SkippedHook.distinct(
+      this.state.entries.flatMap((each) => each.skippedHooks),
+    );
   }
 
   measure(run: RunId, measures: EntryMeasures, at: Date): Replay {
@@ -1037,6 +1056,17 @@ export class Replay extends EventRecorder {
           this.state.setId,
           run,
         ),
+      );
+    }
+
+    if (
+      this.state.searchId !== null &&
+      !this.isDispatching &&
+      (!changed.spent.equals(this.spent) ||
+        changed.unpricedRuns !== this.unpricedRuns)
+    ) {
+      changed.record(
+        new ReplaySpendChanged(this.id, this.workspaceId, this.state.searchId),
       );
     }
 

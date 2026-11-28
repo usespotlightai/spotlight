@@ -8,6 +8,12 @@ const RESERVED = new Set(['__proto__', 'constructor', 'prototype']);
 
 export type CelVariables = Readonly<Record<string, unknown>>;
 
+const isPlainObject = (node: object): boolean => {
+  const prototype: unknown = Object.getPrototypeOf(node);
+
+  return prototype === Object.prototype || prototype === null;
+};
+
 // CEL rejects reserved names only in expressions. Remove them from the data also.
 export const sanitizedForCel = (value: unknown): unknown => {
   let nodes = 0;
@@ -37,6 +43,21 @@ export const sanitizedForCel = (value: unknown): unknown => {
       }
 
       return node.map((each) => walk(each, depth + 1));
+    }
+
+    if (node instanceof Map) {
+      return new Map(
+        [...node.entries()]
+          .slice(0, MAX_KEYS)
+          .map(([key, each]: [unknown, unknown]) => [
+            key,
+            walk(each, depth + 1),
+          ]),
+      );
+    }
+
+    if (!isPlainObject(node)) {
+      return node;
     }
 
     const plain: Record<string, unknown> = {};

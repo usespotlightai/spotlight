@@ -6,8 +6,10 @@ import {
 import {
   type EntryComparison,
   type ReplayTotals,
+  type RunUsageChange,
   taskComparisons,
   totalsOf,
+  usageChangeOf,
 } from '@replays/domain/services/replay-results';
 import type { JudgeCalibration } from '@replays/domain/value-objects/judge-calibration';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
@@ -49,6 +51,7 @@ export interface CheckEvaluation {
   readonly tasks: readonly EntryComparison[];
   readonly candidate: ReplayTotals | null;
   readonly baseline: ReplayTotals | null;
+  readonly usageChange: RunUsageChange | null;
   readonly gain: GainEstimate | null;
 }
 
@@ -110,6 +113,7 @@ export const evaluationOf = (
       tasks: [],
       candidate: null,
       baseline: baseline && totalsOf(baseline),
+      usageChange: null,
       gain: null,
     };
   }
@@ -118,13 +122,17 @@ export const evaluationOf = (
   const regressions = compared.filter((each) => each.regressed);
   const scored = compared.filter(isScored).length;
   const entries = compared.length;
+  const candidate = totalsOf(replay);
+  const baselineTotals = baseline && totalsOf(baseline);
   const evaluation = {
     judge,
     entries,
     compared: scored,
     tasks: compared,
-    candidate: totalsOf(replay),
-    baseline: baseline && totalsOf(baseline),
+    candidate,
+    baseline: baselineTotals,
+    usageChange:
+      baselineTotals && usageChangeOf(candidate.usage, baselineTotals.usage),
     gain: baseline && gainBetween(replay, baseline, check.threshold.minGain),
   };
 

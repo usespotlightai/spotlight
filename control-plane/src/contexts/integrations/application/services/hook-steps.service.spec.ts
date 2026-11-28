@@ -14,6 +14,7 @@ import type {
   IntegrationRuntimePort,
   ResolvedTool,
 } from '@integrations/application/ports/integration-runtime.port';
+import type { MeterOutcome } from '@integrations/application/ports/metered-calls.port';
 import type { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
 import type { HookCallbackTokens } from '@integrations/application/services/hook-callback-tokens.service';
 import {
@@ -24,6 +25,7 @@ import {
   TASK,
 } from '@integrations/application/services/hook-firings.fake-spec';
 import { HookSteps } from '@integrations/application/services/hook-steps.service';
+import { UnmeteredCalls } from '@integrations/application/services/unmetered-calls.service';
 import { ActsAs } from '@integrations/domain/value-objects/acts-as.vo';
 import { ApprovalNeeded } from '@integrations/domain/value-objects/approval-needed.vo';
 import { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
@@ -38,10 +40,12 @@ import { HookStepName } from '@integrations/domain/value-objects/hook-step-name.
 import { Hook } from '@integrations/domain/value-objects/hook.vo';
 import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import { Integration } from '@integrations/domain/value-objects/integration.vo';
+import { MeteredUsage } from '@integrations/domain/value-objects/metered-usage.vo';
 import { ProvidedTool } from '@integrations/domain/value-objects/provided-tool.vo';
 import { RunAttemptRef } from '@integrations/domain/value-objects/run-attempt-ref.vo';
 import { ToolBacking } from '@integrations/domain/value-objects/tool-backing.vo';
 import { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
+import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -83,6 +87,7 @@ const HOOK: ListeningHook = {
     signing: 'hmac',
     failure: 'continue',
     timeoutSeconds: 2,
+    briefs: false,
   }),
 };
 
@@ -154,6 +159,11 @@ const resolvedTool = (
     attempt: vi.fn(attempt),
   });
 
+const TIMED_OUT: CallAttempt = {
+  kind: 'timed-out',
+  late: Promise.resolve(null),
+};
+
 const setUp = (
   written: WrittenStep | null,
   resolved: ResolvedTool | null = null,
@@ -196,6 +206,7 @@ const setUp = (
     ),
   } satisfies HookRequestsPort;
   const tool = vi.fn(async () => resolved);
+  const lookupTool = vi.fn(async () => resolved);
   const issued = vi.fn(async () => 'callback_token');
   const callAuth = vi.fn(async () =>
     partial<CallAuth>({
@@ -204,24 +215,33 @@ const setUp = (
     }),
   );
   const record = vi.fn(async () => {});
+  const metered = vi.fn(async (): Promise<MeterOutcome> => 'journalled');
+  const count = vi.fn();
+  const measure = vi.fn();
 
   return {
     runtime,
     requests,
     tool,
+    lookupTool,
     issued,
     callAuth,
     record,
+    metered,
+    count,
+    measure,
     steps: new HookSteps(
       runtime,
       requests,
       partial<DefinedIntegrationsPort>({
         ofTeam: vi.fn(async () => []),
       }),
-      partial<IntegrationRuntimePort>({ tool }),
+      partial<IntegrationRuntimePort>({ tool, lookupTool }),
       partial<CallAuthResolver>({ of: callAuth }),
       partial<HookCallbackTokens>({ issued }),
       { record },
+      { record: metered },
+      new UnmeteredCalls(partial<TelemetryPort>({ count, measure }), logger()),
       clock,
       logger(),
     ),
@@ -243,6 +263,35 @@ const request = (
 });
 
 describe('HookSteps', () => {
+  describe('judging whether a replay may run a hook', () => {
+    const STARTING = HookEvent.of('run.starting');
+    const starting: ListeningHook = {
+      ...HOOK,
+      written: Hook.of({
+        key: HookKey.of('grafana-reads'),
+        event: STARTING,
+        match: HookMatch.anything(STARTING),
+        steps: [{ name: HookStepName.of('notify'), kind: 'call', tool: POST }],
+        signing: 'hmac',
+        failure: 'continue',
+        timeoutSeconds: 2,
+        briefs: false,
+      }),
+    };
+
+    it('resolves its tools by the task’s team, as a replay check does', async () => {
+      const { steps, lookupTool } = setUp(
+        CALL,
+        resolvedTool(async () => TIMED_OUT),
+      );
+
+      await expect(steps.replayDenial(starting, TASK)).resolves.toBe(
+        'Step notify calls slack.post-message, which is not read-only.',
+      );
+      expect(lookupTool).toHaveBeenCalledWith([], POST, TASK.teamId);
+    });
+  });
+
   describe('before a step starts', () => {
     it('fails a step of a hook that no longer reads as it was written', async () => {
       const { steps, runtime } = setUp(CALL);
@@ -312,6 +361,7 @@ describe('HookSteps', () => {
       const resolved = resolvedTool(async () => ({
         kind: 'answered',
         output: { ok: true },
+        usage: null,
       }));
       const { steps, callAuth } = setUp(CALL, resolved);
 
@@ -341,10 +391,196 @@ describe('HookSteps', () => {
       });
     });
 
+    it('records what the tool reports its model used against the run the hook fired in', async () => {
+      const usage = MeteredUsage.reported({
+        model: 'clairic-1',
+        inputTokens: 900,
+        outputTokens: 20,
+        cost: 0.0009,
+        currency: 'USD',
+        unread: [],
+      });
+      const { steps, metered } = setUp(
+        CALL,
+        resolvedTool(async () => ({
+          kind: 'answered',
+          output: { ok: true },
+          usage,
+        })),
+      );
+
+      await steps.take(request('notify'));
+
+      expect(metered).toHaveBeenCalledWith(INSTANCE.run, {
+        tool: POST,
+        integration: IntegrationKey.of('slack'),
+        hook: HookKey.of('grafana-reads'),
+        usage,
+        at: NOW,
+      });
+    });
+
+    it('says on the trace that a call made after the run’s usage was recorded is not in its spend', async () => {
+      const { steps, metered } = setUp(
+        CALL,
+        resolvedTool(async () => ({
+          kind: 'answered',
+          output: { ok: true },
+          usage: MeteredUsage.reported({
+            model: 'clairic-1',
+            inputTokens: 900,
+            outputTokens: 20,
+            cost: 0.0009,
+            currency: 'USD',
+            unread: [],
+          }),
+        })),
+      );
+      metered.mockResolvedValueOnce('after-usage');
+
+      await expect(steps.take(request('notify'))).resolves.toMatchObject({
+        trace: {
+          note: 'Its model cost is not in the run’s spend. The run’s usage was recorded before this step.',
+        },
+      });
+    });
+
+    it('records what a failed call used when its response said so', async () => {
+      const usage = MeteredUsage.reported({
+        model: 'clairic-1',
+        inputTokens: 900,
+        outputTokens: 0,
+        cost: null,
+        currency: null,
+        unread: [],
+      });
+      const { steps, metered } = setUp(
+        CALL,
+        resolvedTool(async () => ({
+          kind: 'failed',
+          fact: {
+            kind: 'upstream',
+            status: 500,
+            transient: true,
+            reason: 'the model is down',
+          },
+          usage,
+        })),
+      );
+
+      await steps.take(request('notify'));
+
+      expect(metered).toHaveBeenCalledWith(
+        INSTANCE.run,
+        expect.objectContaining({ usage }),
+      );
+    });
+
+    it('records what a call that timed out used once its answer arrives', async () => {
+      const usage = MeteredUsage.reported({
+        model: 'clairic-1',
+        inputTokens: 900,
+        outputTokens: 20,
+        cost: 0.0009,
+        currency: 'USD',
+        unread: [],
+      });
+      let answer: (usage: MeteredUsage | null) => void = () => {};
+      const late = new Promise<MeteredUsage | null>((resolve) => {
+        answer = resolve;
+      });
+      const { steps, metered } = setUp(
+        CALL,
+        resolvedTool(async () => ({ kind: 'timed-out', late })),
+      );
+
+      await expect(steps.take(request('notify'))).resolves.toMatchObject({
+        outcome: { status: 'failed', code: 'timeout' },
+      });
+      expect(metered).not.toHaveBeenCalled();
+
+      answer(usage);
+      await vi.waitFor(() =>
+        expect(metered).toHaveBeenCalledWith(
+          INSTANCE.run,
+          expect.objectContaining({ tool: POST, usage }),
+        ),
+      );
+    });
+
+    it('measures, but records on no run, the model use of a hook that fired outside a run', async () => {
+      const { steps, metered, count, measure } = setUp(
+        CALL,
+        resolvedTool(async () => ({
+          kind: 'answered',
+          output: { ok: true },
+          usage: MeteredUsage.reported({
+            model: null,
+            inputTokens: 900,
+            outputTokens: null,
+            cost: null,
+            currency: null,
+            unread: [],
+          }),
+        })),
+      );
+
+      await steps.take(
+        request('notify', { instance: { ...INSTANCE, run: null } }),
+      );
+
+      const attributes = {
+        'spotlight.integration': 'slack',
+        'spotlight.tool': POST.value,
+        'spotlight.unmetered_call.caller': 'hook',
+        'spotlight.unmetered_call.reason': 'no-run',
+        'spotlight.unmetered_call.priced': 'no',
+      };
+      expect(metered).not.toHaveBeenCalled();
+      expect(count).toHaveBeenCalledWith(
+        'spotlight.unmetered_calls',
+        attributes,
+      );
+      expect(measure).toHaveBeenCalledWith(
+        'spotlight.unmetered_call.tokens',
+        900,
+        { ...attributes, 'spotlight.unmetered_call.direction': 'input' },
+      );
+    });
+
+    it('measures the model use of a call made after the run’s usage was recorded', async () => {
+      const { steps, metered, count } = setUp(
+        CALL,
+        resolvedTool(async () => ({
+          kind: 'answered',
+          output: { ok: true },
+          usage: MeteredUsage.reported({
+            model: 'clairic-1',
+            inputTokens: 900,
+            outputTokens: 20,
+            cost: 0.0009,
+            currency: 'USD',
+            unread: [],
+          }),
+        })),
+      );
+      metered.mockResolvedValueOnce('after-usage');
+
+      await steps.take(request('notify'));
+
+      expect(count).toHaveBeenCalledWith(
+        'spotlight.unmetered_calls',
+        expect.objectContaining({
+          'spotlight.unmetered_call.reason': 'after-usage',
+          'spotlight.unmetered_call.priced': 'yes',
+        }),
+      );
+    });
+
     it('fails a call that outlasts the hook', async () => {
       const { steps } = setUp(
         CALL,
-        resolvedTool(async () => ({ kind: 'timed-out' })),
+        resolvedTool(async () => TIMED_OUT),
       );
 
       await expect(steps.take(request('notify'))).resolves.toMatchObject({
@@ -361,6 +597,7 @@ describe('HookSteps', () => {
       [
         {
           kind: 'failed',
+          usage: null,
           fact: {
             kind: 'upstream',
             status: 503,
@@ -373,6 +610,7 @@ describe('HookSteps', () => {
       [
         {
           kind: 'failed',
+          usage: null,
           fact: {
             kind: 'upstream',
             status: 404,
@@ -385,12 +623,17 @@ describe('HookSteps', () => {
       [
         {
           kind: 'failed',
+          usage: null,
           fact: { kind: 'unknown', reason: 'channel_not_found' },
         },
         'tool-failed',
       ],
       [
-        { kind: 'failed', fact: { kind: 'blocked', reason: 'blocked' } },
+        {
+          kind: 'failed',
+          fact: { kind: 'blocked', reason: 'blocked' },
+          usage: null,
+        },
         'not-allowed',
       ],
     ])('reads a failed call %j as %s', async (attempt, code) => {
@@ -405,7 +648,7 @@ describe('HookSteps', () => {
     });
 
     it('does not call a tool that asks a person first', async () => {
-      const resolved = resolvedTool(async () => ({ kind: 'timed-out' }), {
+      const resolved = resolvedTool(async () => TIMED_OUT, {
         approval: { because: 'It posts publicly' },
       });
       const { steps } = setUp(CALL, resolved);
@@ -421,7 +664,7 @@ describe('HookSteps', () => {
     });
 
     it('does not call a tool that acts as the person who started a task', async () => {
-      const resolved = resolvedTool(async () => ({ kind: 'timed-out' }), {
+      const resolved = resolvedTool(async () => TIMED_OUT, {
         actsAs: ActsAs.requester(),
       });
       const { steps, callAuth } = setUp(CALL, resolved);
@@ -445,13 +688,13 @@ describe('HookSteps', () => {
           status: 'failed',
           code: 'not-allowed',
           reason:
-            'names slack.post-message, which no integration of the team offers now',
+            'names slack.post-message, which no integration of the team offers',
         },
       });
     });
 
     it('cannot write inputs the tool does not take', async () => {
-      const resolved = resolvedTool(async () => ({ kind: 'timed-out' }));
+      const resolved = resolvedTool(async () => TIMED_OUT);
       const { steps } = setUp({ ...CALL, with: { channel: 'C1' } }, resolved);
 
       await expect(steps.take(request('notify'))).resolves.toMatchObject({
@@ -601,6 +844,7 @@ describe('HookSteps', () => {
         failed: false,
         startedAt: NOW,
         ms: 3,
+        note: null,
       };
 
       await steps.traced(INSTANCE, {
@@ -627,6 +871,7 @@ describe('HookSteps', () => {
         failed: false,
         startedAt: NOW,
         ms: 1,
+        note: null,
       };
 
       await steps.traced(

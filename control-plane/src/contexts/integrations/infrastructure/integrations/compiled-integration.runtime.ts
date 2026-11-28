@@ -17,8 +17,10 @@ import type {
   RefreshResult,
   ResolvedTool,
   ServiceError,
+  ToolAnswer,
   ToolOutput,
 } from '@integrations/application/ports/integration-runtime.port';
+import type { LookupCalling } from '@integrations/application/ports/lookup-calls.port';
 import type { NoticeFileReaderPort } from '@integrations/application/ports/notice-file-reader.port';
 import type { OAuth2ClientsPort } from '@integrations/application/ports/oauth2-clients.port';
 import type { OutboundLimitsPort } from '@integrations/application/ports/outbound-limits.port';
@@ -40,9 +42,18 @@ import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client
 import type { OfferedTools } from '@integrations/domain/value-objects/offered-tools.vo';
 import type { RefreshToken } from '@integrations/domain/value-objects/refresh-token.vo';
 import type { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
-import { attempted } from '@integrations/infrastructure/integrations/call-attempts';
-import { readEvents } from '@integrations/infrastructure/integrations/happenings';
+import {
+  attempted,
+  MeteredCallFailure,
+} from '@integrations/infrastructure/integrations/call-attempts';
+import {
+  calledFor,
+  type Enriched,
+  requestedFor,
+  readEvents,
+} from '@integrations/infrastructure/integrations/happenings';
 import type {
+  EventIR,
   OnBindingIR,
   ReadableIntegration,
   ReadyIR,
@@ -53,6 +64,7 @@ import type {
   FoundTool,
   IntegrationReader,
 } from '@integrations/infrastructure/integrations/integration.reader';
+import { meteredFrom } from '@integrations/infrastructure/integrations/metered-usages';
 import {
   authorizationServerOf,
   ownClientOf,
@@ -60,6 +72,7 @@ import {
 } from '@integrations/infrastructure/integrations/oauth2-discovery';
 import type { OAuth2Exchange } from '@integrations/infrastructure/integrations/oauth2-exchange';
 import type {
+  LookupVariable,
   SubjectVariable,
   ToolVariable,
 } from '@integrations/infrastructure/integrations/scopes';
@@ -84,7 +97,10 @@ import type {
 import type { NetworkOutbound } from '@integrations/infrastructure/outbound/network-outbound';
 import { operationRequest } from '@integrations/infrastructure/outbound/operation-request';
 import { taskBinding } from '@integrations/infrastructure/outbound/task-binding';
-import { sanitizedForCel } from '@platform/expressions/cel-variables';
+import {
+  type CelVariables,
+  sanitizedForCel,
+} from '@platform/expressions/cel-variables';
 import { evaluateText, value } from '@platform/expressions/readings';
 import { type Sleep, sleeping } from '@platform/time/sleep';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
@@ -196,8 +212,15 @@ type CallableTool = Omit<ResolvedTool, 'attempt'> & {
   readonly call: (
     inputs: ToolCallInputs,
     callAuth: CallAuth,
-  ) => Promise<ToolOutput>;
+  ) => Promise<ToolAnswer>;
 };
+
+const unmetered = (output: ToolOutput): ToolAnswer => ({ output, usage: null });
+
+interface ToolCaller {
+  readonly teamId: TeamId;
+  readonly given: Readonly<Record<string, unknown>>;
+}
 
 const aboutATask = (
   payload: PostPayload,
@@ -238,13 +261,15 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
     definitions: readonly DefinedIntegration[],
     integration: Integration,
     cursor: string | null,
+    handled: ReadonlySet<string>,
     callAuth: CallAuth,
+    calling: LookupCalling,
   ): Promise<PollResult> {
     const readable = this.find(definitions, integration.key);
     const poll = readable?.poll;
 
     if (!readable || !poll) {
-      return { kind: 'read', cursor, happenings: [] };
+      return { kind: 'read', cursor, happenings: [], handled: [], unread: 0 };
     }
 
     const { result } = await this.sent(
@@ -262,7 +287,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       cursor: cursor ?? '',
     };
 
-    const happenings = await readEvents(
+    const read = await readEvents(
       poll.events,
       (happening) =>
         readable.integration.declares.find(
@@ -270,13 +295,37 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
         ) ?? null,
       against,
       () => false,
+      (event, per) => this.lookedUp(event, per, callAuth, calling),
+      null,
+      handled,
     );
 
     return {
       kind: 'read',
       cursor: poll.cursor ? evaluateText(poll.cursor, against) : cursor,
-      happenings,
+      ...read,
     };
+  }
+
+  private async lookedUp(
+    event: EventIR,
+    against: CelVariables,
+    callAuth: CallAuth,
+    calling: LookupCalling,
+  ): Promise<Enriched> {
+    const lookup = event.lookup;
+
+    if (!lookup) {
+      return against;
+    }
+
+    return lookup.kind === 'call'
+      ? calledFor(lookup, against, calling)
+      : requestedFor(lookup, against, calling, async () => {
+          const { result } = await this.sent(lookup.request, against, callAuth);
+
+          return result;
+        });
   }
 
   async runSchedule(
@@ -572,6 +621,32 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
     named: ToolName,
     task: TaskView,
   ): Promise<ResolvedTool | null> {
+    return this.resolved(definitions, named, {
+      teamId: task.teamId,
+      given: {
+        task: taskBinding(task),
+      } satisfies Readonly<Record<Exclude<ToolVariable, 'inputs'>, unknown>>,
+    });
+  }
+
+  async lookupTool(
+    definitions: readonly DefinedIntegration[],
+    named: ToolName,
+    teamId: TeamId,
+  ): Promise<ResolvedTool | null> {
+    return this.resolved(definitions, named, {
+      teamId,
+      given: {} satisfies Readonly<
+        Record<Exclude<LookupVariable, 'inputs'>, unknown>
+      >,
+    });
+  }
+
+  private async resolved(
+    definitions: readonly DefinedIntegration[],
+    named: ToolName,
+    caller: ToolCaller,
+  ): Promise<ResolvedTool | null> {
     const tool = named.value;
     const provided = await this.reader.providedTool(definitions, tool);
 
@@ -580,9 +655,9 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
     }
 
     const resolved = !provided.tool.backing.spec
-      ? this.written(provided, tool, task)
+      ? this.written(provided, tool, caller)
       : provided.operation?.call.kind === 'mcp'
-        ? this.served(provided, tool, task)
+        ? this.served(provided, tool, caller)
         : this.generated(provided, tool);
 
     if (!resolved) {
@@ -601,7 +676,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
   private written(
     { readable, tool: provided }: FoundTool,
     tool: string,
-    task: TaskView,
+    caller: ToolCaller,
   ): CallableTool | null {
     const compiled = readable.tools.get(provided.name);
     const action = nonEmpty(provided.backing.action)
@@ -612,7 +687,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       return null;
     }
 
-    const bound = { task: taskBinding(task) };
+    const bound = caller.given;
 
     return {
       integration: readable.integration,
@@ -629,26 +704,38 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       call: async (inputs, callAuth) => {
         const { result, bindings } = await this.sent(
           action,
-          { ...bound, inputs } satisfies Readonly<
-            Record<ToolVariable, unknown>
-          >,
+          { ...bound, inputs },
           callAuth,
         );
 
+        const answered = {
+          ...bindings,
+          response: result.response,
+          status: result.status,
+          capture: result.capture,
+        };
+
         if (!result.ok) {
-          throw upstreamErrorUsing(tool, result.status, result.response);
+          const failure = upstreamErrorUsing(
+            tool,
+            result.status,
+            result.response,
+          );
+
+          throw action.usage
+            ? new MeteredCallFailure(
+                failure,
+                meteredFrom(action.usage, answered),
+              )
+            : failure;
         }
 
-        return plainJson(
-          compiled.output
-            ? value(compiled.output, {
-                ...bindings,
-                response: result.response,
-                status: result.status,
-                capture: result.capture,
-              })
-            : result.capture,
-        );
+        return {
+          output: plainJson(
+            compiled.output ? value(compiled.output, answered) : result.capture,
+          ),
+          usage: action.usage ? meteredFrom(action.usage, answered) : null,
+        };
       },
     };
   }
@@ -696,7 +783,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
           const call = operation.call;
 
           if (call.kind !== 'graphql') {
-            return plainJson(answered.response);
+            return unmetered(plainJson(answered.response));
           }
 
           const errors = graphqlErrorsOf(answered.response);
@@ -705,7 +792,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
             throw upstreamErrorUsing(tool, answered.status, errors);
           }
 
-          return plainJson(dataOf(answered.response, call.field));
+          return unmetered(plainJson(dataOf(answered.response, call.field)));
         }),
     };
   }
@@ -713,7 +800,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
   private served(
     { readable, tool: provided, operation }: FoundTool,
     tool: string,
-    task: TaskView,
+    caller: ToolCaller,
   ): CallableTool | null {
     const apiSpec = readable.apiSpec;
     const call = operation?.call;
@@ -740,7 +827,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
           const calling = (token: AccessToken | null) =>
             this.sessions.call(
               [
-                task.teamId.value,
+                caller.teamId.value,
                 readable.integration.key.value,
                 auth?.kind ?? 'none',
                 connection?.owner.key ?? 'team',
@@ -757,7 +844,9 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
             );
 
           try {
-            return mcpOutput(await refreshingOnce(calling, connection), tool);
+            return unmetered(
+              mcpOutput(await refreshingOnce(calling, connection), tool),
+            );
           } catch (error) {
             throw failedUsing(tool, server, error);
           }

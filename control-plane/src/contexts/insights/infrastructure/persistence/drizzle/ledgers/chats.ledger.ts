@@ -40,8 +40,11 @@ export class DrizzleChats implements ChatsPort {
         harness: run.harness,
         model: run.model,
         repositories: [...run.repositories],
-        cost: run.spend?.amount ?? null,
-        currency: run.spend?.currency ?? null,
+        harnessCost: run.harnessSpend?.amount ?? null,
+        harnessCurrency: run.harnessSpend?.currency ?? null,
+        meteredCalls: run.metered.calls,
+        meteredCost: run.metered.cost?.amount ?? null,
+        meteredCurrency: run.metered.cost?.currency ?? null,
         spentAt: run.spentAt,
       })
       .onConflictDoNothing({ target: chatRunSpend.runId });

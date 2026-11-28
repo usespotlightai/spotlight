@@ -2,7 +2,7 @@ import type {
   EgressEnforcement,
   JournalStep,
   RunSpan,
-  SpentCost,
+  RunSpendFacts,
 } from '@runs/application/contracts/run-journal.contract';
 import type { RunConnectionContract } from '@runs/application/ports/run-connections.port';
 
@@ -36,7 +36,7 @@ export interface TraceNode {
   readonly step: JournalStep | null;
   readonly place: number | null;
   readonly span: RunSpan | null;
-  readonly cost: SpentCost | null;
+  readonly spend: RunSpendFacts | null;
   readonly connection: TracedConnection | null;
   readonly egressEnforcement: EgressEnforcement | null;
   readonly children: readonly TraceNode[];

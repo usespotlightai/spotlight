@@ -1,5 +1,9 @@
 import type { CandidatePullRequestDto } from '@replays/application/dto/config-pull-requests.dto';
 import type {
+  RunUsageChangeDto,
+  RunUsageDto,
+} from '@replays/application/dto/replay-checks.dto';
+import type {
   GainEstimateDto,
   RateIntervalDto,
   SetHealthDto,
@@ -51,6 +55,7 @@ export interface ReplayedLiveDto {
   readonly interval: RateIntervalDto | null;
   readonly costPerRun: number | null;
   readonly currency: string;
+  readonly usage: RunUsageDto | null;
 }
 
 export interface ReplayedSeedDto {
@@ -90,6 +95,8 @@ export interface ReplayedCandidateDto {
   readonly successRateOnCompared: number | null;
   readonly intervalOnCompared: RateIntervalDto | null;
   readonly costPerRunOnCompared: number | null;
+  readonly usageOnCompared: RunUsageDto | null;
+  readonly usageChangeOverLive: RunUsageChangeDto | null;
   readonly regressions: number | null;
   readonly compared: number;
   readonly gainOverLive: GainEstimateDto | null;

@@ -1,4 +1,5 @@
 import { RunAskedAPerson } from '@runs/domain/events/run-asked-a-person.event';
+import { RunBriefed } from '@runs/domain/events/run-briefed.event';
 import { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import { RunClaimed } from '@runs/domain/events/run-claimed.event';
 import { RunEnded } from '@runs/domain/events/run-ended.event';
@@ -10,6 +11,7 @@ import { RunRequeued } from '@runs/domain/events/run-requeued.event';
 import { RunReservationDropped } from '@runs/domain/events/run-reservation-dropped.event';
 import { RunReserved } from '@runs/domain/events/run-reserved.event';
 import { RunResumed } from '@runs/domain/events/run-resumed.event';
+import { RunStartHooksSkipped } from '@runs/domain/events/run-start-hooks-skipped.event';
 import { RunStarted } from '@runs/domain/events/run-started.event';
 import { RunStartingPointRecorded } from '@runs/domain/events/run-starting-point-recorded.event';
 import { RunStopRequested } from '@runs/domain/events/run-stop-requested.event';
@@ -34,6 +36,7 @@ import { RequeueCount } from '@runs/domain/value-objects/requeue-count.vo';
 import { RestoredArchive } from '@runs/domain/value-objects/restored-archive.vo';
 import { RunApiGrant } from '@runs/domain/value-objects/run-api-grant.vo';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
+import { BriefingSection } from '@runs/domain/value-objects/run-briefing.vo';
 import { RunConnection } from '@runs/domain/value-objects/run-connection.vo';
 import { RunExtensions } from '@runs/domain/value-objects/run-extensions.vo';
 import { RunFailure } from '@runs/domain/value-objects/run-failure.vo';
@@ -47,7 +50,10 @@ import {
 import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
 import { RunTags } from '@runs/domain/value-objects/run-tags.vo';
 import { RunTurn } from '@runs/domain/value-objects/run-turn.vo';
-import { RunUsage } from '@runs/domain/value-objects/run-usage.vo';
+import {
+  MeasuredRunUsage,
+  UnknownRunUsage,
+} from '@runs/domain/value-objects/run-usage.vo';
 import { StartingPoint } from '@runs/domain/value-objects/starting-point.vo';
 import { Tokens } from '@runs/domain/value-objects/tokens.vo';
 import { ToolUse } from '@runs/domain/value-objects/tool-use.vo';
@@ -75,7 +81,8 @@ export const RUNS_PAYLOAD_TYPES = [
   Money,
   Tokens,
   ToolUse,
-  RunUsage,
+  MeasuredRunUsage,
+  UnknownRunUsage,
   NetworkResponse,
   NetworkCallId,
   RunAttempt,
@@ -103,6 +110,9 @@ export const RUNS_PAYLOAD_TYPES = [
   RunLeaseExpired,
   RunSuspended,
   RunPaused,
+  RunBriefed,
+  RunStartHooksSkipped,
+  BriefingSection,
   RunProvisionFailed,
   RunReservationDropped,
   RunClaimed,

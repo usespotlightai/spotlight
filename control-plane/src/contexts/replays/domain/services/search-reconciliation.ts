@@ -5,7 +5,6 @@ import type {
 } from '@replays/domain/aggregates/search.aggregate';
 import { chargeOf } from '@replays/domain/services/replay-charge';
 import { improvedOnBestBefore } from '@replays/domain/services/search-improvement';
-import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { RunResult } from '@replays/domain/value-objects/replay-ending';
 import {
@@ -21,8 +20,6 @@ const SUCCEEDED: Readonly<Record<RunResult, boolean>> = {
   cancelled: false,
 };
 
-const USAGE_WAIT_MS = 15 * 60_000;
-
 const UNCLAIMED_WAIT_MS = 60 * 60_000;
 
 export interface SeenRun {
@@ -33,8 +30,6 @@ export interface SeenRun {
   readonly queuedAt: Date;
   readonly endedAt: Date | null;
 }
-
-const UNPRICED_RUN = ModelSpent.of([], 1);
 
 const endOf = (replay: Replay): ReplayEndState | null =>
   isReplayEndState(replay.current) ? replay.current : null;
@@ -226,14 +221,6 @@ export const reconciled = (
       at,
       runIds,
     );
-  }
-
-  for (const { runId } of reconciled.awaitingAgentSpend) {
-    const ended = runId && runs.find((each) => each.run.equals(runId));
-
-    if (runId && past(ended?.endedAt ?? null, USAGE_WAIT_MS, at)) {
-      reconciled = reconciled.recordAgentSpend(runId, UNPRICED_RUN, at, runIds);
-    }
   }
 
   return reconciled;

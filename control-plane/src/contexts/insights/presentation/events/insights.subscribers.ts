@@ -346,13 +346,34 @@ export const insightsSubscribers = (
   subscribing<RunUsageRecordedIntegrationEvent>(
     'insights.record-run-usage',
     [RUN_USAGE_RECORDED],
-    (event) => handlers.recordingUsage.usageRecorded(event),
+    async (event) => {
+      if (event.usage.known) {
+        await handlers.recordingUsage.usageRecorded({
+          runId: event.runId,
+          workspaceId: event.workspaceId,
+          listed: event.listed,
+          ...event.usage,
+        });
+      }
+    },
   ),
   subscribing<RunUsageRecordedIntegrationEvent>(
     'insights.record-chat-run-spend',
     [RUN_USAGE_RECORDED],
-    (event, record) =>
-      handlers.spendingInChats.usageRecorded(event, record.recordedAt),
+    async (event, record) => {
+      if (event.usage.known) {
+        await handlers.spendingInChats.usageRecorded(
+          {
+            runId: event.runId,
+            workspaceId: event.workspaceId,
+            requester: event.requester,
+            listed: event.listed,
+            ...event.usage,
+          },
+          record.recordedAt,
+        );
+      }
+    },
   ),
   subscribing<MemoriesUsedIntegrationEvent>(
     'insights.record-run-memories',

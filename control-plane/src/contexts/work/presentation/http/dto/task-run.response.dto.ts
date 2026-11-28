@@ -1,4 +1,9 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
+import {
+  UNKNOWN_USAGE_REASON_FACTS,
+  type UnknownUsageReason,
+} from '@runs/application/ports/run-usage-reader.port';
+import type { RunSpendDto } from '@work/application/dto/run-notes.dto';
 import {
   MESSAGE_OUTCOME_NAMES,
   REVIEW_STATE_NAMES,
@@ -90,9 +95,30 @@ export class RunRanOnResponseDto {
   }
 }
 
-export class RunSpendResponseDto {
-  @ApiProperty({ example: 0.4213, nullable: true, type: Number })
-  readonly cost: number | null;
+class MeasuredRunSpendResponseDto {
+  @ApiProperty({
+    enum: [true],
+    description: 'Spotlight read what the run used',
+  })
+  readonly known = true as const;
+
+  @ApiProperty({
+    example: 0.4213,
+    nullable: true,
+    type: Number,
+    description:
+      'What the run cost: the agent harness and the models its tools called, in one currency',
+  })
+  readonly totalCost: number | null;
+
+  @ApiProperty({
+    example: 0.0182,
+    nullable: true,
+    type: Number,
+    description:
+      'The part of totalCost that tools reported for the models they called; null where no tool reported a cost in that currency',
+  })
+  readonly meteredCost: number | null;
 
   @ApiProperty({ example: 'USD', nullable: true, type: String })
   readonly currency: string | null;
@@ -132,22 +158,44 @@ export class RunSpendResponseDto {
   })
   readonly cacheWriteTokens: number | null;
 
-  constructor(
-    cost: number | null,
-    currency: string | null,
-    inputTokens: number | null,
-    outputTokens: number | null,
-    cacheReadTokens: number | null,
-    cacheWriteTokens: number | null,
-  ) {
-    this.cost = cost;
-    this.currency = currency;
-    this.inputTokens = inputTokens;
-    this.outputTokens = outputTokens;
-    this.cacheReadTokens = cacheReadTokens;
-    this.cacheWriteTokens = cacheWriteTokens;
+  constructor(spend: Extract<RunSpendDto, { known: true }>) {
+    this.totalCost = spend.totalCost;
+    this.meteredCost = spend.meteredCost;
+    this.currency = spend.currency;
+    this.inputTokens = spend.inputTokens;
+    this.outputTokens = spend.outputTokens;
+    this.cacheReadTokens = spend.cacheReadTokens;
+    this.cacheWriteTokens = spend.cacheWriteTokens;
   }
 }
+
+class UnknownRunSpendResponseDto {
+  @ApiProperty({
+    enum: [false],
+    description: 'Spotlight could not read what the run used',
+  })
+  readonly known = false as const;
+
+  @ApiProperty({
+    enum: [...UNKNOWN_USAGE_REASON_FACTS],
+    description:
+      'Why the usage is unknown. journal-unreadable: the run journal could not be read. usage-entry-unreadable: an entry that counts toward usage could not be read. recording-failed: recording the usage failed again and again',
+  })
+  readonly reason: UnknownUsageReason;
+
+  constructor(reason: UnknownUsageReason) {
+    this.reason = reason;
+  }
+}
+
+export type RunSpendResponseDto =
+  | MeasuredRunSpendResponseDto
+  | UnknownRunSpendResponseDto;
+
+export const runSpendToResponse = (spend: RunSpendDto): RunSpendResponseDto =>
+  spend.known
+    ? new MeasuredRunSpendResponseDto(spend)
+    : new UnknownRunSpendResponseDto(spend.reason);
 
 export class LatestRunResponseDto {
   @ApiProperty({ example: '4e1e84a2-0c39-406d-bbbb-559f29e450be' })
@@ -203,6 +251,7 @@ export class LatestRunResponseDto {
   }
 }
 
+@ApiExtraModels(MeasuredRunSpendResponseDto, UnknownRunSpendResponseDto)
 export class RunNotesResponseDto {
   @ApiProperty({ example: '4e1e84a2-0c39-406d-bbbb-559f29e450be' })
   readonly runId: string;
@@ -260,10 +309,13 @@ export class RunNotesResponseDto {
   readonly folded: readonly FoldedVisitResponseDto[];
 
   @ApiProperty({
-    type: RunSpendResponseDto,
     nullable: true,
+    oneOf: [
+      { $ref: getSchemaPath(MeasuredRunSpendResponseDto) },
+      { $ref: getSchemaPath(UnknownRunSpendResponseDto) },
+    ],
     description:
-      'What the run spent, once it has ended and its usage is recorded',
+      'What the run spent once it has ended and its usage is recorded, or that Spotlight could not read it',
   })
   readonly spend: RunSpendResponseDto | null;
 

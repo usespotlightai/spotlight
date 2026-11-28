@@ -17,6 +17,7 @@ import {
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
+import { insertRuns, noteEndedRunsOf } from './support/ended-runs';
 import { deleteRunnersOf, deleteRunsOf } from './support/runners';
 import { requestedByTask } from './support/runs';
 import * as schema from './support/schema';
@@ -69,7 +70,7 @@ describe('working copies kept by the hosts of a pool in a store of their hook (e
   const queue = async (taskId: string, resume: object = {}) => {
     const id = randomUUID();
 
-    await db.insert(schema.run).values({
+    await insertRuns(db, {
       ...requestedByTask(taskId),
       id,
       workspaceId,
@@ -130,6 +131,7 @@ describe('working copies kept by the hosts of a pool in a store of their hook (e
       .update(schema.run)
       .set({ state: 'completed', claimedBy: null, endedAt: new Date() })
       .where(eq(schema.run.id, runId));
+    await noteEndedRunsOf(db, [runId]);
   };
 
   beforeAll(async () => {

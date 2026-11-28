@@ -11,6 +11,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -20,6 +21,7 @@ import type { TaskDispatching } from '@work/application/services/dispatch-task.s
 import { IntegrationTaskViews } from '@work/application/services/integration-task-views.service';
 import { TaskNotesFromHooks } from '@work/application/services/task-notes-from-hooks.service';
 import { TaskViews } from '@work/application/services/task-views.service';
+import type { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { InvalidTaskNoteError } from '@work/domain/exceptions/invalid-task-note.error';
 import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-conflict.error';
@@ -113,6 +115,7 @@ const viewing = (
     slug?: string | null;
     clashes?: number;
     ambient?: readonly Mark[];
+    ranAs?: Dispatch | null;
   } = {},
 ) => {
   let current = over.task === undefined ? working() : over.task;
@@ -163,7 +166,7 @@ const viewing = (
         slugOf: async () => (over.slug === undefined ? 'acme' : over.slug),
       }),
       new WebTaskLinks('https://spotlight.acme.dev/'),
-      partial<DispatchRepository>({ find: async () => null }),
+      partial<DispatchRepository>({ find: async () => over.ranAs ?? null }),
       new IntegrationTaskViews(
         partial<LineMapsPort>({
           findByStation: async () => DELIVERY,
@@ -255,6 +258,27 @@ describe('TaskViews', () => {
     expect((await views.of('task_1', null))?.repositories).toEqual([
       'acme/web',
     ]);
+  });
+
+  it('shows hooks the station a trial of the task replays', async () => {
+    const { views } = viewing({
+      ranAs: partial<Dispatch>({
+        subject: {
+          kind: 'trial',
+          basedOn: RUN,
+          taskId: TaskId.of('task_1'),
+          stationId: StationId.of('station_2'),
+          asOf: null,
+          repositories: [],
+          followUp: null,
+        },
+      }),
+    });
+
+    expect(await views.of('task_1', 'run_trial')).toMatchObject({
+      stationKey: 'completed',
+      runId: 'run_trial',
+    });
   });
 
   it('names the run working the task when the request names none', async () => {

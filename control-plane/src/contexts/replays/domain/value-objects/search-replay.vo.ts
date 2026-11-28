@@ -92,17 +92,19 @@ export class SearchReplay {
     if (
       this.end === null ||
       recorded === null ||
-      !recorded.sameCurrencyAs(charge.spent)
+      !recorded.sameCurrencyAs(charge.spent) ||
+      (charge.spent.isWithin(recorded) && charge.unpriced <= this.unpriced)
     ) {
       return this;
     }
 
-    const spent = charge.spent.isWithin(recorded) ? recorded : charge.spent;
-    const unpriced = Math.max(this.unpriced, charge.unpriced);
-
-    return spent === recorded && unpriced === this.unpriced
-      ? this
-      : new SearchReplay(this.replayId, true, this.end, spent, unpriced);
+    return new SearchReplay(
+      this.replayId,
+      true,
+      this.end,
+      charge.spent,
+      charge.unpriced,
+    );
   }
 
   equals(other: SearchReplay): boolean {

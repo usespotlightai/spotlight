@@ -19,6 +19,8 @@ import {
   chanceWorse,
   taskComparisons,
   totalsOf,
+  usageChangeOf,
+  usageMeansOf,
 } from '@replays/domain/services/replay-results';
 import {
   ChangeChecks,
@@ -126,7 +128,7 @@ describe('totalsOf', () => {
       Money.of(2, 'EUR'),
       Money.of(0.3, 'GBP'),
     ]);
-    expect(totals.unpricedCalls).toBe(2);
+    expect(totals.unpricedCalls).toBe(3);
   });
 
   it('counts endings, adds up cost, steps and time, and takes their medians', () => {
@@ -631,5 +633,67 @@ describe('results with repeats', () => {
         (each) => each.regressed,
       ),
     ).toBe(false);
+  });
+});
+
+describe('usageMeansOf and usageChangeOf', () => {
+  const run = (harness: number | null, metered: number | null, ms: number) => ({
+    steps: 10,
+    ms,
+    harnessCost: harness === null ? null : Money.of(harness, 'USD'),
+    meteredCalls: metered === null ? 0 : 1,
+    meteredCost: metered === null ? null : Money.of(metered, 'USD'),
+    tokens: 1_000,
+  });
+
+  it('means total cost and metered cost over the same priced runs, and counts those runs apart from the runs with usage', () => {
+    expect(
+      usageMeansOf(
+        [run(1, 0.2, 60_000), run(null, 0.4, 30_000), run(0.6, null, 45_000)],
+        'USD',
+      ),
+    ).toEqual({
+      runs: 3,
+      pricedRuns: 2,
+      totalCost: Money.of(0.9, 'USD'),
+      meteredCost: Money.of(0.1, 'USD'),
+      tokens: 1_000,
+      ms: 45_000,
+    });
+  });
+
+  it('says how the candidate’s mean run differs from the baseline’s', () => {
+    const candidate = usageMeansOf([run(1, 0.2, 40_000)], 'USD');
+    const baseline = usageMeansOf([run(1.5, null, 60_000)], 'USD');
+    const change = usageChangeOf(candidate, baseline);
+
+    expect(change.totalCost?.amount).toBeCloseTo(-0.3);
+    expect(change.meteredCost?.amount).toBeCloseTo(0.2);
+    expect(change).toMatchObject({ tokens: 0, ms: -20_000 });
+  });
+
+  it('gives no cost change where either side has runs with usage but no known price, as the means would cover other runs', () => {
+    const priced = usageMeansOf(
+      [run(1, 0.2, 40_000), run(1, 0.2, 40_000)],
+      'USD',
+    );
+    const partlyPriced = usageMeansOf(
+      [run(1.5, null, 60_000), run(null, null, 60_000)],
+      'USD',
+    );
+    const unpriced = usageMeansOf([run(null, null, 60_000)], 'USD');
+
+    for (const [candidate, baseline] of [
+      [priced, partlyPriced],
+      [partlyPriced, priced],
+      [priced, unpriced],
+      [unpriced, unpriced],
+    ] as const) {
+      expect(usageChangeOf(candidate, baseline)).toMatchObject({
+        totalCost: null,
+        meteredCost: null,
+        tokens: 0,
+      });
+    }
   });
 });

@@ -18,6 +18,7 @@ import { LinesModule } from '@lines/lines.module';
 import { MemoryModule } from '@memory/memory.module';
 import { Module } from '@nestjs/common';
 import { contextBindings } from '@platform/bindings/context-bindings';
+import { RunsModule } from '@runs/runs.module';
 import { RUN_RESULTS } from '@work/application/ports/run-results.port';
 import { WorkModule } from '@work/work.module';
 
@@ -31,6 +32,7 @@ const BINDINGS = contextBindings([RUN_RESULTS]);
     WorkModule,
     MemoryModule,
     ConfigurationModule,
+    RunsModule,
   ],
   controllers: [...INSIGHTS_CONTROLLERS, ...JUDGE_REPAIR_CONTROLLERS],
   providers: [

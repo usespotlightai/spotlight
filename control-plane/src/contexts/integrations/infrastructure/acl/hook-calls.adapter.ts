@@ -21,6 +21,7 @@ export class HookCalls implements HookCallsPort {
       failed: call.failed,
       startedAt: call.startedAt,
       ms: call.ms,
+      note: call.note,
     });
   }
 }

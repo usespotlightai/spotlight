@@ -72,6 +72,7 @@ export const writtenHookDocumentOf = (
     when: written.when ?? null,
     vars: { ...written.vars },
     steps: written.steps.map(stepOf),
+    brief: written.brief ?? null,
     signing: signingOf(written.signing),
     failure: written.failure,
     timeoutSeconds: written.timeoutSeconds,

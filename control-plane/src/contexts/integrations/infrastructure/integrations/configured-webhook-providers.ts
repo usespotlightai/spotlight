@@ -4,6 +4,7 @@ import type {
   OfTeam,
 } from '@integrations/application/ports/configured-webhook-providers.port';
 import type { DefinedIntegrationsPort } from '@integrations/application/ports/defined-integrations.port';
+import type { LookupCallsPort } from '@integrations/application/ports/lookup-calls.port';
 import type { OutboundLimitsPort } from '@integrations/application/ports/outbound-limits.port';
 import type { TeamConnectionsPort } from '@integrations/application/ports/team-connections.port';
 import type { WebhookProviderPort } from '@integrations/application/ports/webhook-provider.port';
@@ -30,6 +31,7 @@ export class ConfiguredWebhookProviders implements ConfiguredWebhookProvidersPor
     private readonly scope: WorkspaceOutboundScopePort,
     private readonly clock: ClockPort,
     private readonly connections: TeamConnectionsPort,
+    private readonly lookups: LookupCallsPort,
   ) {}
 
   async find(
@@ -66,6 +68,7 @@ export class ConfiguredWebhookProviders implements ConfiguredWebhookProvidersPor
           this.limits,
           this.scope,
           () => this.connections.activeOf(team.teamId, readable.integration),
+          () => this.lookups.forRead(team.teamId),
         ),
       );
     }

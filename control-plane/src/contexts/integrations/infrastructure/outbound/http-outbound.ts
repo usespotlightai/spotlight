@@ -6,9 +6,9 @@ import type {
   RequestIR,
 } from '@integrations/infrastructure/integrations/integration.compile';
 import {
-  asJson,
+  type RequestBody,
+  requiredBodyOf,
   requiredTextOf,
-  requiredValueOf,
   type Templated,
 } from '@integrations/infrastructure/integrations/templating';
 import {
@@ -323,24 +323,8 @@ export class HttpOutbound {
     return requiredTextOf(template, against);
   }
 
-  private body(
-    request: RequestIR,
-    against: CelVariables,
-  ): { text: string; json: boolean } | undefined {
-    if (!request.body) {
-      return undefined;
-    }
-
-    const read = requiredValueOf(request.body, against);
-
-    if (read === null || read === undefined) {
-      return undefined;
-    }
-
-    // If the host does not know that the body is JSON, it reads the body as form data and finds no fields.
-    return typeof read === 'string'
-      ? { text: read, json: false }
-      : { text: asJson(read), json: true };
+  private body(request: RequestIR, against: CelVariables): RequestBody | null {
+    return request.body ? requiredBodyOf(request.body, against) : null;
   }
 
   private async authorize(

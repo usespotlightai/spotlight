@@ -1,16 +1,27 @@
+import { createHash } from 'node:crypto';
+
+import { OutboundLimitReachedError } from '@integrations/application/errors/outbound-limit-reached.error';
+import type { LookupCalling } from '@integrations/application/ports/lookup-calls.port';
 import type { DeclaredHappening } from '@integrations/domain/value-objects/declared-happening.vo';
 import type { RaisedMark } from '@integrations/domain/value-objects/raised-happening.vo';
 import type {
   AttachmentsIR,
+  CallLookupIR,
   EventIR,
   RaiseIR,
   RequestIR,
+  RequestLookupIR,
 } from '@integrations/infrastructure/integrations/integration.compile';
+import { LOOKUP } from '@integrations/infrastructure/integrations/scopes';
+import { requiredValueOf } from '@integrations/infrastructure/integrations/templating';
+import type { OutboundResult } from '@integrations/infrastructure/outbound/http-outbound';
 import {
   type CelVariables,
   sanitizedForCel,
 } from '@platform/expressions/cel-variables';
+import { ExpressionFailedError } from '@platform/expressions/expression.errors';
 import { evaluateText, isTrue, value } from '@platform/expressions/readings';
+import { canonicalJson } from '@shared-kernel/domain/canonical-json';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type {
   Happened,
@@ -18,10 +29,16 @@ import type {
   TaskMark,
 } from '@work/application/contracts/happenings.contract';
 
-const identity = async (
-  _event: EventIR,
+const READ_LATER: unique symbol = Symbol('read later');
+
+export type Enriched = CelVariables | typeof READ_LATER;
+
+export type Enriching = (
+  event: EventIR,
   against: CelVariables,
-): Promise<CelVariables> => against;
+) => Promise<Enriched>;
+
+const identity: Enriching = async (_event, against) => against;
 
 const textOrNull = (text: string | null): string | null =>
   text === '' ? null : text;
@@ -31,60 +48,237 @@ export type Fetching = (
   against: CelVariables,
 ) => Promise<Uint8Array>;
 
+const capturedFrom = (
+  lookup: RequestLookupIR,
+  against: CelVariables,
+  response: unknown,
+): CelVariables => {
+  const beside = { ...against, response: sanitizedForCel(response) };
+  const captured: Record<string, unknown> = {};
+
+  for (const each of lookup.capture) {
+    captured[each.name] = value(each.value, beside);
+  }
+
+  return { ...against, ...captured };
+};
+
+export const requestedFor = async (
+  lookup: RequestLookupIR,
+  against: CelVariables,
+  calling: LookupCalling,
+  send: () => Promise<OutboundResult>,
+): Promise<Enriched> => {
+  if (!calling.request()) {
+    return READ_LATER;
+  }
+
+  let result: OutboundResult;
+
+  try {
+    result = await send();
+  } catch (error) {
+    if (error instanceof ExpressionFailedError) {
+      return against;
+    }
+
+    throw error;
+  }
+
+  return result.ok ? capturedFrom(lookup, against, result.response) : against;
+};
+
+export const calledFor = async (
+  lookup: CallLookupIR,
+  against: CelVariables,
+  calling: LookupCalling,
+): Promise<Enriched> => {
+  let written: unknown;
+
+  try {
+    written = requiredValueOf(lookup.with, against);
+  } catch (error) {
+    if (error instanceof ExpressionFailedError) {
+      calling.unwritten(lookup.tool, error.location);
+      return against;
+    }
+
+    throw error;
+  }
+
+  const attempt = await calling.call(lookup.tool, written);
+
+  if (attempt.kind === 'limit-reached') {
+    return READ_LATER;
+  }
+
+  if (
+    attempt.kind === 'failed' &&
+    attempt.fact.kind === 'over-outbound-limit'
+  ) {
+    throw new OutboundLimitReachedError(attempt.fact.perSecond);
+  }
+
+  return attempt.kind === 'answered'
+    ? { ...against, [LOOKUP]: sanitizedForCel(attempt.output) }
+    : against;
+};
+
+const passed = async (
+  event: EventIR,
+  against: CelVariables,
+  enrich: Enriching,
+): Promise<Enriched | null> => {
+  if (event.whenReadsLookup) {
+    const filled = await enrich(event, against);
+
+    return filled === READ_LATER || isTrue(event.when, filled) ? filled : null;
+  }
+
+  return isTrue(event.when, against) ? enrich(event, against) : null;
+};
+
+const LOOKUPS_AT_ONCE = 4;
+
+interface Reading {
+  readonly key: string;
+  readonly event: EventIR;
+  readonly declared: DeclaredHappening;
+  readonly against: CelVariables;
+}
+
+export interface EventsRead {
+  readonly happenings: readonly Happened[];
+  readonly handled: readonly string[];
+  readonly unread: number;
+}
+
+const readingKey = (event: string, item: unknown, nth: number): string =>
+  createHash('sha256')
+    .update(canonicalJson([event, item, nth]))
+    .digest('hex')
+    .slice(0, 32);
+
+const eventNames = (events: readonly EventIR[]): readonly string[] => {
+  const raising = new Map<string, number>();
+
+  return events.map(({ raise }) => {
+    const nth = raising.get(raise.happening) ?? 0;
+    raising.set(raise.happening, nth + 1);
+
+    return `${raise.happening}#${nth}`;
+  });
+};
+
+const inOrder = async <T, R>(
+  items: readonly T[],
+  each: (item: T) => Promise<R>,
+): Promise<R[]> => {
+  const results: R[] = [];
+  let next = 0;
+  let failed = false;
+  const work = async (): Promise<void> => {
+    while (!failed && next < items.length) {
+      const at = next;
+      next += 1;
+
+      try {
+        results[at] = await each(items[at]);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(LOOKUPS_AT_ONCE, items.length) }, work),
+  );
+
+  return results;
+};
+
+const readingsOf = (
+  events: readonly EventIR[],
+  declaring: (happening: string) => DeclaredHappening | null,
+  against: CelVariables,
+): Reading[] => {
+  const names = eventNames(events);
+
+  return events.flatMap((event, position) => {
+    const declared = declaring(event.raise.happening);
+    const name = names[position];
+
+    if (!declared) {
+      return [];
+    }
+
+    if (!event.forEach) {
+      return [{ key: readingKey(name, against, 0), event, declared, against }];
+    }
+
+    const list = value(event.forEach, against);
+
+    if (!Array.isArray(list)) {
+      return [];
+    }
+
+    const seen = new Map<string, number>();
+
+    return list.map((item: unknown) => {
+      const sanitized = sanitizedForCel(item);
+      const written = canonicalJson(sanitized);
+      const nth = seen.get(written) ?? 0;
+      seen.set(written, nth + 1);
+
+      return {
+        key: readingKey(name, sanitized, nth),
+        event,
+        declared,
+        against: { ...against, item: sanitized },
+      };
+    });
+  });
+};
+
 export const readEvents = async (
   events: readonly EventIR[],
   declaring: (happening: string) => DeclaredHappening | null,
   against: CelVariables,
   ourOwn: (against: CelVariables) => boolean,
-  enrich: (
-    event: EventIR,
-    against: CelVariables,
-  ) => Promise<CelVariables> = identity,
+  enrich: Enriching = identity,
   fetching: Fetching | null = null,
-): Promise<Happened[]> => {
-  const raised: Happened[] = [];
+  handledBefore: ReadonlySet<string> = new Set(),
+): Promise<EventsRead> => {
+  const page = readingsOf(events, declaring, against);
+  const readings = page.filter((each) => !handledBefore.has(each.key));
+  const filled = await inOrder(readings, (each) =>
+    passed(each.event, each.against, enrich),
+  );
+  const happenings: Happened[] = [];
+  const handled = page
+    .filter((each) => handledBefore.has(each.key))
+    .map(({ key }) => key);
+  let unread = 0;
 
-  for (const event of events) {
-    const declared = declaring(event.raise.happening);
+  readings.forEach(({ key, event, declared }, at) => {
+    const read = filled[at];
 
-    if (!declared) {
-      continue;
+    if (read === READ_LATER) {
+      unread += 1;
+      return;
     }
 
-    if (event.forEach) {
-      const list = value(event.forEach, against);
+    handled.push(key);
 
-      if (Array.isArray(list)) {
-        for (const item of list) {
-          const per = { ...against, item: sanitizedForCel(item) };
-
-          if (isTrue(event.when, per)) {
-            const filled = await enrich(event, per);
-            raised.push(
-              raiseFrom(
-                event.raise,
-                declared,
-                filled,
-                ourOwn(filled),
-                fetching,
-              ),
-            );
-          }
-        }
-      }
-
-      continue;
-    }
-
-    if (isTrue(event.when, against)) {
-      const filled = await enrich(event, against);
-      raised.push(
-        raiseFrom(event.raise, declared, filled, ourOwn(filled), fetching),
+    if (read) {
+      happenings.push(
+        raiseFrom(event.raise, declared, read, ourOwn(read), fetching),
       );
     }
-  }
+  });
 
-  return raised;
+  return { happenings, handled, unread };
 };
 
 const arriving = (

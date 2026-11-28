@@ -33,7 +33,7 @@ const provider = (
       return typeof named === 'string' ? named : 'unnamed';
     },
     routes: async () => null,
-    read: async () => [],
+    read: async () => ({ happenings: [], unread: 0 }),
     ...over,
   }) satisfies WebhookProviderPort;
 

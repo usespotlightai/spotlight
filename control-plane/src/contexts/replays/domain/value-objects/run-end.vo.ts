@@ -41,10 +41,6 @@ export class RunEnd {
     return this.result === 'completed' ? 'completed' : 'failed';
   }
 
-  get isUsageRecorded(): boolean {
-    return this.result !== 'cancelled';
-  }
-
   equals(other: RunEnd): boolean {
     return (
       this.result === other.result &&

@@ -12,6 +12,7 @@ import {
   DOTTED_NAME,
   INTEGRATION_KEY_SHAPE,
   isSlug,
+  SLUG_SHAPE,
   slugAdvice,
 } from '@shared-kernel/domain/value-objects/identifier-shapes';
 import { LineRole } from '@shared-kernel/domain/value-objects/line-role.vo';
@@ -22,6 +23,7 @@ import { z } from 'zod';
 const NAME = new RegExp(`^${INTEGRATION_KEY_SHAPE}$`);
 const HAPPENING = new RegExp(`^${DOTTED_NAME}$`);
 const MARK_KIND = HAPPENING;
+const TOOL = new RegExp(`^${INTEGRATION_KEY_SHAPE}\\.${SLUG_SHAPE}$`);
 const WITHIN = /^\d+s$/;
 
 const EXPRESSION = /^\s*\$\{\{(.+)\}\}\s*$/s;
@@ -179,6 +181,50 @@ const uploadsSchema = z.object({
   ready: readySchema.optional(),
 });
 
+const CURRENCY = /^[A-Z]{3}$/;
+
+const usageSchema = z
+  .object({
+    inputTokens: expression.optional(),
+    outputTokens: expression.optional(),
+    cost: expression.optional(),
+    currency: templated
+      .refine(
+        (written) => EXPRESSION.test(written) || CURRENCY.test(written),
+        'is an ISO 4217 code, as in USD',
+      )
+      .optional(),
+    model: templated.optional(),
+  })
+  .superRefine((usage, context) => {
+    if (
+      usage.inputTokens === undefined &&
+      usage.outputTokens === undefined &&
+      usage.cost === undefined
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'reads at least one of inputTokens, outputTokens and cost',
+      });
+    }
+
+    if (usage.cost !== undefined && usage.currency === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['currency'],
+        message: 'names the currency of cost, as in USD',
+      });
+    }
+
+    if (usage.cost === undefined && usage.currency !== undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['currency'],
+        message: 'goes only with cost',
+      });
+    }
+  });
+
 const actionSchema = z.object({
   from: z.enum(['spotlight', 'network']).optional(),
   timeoutSeconds: z
@@ -189,6 +235,7 @@ const actionSchema = z.object({
     .optional(),
   request: requestSchema,
   uploads: uploadsSchema.optional(),
+  usage: usageSchema.optional(),
 });
 
 const SCALAR_INPUT_TYPES = ['string', 'number', 'integer', 'boolean'] as const;
@@ -327,12 +374,58 @@ const raiseSchema = z.object({
     .optional(),
 });
 
+const lookupSchema = z
+  .object({
+    request: requestSchema.optional(),
+    capture: captureSchema.optional(),
+    call: z
+      .string()
+      .regex(
+        TOOL,
+        'names a tool as the integration and the tool, as in triage.classify',
+      )
+      .optional(),
+    with: z.record(z.string(), z.unknown()).optional(),
+  })
+  .superRefine((lookup, context) => {
+    if ((lookup.request === undefined) === (lookup.call === undefined)) {
+      context.addIssue({
+        code: 'custom',
+        message:
+          'names exactly one of request and call. A lookup either makes a request or calls a tool',
+      });
+    }
+
+    if (lookup.request !== undefined && lookup.capture === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['capture'],
+        message: 'names what the lookup keeps from the response',
+      });
+    }
+
+    if (lookup.call !== undefined && lookup.capture !== undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['capture'],
+        message:
+          'goes only with request. An expression reads the output of the tool as lookup',
+      });
+    }
+
+    if (lookup.with !== undefined && lookup.call === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['with'],
+        message: 'sets inputs for a tool. It goes only with call',
+      });
+    }
+  });
+
 const eventSchema = z.object({
   forEach: expression.optional(),
   when: expression,
-  lookup: z
-    .object({ request: requestSchema, capture: captureSchema })
-    .optional(),
+  lookup: lookupSchema.optional(),
   raise: raiseSchema,
 });
 
@@ -502,9 +595,11 @@ export const integrationSchema = z
 
 export type IntegrationFile = z.infer<typeof integrationSchema>;
 export type EventFile = z.infer<typeof eventSchema>;
+export type LookupFile = z.infer<typeof lookupSchema>;
 export type AuthFile = AuthOptions;
 export type RequestFile = z.infer<typeof requestSchema>;
 export type ActionFile = z.infer<typeof actionSchema>;
+export type UsageFile = z.infer<typeof usageSchema>;
 export type UploadsFile = z.infer<typeof uploadsSchema>;
 export type RaiseFile = z.infer<typeof raiseSchema>;
 export type OpenApiFile = z.infer<typeof openapiSchema>;

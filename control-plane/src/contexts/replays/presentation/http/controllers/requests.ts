@@ -61,6 +61,8 @@ interface ChangedHookRequest {
   readonly key: string;
   readonly lines: readonly string[];
   readonly stations: readonly string[];
+  readonly definition: Readonly<Record<string, unknown>> | null;
+  readonly removed: boolean;
 }
 
 type ChangedRequest = Partial<
@@ -97,6 +99,17 @@ const hookAt = (hook: unknown, index: number): ChangedHookRequest => {
         : rejectAt([...at, 'key'], 'Must be the key of the hook.'),
     lines: textsAt(fields, [...at, 'lines']),
     stations: textsAt(fields, [...at, 'stations']),
+    definition: definitionAt(
+      fields.definition,
+      [...at, 'definition'],
+      'Must be the hook’s definition as planned.',
+    ),
+    removed:
+      fields.removed === undefined || fields.removed === null
+        ? false
+        : typeof fields.removed === 'boolean'
+          ? fields.removed
+          : rejectAt([...at, 'removed'], 'Must be true or false.'),
   };
 };
 
@@ -113,7 +126,11 @@ const integrationAt = (
       typeof fields.key === 'string'
         ? fields.key
         : rejectAt([...at, 'key'], 'Must be the key of the integration.'),
-    definition: definitionAt(definition, [...at, 'definition']),
+    definition: definitionAt(
+      definition,
+      [...at, 'definition'],
+      'Must be the integration’s definition as planned.',
+    ),
   };
 };
 
@@ -122,13 +139,14 @@ const MAX_DEFINITION_BYTES = 16 * 1024;
 const definitionAt = (
   definition: unknown,
   at: readonly string[],
+  reason: string,
 ): Record<string, unknown> | null => {
   if (definition === undefined || definition === null) {
     return null;
   }
 
   if (!isFields(definition)) {
-    return rejectAt(at, 'Must be the integration’s definition as planned.');
+    return rejectAt(at, reason);
   }
 
   return Buffer.byteLength(JSON.stringify(definition)) > MAX_DEFINITION_BYTES

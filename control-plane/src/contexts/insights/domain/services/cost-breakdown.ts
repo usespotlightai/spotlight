@@ -4,6 +4,7 @@ import type { Money } from '@insights/domain/value-objects/run-usage.vo';
 export const COST_SLICE_KINDS = [
   'harness',
   'model',
+  'tool-models',
   'station',
   'agent-chats',
   'repository',
@@ -22,6 +23,7 @@ export interface CostSlice {
 
 export const FLOW_NODE_KINDS = [
   'model',
+  'tool-models',
   'station',
   'agent-chats',
   'repository',
@@ -54,6 +56,7 @@ export interface StationCacheUse extends CacheUse {
 
 export interface CostBreakdown {
   readonly spend: Money | null;
+  readonly meteredSpend: Money | null;
   readonly unpriced: number;
   readonly mixedCurrencies: boolean;
   readonly byHarness: readonly CostSlice[];
@@ -66,7 +69,13 @@ export interface CostBreakdown {
   readonly cacheByStation: readonly StationCacheUse[];
 }
 
-const COST_PARTS = ['harness', 'model', 'station', 'repository'] as const;
+const COST_PARTS = [
+  'harness',
+  'model',
+  'tool-models',
+  'station',
+  'repository',
+] as const;
 
 type CostPart = (typeof COST_PARTS)[number];
 
@@ -111,6 +120,7 @@ interface StationCacheTotals {
 
 export interface CostCounts {
   readonly spend: Money | null;
+  readonly meteredSpend: Money | null;
   readonly unpriced: number;
   readonly mixedCurrencies: boolean;
   readonly shares: readonly CostShareCount[];
@@ -158,6 +168,7 @@ const inFirstOrder = <T extends { readonly first: CostPlace }>(
 
 const STAGES: Record<FlowNodeKind, number> = {
   model: 0,
+  'tool-models': 0,
   station: 1,
   'agent-chats': 1,
   repository: 2,
@@ -183,11 +194,11 @@ const byInputSpent = (
 export const costBreakdownFrom = (counts: CostCounts): CostBreakdown => {
   const { spend } = counts;
   const priced = spend !== null;
-  const slicesOf = (part: CostPart): readonly CostSlice[] =>
+  const slicesOf = (...parts: readonly CostPart[]): readonly CostSlice[] =>
     spend
-      ? inFirstOrder(counts.shares.filter((each) => each.part === part))
+      ? inFirstOrder(counts.shares.filter((each) => parts.includes(each.part)))
           .sort((a, b) => b.amount - a.amount)
-          .map(({ key, amount, runs, stationRuns }) => ({
+          .map(({ part, key, amount, runs, stationRuns }) => ({
             kind: inAgentChats(part, key) ? 'agent-chats' : part,
             key,
             amount,
@@ -199,10 +210,11 @@ export const costBreakdownFrom = (counts: CostCounts): CostBreakdown => {
 
   return {
     spend: counts.spend,
+    meteredSpend: priced ? counts.meteredSpend : null,
     unpriced: counts.unpriced,
     mixedCurrencies: counts.mixedCurrencies,
-    byHarness: slicesOf('harness'),
-    byModel: slicesOf('model'),
+    byHarness: slicesOf('harness', 'tool-models'),
+    byModel: slicesOf('model', 'tool-models'),
     byStation: slicesOf('station'),
     byRepository: slicesOf('repository'),
     nodes: priced

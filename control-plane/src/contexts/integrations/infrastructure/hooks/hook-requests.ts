@@ -434,6 +434,7 @@ export class HookRequests implements HookRequestsPort {
         failed: failure !== null,
         startedAt: started,
         ms: Math.max(ended.getTime() - started.getTime(), 0),
+        note: null,
       },
     };
   }
@@ -463,6 +464,7 @@ export class HookRequests implements HookRequestsPort {
         failed: true,
         startedAt: started,
         ms: 0,
+        note: null,
       },
     };
   }

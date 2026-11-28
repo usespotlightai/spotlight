@@ -18,6 +18,7 @@ describe('controlPlaneEntryText', () => {
           failed: false,
           startedAt: new Date(0),
           ms: 0,
+          note: null,
         },
       },
       'Hook h · s → t',

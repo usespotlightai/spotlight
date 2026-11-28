@@ -158,22 +158,22 @@ describe('eventWebhookSink', () => {
     expect(heard('identity.workspace-created.v1')).toEqual([
       EVENT_WEBHOOK_SUBSCRIBER,
     ]);
-    expect(heard('runs.run-usage-recorded.v1')).toEqual([
+    expect(heard('runs.run-usage-recorded.v2')).toEqual([
       EVENT_WEBHOOK_SUBSCRIBER,
     ]);
     expect(heard('workspace.created')).toEqual([]);
   });
 
   it('hears the kinds set in full, and the integration events of the contexts set', () => {
-    const heard = listening(['identity.', 'runs.run-usage-recorded.v1']);
+    const heard = listening(['identity.', 'runs.run-usage-recorded.v2']);
 
     expect(heard('identity.workspace-member-joined.v1')).toEqual([
       EVENT_WEBHOOK_SUBSCRIBER,
     ]);
-    expect(heard('runs.run-usage-recorded.v1')).toEqual([
+    expect(heard('runs.run-usage-recorded.v2')).toEqual([
       EVENT_WEBHOOK_SUBSCRIBER,
     ]);
-    expect(heard('runs.run-usage-recorded.v10')).toEqual([]);
+    expect(heard('runs.run-usage-recorded.v20')).toEqual([]);
     expect(heard('runs.run-ended.v1')).toEqual([]);
     expect(heard('workspace.member-joined')).toEqual([]);
   });

@@ -2,10 +2,14 @@ import type { CalledStep } from '@runs/domain/services/tool-attribution';
 import { Money } from '@runs/domain/value-objects/money.vo';
 import {
   type AttemptReading,
+  type MeasuredRunUsage,
   RunUsage,
   type SpentReading,
+  UnknownRunUsage,
 } from '@runs/domain/value-objects/run-usage.vo';
 import { Tokens } from '@runs/domain/value-objects/tokens.vo';
+import { InvalidModelUsageError } from '@shared-kernel/domain/exceptions/invalid-model-usage.error';
+import { ModelUsage } from '@shared-kernel/domain/value-objects/model-usage.vo';
 import { describe, expect, it } from 'vitest';
 
 const attempt = (over: Partial<AttemptReading> = {}): AttemptReading => ({
@@ -15,9 +19,24 @@ const attempt = (over: Partial<AttemptReading> = {}): AttemptReading => ({
   spent: null,
   spentBySession: new Map(),
   tokens: Tokens.UNREPORTED,
+  metered: ModelUsage.none(),
   calls: [],
+  usageUnreadable: false,
   ...over,
 });
+
+const measured = (
+  every: readonly AttemptReading[],
+  skillHomes: readonly string[],
+): MeasuredRunUsage => {
+  const usage = RunUsage.across(every, skillHomes);
+
+  if (!usage.known) {
+    throw new Error(`the usage is unknown: ${usage.reason}`);
+  }
+
+  return usage;
+};
 
 const spent = (
   used: number,
@@ -47,8 +66,20 @@ const called = (over: Partial<CalledStep> = {}): CalledStep => ({
 });
 
 describe('RunUsage.across', () => {
+  it('says the usage is unknown, and measures nothing, where an entry that counts toward usage could not be read in any attempt', () => {
+    expect(
+      RunUsage.across(
+        [
+          attempt({ ms: 1_000, tokens: Tokens.of({ input: 7 }) }),
+          attempt({ handedOver: false, usageUnreadable: true }),
+        ],
+        [],
+      ),
+    ).toEqual(UnknownRunUsage.because('usage-entry-unreadable'));
+  });
+
   it('counts an error for every step that failed, and nothing else', () => {
-    const usage = RunUsage.across(
+    const usage = measured(
       [
         attempt({
           steps: ['completed', 'failed', null, 'running', 'failed'].map(
@@ -64,7 +95,7 @@ describe('RunUsage.across', () => {
   });
 
   it('counts the lines its changes removed and added', () => {
-    const usage = RunUsage.across(
+    const usage = measured(
       [
         attempt({
           steps: [
@@ -86,7 +117,7 @@ describe('RunUsage.across', () => {
   });
 
   it('says a run did nothing where its journal had nothing', () => {
-    const usage = RunUsage.across([attempt(), attempt()], []);
+    const usage = measured([attempt(), attempt()], []);
 
     expect(usage).toMatchObject({
       ms: null,
@@ -95,7 +126,7 @@ describe('RunUsage.across', () => {
       changedLines: 0,
       contextTokens: null,
       contextWindow: null,
-      cost: null,
+      harnessCost: null,
       spentCosts: [],
       unpricedCalls: 0,
       tokens: Tokens.UNREPORTED,
@@ -105,15 +136,13 @@ describe('RunUsage.across', () => {
 
   it('adds up the time the agent worked in every attempt', () => {
     expect(
-      RunUsage.across(
-        [attempt({ ms: 1_000 }), attempt(), attempt({ ms: 500 })],
-        [],
-      ).ms,
+      measured([attempt({ ms: 1_000 }), attempt(), attempt({ ms: 500 })], [])
+        .ms,
     ).toBe(1_500);
   });
 
   it('adds up what each conversation cost, taking each at its latest report, in the currency reported last', () => {
-    const usage = RunUsage.across(
+    const usage = measured(
       [
         attempt(
           sessions(
@@ -131,13 +160,13 @@ describe('RunUsage.across', () => {
       [],
     );
 
-    expect(usage.cost).toEqual(Money.of(1.5, 'USD'));
+    expect(usage.harnessCost).toEqual(Money.of(1.5, 'USD'));
     expect(usage.contextTokens).toBe(5);
     expect(usage.contextWindow).toBe(200_000);
   });
 
   it('reports each session’s spend in its own currency and counts the unpriced ones, never dropping either', () => {
-    const usage = RunUsage.across(
+    const usage = measured(
       [
         attempt(
           sessions(
@@ -159,17 +188,14 @@ describe('RunUsage.across', () => {
   });
 
   it('counts one unpriced call for a run that used tokens but reported no spend', () => {
-    const usage = RunUsage.across(
-      [attempt({ tokens: Tokens.of({ input: 10 }) })],
-      [],
-    );
+    const usage = measured([attempt({ tokens: Tokens.of({ input: 10 }) })], []);
 
     expect(usage.spentCosts).toEqual([]);
     expect(usage.unpricedCalls).toBe(1);
   });
 
   it('adds up the tokens of every attempt, count by count, leaving a count none reported unknown', () => {
-    const usage = RunUsage.across(
+    const usage = measured(
       [
         attempt({
           tokens: Tokens.of({ input: 11, output: 22, cacheRead: 330 }),
@@ -186,7 +212,7 @@ describe('RunUsage.across', () => {
   });
 
   it('counts the calls to each server and the team skills read, across attempts', () => {
-    const usage = RunUsage.across(
+    const usage = measured(
       [
         attempt({ calls: [called()] }),
         attempt({
@@ -215,7 +241,7 @@ describe('RunUsage.across', () => {
   });
 
   it('measures the attempts that handed over, and counts the spend of every attempt', () => {
-    const usage = RunUsage.across(
+    const usage = measured(
       [
         attempt({
           handedOver: false,
@@ -234,5 +260,76 @@ describe('RunUsage.across', () => {
 
     expect([usage.ms, usage.steps]).toEqual([2_000, 1]);
     expect(usage.spentCosts.map((each) => each.amount)).toEqual([0.75]);
+  });
+
+  it('sums what tools reported their models used over every attempt, apart from the harness', () => {
+    const usage = measured(
+      [
+        attempt({
+          handedOver: false,
+          metered: ModelUsage.none().with({
+            inputTokens: 900,
+            outputTokens: 20,
+            cost: { amount: 0.0009, currency: 'USD' },
+          }),
+        }),
+        attempt({
+          metered: ModelUsage.none()
+            .with({
+              inputTokens: 100,
+              outputTokens: null,
+              cost: { amount: 0.0001, currency: 'USD' },
+            })
+            .with({
+              inputTokens: 5,
+              outputTokens: 5,
+              cost: { amount: 0.01, currency: 'EUR' },
+            }),
+        }),
+      ],
+      [],
+    );
+
+    expect(usage.metered.calls).toBe(3);
+    expect(usage.metered.inputTokens).toBe(1_005);
+    expect(usage.metered.outputTokens).toBe(25);
+    expect(usage.metered.costs).toEqual([
+      { amount: 0.001, currency: 'USD' },
+      { amount: 0.01, currency: 'EUR' },
+    ]);
+    expect(usage.tokens).toEqual(Tokens.UNREPORTED);
+    expect(usage.harnessCost).toBeNull();
+    expect(usage.spentCosts).toEqual([
+      Money.of(0.001, 'USD'),
+      Money.of(0.01, 'EUR'),
+    ]);
+    expect(usage.unpricedCalls).toBe(0);
+  });
+});
+
+describe('RunUsage.readFrom', () => {
+  it('says the usage is unknown where reading the journal reports an invalid value', () => {
+    expect(
+      RunUsage.readFrom(() => {
+        throw new InvalidModelUsageError('cost must be a positive amount');
+      }, []),
+    ).toEqual(UnknownRunUsage.because('journal-unreadable'));
+  });
+
+  it('lets any other failure through, so that recording tries again', () => {
+    expect(() =>
+      RunUsage.readFrom(() => {
+        throw new Error('the database went away');
+      }, []),
+    ).toThrow('the database went away');
+  });
+
+  it('measures what a readable journal says', () => {
+    expect(RunUsage.readFrom(() => [attempt({ ms: 2_000 })], [])).toMatchObject(
+      {
+        known: true,
+        ms: 2_000,
+      },
+    );
   });
 });

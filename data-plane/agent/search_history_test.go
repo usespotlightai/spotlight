@@ -23,7 +23,10 @@ func searchHistory() protocol.History {
 	history.SeedBlock = json.RawMessage(`{"prompt":"Implement the task.","effort":"high"}`)
 
 	priced := func(amount float64, currency string) *protocol.RunUsage {
-		return &protocol.RunUsage{Steps: 3, Cost: &amount, Currency: &currency}
+		return &protocol.RunUsage{
+			Known: true, Steps: count(3), Errors: count(0), TotalCost: &amount, Currency: &currency,
+			SpentCosts: []protocol.Cost{{Amount: amount, Currency: currency}}, UnpricedCalls: count(0),
+		}
 	}
 
 	replayed := func(original, task string, succeeded *bool, verdict *string, reasons []string, changes []protocol.HistoryChange) protocol.CandidateRun {
@@ -62,6 +65,31 @@ func searchHistory() protocol.History {
 	history.Candidates = candidates
 
 	return history
+}
+
+func TestScoreCountsEveryKnownCostAndOnlyTheUnpricedCallsAsUnpriced(t *testing.T) {
+	usd := 0.75
+	dollars := "USD"
+	candidate := protocol.HistoryCandidate{Runs: []protocol.CandidateRun{
+		{Original: "run_1", Usage: &protocol.RunUsage{
+			Known:         true,
+			SpentCosts:    []protocol.Cost{{Amount: 0.5, Currency: "USD"}, {Amount: 0.2, Currency: "EUR"}},
+			UnpricedCalls: count(2),
+		}},
+		{Original: "run_2", Usage: &protocol.RunUsage{
+			Known: true, TotalCost: &usd, Currency: &dollars,
+			SpentCosts: []protocol.Cost{{Amount: 0.75, Currency: "USD"}}, UnpricedCalls: count(0),
+		}},
+		{Original: "run_3", Usage: &protocol.RunUsage{Known: true, SpentCosts: []protocol.Cost{}, UnpricedCalls: count(0)}},
+		{Original: "run_4"},
+		{Original: "run_5", Usage: &protocol.RunUsage{Known: false, Reason: reasonOf("recording-failed")}},
+	}}
+
+	score := scoreOf(candidate)
+
+	if len(score.Spent) != 2 || score.Spent["USD"] != 1.25 || score.Spent["EUR"] != 0.2 || score.Unpriced != 4 {
+		t.Errorf("score %+v, want USD 1.25 and EUR 0.2 spent, 2 unpriced calls, 1 run with no usage and 1 run of unknown usage", score)
+	}
 }
 
 func TestHistoryWritesASearchsCandidatesAndTheBlockItStartedFrom(t *testing.T) {
@@ -138,7 +166,7 @@ func TestHistoryWritesASearchsCandidatesAndTheBlockItStartedFrom(t *testing.T) {
 		result.Succeeded == nil || *result.Succeeded || !slices.Equal(result.Reasons, []string{"check-failed", "judge-failed"}) ||
 		result.Verdict == nil || *result.Verdict != "fail" ||
 		result.Guidance == nil || *result.Guidance != "Give up on an upload that keeps failing instead of looping." ||
-		result.Usage == nil || *result.Usage.Cost != 0.5 || *result.Usage.Currency != "USD" {
+		result.Usage == nil || *result.Usage.TotalCost != 0.5 || *result.Usage.Currency != "USD" {
 		t.Errorf("result.json %+v", result)
 	}
 	var fields map[string]json.RawMessage
@@ -339,4 +367,8 @@ func TestSearchFilesKeepEachRepeatOfARepeatedRunApartAndRateEachTaskByItsRepeats
 	if index := candidatesIndex(history); !strings.Contains(index, "| 1 | 4 | 2 | 25% |") || !strings.Contains(index, "runs/<original>/<repeat>/") {
 		t.Errorf("index:\n%s", index)
 	}
+}
+
+func reasonOf(reason string) *string {
+	return &reason
 }

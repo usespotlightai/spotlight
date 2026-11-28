@@ -70,6 +70,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
+import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
 import { posted, spent } from './support/harness-events';
 import { keptSet, runEnded } from './support/kept-sets';
@@ -177,7 +178,7 @@ const anOriginal = async (
     finishedAt: at,
     workingCopyReleasedAt: at,
   });
-  await db.insert(schema.run).values({
+  await insertRuns(db, {
     id: runId,
     workspaceId: team.workspaceId.value,
     ...requestedByTask(taskId, { teamId: team.teamId.value }),
@@ -858,13 +859,14 @@ describe('a replay', () => {
     await finishes(two, 0.4);
     await untilEnded(two.runId);
 
-    await eventually(async () => {
-      const entries = await entriesOf(id);
-      return entries[2]?.result === 'cancelled';
-    });
+    await eventually(
+      async () =>
+        totalsOf((await replayOf(app, id)).outcome()).endings.stopped === 1,
+    );
 
     const row = await replayRow(id);
     expect(row?.state).toBe('ceiling-reached');
+    expect((await entriesOf(id))[2]?.result).toBe('cancelled');
     expect((await runRow(third.runId ?? ''))?.state).not.toBe('queued');
 
     const capped = await replayOf(app, id);

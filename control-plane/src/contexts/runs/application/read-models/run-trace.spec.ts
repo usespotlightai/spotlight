@@ -58,6 +58,7 @@ const journal = (part: Partial<RunJournal> = {}): RunJournal => ({
     endedAt: at(60_000),
   },
   spent: null,
+  runSpend: { known: true, totalCost: null, meteredCost: null },
   egressEnforcement: null,
   activity: null,
   background: [],
@@ -116,6 +117,42 @@ describe('traceOf', () => {
     expect(trace.roots[0]?.id).toBe('run:run_1');
     expect(trace.from?.getTime()).toBe(AT);
     expect(trace.to?.getTime()).toBe(AT + 90_000);
+  });
+
+  it('costs a run at the total of all its attempts, and keeps the tools’ part', () => {
+    const trace = traceOf([
+      tracedRun({
+        journals: [
+          journal({
+            spent: { used: 0, size: 0, cost: { amount: 1, currency: 'USD' } },
+            runSpend: {
+              known: true,
+              totalCost: { amount: 1.25, currency: 'USD' },
+              meteredCost: { amount: 0.25, currency: 'USD' },
+            },
+          }),
+        ],
+      }),
+    ]);
+
+    expect(nth(trace.roots, 0)?.spend).toEqual({
+      known: true,
+      totalCost: { amount: 1.25, currency: 'USD' },
+      meteredCost: { amount: 0.25, currency: 'USD' },
+    });
+  });
+
+  it('says a run’s cost is unknown where Spotlight could not read its usage, and gives no cost to the rows inside it', () => {
+    const trace = traceOf([
+      tracedRun({
+        journals: [journal({ runSpend: { known: false } })],
+      }),
+    ]);
+
+    expect(nth(trace.roots, 0)?.spend).toEqual({ known: false });
+    expect(
+      nth(trace.roots, 0)?.children.every((node) => node.spend === null),
+    ).toBe(true);
   });
 
   it('lays a run out as what it prepared, worked and published', () => {
@@ -303,6 +340,11 @@ describe('traceOf', () => {
               step({ text: 'npm test', startedAt: at(20_000), ms: 1_000 }),
             ],
             spent: { used: 0, size: 0, cost: { amount: 1, currency: 'USD' } },
+            runSpend: {
+              known: true,
+              totalCost: { amount: 3, currency: 'USD' },
+              meteredCost: null,
+            },
           }),
           journal({
             attempt: 2,
@@ -323,6 +365,11 @@ describe('traceOf', () => {
               }),
             ],
             spent: { used: 0, size: 0, cost: { amount: 2, currency: 'USD' } },
+            runSpend: {
+              known: true,
+              totalCost: { amount: 3, currency: 'USD' },
+              meteredCost: null,
+            },
           }),
         ],
       }),
@@ -330,7 +377,11 @@ describe('traceOf', () => {
 
     const run = nth(trace.roots, 0);
     expect(run?.from).toEqual(at(0));
-    expect(run?.cost).toEqual({ amount: 2, currency: 'USD' });
+    expect(run?.spend).toEqual({
+      known: true,
+      totalCost: { amount: 3, currency: 'USD' },
+      meteredCost: null,
+    });
     expect(
       run?.children.map((node) => [
         node.name,

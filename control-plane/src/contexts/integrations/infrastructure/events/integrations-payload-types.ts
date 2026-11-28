@@ -24,6 +24,7 @@ import { DefinitionDocument } from '@integrations/domain/value-objects/definitio
 import { DeliveryFailure } from '@integrations/domain/value-objects/delivery-failure.vo';
 import { HappeningName } from '@integrations/domain/value-objects/happening-name.vo';
 import { HookAddress } from '@integrations/domain/value-objects/hook-address.vo';
+import { HookBrief } from '@integrations/domain/value-objects/hook-brief.vo';
 import { HookDecision } from '@integrations/domain/value-objects/hook-decision.vo';
 import { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
 import { HookEventFacts } from '@integrations/domain/value-objects/hook-event-facts.vo';
@@ -44,6 +45,7 @@ import { IntegrationKey } from '@integrations/domain/value-objects/integration-k
 import { IntegrationLogo } from '@integrations/domain/value-objects/integration-logo.vo';
 import { Integration } from '@integrations/domain/value-objects/integration.vo';
 import { MarkKind } from '@integrations/domain/value-objects/mark-kind.vo';
+import { MeteredUsage } from '@integrations/domain/value-objects/metered-usage.vo';
 import { OAuthScope } from '@integrations/domain/value-objects/oauth-scope.vo';
 import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
 import { OAuth2Endpoint } from '@integrations/domain/value-objects/oauth2-endpoint.vo';
@@ -58,6 +60,7 @@ import { RaisedHappening } from '@integrations/domain/value-objects/raised-happe
 import { RefreshClaim } from '@integrations/domain/value-objects/refresh-claim.vo';
 import { RunAttemptRef } from '@integrations/domain/value-objects/run-attempt-ref.vo';
 import { Schedule } from '@integrations/domain/value-objects/schedule.vo';
+import { SkippedHook } from '@integrations/domain/value-objects/skipped-hook.vo';
 import { SpecFetchResult } from '@integrations/domain/value-objects/spec-fetch-result.vo';
 import { SpecOperation } from '@integrations/domain/value-objects/spec-operation.vo';
 import { SpecRefreshDetail } from '@integrations/domain/value-objects/spec-refresh-detail.vo';
@@ -99,9 +102,12 @@ export const INTEGRATIONS_PAYLOAD_TYPES = [
   Hook,
   HookReply,
   HookDecision,
+  HookBrief,
+  SkippedHook,
   IntegrationAddress,
   IntegrationDefinitionId,
   MarkKind,
+  MeteredUsage,
   ProvidedTool,
   OperationFilter,
   Opening,

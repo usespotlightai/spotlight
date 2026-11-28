@@ -12,6 +12,27 @@ import type {
 import type { JudgeCalibrationState } from '@replays/domain/value-objects/judge-calibration';
 import type { ReplayStopCause } from '@replays/domain/value-objects/replay-stop-cause';
 
+export interface SkippedHookDto {
+  readonly hook: string;
+  readonly because: string;
+}
+
+export interface RunUsageDto {
+  readonly runs: number;
+  readonly pricedRuns: number;
+  readonly totalCost: MoneyDto | null;
+  readonly meteredCost: MoneyDto | null;
+  readonly tokens: number | null;
+  readonly ms: number | null;
+}
+
+export interface RunUsageChangeDto {
+  readonly totalCost: MoneyDto | null;
+  readonly meteredCost: MoneyDto | null;
+  readonly tokens: number | null;
+  readonly ms: number | null;
+}
+
 export interface CheckSideDto {
   readonly state: string | null;
   readonly entries: number;
@@ -22,6 +43,8 @@ export interface CheckSideDto {
   readonly tasksScored: number;
   readonly spent: MoneyDto | null;
   readonly stoppedBecause: ReplayStopCause | null;
+  readonly usage: RunUsageDto | null;
+  readonly skippedHooks: readonly SkippedHookDto[];
 }
 
 export interface CheckJudgeDto {
@@ -67,6 +90,7 @@ export interface ReplayCheckDto {
   readonly compared: number;
   readonly candidate: CheckSideDto;
   readonly baseline: CheckSideDto;
+  readonly usageChange: RunUsageChangeDto | null;
   readonly tasks: readonly TaskRow[];
   readonly createdAt: string;
 }

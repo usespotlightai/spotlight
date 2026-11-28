@@ -1,13 +1,17 @@
 import type {
+  AppendedEntry,
   ControlPlaneEntry,
   JournalEntry,
   RunJournalPort,
 } from '@runs/application/ports/run-journal.port';
 import {
   HARNESS_CONNECTED,
+  HOOK_BRIEFED,
   HOOK_CALLED,
+  HOOK_UNBRIEFED,
   STEP_ENDED,
   STEP_STARTED,
+  TOOL_METERED,
   TOOL_REFUSED,
 } from '@runs/domain/value-objects/journal-entry-type';
 import type { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
@@ -26,6 +30,9 @@ const SPAN = 'span';
 const CARRIES_JSON = new Set([
   TOOL_REFUSED,
   HOOK_CALLED,
+  TOOL_METERED,
+  HOOK_BRIEFED,
+  HOOK_UNBRIEFED,
   STEP_STARTED,
   STEP_ENDED,
   SPAN,
@@ -73,8 +80,9 @@ export class CheckedRunJournal implements RunJournalPort {
   appendControlPlaneEntry(
     attempt: RunAttempt,
     entry: ControlPlaneEntry,
-  ): Promise<JournalEntry> {
-    return this.journal.appendControlPlaneEntry(attempt, entry);
+    occurrence: string,
+  ): Promise<AppendedEntry> {
+    return this.journal.appendControlPlaneEntry(attempt, entry, occurrence);
   }
 
   private unread(attempt: RunAttempt, entry: JournalEntry): void {

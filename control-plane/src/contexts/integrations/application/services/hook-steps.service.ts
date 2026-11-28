@@ -8,6 +8,7 @@ import type {
 import type {
   HookEventInstance,
   HookRuntimePort,
+  ListeningHook,
   StepRequest,
   StepResult,
   WrittenStep,
@@ -16,8 +17,16 @@ import type {
   CallAttempt,
   IntegrationRuntimePort,
 } from '@integrations/application/ports/integration-runtime.port';
+import type {
+  MeteredCallsPort,
+  MeterOutcome,
+} from '@integrations/application/ports/metered-calls.port';
+import type { TaskView } from '@integrations/application/ports/tasks-for-hooks.port';
 import type { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
 import type { HookCallbackTokens } from '@integrations/application/services/hook-callback-tokens.service';
+import { hookStepTool } from '@integrations/application/services/hook-step-tools';
+import { replayDenialOf } from '@integrations/application/services/replay-denials';
+import type { UnmeteredCalls } from '@integrations/application/services/unmetered-calls.service';
 import { InvalidToolInputsError } from '@integrations/domain/exceptions/invalid-tool-inputs.error';
 import { HookFailure } from '@integrations/domain/value-objects/hook-failure.vo';
 import type { HookStepName } from '@integrations/domain/value-objects/hook-step-name.vo';
@@ -26,6 +35,8 @@ import {
   waitExpiredAt,
 } from '@integrations/domain/value-objects/hook-step-outcome.vo';
 import type { Hook } from '@integrations/domain/value-objects/hook.vo';
+import type { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
+import type { MeteredUsage } from '@integrations/domain/value-objects/metered-usage.vo';
 import { ToolInputs } from '@integrations/domain/value-objects/tool-inputs.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -36,7 +47,11 @@ type RequestStep = Extract<WrittenStep, { kind: 'request' }>;
 
 type Called =
   | { readonly inputs: ToolCallInputs; readonly failure: HookFailure }
-  | { readonly inputs: ToolCallInputs; readonly attempt: CallAttempt };
+  | {
+      readonly inputs: ToolCallInputs;
+      readonly attempt: CallAttempt;
+      readonly integration: IntegrationKey;
+    };
 
 const failedAt = (name: HookStepName, failure: HookFailure): StepResult => ({
   outcome: {
@@ -60,6 +75,9 @@ const failureOf = (attempt: CallAttempt, hook: Hook): HookFailure | null => {
     : HookFailure.callFailed(attempt.fact);
 };
 
+const AFTER_USAGE_NOTE =
+  'Its model cost is not in the run’s spend. The run’s usage was recorded before this step.';
+
 export class HookSteps {
   constructor(
     private readonly runtime: HookRuntimePort,
@@ -69,6 +87,8 @@ export class HookSteps {
     private readonly callAuth: CallAuthResolver,
     private readonly callbacks: HookCallbackTokens,
     private readonly calls: HookCallsPort,
+    private readonly meters: MeteredCallsPort,
+    private readonly unmetered: UnmeteredCalls,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
   ) {}
@@ -105,6 +125,22 @@ export class HookSteps {
     return step.kind === 'call'
       ? this.called(hook, step, request, now)
       : this.requested(hook, step, request, now);
+  }
+
+  async replayDenial(
+    hook: ListeningHook,
+    task: TaskView,
+  ): Promise<string | null> {
+    if (!hook.written) {
+      return null;
+    }
+
+    return replayDenialOf(
+      this.integrations,
+      await this.defined.ofTeam(task.teamId),
+      hook.written,
+      task.teamId,
+    );
   }
 
   async traced(
@@ -196,6 +232,10 @@ export class HookSteps {
         ? called.attempt.output
         : null;
     const ended = this.clock.now();
+    const metered =
+      'attempt' in called
+        ? await this.metered(request, step, called, ended)
+        : null;
 
     return {
       outcome:
@@ -220,8 +260,80 @@ export class HookSteps {
         failed: failure !== null,
         startedAt: started,
         ms: Math.max(ended.getTime() - started.getTime(), 0),
+        note: metered === 'after-usage' ? AFTER_USAGE_NOTE : null,
       },
     };
+  }
+
+  private async metered(
+    request: StepRequest,
+    step: CallStep,
+    called: Extract<Called, { attempt: CallAttempt }>,
+    at: Date,
+  ): Promise<MeterOutcome | null> {
+    const { run } = request.instance;
+    const ids = {
+      run: run?.runId.value ?? null,
+      attempt: run?.attempt ?? null,
+      hook: request.hook.key.value,
+      tool: step.tool.value,
+    };
+
+    const meter = async (
+      usage: MeteredUsage,
+      when: Date,
+    ): Promise<MeterOutcome | null> => {
+      const outcome = run
+        ? await this.meters
+            .record(run, {
+              tool: step.tool,
+              integration: called.integration,
+              hook: request.hook.key,
+              usage,
+              at: when,
+            })
+            .catch((error: unknown) => {
+              this.logger.warn(
+                { err: error, ...ids },
+                'Could not record what a hook call used',
+              );
+
+              return null;
+            })
+        : 'no-run';
+
+      if (outcome === 'no-run' || outcome === 'after-usage') {
+        this.unmetered.noticed(
+          {
+            integration: called.integration,
+            tool: step.tool,
+            hook: request.hook.key,
+            usage,
+            because: outcome,
+          },
+          ids,
+        );
+      }
+
+      return outcome;
+    };
+
+    if (called.attempt.kind !== 'timed-out') {
+      return called.attempt.usage ? meter(called.attempt.usage, at) : null;
+    }
+
+    this.logger.warn(
+      ids,
+      'A hook call timed out, so what its model used is recorded only if its answer arrives',
+    );
+
+    void called.attempt.late.then(async (usage) => {
+      if (usage) {
+        await meter(usage, this.clock.now());
+      }
+    });
+
+    return null;
   }
 
   private async calling(
@@ -230,10 +342,11 @@ export class HookSteps {
     request: StepRequest,
   ): Promise<Called> {
     const { task } = request.instance;
-    const resolved = await this.integrations.tool(
+    const resolved = await hookStepTool(
+      this.integrations,
       await this.defined.ofTeam(task.teamId),
       step.tool,
-      request.instance.task,
+      task,
     );
     const denial = hook.callDenial(
       step.tool,
@@ -270,6 +383,7 @@ export class HookSteps {
 
     return {
       inputs: inputs.values,
+      integration: resolved.integration.key,
       attempt: await resolved.attempt(
         inputs.values,
         callAuth,

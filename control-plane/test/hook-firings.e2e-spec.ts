@@ -59,6 +59,7 @@ const HOOK = Hook.of({
   signing: 'hmac',
   failure: 'continue',
   timeoutSeconds: 10,
+  briefs: false,
 });
 
 const OPENED = {

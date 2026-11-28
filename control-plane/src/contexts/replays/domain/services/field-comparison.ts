@@ -1,19 +1,4 @@
-import { isBlock } from '@replays/domain/value-objects/block-shape';
-
-const canonical = (value: unknown): unknown => {
-  if (Array.isArray(value)) {
-    return value.map(canonical);
-  }
-  if (isBlock(value)) {
-    return Object.fromEntries(
-      Object.keys(value)
-        .sort()
-        .map((key) => [key, canonical(value[key])]),
-    );
-  }
-
-  return value;
-};
+import { canonicalJson } from '@shared-kernel/domain/canonical-json';
 
 const unsetIfEmpty = (value: unknown): unknown =>
   Array.isArray(value) && value.length === 0 ? undefined : value;
@@ -25,8 +10,5 @@ export const sameField = (
 ): boolean => {
   const read = options.emptyIsUnset ? unsetIfEmpty : (value: unknown) => value;
 
-  return (
-    JSON.stringify(canonical(read(one)) ?? null) ===
-    JSON.stringify(canonical(read(other)) ?? null)
-  );
+  return canonicalJson(read(one)) === canonicalJson(read(other));
 };

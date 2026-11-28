@@ -5,8 +5,8 @@ import {
 } from '@runs/domain/value-objects/run-state';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
+import { insertRuns } from './ended-runs';
 import { requestedBySpec, requestedByTask } from './runs';
-import * as schema from './schema';
 
 const endedAtFor = (state: RunState, at = new Date()): Date | null =>
   (TERMINAL_RUN_STATES as readonly RunState[]).includes(state) ? at : null;
@@ -44,7 +44,7 @@ export const aRunOf = async (
 ): Promise<string> => {
   const state = run.state ?? 'claimed';
 
-  await db.insert(schema.run).values({
+  await insertRuns(db, {
     id: run.id,
     workspaceId: run.workspaceId,
     harness: 'dev',

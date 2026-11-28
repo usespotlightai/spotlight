@@ -3,8 +3,12 @@ import type { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import type { RunEnded } from '@runs/domain/events/run-ended.event';
 import type { RunExhausted } from '@runs/domain/events/run-exhausted.event';
 import type { RunResumed } from '@runs/domain/events/run-resumed.event';
+import type { RunStartHooksSkipped } from '@runs/domain/events/run-start-hooks-skipped.event';
 import type { RunSuspended } from '@runs/domain/events/run-suspended.event';
 import type { RunUsageRecorded } from '@runs/domain/events/run-usage-recorded.event';
+import type { Money } from '@runs/domain/value-objects/money.vo';
+import { RunSpend } from '@runs/domain/value-objects/run-spend.vo';
+import type { MeasuredRunUsage } from '@runs/domain/value-objects/run-usage.vo';
 import {
   RUN_ENDED,
   type RunEndedByPublished,
@@ -16,14 +20,24 @@ import {
   type RunResumedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/run-resumed.integration-event';
 import {
+  RUN_START_HOOKS_SKIPPED,
+  type RunStartHooksSkippedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/run-start-hooks-skipped.integration-event';
+import {
   RUN_SUSPENDED,
   type RunSuspendedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/run-suspended.integration-event';
 import {
+  type MeasuredUsagePublished,
   RUN_USAGE_RECORDED,
   type RunUsageRecordedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/run-usage-recorded.integration-event';
 import { mapping } from '@shared-kernel/application/ports/integration-event-mapper.port';
+
+const costOf = (
+  money: Money | null,
+): { readonly amount: number; readonly currency: string } | null =>
+  money && { amount: money.amount, currency: money.currency };
 
 interface Ending {
   readonly endedBy: RunEndedByPublished;
@@ -76,6 +90,44 @@ const requestedRunEnded = (
   claimedBy: ending.claimedBy,
   expiredLeases: ending.expiredLeases,
   endedAt: event.endedAt.toISOString(),
+});
+
+const measuredUsageOf = (usage: MeasuredRunUsage): MeasuredUsagePublished => ({
+  known: true,
+  ms: usage.ms,
+  steps: usage.steps,
+  errors: usage.errors,
+  changedLines: usage.changedLines,
+  contextTokens: usage.contextTokens,
+  contextWindow: usage.contextWindow,
+  harnessCost: usage.harnessCost?.amount ?? null,
+  harnessCurrency: usage.harnessCost?.currency ?? null,
+  spentCosts: usage.spentCosts.map((each) => ({
+    amount: each.amount,
+    currency: each.currency,
+  })),
+  unpricedCalls: usage.unpricedCalls,
+  inputTokens: usage.tokens.input,
+  outputTokens: usage.tokens.output,
+  cacheReadTokens: usage.tokens.cacheRead,
+  cacheWriteTokens: usage.tokens.cacheWrite,
+  servers: usage.tools.servers.map((each) => ({
+    server: each.server,
+    calls: each.calls,
+    failed: each.failed,
+    latency: [...each.latency.counts],
+    lastCallFailed: each.lastCallFailed,
+  })),
+  skillsRead: [...usage.tools.skills],
+  metered: {
+    calls: usage.metered.calls,
+    inputTokens: usage.metered.inputTokens,
+    outputTokens: usage.metered.outputTokens,
+    cost: costOf(
+      RunSpend.of({ harness: usage.harnessCost, metered: usage.metered })
+        .meteredCost,
+    ),
+  },
 });
 
 export const RUNS_EVENT_MAPPERS = [
@@ -154,31 +206,22 @@ export const RUNS_EVENT_MAPPERS = [
         team: event.requester.team?.value ?? null,
       },
       listed: event.listed,
-      ms: event.ms,
-      steps: event.steps,
-      errors: event.errors,
-      changedLines: event.changedLines,
-      contextTokens: event.contextTokens,
-      contextWindow: event.contextWindow,
-      cost: event.cost?.amount ?? null,
-      currency: event.cost?.currency ?? null,
-      spentCosts: event.spentCosts.map((each) => ({
-        amount: each.amount,
-        currency: each.currency,
-      })),
-      unpricedCalls: event.unpricedCalls,
-      inputTokens: event.tokens.input,
-      outputTokens: event.tokens.output,
-      cacheReadTokens: event.tokens.cacheRead,
-      cacheWriteTokens: event.tokens.cacheWrite,
-      servers: event.tools.servers.map((each) => ({
-        server: each.server,
-        calls: each.calls,
-        failed: each.failed,
-        latency: [...each.latency.counts],
-        lastCallFailed: each.lastCallFailed,
-      })),
-      skillsRead: [...event.tools.skills],
+      attempt: event.attempt.number,
+      usage: event.usage.known
+        ? measuredUsageOf(event.usage)
+        : { known: false, reason: event.usage.reason },
+    }),
+  ),
+  mapping<RunStartHooksSkipped>(
+    'run.start-hooks-skipped',
+    (event): RunStartHooksSkippedIntegrationEvent => ({
+      kind: RUN_START_HOOKS_SKIPPED,
+      runId: event.runId.value,
+      workspaceId: event.workspaceId.value,
+      requester: event.requester.parts,
+      attempt: event.attempt.number,
+      at: event.at.toISOString(),
+      skipped: event.skipped.map(({ hook, because }) => ({ hook, because })),
     }),
   ),
 ];

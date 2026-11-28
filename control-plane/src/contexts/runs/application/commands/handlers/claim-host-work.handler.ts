@@ -276,18 +276,20 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
     host: string,
     until: Date,
   ): Promise<Claimed | 'requeued' | null> {
-    const run = await this.claims.next(claimant, this.clock.now());
-    const start = run
-      ? await this.starting.mayStart(run, claimant.runner, until)
+    const claimed = await this.claims.next(claimant, this.clock.now());
+    const start = claimed
+      ? await this.starting.mayStart(claimed, claimant.runner, until)
       : null;
 
-    if (start === 'requeued') {
-      return start;
+    if (start?.kind === 'requeued') {
+      return 'requeued';
     }
 
-    if (!run || start !== 'starts') {
+    if (start?.kind !== 'starts') {
       return null;
     }
+
+    const { run } = start;
 
     await this.taken.run(run, claimant.runner);
 
@@ -500,7 +502,11 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
         ? await this.starting.mayStart(run, runner, until)
         : null;
 
-      return start === 'requeued' ? start : start === 'starts' ? run : null;
+      return start?.kind === 'requeued'
+        ? 'requeued'
+        : start?.kind === 'starts'
+          ? start.run
+          : null;
     }, until);
 
     if (found === null) {
@@ -549,7 +555,11 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
         ? await this.starting.mayStart(run, runner, until)
         : null;
 
-      return start === 'requeued' ? start : start === 'starts' ? run : null;
+      return start?.kind === 'requeued'
+        ? 'requeued'
+        : start?.kind === 'starts'
+          ? start.run
+          : null;
     }, until);
 
     if (found === null) {

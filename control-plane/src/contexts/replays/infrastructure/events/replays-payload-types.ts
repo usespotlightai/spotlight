@@ -23,6 +23,7 @@ import { ReplaySetDeleted } from '@replays/domain/events/replay-set-deleted.even
 import { ReplaySetEntriesChanged } from '@replays/domain/events/replay-set-entries-changed.event';
 import { ReplaySetStationGone } from '@replays/domain/events/replay-set-station-gone.event';
 import { ReplaySideBySideJudgingRequested } from '@replays/domain/events/replay-side-by-side-judging-requested.event';
+import { ReplaySpendChanged } from '@replays/domain/events/replay-spend-changed.event';
 import { ReplayStarted } from '@replays/domain/events/replay-started.event';
 import { ReplayStopRequested } from '@replays/domain/events/replay-stop-requested.event';
 import { ReplayStopped } from '@replays/domain/events/replay-stopped.event';
@@ -60,12 +61,14 @@ import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { JudgeCalibration } from '@replays/domain/value-objects/judge-calibration';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { MeteredUse } from '@replays/domain/value-objects/metered-use.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { MovesOnWords } from '@replays/domain/value-objects/moves-on-words.vo';
 import { OracleReference } from '@replays/domain/value-objects/oracle-reference.vo';
 import { PairingReference } from '@replays/domain/value-objects/pairing-reference.vo';
 import { PlannedChanges } from '@replays/domain/value-objects/planned-changes.vo';
+import { PlannedHookDocument } from '@replays/domain/value-objects/planned-hook-document.vo';
 import { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
 import { PlannedReference } from '@replays/domain/value-objects/planned-reference.vo';
 import { ReflectedTask } from '@replays/domain/value-objects/reflected-task.vo';
@@ -77,6 +80,7 @@ import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { ReplayStartDetail } from '@replays/domain/value-objects/replay-start-detail.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { ReplayedCandidate } from '@replays/domain/value-objects/replayed-candidate.vo';
+import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
 import { ReplayedPeriod } from '@replays/domain/value-objects/replayed-period.vo';
 import { ReplaysRequester } from '@replays/domain/value-objects/replays-requester.vo';
 import { ReusedReplays } from '@replays/domain/value-objects/reused-replays.vo';
@@ -94,6 +98,7 @@ import { SeedCandidate } from '@replays/domain/value-objects/seed-candidate.vo';
 import { SetSnapshot } from '@replays/domain/value-objects/set-snapshot.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import { SideBySideJudgingRound } from '@replays/domain/value-objects/side-by-side-judging-round.vo';
+import { SkippedHook } from '@replays/domain/value-objects/skipped-hook.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
@@ -112,6 +117,8 @@ export const REPLAYS_PAYLOAD_TYPES = [
   ChangeChecks,
   EntryJudging,
   EntryMeasures,
+  MeteredUse,
+  SkippedHook,
   EntryPairing,
   PairVerdict,
   ReplayEntryConcluded,
@@ -150,6 +157,8 @@ export const REPLAYS_PAYLOAD_TYPES = [
   CheckedChange,
   DispatchPool,
   ReplayedCandidate,
+  ReplayedHooks,
+  PlannedHookDocument,
   SeedCandidate,
   SetUsers,
   ReplaySetEntriesChanged,
@@ -169,6 +178,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   ReplayStarted,
   ReplayStopRequested,
   ReplayEnded,
+  ReplaySpendChanged,
   SearchDeleted,
   SearchEnded,
   SearchHoldingOutRequested,

@@ -16,6 +16,10 @@ import {
   type ApprovalOverride,
   generatedTools,
 } from '@integrations/domain/services/generated-tools';
+import {
+  personlessCallDenial,
+  unofferedTool,
+} from '@integrations/domain/services/personless-calls';
 import { readsASecret } from '@integrations/domain/services/secret-reads';
 import {
   ACTION_CALLERS,
@@ -48,6 +52,7 @@ import { Poll } from '@integrations/domain/value-objects/poll.vo';
 import { ProvidedTool } from '@integrations/domain/value-objects/provided-tool.vo';
 import { Schedule } from '@integrations/domain/value-objects/schedule.vo';
 import { ToolBacking } from '@integrations/domain/value-objects/tool-backing.vo';
+import { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
 import { Webhook } from '@integrations/domain/value-objects/webhook.vo';
 import { cronCalendar } from '@integrations/infrastructure/integrations/cron-calendar';
 import type { Additions } from '@integrations/infrastructure/integrations/expression-position';
@@ -65,6 +70,7 @@ import {
   type IntegrationFile,
   integrationSchema,
   isExpression,
+  type LookupFile,
   type McpFile,
   type OpenApiFile,
   type RaiseFile,
@@ -72,6 +78,7 @@ import {
   secretOf,
   type ToolInputFile,
   type UploadsFile,
+  type UsageFile,
   written,
 } from '@integrations/infrastructure/integrations/integration.schema';
 import { Place } from '@integrations/infrastructure/integrations/place';
@@ -166,8 +173,17 @@ export interface ReadyIR extends RequestIR {
   readonly attempts: number;
 }
 
+export interface UsageIR {
+  readonly inputTokens: Expression | null;
+  readonly outputTokens: Expression | null;
+  readonly cost: Expression | null;
+  readonly currency: Templated | null;
+  readonly model: Templated | null;
+}
+
 interface ActionIR extends RequestIR {
   readonly uploads: UploadsIR | null;
+  readonly usage: UsageIR | null;
 }
 
 export interface RaiseIR {
@@ -203,14 +219,24 @@ export interface AttachmentsIR {
   readonly fetch: RequestIR;
 }
 
-interface LookupIR {
+export interface RequestLookupIR {
+  readonly kind: 'request';
   readonly request: RequestIR;
   readonly capture: readonly { name: string; value: Expression }[];
 }
 
+export interface CallLookupIR {
+  readonly kind: 'call';
+  readonly tool: ToolName;
+  readonly with: Structured;
+}
+
+type LookupIR = RequestLookupIR | CallLookupIR;
+
 export interface EventIR {
   readonly forEach: Expression | null;
   readonly when: Expression;
+  readonly whenReadsLookup: boolean;
   readonly lookup: LookupIR | null;
   readonly raise: RaiseIR;
 }
@@ -752,6 +778,18 @@ class Compiler {
       uploads: action.uploads
         ? this.uploads(action.uploads, at.to('uploads'))
         : null,
+      usage: action.usage
+        ? this.usage(
+            action.usage,
+            at
+              .to('usage')
+              .adding(
+                this.hinting && action.request.response
+                  ? { response: action.request.response }
+                  : {},
+              ),
+          )
+        : null,
     };
 
     for (const problem of Action.problemsOf(actionFieldsOf(name, action))) {
@@ -767,6 +805,21 @@ class Compiler {
           },
         }
       : request;
+  }
+
+  usage(usage: UsageFile, at: Place): UsageIR {
+    const read = (raw: string | undefined, field: string) =>
+      nonEmpty(raw) ? this.expression(raw, at.to(field)) : null;
+    const text = (raw: string | undefined, field: string) =>
+      nonEmpty(raw) ? this.templated(raw, at.to(field)) : null;
+
+    return {
+      inputTokens: read(usage.inputTokens, 'inputTokens'),
+      outputTokens: read(usage.outputTokens, 'outputTokens'),
+      cost: read(usage.cost, 'cost'),
+      currency: text(usage.currency, 'currency'),
+      model: text(usage.model, 'model'),
+    };
   }
 
   uploads(uploads: UploadsFile, at: Place): UploadsIR {
@@ -796,6 +849,9 @@ class Compiler {
     const each = place.adding(
       nonEmpty(event.forEach) ? { iterates: true } : {},
     );
+    const looked = each.adding(
+      event.lookup?.call !== undefined ? { looksUp: true } : {},
+    );
     const captured = Object.keys(event.lookup?.capture ?? {}).map((name) => ({
       name,
       field: place.field.to('lookup', 'capture', name),
@@ -805,26 +861,44 @@ class Compiler {
       forEach: nonEmpty(event.forEach)
         ? this.expression(event.forEach, place.to('forEach'))
         : null,
-      when: this.required(event.when, each.to('when')),
+      when: this.required(event.when, looked.to('when')),
+      whenReadsLookup:
+        event.lookup?.call !== undefined &&
+        each.to('when').checked(this.expressions, written(event.when)).errors
+          .length > 0,
       lookup: event.lookup
-        ? {
-            request: this.request(
-              event.lookup.request,
-              each.to('lookup.request'),
-            ),
-            capture: Object.entries(event.lookup.capture).map(
-              ([name, value]) => ({
-                name,
-                value: this.required(
-                  value,
-                  each.to('lookup.capture').each(name),
-                ),
-              }),
-            ),
-          }
+        ? this.lookup(event.lookup, each.to('lookup'))
         : null,
-      raise: this.raise(event.raise, each.to('raise').adding({ captured })),
+      raise: this.raise(event.raise, looked.to('raise').adding({ captured })),
     };
+  }
+
+  lookup(lookup: LookupFile, place: Place): LookupIR | null {
+    if (lookup.call !== undefined) {
+      const call = lookup.call;
+      const tool = this.part(place.field.to('call'), () => ToolName.of(call));
+
+      return tool
+        ? {
+            kind: 'call',
+            tool,
+            with: this.structured(lookup.with ?? {}, place.to('with')),
+          }
+        : null;
+    }
+
+    return lookup.request
+      ? {
+          kind: 'request',
+          request: this.request(lookup.request, place.to('request')),
+          capture: Object.entries(lookup.capture ?? {}).map(
+            ([name, value]) => ({
+              name,
+              value: this.required(value, place.to('capture').each(name)),
+            }),
+          ),
+        }
+      : null;
   }
 
   raise(raise: RaiseFile, place: Place): RaiseIR {
@@ -1172,8 +1246,21 @@ export const compileIntegration = (
       }
     }
   }
-  for (const tool of Object.values(file.tools)) {
+  const calledByALookup = new Set(
+    [...(file.webhook?.events ?? []), ...(file.poll?.events ?? [])].flatMap(
+      (event) => {
+        const call = event.lookup?.call;
+        const named = nonEmpty(call) ? ToolName.parsed(call) : null;
+
+        return named?.integration.equals(key) ? [named.name] : [];
+      },
+    ),
+  );
+  for (const [name, tool] of Object.entries(file.tools)) {
     calls(tool.action, 'tool');
+    if (calledByALookup.has(name)) {
+      calls(tool.action, 'lookup');
+    }
   }
   if (file.schedule) {
     calls(file.schedule.action, 'schedule');
@@ -1244,9 +1331,10 @@ export const compileIntegration = (
       output: nonEmpty(tool.output)
         ? compiler.expression(
             tool.output,
-            placed
-              .to('output')
-              .adding({ inputs: inputsOf.get(tool.action) ?? {} }),
+            placed.to('output').adding({
+              inputs: inputsOf.get(tool.action) ?? {},
+              calls: calledByALookup.has(name) ? ['tool', 'lookup'] : ['tool'],
+            }),
           )
         : null,
     });
@@ -1487,6 +1575,38 @@ export const compileIntegration = (
           FieldPath.of([written.kind, 'tools', 'approval', name]),
           `names ${name}, but no operation of its ${apiSpecIR?.spec.label ?? 'spec'} has that name`,
         );
+      }
+    }
+  }
+
+  const ownTools = [
+    ...providedTools.filter(isPresent),
+    ...(generation?.tools ?? []),
+  ];
+  const calledAt = (events: readonly EventFile[], kind: 'webhook' | 'poll') =>
+    events.map((event, at) => ({
+      call: event.lookup?.call,
+      at: FieldPath.of([kind, 'events', at, 'lookup', 'call']),
+    }));
+
+  for (const { call, at } of [
+    ...calledAt(file.webhook?.events ?? [], 'webhook'),
+    ...calledAt(file.poll?.events ?? [], 'poll'),
+  ]) {
+    const named = nonEmpty(call) ? ToolName.parsed(call) : null;
+
+    if (named?.integration.equals(key)) {
+      const provided = ownTools.find((each) => each.tool.equals(named));
+      const denial = provided
+        ? personlessCallDenial(
+            'lookup',
+            provided,
+            connection?.actsAs ?? ActsAs.team(),
+          )
+        : unofferedTool(named);
+
+      if (nonEmpty(denial)) {
+        compiler.refuse(at, denial);
       }
     }
   }

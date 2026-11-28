@@ -47,8 +47,10 @@ func writeNode(out *strings.Builder, node protocol.TraceNode, number string, dep
 	if node.StartedAt != "" {
 		facts = append(facts, "started: "+node.StartedAt)
 	}
-	if node.Cost != nil {
-		facts = append(facts, "cost: "+money(*node.Cost, node.Currency))
+	if spend := node.Spend; spend != nil && !spend.Known {
+		facts = append(facts, "cost: unknown")
+	} else if spend != nil && spend.TotalCost != nil {
+		facts = append(facts, "cost: "+money(*spend.TotalCost, spend.Currency))
 	}
 	out.WriteString(strings.Join(facts, " · ") + "\n")
 

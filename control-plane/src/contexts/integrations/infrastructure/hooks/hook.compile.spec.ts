@@ -253,6 +253,51 @@ describe('compileHook', () => {
     ).toEqual([['when', expect.stringMatching(/run/)]]);
   });
 
+  describe('a brief for the run that is starting', () => {
+    const FAILING_TEST = {
+      key: 'failing-test',
+      on: 'run.starting',
+      steps: [{ name: 'extract', call: 'models.extract' }],
+      // oxlint-disable-next-line no-template-curly-in-string -- how a hook expression is written
+      brief: 'The failing test is ${{ step.extract.output.test }}',
+    };
+
+    it('compiles a brief that reads the steps, and keeps it in the document', () => {
+      const compiled = compileHook(FAILING_TEST, engine);
+
+      expect(compiled.ok && compiled.ir.hook.briefs).toBe(true);
+      expect(compiled.ok && compiled.ir.brief?.parts).toHaveLength(2);
+      expect(compiled.ok && compiled.document.fields).toMatchObject({
+        brief: FAILING_TEST.brief,
+      });
+    });
+
+    it('rejects a brief on any event but run.starting', () => {
+      expect(problemsOf({ ...FAILING_TEST, on: 'run.ended' })).toEqual([
+        [
+          'brief',
+          'adds to the briefing of a run that is starting. It goes only with on: run.starting',
+        ],
+      ]);
+    });
+
+    it('rejects a brief that reads a step the hook does not have', () => {
+      expect(
+        problemsOf({
+          ...FAILING_TEST,
+          // oxlint-disable-next-line no-template-curly-in-string -- how a hook expression is written
+          brief: 'The failing test is ${{ step.find.output }}',
+        }),
+      ).toEqual([['brief', expect.stringMatching(/find/)]]);
+    });
+
+    it('rejects an empty brief', () => {
+      expect(problemsOf({ ...FAILING_TEST, brief: '' })).toEqual([
+        ['brief', 'is the text to add to the briefing of the run'],
+      ]);
+    });
+  });
+
   it('rejects a block on an event that has already happened', () => {
     expect(problemsOf({ ...GRAFANA_READS, failure: 'block' })).toEqual([
       ['failure', expect.stringMatching(/cannot be block after/)],

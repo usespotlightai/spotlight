@@ -21,8 +21,51 @@ const MICROS = 1_000_000;
 const inMicros = (amount: number): number =>
   Math.round(amount * MICROS) / MICROS;
 
-const isCost = (cost: ModelCost): boolean =>
-  counted(cost.amount) && CURRENCY.test(cost.currency);
+export const isCostAmount = (amount: number): boolean => counted(amount);
+
+export const isCurrency = (currency: string): boolean =>
+  CURRENCY.test(currency);
+
+export const isModelCost = (cost: ModelCost): boolean =>
+  isCostAmount(cost.amount) && isCurrency(cost.currency);
+
+export interface MeteredCost {
+  readonly calls: number;
+  readonly cost: ModelCost | null;
+}
+
+export const runCostOf = (
+  harness: ModelCost | null,
+  metered: MeteredCost,
+): ModelCost | null => {
+  if (metered.calls === 0) {
+    return harness;
+  }
+
+  const { cost } = metered;
+
+  return harness && cost && cost.currency === harness.currency
+    ? {
+        amount: inMicros(harness.amount + cost.amount),
+        currency: harness.currency,
+      }
+    : null;
+};
+
+const costing = (
+  costs: readonly ModelCost[],
+  cost: ModelCost,
+): readonly ModelCost[] =>
+  costs.some((each) => each.currency === cost.currency)
+    ? costs.map((each) =>
+        each.currency === cost.currency
+          ? {
+              amount: inMicros(each.amount + cost.amount),
+              currency: each.currency,
+            }
+          : each,
+      )
+    : [...costs, { ...cost }];
 
 export class ModelUsage {
   private constructor(
@@ -54,7 +97,7 @@ export class ModelUsage {
         input.unpriced,
       ].every(counted) ||
       input.unpriced > input.calls ||
-      !input.costs.every(isCost) ||
+      !input.costs.every(isModelCost) ||
       new Set(currencies).size !== currencies.length
     ) {
       throw new InvalidModelUsageError(
@@ -75,7 +118,7 @@ export class ModelUsage {
     if (!call) {
       return this;
     }
-    if (call.cost && !isCost(call.cost)) {
+    if (call.cost && !isModelCost(call.cost)) {
       throw new InvalidModelUsageError(
         'must have a non-negative price in a three-letter currency',
       );
@@ -88,8 +131,18 @@ export class ModelUsage {
       this.calls + 1,
       this.inputTokens + known(call.inputTokens),
       this.outputTokens + known(call.outputTokens),
-      call.cost ? this.costing(call.cost) : this.costs,
+      call.cost ? costing(this.costs, call.cost) : this.costs,
       this.unpriced + (call.cost === null ? 1 : 0),
+    );
+  }
+
+  plus(other: ModelUsage): ModelUsage {
+    return new ModelUsage(
+      this.calls + other.calls,
+      this.inputTokens + other.inputTokens,
+      this.outputTokens + other.outputTokens,
+      other.costs.reduce(costing, this.costs),
+      this.unpriced + other.unpriced,
     );
   }
 
@@ -107,22 +160,5 @@ export class ModelUsage {
         ),
       )
     );
-  }
-
-  private costing(cost: ModelCost): readonly ModelCost[] {
-    const hasCurrency = this.costs.some(
-      (each) => each.currency === cost.currency,
-    );
-
-    return hasCurrency
-      ? this.costs.map((each) =>
-          each.currency === cost.currency
-            ? {
-                amount: inMicros(each.amount + cost.amount),
-                currency: each.currency,
-              }
-            : each,
-        )
-      : [...this.costs, { ...cost }];
   }
 }

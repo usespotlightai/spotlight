@@ -18,6 +18,7 @@ import { publicUrlOf } from '@platform/config/env';
 import type { Env } from '@platform/config/env.schema';
 import { bindCommandHandler } from '@platform/cqrs/bind-command-handler';
 import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
+import { EventProjections } from '@platform/events/event-projections';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import { IntegrationEventMappers } from '@platform/events/integration-event-mappers';
 import { PayloadTypes } from '@platform/events/payload-types';
@@ -25,6 +26,7 @@ import { Sha256ContentHash } from '@platform/hashing/sha256-content-hash';
 import { ChangeNotices } from '@platform/live/change-notices';
 import { Leadership } from '@platform/redis/leadership';
 import { RedisConnection } from '@platform/redis/redis-connection';
+import { PendingJobWorker } from '@platform/workers/pending-job.worker';
 import { IDLE_WORKING_COPIES } from '@runners/application/ports/idle-working-copies.port';
 import { QUEUED_WORK } from '@runners/application/ports/queued-work.port';
 import { RUNNER_AUTHENTICATOR } from '@runners/application/ports/runner-authenticator.port';
@@ -55,6 +57,7 @@ import {
   FetchSharedRunSecretsCommand,
   RecordEgressConnectionsCommand,
 } from '@runs/application/commands/egress.commands';
+import { AnnounceRunUsageHandler } from '@runs/application/commands/handlers/announce-run-usage.handler';
 import { AppendRunJournalHandler } from '@runs/application/commands/handlers/append-run-journal.handler';
 import { AppendSandboxArchiveJournalHandler } from '@runs/application/commands/handlers/append-sandbox-archive-journal.handler';
 import { ClaimHostCallHandler } from '@runs/application/commands/handlers/claim-host-call.handler';
@@ -84,6 +87,7 @@ import {
   RecordHostCallResponseCommand,
   RedeemCallSecretsCommand,
 } from '@runs/application/commands/host-call.commands';
+import { AnnounceRunUsageCommand } from '@runs/application/commands/run-usage-announcement.commands';
 import {
   AppendRunJournalCommand,
   ClaimHostWorkCommand,
@@ -158,10 +162,7 @@ import {
   RUN_FACTS_READER,
   type RunFactsReaderPort,
 } from '@runs/application/ports/run-facts-reader.port';
-import {
-  RUN_FACTS,
-  type RunFactsPort,
-} from '@runs/application/ports/run-facts.port';
+import { RUN_FACTS } from '@runs/application/ports/run-facts.port';
 import { RUN_FILES } from '@runs/application/ports/run-files.port';
 import {
   RUN_JOURNAL_ENTRY_READER,
@@ -207,6 +208,7 @@ import {
 } from '@runs/application/ports/snapshot-removals.port';
 import { STARTING_POINT_HOLDS } from '@runs/application/ports/starting-point-holds.port';
 import { TEAM_RUNS } from '@runs/application/ports/team-runs.port';
+import { TOOL_METERS } from '@runs/application/ports/tool-meters.port';
 import {
   WARM_LINES,
   type WarmLinesPort,
@@ -257,6 +259,7 @@ import {
 } from '@runs/application/queries/stored-working-copy-archive.query';
 import { ArchiveGrants } from '@runs/application/services/archive-grants.service';
 import { ArchiveHolders } from '@runs/application/services/archive-holders.service';
+import { BriefingMarks } from '@runs/application/services/briefing-marks.service';
 import { ClaimGate } from '@runs/application/services/claim-gate.service';
 import { ClaimsTaken } from '@runs/application/services/claims-taken.service';
 import { EgressSecretFetches } from '@runs/application/services/egress-secret-fetches.service';
@@ -271,6 +274,7 @@ import { ProvisionFailureMarks } from '@runs/application/services/provision-fail
 import { ProvisionFailures } from '@runs/application/services/provision-failures.service';
 import { ProvisionWork } from '@runs/application/services/provision-work.service';
 import { PurgeRunConnections } from '@runs/application/services/purge-run-connections.service';
+import { RecordMissingRunUsage } from '@runs/application/services/record-missing-run-usage.service';
 import { RemoveReleasedArchives } from '@runs/application/services/remove-released-archives.service';
 import { RestoredArchives } from '@runs/application/services/restored-archives.service';
 import { RunClaims } from '@runs/application/services/run-claims.service';
@@ -288,6 +292,7 @@ import { Runs } from '@runs/application/services/runs.service';
 import { SandboxArchives } from '@runs/application/services/sandbox-archives.service';
 import { SandboxLeases } from '@runs/application/services/sandbox-leases.service';
 import { SpecRunLabels } from '@runs/application/services/spec-run-labels';
+import { ToolMeters } from '@runs/application/services/tool-meters.service';
 import { WarmSandboxKeeping } from '@runs/application/services/warm-sandbox-keeping.service';
 import { WatchRunStream } from '@runs/application/services/watch-run-stream.service';
 import {
@@ -339,7 +344,9 @@ import { InMemoryRunStream } from '@runs/infrastructure/streaming/in-memory-run-
 import { RedisRunStream } from '@runs/infrastructure/streaming/redis-run-stream';
 import { RunGauges } from '@runs/infrastructure/telemetry/run-gauges';
 import { DrizzleRunTraceLinks } from '@runs/infrastructure/telemetry/run-trace-links';
+import { runsProjections } from '@runs/presentation/events/runs.projections';
 import { runsSubscribers } from '@runs/presentation/events/runs.subscribers';
+import { AdminRunUsageController } from '@runs/presentation/http/controllers/admin-run-usage.controller';
 import { EgressController } from '@runs/presentation/http/controllers/egress.controller';
 import { HarnessController } from '@runs/presentation/http/controllers/harness.controller';
 import { HostCallSecretsController } from '@runs/presentation/http/controllers/host-call-secrets.controller';
@@ -429,6 +436,7 @@ export const RUNS_CONTROLLERS: readonly Type[] = [
   EgressController,
   RunnerActivityController,
   HarnessController,
+  AdminRunUsageController,
 ];
 
 export const RUNS_PROVIDERS: readonly Provider[] = [
@@ -536,12 +544,31 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: HOOK_TRACES,
-    inject: [RUN_REPOSITORY, RUN_JOURNAL, RUN_STREAM],
+    inject: [RUN_REPOSITORY, RUN_JOURNAL, RUN_STREAM, ID_GENERATOR],
     useFactory: (
       runs: RunRepository,
       journal: RunJournalPort,
       stream: RunStreamPort,
-    ) => new HookTraces(runs, journal, stream),
+      ids: IdGeneratorPort,
+    ) => new HookTraces(runs, journal, stream, ids),
+  },
+
+  {
+    provide: TOOL_METERS,
+    inject: [
+      RUN_REPOSITORY,
+      RUN_USAGE_WRITER,
+      RUN_JOURNAL,
+      RUN_STREAM,
+      ID_GENERATOR,
+    ],
+    useFactory: (
+      runs: RunRepository,
+      usages: RunUsageWriterPort,
+      journal: RunJournalPort,
+      stream: RunStreamPort,
+      ids: IdGeneratorPort,
+    ) => new ToolMeters(runs, usages, journal, stream, ids),
   },
 
   {
@@ -678,6 +705,34 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   { provide: RUN_USAGE_WRITER, useExisting: DrizzleRunUsages },
 
+  {
+    provide: RecordRunUsage,
+    inject: [RUN_USAGE_WRITER, HARNESS_LAUNCH, LOGGER],
+    useFactory: (
+      usages: RunUsageWriterPort,
+      launch: HarnessLaunchPort,
+      logger: LoggerPort,
+    ) => new RecordRunUsage(usages, launch, logger),
+  },
+
+  {
+    provide: RecordMissingRunUsage,
+    inject: [RUN_USAGE_WRITER, RecordRunUsage, CLOCK, LOGGER],
+    useFactory: (
+      usages: RunUsageWriterPort,
+      recording: RecordRunUsage,
+      clock: ClockPort,
+      logger: LoggerPort,
+    ) => new RecordMissingRunUsage(usages, recording, clock, logger),
+  },
+
+  {
+    provide: PendingJobWorker,
+    inject: [RecordMissingRunUsage, LOGGER],
+    useFactory: (usage: RecordMissingRunUsage, logger: LoggerPort) =>
+      new PendingJobWorker([usage], logger),
+  },
+
   { provide: RUN_WAITS, useClass: DrizzleRunWaits },
 
   {
@@ -687,9 +742,10 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       IntegrationEventMappers,
       ChangeNotices,
       EventSubscribers,
-      RUN_FACTS,
+      EventProjections,
+      RecordRunUsage,
       RUN_USAGE_WRITER,
-      HARNESS_LAUNCH,
+      CLOCK,
       RUN_GRANTS,
       RUN_TOKENS,
       RunnerLeases,
@@ -702,9 +758,10 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       mappers: IntegrationEventMappers,
       changeNotices: ChangeNotices,
       subscribers: EventSubscribers,
-      facts: RunFactsPort,
-      usages: RunUsageWriterPort,
-      launch: HarnessLaunchPort,
+      projections: EventProjections,
+      usages: RecordRunUsage,
+      usageWriter: RunUsageWriterPort,
+      clock: ClockPort,
       grants: RunGrantsPort,
       tokens: RunTokensPort,
       runners: RunnerLeases,
@@ -715,14 +772,16 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       types.register('runs', RUNS_PAYLOAD_TYPES);
       mappers.register(RUNS_EVENT_MAPPERS);
       changeNotices.register(RUNS_CHANGE_NOTICES);
+      projections.register(runsProjections(usageWriter, clock));
       subscribers.register(
         runsSubscribers({
           credentials: new RunCredentials(grants, tokens),
           runners,
           sandboxes,
           pauseMarks: new PauseMarks(journal),
+          briefingMarks: new BriefingMarks(journal, stream),
           provisionFailures: new ProvisionFailureMarks(journal, stream),
-          usages: new RecordRunUsage(facts, usages, launch),
+          usages,
         }),
       );
       return true;
@@ -1020,6 +1079,11 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     ForgetSnapshotRemovalHandler,
     [RUNNER_AUTHENTICATOR, SNAPSHOT_REMOVALS],
   ),
+
+  ...bindCommandHandler(AnnounceRunUsageCommand, AnnounceRunUsageHandler, [
+    RUN_USAGE_WRITER,
+    LOGGER,
+  ]),
 
   ...bindQueryHandler(HarnessKeysQuery, HarnessKeysHandler, [
     RUNNER_AUTHENTICATOR,

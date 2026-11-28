@@ -32,7 +32,10 @@ import {
   HOOK_CALLS,
   type HookCallsPort,
 } from '@integrations/application/ports/hook-calls.port';
-import { HOOK_COMPILER } from '@integrations/application/ports/hook-compiler.port';
+import {
+  HOOK_COMPILER,
+  type HookCompilerPort,
+} from '@integrations/application/ports/hook-compiler.port';
 import {
   HOOK_FIRING_HISTORY,
   type HookFiringHistoryPort,
@@ -66,6 +69,10 @@ import {
   INTEGRATION_RUNTIME,
   type IntegrationRuntimePort,
 } from '@integrations/application/ports/integration-runtime.port';
+import {
+  METERED_CALLS,
+  type MeteredCallsPort,
+} from '@integrations/application/ports/metered-calls.port';
 import {
   OUTBOUND_HOSTS,
   type OutboundHostsPort,
@@ -103,9 +110,11 @@ import { HookSteps } from '@integrations/application/services/hook-steps.service
 import { HookViews } from '@integrations/application/services/hook-views.service';
 import { HooksListening } from '@integrations/application/services/hooks-listening.service';
 import { LifecycleHookTriggers } from '@integrations/application/services/lifecycle-hook-triggers.service';
+import { PlannedHookReadings } from '@integrations/application/services/planned-hook-readings.service';
 import { PurgeHookFirings } from '@integrations/application/services/purge-hook-firings.service';
 import { QueueHookFirings } from '@integrations/application/services/queue-hook-firings.service';
 import { RunBeforeHooks } from '@integrations/application/services/run-before-hooks.service';
+import { UnmeteredCalls } from '@integrations/application/services/unmetered-calls.service';
 import { WorkHookFirings } from '@integrations/application/services/work-hook-firings.service';
 import {
   HOOK_CALLBACK_TOKENS,
@@ -250,10 +259,38 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: PlannedHookReadings,
+    inject: [
+      HOOK_COMPILER,
+      HOOK_RUNTIME,
+      HOOK_RESOURCES,
+      DEFINED_INTEGRATIONS,
+      INTEGRATION_RUNTIME,
+    ],
+    useFactory: (
+      compiler: HookCompilerPort,
+      runtime: HookRuntimePort,
+      resources: HookResourcesPort,
+      defined: DefinedIntegrationsPort,
+      integrations: IntegrationRuntimePort,
+    ) =>
+      new PlannedHookReadings(
+        compiler,
+        runtime,
+        resources,
+        defined,
+        integrations,
+      ),
+  },
+
+  {
     provide: HOOK_CONFIGS,
-    inject: [HOOK_RESOURCES, TEAM_DIRECTORY],
-    useFactory: (resources: HookResourcesPort, teams: TeamDirectoryPort) =>
-      new HookConfigs(resources, teams),
+    inject: [HOOK_RESOURCES, TEAM_DIRECTORY, PlannedHookReadings],
+    useFactory: (
+      resources: HookResourcesPort,
+      teams: TeamDirectoryPort,
+      planned: PlannedHookReadings,
+    ) => new HookConfigs(resources, teams, planned),
   },
 
   {
@@ -348,11 +385,12 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: HOOK_RUNTIME,
-    inject: [DrizzleHookDefinitionsReader, EXPRESSION_ENGINE],
+    inject: [DrizzleHookDefinitionsReader, EXPRESSION_ENGINE, ID_GENERATOR],
     useFactory: (
       hooks: DrizzleHookDefinitionsReader,
       expressions: ExpressionEnginePort,
-    ) => new CompiledHookRuntime(hooks, expressions),
+      ids: IdGeneratorPort,
+    ) => new CompiledHookRuntime(hooks, expressions, ids),
   },
 
   {
@@ -365,6 +403,8 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
       CallAuthResolver,
       HookCallbackTokens,
       HOOK_CALLS,
+      METERED_CALLS,
+      UnmeteredCalls,
       CLOCK,
       LOGGER,
     ],
@@ -376,6 +416,8 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
       callAuth: CallAuthResolver,
       callbacks: HookCallbackTokens,
       calls: HookCallsPort,
+      meters: MeteredCallsPort,
+      unmetered: UnmeteredCalls,
       clock: ClockPort,
       logger: LoggerPort,
     ) =>
@@ -387,6 +429,8 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
         callAuth,
         callbacks,
         calls,
+        meters,
+        unmetered,
         clock,
         logger,
       ),

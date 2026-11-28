@@ -5,6 +5,7 @@ import type {
 } from '@integrations/application/ports/defined-integrations.port';
 import type { DeliveryReactionsPort } from '@integrations/application/ports/delivery-reactions.port';
 import type { IntegrationRuntimePort } from '@integrations/application/ports/integration-runtime.port';
+import type { LookupCallsPort } from '@integrations/application/ports/lookup-calls.port';
 import type { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
 import type { PollCursor } from '@integrations/domain/aggregates/poll-cursor.aggregate';
 import { PollCursorVersionConflictError } from '@integrations/domain/exceptions/poll-cursor-version-conflict.error';
@@ -28,6 +29,7 @@ export class ProcessDuePolls {
     private readonly callAuthResolver: CallAuthResolver,
     private readonly cursors: PollCursorRepository,
     private readonly reactions: DeliveryReactionsPort,
+    private readonly lookups: LookupCallsPort,
     private readonly clock: ClockPort,
     private readonly log: LoggerPort,
   ) {}
@@ -93,7 +95,9 @@ export class ProcessDuePolls {
         definitions,
         integration,
         held.cursor,
+        new Set(held.handled),
         await this.callAuthResolver.of(teamId, integration),
+        this.lookups.forRead(teamId),
       );
 
       if (polled.kind === 'failed') {
@@ -128,7 +132,20 @@ export class ProcessDuePolls {
         return;
       }
 
-      await this.advanced(held, polled.cursor);
+      if (polled.unread === 0) {
+        await this.saved(held.advancedTo(polled.cursor));
+        return;
+      }
+
+      this.log.warn(
+        {
+          team: teamId.value,
+          integration: integrationKey,
+          unread: polled.unread,
+        },
+        'A poll reached its limit of lookup calls, so the next poll reads its other events',
+      );
+      await this.saved(held.keptWith(polled.handled));
     } catch (error) {
       this.log.warn(
         { err: error, team: teamId.value, integration: integrationKey },
@@ -157,9 +174,9 @@ export class ProcessDuePolls {
     return held.polledAt?.getTime() === now.getTime() ? held : null;
   }
 
-  private async advanced(held: PollCursor, to: string | null): Promise<void> {
+  private async saved(held: PollCursor): Promise<void> {
     try {
-      await this.cursors.save(held.advancedTo(to));
+      await this.cursors.save(held);
     } catch (error) {
       if (!(error instanceof PollCursorVersionConflictError)) {
         throw error;

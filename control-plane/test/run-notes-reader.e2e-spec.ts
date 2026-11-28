@@ -17,6 +17,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { insertRuns } from './support/ended-runs';
 import { silentLogger } from './support/logger';
 import { endingFor } from './support/run-ended';
 import { runFactsOver, runJournalsOver } from './support/run-facts';
@@ -113,7 +114,7 @@ const taskOnLine = async (...names: string[]) => {
     stopRequestedAt: Date | null = null,
   ) => {
     const id = randomUUID();
-    await db.insert(schema.run).values({
+    await insertRuns(db, {
       id,
       workspaceId: 'ws_1',
       harness: 'dev',

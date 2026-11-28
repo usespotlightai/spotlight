@@ -81,10 +81,34 @@ type plannedIntegration struct {
 }
 
 type plannedHook struct {
-	Key      string   `json:"key"`
-	Lines    []string `json:"lines"`
-	Stations []string `json:"stations"`
+	Key        string         `json:"key"`
+	Lines      []string       `json:"lines"`
+	Stations   []string       `json:"stations"`
+	Definition map[string]any `json:"definition,omitempty"`
+	Removed    bool           `json:"removed,omitempty"`
 }
+
+var hookAttributes = []struct{ stored, sent string }{
+	{"key", "key"},
+	{"on", "on"},
+	{"when", "when"},
+	{"vars", "vars"},
+	{"brief", "brief"},
+	{"failure", "failure"},
+	{"timeout_seconds", "timeoutSeconds"},
+}
+
+var hookMatchAttributes = []string{"tools", "lines", "stations", "repositories", "paths"}
+
+var hookComputedAttributes = []string{"id", "version", "address", "team_id", "steps", "match", "signing"}
+
+var hookSigningAttributes = []string{"oidc", "secret_wo", "secret_wo_version"}
+
+var hookOIDCAttributes = []string{"audience"}
+
+var hookStepAttributes = []string{"name", "call", "with", "request"}
+
+var hookRequestAttributes = []string{"url", "headers", "body", "from"}
 
 type plannedChanges struct {
 	Secrets         []string             `json:"secrets,omitempty"`
@@ -229,7 +253,13 @@ func catalogChangeOf(change resourceChange) *catalogChange {
 		switch change.Type {
 		case hookType:
 			match := objectAt(side["match"])
-			changed.hooks = append(changed.hooks, plannedHook{Key: key, Lines: textsAt(match["lines"]), Stations: textsAt(match["stations"])})
+			hook := plannedHook{Key: key, Lines: textsAt(match["lines"]), Stations: textsAt(match["stations"])}
+			if after, _ := change.Change.After[named.key].(string); after == key {
+				hook.Definition, changed.withheld = hookDefinitionOf(change.Change.After, unknown, objectAt(change.Change.AfterSensitive))
+			} else {
+				hook.Removed = true
+			}
+			changed.hooks = append(changed.hooks, hook)
 		case integrationType:
 			var definition map[string]any
 			if after, _ := change.Change.After[named.key].(string); after == key {
@@ -244,6 +274,99 @@ func catalogChangeOf(change resourceChange) *catalogChange {
 	}
 
 	return changed
+}
+
+func hookDefinitionOf(after, unknown, sensitive map[string]any) (map[string]any, string) {
+	for _, name := range []string{"on", "when", "vars", "steps", "brief", "signing", "failure", "timeout_seconds", "match"} {
+		if isUnknown(unknown[name]) {
+			return nil, "is known only after apply"
+		}
+		if isUnknown(sensitive[name]) {
+			return nil, "holds sensitive values"
+		}
+	}
+
+	known := slices.Clone(hookComputedAttributes)
+	for _, each := range hookAttributes {
+		known = append(known, each.stored)
+	}
+	signing := objectAt(after["signing"])
+	unread := slices.Concat(
+		unreadAttributes("", after, known),
+		unreadAttributes("match.", objectAt(after["match"]), hookMatchAttributes),
+		unreadAttributes("signing.", signing, hookSigningAttributes),
+		unreadAttributes("signing.oidc.", objectAt(signing["oidc"]), hookOIDCAttributes),
+	)
+	for at, each := range listAt(after["steps"]) {
+		step := objectAt(each)
+		prefix := fmt.Sprintf("steps[%d].", at)
+		unread = append(unread, unreadAttributes(prefix, step, hookStepAttributes)...)
+		unread = append(unread, unreadAttributes(prefix+"request.", objectAt(step["request"]), hookRequestAttributes)...)
+	}
+	if len(unread) > 0 {
+		return nil, fmt.Sprintf("sets %s, which this CLI does not read; update the CLI", strings.Join(unread, ", "))
+	}
+
+	definition := map[string]any{}
+	for _, each := range hookAttributes {
+		if value := after[each.stored]; value != nil {
+			definition[each.sent] = value
+		}
+	}
+
+	steps := []any{}
+	for _, each := range listAt(after["steps"]) {
+		step := withoutNulls(objectAt(each))
+		if request, ok := step["request"].(map[string]any); ok {
+			step["request"] = withoutNulls(request)
+		}
+		steps = append(steps, step)
+	}
+	definition["steps"] = steps
+
+	match := map[string]any{}
+	for _, name := range hookMatchAttributes {
+		if list := listAt(objectAt(after["match"])[name]); len(list) > 0 {
+			match[name] = list
+		}
+	}
+	definition["match"] = match
+
+	switch {
+	case signing["oidc"] != nil:
+		definition["signing"] = map[string]any{"oidc": map[string]any{"audience": objectAt(signing["oidc"])["audience"]}}
+	case signing["secret_wo_version"] != nil:
+		definition["signing"] = map[string]any{"secretVersion": signing["secret_wo_version"]}
+	}
+
+	if reason := withheldReason(definition, nil); reason != "" {
+		return nil, reason
+	}
+
+	return definition, ""
+}
+
+func unreadAttributes(prefix string, object map[string]any, known []string) []string {
+	unread := []string{}
+	for name, value := range object {
+		if value != nil && !slices.Contains(known, name) {
+			unread = append(unread, prefix+name)
+		}
+	}
+	slices.Sort(unread)
+
+	return unread
+}
+
+func withoutNulls(object map[string]any) map[string]any {
+	out := make(map[string]any, len(object))
+	for name, value := range object {
+		if value != nil {
+			out[name] = value
+		}
+	}
+
+	return out
 }
 
 func withheldReason(definition map[string]any, sensitive any) string {

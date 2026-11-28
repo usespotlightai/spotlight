@@ -484,6 +484,12 @@ const using = (
   };
   const hooks: LifecycleHooksPort = {
     listens: async () => true,
+    beforeRunStart: async () => ({ kind: 'allowed', sections: [] }),
+    beforeReplayStart: async () => ({
+      kind: 'allowed',
+      sections: [],
+      skipped: [],
+    }),
     before: async (_task, event) => {
       if (over.hooksDown) {
         throw new Error('the hooks are unreachable');

@@ -71,6 +71,7 @@ const hook = ({
     signing,
     failure: 'continue',
     timeoutSeconds: 10,
+    briefs: false,
   });
 
 const compiled = (options: Parameters<typeof hook>[0] = {}) => ({

@@ -130,12 +130,16 @@ type RunOutcome struct {
 }
 
 type RunUsage struct {
+	Known         bool     `json:"known"`
+	Reason        *string  `json:"reason"`
 	Ms            *int     `json:"ms"`
-	Steps         int      `json:"steps"`
-	Errors        int      `json:"errors"`
+	Steps         *int     `json:"steps"`
+	Errors        *int     `json:"errors"`
 	ContextTokens *int     `json:"contextTokens"`
-	Cost          *float64 `json:"cost"`
+	TotalCost     *float64 `json:"totalCost"`
 	Currency      *string  `json:"currency"`
+	SpentCosts    []Cost   `json:"spentCosts"`
+	UnpricedCalls *int     `json:"unpricedCalls"`
 }
 
 type HumanAction struct {

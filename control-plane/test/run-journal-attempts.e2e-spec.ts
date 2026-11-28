@@ -3,8 +3,16 @@ import { randomUUID } from 'node:crypto';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { SystemClock } from '@platform/time/system-clock';
+import type { RunStreamPort } from '@runs/application/ports/run-stream.port';
+import type { MeasuredRunUsageFacts } from '@runs/application/ports/run-usage-reader.port';
+import { BriefingMarks } from '@runs/application/services/briefing-marks.service';
+import { PauseMarks } from '@runs/application/services/pause-marks.service';
 import { RecordedRunUsage } from '@runs/domain/entities/recorded-run-usage.entity';
+import { RunBriefed } from '@runs/domain/events/run-briefed.event';
+import { RunPaused } from '@runs/domain/events/run-paused.event';
+import { RunUsageRecorded } from '@runs/domain/events/run-usage-recorded.event';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
+import { BriefingSection } from '@runs/domain/value-objects/run-briefing.vo';
 import { RunRequester } from '@runs/domain/value-objects/run-requester.vo';
 import { DrizzleRunJournal } from '@runs/infrastructure/persistence/drizzle/ledgers/run-journal.ledger';
 import { DrizzleRunUsages } from '@runs/infrastructure/persistence/drizzle/ledgers/run-usages.ledger';
@@ -14,13 +22,15 @@ import { DrizzleRunUsagesReader } from '@runs/infrastructure/persistence/drizzle
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { insertRuns, noteEndedRunsOf } from './support/ended-runs';
 import { connected, entryOf, said, turnEnded } from './support/harness-events';
 import { requestedByChat } from './support/runs';
 import * as schema from './support/schema';
@@ -33,44 +43,27 @@ let runUsages: DrizzleRunUsages;
 let usageFacts: DrizzleRunUsagesReader;
 const usageRecorded: DomainEvent[] = [];
 
-const recordUsage = async (runId: RunId) => {
-  const read = await runUsages.readingsOf(runId);
-
-  if (!read) {
-    throw new Error(`no run ${runId.value}`);
-  }
-
-  await runUsages.record(
+const recordUsage = (runId: RunId) =>
+  runUsages.record(runId, (read) =>
     RecordedRunUsage.of({
-      run: {
-        id: runId,
-        workspaceId: WorkspaceId.of('ws_1'),
-        requester: RunRequester.of({
-          owner: 'work',
-          kind: 'chat',
-          id: 'chat_1',
-          team: null,
-        }),
-        listed: true,
-        attempt: RunAttempt.of(runId, read.attempt),
-      },
+      run: read.run,
       readings: read.readings,
       skillHomes: ['.claude/skills'],
     }),
   );
-};
 
 beforeAll(async () => {
   database = await openDatabase('run_journal_attempts');
   db = database.db;
-  journal = new DrizzleRunJournal(new DrizzleContext(db), new SystemClock());
+  const context = new DrizzleContext(db);
+  journal = new DrizzleRunJournal(context, new SystemClock());
   events = new DrizzleRunJournalEntryReader(db);
-  runUsages = new DrizzleRunUsages(new DrizzleContext(db), {
+  runUsages = new DrizzleRunUsages(context, {
     dispatch: async (events) => {
       usageRecorded.push(...events);
     },
   });
-  usageFacts = new DrizzleRunUsagesReader(new DrizzleContext(db));
+  usageFacts = new DrizzleRunUsagesReader(context);
 }, 60_000);
 
 afterAll(async () => {
@@ -97,7 +90,7 @@ const chatRun = async () => {
     title: 'Planning',
     harness: 'dev',
   });
-  await db.insert(schema.run).values({
+  await insertRuns(db, {
     id: runId,
     workspaceId: 'ws_1',
     harness: 'dev',
@@ -121,6 +114,15 @@ const finished = async (runId: RunId) => {
     .update(schema.run)
     .set({ state: 'completed', endedAt: new Date() })
     .where(eq(schema.run.id, runId.value));
+  await noteEndedRunsOf(db, [runId.value]);
+};
+
+const measuredUsageOf = async (
+  runId: RunId,
+): Promise<MeasuredRunUsageFacts | null> => {
+  const usage = (await usageFacts.forRuns([runId])).get(runId.value);
+
+  return usage?.known ? usage : null;
 };
 
 describe('journalling a run that was tried again', () => {
@@ -184,7 +186,7 @@ describe('journalling a run that was tried again', () => {
     await finished(runId);
     await recordUsage(runId);
 
-    expect((await usageFacts.forRuns([runId])).get(runId.value)?.steps).toBe(2);
+    expect((await measuredUsageOf(runId))?.steps).toBe(2);
 
     const raised = usageRecorded.length;
     await recordUsage(runId);
@@ -195,7 +197,229 @@ describe('journalling a run that was tried again', () => {
     await finished(runId);
     await recordUsage(runId);
 
-    expect((await usageFacts.forRuns([runId])).get(runId.value)?.steps).toBe(1);
+    expect((await measuredUsageOf(runId))?.steps).toBe(1);
+  });
+});
+
+describe('recording the usage of a run whose journal holds usage it cannot read', () => {
+  const unknownUsageOf = async (runId: RunId) =>
+    (await usageFacts.forRuns([runId])).get(runId.value);
+
+  it('records the usage as unknown where a tool’s report of its model use has a field renamed', async () => {
+    const { runId } = await chatRun();
+    const attempt = RunAttempt.of(runId, 1);
+
+    await journal.append(attempt, hooks('one'));
+    const call = {
+      attempt: 1,
+      tool: 'clairic.extract',
+      integration: 'clairic',
+      hook: null,
+      model: 'clairic-1',
+      inputTokens: 100,
+      outputTokens: 20,
+      cost: { amount: 0.25, currency: 'USD' },
+    };
+    const { inputTokens, ...rest } = call;
+
+    await journal.appendControlPlaneEntry(
+      attempt,
+      {
+        type: 'tool.metered',
+        at: new Date(Date.UTC(2026, 8, 17, 9, 0, 2)),
+        call,
+      },
+      'call_renamed',
+    );
+    await db
+      .update(schema.runJournalEntry)
+      .set({
+        data: Buffer.from(
+          JSON.stringify({ ...rest, input_tokens: inputTokens }),
+          'utf8',
+        ).toString('base64'),
+      })
+      .where(
+        and(
+          eq(schema.runJournalEntry.runId, runId.value),
+          eq(schema.runJournalEntry.type, 'tool.metered'),
+        ),
+      );
+    await finished(runId);
+    await recordUsage(runId);
+
+    expect(await unknownUsageOf(runId)).toEqual({
+      known: false,
+      reason: 'usage-entry-unreadable',
+    });
+  });
+
+  it('records the usage as unknown where the harness reported a cost that is not a cost', async () => {
+    const { runId } = await chatRun();
+
+    await journal.append(RunAttempt.of(runId, 1), [
+      entryOf(1, new Date(Date.UTC(2026, 8, 17, 9, 0, 0)), connected()),
+      entryOf(2, new Date(Date.UTC(2026, 8, 17, 9, 0, 3)), {
+        type: 'context.changed',
+        data: {
+          session: 'session_1',
+          used: 100,
+          size: 200_000,
+          cost: { amount: -0.5, currency: 'USD' },
+        },
+      }),
+    ]);
+    await finished(runId);
+    await recordUsage(runId);
+
+    expect(await unknownUsageOf(runId)).toEqual({
+      known: false,
+      reason: 'usage-entry-unreadable',
+    });
+  });
+});
+
+describe('metering a tool call while the run’s usage is recorded', () => {
+  const metered = (attempt: RunAttempt, occurrence: string) =>
+    runUsages.beforeUsageRecorded(attempt.runId, () =>
+      journal.appendControlPlaneEntry(
+        attempt,
+        {
+          type: 'tool.metered',
+          at: new Date(Date.UTC(2026, 8, 17, 9, 0, 9)),
+          call: {
+            attempt: 1,
+            tool: 'clairic.extract',
+            integration: 'clairic',
+            hook: null,
+            model: 'clairic-1',
+            inputTokens: 100,
+            outputTokens: 20,
+            cost: { amount: 0.25, currency: 'USD' },
+          },
+        },
+        occurrence,
+      ),
+    );
+
+  it('puts the call in the run’s spend or past it, never in both or neither', async () => {
+    const outcomes = await Promise.all(
+      Array.from({ length: 8 }, async (_, each) => {
+        const { runId } = await chatRun();
+        const attempt = RunAttempt.of(runId, 1);
+
+        await journal.append(attempt, hooks('one-a'));
+        await finished(runId);
+        const [call] = await Promise.all([
+          metered(attempt, `call_${each}`),
+          recordUsage(runId),
+        ]);
+        const journalled = await db
+          .select({ seq: schema.runJournalEntry.seq })
+          .from(schema.runJournalEntry)
+          .where(
+            and(
+              eq(schema.runJournalEntry.runId, runId.value),
+              eq(schema.runJournalEntry.type, 'tool.metered'),
+            ),
+          );
+        const spent = await measuredUsageOf(runId);
+
+        return {
+          recorded: call.recorded,
+          journalled: journalled.length,
+          metered: spent?.meteredCost?.amount ?? null,
+        };
+      }),
+    );
+
+    for (const outcome of outcomes) {
+      expect(outcome).toEqual(
+        outcome.recorded
+          ? { recorded: true, journalled: 0, metered: null }
+          : { recorded: false, journalled: 1, metered: 0.25 },
+      );
+    }
+  });
+
+  it('keeps a call that comes after the usage out of the journal', async () => {
+    const { runId } = await chatRun();
+    const attempt = RunAttempt.of(runId, 1);
+
+    await finished(runId);
+    await recordUsage(runId);
+
+    expect(await metered(attempt, 'call_late')).toEqual({ recorded: true });
+    const journalled = await db
+      .select({ seq: schema.runJournalEntry.seq })
+      .from(schema.runJournalEntry)
+      .where(eq(schema.runJournalEntry.runId, runId.value));
+    expect(journalled).toEqual([]);
+  });
+});
+
+describe('marking a run from an event delivered twice', () => {
+  const record = { id: 'evt_twice', recordedAt: new Date() };
+  const entriesOf = (runId: RunId) =>
+    db
+      .select({ type: schema.runJournalEntry.type })
+      .from(schema.runJournalEntry)
+      .where(eq(schema.runJournalEntry.runId, runId.value));
+
+  it('journals a pause once', async () => {
+    const { runId } = await chatRun();
+    const paused = new RunPaused(
+      runId,
+      WorkspaceId.of('ws_1'),
+      RunAttempt.of(runId, 1),
+      new Date(Date.UTC(2026, 8, 17, 9, 0, 5)),
+      false,
+    );
+    const marks = new PauseMarks(journal);
+
+    await marks.onRunPaused(paused, record);
+    await marks.onRunPaused(paused, record);
+
+    expect(await entriesOf(runId)).toEqual([{ type: 'run.paused' }]);
+  });
+
+  it('journals and streams each brief once', async () => {
+    const { runId } = await chatRun();
+    const briefed = new RunBriefed(
+      runId,
+      WorkspaceId.of('ws_1'),
+      RunRequester.of({
+        owner: 'work',
+        kind: 'chat',
+        id: 'chat_1',
+        team: null,
+      }),
+      RunAttempt.of(runId, 1),
+      new Date(Date.UTC(2026, 8, 17, 9, 0, 5)),
+      [BriefingSection.of('failing-test', 'api.spec.ts fails')],
+      ['audit'],
+    );
+    const streamed: unknown[] = [];
+    const marks = new BriefingMarks(
+      journal,
+      partial<RunStreamPort>({
+        publish: (_, entries) => {
+          streamed.push(...entries);
+        },
+      }),
+    );
+
+    await marks.onRunBriefed(briefed, record);
+    await marks.onRunBriefed(briefed, record);
+
+    expect(await entriesOf(runId)).toEqual(
+      expect.arrayContaining([
+        { type: 'hook.unbriefed' },
+        { type: 'hook.briefed' },
+      ]),
+    );
+    expect(await entriesOf(runId)).toHaveLength(2);
+    expect(streamed).toHaveLength(2);
   });
 });
 
@@ -214,11 +438,15 @@ describe('recording the usage of a run that paused for a person', () => {
     const { runId } = await chatRun();
 
     await journal.append(RunAttempt.of(runId, 1), messages(0, 4));
-    await journal.appendControlPlaneEntry(RunAttempt.of(runId, 1), {
-      type: 'run.paused',
-      at: new Date(Date.UTC(2026, 8, 17, 9, 0, 5)),
-      resumesAtOnce: false,
-    });
+    await journal.appendControlPlaneEntry(
+      RunAttempt.of(runId, 1),
+      {
+        type: 'run.paused',
+        at: new Date(Date.UTC(2026, 8, 17, 9, 0, 5)),
+        resumesAtOnce: false,
+      },
+      'evt_paused',
+    );
     await db
       .update(schema.run)
       .set({
@@ -232,7 +460,7 @@ describe('recording the usage of a run that paused for a person', () => {
     await finished(runId);
     await recordUsage(runId);
 
-    const recordedUsage = (await usageFacts.forRuns([runId])).get(runId.value);
+    const recordedUsage = await measuredUsageOf(runId);
 
     expect(recordedUsage?.steps).toBe(2);
     expect(recordedUsage?.ms).toBe(7_000);
@@ -269,7 +497,7 @@ describe('recording the tokens a run used', () => {
     await finished(runId);
     await recordUsage(runId);
 
-    const recordedUsage = (await usageFacts.forRuns([runId])).get(runId.value);
+    const recordedUsage = await measuredUsageOf(runId);
 
     expect(recordedUsage?.tokens).toMatchObject({
       input: 15,
@@ -308,6 +536,127 @@ describe('recording the tokens a run used', () => {
   });
 });
 
+describe('keeping what a run spent', () => {
+  const sessionSpent = (
+    seq: number,
+    session: string,
+    cost: { amount: number; currency: string } | null,
+  ) =>
+    entryOf(seq, new Date(Date.UTC(2026, 8, 17, 9, 0, seq)), {
+      type: 'context.changed',
+      data: {
+        session,
+        used: 1_000,
+        size: 200_000,
+        ...(cost ? { cost } : {}),
+      },
+    });
+
+  const twoSessionsAndEuros = [
+    entryOf(1, new Date(Date.UTC(2026, 8, 17, 9, 0, 0)), connected()),
+    sessionSpent(2, 'session_1', { amount: 0.5, currency: 'USD' }),
+    sessionSpent(3, 'session_2', null),
+    sessionSpent(4, 'session_3', { amount: 0.2, currency: 'EUR' }),
+  ];
+
+  const SPENT = {
+    costs: [
+      { amount: 0.5, currency: 'USD' },
+      { amount: 0.2, currency: 'EUR' },
+    ],
+    unpricedCalls: 1,
+  };
+
+  it('keeps every currency and every unpriced session, as the usage it raised counts them', async () => {
+    const { runId } = await chatRun();
+
+    await journal.append(RunAttempt.of(runId, 1), twoSessionsAndEuros);
+    await finished(runId);
+    await recordUsage(runId);
+
+    const raised = usageRecorded[usageRecorded.length - 1];
+
+    expect(raised).toBeInstanceOf(RunUsageRecorded);
+    expect(
+      raised instanceof RunUsageRecorded &&
+        raised.usage.known && {
+          costs: raised.usage.spentCosts.map((each) => ({
+            amount: each.amount,
+            currency: each.currency,
+          })),
+          unpricedCalls: raised.usage.unpricedCalls,
+        },
+    ).toEqual(SPENT);
+    expect((await measuredUsageOf(runId))?.spent).toEqual(SPENT);
+  });
+
+  const announced = async (runId: RunId) => {
+    const at = usageRecorded.length;
+    const found = await runUsages.announce(runId, ({ run, usage }) =>
+      RecordedRunUsage.rehydrate(run, usage),
+    );
+    const raised = usageRecorded.slice(at);
+
+    return {
+      found,
+      spent: raised.flatMap((each) =>
+        each instanceof RunUsageRecorded && each.usage.known
+          ? [
+              {
+                costs: each.usage.spentCosts.map((cost) => ({
+                  amount: cost.amount,
+                  currency: cost.currency,
+                })),
+                unpricedCalls: each.usage.unpricedCalls,
+              },
+            ]
+          : [],
+      ),
+    };
+  };
+
+  it('announces the usage a run recorded again, spending what its harness reported where it was recorded before tools were metered', async () => {
+    const { runId } = await chatRun();
+
+    await journal.append(RunAttempt.of(runId, 1), twoSessionsAndEuros);
+    await finished(runId);
+    await recordUsage(runId);
+
+    expect(await announced(runId)).toEqual({ found: true, spent: [SPENT] });
+
+    await db
+      .update(schema.runUsage)
+      .set({
+        spent: null,
+        harnessCost: 0.7,
+        harnessCurrency: 'USD',
+        inputTokens: 100,
+      })
+      .where(eq(schema.runUsage.runId, runId.value));
+
+    const harnessSpent = {
+      costs: [{ amount: 0.7, currency: 'USD' }],
+      unpricedCalls: 0,
+    };
+
+    expect((await announced(runId)).spent).toEqual([harnessSpent]);
+    expect((await measuredUsageOf(runId))?.spent).toEqual(harnessSpent);
+
+    await db
+      .update(schema.runUsage)
+      .set({ harnessCost: null, harnessCurrency: null })
+      .where(eq(schema.runUsage.runId, runId.value));
+
+    expect((await announced(runId)).spent).toEqual([
+      { costs: [], unpricedCalls: 1 },
+    ]);
+    expect(await announced(RunId.of(randomUUID()))).toEqual({
+      found: false,
+      spent: [],
+    });
+  });
+});
+
 describe('journalling what happened around a run', () => {
   const controlPlaneEntry = (hook: string, second: number) => {
     const at = new Date(Date.UTC(2026, 8, 17, 9, 0, second));
@@ -327,6 +676,7 @@ describe('journalling what happened around a run', () => {
         failed: false,
         startedAt: at,
         ms: 0,
+        note: null,
       },
     };
   };
@@ -340,24 +690,85 @@ describe('journalling what happened around a run', () => {
       { seq: -1, type: 'provision.failed', at: new Date(), message: 'x' },
     ]);
     const placed = await Promise.all(
-      Array.from({ length: 4 }, (_, each) =>
+      Array.from({ length: 40 }, (_, each) =>
         journal.appendControlPlaneEntry(
           attempt,
           controlPlaneEntry(`hook-${each}`, each),
+          `call_${each}`,
         ),
       ),
     );
 
     const seqs = placed.map((each) => each.seq);
-    expect(new Set(seqs).size).toBe(4);
+    expect(new Set(seqs).size).toBe(40);
     expect(Math.max(...seqs)).toBe(-1_000_000);
-    expect(Math.min(...seqs)).toBe(-1_000_003);
+    expect(Math.min(...seqs)).toBe(-1_000_039);
 
     const stored = await db
       .select({ seq: schema.runJournalEntry.seq })
       .from(schema.runJournalEntry)
       .where(eq(schema.runJournalEntry.runId, runId.value));
-    expect(stored).toHaveLength(5);
+    expect(stored).toHaveLength(41);
+  });
+
+  it('keeps one entry when the same occurrence is written again', async () => {
+    const { runId } = await chatRun();
+    const attempt = RunAttempt.of(runId, 1);
+    const briefed = {
+      type: 'hook.briefed' as const,
+      at: new Date(Date.UTC(2026, 8, 17, 9, 0, 1)),
+      hook: 'failing-test',
+      text: 'The failing test is api.spec.ts',
+    };
+
+    const [first, again] = await Promise.all([
+      journal.appendControlPlaneEntry(attempt, briefed, 'evt_1/failing-test'),
+      journal.appendControlPlaneEntry(attempt, briefed, 'evt_1/failing-test'),
+    ]);
+
+    expect(again.seq).toBe(first.seq);
+    const stored = await db
+      .select({ seq: schema.runJournalEntry.seq })
+      .from(schema.runJournalEntry)
+      .where(eq(schema.runJournalEntry.runId, runId.value));
+    expect(stored).toHaveLength(1);
+  });
+
+  it('keeps two metered calls that used the same model and tokens', async () => {
+    const { runId } = await chatRun();
+    const attempt = RunAttempt.of(runId, 1);
+    const metered = {
+      type: 'tool.metered' as const,
+      at: new Date(Date.UTC(2026, 8, 17, 9, 0, 1)),
+      call: {
+        attempt: 1,
+        tool: 'clairic.extract',
+        integration: 'clairic',
+        hook: null,
+        model: 'clairic-1',
+        inputTokens: 100,
+        outputTokens: 20,
+        cost: { amount: 0.0009, currency: 'USD' },
+      },
+    };
+
+    const first = await journal.appendControlPlaneEntry(
+      attempt,
+      metered,
+      'call_1',
+    );
+    const second = await journal.appendControlPlaneEntry(
+      attempt,
+      metered,
+      'call_2',
+    );
+
+    expect(second.seq).not.toBe(first.seq);
+    const stored = await db
+      .select({ data: schema.runJournalEntry.data })
+      .from(schema.runJournalEntry)
+      .where(eq(schema.runJournalEntry.runId, runId.value));
+    expect(stored).toEqual([{ data: first.data }, { data: first.data }]);
   });
 
   it('replays what was set aside whatever the cursor, in time among the runner’s entries', async () => {
@@ -368,6 +779,7 @@ describe('journalling what happened around a run', () => {
     await journal.appendControlPlaneEntry(
       attempt,
       controlPlaneEntry('between', 1),
+      'call_between',
     );
 
     const all = await events.entriesSince(runId, 1, 0, 50);

@@ -45,6 +45,7 @@ export class HookViews {
       when: written.when,
       vars: written.vars,
       steps: written.steps.map(stepView),
+      brief: written.brief,
       signing: written.signing,
       failure: written.failure ?? Hook.DEFAULTS.failure,
       timeoutSeconds: written.timeoutSeconds ?? Hook.DEFAULTS.timeoutSeconds,
