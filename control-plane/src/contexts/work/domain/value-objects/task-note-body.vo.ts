@@ -5,6 +5,7 @@ import { InvalidTaskNoteError } from '@work/domain/exceptions/invalid-task-note.
 import type { Anchor } from '@work/domain/value-objects/anchor.vo';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { HandoverOption } from '@work/domain/value-objects/handover-option.vo';
+import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 
 const resumeWord = (
   option: HandoverOption,
@@ -259,12 +260,18 @@ export class TaskNoteBody {
     );
   }
 
-  static blockerDeleted(stillBlocked: boolean): TaskNoteBody {
+  static blockerDeleted(): TaskNoteBody {
     return TaskNoteBody.of(
-      stillBlocked
-        ? 'A task it waited for was deleted. It still waits for the others.'
-        : 'A task it waited for was deleted. It waits for nothing now: move it on when it is ready.',
+      'A task it waited for was deleted. It still waits for the others.',
     );
+  }
+
+  static lastBlockerDeleted(title: TaskTitle | null): TaskNoteBody {
+    const deleted = title
+      ? `Its blocker “${title.value}” was deleted.`
+      : 'A task it waited for was deleted.';
+
+    return TaskNoteBody.of(`${deleted} Start it, or complete it.`);
   }
 
   static connected(providedBy: string): TaskNoteBody {

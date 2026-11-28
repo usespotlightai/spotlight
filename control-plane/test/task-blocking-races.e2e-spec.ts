@@ -1,9 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
+import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { RunReadModel } from '@runs/application/services/run-read-model.service';
+import { DrizzleRunFactsReader } from '@runs/infrastructure/persistence/drizzle/readers/run-facts.reader';
 import { TranslatedDomainError } from '@shared-kernel/application/errors/translated-domain-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
+import { itemAt } from '@shared-kernel/domain/item-at';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -19,6 +24,7 @@ import { SeenBlockers } from '@work/application/services/seen-blockers';
 import { workAccessSeeing } from '@work/application/services/work-access.fake-spec';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskCompleted } from '@work/domain/events/task-completed.event';
+import { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { deliveryLineOf } from '@work/domain/value-objects/line-map.fake-spec';
@@ -27,6 +33,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
+import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
 import { DrizzleTaskBlocking } from '@work/infrastructure/persistence/drizzle/readers/task-blocking.reader';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { sql } from 'drizzle-orm';
@@ -39,6 +46,9 @@ import { insertStations } from './support/stations';
 import { createTeam } from './support/team';
 
 const NOW = new Date('2026-11-28T09:00:00.000Z');
+
+const lastNoteOf = (task: Task | undefined) =>
+  task ? itemAt(task.notes, task.notes.length - 1) : undefined;
 const RANK = TaskRank.of('i');
 
 let database: TestDatabase;
@@ -361,6 +371,46 @@ describe('what blocks what, against Postgres (e2e)', () => {
     expect(waiting.blocked).toBe(false);
     expect(waiting.stationId).toEqual(line.backlog.id);
     expect(waiting.currentRunId).toBeNull();
+  });
+
+  it('asks the creator through the inbox when the last task one waits for is deleted, naming it', async () => {
+    const api = await inBacklog('Add the API');
+    const web = await inBacklog('Show it on the web');
+    const inbox = new DrizzleInboxReader(
+      database.db,
+      partial<PersonReaderPort>({ findMany: async () => new Map() }),
+      new RunReadModel(new DrizzleRunFactsReader(context)),
+    );
+
+    await block(web, [api]);
+    await context.inTransaction(async () =>
+      tasks.remove((await found(api.id)).deleted()),
+    );
+
+    for (const each of committed) {
+      if (each instanceof TaskDeleted && each.taskId.equals(api.id)) {
+        await release().onDeleted(each);
+      }
+    }
+
+    const asked = await found(web.id);
+    const open = await inbox.open({
+      workspaceId: line.workspaceId.value,
+      viewer: owner,
+      teamsSeen: new Set([line.teamId.value]),
+      teamsActedOn: new Set([line.teamId.value]),
+      teamsJoined: new Set([line.teamId.value]),
+    });
+
+    expect(asked.blocked).toBe(false);
+    expect(asked.stationId).toEqual(line.backlog.id);
+    expect(asked.assignee).toEqual(owner);
+    expect(lastNoteOf(asked)?.body.value).toBe(
+      'Its blocker “Add the API” was deleted. Start it, or complete it.',
+    );
+    expect(
+      open.some((each) => each.kind === 'task' && each.taskId === web.id.value),
+    ).toBe(true);
   });
 
   it('starts one run for a released task whose save first lost to another write', async () => {

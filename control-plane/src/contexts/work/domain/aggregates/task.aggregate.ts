@@ -3719,7 +3719,12 @@ export class Task extends EventRecorder {
     );
   }
 
-  blockerDeleted(blocker: TaskId, line: LineMap, at: Date): Task {
+  blockerDeleted(
+    blocker: TaskId,
+    line: LineMap,
+    at: Date,
+    shownTitle: TaskTitle | null = null,
+  ): Task {
     if (!this.waitsFor(blocker)) {
       return this;
     }
@@ -3729,15 +3734,28 @@ export class Task extends EventRecorder {
       null,
     );
 
-    return unblocked.noted(
-      {
-        line,
-        body: TaskNoteBody.blockerDeleted(unblocked.blocked),
-        at,
-        voice: Voice.station(),
-      },
-      'message',
-    );
+    if (unblocked.blocked) {
+      return unblocked.noted(
+        {
+          line,
+          body: TaskNoteBody.blockerDeleted(),
+          at,
+          voice: Voice.station(),
+        },
+        'message',
+      );
+    }
+
+    const ask: NewNote = {
+      line,
+      body: TaskNoteBody.lastBlockerDeleted(shownTitle),
+      at,
+      voice: Voice.station(),
+    };
+
+    return unblocked.finished || unblocked.awaitingReview
+      ? unblocked.noted(ask, 'message')
+      : unblocked.askedAbout(ask, null);
   }
 
   private blockedOnlyBy(blockers: readonly TaskId[], by: UserId | null): Task {
@@ -3767,7 +3785,9 @@ export class Task extends EventRecorder {
   deleted(): Task {
     const gone = this.with({ currentRunId: null }).detachRun(this.currentRunId);
 
-    gone.record(new TaskDeleted(this.id, this.workspaceId));
+    gone.record(
+      new TaskDeleted(this.id, this.workspaceId, this.title, this.stationId),
+    );
 
     return gone;
   }

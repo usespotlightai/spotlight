@@ -12,6 +12,7 @@ import type { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-conflict.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
+import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 
 const SAVE_ATTEMPTS = 3;
 
@@ -55,8 +56,26 @@ export class ReleaseBlockedTasks {
       event.workspaceId,
       event.taskId,
       async (task, line) =>
-        task.blockerDeleted(event.taskId, line, this.clock.now()),
+        task.blockerDeleted(
+          event.taskId,
+          line,
+          this.clock.now(),
+          await this.titleOnTeamOf(event, line),
+        ),
     );
+  }
+
+  private async titleOnTeamOf(
+    deleted: TaskDeleted,
+    line: LineMap,
+  ): Promise<TaskTitle | null> {
+    if (!deleted.title || !deleted.stationId) {
+      return null;
+    }
+
+    const deletedFrom = await this.lines.findByStation(deleted.stationId);
+
+    return deletedFrom?.teamId.equals(line.teamId) ? deleted.title : null;
   }
 
   private async releaseWaitingFor(

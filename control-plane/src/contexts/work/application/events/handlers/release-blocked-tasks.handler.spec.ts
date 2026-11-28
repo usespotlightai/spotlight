@@ -1,4 +1,5 @@
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -22,6 +23,9 @@ import { describe, expect, it } from 'vitest';
 
 const WORKSPACE = WorkspaceId.of('ws_1');
 const NOW = new Date('2026-11-27T10:00:00.000Z');
+
+const lastNoteOf = (task: Task | undefined) =>
+  task ? itemAt(task.notes, task.notes.length - 1) : undefined;
 
 let next = 0;
 const fresh = () => {
@@ -71,6 +75,13 @@ const note = (body: string) => ({
 const completionsOf = (task: Task) =>
   task.pullEvents().filter((each) => each instanceof TaskCompleted);
 
+const elsewhere = deliveryLineOf({
+  harness: HarnessId.of('dev'),
+  workspaceId: WORKSPACE,
+  teamId: TeamId.of('team_2'),
+  newId: fresh,
+});
+
 const releasing = (stored: Task[], conflicts = 0) => {
   const saved: Task[] = [];
   let failing = conflicts;
@@ -95,7 +106,10 @@ const releasing = (stored: Task[], conflicts = 0) => {
     transactions,
     handler: new ReleaseBlockedTasks(
       tasks,
-      { findByStation: async () => line },
+      {
+        findByStation: async (at) =>
+          elsewhere.stationAt(at) ? elsewhere : line,
+      },
       { placementsAt: async () => [] },
       { runIdFor: async () => RunId.of('run_1') },
       {
@@ -241,15 +255,47 @@ describe('ReleaseBlockedTasks', () => {
     expect(saved.map((each) => each.id)).toEqual([third.id]);
   });
 
-  it('stops a task waiting for a deleted one, and leaves it in Backlog', async () => {
+  it('stops a task waiting for a deleted one, leaves it in Backlog, and asks about it by the blocker’s title', async () => {
     const first = opened('Web 1/4');
     const second = opened('Web 2/4', [first]);
     const { handler, saved } = releasing([second]);
 
-    await handler.onDeleted(new TaskDeleted(first.id, WORKSPACE));
+    await handler.onDeleted(
+      new TaskDeleted(first.id, WORKSPACE, first.title, first.stationId),
+    );
 
-    expect(saved.map((each) => [each.stationId, each.blocked])).toEqual([
-      [line.backlog.id, false],
+    expect(
+      saved.map((each) => [each.stationId, each.blocked, each.awaitingReview]),
+    ).toEqual([[line.backlog.id, false, true]]);
+    expect(lastNoteOf(saved[0])?.body.value).toBe(
+      'Its blocker “Web 1/4” was deleted. Start it, or complete it.',
+    );
+  });
+
+  it('names no deleted blocker of another team, nor one whose event has no title', async () => {
+    const theirs = Task.add({
+      line: elsewhere,
+      at: elsewhere.backlog.id,
+      title: TaskTitle.of('Their secret plan'),
+      rank: TaskRank.of('i'),
+      now: NOW,
+      newId: fresh,
+    });
+    const ours = opened('Web 2/4', [theirs]);
+    const older = opened('Web 3/4', [theirs]);
+    const { handler, saved } = releasing([ours]);
+    const before = releasing([older]);
+
+    await handler.onDeleted(
+      new TaskDeleted(theirs.id, WORKSPACE, theirs.title, theirs.stationId),
+    );
+    await before.handler.onDeleted(new TaskDeleted(theirs.id, WORKSPACE));
+
+    expect(
+      [...saved, ...before.saved].map((each) => lastNoteOf(each)?.body.value),
+    ).toEqual([
+      'A task it waited for was deleted. Start it, or complete it.',
+      'A task it waited for was deleted. Start it, or complete it.',
     ]);
   });
 });

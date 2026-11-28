@@ -13,6 +13,7 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { TaskAsked } from '@work/domain/events/task-asked.event';
 import { TaskBlockersChanged } from '@work/domain/events/task-blockers-changed.event';
 import { TaskCompleted } from '@work/domain/events/task-completed.event';
 import { TaskFinished } from '@work/domain/events/task-finished.event';
@@ -32,11 +33,13 @@ import {
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-27T09:00:00.000Z');
 const LEON = UserId.of('user_leon');
+const MAYA = UserId.of('user_maya');
 const BACKLOG = StationId.of('station_backlog');
 const TRIAGE = StationId.of('station_triage');
 const SPEC = StationId.of('station_spec');
@@ -372,16 +375,75 @@ describe('Task blocked by other tasks', () => {
     );
   });
 
-  it('stops waiting for a deleted task, and stays in Backlog for a person to move on', () => {
+  it('stops waiting for its last, deleted blocker, stays in Backlog, and asks its creator to start or complete it', () => {
     const first = opened('task_1');
     const second = opened('task_2', { blockedBy: [first] });
 
-    const released = second.blockerDeleted(first.id, LINE, NOW);
+    second.pullEvents();
+    const released = second.blockerDeleted(first.id, LINE, NOW, first.title);
 
     expect(released.blocked).toBe(false);
     expect(released.stationId).toEqual(BACKLOG);
-    expect(lastNote(released)).toContain('A task it waited for was deleted.');
+    expect(released.wantsRun(LINE)).toBe(false);
+    expect(released.awaitingReview).toBe(true);
+    expect(lastNote(released)).toBe(
+      'Its blocker “Web task_1” was deleted. Start it, or complete it.',
+    );
+    expect(
+      released.pullEvents().find((each) => each instanceof TaskAsked),
+    ).toEqual(
+      new TaskAsked(
+        second.id,
+        second.workspaceId,
+        BACKLOG,
+        LEON,
+        NOW,
+        null,
+        'line',
+        false,
+      ),
+    );
     expect(released.blockerDeleted(first.id, LINE, NOW)).toBe(released);
+  });
+
+  it('asks the assignee rather than the creator, and names no blocker whose title it may not show', () => {
+    const first = opened('task_1');
+    const second = opened('task_2', { blockedBy: [first] }).assign(
+      MAYA,
+      TeamMembers.of([LEON, MAYA]),
+    );
+
+    const released = second.blockerDeleted(first.id, LINE, NOW, null);
+
+    expect(released.assignee).toEqual(MAYA);
+    expect(
+      released
+        .pullEvents()
+        .some(
+          (each) => each instanceof TaskAsked && each.assignee?.equals(MAYA),
+        ),
+    ).toBe(true);
+    expect(lastNote(released)).toBe(
+      'A task it waited for was deleted. Start it, or complete it.',
+    );
+  });
+
+  it('asks nobody while it still waits for other tasks', () => {
+    const first = opened('task_1');
+    const other = opened('task_3');
+    const second = opened('task_2', { blockedBy: [first, other] });
+
+    second.pullEvents();
+    const released = second.blockerDeleted(first.id, LINE, NOW, first.title);
+
+    expect(ids(released)).toEqual(['task_3']);
+    expect(released.awaitingReview).toBe(false);
+    expect(
+      released.pullEvents().some((each) => each instanceof TaskAsked),
+    ).toBe(false);
+    expect(lastNote(released)).toBe(
+      'A task it waited for was deleted. It still waits for the others.',
+    );
   });
 
   it('is never stored waiting for itself, twice for one task, or while it runs or is finished', () => {
