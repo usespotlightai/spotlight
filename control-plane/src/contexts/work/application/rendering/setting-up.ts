@@ -8,6 +8,9 @@ const BRANCH = 'spotlight-configuration';
 
 const WORKFLOW = '.github/workflows/spotlight.yml';
 
+const STARTING_THE_WORKFLOW =
+  "Start from this, and add the `TF_VAR_` secrets that the variables need. Its two state steps sign in to Spotlight's state with the job's OIDC token. If the team keeps the state elsewhere, replace those two steps with that backend's credentials:";
+
 const downloadsOf = (release: Release | null): string =>
   `https://github.com/usespotlightai/spotlight/releases/download/${release?.value ?? 'canary'}`;
 
@@ -111,7 +114,12 @@ const ciStep = (
     ci.variables === 'written'
       ? `Spotlight set the repository variables \`${CiSetup.VARIABLES.url}\`, \`${CiSetup.VARIABLES.planTrust}\` and \`${CiSetup.VARIABLES.applyTrust}\`.`
       : `The GitHub App may not write repository variables. In the pull request, tell the person to add these repository variables: \`${CiSetup.VARIABLES.planTrust}\` = \`${ci.pullRequestsTrustId}\`, \`${CiSetup.VARIABLES.applyTrust}\` = \`${ci.defaultBranchTrustId}\`, and \`${CiSetup.VARIABLES.url}\` = the Spotlight address in \`$SPOTLIGHT_URL\`.`,
-    `Add \`${WORKFLOW}\` at the repository root. Start from this, and add the \`TF_VAR_\` secrets that the variables need. Its two state steps sign in to Spotlight's state with the job's OIDC token. If the team keeps the state elsewhere, replace those two steps with that backend's credentials:`,
+    [
+      ci.workflows === 'permitted'
+        ? `Add \`${WORKFLOW}\` at the repository root.`
+        : `The GitHub App may not change workflows, so GitHub refuses a push that adds \`${WORKFLOW}\` or any other file under \`.github/workflows/\`. Do not commit one unless the person tells you that the App may now change workflows. Put the workflow in the pull request description instead, and say plainly that the person must add it as \`${WORKFLOW}\` themselves, because the App may not. They can let the App change workflows by accepting its updated permissions on GitHub.`,
+      STARTING_THE_WORKFLOW,
+    ].join(' '),
     `\`\`\`yaml\n${workflowOf(configFolder.folder, ci.defaultBranch, release)}\n\`\`\``,
     'In the pull request, list each secret the person must add to the repository, and say what it is for. Also say that a pull request from a fork gets no OIDC token from GitHub, so its plan job fails.',
     ...(ci.defaultBranchProtected
@@ -141,7 +149,7 @@ export const SettingUp = {
       each.equals(configFolder.repository),
     );
     const exported = `"$SPOTLIGHT_URL/api/v1/resources/workspaces/${workspaceId}/export"`;
-    const state = `${spotlightUrl.replace(/\/+$/, '')}/api/terraform/workspaces/<slug>/states/default`;
+    const state = `${spotlightUrl}/api/terraform/workspaces/<slug>/states/default`;
 
     return [
       '## Setting up configuration as code',
@@ -184,6 +192,7 @@ export const SettingUp = {
         '- the `backend` in `terraform.tf`. For Spotlight’s, read the workspace’s `slug`, and write the block below with it. Keep this address: inside the sandbox, `$SPOTLIGHT_URL` can be an address that only this host reaches.',
         `\`\`\`\ncurl -fsS -H "Authorization: Bearer $SPOTLIGHT_API_TOKEN" "$SPOTLIGHT_URL/api/v1/resources/workspaces/${workspaceId}"\n\`\`\``,
         `\`\`\`hcl\nbackend "http" {\n  address        = "${state}"\n  lock_address   = "${state}/lock"\n  unlock_address = "${state}/lock"\n  lock_method    = "POST"\n  unlock_method  = "DELETE"\n  username       = "spotlight"\n}\n\`\`\``,
+        '- keep the `provider "spotlight"` block in `terraform.tf` as the export wrote it. Its `url` is this Spotlight’s address, so the folder plans on any computer without `SPOTLIGHT_URL`.',
         '- `locals.tf` for values that two or more resources share, such as a tool list or a `check` command',
         '- a `README.md` that says what the folder configures, which variables to set, and how to plan and apply. If Spotlight keeps the state, say that Terraform reads its token from `TF_HTTP_PASSWORD`: `export TF_HTTP_PASSWORD=$(spotlight token)` after `spotlight login`, and the same command in CI, where it exchanges the job’s OIDC token through the trust.',
         '- a prompt file per station, `prompts/<team>/<line>/<station>.md`, adapted to what you learned',

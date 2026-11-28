@@ -86,7 +86,7 @@ const brief = (
     lines,
     memories,
     memoryFolder,
-    spotlightUrl: 'https://app.usespotlight.ai/',
+    spotlightUrl: 'https://app.usespotlight.ai',
     release,
     extensions,
   });
@@ -411,6 +411,9 @@ describe('ChatBriefing', () => {
         'lock_address   = "https://app.usespotlight.ai/api/terraform/workspaces/<slug>/states/default/lock"',
       );
       expect(briefing).toContain('username       = "spotlight"');
+      expect(briefing).toContain(
+        'keep the `provider "spotlight"` block in `terraform.tf` as the export wrote it',
+      );
       expect(briefing).toContain('TF_HTTP_PASSWORD=$(spotlight token)');
       expect(briefing).toContain(
         'export TF_HTTP_PASSWORD=$SPOTLIGHT_API_TOKEN',
@@ -484,6 +487,7 @@ describe('ChatBriefing', () => {
             pullRequestsTrustId: 'trust_plan',
             defaultBranchTrustId: 'trust_apply',
             variables: 'written',
+            workflows: 'permitted',
             ...ci,
           }),
         ),
@@ -565,6 +569,43 @@ describe('ChatBriefing', () => {
     it('asks the person to add the variables when the GitHub App may not', () => {
       expect(brief(withCi({ variables: 'not-permitted' }))).toContain(
         '`SPOTLIGHT_PLAN_TRUST` = `trust_plan`, `SPOTLIGHT_APPLY_TRUST` = `trust_apply`',
+      );
+    });
+
+    it('tells the agent to add the workflow when the GitHub App may change workflows', () => {
+      const briefing = brief(withCi());
+
+      expect(briefing).toContain(
+        'Add `.github/workflows/spotlight.yml` at the repository root.',
+      );
+      expect(briefing).not.toContain('may not change workflows');
+    });
+
+    it('tells the agent not to push the workflow, but to put it in the pull request, when the GitHub App may not change workflows', () => {
+      const briefing = brief(withCi({ workflows: 'not-permitted' }));
+
+      expect(briefing).toContain(
+        'The GitHub App may not change workflows, so GitHub refuses a push that adds `.github/workflows/spotlight.yml`',
+      );
+      expect(briefing).toContain(
+        'Do not commit one unless the person tells you that the App may now change workflows.',
+      );
+      expect(briefing).toContain(
+        'Put the workflow in the pull request description instead',
+      );
+      expect(briefing).toContain('accepting its updated permissions on GitHub');
+      expect(briefing).not.toContain(
+        'Add `.github/workflows/spotlight.yml` at the repository root.',
+      );
+      expect(briefing).toContain(
+        // oxlint-disable-next-line no-template-curly-in-string -- GitHub Actions expression syntax
+        'SPOTLIGHT_OIDC_TRUST: ${{ vars.SPOTLIGHT_APPLY_TRUST }}',
+      );
+      expect(briefing).toContain(
+        'the person must add it as `.github/workflows/spotlight.yml` themselves, because the App may not. They can let the App change workflows by accepting its updated permissions on GitHub. Start from this, and add the `TF_VAR_` secrets that the variables need.',
+      );
+      expect(briefing).toContain(
+        'If the team keeps the state elsewhere, replace those two steps',
       );
     });
 

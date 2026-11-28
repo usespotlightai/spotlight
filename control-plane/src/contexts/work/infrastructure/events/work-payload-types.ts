@@ -65,6 +65,7 @@ import { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
 import { ToolUsed } from '@work/domain/events/tool-used.event';
 import { Anchor } from '@work/domain/value-objects/anchor.vo';
+import { AppGrants } from '@work/domain/value-objects/app-grants.vo';
 import { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
@@ -112,6 +113,7 @@ import { IntegrationName } from '@work/domain/value-objects/integration-name.vo'
 import { JudgeSettings } from '@work/domain/value-objects/judge-settings.vo';
 import { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { LineRepositories } from '@work/domain/value-objects/line-repositories.vo';
+import { LineSource } from '@work/domain/value-objects/line-source.vo';
 import { Mark } from '@work/domain/value-objects/mark.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
@@ -172,6 +174,7 @@ export const WORK_PAYLOAD_TYPES = [
   JudgeSettings,
   LineMap,
   LineRepositories,
+  LineSource,
   Reaction,
   RefUpdate,
   ReviewIntake,
@@ -212,6 +215,7 @@ export const WORK_PAYLOAD_TYPES = [
   PushedHead,
   PullRequestTitle,
   CiSetup,
+  AppGrants,
   ConfigFolder,
   Mark,
   DiffSide,
