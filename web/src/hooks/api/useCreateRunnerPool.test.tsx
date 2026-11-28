@@ -40,17 +40,17 @@ describe('useCreateRunnerPool', () => {
     createRunnerPool.mockResolvedValue(
       answered(
         201,
-        { key: 'my-computer' },
+        { key: 'self-hosted' },
         { 'Spotlight-Pool-Token': 'spt_pool_secret' },
       ),
     );
     const result = creating();
 
-    act(() => result.current.mutate('my-computer'));
+    act(() => result.current.mutate('self-hosted'));
 
     await waitFor(() =>
       expect(result.current.data).toEqual({
-        key: 'my-computer',
+        key: 'self-hosted',
         token: 'spt_pool_secret',
       }),
     );
@@ -58,7 +58,7 @@ describe('useCreateRunnerPool', () => {
     expect(createRunnerPool).toHaveBeenCalledWith({
       path: { workspaceId: 'workspace_acme' },
       headers: { 'Idempotency-Key': anyKey },
-      body: { key: 'my-computer' },
+      body: { key: 'self-hosted' },
     });
   });
 
@@ -66,16 +66,16 @@ describe('useCreateRunnerPool', () => {
     createRunnerPool.mockResolvedValue(
       answered(409, {
         detail:
-          'There is already a runner-pool at my-computer; import it rather than creating it',
+          'There is already a runner-pool at self-hosted; import it rather than creating it',
       }),
     );
     const result = creating();
 
-    act(() => result.current.mutate('my-computer'));
+    act(() => result.current.mutate('self-hosted'));
 
     await waitFor(() =>
       expect(result.current.error?.message).toBe(
-        'Pool my-computer already exists. Please choose another name.',
+        'Pool self-hosted already exists. Please choose another name.',
       ),
     );
   });
@@ -99,10 +99,10 @@ describe('useCreateRunnerPool', () => {
   });
 
   it('fails when Spotlight answers no token', async () => {
-    createRunnerPool.mockResolvedValue(answered(201, { key: 'my-computer' }));
+    createRunnerPool.mockResolvedValue(answered(201, { key: 'self-hosted' }));
     const result = creating();
 
-    act(() => result.current.mutate('my-computer'));
+    act(() => result.current.mutate('self-hosted'));
 
     await waitFor(() =>
       expect(result.current.error?.message).toBe(

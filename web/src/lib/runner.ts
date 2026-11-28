@@ -420,11 +420,14 @@ export const connectedIn = (
       host.online && host.source.kind === 'pool' && host.source.key === pool,
   );
 
-const SUGGESTED_POOL = 'my-computer';
+const SUGGESTED_POOL = 'self-hosted';
 
 export const suggestedPoolName = (taken: readonly string[]): string => {
   const names = new Set(taken);
-  let n = 1;
+  if (!names.has(SUGGESTED_POOL)) {
+    return SUGGESTED_POOL;
+  }
+  let n = 2;
   while (names.has(`${SUGGESTED_POOL}-${n}`)) {
     n += 1;
   }
