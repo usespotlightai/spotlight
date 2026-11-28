@@ -138,6 +138,13 @@ export class StationAlertFiringResponseDto {
   readonly currency: string | null;
 
   @ApiProperty({
+    example: 1,
+    description:
+      'Of the runs the alert read when it fired, how many timed out; a timed-out run counts as a failed run',
+  })
+  readonly timedOut: number;
+
+  @ApiProperty({
     type: AlertFiringPointResponseDto,
     isArray: true,
     description: 'The measure run by run around the firing, the oldest first',
@@ -158,6 +165,7 @@ export class StationAlertFiringResponseDto {
     this.insightsPeriod = alert.insightsPeriod;
     this.resolvedAt = alert.resolvedAt;
     this.currency = alert.currency;
+    this.timedOut = alert.timedOut;
     this.series = alert.series.map(
       (each) => new AlertFiringPointResponseDto(each),
     );

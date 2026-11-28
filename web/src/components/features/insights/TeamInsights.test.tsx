@@ -198,6 +198,7 @@ const OVERVIEW = partial<InsightsOverview>({
       lineId: 'line_1',
       stationId: 'station_build',
       runs: 12,
+      timedOut: 0,
       signals: [
         {
           signal: 'sent-back',
@@ -487,6 +488,24 @@ describe('TeamInsights', () => {
     ).toBeInTheDocument();
   });
 
+  it('names the runs of a station worth improving that timed out, as run failures', () => {
+    answers.overview = queried({
+      ...OVERVIEW,
+      worthImproving: OVERVIEW.worthImproving.map((each) => ({
+        ...each,
+        timedOut: 2,
+      })),
+    });
+
+    showing();
+
+    expect(
+      screen.getByRole('list', { name: 'Stations worth improving' }),
+    ).toHaveTextContent(
+      '2 runs timed out. A timed-out run counts as a run failure.',
+    );
+  });
+
   it('says which runs no station’s signals count, so a problem outside the stations stays in sight', () => {
     answers.overview = queried({
       ...OVERVIEW,
@@ -597,10 +616,12 @@ describe('TeamInsights', () => {
   it('splits the spend by repository on request, keeping every row inside the scroll container', async () => {
     const user = userEvent.setup();
     const byRepository = Array.from({ length: 12 }, (_, at) => ({
+      kind: 'repository' as const,
       key: `acme/repo-${at}`,
       amount: 12 - at,
       share: (12 - at) / 78,
       runs: at + 1,
+      traced: true,
     }));
     answers.cost = queried({
       ...MIXED_COST,
@@ -626,7 +647,16 @@ describe('TeamInsights', () => {
       cost: {
         ...MIXED_COST.cost,
         spend: { amount: 5, currency: 'USD' },
-        byRepository: [{ key: 'acme/only', amount: 5, share: 1, runs: 1 }],
+        byRepository: [
+          {
+            kind: 'repository',
+            key: 'acme/only',
+            amount: 5,
+            share: 1,
+            runs: 1,
+            traced: true,
+          },
+        ],
       },
     });
 
@@ -636,6 +666,50 @@ describe('TeamInsights', () => {
     const legend = screen.getByRole('list', { name: 'Spend by repository' });
     expect(legend.closest('[data-slot="scroll-area"]')).not.toBeNull();
     expect(within(legend).getAllByRole('listitem')).toHaveLength(1);
+  });
+
+  it('links a station’s spend to its runs, and not the Agent chats’, which Traces does not list', async () => {
+    const user = userEvent.setup();
+    answers.cost = queried({
+      ...MIXED_COST,
+      cost: {
+        ...MIXED_COST.cost,
+        spend: { amount: 5, currency: 'USD' },
+        byStation: [
+          {
+            kind: 'station',
+            key: 'station_build',
+            amount: 4,
+            share: 0.8,
+            runs: 4,
+            traced: true,
+          },
+          {
+            kind: 'agent-chats',
+            key: null,
+            amount: 1,
+            share: 0.2,
+            runs: 2,
+            traced: false,
+          },
+        ],
+      },
+    });
+
+    showing('?tab=cost');
+    await user.click(screen.getByRole('button', { name: 'Station' }));
+
+    const slices = screen.getByRole('list', { name: 'Spend by station' });
+    expect(
+      within(slices).getByRole('link', { name: 'Implementation' }),
+    ).toHaveAttribute(
+      'href',
+      '/w/acme/team/team_1/insights?tab=traces&stationId=station_build',
+    );
+    expect(within(slices).getByText('Agent chats')).toBeInTheDocument();
+    expect(
+      within(slices).queryByRole('link', { name: 'Agent chats' }),
+    ).not.toBeInTheDocument();
   });
 
   it('reads cache share as not reported where it is unknown', () => {

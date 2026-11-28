@@ -5,7 +5,10 @@ import type { InsightsAccess } from '@insights/application/services/insights-acc
 import { UnknownAlertError } from '@insights/domain/exceptions/unknown-alert.error';
 import { alertDeltaOf } from '@insights/domain/services/alert-change';
 import { spendingOf } from '@insights/domain/services/measures';
-import { measureAround } from '@insights/domain/services/station-measures';
+import {
+  measureAround,
+  timedOutThrough,
+} from '@insights/domain/services/station-measures';
 import { AlertId } from '@insights/domain/value-objects/alert-id.vo';
 import type { AlertRule } from '@insights/domain/value-objects/alert-rule.vo';
 import { InsightsPeriod } from '@insights/domain/value-objects/insights-period.vo';
@@ -84,6 +87,7 @@ export class ReadStationAlertHandler implements QueryHandlerPort<
         currency:
           spendingOf(facts.map((each) => each.usage?.spend ?? null)).spend
             ?.currency ?? null,
+        timedOut: timedOutThrough(firing.rule, firing.runId, facts),
         series: measureAround(
           firing.rule,
           { runId: firing.runId, value: firing.reading.value },

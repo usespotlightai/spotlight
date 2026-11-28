@@ -28,13 +28,13 @@ export class HeadlineResponseDto {
     type: MoneyResponseDto,
     nullable: true,
     description:
-      'What the runs that ran cost together; none where nothing was priced or prices came in more than one currency',
+      'What the stations’ runs and the Agent chats’ runs cost together, as on the Cost tab; none where nothing was priced or prices came in more than one currency',
   })
   readonly spend: MoneyResponseDto | null;
 
   @ApiProperty({
     example: 1,
-    description: 'Runs that ran with no price',
+    description: 'Runs, of stations or Agent chats, that ran with no price',
   })
   readonly unpriced: number;
 
@@ -72,7 +72,7 @@ export class HeadlineResponseDto {
   @ApiProperty({
     type: MoneyResponseDto,
     nullable: true,
-    description: 'Spend over merged pull requests',
+    description: 'Spend, Agent chats included, over merged pull requests',
   })
   readonly costPerMerge: MoneyResponseDto | null;
 
@@ -253,7 +253,11 @@ export class DayOutputResponseDto {
   })
   readonly runs: number;
 
-  @ApiProperty({ type: MoneyResponseDto, nullable: true })
+  @ApiProperty({
+    type: MoneyResponseDto,
+    nullable: true,
+    description: 'What the stations’ and the Agent chats’ runs spent that day',
+  })
   readonly spend: MoneyResponseDto | null;
 
   @ApiProperty({
@@ -303,7 +307,7 @@ export class SignalReadingResponseDto {
   @ApiProperty({
     enum: STATION_SIGNALS,
     description:
-      'sent-back: share of runs whose resolution is sent back; checks-failed: share of checked changes that failed; run-failures: share of runs that failed; task-failures: task failures per run; cost: spend per run',
+      'sent-back: share of runs whose resolution is sent back; checks-failed: share of checked changes that failed; run-failures: share of runs that failed or timed out; task-failures: task failures per run; cost: spend per run',
   })
   readonly signal: string;
 
@@ -371,6 +375,13 @@ export class StationWorthImprovingResponseDto {
   readonly runs: number;
 
   @ApiProperty({
+    example: 2,
+    description:
+      'Of those runs, how many timed out; each counts as a run failure of the station',
+  })
+  readonly timedOut: number;
+
+  @ApiProperty({
     type: SignalReadingResponseDto,
     isArray: true,
     description: 'What got worse, or is worse than the team',
@@ -395,6 +406,7 @@ export class StationWorthImprovingResponseDto {
     this.lineId = station.lineId;
     this.stationId = station.stationId;
     this.runs = station.runs;
+    this.timedOut = station.timedOut;
     this.signals = station.signals.map(
       (each) => new SignalReadingResponseDto(each),
     );

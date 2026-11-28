@@ -4,6 +4,7 @@ import {
   measureAround as measureAroundFacts,
   measureOf as measureOfFacts,
   readingOf as readingOfFacts,
+  timedOutThrough,
 } from '@insights/domain/services/station-measures';
 import {
   type AlertMeasure,
@@ -162,6 +163,66 @@ describe('readingOf', () => {
     );
 
     expect(reading).toEqual(through('run_4', 1, 0));
+  });
+
+  it('reads only the station’s own work, so a run that ended outside it never raises an alert', () => {
+    const FAILING = AlertRule.of({
+      measure: 'failed_rate',
+      above: 0.4,
+      over: 2,
+    });
+    const reading = readingOf(
+      FAILING,
+      [
+        endedRecord('run_4', {
+          endedAt: at(4),
+          ending: 'failed',
+          failure: 'refused',
+        }),
+        endedRecord('run_3', {
+          endedAt: at(3),
+          ending: 'exhausted',
+          failure: 'runner-lost',
+        }),
+        endedRecord('run_2', { endedAt: at(2), ending: 'completed' }),
+        endedRecord('run_1', { endedAt: at(1), ending: 'completed' }),
+      ],
+      [],
+    );
+
+    expect(reading).toEqual(through('run_2', 0));
+  });
+
+  it('counts a run that timed out against the station, and says how many of the runs read timed out', () => {
+    const FAILING = AlertRule.of({
+      measure: 'failed_rate',
+      above: 0.4,
+      over: 2,
+    });
+    const records = [
+      endedRecord('run_3', {
+        endedAt: at(3),
+        ending: 'exhausted',
+        failure: 'timed-out',
+      }),
+      endedRecord('run_2', { endedAt: at(2), ending: 'completed' }),
+      endedRecord('run_1', {
+        endedAt: at(1),
+        ending: 'exhausted',
+        failure: 'timed-out',
+      }),
+    ];
+
+    expect(readingOf(FAILING, records, [])).toEqual(through('run_3', 0.5));
+    expect(
+      timedOutThrough(FAILING, RunId.of('run_3'), factsWith(records)),
+    ).toBe(1);
+    expect(
+      timedOutThrough(FAILING, RunId.of('run_2'), factsWith(records)),
+    ).toBe(1);
+    expect(
+      timedOutThrough(FAILING, RunId.of('run_gone'), factsWith(records)),
+    ).toBe(0);
   });
 
   it('reads nothing until there are enough runs to compare', () => {

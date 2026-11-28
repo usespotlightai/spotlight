@@ -59,8 +59,10 @@ export function CostSlices({ slicesOf, currency, named }: CostSlicesProps) {
           compact
         >
           {slices.map((slice) => {
-            const label = named(dimension, slice.key);
-            const filter = sliceFilter(dimension, slice.key);
+            const label = named(slice.kind, slice.key);
+            const filter = slice.traced
+              ? sliceFilter(dimension, slice.key)
+              : null;
 
             return (
               <li

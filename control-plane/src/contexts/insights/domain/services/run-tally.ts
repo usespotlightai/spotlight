@@ -17,6 +17,7 @@ export interface RunTally {
   readonly runs: number;
   readonly cancelled: number;
   readonly failed: number;
+  readonly timedOut: number;
   readonly failedRate: number | null;
   readonly stopped: number;
   readonly checksPassed: number;
@@ -67,7 +68,8 @@ export const runTally = (facts: readonly RunFact[]): RunTally => {
   return tallyOf({
     runs: ran.length,
     cancelled: count(facts, (each) => !each.ran),
-    failed: count(ran, (each) => each.ending === 'failed'),
+    failed: count(ran, (each) => each.failed),
+    timedOut: count(ran, (each) => each.timedOut),
     stopped: count(ran, (each) => each.ending === 'stopped'),
     checksPassed: count(ran, (each) => each.checks === 'passed'),
     checksFailed: count(ran, (each) => each.checks === 'failed'),
@@ -96,6 +98,7 @@ export const NO_RUNS: TallyCounts = {
   runs: 0,
   cancelled: 0,
   failed: 0,
+  timedOut: 0,
   stopped: 0,
   checksPassed: 0,
   checksFailed: 0,
@@ -113,6 +116,7 @@ export const tallyOf = (counts: TallyCounts): RunTally => ({
   runs: counts.runs,
   cancelled: counts.cancelled,
   failed: counts.failed,
+  timedOut: counts.timedOut,
   failedRate: rateOf(counts.failed, counts.runs),
   stopped: counts.stopped,
   checksPassed: counts.checksPassed,

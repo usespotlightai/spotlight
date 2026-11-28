@@ -31,5 +31,6 @@ export interface StationAlertDto {
   readonly insightsPeriod: InsightsPeriodName;
   readonly resolvedAt: string | null;
   readonly currency: string | null;
+  readonly timedOut: number;
   readonly series: readonly AlertPointDto[];
 }
