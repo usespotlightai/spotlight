@@ -48,5 +48,17 @@ describe('offlineWordsOf', () => {
     expect(offlineWordsOf({ hosts: [], since: null }, 'run')).toBe(
       'Queued: no host that can take this run is online.',
     );
+    expect(offlineWordsOf({ hosts: [], since: null }, 'chat')).toBe(
+      'Queued: no host that can take this chat is online.',
+    );
+  });
+
+  it('gives no time when it does not know since when the hosts are offline', () => {
+    expect(offlineWordsOf({ hosts: ['dev-host'], since: null }, 'run')).toBe(
+      'Queued: dev-host, the only host that can take this run, has been offline.',
+    );
+    expect(
+      offlineWordsOf({ hosts: ['dev-host', 'ci-host'], since: null }, 'chat'),
+    ).toBe('Queued: the 2 hosts that can take this chat have been offline.');
   });
 });
