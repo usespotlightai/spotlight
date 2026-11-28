@@ -4,6 +4,8 @@ import {
   Hook,
 } from '@integrations/domain/value-objects/hook.vo';
 import {
+  BRIEF_DESCRIPTION,
+  BRIEF_EXAMPLE,
   HookMatchDto,
   HookOidcDto,
   HookStepDto,
@@ -56,6 +58,12 @@ export class HookDefinitionRequestDto {
 
   @ApiProperty({ type: [HookStepDto] })
   readonly steps!: HookStepDto[];
+
+  @ApiPropertyOptional({
+    example: BRIEF_EXAMPLE,
+    description: BRIEF_DESCRIPTION,
+  })
+  readonly brief?: string;
 
   @ApiPropertyOptional({ type: HookSigningRequestDto, nullable: true })
   readonly signing?: HookSigningRequestDto | null;

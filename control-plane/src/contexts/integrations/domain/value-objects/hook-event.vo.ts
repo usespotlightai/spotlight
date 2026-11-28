@@ -7,6 +7,7 @@ interface HookEventTraits {
   readonly inRun: boolean;
   readonly aboutTool: boolean;
   readonly aboutChanges: boolean;
+  readonly briefsTheRun: boolean;
 }
 
 const HOOK_EVENT_TRAITS = {
@@ -15,54 +16,63 @@ const HOOK_EVENT_TRAITS = {
     inRun: true,
     aboutTool: true,
     aboutChanges: false,
+    briefsTheRun: false,
   },
   'tool.used': {
     timing: 'after',
     inRun: true,
     aboutTool: true,
     aboutChanges: false,
+    briefsTheRun: false,
   },
   'run.starting': {
     timing: 'before',
     inRun: true,
     aboutTool: false,
     aboutChanges: false,
+    briefsTheRun: true,
   },
   'run.ended': {
     timing: 'after',
     inRun: true,
     aboutTool: false,
     aboutChanges: false,
+    briefsTheRun: false,
   },
   'handover.submitting': {
     timing: 'before',
     inRun: true,
     aboutTool: false,
     aboutChanges: false,
+    briefsTheRun: false,
   },
   'pull-request.opening': {
     timing: 'before',
     inRun: true,
     aboutTool: false,
     aboutChanges: true,
+    briefsTheRun: false,
   },
   'pull-request.merged': {
     timing: 'after',
     inRun: false,
     aboutTool: false,
     aboutChanges: true,
+    briefsTheRun: false,
   },
   'task.opened': {
     timing: 'after',
     inRun: false,
     aboutTool: false,
     aboutChanges: false,
+    briefsTheRun: false,
   },
   'task.moved': {
     timing: 'after',
     inRun: false,
     aboutTool: false,
     aboutChanges: false,
+    briefsTheRun: false,
   },
 } as const satisfies Readonly<Record<string, HookEventTraits>>;
 
@@ -110,6 +120,10 @@ export class HookEvent {
 
   get aboutChanges(): boolean {
     return HOOK_EVENT_TRAITS[this.name].aboutChanges;
+  }
+
+  get briefsTheRun(): boolean {
+    return HOOK_EVENT_TRAITS[this.name].briefsTheRun;
   }
 
   get matchedAfterChanges(): boolean {

@@ -5,13 +5,20 @@ import type {
 } from '@runs/application/ports/run-journal.port';
 import { controlPlaneEntryText } from '@runs/application/rendering/journal-entry.text';
 import {
+  HOOK_BRIEFED,
   HOOK_CALLED,
+  HOOK_UNBRIEFED,
   isControlPlaneType,
   PROVISION_FAILED,
   RUN_PAUSED,
+  TOOL_METERED,
 } from '@runs/domain/value-objects/journal-entry-type';
 import { decoded } from '@runs/infrastructure/journal/journalled';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import {
+  isModelCost,
+  type ModelCost,
+} from '@shared-kernel/domain/value-objects/model-usage.vo';
 
 const encoded = (value: object): string =>
   Buffer.from(JSON.stringify(value), 'utf8').toString('base64');
@@ -27,6 +34,12 @@ export const encodedFacts = (entry: ControlPlaneEntry): string => {
       return encoded({ failure: entry.failure, detail: entry.detail });
     case RUN_PAUSED:
       return encoded({ resumesAtOnce: entry.resumesAtOnce });
+    case TOOL_METERED:
+      return encoded(entry.call);
+    case HOOK_BRIEFED:
+      return encoded({ hook: entry.hook, text: entry.text });
+    case HOOK_UNBRIEFED:
+      return encoded({ hook: entry.hook });
   }
 };
 
@@ -90,6 +103,62 @@ const hookCalledOf = (stored: Stored): ControlPlaneFacts | null => {
       failed: stored.failed,
       startedAt: new Date(startedAt),
       ms: stored.ms,
+      note: text(stored.note),
+    },
+  };
+};
+
+const isCount = (value: unknown): value is number | null =>
+  value === null ||
+  (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
+
+const costOf = (value: unknown): ModelCost | null | undefined => {
+  if (value === null) {
+    return null;
+  }
+  if (!isStored(value)) {
+    return undefined;
+  }
+
+  const { amount, currency } = value;
+
+  return typeof amount === 'number' &&
+    typeof currency === 'string' &&
+    isModelCost({ amount, currency })
+    ? { amount, currency }
+    : undefined;
+};
+
+const toolMeteredOf = (stored: Stored): ControlPlaneFacts | null => {
+  const tool = text(stored.tool);
+  const integration = text(stored.integration);
+  const cost = costOf(stored.cost);
+  const { inputTokens, outputTokens } = stored;
+
+  if (
+    tool === null ||
+    integration === null ||
+    cost === undefined ||
+    typeof stored.attempt !== 'number' ||
+    (stored.hook !== null && typeof stored.hook !== 'string') ||
+    (stored.model !== null && typeof stored.model !== 'string') ||
+    !isCount(inputTokens) ||
+    !isCount(outputTokens)
+  ) {
+    return null;
+  }
+
+  return {
+    type: TOOL_METERED,
+    call: {
+      attempt: stored.attempt,
+      tool,
+      integration,
+      hook: stored.hook,
+      model: stored.model,
+      inputTokens,
+      outputTokens,
+      cost,
     },
   };
 };
@@ -110,6 +179,21 @@ const readFacts = (type: string, stored: Stored): ControlPlaneFacts | null => {
       return typeof stored.resumesAtOnce === 'boolean'
         ? { type: RUN_PAUSED, resumesAtOnce: stored.resumesAtOnce }
         : null;
+    case TOOL_METERED:
+      return toolMeteredOf(stored);
+    case HOOK_BRIEFED: {
+      const hook = text(stored.hook);
+      const brief = text(stored.text);
+
+      return hook === null || brief === null
+        ? null
+        : { type: HOOK_BRIEFED, hook, text: brief };
+    }
+    case HOOK_UNBRIEFED: {
+      const hook = text(stored.hook);
+
+      return hook === null ? null : { type: HOOK_UNBRIEFED, hook };
+    }
     default:
       return null;
   }

@@ -9,17 +9,16 @@ import type { ContentHashPort } from '@runs/application/ports/content-hash.port'
 import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.port';
 import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import type { RunFileSources } from '@runs/application/services/run-file-sources.service';
-import { RunReadModel } from '@runs/application/services/run-read-model.service';
 import { Runs } from '@runs/application/services/runs.service';
 import { RunEnded } from '@runs/domain/events/run-ended.event';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import { DrizzleRunJournal } from '@runs/infrastructure/persistence/drizzle/ledgers/run-journal.ledger';
 import { DrizzleRunUsages } from '@runs/infrastructure/persistence/drizzle/ledgers/run-usages.ledger';
-import { DrizzleRunFactsReader } from '@runs/infrastructure/persistence/drizzle/readers/run-facts.reader';
 import { DrizzleRunRepository } from '@runs/infrastructure/persistence/drizzle/repositories/run.repository';
 import type { RunEndedIntegrationEvent } from '@shared-kernel/application/integration-events/run-ended.integration-event';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { DomainEventDispatcher } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -45,6 +44,7 @@ import fc from 'fast-check';
 import { afterAll, beforeAll, describe, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { insertRuns } from './support/ended-runs';
 import { requestedBySpec } from './support/runs';
 import * as schema from './support/schema';
 
@@ -161,7 +161,7 @@ const runsAt = (at: number) => {
 const claimedRun = async (): Promise<string> => {
   const id = randomUUID();
 
-  await database.db.insert(schema.run).values({
+  await insertRuns(database.db, {
     id,
     workspaceId: `ws_${id}`,
     harness: 'dev',
@@ -372,12 +372,12 @@ const usageRecorded: DomainEvent[] = [];
 
 const recordingOf = (event: RunEnded) => (): Promise<void> =>
   new RecordRunUsage(
-    new RunReadModel(new DrizzleRunFactsReader(context)),
     new DrizzleRunUsages(context, {
       dispatch: async (events) =>
         context.afterCommit(() => usageRecorded.push(...events)),
     }),
     launch,
+    partial<LoggerPort>({ warn: () => undefined }),
   ).onRunEnded(event);
 
 const endedRunWith = async (

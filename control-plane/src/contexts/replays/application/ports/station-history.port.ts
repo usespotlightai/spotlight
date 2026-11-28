@@ -1,15 +1,26 @@
+import type { UnknownRunUsageFacts } from '@runs/application/ports/run-usage-reader.port';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
 export const STATION_HISTORY = Symbol('REPLAYS_STATION_HISTORY');
 
-export interface HistoryRunUsage {
+export interface HistoryRunCost {
+  readonly amount: number;
+  readonly currency: string;
+}
+
+interface MeasuredHistoryRunUsage {
+  readonly known: true;
   readonly ms: number | null;
   readonly steps: number;
   readonly errors: number;
   readonly contextTokens: number | null;
-  readonly cost: number | null;
+  readonly totalCost: number | null;
   readonly currency: string | null;
+  readonly spentCosts: readonly HistoryRunCost[];
+  readonly unpricedCalls: number;
 }
+
+export type HistoryRunUsage = MeasuredHistoryRunUsage | UnknownRunUsageFacts;
 
 export interface HistoryRun {
   readonly runId: string;

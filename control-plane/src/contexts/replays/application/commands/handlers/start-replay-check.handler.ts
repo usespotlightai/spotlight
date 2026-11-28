@@ -7,6 +7,11 @@ import type { DependencyFactsPort } from '@replays/application/ports/dependency-
 import type { HashPort } from '@replays/application/ports/hash.port';
 import type { StationView } from '@replays/application/ports/lines.port';
 import type { PeoplePort } from '@replays/application/ports/people.port';
+import type {
+  LiveStartingHook,
+  PlannedHookReading,
+  PlannedHooksPort,
+} from '@replays/application/ports/planned-hooks.port';
 import type { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
 import type { JudgeCalibrations } from '@replays/application/services/judge-calibrations.service';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
@@ -26,7 +31,10 @@ import { UnknownReplaySetError } from '@replays/domain/exceptions/unknown-replay
 import { UnknownStationError } from '@replays/domain/exceptions/unknown-station.error';
 import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
-import { dependenciesChanged } from '@replays/domain/services/dependency-reach';
+import {
+  dependenciesChanged,
+  hooksToReplay,
+} from '@replays/domain/services/dependency-reach';
 import {
   type ScoredLive,
   type ScoringField,
@@ -44,8 +52,10 @@ import { PlannedReference } from '@replays/domain/value-objects/planned-referenc
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
+import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
 import type { ReusedReplays } from '@replays/domain/value-objects/reused-replays.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
+import { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
 import { StationPath } from '@replays/domain/value-objects/station-path.vo';
 import {
   forbiddenTo,
@@ -66,6 +76,7 @@ import {
   createIdempotently,
   lookupIdempotentCreate,
 } from '@shared-kernel/application/services/create-idempotently';
+import { canonicalJson } from '@shared-kernel/domain/canonical-json';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { IdempotencyKey } from '@shared-kernel/domain/value-objects/idempotency-key.vo';
@@ -96,14 +107,42 @@ const withRunsToReplay = (opened: Opened): Gated | NoRunsToReplay => {
   };
 };
 
+const startingHooksAsPlanned = (
+  live: readonly LiveStartingHook[],
+  planned: ReplayedHooks,
+  readings: readonly PlannedHookReading[],
+): readonly LiveStartingHook[] => [
+  ...live.filter(
+    (hook) => !planned.hooks.some((each) => each.key === hook.key),
+  ),
+  ...planned.hooks.flatMap(({ key, removed }) => {
+    const written = readings.find((each) => each.key === key)?.written ?? null;
+
+    return removed || written === null ? [] : [{ key, written }];
+  }),
+];
+
+interface CheckedHooks {
+  readonly hooks: ReplayedHooks;
+  readonly readings: readonly PlannedHookReading[];
+}
+
 interface ReuseFacts {
   readonly reused: ReusedReplays | null;
   readonly judge: JudgeCalibration | null;
 }
 
+type Validated = Extract<ValidatedCandidate, { ok: true }>;
+
 interface Prepared {
   readonly scored: ScoredLive;
-  readonly validated: Extract<ValidatedCandidate, { ok: true }>;
+  readonly validated: Validated;
+  readonly hooks: ReplayedHooks;
+}
+
+interface DependencyChanged {
+  readonly outcome: 'dependency-changed';
+  readonly changed: readonly Dependency[];
 }
 
 type Unprepared =
@@ -112,10 +151,7 @@ type Unprepared =
       readonly outcome: 'unchanged';
       readonly scoringPinnedToLive: readonly ScoringField[];
     }
-  | {
-      readonly outcome: 'dependency-changed';
-      readonly changed: readonly Dependency[];
-    };
+  | DependencyChanged;
 
 interface Planned {
   readonly station: unknown;
@@ -148,6 +184,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     private readonly logger: LoggerPort,
     private readonly calibrations: Pick<JudgeCalibrations, 'liveAt'>,
     private readonly dependencies: DependencyFactsPort,
+    private readonly plannedHooks: PlannedHooksPort,
   ) {}
 
   async execute(
@@ -339,47 +376,103 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       return { outcome: 'invalid', problems: validated.problems };
     }
 
-    const changed = await this.changedDependencies(opened, validated, planned);
+    const checked = await this.checkedDependencies(opened, validated, planned);
 
-    if (changed.length > 0) {
-      return { outcome: 'dependency-changed', changed };
+    if ('outcome' in checked) {
+      return checked;
     }
 
-    if (validated.hashes.runsAs(validated.liveHashes)) {
+    const { hooks, readings } = checked;
+
+    if (hooks.isEmpty && validated.hashes.runsAs(validated.liveHashes)) {
       return {
         outcome: 'unchanged',
         scoringPinnedToLive: scored.scoringPinnedToLive,
       };
     }
 
-    return { scored, validated };
-  }
+    const starting = await this.plannedHooks.startingAt(station.teamId, {
+      lineKey: station.lineKey,
+      stationKey: station.key,
+    });
 
-  private async changedDependencies(
-    { station, address }: Opened,
-    validated: Extract<ValidatedCandidate, { ok: true }>,
-    planned: Planned,
-  ): Promise<readonly Dependency[]> {
-    if (planned.changed.isEmpty) {
-      return [];
+    if (hooks.isEmpty && starting.length === 0) {
+      return { scored, validated, hooks };
     }
 
-    return dependenciesChanged(
-      [validated.liveDependsOn, validated.dependsOn],
-      planned.changed,
-      await this.dependencies.of(
-        {
-          workspaceId: station.workspaceId,
-          teamId: station.teamId,
-          teamKey: address.teamKey,
-          lineKey: station.lineKey,
-          stationKey: station.key,
-        },
-        planned.changed.secrets,
-        planned.changed.hooks,
-        planned.changed.integrations,
+    const hashes = this.hashedWith(
+      validated.hashes,
+      startingHooksAsPlanned(starting, hooks, readings),
+    );
+    const liveHashes = this.hashedWith(validated.liveHashes, starting);
+
+    if (hashes.runsAs(liveHashes)) {
+      return {
+        outcome: 'unchanged',
+        scoringPinnedToLive: scored.scoringPinnedToLive,
+      };
+    }
+
+    return { scored, validated: { ...validated, hashes, liveHashes }, hooks };
+  }
+
+  private hashedWith(
+    hashes: StationHashes,
+    hooks: readonly LiveStartingHook[],
+  ): StationHashes {
+    const written = canonicalJson(
+      Object.fromEntries(
+        hooks.map(({ key, written: definition }) => [key, definition]),
       ),
     );
+
+    return StationHashes.of({
+      behaviour: this.hash.sha256(`${hashes.behaviour}\n${written}`),
+      scoring: hashes.scoring,
+    });
+  }
+
+  private async checkedDependencies(
+    { station, address }: Opened,
+    validated: Validated,
+    planned: Planned,
+  ): Promise<CheckedHooks | Invalid | DependencyChanged> {
+    if (planned.changed.isEmpty) {
+      return { hooks: ReplayedHooks.none(), readings: [] };
+    }
+
+    const readings = await this.plannedHooks.read(
+      station.teamId,
+      planned.changed.hooks,
+    );
+    const problems = readings.flatMap((each) => each.problems);
+
+    if (problems.length > 0) {
+      return { outcome: 'invalid', problems };
+    }
+
+    const facts = await this.dependencies.of(
+      {
+        workspaceId: station.workspaceId,
+        teamId: station.teamId,
+        teamKey: address.teamKey,
+        lineKey: station.lineKey,
+        stationKey: station.key,
+      },
+      planned.changed.secrets,
+      planned.changed.hooks,
+      planned.changed.integrations,
+    );
+    const changed = dependenciesChanged(
+      [validated.liveDependsOn, validated.dependsOn],
+      planned.changed,
+      facts,
+      readings.filter((each) => each.replayable).map((each) => each.key),
+    );
+
+    return changed.length > 0
+      ? { outcome: 'dependency-changed', changed }
+      : { hooks: hooksToReplay(planned.changed, facts), readings };
   }
 
   private async reusable(
@@ -418,7 +511,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
 
   private candidateOf(
     gated: Gated,
-    { scored, validated }: Prepared,
+    { scored, validated, hooks }: Prepared,
     planned: Planned,
   ): Candidate {
     return Candidate.plan({
@@ -432,6 +525,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       changedFrom: validated.changedFrom,
       reference: planned.reference,
       line: planned.line,
+      hooks,
       at: this.clock.now(),
     });
   }

@@ -25,6 +25,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served } from './support/app';
 import { bodyOf } from './support/body';
+import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
 import { deleteRunnersOf } from './support/runners';
 import { aDispatch, requestedByTask } from './support/runs';
@@ -182,7 +183,7 @@ const aTaskRun = async (
 ): Promise<string> => {
   const runId = randomUUID();
 
-  await db.insert(schema.run).values({
+  await insertRuns(db, {
     id: runId,
     workspaceId: team.workspaceId.value,
     ...requestedByTask(taskId, { teamId: team.teamId.value }),
@@ -244,7 +245,7 @@ const untilUsageRecorded = (runId: string) =>
           sql`(${schema.eventOutbox.payload} ->> 'runId' = ${runId} OR ${schema.eventOutbox.payload} -> 'runId' ->> 'value' = ${runId})`,
         ),
       );
-    const usageRecorded = await published('runs.run-usage-recorded.v1', runId);
+    const usageRecorded = await published('runs.run-usage-recorded.v2', runId);
 
     return pending.length === 0 && usageRecorded.length > 0;
   });
@@ -595,10 +596,10 @@ describe('a search run ending', () => {
     expect(
       Number.isNaN(Date.parse(typeof endedAt === 'string' ? endedAt : '')),
     ).toBe(false);
-    expect(await published('runs.run-usage-recorded.v1', runId)).toEqual([
+    expect(await published('runs.run-usage-recorded.v2', runId)).toEqual([
       {
         payload: expect.objectContaining({
-          kind: 'runs.run-usage-recorded.v1',
+          kind: 'runs.run-usage-recorded.v2',
           requester: expect.objectContaining({
             owner: 'replays',
             kind: 'search',

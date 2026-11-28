@@ -249,6 +249,7 @@ const handlers = (over: { permitted?: boolean } = {}) => {
     when: null,
     vars: {},
     steps: [],
+    brief: null,
     signing: null,
     failure: 'continue',
     timeoutSeconds: 10,
@@ -261,6 +262,8 @@ const handlers = (over: { permitted?: boolean } = {}) => {
       teamId.equals(CORE.id) ? [hookOf('hook_audit', CORE, 'audit')] : [],
     ),
     mayFireAt: vi.fn(async () => []),
+    readPlanned: vi.fn(async () => []),
+    startingAt: vi.fn(async () => []),
   } satisfies HookConfigsPort;
   const profileOf = (id: string, key: string): HarnessProfileRecord => ({
     id,

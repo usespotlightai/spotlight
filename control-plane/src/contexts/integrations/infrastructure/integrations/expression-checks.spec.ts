@@ -413,7 +413,7 @@ describe('the positions an expression is written at', () => {
     expect(listed('integration.webhook.events[*].when')).toEqual({
       position: expect.anything() as unknown,
       returns: 'bool',
-      addedVariables: ['item'],
+      addedVariables: ['item', 'lookup'],
       variables: [
         { name: 'body', type: 'dyn', fields: [] },
         { name: 'headers', type: 'dyn', fields: [] },
@@ -439,6 +439,7 @@ describe('the positions an expression is written at', () => {
       },
       { by: 'notice', variables: ['notice', 'target', 'uploaded'] },
       { by: 'tool', variables: ['inputs', 'task'] },
+      { by: 'lookup', variables: ['inputs'] },
       { by: 'schedule', variables: [] },
     ]);
     expect(
@@ -446,6 +447,7 @@ describe('the positions an expression is written at', () => {
     ).toEqual(['task', 'inbox-request']);
     expect(listed('integration.tools[*].output')?.calls).toEqual([
       { by: 'tool', variables: ['inputs', 'task'] },
+      { by: 'lookup', variables: ['inputs'] },
     ]);
     expect(listed('integration.tools[*].inputs[*].default')?.calls).toEqual([]);
   });
@@ -572,6 +574,7 @@ describe('the positions an expression is written at', () => {
 
     const chatting = (happening: string) => ({
       when: NOPE,
+      lookup: { call: 'clef.decide', with: { text: NOPE } },
       raise: {
         happening,
         message: NOPE,
@@ -604,7 +607,16 @@ describe('the positions an expression is written at', () => {
         events: [event('kitchen.polled'), chatting('kitchen.answered')],
       },
       actions: {
-        k: { request },
+        k: {
+          request,
+          usage: {
+            inputTokens: NOPE,
+            outputTokens: NOPE,
+            cost: NOPE,
+            currency: NOPE,
+            model: NOPE,
+          },
+        },
         u: {
           uploads: {
             each: NOPE,

@@ -541,6 +541,8 @@ const REMOVED_STATION = 'A removed station';
 
 const AGENT_CHATS = 'Agent chats';
 
+const TOOL_MODELS = 'Tool models';
+
 export const formatStation = (names: StationNames, stationId: string): string =>
   names.get(stationId)?.stationName ?? REMOVED_STATION;
 
@@ -766,6 +768,8 @@ export const sliceNamer =
         return key === null ? REMOVED_STATION : formatStation(names, key);
       case 'agent-chats':
         return AGENT_CHATS;
+      case 'tool-models':
+        return TOOL_MODELS;
       case 'repository':
         return formatRepository(key);
     }
@@ -837,6 +841,7 @@ export const sankeyOf = (
 
 const SANKEY_DEPTH: Record<CostFlowNode['kind'], number> = {
   model: 0,
+  'tool-models': 0,
   station: 1,
   'agent-chats': 1,
   repository: 2,
@@ -919,6 +924,7 @@ export type FlowLinkRow = {
 
 const STAGE_NAMES: Record<CostFlowNode['kind'], string> = {
   model: 'Model to station',
+  'tool-models': 'Model to station',
   station: 'Station to repository',
   'agent-chats': 'Agent chats to repository',
   repository: 'Repository',

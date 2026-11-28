@@ -1,6 +1,7 @@
 import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { ReplayEnded } from '@replays/domain/events/replay-ended.event';
+import type { ReplaySpendChanged } from '@replays/domain/events/replay-spend-changed.event';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { chargeOf } from '@replays/domain/services/replay-charge';
@@ -64,6 +65,16 @@ export class RecordSearchProgress {
           minGain,
         ),
       );
+    });
+  }
+
+  replaySpendChanged(event: ReplaySpendChanged): Promise<void> {
+    return this.changing(event.searchId, async (search) => {
+      const replay = await this.replays.find(event.replayId);
+
+      return replay
+        ? search.replaySpent(event.replayId, chargeOf(replay))
+        : search;
     });
   }
 

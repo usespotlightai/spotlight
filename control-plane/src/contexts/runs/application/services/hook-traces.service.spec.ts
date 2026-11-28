@@ -44,6 +44,7 @@ const CALL: HookCallTrace = {
   failed: false,
   startedAt: NOW,
   ms: 120,
+  note: null,
 };
 
 const tracing = (run: Run | null = onSecondAttempt()) => {
@@ -53,6 +54,7 @@ const tracing = (run: Run | null = onSecondAttempt()) => {
       seq: seq--,
       type: entry.type,
       at: entry.at,
+      inserted: true,
     }),
   );
   const publish = vi.fn();
@@ -64,6 +66,7 @@ const tracing = (run: Run | null = onSecondAttempt()) => {
       partial<RunRepository>({ findById: async () => run }),
       partial<RunJournalPort>({ appendControlPlaneEntry }),
       partial<RunStreamPort>({ publish }),
+      { generate: () => 'call_1' },
     ),
   };
 };
@@ -81,6 +84,7 @@ describe('HookTraces', () => {
         call: CALL,
         at: new Date(NOW.getTime() + 120),
       },
+      'call_1',
     );
   });
 
@@ -111,6 +115,7 @@ describe('HookTraces', () => {
     expect(appendControlPlaneEntry).toHaveBeenCalledWith(
       RunAttempt.of(RunId.of('run_1'), 1),
       expect.anything(),
+      'call_1',
     );
   });
 

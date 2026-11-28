@@ -3,8 +3,12 @@ import type { FactRecorder } from '@insights/application/services/fact-recorder.
 import { RunRecord } from '@insights/domain/aggregates/run-record.aggregate';
 import type { RunRecordRepository } from '@insights/domain/repositories/run-record.repository';
 import { FactOwner } from '@insights/domain/value-objects/fact-owner.vo';
+import { MeteredSpend } from '@insights/domain/value-objects/metered-spend.vo';
 import { RunTools } from '@insights/domain/value-objects/run-tools.vo';
-import { RunUsage } from '@insights/domain/value-objects/run-usage.vo';
+import {
+  type Money,
+  RunUsage,
+} from '@insights/domain/value-objects/run-usage.vo';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { LatencyHistogram } from '@shared-kernel/domain/value-objects/latency-histogram.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -28,14 +32,20 @@ export interface RunUsageReceived {
   readonly changedLines: number;
   readonly contextTokens: number | null;
   readonly contextWindow: number | null;
-  readonly cost: number | null;
-  readonly currency: string | null;
+  readonly harnessCost: number | null;
+  readonly harnessCurrency: string | null;
   readonly inputTokens: number | null;
   readonly outputTokens: number | null;
   readonly cacheReadTokens: number | null;
   readonly cacheWriteTokens: number | null;
   readonly servers: readonly ServerCallsReceived[];
   readonly skillsRead: readonly string[];
+  readonly metered: {
+    readonly calls: number;
+    readonly inputTokens: number;
+    readonly outputTokens: number;
+    readonly cost: Money | null;
+  };
 }
 
 export class RecordRunUsageSummary {
@@ -62,8 +72,9 @@ export class RecordRunUsageSummary {
       changedLines: event.changedLines,
       contextTokens: event.contextTokens,
       contextWindow: event.contextWindow,
-      amount: event.cost,
-      currency: event.currency,
+      harnessCost: event.harnessCost,
+      harnessCurrency: event.harnessCurrency,
+      metered: MeteredSpend.of(event.metered),
       tokens: {
         input: event.inputTokens,
         output: event.outputTokens,

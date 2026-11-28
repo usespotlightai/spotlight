@@ -45,12 +45,15 @@ const stored: ReceivedDelivery = {
 
 const reading = (
   carried: readonly Happened[],
-  over: { workspaceId?: string | null } = {},
+  over: { workspaceId?: string | null; unread?: number } = {},
 ) => {
   const react = vi.fn(async (): Promise<HappeningsReaction> => ({
     kind: 'reacted',
   }));
-  const read = vi.fn(async () => carried);
+  const read = vi.fn(async () => ({
+    happenings: carried,
+    unread: over.unread ?? 0,
+  }));
   const causation = causationInMemory();
   const chains: string[] = [];
   const firings = partial<HookFiringHistoryPort>({
@@ -214,6 +217,33 @@ describe('ReadDeliveryHandler', () => {
     await expect(
       handler.execute(new ReadDeliveryCommand(stored)),
     ).rejects.toThrow('a bug');
+  });
+
+  it('reacts to what it read, then fails for good where a lookup limit left events unread', async () => {
+    const { handler, react } = reading([payloadOf()], { unread: 3 });
+
+    await expect(
+      handler.execute(new ReadDeliveryCommand(stored)),
+    ).resolves.toEqual(
+      DeliveryFailure.permanent(
+        'The delivery reached the limit of 20 lookup calls in one read, so it did not read 3 of its events',
+      ),
+    );
+    expect(react).toHaveBeenCalledOnce();
+  });
+
+  it('fails for good where a lookup limit left events unread and nothing else was new', async () => {
+    const { handler, react, logger } = reading([], { unread: 1 });
+
+    await expect(
+      handler.execute(new ReadDeliveryCommand(stored)),
+    ).resolves.toEqual(
+      DeliveryFailure.permanent(
+        'The delivery reached the limit of 20 lookup calls in one read, so it did not read 1 of its events',
+      ),
+    );
+    expect(react).not.toHaveBeenCalled();
+    expect(logger.info).not.toHaveBeenCalled();
   });
 
   it('has no failure for a delivery it read', async () => {

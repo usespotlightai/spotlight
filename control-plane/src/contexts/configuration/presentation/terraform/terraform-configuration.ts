@@ -875,6 +875,7 @@ const hook = (
         'steps',
         resource.steps.map((each) => hookStep(resource.teamKey, each, refer)),
       ),
+      ...(resource.brief === null ? [] : [attribute('brief', resource.brief)]),
     ],
     {
       variables: signed

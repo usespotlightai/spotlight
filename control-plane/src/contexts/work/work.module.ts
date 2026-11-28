@@ -25,6 +25,7 @@ import { TASK_LINKS } from '@work/application/ports/task-links.port';
 import { TASK_NOTES_FROM_HOOKS } from '@work/application/ports/task-notes-from-hooks.port';
 import { TASK_VIEWS } from '@work/application/ports/task-views.port';
 import { TRACE_SCOPES } from '@work/application/ports/trace-scopes.port';
+import { TRIAL_START_HOOKS } from '@work/application/ports/trial-start-hooks.port';
 import { TRIALABLE_RUNS } from '@work/application/ports/trialable-runs.port';
 import { WORK_RUN_LOOKUP } from '@work/application/ports/work-run-lookup.port';
 import { WORK_TASK_LOOKUP } from '@work/application/ports/work-task-lookup.port';
@@ -60,6 +61,7 @@ const BINDINGS = contextBindings([STATION_DELETION_GUARD]);
     TRIALABLE_RUNS,
     STATION_CONFIG_CANDIDATES,
     STATION_TRIALS,
+    TRIAL_START_HOOKS,
     STATION_HISTORY,
     TRACE_SCOPES,
     CHAT_TOOL_EXTENSIONS,

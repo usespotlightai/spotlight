@@ -1,18 +1,37 @@
 import { randomUUID } from 'node:crypto';
 
 import type { INestApplication } from '@nestjs/common';
+import { CommandBus } from '@nestjs/cqrs';
+import { EventDelivery } from '@platform/events/event-delivery';
+import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
+import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import type { ReplayRunEnded } from '@replays/application/services/record-replay-run-ending.service';
 import { RecordReplayRunEnding } from '@replays/application/services/record-replay-run-ending.service';
-import { aReplay, FINGERPRINT } from '@replays/domain/replays.fake-spec';
+import {
+  aReplay,
+  endOf,
+  FINGERPRINT,
+  measuresOf,
+  premeteredMeasuresOf,
+} from '@replays/domain/replays.fake-spec';
 import { resultOf } from '@replays/domain/services/entry-result';
+import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { RunEnd } from '@replays/domain/value-objects/run-end.vo';
+import { outcomeFrom } from '@replays/infrastructure/persistence/drizzle/mappers/replay-outcome.mapper';
 import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
 import {
   type ReplaysReactions,
   replaysSubscribers,
 } from '@replays/presentation/events/replays.subscribers';
+import { replayOutcomesRebuildOf } from '@replays/replays.replay-outcomes-rebuild';
+import { AnnounceRunUsageCommand } from '@runs/application/commands/run-usage-announcement.commands';
+import { RecordRunUsage } from '@runs/application/events/handlers/record-run-usage.handler';
 import { RUNS_EVENT_MAPPERS } from '@runs/application/integration-events/runs.event-mappers';
+import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.port';
+import { RecordMissingRunUsage } from '@runs/application/services/record-missing-run-usage.service';
 import { Run } from '@runs/domain/aggregates/run.aggregate';
 import { claimer } from '@runs/domain/aggregates/run.fake-spec';
 import { ExitCode } from '@runs/domain/value-objects/exit-code.vo';
@@ -24,22 +43,34 @@ import { RunPolicy } from '@runs/domain/value-objects/run-policy.vo';
 import { RunPriority } from '@runs/domain/value-objects/run-priority.vo';
 import { RunRequester } from '@runs/domain/value-objects/run-requester.vo';
 import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
+import { RunUsage } from '@runs/domain/value-objects/run-usage.vo';
 import {
   RunWorkingCopy,
   WorkingCopyKey,
 } from '@runs/domain/value-objects/working-copy-key.vo';
+import { DrizzleRunUsages } from '@runs/infrastructure/persistence/drizzle/ledgers/run-usages.ledger';
+import { DrizzleRunRepository } from '@runs/infrastructure/persistence/drizzle/repositories/run.repository';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { eq, sql } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { openApp } from './support/app';
+import { insertRuns } from './support/ended-runs';
+import { silentLogger } from './support/logger';
+import { measuredUsageRow } from './support/run-usages';
+import { requestedByReplay } from './support/runs';
+import * as schema from './support/schema';
 
 const NOW = new Date('2026-10-02T09:00:00.000Z');
 const RUNNER = RunnerId.of('runner_1');
@@ -340,5 +371,424 @@ describe('a replay run’s ending, stored on its replay through Replays (e2e)', 
         losingEveryAttempt((run, at) => run.timedOut(RUNNER, at)),
       ),
     ).toEqual({ succeeded: false, reasons: [['run-failed', 'timed-out']] });
+  });
+});
+
+describe('a replay measured before tools were metered, after the deploy (e2e)', () => {
+  let app: INestApplication;
+
+  beforeAll(async () => {
+    app = await openApp();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  const outcomeRow = async (replayId: ReplayId) =>
+    firstOf(
+      await app
+        .get<DrizzleDatabase>(DRIZZLE)
+        .select()
+        .from(schema.replayOutcome)
+        .where(eq(schema.replayOutcome.replayId, replayId.value)),
+    );
+
+  let nextSlot = 900;
+
+  const reserved = (replayId: ReplayId, count: number, unpricedRate = 1) => {
+    const runIds = Array.from({ length: count }, () => RunId.of(randomUUID()));
+    const queue = [...runIds];
+    const replay = runIds.reduce(
+      (each, run) => each.confirm(run, FINGERPRINT, NOW),
+      aReplay({
+        id: replayId.value,
+        count,
+        ceiling: 2,
+        unpricedRate,
+      }).reserving(
+        Array.from({ length: count }, () => (nextSlot += 1)),
+        () => queue.shift() ?? RunId.of(randomUUID()),
+      ),
+    );
+
+    return { replay, runIds };
+  };
+
+  const waitingOnALock = async (): Promise<void> => {
+    const db = app.get<DrizzleDatabase>(DRIZZLE);
+
+    for (let tries = 0; tries < 100; tries += 1) {
+      const rows = await db.execute<{ waiting: number }>(sql`
+        select count(*)::int as waiting from pg_stat_activity
+        where wait_event_type = 'Lock' and datname = current_database()
+      `);
+
+      if ((firstOf(rows.rows)?.waiting ?? 0) > 0) {
+        return;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+
+    throw new Error('Nothing waited on a lock');
+  };
+
+  it('charges its runs what their harness reported, keeps dispatching under its ceiling, and rebuilds its outcome', async () => {
+    const replayId = ReplayId.of(randomUUID());
+    const replays = app.get(DrizzleReplayRepository);
+    const db = app.get<DrizzleDatabase>(DRIZZLE);
+    const { replay, runIds } = reserved(replayId, 3);
+    const [first, second, third] = runIds;
+
+    await replays.add(
+      replay
+        .measure(present(first), premeteredMeasuresOf(0.5), NOW)
+        .measure(present(second), premeteredMeasuresOf(0.5), NOW),
+    );
+    await db.execute(sql`
+      update replay_outcome
+      set outcome = jsonb_set(
+        outcome,
+        '{entries}',
+        (
+          select jsonb_agg(
+            case
+              when entry -> 'measures' = 'null'::jsonb then entry
+              else jsonb_set(
+                entry,
+                '{measures}',
+                jsonb_build_object(
+                  'steps', entry -> 'measures' -> 'steps',
+                  'ms', entry -> 'measures' -> 'ms',
+                  'cost', '{"amount":0.5,"currency":"USD"}'::jsonb
+                )
+              )
+            end
+            order by place
+          )
+          from jsonb_array_elements(outcome -> 'entries')
+            with ordinality as entries(entry, place)
+        )
+      )
+      where replay_id = ${replayId.value}
+    `);
+
+    const oldRow = await outcomeRow(replayId);
+
+    expect(oldRow && (() => outcomeFrom(oldRow))).toThrow(
+      InconsistentStateError,
+    );
+
+    const before = await replays.find(replayId);
+
+    expect(
+      before?.entries.map((each) => each.measures?.runSpent ?? null),
+    ).toEqual([null, null, null]);
+    expect(before?.spent.amount).toBeCloseTo(1);
+    expect(before?.unpricedRuns).toBe(0);
+    expect(before?.charged.amount).toBeCloseTo(1);
+
+    const measured = before?.measure(present(third), measuresOf(0.25), NOW);
+
+    await replays.save(present(measured));
+
+    const live = await replays.find(replayId);
+
+    expect(live?.current).toBe('running');
+    expect(live?.charged.amount).toBeCloseTo(1.25);
+
+    const rebuilding = replayOutcomesRebuildOf(app.get(DrizzleContext));
+
+    expect((await rebuilding.ofTeam(replay.teamId.value)).failed).toEqual([]);
+
+    const newRow = await outcomeRow(replayId);
+    const read = newRow && outcomeFrom(newRow);
+
+    expect(read?.entries.map((each) => each.measures?.harnessCost)).toEqual([
+      Money.of(0.5, 'USD'),
+      Money.of(0.5, 'USD'),
+      Money.of(0.25, 'USD'),
+    ]);
+    expect(read?.spend.spent.amount).toBeCloseTo(1.25);
+    expect(read?.spend.unpricedCalls).toBe(0);
+
+    await rebuilding.ofTeam(replay.teamId.value);
+
+    expect((await replays.find(replayId))?.version).toBe(live?.version);
+    expect((await outcomeRow(replayId))?.outcome).toEqual(newRow?.outcome);
+  });
+
+  it('rebuilds the outcome from a replay that changed while it waited, not from the one it read before', async () => {
+    const replayId = ReplayId.of(randomUUID());
+    const replays = app.get(DrizzleReplayRepository);
+    const context = app.get(DrizzleContext);
+    const { replay, runIds } = reserved(replayId, 1);
+
+    await replays.add(replay);
+
+    const found = present(await replays.find(replayId));
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let saved = (): void => undefined;
+    const written = new Promise<void>((resolve) => {
+      saved = resolve;
+    });
+    const live = context.inTransaction(async () => {
+      await replays.save(
+        found.measure(present(firstOf(runIds)), measuresOf(0.25), NOW),
+      );
+      saved();
+      await gate;
+    });
+
+    await written;
+
+    const rebuilt = replayOutcomesRebuildOf(context).ofTeam(
+      replay.teamId.value,
+    );
+
+    await waitingOnALock();
+    release();
+    await live;
+
+    expect((await rebuilt).failed).toEqual([]);
+
+    const row = await outcomeRow(replayId);
+
+    expect(
+      row && outcomeFrom(row).entries.map((each) => each.measures?.harnessCost),
+    ).toEqual([Money.of(0.25, 'USD')]);
+  });
+
+  it('measures a run from the usage it recorded before tools were metered, once that usage is announced again, and counts it once however often it is announced', async () => {
+    const replayId = ReplayId.of(randomUUID());
+    const replays = app.get(DrizzleReplayRepository);
+    const db = app.get<DrizzleDatabase>(DRIZZLE);
+    const { replay, runIds } = reserved(replayId, 1);
+    const run = present(firstOf(runIds));
+    const started = new Date();
+
+    await replays.add(replay.recordRunEnd(run, endOf('completed')));
+    await app.get(DrizzleRunRepository).add(replayRun(run.value));
+    await db.insert(schema.runUsage).values(
+      measuredUsageRow({
+        runId: run.value,
+        attempt: 1,
+        steps: 10,
+        harnessCost: 0.5,
+        harnessCurrency: 'USD',
+        inputTokens: 100,
+        outputTokens: 50,
+      }),
+    );
+
+    expect((await replays.find(replayId))?.isInProgress).toBe(true);
+
+    const announced = async () => {
+      await app
+        .get(CommandBus)
+        .execute(new AnnounceRunUsageCommand(started, null, 200));
+      await app.get(EventDelivery).drain(5_000);
+    };
+
+    await announced();
+    await announced();
+
+    const after = await replays.find(replayId);
+
+    expect(after?.occupying).toEqual([]);
+    expect(after?.entries[0]?.measures?.runSpent).toEqual(
+      ModelSpent.of([Money.of(0.5, 'USD')], 0),
+    );
+    expect(after?.entries[0]?.measures?.harnessCost).toEqual(
+      Money.of(0.5, 'USD'),
+    );
+    expect(after?.spent.amount).toBeCloseTo(0.5);
+    expect(after?.unpricedRuns).toBe(0);
+  });
+});
+
+describe('a replay run whose usage could not be recorded (e2e)', () => {
+  let app: INestApplication;
+
+  beforeAll(async () => {
+    app = await openApp();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it(`records the usage as unknown once recording it failed ${RunUsage.RECORDING_ATTEMPTS} times, reports every failure, and finishes the replay`, async () => {
+    const runId = randomUUID();
+    const replayId = ReplayId.of(randomUUID());
+    const replays = app.get(DrizzleReplayRepository);
+    const db = app.get<DrizzleDatabase>(DRIZZLE);
+    const endedAt = new Date();
+    const run = RunId.of(runId);
+
+    await replays.add(
+      aReplay({ id: replayId.value, count: 1 })
+        .reserving([1_000], () => run)
+        .confirm(run, FINGERPRINT, NOW)
+        .recordRunEnd(run, endOf('cancelled')),
+    );
+    await insertRuns(db, {
+      id: runId,
+      workspaceId: 'ws_1',
+      harness: 'dev',
+      ...requestedByReplay(runId, 'team_1'),
+      state: 'cancelled',
+      endedAt,
+      exitCode: -1,
+      failure: 'cancelled',
+      spec: {
+        command: { executable: 'sh', args: [] },
+        briefing: 'Fix the queue.',
+        handover: { options: ['review'], noteLimit: 0 },
+        resume: {},
+      },
+    });
+
+    const error = vi.fn<LoggerPort['error']>();
+    const logger = { ...silentLogger, error };
+    const usages = app.get(DrizzleRunUsages);
+    const recording = new RecordRunUsage(
+      usages,
+      partial<HarnessLaunchPort>({
+        skillHomes: () => {
+          throw new Error('the harness catalog is unavailable');
+        },
+      }),
+      logger,
+    );
+
+    for (let look = 1; look <= RunUsage.RECORDING_ATTEMPTS + 1; look += 1) {
+      const at = new Date(endedAt.getTime() + look * (RunUsage.DUE_MS + 1));
+
+      await new RecordMissingRunUsage(
+        usages,
+        recording,
+        { now: () => at, sleep: async () => {} },
+        logger,
+      ).processDue();
+    }
+    await app.get(EventDelivery).drain(5_000);
+
+    const failures = error.mock.calls.filter(
+      ([fields]) => fields.runId === runId,
+    );
+    const stored = await db
+      .select({
+        unknownBecause: schema.runUsage.unknownBecause,
+        steps: schema.runUsage.steps,
+      })
+      .from(schema.runUsage)
+      .where(eq(schema.runUsage.runId, runId));
+    const after = await replays.find(replayId);
+
+    expect(failures).toHaveLength(RunUsage.RECORDING_ATTEMPTS);
+    expect(stored).toEqual([
+      { unknownBecause: 'recording-failed', steps: null },
+    ]);
+    expect(after?.current).toBe('finished');
+    expect(after?.occupying).toEqual([]);
+    expect(after?.entries[0]?.ending).toBe('stopped');
+    expect(after?.entries[0]?.measures?.steps).toBeNull();
+    expect(after?.unpricedRuns).toBe(1);
+  });
+
+  it('records the usage of a run whose stored run cannot be read as unknown without announcing it, keeps the replay waiting, and finishes it once the run is repaired and its usage announced', async () => {
+    const runId = randomUUID();
+    const replayId = ReplayId.of(randomUUID());
+    const replays = app.get(DrizzleReplayRepository);
+    const db = app.get<DrizzleDatabase>(DRIZZLE);
+    const endedAt = new Date();
+    const run = RunId.of(runId);
+
+    await replays.add(
+      aReplay({ id: replayId.value, count: 1 })
+        .reserving([1_000], () => run)
+        .confirm(run, FINGERPRINT, NOW)
+        .recordRunEnd(run, endOf('cancelled')),
+    );
+    await insertRuns(db, {
+      id: runId,
+      workspaceId: 'ws_1',
+      harness: 'dev',
+      ...requestedByReplay(runId, 'team_1'),
+      requesterKind: 'Replay Run',
+      state: 'cancelled',
+      endedAt,
+      exitCode: -1,
+      failure: 'cancelled',
+      spec: {
+        command: { executable: 'sh', args: [] },
+        briefing: 'Fix the queue.',
+        handover: { options: ['review'], noteLimit: 0 },
+        resume: {},
+      },
+    });
+
+    const usages = app.get(DrizzleRunUsages);
+    const recording = new RecordRunUsage(
+      usages,
+      partial<HarnessLaunchPort>({ skillHomes: () => [] }),
+      silentLogger,
+    );
+
+    for (let look = 1; look <= RunUsage.RECORDING_ATTEMPTS + 1; look += 1) {
+      const at = new Date(endedAt.getTime() + look * (RunUsage.DUE_MS + 1));
+
+      await new RecordMissingRunUsage(
+        usages,
+        recording,
+        { now: () => at, sleep: async () => {} },
+        silentLogger,
+      ).processDue();
+    }
+    await app.get(EventDelivery).drain(5_000);
+
+    const stored = await db
+      .select({
+        unknownBecause: schema.runUsage.unknownBecause,
+        steps: schema.runUsage.steps,
+      })
+      .from(schema.runUsage)
+      .where(eq(schema.runUsage.runId, runId));
+    const announced = () =>
+      db
+        .select({ kind: schema.eventOutbox.kind })
+        .from(schema.eventOutbox)
+        .where(
+          sql`${schema.eventOutbox.kind} = 'runs.run-usage-recorded.v2' and ${schema.eventOutbox.payload} ->> 'runId' = ${runId}`,
+        );
+
+    expect(stored).toEqual([
+      { unknownBecause: 'recording-failed', steps: null },
+    ]);
+    expect(await announced()).toEqual([]);
+    expect((await replays.find(replayId))?.isInProgress).toBe(true);
+
+    await db
+      .update(schema.run)
+      .set({ requesterKind: 'replay' })
+      .where(eq(schema.run.id, runId));
+
+    await app
+      .get(CommandBus)
+      .execute(new AnnounceRunUsageCommand(endedAt, null, 200));
+    await app.get(EventDelivery).drain(5_000);
+
+    const after = await replays.find(replayId);
+
+    expect(await announced()).toHaveLength(1);
+    expect(after?.current).toBe('finished');
+    expect(after?.occupying).toEqual([]);
+    expect(after?.entries[0]?.measures?.steps).toBeNull();
+    expect(after?.unpricedRuns).toBe(1);
   });
 });

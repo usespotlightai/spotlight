@@ -48,6 +48,7 @@ const journalling = () => {
           seq: -1_000_000,
           type: entry.type,
           at: entry.at,
+          inserted: true,
         }),
       },
       partial<RunStreamPort>({

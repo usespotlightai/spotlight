@@ -14,6 +14,7 @@ const polled = PollCursor.rehydrate({
   teamId: TEAM,
   integration: LINEAR,
   cursor: 'c_9',
+  handled: [],
   polledAt: new Date('2026-09-01T00:00:00.000Z'),
   version: 3,
 });

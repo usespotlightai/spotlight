@@ -20,6 +20,7 @@ export const pollCursor = pgTable(
     teamId: text('team_id').notNull(),
     integration: text('integration').notNull(),
     cursor: text('cursor'),
+    handled: jsonb('handled').$type<string[]>().notNull().default([]),
     polledAt: timestamptz('polled_at'),
     version: integer('version').notNull().default(1),
   },

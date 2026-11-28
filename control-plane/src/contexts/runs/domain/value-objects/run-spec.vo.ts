@@ -1,5 +1,11 @@
 import { InvalidRunSpecError } from '@runs/domain/exceptions/invalid-run-spec.error';
 import type { HarnessSession } from '@runs/domain/value-objects/harness-session.vo';
+import {
+  type BriefingSection,
+  HookBriefing,
+  type HookBriefingParts,
+  type SkippedHook,
+} from '@runs/domain/value-objects/run-briefing.vo';
 import { isRunnerVariable } from '@runs/domain/value-objects/runner-variables';
 import type { WarmCheckout } from '@runs/domain/value-objects/warm-line.vo';
 import { distinct } from '@shared-kernel/domain/distinct';
@@ -120,6 +126,7 @@ export interface RunSpecParts {
   readonly checkouts?: readonly RunCheckout[];
   readonly command: RunCommand;
   readonly briefing: string;
+  readonly hookBriefing?: HookBriefingParts;
   readonly handover: RunHandover;
   readonly resume: RunResume;
   readonly skills?: readonly RunFile[];
@@ -143,6 +150,7 @@ export const RUN_SPEC_FIELDS = [
   'checkouts',
   'command',
   'briefing',
+  'hookBriefing',
   'handover',
   'resume',
   'skills',
@@ -237,6 +245,9 @@ const copied = (parts: RunSpecParts): RunSpecParts => ({
       : {}),
   },
   briefing: parts.briefing,
+  ...(parts.hookBriefing !== undefined
+    ? { hookBriefing: HookBriefing.rehydrate(parts.hookBriefing).parts }
+    : {}),
   handover: {
     options: [...parts.handover.options],
     ...(parts.handover.resumeOptions !== undefined &&
@@ -542,6 +553,51 @@ export class RunSpec {
 
   get briefing(): string {
     return this.parts.briefing;
+  }
+
+  get hookBriefing(): HookBriefing | null {
+    return this.parts.hookBriefing === undefined
+      ? null
+      : HookBriefing.rehydrate(this.parts.hookBriefing);
+  }
+
+  withHookBriefing(
+    attempt: number,
+    sections: readonly BriefingSection[],
+    skipped: readonly SkippedHook[] | null,
+  ): RunSpec {
+    const briefing = HookBriefing.of(attempt, sections, skipped);
+    const current = this.hookBriefing;
+
+    if (
+      briefing === null
+        ? current === null
+        : current !== null && briefing.equals(current)
+    ) {
+      return this;
+    }
+
+    const { hookBriefing: _, ...parts } = this.parts;
+
+    return RunSpec.of(
+      briefing === null ? parts : { ...parts, hookBriefing: briefing.parts },
+    );
+  }
+
+  get claimed(): RunSpecParts {
+    const { hookBriefing, ...parts } = copied(this.parts);
+
+    return {
+      ...parts,
+      briefing: [
+        parts.briefing.trimEnd(),
+        hookBriefing === undefined
+          ? ''
+          : HookBriefing.rehydrate(hookBriefing).text,
+      ]
+        .filter((each) => each !== '')
+        .join('\n\n'),
+    };
   }
 
   enables(tool: Tool): boolean {

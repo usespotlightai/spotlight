@@ -12,6 +12,7 @@ export interface HookCallTrace {
   readonly failed: boolean;
   readonly startedAt: Date;
   readonly ms: number;
+  readonly note: string | null;
 }
 
 export interface HookTracesPort {

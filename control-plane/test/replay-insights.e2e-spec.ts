@@ -36,6 +36,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { type SearchPolicyTerms, searchStarted } from './support/auto-searches';
 import { bodyOf } from './support/body';
+import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
 import { posted, said, spent } from './support/harness-events';
 import { keptSet } from './support/kept-sets';
@@ -161,7 +162,7 @@ const anOriginal = async (stationId = BUILD): Promise<Original> => {
     finishedAt: at,
     workingCopyReleasedAt: at,
   });
-  await db.insert(schema.run).values({
+  await insertRuns(db, {
     id: runId,
     workspaceId: team.workspaceId.value,
     ...requestedByTask(taskId, { teamId: team.teamId.value }),

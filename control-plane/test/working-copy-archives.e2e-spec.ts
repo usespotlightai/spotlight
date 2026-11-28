@@ -38,6 +38,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { insertRuns } from './support/ended-runs';
 import { overriding } from './support/overriding';
 import { aRunOf } from './support/run-ended';
 import { requestedByTask } from './support/runs';
@@ -371,7 +372,7 @@ describe('storing working copy archives', () => {
 
   it('retains an archive a task run started from for thirty days after the latest such start', async () => {
     const startedFrom = async (archive: WorkingCopyArchive, at: Date) => {
-      await db.insert(schema.run).values({
+      await insertRuns(db, {
         id: randomUUID(),
         workspaceId: 'ws_1',
         harness: 'dev',

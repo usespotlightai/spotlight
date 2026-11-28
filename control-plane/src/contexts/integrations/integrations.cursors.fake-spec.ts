@@ -9,6 +9,7 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 export interface PollState {
   readonly cursor: string | null;
+  readonly handled: readonly string[];
   readonly polledAt: Date | null;
 }
 
@@ -99,7 +100,11 @@ export class FakePollCursors implements PollCursorRepository {
       cursor.integration.value,
       cursor.isNew,
       cursor.version,
-      { cursor: cursor.cursor, polledAt: cursor.polledAt },
+      {
+        cursor: cursor.cursor,
+        handled: cursor.handled,
+        polledAt: cursor.polledAt,
+      },
     );
 
     if (!saved) {

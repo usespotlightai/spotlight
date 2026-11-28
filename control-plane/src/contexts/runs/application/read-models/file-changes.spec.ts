@@ -37,6 +37,7 @@ const journal = (steps: JournalStep[]): RunJournal => ({
     endedAt: null,
   },
   spent: null,
+  runSpend: { known: true, totalCost: null, meteredCost: null },
   egressEnforcement: null,
   activity: null,
   background: [],

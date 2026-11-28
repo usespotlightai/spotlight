@@ -35,6 +35,8 @@ func historian(t *testing.T, history protocol.History) *[]protocol.HistoryReques
 
 func text(value string) *string { return &value }
 
+func count(value int) *int { return &value }
+
 const (
 	olderFingerprint = "aaaaaaaaaaaa1111111111111111111111111111111111111111111111111111"
 	newerFingerprint = "bbbbbbbbbbbb2222222222222222222222222222222222222222222222222222"
@@ -80,7 +82,7 @@ func sampleHistory() protocol.History {
 				StartedAt: text("2026-09-29T10:00:00Z"), EndedAt: text("2026-09-29T10:01:30Z"),
 				Outcome: &protocol.RunOutcome{
 					Ending: "failed", Failure: &failure, RunNumber: 2,
-					Usage:  &protocol.RunUsage{Ms: &ms, Steps: 14, Errors: 1, Cost: &cost, Currency: &currency},
+					Usage:  &protocol.RunUsage{Known: true, Ms: &ms, Steps: count(14), Errors: count(1), TotalCost: &cost, Currency: &currency, SpentCosts: []protocol.Cost{}, UnpricedCalls: count(0)},
 					Checks: &checks, HumanAction: &protocol.HumanAction{Kind: "accepted", At: "2026-09-29T10:01:31Z"}, PullRequestState: &pullRequestState,
 				},
 				Changes: []protocol.HistoryChange{
@@ -218,7 +220,7 @@ func TestHistoryWritesAGreppableTreeOfTheStationsRuns(t *testing.T) {
 		t.Fatalf("outcome.json: %v", err)
 	}
 	if outcome.RunID != "run_2" || outcome.TaskID != "task_2" || *outcome.Fingerprint != newerFingerprint ||
-		outcome.Outcome.Ending != "failed" || *outcome.Outcome.Usage.Cost != 0.42 {
+		outcome.Outcome.Ending != "failed" || *outcome.Outcome.Usage.TotalCost != 0.42 {
 		t.Errorf("outcome.json %+v", outcome)
 	}
 

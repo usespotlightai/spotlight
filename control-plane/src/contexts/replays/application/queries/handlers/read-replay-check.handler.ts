@@ -8,6 +8,8 @@ import {
   gainView,
   intervalView,
   moneyView,
+  usageChangeView,
+  usageView,
 } from '@replays/application/queries/views/replay-views';
 import { taskRowsOf } from '@replays/application/rendering/task-rows';
 import type { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
@@ -35,6 +37,9 @@ const sideOf = (
   tasksScored: totals?.tasksScored ?? 0,
   spent: totals ? moneyView(totals.spent) : null,
   stoppedBecause: replay?.stoppedBecause ?? null,
+  usage: totals && usageView(totals.usage),
+  skippedHooks:
+    replay?.skippedHooks.map(({ hook, because }) => ({ hook, because })) ?? [],
 });
 
 export class ReadReplayCheckHandler implements QueryHandlerPort<
@@ -120,6 +125,8 @@ export class ReadReplayCheckHandler implements QueryHandlerPort<
           baseline,
           evaluation.baseline,
         ),
+        usageChange:
+          evaluation.usageChange && usageChangeView(evaluation.usageChange),
         tasks: outcome ? taskRowsOf(evaluation.tasks, titles) : [],
         createdAt: check.createdAt.toISOString(),
       };

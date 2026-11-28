@@ -1,6 +1,7 @@
 import { generateKeyPairSync, type KeyObject, sign } from 'node:crypto';
 
 import { unscoped } from '@identity/application/ports/workspace-outbound-scope.fake-spec';
+import { callingNothing } from '@integrations/application/ports/lookup-calls.fake-spec';
 import {
   compileIntegration,
   type ReadableIntegration,
@@ -63,6 +64,7 @@ const runtimeOf = (
     unlimited,
     unscoped,
     async () => null,
+    () => callingNothing,
   );
 
 describe('verifying an ed25519 signature', () => {

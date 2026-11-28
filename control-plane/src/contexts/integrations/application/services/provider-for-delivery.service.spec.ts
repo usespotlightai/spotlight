@@ -12,7 +12,7 @@ const provider = (key: string): WebhookProviderPort => ({
   verifies: async () => true,
   delivery: () => 'delivery_1',
   routes: async () => null,
-  read: async () => [],
+  read: async () => ({ happenings: [], unread: 0 }),
 });
 
 const finding = (

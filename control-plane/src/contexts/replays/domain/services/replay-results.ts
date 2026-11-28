@@ -3,12 +3,13 @@ import {
   rateIntervalOf,
 } from '@replays/domain/services/bootstrap';
 import type { PairOutcome } from '@replays/domain/value-objects/entry-pairing.vo';
-import type { Money } from '@replays/domain/value-objects/money.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayEnding } from '@replays/domain/value-objects/replay-ending';
-import type {
-  EntryOutcome,
-  OutcomeVerdict,
-  ReplayOutcome,
+import {
+  type EntryOutcome,
+  type OutcomeVerdict,
+  type ReplayOutcome,
+  totalCostOf,
 } from '@replays/domain/value-objects/replay-outcome.vo';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -32,6 +33,28 @@ export interface ReplayTotals {
   readonly medianSteps: number | null;
   readonly ms: number;
   readonly medianMs: number | null;
+  readonly usage: RunUsageMeans;
+}
+
+export interface RunUsageMeans {
+  readonly runs: number;
+  readonly pricedRuns: number;
+  readonly totalCost: Money | null;
+  readonly meteredCost: Money | null;
+  readonly tokens: number | null;
+  readonly ms: number | null;
+}
+
+interface MoneyChange {
+  readonly amount: number;
+  readonly currency: string;
+}
+
+export interface RunUsageChange {
+  readonly totalCost: MoneyChange | null;
+  readonly meteredCost: MoneyChange | null;
+  readonly tokens: number | null;
+  readonly ms: number | null;
 }
 
 export interface EntryComparison {
@@ -88,6 +111,12 @@ const mean = (values: readonly number[]): number | null =>
   values.length === 0
     ? null
     : values.reduce((sum, each) => sum + each, 0) / values.length;
+
+const delta = (
+  candidate: number | null,
+  baseline: number | null,
+): number | null =>
+  candidate === null || baseline === null ? null : candidate - baseline;
 
 const NO_ENDINGS: Record<ReplayEnding, number> = {
   completed: 0,
@@ -215,6 +244,82 @@ export const taskSuccessesOf = (
   return successes;
 };
 
+type MeasuredRun = NonNullable<EntryOutcome['measures']>;
+
+const meanMoney = (
+  spends: readonly Money[],
+  runs: number,
+  currency: string,
+): Money | null =>
+  runs === 0
+    ? null
+    : spends
+        .filter((each) => each.currency === currency)
+        .reduce((sum, each) => sum.plus(each), Money.none(currency))
+        .scaled(1, runs);
+
+export const usageMeansOf = (
+  measured: readonly MeasuredRun[],
+  currency: string,
+): RunUsageMeans => {
+  const priced = measured.flatMap((each) => {
+    const totalCost = totalCostOf(each);
+
+    return totalCost?.currency === currency ? [{ ...each, totalCost }] : [];
+  });
+
+  return {
+    runs: measured.length,
+    pricedRuns: priced.length,
+    totalCost: meanMoney(
+      priced.map((each) => each.totalCost),
+      priced.length,
+      currency,
+    ),
+    meteredCost: meanMoney(
+      priced.flatMap((each) => (each.meteredCost ? [each.meteredCost] : [])),
+      priced.length,
+      currency,
+    ),
+    tokens: mean(
+      measured.flatMap((each) => (each.tokens === null ? [] : [each.tokens])),
+    ),
+    ms: mean(measured.flatMap((each) => (each.ms === null ? [] : [each.ms]))),
+  };
+};
+
+const moneyChange = (
+  candidate: Money | null,
+  baseline: Money | null,
+): MoneyChange | null =>
+  candidate && baseline && candidate.sameCurrencyAs(baseline)
+    ? {
+        amount: candidate.amount - baseline.amount,
+        currency: candidate.currency,
+      }
+    : null;
+
+const everyRunPriced = (usage: RunUsageMeans): boolean =>
+  usage.pricedRuns === usage.runs;
+
+export const usageChangeOf = (
+  candidate: RunUsageMeans,
+  baseline: RunUsageMeans,
+): RunUsageChange => {
+  const costsCompare = everyRunPriced(candidate) && everyRunPriced(baseline);
+
+  return {
+    totalCost: costsCompare
+      ? moneyChange(candidate.totalCost, baseline.totalCost)
+      : null,
+    meteredCost: costsCompare
+      ? moneyChange(candidate.meteredCost, baseline.meteredCost)
+      : null,
+    tokens: delta(candidate.tokens, baseline.tokens),
+    ms: delta(candidate.ms, baseline.ms),
+  };
+};
+
 export const totalsOf = (
   replay: ReplayOutcome,
   runSubset: readonly RunId[] | null = null,
@@ -241,6 +346,9 @@ export const totalsOf = (
   const perTask = [...taskSuccessesOf(replay, runSubset).values()];
   const interval = rateIntervalOf(perTask, replay.id.value);
   const times = measured.flatMap((each) => (each.ms === null ? [] : [each.ms]));
+  const stepCounts = measured.flatMap((each) =>
+    each.steps === null ? [] : [each.steps],
+  );
 
   return {
     entries: entries.length,
@@ -255,20 +363,15 @@ export const totalsOf = (
     unscored: concluded.length - judged.length,
     spent: spend.spent,
     spentElsewhere: spend.spentElsewhere,
-    unpriced: measured.filter((each) => !each.cost).length,
+    unpriced: measured.filter((each) => !totalCostOf(each)).length,
     unpricedCalls: spend.unpricedCalls,
-    steps: measured.reduce((sum, each) => sum + each.steps, 0),
-    medianSteps: median(measured.map((each) => each.steps)),
+    steps: stepCounts.reduce((sum, each) => sum + each, 0),
+    medianSteps: median(stepCounts),
     ms: times.reduce((sum, each) => sum + each, 0),
     medianMs: median(times),
+    usage: usageMeansOf(measured, replay.currency),
   };
 };
-
-const delta = (
-  candidate: number | null,
-  baseline: number | null,
-): number | null =>
-  candidate === null || baseline === null ? null : candidate - baseline;
 
 const meanOver = (
   repeats: readonly EntryOutcome[],
@@ -285,7 +388,7 @@ const meanOver = (
 const costIn =
   (currency: string) =>
   (entry: EntryOutcome): number | null => {
-    const cost = entry.measures?.cost;
+    const cost = entry.measures && totalCostOf(entry.measures);
 
     return cost && cost.currency === currency ? cost.amount : null;
   };

@@ -1,4 +1,5 @@
 import type { RunRequesterContract } from '@runs/application/contracts/run-order.contract';
+import type { SkippedHook } from '@runs/domain/value-objects/run-briefing.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -11,8 +12,17 @@ export class StartGateUnavailableError extends Error {
   }
 }
 
+interface BriefingSectionDto {
+  readonly hook: string;
+  readonly text: string;
+}
+
 export type StartDecision =
-  | { readonly kind: 'allowed' }
+  | {
+      readonly kind: 'allowed';
+      readonly sections: readonly BriefingSectionDto[];
+      readonly skipped: readonly SkippedHook[] | null;
+    }
   | { readonly kind: 'denied'; readonly reason: string }
   | { readonly kind: 'retry'; readonly because: string };
 

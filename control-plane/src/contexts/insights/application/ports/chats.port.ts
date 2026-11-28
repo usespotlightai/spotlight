@@ -1,4 +1,5 @@
 import type { DeletionScope } from '@insights/domain/value-objects/deletion-scope.vo';
+import type { MeteredSpend } from '@insights/domain/value-objects/metered-spend.vo';
 import type { Money } from '@insights/domain/value-objects/run-usage.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -21,7 +22,8 @@ export interface ChatRunSpend {
   readonly harness: string;
   readonly model: string | null;
   readonly repositories: readonly string[];
-  readonly spend: Money | null;
+  readonly harnessSpend: Money | null;
+  readonly metered: MeteredSpend;
   readonly spentAt: Date;
 }
 

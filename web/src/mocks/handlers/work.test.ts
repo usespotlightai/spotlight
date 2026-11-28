@@ -69,7 +69,8 @@ describe('the mock work area', () => {
     expect(data.briefing).toContain('## The task');
     expect(data.notes.map((note) => note.kind)).toEqual(['asked', 'answered']);
     expect(data.notes[1].author?.name).toBe('Maya Chen');
-    expect(data.spend?.cost).toBeGreaterThan(0);
+    expect(data.spend?.known).toBe(true);
+    expect(data.spend?.known && data.spend.totalCost).toBeGreaterThan(0);
   });
 
   it('reads a failed run with its failure', async () => {

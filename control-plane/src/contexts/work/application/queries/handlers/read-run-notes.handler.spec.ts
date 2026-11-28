@@ -1,4 +1,7 @@
-import type { RunUsageFacts } from '@runs/application/ports/run-usage-reader.port';
+import type {
+  MeasuredRunUsageFacts,
+  RunUsageFacts,
+} from '@runs/application/ports/run-usage-reader.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type {
@@ -47,14 +50,20 @@ const approvalOf = (person: string): OpenAsk => ({
   connectionAsk: null,
 });
 
-const usage: RunUsageFacts = {
+const usage: MeasuredRunUsageFacts = {
+  known: true,
   ms: 60_000,
   steps: 12,
   errors: 0,
   changedLines: 0,
   contextTokens: 40_000,
   contextWindow: 200_000,
-  cost: { amount: 0.42, currency: 'USD' },
+  totalCost: { amount: 0.42, currency: 'USD' },
+  meteredCost: null,
+  spent: {
+    costs: [{ amount: 0.42, currency: 'USD' }],
+    unpricedCalls: 0,
+  },
   tokens: { input: 1_200, output: 900, cacheRead: 80_000, cacheWrite: null },
 };
 
@@ -71,6 +80,7 @@ const reading = (
       findForTeam: vi.fn(),
       notesFor: vi.fn().mockResolvedValue(found && inWorkspace(found)),
       taskNotesBetween: vi.fn(),
+      taskMoves: vi.fn(),
       configFor: vi.fn(),
     } satisfies RunReaderPort,
     { forRuns: async () => new Map(usages) },
@@ -125,12 +135,70 @@ describe('ReadRunNotesHandler', () => {
     const found = await reading(notes, new Map([[RUN_ID, usage]]));
 
     expect(found?.spend).toEqual({
-      cost: 0.42,
+      known: true,
+      totalCost: 0.42,
+      meteredCost: null,
       currency: 'USD',
       inputTokens: 1_200,
       outputTokens: 900,
       cacheReadTokens: 80_000,
       cacheWriteTokens: null,
+    });
+  });
+
+  it('shows the run’s total cost, and keeps what its tools spent on models apart', async () => {
+    const found = await reading(
+      notes,
+      new Map([
+        [
+          RUN_ID,
+          {
+            ...usage,
+            totalCost: { amount: 0.5, currency: 'USD' },
+            meteredCost: { amount: 0.08, currency: 'USD' },
+          },
+        ],
+      ]),
+    );
+
+    expect(found?.spend).toMatchObject({
+      totalCost: 0.5,
+      meteredCost: 0.08,
+      currency: 'USD',
+    });
+  });
+
+  it('shows no total for a run whose harness is unpriced, and keeps what its tools spent', async () => {
+    const found = await reading(
+      notes,
+      new Map([
+        [
+          RUN_ID,
+          {
+            ...usage,
+            totalCost: null,
+            meteredCost: { amount: 0.08, currency: 'USD' },
+          },
+        ],
+      ]),
+    );
+
+    expect(found?.spend).toMatchObject({
+      totalCost: null,
+      meteredCost: 0.08,
+      currency: 'USD',
+    });
+  });
+
+  it('says the spend of a run whose journal could not be read is unknown, with why and no measure', async () => {
+    const found = await reading(
+      notes,
+      new Map([[RUN_ID, { known: false, reason: 'journal-unreadable' }]]),
+    );
+
+    expect(found?.spend).toEqual({
+      known: false,
+      reason: 'journal-unreadable',
     });
   });
 

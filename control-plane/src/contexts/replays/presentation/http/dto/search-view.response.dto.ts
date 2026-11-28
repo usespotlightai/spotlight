@@ -1,11 +1,18 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
 import type {
   SearchViewCandidateDto,
   SearchViewDto,
   SearchViewRunDto,
 } from '@replays/application/dto/search-view.dto';
-import type { HistoryRunUsage } from '@replays/application/ports/station-history.port';
+import type {
+  HistoryRunCost,
+  HistoryRunUsage,
+} from '@replays/application/ports/station-history.port';
 import type { VisibleBlock } from '@replays/application/queries/search-visibilities';
+import {
+  UNKNOWN_USAGE_REASON_FACTS,
+  type UnknownUsageReason,
+} from '@runs/application/ports/run-usage-reader.port';
 
 const BLOCK_EXAMPLE = {
   key: 'build',
@@ -16,7 +23,26 @@ const BLOCK_EXAMPLE = {
   passesTo: ['ship'],
 };
 
-export class SearchViewUsageResponseDto {
+export class SearchViewCostResponseDto {
+  @ApiProperty({ example: 0.42 })
+  readonly amount: number;
+
+  @ApiProperty({ example: 'USD' })
+  readonly currency: string;
+
+  constructor(from: HistoryRunCost) {
+    this.amount = from.amount;
+    this.currency = from.currency;
+  }
+}
+
+class MeasuredSearchViewUsageResponseDto {
+  @ApiProperty({
+    enum: [true],
+    description: 'Spotlight read what the run used',
+  })
+  readonly known = true as const;
+
   @ApiProperty({ nullable: true, type: Number })
   readonly ms: number | null;
 
@@ -29,22 +55,76 @@ export class SearchViewUsageResponseDto {
   @ApiProperty({ nullable: true, type: Number })
   readonly contextTokens: number | null;
 
-  @ApiProperty({ nullable: true, type: Number })
-  readonly cost: number | null;
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description:
+      'What the run cost: the agent harness and the models its tools called, in one currency',
+  })
+  readonly totalCost: number | null;
 
   @ApiProperty({ nullable: true, type: String })
   readonly currency: string | null;
 
-  constructor(from: HistoryRunUsage) {
+  @ApiProperty({
+    type: () => [SearchViewCostResponseDto],
+    description:
+      'Every cost the run is known to have, one per currency: the agent harness and the models its tools called',
+  })
+  readonly spentCosts: SearchViewCostResponseDto[];
+
+  @ApiProperty({
+    description:
+      'How many of the run’s model calls have no known cost: harness sessions and metered tool calls',
+  })
+  readonly unpricedCalls: number;
+
+  constructor(from: Extract<HistoryRunUsage, { known: true }>) {
     this.ms = from.ms;
     this.steps = from.steps;
     this.errors = from.errors;
     this.contextTokens = from.contextTokens;
-    this.cost = from.cost;
+    this.totalCost = from.totalCost;
     this.currency = from.currency;
+    this.spentCosts = from.spentCosts.map(
+      (each) => new SearchViewCostResponseDto(each),
+    );
+    this.unpricedCalls = from.unpricedCalls;
   }
 }
 
+class UnknownSearchViewUsageResponseDto {
+  @ApiProperty({
+    enum: [false],
+    description: 'Spotlight could not read what the run used',
+  })
+  readonly known = false as const;
+
+  @ApiProperty({
+    enum: [...UNKNOWN_USAGE_REASON_FACTS],
+    description:
+      'Why the usage is unknown. journal-unreadable: the run journal could not be read. usage-entry-unreadable: an entry that counts toward usage could not be read. recording-failed: recording the usage failed again and again',
+  })
+  readonly reason: UnknownUsageReason;
+
+  constructor(reason: UnknownUsageReason) {
+    this.reason = reason;
+  }
+}
+
+type SearchViewUsageResponseDto =
+  | MeasuredSearchViewUsageResponseDto
+  | UnknownSearchViewUsageResponseDto;
+
+const usageToResponse = (usage: HistoryRunUsage): SearchViewUsageResponseDto =>
+  usage.known
+    ? new MeasuredSearchViewUsageResponseDto(usage)
+    : new UnknownSearchViewUsageResponseDto(usage.reason);
+
+@ApiExtraModels(
+  MeasuredSearchViewUsageResponseDto,
+  UnknownSearchViewUsageResponseDto,
+)
 export class SearchViewRunResponseDto {
   @ApiProperty({ description: 'The replay run of the candidate' })
   readonly runId: string;
@@ -84,7 +164,10 @@ export class SearchViewRunResponseDto {
 
   @ApiProperty({
     nullable: true,
-    type: () => SearchViewUsageResponseDto,
+    oneOf: [
+      { $ref: getSchemaPath(MeasuredSearchViewUsageResponseDto) },
+      { $ref: getSchemaPath(UnknownSearchViewUsageResponseDto) },
+    ],
     description:
       'What the replay cost; a replay run has no outcome of its own, so the response shows its cost beside the run',
   })
@@ -139,7 +222,7 @@ export class SearchViewRunResponseDto {
     this.harness = from.harness;
     this.startedAt = from.startedAt;
     this.endedAt = from.endedAt;
-    this.usage = from.usage ? new SearchViewUsageResponseDto(from.usage) : null;
+    this.usage = from.usage ? usageToResponse(from.usage) : null;
     this.changes = from.changes;
     this.trace = from.trace;
     this.succeeded = from.succeeded;

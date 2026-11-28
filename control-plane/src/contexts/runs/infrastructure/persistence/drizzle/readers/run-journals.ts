@@ -11,6 +11,11 @@ import { stepNumber } from '@runs/domain/services/journal-step-numbers';
 import { HARNESS_CONNECTED } from '@runs/domain/value-objects/journal-entry-type';
 import { isJournalledAttempt } from '@runs/domain/value-objects/run-journalled-attempts';
 import {
+  RunSpend,
+  type SpendAcross,
+} from '@runs/domain/value-objects/run-spend.vo';
+import { readingOf } from '@runs/infrastructure/journal/attempt-reading';
+import {
   CHANGED_PATHS_TYPES,
   ChangedPaths,
 } from '@runs/infrastructure/journal/changed-paths';
@@ -21,15 +26,42 @@ import {
 } from '@runs/infrastructure/journal/harness-events';
 import { JournalBuilder } from '@runs/infrastructure/journal/journal-builder';
 import { Reported } from '@runs/infrastructure/otel/reported';
+import { recordedSpendOf } from '@runs/infrastructure/persistence/drizzle/readers/run-usages.reader';
 import { RunSpecPersistence } from '@runs/infrastructure/persistence/drizzle/run-spec.persistence';
 import {
   run,
   runJournalEntry,
+  runUsage,
 } from '@runs/infrastructure/persistence/drizzle/schemas/run.schema';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { and, asc, eq, inArray, ne, type SQL, sql } from 'drizzle-orm';
+
+const factsOf = (across: SpendAcross): RunJournal['runSpend'] =>
+  across.known
+    ? {
+        known: true,
+        totalCost: across.spend.totalCost,
+        meteredCost: across.spend.meteredCost,
+      }
+    : { known: false };
+
+interface AttemptJournal {
+  readonly journal: JournalBuilder;
+  readonly reported: Reported;
+  readonly journalled: boolean;
+}
+
+const journalledRow = (row: {
+  readonly attempt: number;
+  readonly runAttempt: number;
+  readonly suspendedAttempts: readonly number[];
+}): boolean =>
+  isJournalledAttempt(row.attempt, {
+    attempt: row.runAttempt,
+    suspendedAttempts: row.suspendedAttempts,
+  });
 
 const idsOf = (runIds: readonly RunId[]): string[] => [
   ...new Set(runIds.map((each) => each.value)),
@@ -46,14 +78,39 @@ export class DrizzleRunJournals implements RunJournalsPort {
       return [];
     }
 
-    const journals = await this.readings(ids);
+    const [journals, recorded] = await Promise.all([
+      this.readings(ids),
+      this.recordedSpends(ids),
+    ]);
+    const spends = new Map<string, SpendAcross>(recorded);
 
-    return [...journals.entries()].map(([at, reading]) => {
+    for (const runId of ids) {
+      if (!spends.has(runId)) {
+        spends.set(
+          runId,
+          RunSpend.across(
+            [...journals.entries()]
+              .filter(([at]) => itemAt(at.split(':'), 0) === runId)
+              .map(([, reading]) =>
+                readingOf(reading.journal, reading.journalled),
+              ),
+          ),
+        );
+      }
+    }
+
+    return [...journals.entries()].flatMap(([at, reading]) => {
       const parts = at.split(':');
+      const runId = itemAt(parts, 0) ?? '';
       const attempted = Number(itemAt(parts, 1) ?? 1);
+      const spend = spends.get(runId);
+
+      if (!reading.journalled || !spend) {
+        return [];
+      }
 
       return {
-        runId: itemAt(parts, 0) ?? '',
+        runId,
         attempt: attempted,
         firstStep: stepNumber(attempted, 0),
         steps: reading.journal.steps(),
@@ -61,6 +118,7 @@ export class DrizzleRunJournals implements RunJournalsPort {
         ms: reading.journal.ms(),
         marks: reading.journal.marks(),
         spent: reading.journal.spent(),
+        runSpend: factsOf(spend),
         egressEnforcement: reading.journal.egressEnforcement(),
         activity: reading.journal.activity(),
         background: reading.journal.background(),
@@ -200,8 +258,38 @@ export class DrizzleRunJournals implements RunJournalsPort {
     return latest;
   }
 
-  private async readings(ids: string[]) {
-    const entries = await this.journalled(
+  private async recordedSpends(
+    ids: string[],
+  ): Promise<Map<string, SpendAcross>> {
+    const rows = await this.db
+      .select({
+        runId: runUsage.runId,
+        harnessCost: runUsage.harnessCost,
+        harnessCurrency: runUsage.harnessCurrency,
+        metered: runUsage.metered,
+        unknownBecause: runUsage.unknownBecause,
+      })
+      .from(runUsage)
+      .innerJoin(
+        run,
+        and(eq(run.id, runUsage.runId), eq(run.attempt, runUsage.attempt)),
+      )
+      .where(inArray(runUsage.runId, ids));
+
+    return new Map(
+      rows.map(
+        ({ runId, metered, unknownBecause, ...row }): [string, SpendAcross] => [
+          runId,
+          unknownBecause === null && metered
+            ? { known: true, spend: recordedSpendOf({ ...row, metered }) }
+            : { known: false },
+        ],
+      ),
+    );
+  }
+
+  private async readings(ids: string[]): Promise<Map<string, AttemptJournal>> {
+    const entries = await this.entries(
       and(
         inArray(runJournalEntry.runId, ids),
         ne(runJournalEntry.type, HARNESS_FRAME),
@@ -212,16 +300,14 @@ export class DrizzleRunJournals implements RunJournalsPort {
         asc(runJournalEntry.seq),
       ],
     );
-    const journals = new Map<
-      string,
-      { journal: JournalBuilder; reported: Reported }
-    >();
+    const journals = new Map<string, AttemptJournal>();
 
     for (const row of entries) {
       const at = `${row.runId}:${row.attempt}`;
       const reading = journals.get(at) ?? {
         journal: new JournalBuilder(row.createdAt),
         reported: new Reported(),
+        journalled: journalledRow(row),
       };
       const event = {
         type: row.type,
@@ -239,7 +325,11 @@ export class DrizzleRunJournals implements RunJournalsPort {
   }
 
   private async journalled(which: SQL | undefined, order: SQL[]) {
-    const rows = await this.db
+    return (await this.entries(which, order)).filter(journalledRow);
+  }
+
+  private entries(which: SQL | undefined, order: SQL[]) {
+    return this.db
       .select({
         runId: runJournalEntry.runId,
         attempt: runJournalEntry.attempt,
@@ -256,12 +346,5 @@ export class DrizzleRunJournals implements RunJournalsPort {
       .innerJoin(run, eq(run.id, runJournalEntry.runId))
       .where(which)
       .orderBy(...order);
-
-    return rows.filter((row) =>
-      isJournalledAttempt(row.attempt, {
-        attempt: row.runAttempt,
-        suspendedAttempts: row.suspendedAttempts,
-      }),
-    );
   }
 }

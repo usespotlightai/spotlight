@@ -1,5 +1,6 @@
 import type { CheckVerdict } from '@insights/domain/value-objects/check-verdict';
 import { Dismissal } from '@insights/domain/value-objects/dismissal.vo';
+import { MeteredSpend } from '@insights/domain/value-objects/metered-spend.vo';
 import { PersonAction } from '@insights/domain/value-objects/person-action.vo';
 import { RunActions } from '@insights/domain/value-objects/run-actions.vo';
 import { RunAgentConfig } from '@insights/domain/value-objects/run-agent-config.vo';
@@ -188,8 +189,9 @@ export const usageOf = (
     changedLines: row.changedLines,
     contextTokens: row.contextTokens,
     contextWindow: row.contextWindow,
-    amount: row.cost,
-    currency: row.currency,
+    harnessCost: row.harnessCost,
+    harnessCurrency: row.harnessCurrency,
+    metered: meteredOf(row),
     tokens: {
       input: row.inputTokens,
       output: row.outputTokens,
@@ -198,6 +200,17 @@ export const usageOf = (
     },
   });
 };
+
+const meteredOf = (row: RunPartsRow): MeteredSpend =>
+  MeteredSpend.of({
+    calls: row.meteredCalls,
+    inputTokens: row.meteredInputTokens,
+    outputTokens: row.meteredOutputTokens,
+    cost:
+      row.meteredCost !== null && nonEmpty(row.meteredCurrency)
+        ? { amount: row.meteredCost, currency: row.meteredCurrency }
+        : null,
+  });
 
 export const toolsOf = (row: RunPartsRow): RunTools | null => {
   if (!row.usageRecorded) {
@@ -322,12 +335,17 @@ export const partColumnsOf = (record: RunParts): RunPartsRow => {
     changedLines: record.usage?.changedLines ?? null,
     contextTokens: record.usage?.contextTokens ?? null,
     contextWindow: record.usage?.contextWindow ?? null,
-    cost: record.usage?.spend?.amount ?? null,
-    currency: record.usage?.spend?.currency ?? null,
+    harnessCost: record.usage?.harnessSpend?.amount ?? null,
+    harnessCurrency: record.usage?.harnessSpend?.currency ?? null,
     inputTokens: record.usage?.tokens.input ?? null,
     outputTokens: record.usage?.tokens.output ?? null,
     cacheReadTokens: record.usage?.tokens.cacheRead ?? null,
     cacheWriteTokens: record.usage?.tokens.cacheWrite ?? null,
+    meteredCalls: record.usage?.metered.calls ?? 0,
+    meteredInputTokens: record.usage?.metered.inputTokens ?? 0,
+    meteredOutputTokens: record.usage?.metered.outputTokens ?? 0,
+    meteredCost: record.usage?.metered.cost?.amount ?? null,
+    meteredCurrency: record.usage?.metered.cost?.currency ?? null,
     tools: record.tools ? storedToolsOf(record.tools) : null,
     dismissals: record.dismissals.map((each) => ({
       tool: each.tool,

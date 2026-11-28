@@ -1,4 +1,5 @@
 import { InvalidCandidateError } from '@replays/domain/exceptions/invalid-candidate.error';
+import { PlannedHookDocument } from '@replays/domain/value-objects/planned-hook-document.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 
 type DependencyKind =
@@ -13,10 +14,20 @@ export interface Dependency {
   readonly key: string;
 }
 
+interface PlannedHookInput {
+  readonly key: string;
+  readonly lines: readonly string[];
+  readonly stations: readonly string[];
+  readonly definition?: Readonly<Record<string, unknown>> | null;
+  readonly removed?: boolean;
+}
+
 export interface PlannedHook {
   readonly key: string;
   readonly lines: readonly string[];
   readonly stations: readonly string[];
+  readonly definition: PlannedHookDocument | null;
+  readonly removed: boolean;
 }
 
 export interface PlannedIntegration {
@@ -29,7 +40,7 @@ export interface PlannedChangesInput {
   readonly skills?: readonly string[];
   readonly harnessProfiles?: readonly string[];
   readonly integrations?: readonly PlannedIntegration[];
-  readonly hooks?: readonly PlannedHook[];
+  readonly hooks?: readonly PlannedHookInput[];
 }
 
 const MAX_KEYS = 256;
@@ -54,7 +65,7 @@ const keysOf = (
 };
 
 const hooksOf = (
-  raw: readonly PlannedHook[] | undefined,
+  raw: readonly PlannedHookInput[] | undefined,
 ): readonly PlannedHook[] => {
   const hooks = raw ?? [];
   const keys = keysOf(
@@ -73,10 +84,21 @@ const hooksOf = (
       throw new InvalidCandidateError('must change each hook once');
     }
 
+    const definition = hook.definition ?? null;
+    const removed = hook.removed ?? false;
+
+    if (removed && definition !== null) {
+      throw new InvalidCandidateError(
+        `must either remove hook ${key} or plan its definition`,
+      );
+    }
+
     return {
       key,
       lines: [...new Set(hook.lines)].sort(),
       stations: [...new Set(hook.stations)].sort(),
+      definition: definition && PlannedHookDocument.of(key, definition),
+      removed,
     };
   });
 };
@@ -128,13 +150,18 @@ export class PlannedChanges {
     return this.written.every((each) => each.length === 0);
   }
 
-  get value(): Required<PlannedChangesInput> {
+  get value(): Required<PlannedChangesInput> & {
+    readonly hooks: readonly Required<PlannedHookInput>[];
+  } {
     return {
       secrets: this.secrets.map((each) => each.value),
       skills: this.skills,
       harnessProfiles: this.harnessProfiles,
       integrations: this.integrations,
-      hooks: this.hooks,
+      hooks: this.hooks.map((each) => ({
+        ...each,
+        definition: each.definition?.fields ?? null,
+      })),
     };
   }
 

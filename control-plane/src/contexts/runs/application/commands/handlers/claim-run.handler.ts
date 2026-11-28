@@ -109,14 +109,14 @@ export class ClaimRunHandler implements CommandHandlerPort<
           ? await this.starting.mayStart(claimed, claimant.runner, until)
           : null;
 
-        if (start === 'requeued') {
-          return start;
+        if (start?.kind === 'requeued') {
+          return 'requeued';
         }
 
-        if (claimed && start === 'starts') {
-          await this.taken.run(claimed, claimant.runner);
+        if (start?.kind === 'starts') {
+          await this.taken.run(start.run, claimant.runner);
 
-          return claimedRun(claimed);
+          return claimedRun(start.run);
         }
 
         const work = await this.reviewWork.claimReserved(

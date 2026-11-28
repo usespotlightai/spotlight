@@ -34,6 +34,7 @@ import type { AlertId } from '@insights/domain/value-objects/alert-id.vo';
 import type { CheckVerdict } from '@insights/domain/value-objects/check-verdict';
 import { ConfigFingerprint } from '@insights/domain/value-objects/config-fingerprint.vo';
 import type { DeletionScope } from '@insights/domain/value-objects/deletion-scope.vo';
+import { MeteredSpend } from '@insights/domain/value-objects/metered-spend.vo';
 import { RunAgentConfig } from '@insights/domain/value-objects/run-agent-config.vo';
 import type { RepositoryCheck } from '@insights/domain/value-objects/run-checks.vo';
 import { RunEnd } from '@insights/domain/value-objects/run-end.vo';
@@ -139,6 +140,7 @@ export const usageOf = (
     currency?: string | null;
     steps?: number;
     changedLines?: number;
+    metered?: MeteredSpend;
   } = {},
 ): RunUsage =>
   RunUsage.of({
@@ -148,8 +150,9 @@ export const usageOf = (
     changedLines: change.changedLines ?? 0,
     contextTokens: 1_000,
     contextWindow: null,
-    amount: change.amount === undefined ? 0.5 : change.amount,
-    currency: change.currency === undefined ? 'USD' : change.currency,
+    harnessCost: change.amount === undefined ? 0.5 : change.amount,
+    harnessCurrency: change.currency === undefined ? 'USD' : change.currency,
+    metered: change.metered ?? MeteredSpend.NONE,
     tokens: { input: null, output: null, cacheRead: null, cacheWrite: null },
   });
 

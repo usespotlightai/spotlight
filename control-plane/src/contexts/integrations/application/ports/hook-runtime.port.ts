@@ -1,5 +1,6 @@
 import type { HookCall } from '@integrations/application/ports/hook-calls.port';
 import type { TaskView } from '@integrations/application/ports/tasks-for-hooks.port';
+import type { WrittenBrief } from '@integrations/domain/value-objects/hook-brief.vo';
 import type { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
 import type { HookEventFacts } from '@integrations/domain/value-objects/hook-event-facts.vo';
 import type { HookEventName } from '@integrations/domain/value-objects/hook-event.vo';
@@ -29,10 +30,14 @@ export interface HookEventInstance {
   readonly firing: HookFiringId | null;
 }
 
-declare const COMPILED_HOOK: unique symbol;
+export class CompiledHook {
+  declare private readonly issuedBy: 'hook-runtime';
 
-export interface CompiledHook {
-  readonly [COMPILED_HOOK]: true;
+  private constructor() {}
+
+  static issued(): CompiledHook {
+    return new CompiledHook();
+  }
 }
 
 export interface ListeningHook {
@@ -89,10 +94,16 @@ export type WrittenStep =
       readonly failure: HookFailure;
     };
 
+export interface PlannedHookDefinition {
+  readonly key: HookKey;
+  readonly definition: Readonly<Record<string, unknown>> | null;
+}
+
 export interface HookRuntimePort {
   listening(
     teamId: TeamId,
     on: HookEventName,
+    planned?: readonly PlannedHookDefinition[],
   ): Promise<readonly ListeningHook[]>;
 
   hook(hookId: HookDefinitionId): Promise<ListeningHook | null>;
@@ -105,4 +116,10 @@ export interface HookRuntimePort {
     instance: HookEventInstance,
     earlier: readonly HookStepOutcome[],
   ): WrittenStep;
+
+  briefed(
+    hook: ListeningHook,
+    instance: HookEventInstance,
+    earlier: readonly HookStepOutcome[],
+  ): WrittenBrief | null;
 }

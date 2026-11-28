@@ -217,6 +217,7 @@ export const ExportableResourceMapper = {
       when: hook.when,
       vars: hook.vars,
       steps: hook.steps,
+      brief: hook.brief,
       signing: hook.signing,
       failure: hook.failure,
       timeoutSeconds: hook.timeoutSeconds,

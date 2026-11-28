@@ -255,6 +255,12 @@ const turning = (over: Turning = {}) => {
         hookCalls.push(event);
         return over.decision ?? { kind: 'allowed' };
       },
+      beforeRunStart: async () => ({ kind: 'allowed', sections: [] }),
+      beforeReplayStart: async () => ({
+        kind: 'allowed',
+        sections: [],
+        skipped: [],
+      }),
       after: async () => {},
     },
     files,

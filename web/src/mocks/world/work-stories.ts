@@ -4,7 +4,7 @@ import type {
   InboxFailureResponseDto,
   JournalStepResponseDto,
   NoteResponseDto,
-  RunSpendResponseDto,
+  MeasuredRunSpendResponseDto,
   StepChangeResponseDto,
   TaskPersonResponseDto,
 } from '@/lib/api';
@@ -38,7 +38,7 @@ export type NoteScript = {
 };
 
 export type RunStory = {
-  readonly spend: RunSpendResponseDto | null;
+  readonly spend: MeasuredRunSpendResponseDto | null;
   readonly before?: string;
   readonly steps: readonly StepScript[];
   readonly notes: readonly NoteScript[];
@@ -46,13 +46,16 @@ export type RunStory = {
 };
 
 export const spend = (
-  cost: number,
+  totalCost: number,
   inputTokens: number,
   outputTokens: number,
   cacheReadTokens: number,
   cacheWriteTokens: number,
-): RunSpendResponseDto => ({
-  cost,
+  meteredCost: number | null = null,
+): MeasuredRunSpendResponseDto => ({
+  known: true,
+  totalCost,
+  meteredCost,
   currency: 'USD',
   inputTokens,
   outputTokens,
@@ -324,7 +327,7 @@ export const RUN_STORIES: Record<string, RunStory> = {
     ],
   },
   run_retry_after_1: {
-    spend: spend(0.21, 1_140, 2_960, 148_000, 9_800),
+    spend: spend(0.21, 1_140, 2_960, 148_000, 9_800, 0.03),
     before:
       'Triage asked for a Retry-After header on every 503 that the public API sends while it sheds load.',
     steps: [

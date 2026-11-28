@@ -3247,6 +3247,55 @@
         ]
       }
     },
+    "/teams/{teamId}/tasks/{taskId}/moves": {
+      "get": {
+        "operationId": "listTaskMoves",
+        "parameters": [
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaskMoveResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such task, or not the viewer's"
+          }
+        },
+        "summary": "The moves on a task that no run made, by a person or by a line reaction, oldest first",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
     "/teams/{teamId}/tasks/{taskId}/trace": {
       "get": {
         "operationId": "readTaskTrace",
@@ -9315,6 +9364,56 @@
           "headers"
         ]
       },
+      "MeasuredTraceSpendResponseDto": {
+        "type": "object",
+        "properties": {
+          "known": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Spotlight read what the run used"
+          },
+          "totalCost": {
+            "type": "number",
+            "nullable": true,
+            "example": 4.97,
+            "description": "What the run cost: its agent harness and the models its tools called, in one currency"
+          },
+          "meteredCost": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.12,
+            "description": "The part of totalCost that tools reported for the models they called; null where no tool did"
+          },
+          "currency": {
+            "type": "string",
+            "nullable": true,
+            "example": "USD"
+          }
+        },
+        "required": [
+          "known",
+          "totalCost",
+          "meteredCost",
+          "currency"
+        ]
+      },
+      "UnknownTraceSpendResponseDto": {
+        "type": "object",
+        "properties": {
+          "known": {
+            "type": "boolean",
+            "enum": [
+              false
+            ],
+            "description": "Spotlight could not read what the run used, so its cost is unknown"
+          }
+        },
+        "required": [
+          "known"
+        ]
+      },
       "StepLocationResponseDto": {
         "type": "object",
         "properties": {
@@ -9616,15 +9715,17 @@
             "example": "agent",
             "description": "The agent working, the overhead around it, or an error"
           },
-          "cost": {
-            "type": "number",
+          "spend": {
             "nullable": true,
-            "example": 4.97
-          },
-          "currency": {
-            "type": "string",
-            "nullable": true,
-            "example": "USD"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MeasuredTraceSpendResponseDto"
+              },
+              {
+                "$ref": "#/components/schemas/UnknownTraceSpendResponseDto"
+              }
+            ],
+            "description": "On a run row: what the run cost, or that Spotlight could not read it. Null on every other row"
           },
           "step": {
             "nullable": true,
@@ -9684,8 +9785,7 @@
           "startedAt",
           "ms",
           "category",
-          "cost",
-          "currency",
+          "spend",
           "step",
           "place",
           "span",
@@ -12533,6 +12633,94 @@
           "toolsOnMarks"
         ]
       },
+      "MeasuredRunSpendResponseDto": {
+        "type": "object",
+        "properties": {
+          "known": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Spotlight read what the run used"
+          },
+          "totalCost": {
+            "type": "number",
+            "example": 0.4213,
+            "nullable": true,
+            "description": "What the run cost: the agent harness and the models its tools called, in one currency"
+          },
+          "meteredCost": {
+            "type": "number",
+            "example": 0.0182,
+            "nullable": true,
+            "description": "The part of totalCost that tools reported for the models they called; null where no tool reported a cost in that currency"
+          },
+          "currency": {
+            "type": "string",
+            "example": "USD",
+            "nullable": true
+          },
+          "inputTokens": {
+            "type": "number",
+            "example": 3120,
+            "nullable": true,
+            "description": "Fresh input tokens; null where the harness did not report them"
+          },
+          "outputTokens": {
+            "type": "number",
+            "example": 8840,
+            "nullable": true,
+            "description": "Output tokens; null where the harness did not report them"
+          },
+          "cacheReadTokens": {
+            "type": "number",
+            "example": 412300,
+            "nullable": true,
+            "description": "Input tokens read from the prompt cache; null where the harness did not report them"
+          },
+          "cacheWriteTokens": {
+            "type": "number",
+            "example": 21400,
+            "nullable": true,
+            "description": "Input tokens written to the prompt cache; null where the harness did not report them"
+          }
+        },
+        "required": [
+          "known",
+          "totalCost",
+          "meteredCost",
+          "currency",
+          "inputTokens",
+          "outputTokens",
+          "cacheReadTokens",
+          "cacheWriteTokens"
+        ]
+      },
+      "UnknownRunSpendResponseDto": {
+        "type": "object",
+        "properties": {
+          "known": {
+            "type": "boolean",
+            "enum": [
+              false
+            ],
+            "description": "Spotlight could not read what the run used"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "journal-unreadable",
+              "usage-entry-unreadable",
+              "recording-failed"
+            ],
+            "description": "Why the usage is unknown. journal-unreadable: the run journal could not be read. usage-entry-unreadable: an entry that counts toward usage could not be read. recording-failed: recording the usage failed again and again"
+          }
+        },
+        "required": [
+          "known",
+          "reason"
+        ]
+      },
       "LatestRunResponseDto": {
         "type": "object",
         "properties": {
@@ -12598,53 +12786,6 @@
           "waitingForYou",
           "yourMessage",
           "stoppableByYou"
-        ]
-      },
-      "RunSpendResponseDto": {
-        "type": "object",
-        "properties": {
-          "cost": {
-            "type": "number",
-            "example": 0.4213,
-            "nullable": true
-          },
-          "currency": {
-            "type": "string",
-            "example": "USD",
-            "nullable": true
-          },
-          "inputTokens": {
-            "type": "number",
-            "example": 3120,
-            "nullable": true,
-            "description": "Fresh input tokens; null where the harness did not report them"
-          },
-          "outputTokens": {
-            "type": "number",
-            "example": 8840,
-            "nullable": true,
-            "description": "Output tokens; null where the harness did not report them"
-          },
-          "cacheReadTokens": {
-            "type": "number",
-            "example": 412300,
-            "nullable": true,
-            "description": "Input tokens read from the prompt cache; null where the harness did not report them"
-          },
-          "cacheWriteTokens": {
-            "type": "number",
-            "example": 21400,
-            "nullable": true,
-            "description": "Input tokens written to the prompt cache; null where the harness did not report them"
-          }
-        },
-        "required": [
-          "cost",
-          "currency",
-          "inputTokens",
-          "outputTokens",
-          "cacheReadTokens",
-          "cacheWriteTokens"
         ]
       },
       "RunNotesResponseDto": {
@@ -12725,13 +12866,15 @@
           },
           "spend": {
             "nullable": true,
-            "description": "What the run spent, once it has ended and its usage is recorded",
-            "type": "object",
-            "allOf": [
+            "oneOf": [
               {
-                "$ref": "#/components/schemas/RunSpendResponseDto"
+                "$ref": "#/components/schemas/MeasuredRunSpendResponseDto"
+              },
+              {
+                "$ref": "#/components/schemas/UnknownRunSpendResponseDto"
               }
-            ]
+            ],
+            "description": "What the run spent once it has ended and its usage is recorded, or that Spotlight could not read it"
           }
         },
         "required": [
@@ -13008,6 +13151,59 @@
           "yourMessage",
           "stoppableByYou",
           "driver"
+        ]
+      },
+      "TaskMoveResponseDto": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "number",
+            "example": 4
+          },
+          "at": {
+            "type": "string",
+            "example": "2026-11-27T09:15:00.000Z"
+          },
+          "station": {
+            "type": "string",
+            "nullable": true,
+            "example": "Backlog",
+            "description": "The station the task moved to; null once it is gone"
+          },
+          "by": {
+            "type": "string",
+            "enum": [
+              "line",
+              "person",
+              "run"
+            ],
+            "example": "line",
+            "description": "Who moved the task: the line, when something happened in the world, or a person"
+          },
+          "person": {
+            "nullable": true,
+            "description": "The person who moved the task, when a person did",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskPersonResponseDto"
+              }
+            ]
+          },
+          "why": {
+            "type": "string",
+            "nullable": true,
+            "example": "The pull request was closed without being merged.",
+            "description": "Why the task moved, when the mover said"
+          }
+        },
+        "required": [
+          "position",
+          "at",
+          "station",
+          "by",
+          "person",
+          "why"
         ]
       },
       "AddTaskRequestDto": {

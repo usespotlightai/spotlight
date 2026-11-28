@@ -20,6 +20,7 @@ import { DrizzleTaskReader } from '@work/infrastructure/persistence/drizzle/read
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { insertRuns } from './support/ended-runs';
 import { aRunOf, endingFor } from './support/run-ended';
 import {
   aDispatch,
@@ -97,7 +98,7 @@ const inboxWith = async (
     currentRunId: runId,
   });
   if (state) {
-    await db.insert(schema.run).values({
+    await insertRuns(db, {
       ...requestedByTask(taskId),
       id: runId,
       workspaceId,
@@ -347,7 +348,7 @@ describe('the progress of a chat whose run waits to start', () => {
     });
 
     if (state) {
-      await db.insert(schema.run).values({
+      await insertRuns(db, {
         ...requestedBySpec(runId),
         id: runId,
         workspaceId: 'ws_1',

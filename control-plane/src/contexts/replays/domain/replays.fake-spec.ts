@@ -20,6 +20,7 @@ import {
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { MeteredUse } from '@replays/domain/value-objects/metered-use.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { PlannedReference } from '@replays/domain/value-objects/planned-reference.vo';
@@ -259,6 +260,7 @@ export const aReplay = (
     repeats?: number;
     calibration?: boolean;
     pairwiseReferenceId?: string;
+    unpricedRate?: number;
   } = {},
 ): Replay => {
   const started = Replay.start({
@@ -273,6 +275,9 @@ export const aReplay = (
     ...(input.searchId ? { searchId: input.searchId } : {}),
     ...(input.repeats === undefined ? {} : { repeats: input.repeats }),
     ...(input.calibration ? { calibration: true } : {}),
+    ...(input.unpricedRate === undefined
+      ? {}
+      : { unpricedRate: Money.of(input.unpricedRate, 'USD') }),
     ...(nonEmpty(input.pairwiseReferenceId)
       ? { pairwiseReferenceId: ReplayId.of(input.pairwiseReferenceId) }
       : {}),
@@ -311,14 +316,38 @@ export const measuresOf = (
   steps = 10,
   currency = 'USD',
   changedLines = 4,
-): EntryMeasures =>
-  EntryMeasures.of({
+  metered: MeteredUse = MeteredUse.NONE,
+): EntryMeasures => {
+  const harnessCost = cost === null ? null : Money.of(cost, currency);
+  const meteredUnpriced = metered.calls > 0 && metered.cost === null;
+
+  return EntryMeasures.of({
     ms,
     steps,
     changedLines,
-    cost: cost === null ? null : Money.of(cost, currency),
+    harnessCost,
+    metered,
+    runSpent: ModelSpent.of(
+      [harnessCost, metered.cost].filter((each) => each !== null),
+      (harnessCost ? 0 : 1) + (meteredUnpriced ? metered.calls : 0),
+    ),
     tokens: { input: 100, output: 50, cacheRead: null, cacheWrite: null },
   });
+};
+
+export const premeteredMeasuresOf = (cost: number | null): EntryMeasures => {
+  const measures = measuresOf(cost);
+
+  return EntryMeasures.of({
+    ms: measures.ms,
+    steps: measures.steps,
+    changedLines: measures.changedLines,
+    harnessCost: measures.harnessCost,
+    metered: measures.metered,
+    runSpent: null,
+    tokens: measures.tokens,
+  });
+};
 
 export const ranToEnd = (
   replay: Replay,

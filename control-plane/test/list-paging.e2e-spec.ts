@@ -24,6 +24,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { insertRuns } from './support/ended-runs';
 import { runFactsOver } from './support/run-facts';
 import { aDispatch, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
@@ -771,7 +772,8 @@ describe('the runs of a team', () => {
     const taskId = await line.addTask({ stationId: line.work });
     const runIds = [randomUUID(), randomUUID(), randomUUID()];
 
-    await db.insert(schema.run).values(
+    await insertRuns(
+      db,
       runIds.map((id, minute) => ({
         id,
         workspaceId: line.workspaceId,

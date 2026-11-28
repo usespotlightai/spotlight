@@ -55,6 +55,7 @@ const hook = (failure: HookOnFailure = 'continue') =>
     signing: 'hmac',
     failure,
     timeoutSeconds: Hook.DEFAULTS.timeoutSeconds,
+    briefs: false,
   });
 
 const provided = (approval: ApprovalNeeded | null = null) =>
@@ -83,8 +84,76 @@ describe('Hook', () => {
         signing: null,
         failure: 'continue',
         timeoutSeconds: 10,
+        briefs: false,
       }),
     ).toThrow(InvalidHookError);
+  });
+
+  describe('adding to the briefing of a run', () => {
+    const briefing = (on: string) =>
+      Hook.of({
+        key: HookKey.of('failing-test'),
+        event: HookEvent.of(on),
+        match: HookMatch.anything(HookEvent.of(on)),
+        steps: [
+          { name: HookStepName.of('extract'), kind: 'call', tool: COMMENT },
+        ],
+        signing: null,
+        failure: 'continue',
+        timeoutSeconds: 10,
+        briefs: true,
+      });
+
+    it('adds text only to a run that is starting', () => {
+      expect(briefing('run.starting').briefs).toBe(true);
+      expect(() => briefing('tool.using')).toThrow(
+        'Hook brief adds to the briefing of a run that is starting. It goes only with on: run.starting.',
+      );
+    });
+
+    it('adds the text its brief wrote', () => {
+      expect(
+        briefing('run.starting').briefingFrom(
+          { kind: 'text', text: '  The failing test is api.spec.ts \n' },
+          null,
+        ),
+      ).toEqual(
+        expect.objectContaining({
+          hook: 'failing-test',
+          text: 'The failing test is api.spec.ts',
+        }),
+      );
+    });
+
+    it('adds nothing when its brief wrote nothing, or it has none', () => {
+      expect(
+        briefing('run.starting').briefingFrom(
+          { kind: 'text', text: ' ' },
+          null,
+        ),
+      ).toBeNull();
+      expect(hook().briefingFrom(null, null)).toBeNull();
+    });
+
+    it('says which step failed when its brief could not be written', () => {
+      expect(
+        briefing('run.starting').briefingFrom(
+          { kind: 'failed', because: 'No such key: test' },
+          { step: HookStepName.of('extract'), code: 'server-error' },
+        )?.text,
+      ).toBe(
+        'Hook failing-test could not add its text. Step extract failed: server-error',
+      );
+    });
+
+    it('says why its brief could not be written when every step succeeded', () => {
+      expect(
+        briefing('run.starting').briefingFrom(
+          { kind: 'failed', because: 'No such key: test' },
+          null,
+        )?.text,
+      ).toBe('Hook failing-test could not add its text: No such key: test');
+    });
   });
 
   it('matches what its match names', () => {
@@ -138,6 +207,7 @@ describe('Hook', () => {
         signing: 'hmac',
         failure: 'continue',
         timeoutSeconds: 10,
+        briefs: false,
       }),
     ).toThrow(InvalidHookError);
   });
@@ -160,6 +230,7 @@ describe('Hook', () => {
         signing: 'hmac',
         failure: 'continue',
         timeoutSeconds: 10,
+        briefs: false,
       }),
     ).toThrow(InvalidHookError);
   });
@@ -172,8 +243,7 @@ describe('Hook', () => {
     it('may not call a tool no integration offers now', () => {
       expect(hook().callDenial(COMMENT, null, null)).toMatchObject({
         code: 'not-allowed',
-        reason:
-          'names linear.comment, which no integration of the team offers now',
+        reason: 'names linear.comment, which no integration of the team offers',
       });
     });
 

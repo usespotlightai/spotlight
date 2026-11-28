@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import type {
+  AppendedEntry,
   ControlPlaneEntry,
   JournalEntry,
   RunJournalPort,
@@ -14,9 +15,7 @@ import {
   type ClockPort,
 } from '@shared-kernel/application/ports/clock.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { and, eq, lte, min } from 'drizzle-orm';
-
-const CONTROL_PLANE_ENTRY_TRIES = 5;
+import { and, eq, lte, min, sql } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleRunJournal implements RunJournalPort {
@@ -61,10 +60,42 @@ export class DrizzleRunJournal implements RunJournalPort {
   async appendControlPlaneEntry(
     attempt: RunAttempt,
     entry: ControlPlaneEntry,
-  ): Promise<JournalEntry> {
+    occurrence: string,
+  ): Promise<AppendedEntry> {
     const data = encodedFacts(entry);
 
-    for (let tried = 1; ; tried++) {
+    return this.context.inTransaction(async () => {
+      await this.context.db.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`run-journal-control-plane:${attempt.runId.value}`}, 0))`,
+      );
+
+      const earlier = firstOf(
+        await this.context.db
+          .select({
+            seq: runJournalEntry.seq,
+            type: runJournalEntry.type,
+            at: runJournalEntry.at,
+            data: runJournalEntry.data,
+          })
+          .from(runJournalEntry)
+          .where(
+            and(
+              eq(runJournalEntry.runId, attempt.runId.value),
+              eq(runJournalEntry.occurrence, occurrence),
+            ),
+          ),
+      );
+
+      if (earlier) {
+        return {
+          seq: earlier.seq,
+          type: earlier.type,
+          at: earlier.at,
+          ...(earlier.data === null ? {} : { data: earlier.data }),
+          inserted: false,
+        };
+      }
+
       const lowest = firstOf(
         await this.context.db
           .select({ seq: min(runJournalEntry.seq) })
@@ -79,36 +110,19 @@ export class DrizzleRunJournal implements RunJournalPort {
       );
       const seq = JournalSeq.controlPlaneBelow(lowest?.seq ?? null).value;
 
-      const written = await this.context.db
-        .insert(runJournalEntry)
-        .values({
-          runId: attempt.runId.value,
-          attempt: attempt.number,
-          seq,
-          type: entry.type,
-          at: entry.at,
-          receivedAt: this.clock.now(),
-          message: null,
-          data,
-        })
-        .onConflictDoNothing({
-          target: [
-            runJournalEntry.runId,
-            runJournalEntry.attempt,
-            runJournalEntry.seq,
-          ],
-        })
-        .returning({ seq: runJournalEntry.seq });
+      await this.context.db.insert(runJournalEntry).values({
+        runId: attempt.runId.value,
+        attempt: attempt.number,
+        seq,
+        type: entry.type,
+        at: entry.at,
+        receivedAt: this.clock.now(),
+        message: null,
+        data,
+        occurrence,
+      });
 
-      if (written.length > 0) {
-        return { seq, type: entry.type, at: entry.at, data };
-      }
-
-      if (tried >= CONTROL_PLANE_ENTRY_TRIES) {
-        throw new Error(
-          `Found no free control-plane place in the journal of run ${attempt.runId.value} after ${CONTROL_PLANE_ENTRY_TRIES} tries`,
-        );
-      }
-    }
+      return { seq, type: entry.type, at: entry.at, data, inserted: true };
+    });
   }
 }

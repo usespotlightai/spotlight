@@ -6,8 +6,10 @@ import type { CandidateRepository } from '@replays/domain/repositories/candidate
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
+import { PlannedHookDocument } from '@replays/domain/value-objects/planned-hook-document.vo';
 import { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
 import { PlannedReference } from '@replays/domain/value-objects/planned-reference.vo';
+import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
 import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
@@ -71,6 +73,13 @@ const toCandidate = (row: CandidateRow): Candidate =>
       scoring: row.scoringHash,
     }),
     line: row.lineFields ? PlannedLine.of(row.lineFields) : null,
+    hooks: ReplayedHooks.of(
+      row.plannedHooks.map(({ key, definition, removed }) => ({
+        key,
+        definition: definition && PlannedHookDocument.of(key, definition),
+        removed,
+      })),
+    ),
     scoring: CandidateScoring.of({
       checksChanges: row.checksChanges,
       judge:
@@ -164,6 +173,13 @@ export class DrizzleCandidateRepository implements CandidateRepository {
           behaviourHash: added.hashes.behaviour,
           scoringHash: added.hashes.scoring,
           lineFields: added.line?.value ?? null,
+          plannedHooks: added.hooks.hooks.map(
+            ({ key, definition, removed }) => ({
+              key,
+              definition: definition?.fields ?? null,
+              removed,
+            }),
+          ),
           checksChanges: added.scoring.checksChanges,
           claims: added.scoring.judge ? [...added.scoring.judge.claims] : null,
           passThreshold: added.scoring.judge?.passThreshold ?? null,

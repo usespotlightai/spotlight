@@ -8,6 +8,7 @@ interface State {
   readonly teamId: TeamId;
   readonly integration: IntegrationKey;
   readonly cursor: string | null;
+  readonly handled: readonly string[];
   readonly polledAt: Date | null;
   readonly version: number;
 }
@@ -20,6 +21,7 @@ export class PollCursor {
       teamId,
       integration,
       cursor: null,
+      handled: [],
       polledAt: null,
       version: 0,
     });
@@ -46,6 +48,10 @@ export class PollCursor {
 
   get cursor(): string | null {
     return this.state.cursor;
+  }
+
+  get handled(): readonly string[] {
+    return this.state.handled;
   }
 
   get polledAt(): Date | null {
@@ -81,12 +87,25 @@ export class PollCursor {
   }
 
   advancedTo(cursor: string | null): PollCursor {
+    this.guardPolled('moves its cursor');
+
+    return new PollCursor({ ...this.state, cursor, handled: [] });
+  }
+
+  keptWith(handled: readonly string[]): PollCursor {
+    this.guardPolled('keeps what it read');
+
+    return new PollCursor({
+      ...this.state,
+      handled: [...new Set(handled)],
+    });
+  }
+
+  private guardPolled(doing: string): void {
     if (this.state.polledAt === null) {
       throw new InvalidCursorTransitionError(
-        `The poll of ${this.state.integration.value} moves its cursor only after a poll`,
+        `The poll of ${this.state.integration.value} ${doing} only after a poll`,
       );
     }
-
-    return new PollCursor({ ...this.state, cursor });
   }
 }

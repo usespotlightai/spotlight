@@ -182,6 +182,28 @@ describe('sanitizing a payload for CEL', () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 
+  it('keeps the values an expression gives, such as integers, bytes, timestamps and maps', () => {
+    const read = expressions
+      .compile(
+        '{"n": size([1, 2]), "b": b"hi", "at": timestamp("2026-11-28T09:00:00Z"), "took": duration("90s"), "u": 2u}',
+      )
+      .evaluate({});
+    const value = sanitizedForCel({
+      read,
+      map: new Map<unknown, unknown>([['a', { __proto__: null, n: 1n }]]),
+    });
+
+    expect(value).toEqual({
+      read,
+      map: new Map([['a', { n: 1n }]]),
+    });
+    expect(
+      expressions
+        .compile('value.read.at < timestamp("2027-01-01T00:00:00Z")')
+        .evaluate({ value }),
+    ).toBe(true);
+  });
+
   it('leaves objects inheriting nothing at all', () => {
     expect(Object.getPrototypeOf(sanitizedForCel({ a: 1 }))).toBeNull();
   });

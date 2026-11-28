@@ -220,7 +220,7 @@ const runEnded = async (
   runId: string,
   change: Record<string, unknown> = {},
 ) => {
-  const taskId = ended.get(runId)?.taskId ?? 'task_1';
+  const taskId = ended.get(runId)?.taskId.value ?? 'task_1';
 
   await deliver('insights.record-ended-run', {
     kind: DISPATCH_ENDED,
@@ -235,7 +235,15 @@ const runEnded = async (
     stopped: false,
     ...change,
   });
-  await deliver('insights.record-run-usage', {
+  await usageRecorded(runId, taskId);
+};
+
+const usageRecorded = (
+  runId: string,
+  taskId: string,
+  change: Record<string, unknown> = {},
+) =>
+  deliver('insights.record-run-usage', {
     kind: RUN_USAGE_RECORDED,
     runId,
     workspaceId: WORKSPACE,
@@ -247,24 +255,29 @@ const runEnded = async (
       team: 'team_1',
     },
     listed: true,
-    ms: 60_000,
-    steps: 20,
-    errors: 1,
-    changedLines: 0,
-    contextTokens: 8_000,
-    contextWindow: null,
-    cost: 0.4,
-    currency: 'USD',
-    spentCosts: [{ amount: 0.4, currency: 'USD' }],
-    unpricedCalls: 0,
-    inputTokens: null,
-    outputTokens: null,
-    cacheReadTokens: null,
-    cacheWriteTokens: null,
-    servers: [],
-    skillsRead: [],
+    attempt: 1,
+    usage: {
+      known: true,
+      ms: 60_000,
+      steps: 20,
+      errors: 1,
+      changedLines: 0,
+      contextTokens: 8_000,
+      contextWindow: null,
+      harnessCost: 0.4,
+      harnessCurrency: 'USD',
+      spentCosts: [{ amount: 0.4, currency: 'USD' }],
+      unpricedCalls: 0,
+      inputTokens: null,
+      outputTokens: null,
+      cacheReadTokens: null,
+      cacheWriteTokens: null,
+      servers: [],
+      skillsRead: [],
+      metered: { calls: 0, inputTokens: 0, outputTokens: 0, cost: null },
+      ...change,
+    },
   });
-};
 
 const list = (viewer = 'user_ada') =>
   listing.execute(
@@ -398,6 +411,19 @@ describe('how a station’s runs turned out', () => {
     expect(record?.end?.fingerprint).toBe(SONNET);
     expect(record?.end?.runNumber).toBe(1);
     expect(record?.end?.endedAt).toEqual(at(9));
+  });
+
+  it('keeps the usage of a run it recorded first, however often the usage is announced again', async () => {
+    await usageRecorded('run_1', 'task_1', {
+      steps: 99,
+      harnessCost: 9,
+      spentCosts: [{ amount: 9, currency: 'USD' }],
+    });
+
+    const record = await records.of(RunId.of('run_1'));
+
+    expect(record?.usage?.steps).toBe(20);
+    expect(record?.usage?.spend).toEqual({ amount: 0.4, currency: 'USD' });
   });
 
   it('attaches the first deciding action a person took after the run', async () => {
@@ -1136,7 +1162,11 @@ describe('what the stations’ signals leave out, and what Agent chats spent', (
     teamId: TEAM,
     period: InsightsPeriod.of('7d', new Date('2026-11-02T00:00:00.000Z')),
   });
-  const chatUsage = (runId: string, cost: number | null) => ({
+  const chatUsage = (
+    runId: string,
+    cost: number | null,
+    meteredCost: number | null = null,
+  ) => ({
     kind: RUN_USAGE_RECORDED,
     runId,
     workspaceId: WORKSPACE,
@@ -1148,22 +1178,35 @@ describe('what the stations’ signals leave out, and what Agent chats spent', (
       team: TEAM.value,
     },
     listed: true,
-    ms: 60_000,
-    steps: 4,
-    errors: 0,
-    changedLines: 0,
-    contextTokens: null,
-    contextWindow: null,
-    cost,
-    currency: cost === null ? null : 'USD',
-    spentCosts: cost === null ? [] : [{ amount: cost, currency: 'USD' }],
-    unpricedCalls: 0,
-    inputTokens: null,
-    outputTokens: null,
-    cacheReadTokens: null,
-    cacheWriteTokens: null,
-    servers: [],
-    skillsRead: [],
+    attempt: 1,
+    usage: {
+      known: true,
+      ms: 60_000,
+      steps: 4,
+      errors: 0,
+      changedLines: 0,
+      contextTokens: null,
+      contextWindow: null,
+      harnessCost: cost,
+      harnessCurrency: cost === null ? null : 'USD',
+      spentCosts: cost === null ? [] : [{ amount: cost, currency: 'USD' }],
+      unpricedCalls: 0,
+      inputTokens: null,
+      outputTokens: null,
+      cacheReadTokens: null,
+      cacheWriteTokens: null,
+      servers: [],
+      skillsRead: [],
+      metered:
+        meteredCost === null
+          ? { calls: 0, inputTokens: 0, outputTokens: 0, cost: null }
+          : {
+              calls: 1,
+              inputTokens: 100,
+              outputTokens: 10,
+              cost: { amount: meteredCost, currency: 'USD' },
+            },
+    },
   });
 
   beforeAll(async () => {
@@ -1202,6 +1245,10 @@ describe('what the stations’ signals leave out, and what Agent chats spent', (
     await deliver(
       'insights.record-chat-run-spend',
       chatUsage('chat_run_1', 0.9),
+    );
+    await deliver(
+      'insights.record-chat-run-spend',
+      chatUsage('chat_run_2', 0.2, 0.1),
     );
   });
 
@@ -1252,55 +1299,43 @@ describe('what the stations’ signals leave out, and what Agent chats spent', (
     const day = counts.spending.get('2026-11-01');
 
     expect(counts.current.spend?.currency).toBe('USD');
-    expect(counts.current.spend?.amount).toBeCloseTo(5 * 0.4 + 0.5);
+    expect(counts.current.spend?.amount).toBeCloseTo(5 * 0.4 + 0.5 + 0.3);
     expect(day?.runs).toBe(5);
-    expect(day?.spend?.amount).toBeCloseTo(5 * 0.4 + 0.5);
+    expect(day?.spend?.amount).toBeCloseTo(5 * 0.4 + 0.5 + 0.3);
   });
 
   it('adds what Agent chats spent to the spend, once per run, as a place of its own beside the stations', async () => {
     const { current } = await costCountsIn(database.db, inPeriod());
 
     expect(current.spend?.currency).toBe('USD');
-    expect(current.spend?.amount).toBeCloseTo(5 * 0.4 + 0.5);
-    expect(current.shares).toContainEqual(
-      expect.objectContaining({
-        part: 'station',
-        key: null,
-        amount: 0.5,
-        runs: 1,
-        stationRuns: 0,
-      }),
-    );
-    expect(current.shares).toContainEqual(
-      expect.objectContaining({
-        part: 'model',
-        key: 'opus',
-        runs: 1,
-        stationRuns: 0,
-      }),
-    );
-    expect(current.shares).toContainEqual(
-      expect.objectContaining({
-        part: 'model',
-        key: 'sonnet',
-        runs: 5,
-        stationRuns: 5,
-      }),
-    );
-    expect(current.links).toContainEqual(
-      expect.objectContaining({
-        source: { kind: 'model', key: 'opus' },
-        target: { kind: 'station', key: null },
-        amount: 0.5,
-      }),
-    );
-    expect(current.links).toContainEqual(
-      expect.objectContaining({
-        source: { kind: 'station', key: null },
-        target: { kind: 'repository', key: 'acme/api' },
-        amount: 0.5,
-      }),
-    );
+    expect(current.spend?.amount).toBeCloseTo(5 * 0.4 + 0.5 + 0.3);
+    expect(current.meteredSpend?.amount).toBeCloseTo(0.1);
+    const share = (part: string, key: string | null) =>
+      current.shares.find((each) => each.part === part && each.key === key);
+    const link = (source: string, sourceKey: string | null, target: string) =>
+      current.links.find(
+        (each) =>
+          each.source.kind === source &&
+          each.source.key === sourceKey &&
+          each.target.kind === target,
+      );
+
+    expect(share('station', null)).toMatchObject({ runs: 2, stationRuns: 0 });
+    expect(share('station', null)?.amount).toBeCloseTo(0.8);
+    expect(share('model', 'opus')).toMatchObject({ runs: 2, stationRuns: 0 });
+    expect(share('model', 'opus')?.amount).toBeCloseTo(0.7);
+    expect(share('model', 'sonnet')).toMatchObject({ runs: 5, stationRuns: 5 });
+    expect(share('tool-models', null)).toMatchObject({
+      runs: 1,
+      stationRuns: 0,
+    });
+    expect(share('tool-models', null)?.amount).toBeCloseTo(0.1);
+    expect(link('model', 'opus', 'station')?.target.key).toBeNull();
+    expect(link('model', 'opus', 'station')?.amount).toBeCloseTo(0.7);
+    expect(link('tool-models', null, 'station')?.target.key).toBeNull();
+    expect(link('tool-models', null, 'station')?.amount).toBeCloseTo(0.1);
+    expect(link('station', null, 'repository')?.target.key).toBe('acme/api');
+    expect(link('station', null, 'repository')?.amount).toBeCloseTo(0.8);
   });
 
   it('forgets what a deleted team’s Agent chats spent', async () => {

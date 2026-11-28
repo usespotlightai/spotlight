@@ -462,6 +462,7 @@ import {
   TRIAL_FACTS,
   type TrialFactsPort,
 } from '@work/application/ports/trial-facts.port';
+import { TRIAL_START_HOOKS } from '@work/application/ports/trial-start-hooks.port';
 import { TRIALABLE_RUNS } from '@work/application/ports/trialable-runs.port';
 import {
   TURN_RETAKES,
@@ -493,6 +494,7 @@ import {
   ReadInboxNoticeHandler,
 } from '@work/application/queries/handlers/list-inbox.handler';
 import { ListTaskJournalRunsHandler } from '@work/application/queries/handlers/list-task-journal-runs.handler';
+import { ListTaskMovesHandler } from '@work/application/queries/handlers/list-task-moves.handler';
 import { ListTaskPullRequestsHandler } from '@work/application/queries/handlers/list-task-pull-requests.handler';
 import { ListTaskRunsHandler } from '@work/application/queries/handlers/list-task-runs.handler';
 import {
@@ -523,6 +525,7 @@ import {
   ReadInboxItemQuery,
   ReadInboxNoticeQuery,
 } from '@work/application/queries/list-inbox.query';
+import { ListTaskMovesQuery } from '@work/application/queries/list-task-moves.query';
 import { ListTaskPullRequestsQuery } from '@work/application/queries/list-task-pull-requests.query';
 import { ListTaskRunsQuery } from '@work/application/queries/list-task-runs.query';
 import {
@@ -621,6 +624,7 @@ import { ToolUsedHooks } from '@work/application/services/tool-used-hooks.servic
 import { TouchedFiles } from '@work/application/services/touched-files';
 import { TraceScopes } from '@work/application/services/trace-scopes.service';
 import { TracesLoader } from '@work/application/services/traces-loader.service';
+import { TrialStartHooks } from '@work/application/services/trial-start-hooks.service';
 import { TrialableRuns } from '@work/application/services/trialable-runs.service';
 import { Turns } from '@work/application/services/turns.service';
 import { WorkAccess } from '@work/application/services/work-access.service';
@@ -1068,6 +1072,15 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
       return gate;
     },
+  },
+  {
+    provide: TRIAL_START_HOOKS,
+    inject: [DISPATCH_REPOSITORY, TASK_VIEWS, LIFECYCLE_HOOKS],
+    useFactory: (
+      dispatches: DispatchRepository,
+      taskViews: TaskViewsPort,
+      hooks: LifecycleHooksPort,
+    ) => new TrialStartHooks(dispatches, taskViews, hooks),
   },
   {
     provide: DrizzleWorkArchiveHolders,
@@ -2198,6 +2211,11 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   ]),
 
   ...bindQueryHandler(ReadTaskNotesQuery, ReadTaskNotesHandler, [
+    RUN_READER,
+    RunAccess,
+  ]),
+
+  ...bindQueryHandler(ListTaskMovesQuery, ListTaskMovesHandler, [
     RUN_READER,
     RunAccess,
   ]),

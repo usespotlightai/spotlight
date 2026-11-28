@@ -1,5 +1,5 @@
 {
-  "id": "8485ffcf-9d65-4b95-9aeb-c3049b4f5d51",
+  "id": "6bd26dc0-bb82-4d0e-af8f-40b6c7e4ead4",
   "prevId": "6abb823e-cfab-47e1-9fcd-24fbcf4c8bd6",
   "version": "7",
   "dialect": "postgresql",
@@ -20208,13 +20208,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "blocked_by": {
-          "name": "blocked_by",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        },
         "version": {
           "name": "version",
           "type": "integer",
@@ -20308,22 +20301,6 @@
           "isUnique": false,
           "concurrently": false,
           "method": "btree",
-          "with": {}
-        },
-        "task_blocked_by_idx": {
-          "name": "task_blocked_by_idx",
-          "columns": [
-            {
-              "expression": "blocked_by",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "cardinality(\"task\".\"blocked_by\") > 0",
-          "concurrently": false,
-          "method": "gin",
           "with": {}
         },
         "task_workspace_assignee_idx": {
@@ -20925,6 +20902,12 @@
         },
         "deferred_move": {
           "name": "deferred_move",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "move": {
+          "name": "move",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false

@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 
 import { unscoped } from '@identity/application/ports/workspace-outbound-scope.fake-spec';
+import { callingNothing } from '@integrations/application/ports/lookup-calls.fake-spec';
 import {
   compileIntegration,
   type ReadableIntegration,
@@ -135,6 +136,7 @@ const runtime = (secret: string | null = SIGNING, file = SLACK) =>
     unlimited,
     unscoped,
     async () => null,
+    () => callingNothing,
   );
 
 const raw = (body: unknown) => Buffer.from(JSON.stringify(body));
@@ -211,7 +213,9 @@ describe('the Slack webhook runtime', () => {
 
   describe('reading', () => {
     it('opens a task on the delivery role from a mention', async () => {
-      const read = firstOf(await runtime().read(delivered(mention)));
+      const read = firstOf(
+        (await runtime().read(delivered(mention))).happenings,
+      );
 
       expect(read?.happening).toBe('slack.app_mention');
       expect(read?.opens?.lineRole).toBe('delivery');
@@ -223,7 +227,7 @@ describe('the Slack webhook runtime', () => {
 
     it('starts a chat from a mention, by the email of the person', async () => {
       const read = firstOf(
-        await runtime(SIGNING, CHATTING).read(delivered(mention)),
+        (await runtime(SIGNING, CHATTING).read(delivered(mention))).happenings,
       );
 
       expect(read?.opens).toBeNull();
@@ -240,21 +244,25 @@ describe('the Slack webhook runtime', () => {
 
     it('decodes HTML escapes in the title of the opened task', async () => {
       const read = firstOf(
-        await runtime().read(
-          delivered({
-            event: {
-              ...mention.event,
-              text: 'Insights &gt; Cost &gt; Where the spend goes',
-            },
-          }),
-        ),
+        (
+          await runtime().read(
+            delivered({
+              event: {
+                ...mention.event,
+                text: 'Insights &gt; Cost &gt; Where the spend goes',
+              },
+            }),
+          )
+        ).happenings,
       );
 
       expect(read?.opens?.title).toBe('Insights > Cost > Where the spend goes');
     });
 
     it('has an ambient mark without finding a task by it', async () => {
-      const read = firstOf(await runtime().read(delivered(mention)));
+      const read = firstOf(
+        (await runtime().read(delivered(mention))).happenings,
+      );
 
       expect(read?.correlationKeys.marks.map((each) => each.kind)).toEqual([
         'slack.thread',
@@ -266,7 +274,7 @@ describe('the Slack webhook runtime', () => {
     });
 
     it('reads a thread reply as a person speaking', async () => {
-      const read = firstOf(await runtime().read(delivered(reply)));
+      const read = firstOf((await runtime().read(delivered(reply))).happenings);
 
       expect(read?.happening).toBe('slack.message.replied');
       expect(read?.answers).toBe(true);
@@ -275,9 +283,11 @@ describe('the Slack webhook runtime', () => {
 
     it('decodes HTML escapes in a thread reply', async () => {
       const read = firstOf(
-        await runtime().read(
-          delivered({ event: { ...reply.event, text: 'a &gt; b &amp; c' } }),
-        ),
+        (
+          await runtime().read(
+            delivered({ event: { ...reply.event, text: 'a &gt; b &amp; c' } }),
+          )
+        ).happenings,
       );
 
       expect(read?.message?.body).toBe('a > b & c');
@@ -293,11 +303,15 @@ describe('the Slack webhook runtime', () => {
         },
       };
 
-      expect((await runtime().read(delivered(echo)))[0]?.ourOwn).toBe(true);
+      expect(
+        (await runtime().read(delivered(echo))).happenings[0]?.ourOwn,
+      ).toBe(true);
     });
 
     it('does not mark a person’s reply as its own', async () => {
-      expect((await runtime().read(delivered(reply)))[0]?.ourOwn).toBe(false);
+      expect(
+        (await runtime().read(delivered(reply))).happenings[0]?.ourOwn,
+      ).toBe(false);
     });
   });
 
@@ -362,6 +376,7 @@ webhook:
         unlimited,
         unscoped,
         async () => null,
+        () => callingNothing,
       );
 
       return { runtime, run };
@@ -378,11 +393,13 @@ webhook:
       });
 
       const read = firstOf(
-        await runtime.read({
-          headers: {},
-          body: mentioning,
-          raw: null,
-        }),
+        (
+          await runtime.read({
+            headers: {},
+            body: mentioning,
+            raw: null,
+          })
+        ).happenings,
       );
 
       expect(run).toHaveBeenCalledOnce();
@@ -396,11 +413,13 @@ webhook:
       });
 
       const read = firstOf(
-        await runtime.read({
-          headers: {},
-          body: mentioning,
-          raw: null,
-        }),
+        (
+          await runtime.read({
+            headers: {},
+            body: mentioning,
+            raw: null,
+          })
+        ).happenings,
       );
 
       expect(read?.authorEmail).toBe('dev@acme.test');
@@ -413,11 +432,13 @@ webhook:
       });
 
       const read = firstOf(
-        await runtime.read({
-          headers: {},
-          body: mentioning,
-          raw: null,
-        }),
+        (
+          await runtime.read({
+            headers: {},
+            body: mentioning,
+            raw: null,
+          })
+        ).happenings,
       );
 
       expect(read).toBeDefined();
@@ -428,11 +449,13 @@ webhook:
       const { runtime } = looking(null, false);
 
       const read = firstOf(
-        await runtime.read({
-          headers: {},
-          body: mentioning,
-          raw: null,
-        }),
+        (
+          await runtime.read({
+            headers: {},
+            body: mentioning,
+            raw: null,
+          })
+        ).happenings,
       );
 
       expect(read?.opens?.assignEmail).toBeNull();

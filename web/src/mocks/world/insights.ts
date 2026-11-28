@@ -695,25 +695,60 @@ export const peopleOf = (
   };
 };
 
+const TOOL_MODEL_SHARE: Readonly<Record<string, number>> = {
+  station_triage: 0.18,
+  station_review: 0.06,
+};
+
+const toolModelsCostOf = (run: HistoryRun): number =>
+  (run.cost?.amount ?? 0) * (TOOL_MODEL_SHARE[run.stationId] ?? 0);
+
+const harnessCostOf = (run: HistoryRun): number =>
+  (run.cost?.amount ?? 0) - toolModelsCostOf(run);
+
+const totalCostOf = (run: HistoryRun): number => run.cost?.amount ?? 0;
+
 const slicesOf = (
   runs: readonly HistoryRun[],
   keyOf: (run: HistoryRun) => string | null,
   kind: CostSliceResponseDto['kind'],
-): CostSliceResponseDto[] =>
-  distinct(runs.map(keyOf))
-    .map((key) => {
-      const matching = runs.filter((run) => keyOf(run) === key);
-      const amount = sumOf(matching.map((run) => run.cost?.amount ?? 0));
-      return {
-        kind,
-        key,
-        amount: cents(amount),
-        share: shareOf(amount, sumOf(runs.map((run) => run.cost?.amount ?? 0))),
-        runs: matching.length,
-        traced: true,
-      };
-    })
-    .sort((one, other) => other.amount - one.amount);
+  amountOf: (run: HistoryRun) => number = totalCostOf,
+): CostSliceResponseDto[] => {
+  const total = sumOf(runs.map(totalCostOf));
+  const slice = (
+    sliceKind: CostSliceResponseDto['kind'],
+    key: string | null,
+    matching: readonly HistoryRun[],
+    amount: number,
+  ): CostSliceResponseDto => ({
+    kind: sliceKind,
+    key,
+    amount: cents(amount),
+    share: shareOf(amount, total),
+    runs: matching.length,
+    traced: true,
+  });
+  const own = distinct(runs.map(keyOf)).map((key) => {
+    const matching = runs.filter((run) => keyOf(run) === key);
+    return slice(kind, key, matching, sumOf(matching.map(amountOf)));
+  });
+  const metered = runs.filter((run) => toolModelsCostOf(run) > 0);
+  const toolModels =
+    amountOf === harnessCostOf && metered.length > 0
+      ? [
+          slice(
+            'tool-models',
+            null,
+            metered,
+            sumOf(metered.map(toolModelsCostOf)),
+          ),
+        ]
+      : [];
+
+  return [...own, ...toolModels].sort(
+    (one, other) => other.amount - one.amount,
+  );
+};
 
 const repositoryOf = (run: HistoryRun): string | null =>
   run.repositories[0] ?? null;
@@ -730,19 +765,31 @@ const flowOfCost = (runs: readonly HistoryRun[]) => {
       kind,
       key,
     }));
+  const metered = priced.filter((run) => toolModelsCostOf(run) > 0);
   const nodes: CostFlowNodeResponseDto[] = [
     ...nodesOf('model', (run) => run.model),
+    ...(metered.length > 0
+      ? [
+          {
+            id: nodeId('tool-models', null),
+            kind: 'tool-models' as const,
+            key: null,
+          },
+        ]
+      : []),
     ...nodesOf('station', (run) => run.stationId),
     ...nodesOf('repository', repositoryOf),
   ];
   const linksBetween = (
     source: (run: HistoryRun) => string,
     target: (run: HistoryRun) => string,
+    amountOf: (run: HistoryRun) => number = totalCostOf,
+    from: readonly HistoryRun[] = priced,
   ): CostFlowLinkResponseDto[] => {
     const sums = new Map<string, number>();
-    for (const run of priced) {
+    for (const run of from) {
       const key = `${source(run)}>${target(run)}`;
-      sums.set(key, (sums.get(key) ?? 0) + (run.cost?.amount ?? 0));
+      sums.set(key, (sums.get(key) ?? 0) + amountOf(run));
     }
     return [...sums]
       .map(([key, amount]) => {
@@ -758,6 +805,13 @@ const flowOfCost = (runs: readonly HistoryRun[]) => {
       ...linksBetween(
         (run) => nodeId('model', run.model),
         (run) => nodeId('station', run.stationId),
+        harnessCostOf,
+      ),
+      ...linksBetween(
+        () => nodeId('tool-models', null),
+        (run) => nodeId('station', run.stationId),
+        toolModelsCostOf,
+        metered,
       ),
       ...linksBetween(
         (run) => nodeId('station', run.stationId),
@@ -789,6 +843,9 @@ const cacheOf = (runs: readonly HistoryRun[]) => {
   };
 };
 
+const meteredOf = (runs: readonly HistoryRun[]): number | null =>
+  spendOf(runs) === null ? null : sumOf(runs.map(toolModelsCostOf));
+
 export const costOf = (
   teamId: string,
   name: PeriodName,
@@ -801,10 +858,11 @@ export const costOf = (
     period: span.period,
     cost: {
       spend: moneyOf(spend),
+      meteredSpend: moneyOf(meteredOf(runs)),
       unpriced: runs.filter((run) => run.cost === null).length,
       mixedCurrencies: false,
-      byHarness: slicesOf(runs, (run) => run.harness, 'harness'),
-      byModel: slicesOf(runs, (run) => run.model, 'model'),
+      byHarness: slicesOf(runs, (run) => run.harness, 'harness', harnessCostOf),
+      byModel: slicesOf(runs, (run) => run.model, 'model', harnessCostOf),
       byStation: slicesOf(runs, (run) => run.stationId, 'station'),
       byRepository: slicesOf(runs, repositoryOf, 'repository'),
       ...flowOfCost(runs),

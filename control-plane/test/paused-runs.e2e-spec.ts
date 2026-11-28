@@ -33,6 +33,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { type Answer, openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
+import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
 import { deleteRunnersOf } from './support/runners';
 import { aDispatch, requestedByTask } from './support/runs';
@@ -167,7 +168,7 @@ const aTaskWithLeasedRun = async (
     assigneeId: team.owner.value,
     currentRunId: runId,
   });
-  await db.insert(schema.run).values({
+  await insertRuns(db, {
     ...requestedByTask(taskId, { revision: 0 }),
     id: runId,
     workspaceId: team.workspaceId.value,
@@ -902,7 +903,7 @@ describe('a run queued while an earlier run of its task is still leased', () => 
         .select()
         .from(schema.run)
         .where(eq(schema.run.id, runId));
-      await db.insert(schema.run).values({
+      await insertRuns(db, {
         ...(earlier as typeof schema.run.$inferInsert),
         id: next,
         state: 'queued',

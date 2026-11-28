@@ -27,6 +27,7 @@ import {
   reasonOf,
 } from '@replays/domain/value-objects/entry-reason';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { MeteredUse } from '@replays/domain/value-objects/metered-use.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
@@ -35,6 +36,7 @@ import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import { RunEnd } from '@replays/domain/value-objects/run-end.vo';
 import { ScoringHash } from '@replays/domain/value-objects/scoring-hash.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { SkippedHook } from '@replays/domain/value-objects/skipped-hook.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { isUnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
 import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
@@ -112,27 +114,34 @@ const endOf = (row: EntryRow): RunEnd | null => {
   });
 };
 
+const harnessCostOf = (row: EntryRow): Money | null =>
+  row.harnessCostAmount !== null && nonEmpty(row.harnessCostCurrency)
+    ? Money.of(row.harnessCostAmount, row.harnessCostCurrency)
+    : null;
+
+const meteredOf = (row: EntryRow): MeteredUse =>
+  MeteredUse.of({
+    calls: row.meteredCalls,
+    inputTokens: row.meteredInputTokens,
+    outputTokens: row.meteredOutputTokens,
+    cost:
+      row.meteredCostAmount !== null && nonEmpty(row.meteredCostCurrency)
+        ? Money.of(row.meteredCostAmount, row.meteredCostCurrency)
+        : null,
+  });
+
 const measuresOf = (row: EntryRow): EntryMeasures | null => {
   if (!row.measured) {
     return null;
-  }
-  if (row.steps === null) {
-    throw new InconsistentStateError(
-      'replay entry',
-      'was measured without counting its steps',
-    );
   }
 
   return EntryMeasures.of({
     ms: row.ms,
     steps: row.steps,
     changedLines: row.changedLines,
-    cost:
-      row.costAmount !== null &&
-      row.costCurrency !== null &&
-      row.costCurrency !== ''
-        ? Money.of(row.costAmount, row.costCurrency)
-        : null,
+    harnessCost: harnessCostOf(row),
+    metered: meteredOf(row),
+    runSpent: optionalModelSpentOf(row.runSpent),
     tokens: {
       input: row.inputTokens,
       output: row.outputTokens,
@@ -245,6 +254,10 @@ const toEntry = (row: EntryRow): ReplayEntry =>
     secondJudging: judgingOf(row.secondJudging),
     recheck: row.recheck ? ChangeChecks.rehydrate(row.recheck) : null,
     pairing: pairingOf(row.pairing),
+    skippedHooks: row.skippedHooks.map((each) =>
+      SkippedHook.of(each.hook, each.because),
+    ),
+    skippedHooksAttempt: row.skippedHooksAttempt,
   });
 
 const toReplay = (row: ReplayRow, entries: readonly EntryRow[]): Replay =>
@@ -314,7 +327,7 @@ const entryRow = (replay: Replay, entry: ReplayEntry) => ({
   unreplayableReason: entry.unreplayableReason,
   notRun: entry.notRun,
   waiting: entry.isWaiting,
-  occupying: entry.occupiesARunner,
+  occupying: entry.holdsARunner,
   unconfirmed: entry.isUnconfirmed,
   result: entry.end?.result ?? null,
   failure: entry.end?.failure ?? null,
@@ -326,12 +339,18 @@ const entryRow = (replay: Replay, entry: ReplayEntry) => ({
   ms: entry.measures?.ms ?? null,
   steps: entry.measures?.steps ?? null,
   changedLines: entry.measures?.changedLines ?? null,
-  costAmount: entry.measures?.cost?.amount ?? null,
-  costCurrency: entry.measures?.cost?.currency ?? null,
+  harnessCostAmount: entry.measures?.harnessCost?.amount ?? null,
+  harnessCostCurrency: entry.measures?.harnessCost?.currency ?? null,
   inputTokens: entry.measures?.tokens.input ?? null,
   outputTokens: entry.measures?.tokens.output ?? null,
   cacheReadTokens: entry.measures?.tokens.cacheRead ?? null,
   cacheWriteTokens: entry.measures?.tokens.cacheWrite ?? null,
+  meteredCalls: entry.measures?.metered.calls ?? 0,
+  meteredInputTokens: entry.measures?.metered.inputTokens ?? 0,
+  meteredOutputTokens: entry.measures?.metered.outputTokens ?? 0,
+  meteredCostAmount: entry.measures?.metered.cost?.amount ?? null,
+  meteredCostCurrency: entry.measures?.metered.cost?.currency ?? null,
+  runSpent: optionalStoredSpent(entry.measures?.runSpent ?? null),
   checks: checksRow(entry.checks),
   judging: judgingRow(entry.judging),
   generationSpent: optionalStoredSpent(entry.generationSpent),
@@ -345,6 +364,11 @@ const entryRow = (replay: Replay, entry: ReplayEntry) => ({
   secondJudging: judgingRow(entry.secondJudging),
   recheck: checksRow(entry.recheck),
   pairing: pairingRow(entry.pairing),
+  skippedHooks: entry.skippedHooks.map((each) => ({
+    hook: each.hook,
+    because: each.because,
+  })),
+  skippedHooksAttempt: entry.skippedHooksAttempt,
 });
 
 @Injectable()

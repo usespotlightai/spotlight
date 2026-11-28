@@ -7,6 +7,8 @@ export const OUTSIDE = 'dyn';
 
 export const ITEM = 'item';
 
+export const LOOKUP = 'lookup';
+
 const TASK: Declared = {
   schema: {
     title: 'string',
@@ -73,6 +75,10 @@ const TOOL_VARIABLES = ['inputs', 'task'] as const;
 
 export type ToolVariable = (typeof TOOL_VARIABLES)[number];
 
+const LOOKUP_VARIABLES = ['inputs'] as const;
+
+export type LookupVariable = (typeof LOOKUP_VARIABLES)[number];
+
 const POSTED = ['target', 'uploaded'] as const;
 
 export const CALLER_VARIABLES: Readonly<
@@ -83,6 +89,7 @@ export const CALLER_VARIABLES: Readonly<
   'inbox-request': [...SUBJECT_VARIABLES['inbox-request'], ...POSTED],
   notice: [...SUBJECT_VARIABLES.notice, ...POSTED],
   tool: TOOL_VARIABLES,
+  lookup: LOOKUP_VARIABLES,
   schedule: [],
 };
 

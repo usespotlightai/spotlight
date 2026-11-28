@@ -25,6 +25,7 @@ import {
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf, parsedAs } from './support/body';
+import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
 import { addressOf } from './support/http-server';
 import { deleteRunnersOf, deleteRunsOf } from './support/runners';
@@ -114,7 +115,7 @@ describe('a push pool that goes out through a shared egress (e2e)', () => {
   const queue = async (injectedSecrets: readonly string[]) => {
     const id = randomUUID();
 
-    await db.insert(schema.run).values({
+    await insertRuns(db, {
       ...requestedBySpec(id),
       id,
       workspaceId,

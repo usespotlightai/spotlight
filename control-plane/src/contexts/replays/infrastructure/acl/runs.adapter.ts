@@ -43,6 +43,8 @@ const RUN_POLICY: RunPolicyContract = {
   exclusive: false,
 };
 
+const TRIAL_POLICY: RunPolicyContract = { ...RUN_POLICY, gated: true };
+
 const SEARCH_PRIORITY = -1;
 
 const STATE: Readonly<Record<RunStateFact, RunState>> = {
@@ -85,7 +87,7 @@ const trialOrderOf = (run: RunId, trial: WorkTrialRun): RunOrderContract => {
   return {
     ...order,
     requester: requesterContractOf(ReplaysRequester.replayOf(run), team),
-    policy: RUN_POLICY,
+    policy: TRIAL_POLICY,
     workingCopy: workingCopyOf(`replay-${run.value}`),
     extensions: {
       replay: {

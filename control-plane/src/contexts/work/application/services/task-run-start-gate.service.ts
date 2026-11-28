@@ -4,21 +4,28 @@ import {
   StartGateUnavailableError,
   type StartingRun,
 } from '@runs/application/ports/run-start-gates.port';
-import { ApplicationError } from '@shared-kernel/application/errors/application-error';
-import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
-import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
-import type { LifecycleHooksPort } from '@work/application/ports/lifecycle-hooks.port';
+import type {
+  LifecycleHooksPort,
+  RunStartHookDecision,
+} from '@work/application/ports/lifecycle-hooks.port';
 import type { TaskViewsPort } from '@work/application/ports/task-views.port';
+import { leavesHooksUnanswered } from '@work/application/services/hooks-unanswered';
 import { WorkRequesters } from '@work/application/services/work-requesters';
 
-const PROGRAMMING_ERRORS = [TypeError, RangeError, ReferenceError, SyntaxError];
+const ALLOWED: StartDecision = {
+  kind: 'allowed',
+  sections: [],
+  skipped: null,
+};
 
-const leavesHooksUnanswered = (error: unknown): error is Error =>
-  error instanceof UpstreamError ||
-  (error instanceof Error &&
-    !(error instanceof DomainError) &&
-    !(error instanceof ApplicationError) &&
-    !PROGRAMMING_ERRORS.some((kind) => error instanceof kind));
+const startDecisionOf = (decision: RunStartHookDecision): StartDecision =>
+  decision.kind === 'allowed'
+    ? {
+        kind: 'allowed',
+        sections: decision.sections.map(({ hook, text }) => ({ hook, text })),
+        skipped: null,
+      }
+    : decision;
 
 export class TaskRunStartGate implements RunStartGate {
   readonly owner = WorkRequesters.owner;
@@ -32,17 +39,17 @@ export class TaskRunStartGate implements RunStartGate {
     const taskId = WorkRequesters.taskOf(run.requester);
 
     if (!taskId) {
-      return { kind: 'allowed' };
+      return ALLOWED;
     }
 
     const view = await this.taskViews.of(taskId.value, run.runId.value);
 
     if (!view) {
-      return { kind: 'allowed' };
+      return ALLOWED;
     }
 
     try {
-      return await this.hooks.before(view, { on: 'run.starting' }, until);
+      return startDecisionOf(await this.hooks.beforeRunStart(view, until));
     } catch (error) {
       if (leavesHooksUnanswered(error)) {
         throw new StartGateUnavailableError(error.message);

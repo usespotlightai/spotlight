@@ -1,5 +1,6 @@
 import type { RunToolChangeShape } from '@runs/application/contracts/run-spec.contract';
 import { InvalidRunSpecError } from '@runs/domain/exceptions/invalid-run-spec.error';
+import type { HookBriefingParts } from '@runs/domain/value-objects/run-briefing.vo';
 import {
   type RunAttachment,
   type RunChangedTools,
@@ -31,6 +32,7 @@ const UNORDERABLE = [
   'injectedSecrets',
   'sandboxEnv',
   'harnessKeys',
+  'hookBriefing',
 ] as const;
 
 export interface OrderedSpec {
@@ -223,6 +225,38 @@ const attachmentOf = (raw: unknown): RunAttachment => {
   };
 };
 
+const HOOK_BRIEFING = 'what hooks added to its briefing';
+
+const hookBriefingOf = (raw: unknown): HookBriefingParts => {
+  const input = objectAt(raw, HOOK_BRIEFING);
+
+  return {
+    attempt: numberAt(input.attempt, HOOK_BRIEFING),
+    sections: listAt(input.sections, HOOK_BRIEFING, (each) => {
+      const section = objectAt(each, HOOK_BRIEFING);
+
+      return {
+        hook: stringAt(section.hook, HOOK_BRIEFING),
+        text: stringAt(section.text, HOOK_BRIEFING),
+      };
+    }),
+    leftOut: listAt(input.leftOut, HOOK_BRIEFING, (each) =>
+      stringAt(each, HOOK_BRIEFING),
+    ),
+    skipped:
+      input.skipped === null
+        ? null
+        : listAt(input.skipped, HOOK_BRIEFING, (each) => {
+            const skip = objectAt(each, HOOK_BRIEFING);
+
+            return {
+              hook: stringAt(skip.hook, HOOK_BRIEFING),
+              because: stringAt(skip.because, HOOK_BRIEFING),
+            };
+          }),
+  };
+};
+
 const sandboxVariableOf = (raw: unknown): RunSandboxVariable => {
   const input = objectAt(raw, 'the secrets in its sandbox');
 
@@ -346,6 +380,10 @@ const read = (raw: unknown): RunSpec => {
     'where skills are stored',
     (each) => stringAt(each, 'where skills are stored'),
   );
+  const hookBriefing =
+    input.hookBriefing === undefined
+      ? undefined
+      : hookBriefingOf(input.hookBriefing);
   const manifest = optionalListAt(input.manifest, 'its tools', toolOf);
   const changedTools =
     input.changedTools === undefined
@@ -400,6 +438,7 @@ const read = (raw: unknown): RunSpec => {
     ...(checkouts ? { checkouts } : {}),
     command: commandOf(input.command),
     briefing: stringAt(input.briefing, 'what the work is'),
+    ...(hookBriefing ? { hookBriefing } : {}),
     handover: handoverOf(input.handover),
     resume: parsedResume(input.resume),
     ...(skills ? { skills } : {}),

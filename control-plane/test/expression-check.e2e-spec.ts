@@ -155,7 +155,7 @@ describe('checking expressions for a plan', () => {
       expect.objectContaining({
         position: 'integration.webhook.events[*].when',
         returns: 'bool',
-        addedVariables: ['item'],
+        addedVariables: ['item', 'lookup'],
       }),
     );
   });
