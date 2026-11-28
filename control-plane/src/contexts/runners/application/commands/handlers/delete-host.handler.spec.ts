@@ -5,24 +5,62 @@ import type {
 } from '@identity/application/ports/workspace-access.port';
 import { DeleteHostHandler } from '@runners/application/commands/handlers/delete-host.handler';
 import { DeleteHostCommand } from '@runners/application/commands/host.commands';
+import { HostOutage } from '@runners/domain/aggregates/host-outage.aggregate';
+import type { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import {
   aHost,
   HOST_ID,
+  POOL_ID,
   storedHosts,
 } from '@runners/domain/aggregates/runner-pool.fake-spec';
+import { HostOutageVersionConflictError } from '@runners/domain/exceptions/host-outage-version-conflict.error';
 import { RunnerHostVersionConflictError } from '@runners/domain/exceptions/runner-host-version-conflict.error';
+import type { HostOutageRepository } from '@runners/domain/repositories/host-outage.repository';
+import {
+  aNamedHost,
+  minutesAfter,
+} from '@runners/domain/services/host-outages.fake-spec';
+import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
+import { HostOutageId } from '@runners/domain/value-objects/host-outage-id.vo';
+import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { actorFor } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { describe, expect, it, vi } from 'vitest';
+
+const SOURCE = CredentialSource.ofId(POOL_ID);
+
+const anOutage = (): HostOutage => {
+  const outage = HostOutage.raise({
+    id: HostOutageId.of('outage_1'),
+    workspaceId: aHost().workspaceId,
+    outage: { source: SOURCE, hosts: ['dev-host'], since: minutesAfter(0) },
+    sourceKey: 'ephemeral',
+    at: minutesAfter(2),
+  });
+  outage.pullEvents();
+
+  return outage;
+};
 
 const forgetting = (
   permissions: Partial<WorkspacePermissions> | null = {
     slug: 'acme',
     scopes: new Set(['runners'] as const),
   },
+  input: {
+    readonly known?: readonly RunnerHost[];
+    readonly outage?: HostOutage | null;
+  } = {},
 ) => {
-  const host = aHost();
-  const { stored, hosts } = storedHosts(host);
+  const known = input.known ?? [aHost()];
+  const host = known[0] ?? aHost();
+  const { stored, hosts } = storedHosts(...known);
+  const outages = { open: input.outage ?? null };
+  const ended: DomainEvent[] = [];
+  const remove = vi.fn(async (outage: HostOutage) => {
+    outages.open = null;
+    ended.push(...outage.pullEvents());
+  });
   const handler = new DeleteHostHandler(
     partial<WorkspaceAccessPort>({
       permissionsIn: vi.fn(async () =>
@@ -40,12 +78,22 @@ const forgetting = (
       ),
     }),
     hosts,
+    partial<HostOutageRepository>({
+      ofSource: async (source) =>
+        outages.open?.source.equals(source) ? outages.open : null,
+      remove,
+    }),
+    { inTransaction: async (work) => work() },
+    { now: () => minutesAfter(30), sleep: async () => {} },
   );
 
   return {
     stored,
     hosts,
-    forget: (hostId = HOST_ID.value) =>
+    outages,
+    ended,
+    remove,
+    forget: (hostId = host.id.value) =>
       handler.execute(
         new DeleteHostCommand('acme', hostId, actorFor().principal),
       ),
@@ -102,5 +150,53 @@ describe('DeleteHostHandler', () => {
     await expect(
       forgetting().forget('01J8ZQ4Y7N3K5V2W9X6RTBHCDF'),
     ).resolves.toBeNull();
+  });
+
+  it('ends the outage of the pool once a person deletes its last host', async () => {
+    const devHost = aNamedHost('dev-host');
+    const { forget, outages, ended } = forgetting(undefined, {
+      known: [devHost],
+      outage: anOutage(),
+    });
+
+    await expect(forget(devHost.id.value)).resolves.toEqual({
+      outcome: 'deleted',
+    });
+    expect(outages.open).toBeNull();
+    expect(ended).toEqual([
+      expect.objectContaining({
+        kind: 'host-outage.ended',
+        at: minutesAfter(30),
+      }),
+    ]);
+  });
+
+  it('keeps the outage while another quiet host of the pool is left', async () => {
+    const devHost = aNamedHost('dev-host');
+    const { forget, outages, remove } = forgetting(undefined, {
+      known: [devHost, aNamedHost('spare-host')],
+      outage: anOutage(),
+    });
+
+    await forget(devHost.id.value);
+
+    expect(outages.open).not.toBeNull();
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('deletes the last host when a sweep ended its outage meanwhile', async () => {
+    const devHost = aNamedHost('dev-host');
+    const { forget, stored, remove } = forgetting(undefined, {
+      known: [devHost],
+      outage: anOutage(),
+    });
+    remove.mockImplementationOnce(async () => {
+      throw new HostOutageVersionConflictError(SOURCE.id);
+    });
+
+    await expect(forget(devHost.id.value)).resolves.toEqual({
+      outcome: 'deleted',
+    });
+    expect(stored.size).toBe(0);
   });
 });

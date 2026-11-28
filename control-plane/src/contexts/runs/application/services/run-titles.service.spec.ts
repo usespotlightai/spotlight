@@ -216,6 +216,7 @@ const titling = ({
   );
   const teamAccessIn = vi.fn(async () => ({
     workspaceId: WORKSPACE,
+    isAdmin: false,
     teams: ['team_1', 'team_other'].map((each) => ({
       teamId: TeamId.of(each),
       sees: true,
