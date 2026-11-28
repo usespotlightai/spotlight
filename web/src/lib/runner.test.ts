@@ -27,6 +27,7 @@ import {
   sandboxStatus,
   sandboxStatusTip,
   sourceLabel,
+  suggestedPoolName,
   warmSandboxLabel,
   withActivity,
 } from '@/lib/runner';
@@ -503,5 +504,22 @@ describe('sourceLabel', () => {
     expect(sourceLabel({ kind: 'trust', key: null, platform: null })).toBe(
       'Trust deleted',
     );
+  });
+});
+
+describe('suggestedPoolName', () => {
+  it('suggests self-hosted while no pool has that name', () => {
+    expect(suggestedPoolName([])).toBe('self-hosted');
+    expect(suggestedPoolName(['self-hosted-2', 'gpu'])).toBe('self-hosted');
+  });
+
+  it('numbers the suggestion from 2 once self-hosted is taken', () => {
+    expect(suggestedPoolName(['self-hosted'])).toBe('self-hosted-2');
+  });
+
+  it('suggests the first number no pool has yet', () => {
+    expect(
+      suggestedPoolName(['self-hosted', 'self-hosted-2', 'self-hosted-4']),
+    ).toBe('self-hosted-3');
   });
 });
