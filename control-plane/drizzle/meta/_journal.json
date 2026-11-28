@@ -103,8 +103,15 @@
     {
       "idx": 14,
       "version": "7",
-      "when": 1795893245698,
-      "tag": "20261128191405_model_tool_usage_and_planned_hooks",
+      "when": 1795895366539,
+      "tag": "20261128194926_task_note_move",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1795898286469,
+      "tag": "20261128203806_model_tool_usage_and_planned_hooks",
       "breakpoints": true
     }
   ]
