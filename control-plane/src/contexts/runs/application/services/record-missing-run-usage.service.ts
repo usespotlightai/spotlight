@@ -21,10 +21,14 @@ const EVERY_MS = 60_000;
 
 const AT_ONCE = 100;
 
+const SWEPT_AT_ONCE = 1_000;
+
 export class RecordMissingRunUsage implements PendingJobsPort {
   readonly name = 'Recording the usage of ended runs that have none';
 
   #checkedAt: number | null = null;
+
+  #behind = false;
 
   constructor(
     private readonly usages: RunUsageWriterPort,
@@ -37,6 +41,7 @@ export class RecordMissingRunUsage implements PendingJobsPort {
     const now = this.clock.now();
 
     if (
+      !this.#behind &&
       this.#checkedAt !== null &&
       now.getTime() - this.#checkedAt < EVERY_MS
     ) {
@@ -45,21 +50,22 @@ export class RecordMissingRunUsage implements PendingJobsPort {
 
     this.#checkedAt = now.getTime();
 
-    await this.usages.sweepEndedWithoutUsage(now, RunUsage.SWEEP_OVERLAP_MS);
+    const noted = await this.usages.sweepEndedWithoutUsage(
+      now,
+      RunUsage.SWEEP_OVERLAP_MS,
+      SWEPT_AT_ONCE,
+    );
+    const due = await this.usages.leaseDue(
+      new Date(now.getTime() - RunUsage.DUE_MS),
+      now,
+      AT_ONCE,
+    );
 
-    const notedBefore = new Date(now.getTime() - RunUsage.DUE_MS);
-
-    for (;;) {
-      const due = await this.usages.leaseDue(notedBefore, now, AT_ONCE);
-
-      for (const each of due) {
-        await this.recorded(each);
-      }
-
-      if (due.length < AT_ONCE) {
-        return;
-      }
+    for (const each of due) {
+      await this.recorded(each);
     }
+
+    this.#behind = noted === SWEPT_AT_ONCE || due.length === AT_ONCE;
   }
 
   private async recorded(due: DueRun): Promise<void> {

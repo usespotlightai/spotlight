@@ -859,13 +859,14 @@ describe('a replay', () => {
     await finishes(two, 0.4);
     await untilEnded(two.runId);
 
-    await eventually(async () => {
-      const entries = await entriesOf(id);
-      return entries[2]?.result === 'cancelled';
-    });
+    await eventually(
+      async () =>
+        totalsOf((await replayOf(app, id)).outcome()).endings.stopped === 1,
+    );
 
     const row = await replayRow(id);
     expect(row?.state).toBe('ceiling-reached');
+    expect((await entriesOf(id))[2]?.result).toBe('cancelled');
     expect((await runRow(third.runId ?? ''))?.state).not.toBe('queued');
 
     const capped = await replayOf(app, id);

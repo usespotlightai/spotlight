@@ -1,13 +1,9 @@
 import type { ReactNode } from 'react';
 
 import { DetailProperty } from '@/components/features/trace/view/detail/DetailProperty';
+import { DetailSpend } from '@/components/features/trace/view/detail/DetailSpend';
 import { contentsOf, reported } from '@/lib/detail';
-import {
-  counted,
-  formatShortDuration,
-  shortTimeOf,
-  spentOn,
-} from '@/lib/inbox';
+import { counted, formatShortDuration, shortTimeOf } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import { ERROR_LABELS, REASON_LABELS } from '@/lib/run-network';
 import type { TraceNode } from '@/lib/trace';
@@ -91,21 +87,7 @@ export function DetailHeader({
         {nonEmpty(tokens) && (
           <DetailProperty name="Tokens">{tokens}</DetailProperty>
         )}
-        {node.spend?.known === false && (
-          <DetailProperty name="Cost">Unknown</DetailProperty>
-        )}
-        {node.spend?.known && node.spend.totalCost !== null && (
-          <DetailProperty name="Cost">
-            {spentOn(node.spend.totalCost)}
-          </DetailProperty>
-        )}
-        {node.spend?.known &&
-          node.spend.meteredCost !== null &&
-          node.spend.meteredCost > 0 && (
-            <DetailProperty name="Tool models">
-              {spentOn(node.spend.meteredCost)}
-            </DetailProperty>
-          )}
+        <DetailSpend spend={node.spend} />
         {contents.rows > 0 && (
           <DetailProperty name="Rows">{contents.rows}</DetailProperty>
         )}

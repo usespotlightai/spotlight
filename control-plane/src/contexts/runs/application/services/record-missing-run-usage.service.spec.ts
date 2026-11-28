@@ -24,6 +24,7 @@ interface Failing {
   readonly unknown?: ReadonlyMap<string, Error>;
   readonly unannounced?: ReadonlyMap<string, Error>;
   readonly notEnded?: readonly string[];
+  readonly swept?: number;
 }
 
 const job = (due: readonly RunId[], failing: Failing = {}) => {
@@ -33,12 +34,14 @@ const job = (due: readonly RunId[], failing: Failing = {}) => {
   const recorded: string[] = [];
   const unknown: { runId: string; reason: UnknownUsageReason }[] = [];
   const unannounced: { runId: string; usage: UnknownRunUsage }[] = [];
-  const sweeps: { at: Date; overlapMs: number }[] = [];
+  const sweeps: { at: Date; overlapMs: number; max: number }[] = [];
   const error = vi.fn();
   const warn = vi.fn();
   const usages = partial<RunUsageWriterPort>({
-    sweepEndedWithoutUsage: async (at, overlapMs) => {
-      sweeps.push({ at, overlapMs });
+    sweepEndedWithoutUsage: async (at, overlapMs, max) => {
+      sweeps.push({ at, overlapMs, max });
+
+      return Math.min(failing.swept ?? 0, max);
     },
     recordUnannounced: async (run, usage) => {
       const cause = failing.unannounced?.get(run.value);
@@ -137,21 +140,44 @@ describe('RecordMissingRunUsage', () => {
     await missing.processDue();
 
     expect(sweeps).toEqual([
-      { at: NOW, overlapMs: RunUsage.SWEEP_OVERLAP_MS },
+      { at: NOW, overlapMs: RunUsage.SWEEP_OVERLAP_MS, max: 1_000 },
       {
         at: new Date(NOW.getTime() + 60_000),
         overlapMs: RunUsage.SWEEP_OVERLAP_MS,
+        max: 1_000,
       },
     ]);
   });
 
-  it('leases every page of the runs due', async () => {
-    const { job: missing, recorded, leases } = job(runs(250));
+  it('leases one page of the runs due on each look, and looks again on the next tick while pages are full', async () => {
+    const { job: missing, recorded, leases, later } = job(runs(250));
 
+    await missing.processDue();
+
+    expect(recorded).toHaveLength(100);
+
+    later(2_000);
+    await missing.processDue();
+    later(2_000);
     await missing.processDue();
 
     expect(recorded).toHaveLength(250);
     expect(leases).toHaveLength(3);
+
+    later(2_000);
+    await missing.processDue();
+
+    expect(leases).toHaveLength(3);
+  });
+
+  it('sweeps again on the next tick while a sweep noted as many runs as it may', async () => {
+    const { job: missing, sweeps, later } = job([], { swept: 1_000 });
+
+    await missing.processDue();
+    later(2_000);
+    await missing.processDue();
+
+    expect(sweeps).toHaveLength(2);
   });
 
   it('keeps recording the other runs when one cannot be recorded, and reports the failure as an error', async () => {

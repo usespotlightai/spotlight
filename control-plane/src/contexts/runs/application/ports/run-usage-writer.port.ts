@@ -60,7 +60,11 @@ export interface RunUsageWriterPort {
 
   noteDue(runId: RunId, at: Date): Promise<void>;
 
-  sweepEndedWithoutUsage(at: Date, overlapMs: number): Promise<void>;
+  sweepEndedWithoutUsage(
+    at: Date,
+    overlapMs: number,
+    max: number,
+  ): Promise<number>;
 
   leaseDue(
     notedBefore: Date,

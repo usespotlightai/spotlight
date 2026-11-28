@@ -71,6 +71,8 @@ type UsageRow = typeof runUsage.$inferSelect;
 
 const ENDED_RUNS_SWEEP = 'ended-runs-without-usage';
 
+const NEVER_SWEPT = new Date(0);
+
 const unmeasured = (): InconsistentStateError =>
   new InconsistentStateError(
     'run usage',
@@ -354,28 +356,33 @@ export class DrizzleRunUsages implements RunUsageWriterPort {
       .onConflictDoNothing();
   }
 
-  sweepEndedWithoutUsage(at: Date, overlapMs: number): Promise<void> {
+  sweepEndedWithoutUsage(
+    at: Date,
+    overlapMs: number,
+    max: number,
+  ): Promise<number> {
     return this.context.inTransaction(async () => {
-      const first = await this.context.db
-        .insert(runUsageSweep)
-        .values({ sweep: ENDED_RUNS_SWEEP, sweptAt: at })
-        .onConflictDoNothing()
-        .returning({ sweep: runUsageSweep.sweep });
-      const mark =
-        first.length > 0
-          ? undefined
-          : firstOf(
-              await this.context.db
-                .select({ sweptAt: runUsageSweep.sweptAt })
-                .from(runUsageSweep)
-                .where(eq(runUsageSweep.sweep, ENDED_RUNS_SWEEP))
-                .for('update'),
-            );
-      const writtenFrom = mark
-        ? new Date(mark.sweptAt.getTime() - overlapMs)
-        : undefined;
-
       await this.context.db
+        .insert(runUsageSweep)
+        .values({ sweep: ENDED_RUNS_SWEEP, sweptAt: NEVER_SWEPT })
+        .onConflictDoNothing();
+
+      const mark = firstOf(
+        await this.context.db
+          .select({ sweptAt: runUsageSweep.sweptAt })
+          .from(runUsageSweep)
+          .where(eq(runUsageSweep.sweep, ENDED_RUNS_SWEEP))
+          .for('update'),
+      );
+
+      if (!mark) {
+        throw new InconsistentStateError(
+          'run usage sweep',
+          'has no mark after it was written',
+        );
+      }
+
+      const noted = await this.context.db
         .insert(runUsageDue)
         .select(
           this.context.db
@@ -388,19 +395,32 @@ export class DrizzleRunUsages implements RunUsageWriterPort {
             .where(
               and(
                 isNotNull(run.endedAt),
-                writtenFrom ? gte(run.updatedAt, writtenFrom) : undefined,
+                gte(
+                  run.updatedAt,
+                  new Date(mark.sweptAt.getTime() - overlapMs),
+                ),
                 notExists(this.usageOfRun()),
+                notExists(this.dueOfRun()),
               ),
-            ),
+            )
+            .orderBy(asc(run.updatedAt), asc(run.id))
+            .limit(max),
         )
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning({ notedAt: runUsageDue.notedAt });
+      const through =
+        noted.length < max
+          ? at
+          : new Date(Math.max(...noted.map((each) => each.notedAt.getTime())));
 
-      if (mark && mark.sweptAt < at) {
+      if (through > mark.sweptAt) {
         await this.context.db
           .update(runUsageSweep)
-          .set({ sweptAt: at })
+          .set({ sweptAt: through })
           .where(eq(runUsageSweep.sweep, ENDED_RUNS_SWEEP));
       }
+
+      return noted.length;
     });
   }
 
@@ -530,6 +550,13 @@ export class DrizzleRunUsages implements RunUsageWriterPort {
 
       return found.endedAt === null ? 'not-ended' : 'recorded';
     });
+  }
+
+  private dueOfRun() {
+    return this.context.db
+      .select({ runId: runUsageDue.runId })
+      .from(runUsageDue)
+      .where(eq(runUsageDue.runId, run.id));
   }
 
   private usageOfRun() {

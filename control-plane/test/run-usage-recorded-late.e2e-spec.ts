@@ -254,6 +254,45 @@ describe('recording the usage of a run that ended without any', () => {
     ]);
   });
 
+  it('sweeps in pages, noting at most as many runs as it may on each look and moving its mark only past the runs it noted', async () => {
+    const now = new Date(Date.UTC(2026, 0, 10, 15, 0));
+    const first = await chatRun(new Date(now.getTime() - 30 * MINUTE), {
+      noted: false,
+    });
+    const second = await chatRun(new Date(now.getTime() - 25 * MINUTE), {
+      noted: false,
+    });
+    const third = await chatRun(new Date(now.getTime() - 20 * MINUTE), {
+      noted: false,
+    });
+    const mark = async () =>
+      (await db.select().from(schema.runUsageSweep)).map(
+        (each) => each.sweptAt,
+      );
+
+    expect(
+      await usages.sweepEndedWithoutUsage(now, RunUsage.SWEEP_OVERLAP_MS, 2),
+    ).toBe(2);
+    expect(await dueRows(first)).toHaveLength(1);
+    expect(await dueRows(second)).toHaveLength(1);
+    expect(await dueRows(third)).toEqual([]);
+    expect(await mark()).toEqual([new Date(now.getTime() - 25 * MINUTE)]);
+
+    expect(
+      await usages.sweepEndedWithoutUsage(now, RunUsage.SWEEP_OVERLAP_MS, 2),
+    ).toBe(1);
+    expect(await dueRows(third)).toHaveLength(1);
+    expect(await mark()).toEqual([now]);
+
+    await missingAt(new Date(now.getTime() + MINUTE)).processDue();
+
+    for (const swept of [first, second, third]) {
+      expect(await usageRows(swept)).toEqual([
+        { unknownBecause: null, steps: 1 },
+      ]);
+    }
+  });
+
   it('records the usage of a run noted as due when it ended, once the usage is due', async () => {
     const now = new Date(Date.UTC(2026, 0, 11, 12, 0));
     const ended = await chatRun(
