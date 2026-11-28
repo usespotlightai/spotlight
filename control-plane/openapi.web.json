@@ -11967,7 +11967,7 @@
           "sendsBack"
         ]
       },
-      "TaskBlockerResponseDto": {
+      "LinkedTaskResponseDto": {
         "type": "object",
         "properties": {
           "id": {
@@ -11983,7 +11983,7 @@
           "teamId": {
             "type": "string",
             "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
-            "description": "The team whose line the blocking task is on"
+            "description": "The team whose line the task is on"
           }
         },
         "required": [
@@ -12153,7 +12153,14 @@
             "description": "The open tasks this task waits for. It waits in Backlog until each is completed, then Spotlight moves it to the first station of its line. Empty for a task that waits for nothing",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TaskBlockerResponseDto"
+              "$ref": "#/components/schemas/LinkedTaskResponseDto"
+            }
+          },
+          "blocks": {
+            "description": "The open tasks that wait for this task. Each starts when this task and its other blockers are completed. Empty for a task that blocks nothing",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedTaskResponseDto"
             }
           },
           "blockable": {
@@ -12184,6 +12191,7 @@
           "runNotStarted",
           "handMoves",
           "blockedBy",
+          "blocks",
           "blockable"
         ]
       },

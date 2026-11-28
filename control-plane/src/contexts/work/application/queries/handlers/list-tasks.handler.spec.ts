@@ -47,6 +47,7 @@ const summaries: TaskSummary[] = [
     runNotStarted: null,
     blocked: false,
     blockedBy: [],
+    blocks: [],
   },
   {
     id: 'task_2',
@@ -69,6 +70,7 @@ const summaries: TaskSummary[] = [
     runNotStarted: null,
     blocked: false,
     blockedBy: [],
+    blocks: [],
   },
 ];
 
@@ -188,7 +190,7 @@ describe('ListTasksHandler', () => {
     });
   });
 
-  it('keeps the title of a blocking task to the people who see its team', async () => {
+  it('keeps the title of a blocking or blocked task to the people who see its team', async () => {
     const blocked = {
       ...summaries[1],
       blocked: true,
@@ -196,6 +198,7 @@ describe('ListTasksHandler', () => {
         { id: 'task_8', title: 'Ours', teamId: 'team_1' },
         { id: 'task_9', title: 'Theirs', teamId: 'team_2' },
       ],
+      blocks: [{ id: 'task_7', title: 'Waiting', teamId: 'team_3' }],
     } as TaskSummary;
     const access = partial<WorkAccess>({
       standingOn: vi.fn(async () =>
@@ -216,6 +219,9 @@ describe('ListTasksHandler', () => {
     expect(page?.items[1]?.blockedBy).toEqual([
       { id: 'task_8', title: 'Ours', teamId: 'team_1' },
       { id: 'task_9', title: null, teamId: 'team_2' },
+    ]);
+    expect(page?.items[1]?.blocks).toEqual([
+      { id: 'task_7', title: null, teamId: 'team_3' },
     ]);
   });
 

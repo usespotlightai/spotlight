@@ -18,7 +18,7 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type {
-  TaskBlockerSummary,
+  LinkedTaskSummary,
   TaskListing,
   TaskNoteSummary,
   TaskReaderPort,
@@ -42,6 +42,7 @@ import {
 import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
 import {
   and,
+  arrayOverlaps,
   asc,
   desc,
   eq,
@@ -194,8 +195,16 @@ export class DrizzleTaskReader implements TaskReaderPort {
       .$dynamic();
     const rows = await (limit === null ? listed : listed.limit(limit));
 
-    const [notes, pulled, awaited, attached, people, progressOf, blockers] =
-      await Promise.all([
+    const [
+      notes,
+      pulled,
+      awaited,
+      attached,
+      people,
+      progressOf,
+      blockers,
+      blocked,
+    ] = await Promise.all([
         this.latestNotes(rows.map((row) => row.id)),
         this.ownedPullRequests(rows.map((row) => row.id)),
         awaitedReviewsFor(
@@ -218,6 +227,7 @@ export class DrizzleTaskReader implements TaskReaderPort {
           true,
         ),
         this.blockers(rows.flatMap((row) => row.blockedBy)),
+        this.blockedBy(rows.map((row) => row.id)),
       ]);
     const person = (id: string) => ({
       id,
@@ -262,13 +272,14 @@ export class DrizzleTaskReader implements TaskReaderPort {
             : null,
         blocked: blockedBy.length > 0,
         blockedBy: blockedBy.flatMap((id) => blockers.get(id) ?? []),
+        blocks: blocked.get(rest.id) ?? [],
       }),
     );
   }
 
   private async blockers(
     taskIds: string[],
-  ): Promise<Map<string, TaskBlockerSummary>> {
+  ): Promise<Map<string, LinkedTaskSummary>> {
     if (taskIds.length === 0) {
       return new Map();
     }
@@ -284,6 +295,35 @@ export class DrizzleTaskReader implements TaskReaderPort {
       .where(inArray(task.id, [...new Set(taskIds)]));
 
     return new Map(rows.map((row) => [row.id, row] as const));
+  }
+
+  private async blockedBy(
+    taskIds: string[],
+  ): Promise<Map<string, LinkedTaskSummary[]>> {
+    if (taskIds.length === 0) {
+      return new Map();
+    }
+
+    const rows = await this.db
+      .select({
+        id: task.id,
+        title: task.title,
+        teamId: workStation.teamId,
+        blockedBy: task.blockedBy,
+      })
+      .from(task)
+      .innerJoin(workStation, eq(workStation.stationId, task.stationId))
+      .where(arrayOverlaps(task.blockedBy, taskIds))
+      .orderBy(asc(task.rank), asc(task.id));
+    const blocks = new Map<string, LinkedTaskSummary[]>();
+
+    for (const { blockedBy, ...waiting } of rows) {
+      for (const blocker of blockedBy) {
+        blocks.set(blocker, [...(blocks.get(blocker) ?? []), waiting]);
+      }
+    }
+
+    return blocks;
   }
 
   private async ownedPullRequests(

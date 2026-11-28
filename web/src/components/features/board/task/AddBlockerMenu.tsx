@@ -1,0 +1,52 @@
+import { Plus } from 'lucide-react';
+
+import { WithTooltip } from '@/components/shared/WithTooltip';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { useTasks } from '@/hooks/api/useTasks';
+import { blockerCandidates, type LinkedTask, type Task } from '@/lib/task';
+
+type AddBlockerMenuProps = {
+  teamId: string;
+  task: Task;
+  onAdd: (blocker: LinkedTask) => void;
+};
+
+export function AddBlockerMenu({ teamId, task, onAdd }: AddBlockerMenuProps) {
+  const { data: tasks } = useTasks(teamId);
+  const candidates = blockerCandidates(task, tasks ?? []);
+
+  return (
+    <DropdownMenu>
+      <WithTooltip tooltip="The task starts when each blocker is completed.">
+        <DropdownMenuTrigger className="flex h-7 pointer-coarse:h-10 w-full items-center gap-2 rounded-md px-2 text-left text-muted-foreground text-sm outline-none transition-colors hover:bg-accent hover:text-foreground data-[popup-open]:bg-accent">
+          <Plus className="size-4 shrink-0" aria-hidden />
+          <span className="truncate">Add blocker</span>
+        </DropdownMenuTrigger>
+      </WithTooltip>
+
+      <DropdownMenuContent align="start" className="max-h-80 w-64">
+        <DropdownMenuGroup>
+          {candidates.length === 0 && (
+            <p className="px-2 py-1.5 text-muted-foreground text-sm">
+              No other open tasks.
+            </p>
+          )}
+          {candidates.map(({ id, title }) => (
+            <DropdownMenuItem
+              key={id}
+              onClick={() => onAdd({ id, title, teamId })}
+            >
+              <span className="truncate">{title}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

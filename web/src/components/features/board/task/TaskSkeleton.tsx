@@ -4,6 +4,7 @@ import { StationIconSkeleton } from '@/components/features/board/column/StationI
 import {
   TASK_LAYOUT,
   TASK_PROPERTIES,
+  TASK_PROPERTIES_HEADING,
 } from '@/components/features/board/task/TaskLayout';
 import { RunRowSkeleton } from '@/components/features/runs/RunRowSkeleton';
 import { PropertySkeleton } from '@/components/shared/skeleton/PropertySkeleton';
@@ -55,7 +56,7 @@ export function TaskSkeleton({
 
           <div className={TASK_PROPERTIES}>
             <section className="flex flex-col gap-1.5">
-              <h2 className="px-2 font-medium text-muted-foreground text-xs">
+              <h2 className={TASK_PROPERTIES_HEADING}>
                 Properties
               </h2>
 

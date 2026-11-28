@@ -242,6 +242,7 @@ const task = (
   runNotStarted: null,
   handMoves: [],
   blockedBy: [],
+  blocks: [],
   blockable: false,
   createdBy: SAM,
   assignee: null,

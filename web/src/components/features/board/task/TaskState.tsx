@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 
-import { WaitingForPill } from '@/components/features/board/task/WaitingForPill';
+import { BlockedFlag } from '@/components/features/board/task/BlockedFlag';
 import { OnHoldPill } from '@/components/features/hold/OnHoldPill';
 import { ProgressState } from '@/components/shared/ProgressState';
 import { WaitingForYouPill } from '@/components/shared/WaitingForYouPill';
@@ -30,7 +30,7 @@ export function TaskState({ task, stateTo }: TaskStateProps) {
   }
 
   if (task.blockedBy.length > 0) {
-    return <WaitingForPill task={task} />;
+    return <BlockedFlag task={task} />;
   }
 
   if (task.progress) {

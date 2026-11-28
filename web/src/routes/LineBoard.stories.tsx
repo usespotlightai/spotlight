@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
+import { storeBoardView } from '@/lib/board';
+import { blockedBy } from '@/mocks/world/blocking';
 import { onHoldBy } from '@/mocks/world/holds';
 import { MAYA } from '@/mocks/world/people';
 import { choice, type PageArgs, pageStory } from '@/stories/application';
@@ -7,13 +9,14 @@ import { choice, type PageArgs, pageStory } from '@/stories/application';
 type LineBoardArgs = {
   readonly line: 'line_delivery' | 'line_incidents';
   readonly hold: 'none' | 'taken';
+  readonly blocking: 'none' | 'linked';
 };
 
 const meta = {
   title: 'Team/Lines/Board',
   ...pageStory<LineBoardArgs>({
     at: ({ line }) => `/w/acme/team/team_platform/lines/${line}`,
-    args: { line: 'line_delivery', hold: 'none' },
+    args: { line: 'line_delivery', hold: 'none', blocking: 'none' },
     argTypes: {
       line: choice('Line', {
         line_delivery: 'Delivery',
@@ -23,8 +26,20 @@ const meta = {
         none: 'Nothing on hold',
         taken: 'A task on hold',
       }),
+      blocking: choice('Blocking', {
+        none: 'Nothing blocks anything',
+        linked: 'Tasks wait for other tasks',
+      }),
     },
-    world: ({ hold }) => {
+    world: ({ hold, blocking }) => {
+      if (blocking === 'linked') {
+        storeBoardView('line_delivery', 'backlog');
+        blockedBy('team_platform', 'task_billing', ['task_retries']);
+        blockedBy('team_platform', 'task_tokens', [
+          'task_rate_limits',
+          'task_retry_after',
+        ]);
+      }
       if (hold === 'taken') {
         onHoldBy('team_platform', 'task_retries', MAYA);
       }
@@ -38,4 +53,8 @@ export const Board: StoryObj<typeof meta> = {};
 
 export const Held: StoryObj<typeof meta> = {
   args: { hold: 'taken' },
+};
+
+export const Blocked: StoryObj<typeof meta> = {
+  args: { blocking: 'linked' },
 };

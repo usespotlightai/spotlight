@@ -25,6 +25,7 @@ const task = (id: string, stationId: string): Task => ({
   runNotStarted: null,
   handMoves: [],
   blockedBy: [],
+  blocks: [],
   blockable: false,
 });
 

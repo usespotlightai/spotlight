@@ -7,6 +7,7 @@ import { formatDate } from '@/lib/date-format';
 import { nonEmpty } from '@/lib/non-empty';
 import { stationShare } from '@/lib/station';
 import { teamPath } from '@/lib/team';
+import type { TooltipNote } from '@/lib/tooltip-note';
 
 export type Task = TaskResponseDto;
 
@@ -99,35 +100,34 @@ export const handMoveDenial = (task: {
   return first && denials.every(Boolean) ? DENIALS[first] : null;
 };
 
-type Blocker = Task['blockedBy'][number];
+export type LinkedTask = Task['blockedBy'][number];
 
-export const blockerTitle = (blocker: Pick<Blocker, 'title'>): string =>
-  blocker.title ?? 'A task on another team';
+export const linkedTaskTitle = (linked: Pick<LinkedTask, 'title'>): string =>
+  linked.title ?? 'A task on another team';
 
-export const blockersNamed = (
+export const blockedByNote = (
   task: Pick<Task, 'blockedBy'>,
-  prefix: string,
-): string | null => {
-  const titles = task.blockedBy.map((each) =>
-    each.title === null ? 'a task on another team' : each.title,
-  );
-
-  if (titles.length === 0) {
-    return null;
-  }
-
-  return titles.length === 1
-    ? `${prefix} ${titles.join('')}`
-    : `${prefix} ${titles.length} tasks`;
-};
-
-export const waitingFor = (task: Pick<Task, 'blockedBy'>): string | null =>
-  blockersNamed(task, 'Waiting for');
+): TooltipNote | null =>
+  task.blockedBy.length === 0
+    ? null
+    : {
+        title: 'Blocked',
+        body: 'The task starts when each blocker is completed.',
+        list: {
+          title: 'Blocked by',
+          items: task.blockedBy.map((each) => linkedTaskTitle(each)),
+        },
+      };
 
 export const blockerCandidates = (
-  task: Pick<Task, 'id'>,
+  task: Pick<Task, 'id' | 'blockedBy' | 'blocks'>,
   board: readonly Task[],
-): Task[] => board.filter((each) => each.id !== task.id);
+): Task[] =>
+  board.filter(
+    (each) =>
+      each.id !== task.id &&
+      ![...task.blockedBy, ...task.blocks].some((one) => one.id === each.id),
+  );
 
 export const stopsRun = (
   stations: readonly Placed[],

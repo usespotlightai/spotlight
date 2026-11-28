@@ -162,7 +162,7 @@ export class TaskHandMoveResponseDto {
   }
 }
 
-export class TaskBlockerResponseDto {
+export class LinkedTaskResponseDto {
   @ApiProperty({ example: 'a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13' })
   readonly id: string;
 
@@ -176,7 +176,7 @@ export class TaskBlockerResponseDto {
 
   @ApiProperty({
     example: '9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84',
-    description: 'The team whose line the blocking task is on',
+    description: 'The team whose line the task is on',
   })
   readonly teamId: string;
 
@@ -335,11 +335,18 @@ export class TaskResponseDto {
   readonly handMoves: readonly TaskHandMoveResponseDto[];
 
   @ApiProperty({
-    type: [TaskBlockerResponseDto],
+    type: [LinkedTaskResponseDto],
     description:
       'The open tasks this task waits for. It waits in Backlog until each is completed, then Spotlight moves it to the first station of its line. Empty for a task that waits for nothing',
   })
-  readonly blockedBy: readonly TaskBlockerResponseDto[];
+  readonly blockedBy: readonly LinkedTaskResponseDto[];
+
+  @ApiProperty({
+    type: [LinkedTaskResponseDto],
+    description:
+      'The open tasks that wait for this task. Each starts when this task and its other blockers are completed. Empty for a task that blocks nothing',
+  })
+  readonly blocks: readonly LinkedTaskResponseDto[];
 
   @ApiProperty({
     example: true,
@@ -369,7 +376,8 @@ export class TaskResponseDto {
     hold: TaskHoldResponseDto | null,
     runNotStarted: TaskRunNotStartedResponseDto | null,
     handMoves: readonly TaskHandMoveResponseDto[],
-    blockedBy: readonly TaskBlockerResponseDto[],
+    blockedBy: readonly LinkedTaskResponseDto[],
+    blocks: readonly LinkedTaskResponseDto[],
     blockable: boolean,
   ) {
     this.id = id;
@@ -393,6 +401,7 @@ export class TaskResponseDto {
     this.runNotStarted = runNotStarted;
     this.handMoves = handMoves;
     this.blockedBy = blockedBy;
+    this.blocks = blocks;
     this.blockable = blockable;
   }
 }

@@ -13,7 +13,7 @@ type ProposedTaskFactsProps = {
   slug: string;
   teamId: string;
   proposal: Proposal;
-  waitsFor?: readonly string[];
+  blockerTitles?: readonly string[];
   attachments: readonly Attachment[];
   titleId: string;
 };
@@ -24,7 +24,7 @@ export function ProposedTaskFacts({
   slug,
   teamId,
   proposal,
-  waitsFor = [],
+  blockerTitles = [],
   attachments,
   titleId,
 }: ProposedTaskFactsProps) {
@@ -77,11 +77,11 @@ export function ProposedTaskFacts({
         </dd>
       </FactRow>
 
-      {waitsFor.length > 0 && (
+      {blockerTitles.length > 0 && (
         <FactRow>
-          <dt className={FACT_LABEL}>Waits for</dt>
+          <dt className={FACT_LABEL}>Blocked by</dt>
           <dd>
-            <p className={FACT_VALUE}>{NAMES.format(waitsFor)}</p>
+            <p className={FACT_VALUE}>{NAMES.format(blockerTitles)}</p>
           </dd>
         </FactRow>
       )}

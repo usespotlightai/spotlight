@@ -90,7 +90,7 @@ export function ChatThread({
       chatId={chat.id}
       position={moment.message.position}
       proposal={moment.proposal}
-      waitsFor={proposalsWaitedFor(chat.messages, moment.proposal)}
+      blockerTitles={proposalsWaitedFor(chat.messages, moment.proposal)}
       attachments={moment.message.attachments}
       awaiting={awaiting}
     />

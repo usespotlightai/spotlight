@@ -52,6 +52,7 @@ describe('RunRow, what a run is doing', () => {
           progress: 'in-progress',
           awaitingReview: null,
           blockedBy: [],
+          blocks: [],
         })}
       />,
     );
@@ -73,6 +74,7 @@ describe('RunRow, what a run is doing', () => {
           progress: 'queued',
           awaitingReview: null,
           blockedBy: [],
+          blocks: [],
         })}
       />,
     );

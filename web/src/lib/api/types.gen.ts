@@ -3902,14 +3902,14 @@ export type TaskHandMoveResponseDto = {
   sendsBack: boolean;
 };
 
-export type TaskBlockerResponseDto = {
+export type LinkedTaskResponseDto = {
   id: string;
   /**
    * Null for a task on a team the caller does not see
    */
   title: string | null;
   /**
-   * The team whose line the blocking task is on
+   * The team whose line the task is on
    */
   teamId: string;
 };
@@ -3986,7 +3986,11 @@ export type TaskResponseDto = {
   /**
    * The open tasks this task waits for. It waits in Backlog until each is completed, then Spotlight moves it to the first station of its line. Empty for a task that waits for nothing
    */
-  blockedBy: Array<TaskBlockerResponseDto>;
+  blockedBy: Array<LinkedTaskResponseDto>;
+  /**
+   * The open tasks that wait for this task. Each starts when this task and its other blockers are completed. Empty for a task that blocks nothing
+   */
+  blocks: Array<LinkedTaskResponseDto>;
   /**
    * Whether the task can start to wait for other tasks: only a task that has not started can
    */

@@ -77,6 +77,7 @@ const tasks = [
     createdAt: '2026-08-04T09:15:00.000Z',
     handMoves: AT_WORK('station_1'),
     blockedBy: [],
+    blocks: [],
   },
   {
     id: 'task_2',
@@ -86,6 +87,7 @@ const tasks = [
     createdAt: '2026-08-05T09:15:00.000Z',
     handMoves: AT_WORK('station_2'),
     blockedBy: [],
+    blocks: [],
   },
   {
     id: 'task_3',
@@ -95,6 +97,7 @@ const tasks = [
     createdAt: '2026-08-06T09:15:00.000Z',
     handMoves: AT_WORK('station_1'),
     blockedBy: [],
+    blocks: [],
   },
   {
     id: 'task_4',
@@ -104,6 +107,7 @@ const tasks = [
     createdAt: '2026-08-07T09:15:00.000Z',
     handMoves: opens(line.stations.map(({ id }) => id)),
     blockedBy: [],
+    blocks: [],
   },
 ];
 
@@ -448,6 +452,7 @@ describe('LineBoard', () => {
         createdAt: '2026-08-08T09:15:00.000Z',
         handMoves: opens(['station_5'], 'out-of-completed'),
         blockedBy: [],
+        blocks: [],
       },
     ]);
     renderAt('line_1');

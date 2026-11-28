@@ -50,7 +50,7 @@ const awaiting = { current: new Set<number>() };
 const proposing = (
   proposal: Proposal,
   attachments: readonly Attachment[] = [],
-  waitsFor: readonly string[] = [],
+  blockerTitles: readonly string[] = [],
 ) => (
   <MemoryRouter initialEntries={['/w/acme/agent']}>
     <Routes>
@@ -63,7 +63,7 @@ const proposing = (
             chatId="chat_1"
             position={3}
             proposal={proposal}
-            waitsFor={waitsFor}
+            blockerTitles={blockerTitles}
             attachments={attachments}
             awaiting={awaiting}
           />
@@ -113,7 +113,7 @@ describe('ChatProposal', () => {
   it('names the proposals the task waits for', () => {
     render(proposing({ ...OPEN, blockedBy: [1] }, [], ['Web 1/4']));
 
-    expect(screen.getByText('Waits for')).toBeInTheDocument();
+    expect(screen.getByText('Blocked by')).toBeInTheDocument();
     expect(screen.getByText('Web 1/4')).toBeInTheDocument();
   });
 

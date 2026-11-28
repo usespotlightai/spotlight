@@ -154,6 +154,7 @@ const shownTaskOf = (task: HistoryTask): TaskResponseDto => ({
   runNotStarted: null,
   handMoves: [],
   blockedBy: [],
+  blocks: [],
   blockable: false,
 });
 

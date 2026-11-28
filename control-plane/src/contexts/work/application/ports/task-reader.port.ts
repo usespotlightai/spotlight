@@ -32,7 +32,7 @@ export interface TaskHoldSummary {
   readonly chatId: string | null;
 }
 
-export interface TaskBlockerSummary {
+export interface LinkedTaskSummary {
   readonly id: string;
   readonly title: string;
   readonly teamId: string;
@@ -58,7 +58,8 @@ export interface TaskSummary {
   readonly hold: TaskHoldSummary | null;
   readonly runNotStarted: TaskRunNotStartedSummary | null;
   readonly blocked: boolean;
-  readonly blockedBy: readonly TaskBlockerSummary[];
+  readonly blockedBy: readonly LinkedTaskSummary[];
+  readonly blocks: readonly LinkedTaskSummary[];
 }
 
 interface TaskRunNotStartedSummary {

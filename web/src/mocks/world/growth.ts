@@ -100,6 +100,7 @@ const task = (
   runNotStarted: null,
   handMoves: [],
   blockedBy: [],
+  blocks: [],
   blockable: false,
   createdBy: PRIYA,
   assignee: PRIYA,

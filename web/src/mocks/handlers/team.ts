@@ -639,6 +639,7 @@ const chatHandlers = [
           runNotStarted: null,
           handMoves: [],
           blockedBy: [],
+          blocks: [],
           blockable: false,
         },
       ];

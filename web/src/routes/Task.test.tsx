@@ -30,6 +30,7 @@ const task = {
   createdAt: '2026-08-04T09:15:00.000Z',
   pullRequests: [],
   blockedBy: [],
+  blocks: [],
   blockable: false,
 };
 
@@ -439,22 +440,29 @@ describe('Task', () => {
     );
   });
 
-  it('says what a blocked task waits for, and leads to it', () => {
+  it('lists what a task is blocked by and what it blocks, each leading to its task', () => {
     listed.mockReturnValue([
       {
         ...task,
         stationId: 'station_0',
         blockedBy: [{ id: 'task_0', title: 'Web 1/4', teamId: 'team_1' }],
+        blocks: [{ id: 'task_2', title: 'Web 3/4', teamId: 'team_1' }],
       },
     ]);
     renderAt('task_1');
 
-    expect(
-      screen.getByRole('button', { name: 'Blocked by' }),
-    ).toHaveTextContent('Blocked by Web 1/4');
+    const blockedBy = screen.getByRole('heading', { name: 'Blocked by' });
+    const blocks = screen.getByRole('heading', { name: 'Blocks' });
+
+    expect(blockedBy.parentElement).toHaveTextContent('Web 1/4');
+    expect(blocks.parentElement).toHaveTextContent('Web 3/4');
     expect(screen.getByRole('link', { name: 'Web 1/4' })).toHaveAttribute(
       'href',
       '/w/acme/team/team_1/tasks/task_0',
+    );
+    expect(screen.getByRole('link', { name: 'Web 3/4' })).toHaveAttribute(
+      'href',
+      '/w/acme/team/team_1/tasks/task_2',
     );
   });
 

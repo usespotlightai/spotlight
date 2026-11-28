@@ -1,21 +1,24 @@
 import { useState } from 'react';
 
 import { AssigneePicker } from '@/components/features/board/task/AssigneePicker';
-import { BlockedByPicker } from '@/components/features/board/task/BlockedByPicker';
+import { BlockedBySection } from '@/components/features/board/task/BlockedBySection';
+import { BlocksSection } from '@/components/features/board/task/BlocksSection';
 import { SendBackDialog } from '@/components/features/board/task/SendBackDialog';
 import { StationSelect } from '@/components/features/board/task/StationSelect';
 import { StopRunDialog } from '@/components/features/board/task/StopRunDialog';
-import { TASK_PROPERTIES } from '@/components/features/board/task/TaskLayout';
+import {
+  TASK_PROPERTIES,
+  TASK_PROPERTIES_HEADING,
+} from '@/components/features/board/task/TaskLayout';
 import { TaskPullRequestLink } from '@/components/features/board/task/TaskPullRequestLink';
 import { TaskSourceLink } from '@/components/features/board/task/TaskSourceLink';
 import { TaskChangesLink } from '@/components/features/changes/TaskChangesLink';
 import { OpenInEditorRow } from '@/components/features/editor/OpenInEditorRow';
 import { TaskTraceLink } from '@/components/features/trace/TaskTraceLink';
-import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useMoveTask } from '@/hooks/api/useMoveTask';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
-import { blockerTitle, stopsRun, type Task, taskPath } from '@/lib/task';
+import { stopsRun, type Task } from '@/lib/task';
 
 type TaskPropertiesProps = {
   slug?: string;
@@ -58,7 +61,7 @@ export function TaskProperties({
   return (
     <aside className={TASK_PROPERTIES}>
       <section className="flex flex-col gap-1.5">
-        <h2 className="px-2 font-medium text-muted-foreground text-xs">
+        <h2 className={TASK_PROPERTIES_HEADING}>
           Properties
         </h2>
 
@@ -118,28 +121,6 @@ export function TaskProperties({
           <AssigneePicker teamId={teamId} task={task} variant="row" />
         )}
 
-        {nonEmpty(teamId) && <BlockedByPicker teamId={teamId} task={task} />}
-
-        {linked &&
-          task.blockedBy.map((blocker) =>
-            blocker.title === null ? (
-              <p
-                key={blocker.id}
-                className="flex h-7 pointer-coarse:h-10 w-full items-center pr-2 pl-8 text-muted-foreground text-sm"
-              >
-                <span className="truncate">{blockerTitle(blocker)}</span>
-              </p>
-            ) : (
-              <TrailLink
-                key={blocker.id}
-                to={taskPath(linked.slug, blocker.teamId, blocker.id)}
-                className="flex h-7 pointer-coarse:h-10 w-full items-center gap-2 rounded-md py-0 pr-2 pl-8 text-left text-muted-foreground text-sm outline-none transition-colors hover:bg-accent hover:text-foreground"
-              >
-                <span className="truncate">{blocker.title}</span>
-              </TrailLink>
-            ),
-          )}
-
         {linked && (
           <TaskSourceLink
             slug={linked.slug}
@@ -179,6 +160,12 @@ export function TaskProperties({
           />
         ))}
       </section>
+
+      {nonEmpty(teamId) && (
+        <BlockedBySection slug={slug} teamId={teamId} task={task} />
+      )}
+
+      <BlocksSection slug={slug} task={task} />
     </aside>
   );
 }

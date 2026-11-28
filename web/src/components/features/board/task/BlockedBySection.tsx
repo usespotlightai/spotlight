@@ -1,0 +1,50 @@
+import { AddBlockerMenu } from '@/components/features/board/task/AddBlockerMenu';
+import { LinkedTaskRow } from '@/components/features/board/task/LinkedTaskRow';
+import { TASK_PROPERTIES_HEADING } from '@/components/features/board/task/TaskLayout';
+import { useBlockTask } from '@/hooks/api/useBlockTask';
+import type { LinkedTask, Task } from '@/lib/task';
+
+type BlockedBySectionProps = {
+  slug?: string;
+  teamId: string;
+  task: Task;
+};
+
+export function BlockedBySection({ slug, teamId, task }: BlockedBySectionProps) {
+  const { mutate } = useBlockTask();
+
+  if (task.blockedBy.length === 0 && !task.blockable) {
+    return null;
+  }
+
+  const save = (blockedBy: readonly LinkedTask[]) =>
+    mutate({ teamId, taskId: task.id, blockedBy });
+
+  return (
+    <section className="flex flex-col gap-1.5">
+      <h2 className={TASK_PROPERTIES_HEADING}>Blocked by</h2>
+
+      {task.blockedBy.map((blocker) => (
+        <LinkedTaskRow
+          key={blocker.id}
+          slug={slug}
+          linked={blocker}
+          onRemove={
+            task.blockable
+              ? () =>
+                  save(task.blockedBy.filter((each) => each.id !== blocker.id))
+              : undefined
+          }
+        />
+      ))}
+
+      {task.blockable && (
+        <AddBlockerMenu
+          teamId={teamId}
+          task={task}
+          onAdd={(blocker) => save([...task.blockedBy, blocker])}
+        />
+      )}
+    </section>
+  );
+}

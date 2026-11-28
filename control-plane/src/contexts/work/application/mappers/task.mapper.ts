@@ -1,7 +1,11 @@
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
-import type { TaskDto } from '@work/application/dto/task.dto';
 import type {
+  LinkedTaskDto,
+  TaskDto,
+} from '@work/application/dto/task.dto';
+import type {
+  LinkedTaskSummary,
   TaskHoldSummary,
   TaskSummary,
 } from '@work/application/ports/task-reader.port';
@@ -44,6 +48,14 @@ const messagedTaskOf = (
     assignee: summary.assignee ? UserId.of(summary.assignee.id) : null,
     ask: summary.awaitingReview.ask,
   },
+});
+
+const seenBy = (
+  linked: LinkedTaskSummary,
+  teamsSeen: ReadonlySet<string>,
+): LinkedTaskDto => ({
+  ...linked,
+  title: teamsSeen.has(linked.teamId) ? linked.title : null,
 });
 
 const blockableAt = (line: LineMap | null, summary: TaskSummary): boolean => {
@@ -96,10 +108,8 @@ export const TaskMapper = {
         skips: move.skips.map((each) => each.id.value),
         sendsBack: move.sendsBack,
       })),
-      blockedBy: summary.blockedBy.map((each) => ({
-        ...each,
-        title: teamsSeen.has(each.teamId) ? each.title : null,
-      })),
+      blockedBy: summary.blockedBy.map((each) => seenBy(each, teamsSeen)),
+      blocks: summary.blocks.map((each) => seenBy(each, teamsSeen)),
       blockable: blockableAt(reading.lineOf(summary.stationId), summary),
       note: summary.note
         ? {

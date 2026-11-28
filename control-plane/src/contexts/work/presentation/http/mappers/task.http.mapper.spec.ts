@@ -32,6 +32,7 @@ const dto: TaskDto = {
     { stationId: 'station_2', denial: null, skips: [], sendsBack: false },
   ],
   blockedBy: [{ id: 'task_0', title: 'Add the API', teamId: 'team_1' }],
+  blocks: [{ id: 'task_2', title: 'Use the API', teamId: 'team_1' }],
   blockable: true,
 };
 

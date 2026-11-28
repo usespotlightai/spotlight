@@ -7,14 +7,14 @@ import {
 import { taskKeys } from '@/hooks/api/useTasks';
 import {
   blockTask,
-  type TaskBlockerResponseDto,
+  type LinkedTaskResponseDto,
   type TaskResponseDto,
 } from '@/lib/api';
 
 type BlockTaskInput = {
   teamId: string;
   taskId: string;
-  blockedBy: readonly TaskBlockerResponseDto[];
+  blockedBy: readonly LinkedTaskResponseDto[];
 };
 
 export function useBlockTask(): UseMutationResult<

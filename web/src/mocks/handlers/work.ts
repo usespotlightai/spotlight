@@ -19,6 +19,7 @@ import { placed } from '@/lib/task';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
 import { pageOf } from '@/mocks/paging';
 import { perWorld, world } from '@/mocks/world';
+import { linkBlocks } from '@/mocks/world/blocking';
 import { notesBetween } from '@/mocks/world/folded-visits';
 import { inboxStore } from '@/mocks/world/inbox-store';
 import { SAM } from '@/mocks/world/people';
@@ -251,6 +252,7 @@ export const workHandlers: RequestHandler[] = [
         runNotStarted: null,
         handMoves: [],
         blockedBy: [],
+        blocks: [],
         blockable: false,
       };
 
@@ -406,6 +408,7 @@ export const workHandlers: RequestHandler[] = [
           each ? [{ id: each.id, title: each.title, teamId }] : [],
         ),
       });
+      linkBlocks(teamId);
       seenAgain(teamId, task.id);
 
       return json(findTask(teamId, task.id));

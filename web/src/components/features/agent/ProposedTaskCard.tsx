@@ -27,7 +27,7 @@ type ProposedTaskCardProps = {
   slug: string;
   teamId: string;
   proposal: Proposal;
-  waitsFor?: readonly string[];
+  blockerTitles?: readonly string[];
   attachments: readonly Attachment[];
   pending: boolean;
   onCreate: () => void;
@@ -40,7 +40,7 @@ export function ProposedTaskCard({
   slug,
   teamId,
   proposal,
-  waitsFor = [],
+  blockerTitles = [],
   attachments,
   pending,
   onCreate,
@@ -59,7 +59,7 @@ export function ProposedTaskCard({
       slug={slug}
       teamId={teamId}
       proposal={proposal}
-      waitsFor={waitsFor}
+      blockerTitles={blockerTitles}
       attachments={attachments}
       titleId={titleId}
     />

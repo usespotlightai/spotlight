@@ -19,6 +19,7 @@ const task = (over: Partial<Task> = {}) =>
     waitingForYou: false,
     note: null,
     blockedBy: [],
+    blocks: [],
     ...over,
   });
 
@@ -52,7 +53,7 @@ describe('TaskState', () => {
     expect(screen.queryByText('In progress')).not.toBeInTheDocument();
   });
 
-  it('says which task a blocked task waits for', () => {
+  it('flags a blocked task, and names its blockers only in the tooltip', () => {
     renderIn(
       <TaskState
         task={task({
@@ -61,7 +62,10 @@ describe('TaskState', () => {
       />,
     );
 
-    expect(screen.getByText('Waiting for Web 1/4')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Blocked' })).toHaveAccessibleDescription(
+      'The task starts when each blocker is completed. Blocked by: Web 1/4.',
+    );
+    expect(screen.queryByText('Web 1/4')).not.toBeInTheDocument();
   });
 
   it('says nothing about a task that is simply waiting its turn', () => {

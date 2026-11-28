@@ -11,7 +11,9 @@ export const blockerTeamsSeen = async (
 ): Promise<ReadonlySet<string>> => {
   const others = [
     ...new Set(
-      summaries.flatMap((each) => each.blockedBy.map((one) => one.teamId)),
+      summaries.flatMap((each) =>
+        [...each.blockedBy, ...each.blocks].map((one) => one.teamId),
+      ),
     ),
   ].filter((each) => each !== teamId.value);
   const seen = await Promise.all(
