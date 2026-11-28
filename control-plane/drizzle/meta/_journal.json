@@ -89,8 +89,22 @@
     {
       "idx": 12,
       "version": "7",
-      "when": 1795888882840,
-      "tag": "20261128180122_model_tool_usage_and_planned_hooks",
+      "when": 1795891143975,
+      "tag": "20261128183903_record_run_repositories_in_full",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795891146418,
+      "tag": "20261128183906_backfill_run_repositories_in_full",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795893245698,
+      "tag": "20261128191405_model_tool_usage_and_planned_hooks",
       "breakpoints": true
     }
   ]
