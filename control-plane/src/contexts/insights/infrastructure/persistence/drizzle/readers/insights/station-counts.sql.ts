@@ -36,7 +36,7 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { type SQL, sql } from 'drizzle-orm';
 
 /** Every run, or only the runs that count for their station: none that ended outside its work. */
-export type CountedRuns = 'every-run' | 'station-work';
+type CountedRuns = 'every-run' | 'station-work';
 
 const COUNTED: Readonly<Record<CountedRuns, SQL>> = {
   'every-run': sql`true`,
