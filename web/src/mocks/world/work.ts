@@ -194,6 +194,12 @@ const conversationNotes = perWorld(
   (): Record<string, NoteResponseDto[]> => ({}),
 );
 
+const usage = perWorld(() => ({ unknown: false }));
+
+export const makeUsageUnknown = (): void => {
+  usage().unknown = true;
+};
+
 const noteOf = (
   located: Located,
   script: NoteScript,
@@ -301,7 +307,11 @@ export const conversationOf = (located: Located): RunNotesResponseDto => {
       [...earlierElsewhere(located), ...laterElsewhere(located)],
       [],
     ),
-    spend: finished(located.run) ? story.spend : null,
+    spend: !finished(located.run)
+      ? null
+      : usage().unknown
+        ? { known: false, reason: 'journal-unreadable' }
+        : story.spend,
   };
 };
 
@@ -407,12 +417,15 @@ const runNode = (run: TaskRunResponseDto): TraceNodeResponseDto => {
   const ms = Math.max(to - from, PREPARE_MS + PUBLISH_MS + SECOND);
   const done = finished(run);
   const turnMs = ms - PREPARE_MS - (done ? PUBLISH_MS : 0);
-  const spend: TraceNodeResponseDto['spend'] = story.spend && {
-    known: true,
-    totalCost: story.spend.totalCost,
-    meteredCost: story.spend.meteredCost,
-    currency: story.spend.currency,
-  };
+  const spend: TraceNodeResponseDto['spend'] =
+    done && usage().unknown
+      ? { known: false }
+      : story.spend && {
+          known: true,
+          totalCost: story.spend.totalCost,
+          meteredCost: story.spend.meteredCost,
+          currency: story.spend.currency,
+        };
 
   return node({
     id: `run:${run.id}`,
