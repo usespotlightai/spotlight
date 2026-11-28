@@ -20,6 +20,14 @@ class AssistStartup implements OnApplicationBootstrap {
   onApplicationBootstrap(): void {
     void this.sessions
       .retire(RETIRED_ASSIST_PURPOSES)
+      .then((failures) => {
+        for (const failure of failures) {
+          this.logger.error(
+            { err: failure.error, runId: failure.run.value },
+            'retiring an assist session',
+          );
+        }
+      })
       .catch((error: unknown) => {
         this.logger.error({ err: error }, 'retiring assist sessions');
       });

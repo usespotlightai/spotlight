@@ -18,6 +18,22 @@ import { failed, loading } from '@/lib/query';
 import { DEFAULT_STATION_TAB, stationPath, stationTab } from '@/lib/station';
 import { TrailContext, useTrail } from '@/lib/trail';
 
+function defaultTabPathOf(params: {
+  slug: string | undefined;
+  teamId: string | undefined;
+  lineId: string | undefined;
+  stationId: string | undefined;
+}): string | null {
+  const { slug, teamId, lineId, stationId } = params;
+
+  return nonEmpty(slug) &&
+    nonEmpty(teamId) &&
+    nonEmpty(lineId) &&
+    nonEmpty(stationId)
+    ? stationPath(slug, teamId, lineId, stationId)
+    : null;
+}
+
 export function Station() {
   const { slug, teamId, lineId, stationId, tab: shown } = useParams();
   const tab = stationTab(shown);
@@ -33,16 +49,12 @@ export function Station() {
 
   useScrollToHash(Boolean(station) && !tabLoading);
 
-  if (
-    !tab &&
-    nonEmpty(slug) &&
-    nonEmpty(teamId) &&
-    nonEmpty(lineId) &&
-    nonEmpty(stationId)
-  ) {
-    return (
-      <Navigate to={stationPath(slug, teamId, lineId, stationId)} replace />
-    );
+  const unknownTabTarget = tab
+    ? null
+    : defaultTabPathOf({ slug, teamId, lineId, stationId });
+
+  if (unknownTabTarget !== null) {
+    return <Navigate to={unknownTabTarget} replace />;
   }
 
   if (loading(lines)) {

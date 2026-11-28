@@ -125,9 +125,11 @@ const servicing = ({
     on: { harness: 'claude-code', model: 'claude-sonnet-4-5' },
   },
   leased = true,
+  refusesToCancel = null,
 }: {
   enqueueing?: AssistRunEnqueueing;
   leased?: boolean;
+  refusesToCancel?: string | null;
 } = {}) => {
   const sessions = new InMemorySessions();
   const enqueued: AssistRunOrder[] = [];
@@ -140,6 +142,10 @@ const servicing = ({
     isLeasedBy: async () => leased,
     workOf: async () => [],
     cancel: async (run) => {
+      if (run.value === refusesToCancel) {
+        throw new Error('cancel refused');
+      }
+
       cancelled.push(run.value);
     },
   };
@@ -461,6 +467,19 @@ describe('AssistSessions', () => {
         [ORDER.key, expect.objectContaining({ status: 'running' })],
       ]);
       expect(cancelled).toEqual(['id_2', 'id_4']);
+    });
+
+    it('carries on past a session it cannot retire and returns that failure', async () => {
+      const { service, cancelled, ordered } = servicing({
+        refusesToCancel: 'id_2',
+      });
+      await ordered({ ...ORDER, purpose: 'insights.judge', key: 'first' });
+      await ordered({ ...ORDER, purpose: 'insights.judge', key: 'second' });
+
+      const failures = await service.retire(['insights.judge']);
+
+      expect(failures.map((each) => each.run.value)).toEqual(['id_2']);
+      expect(cancelled).toEqual(['id_4']);
     });
   });
 

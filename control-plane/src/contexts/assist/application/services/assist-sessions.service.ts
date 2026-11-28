@@ -80,6 +80,11 @@ const NOT_JSON = ConfigurationProblem.of({
   reason: 'The result must be plain JSON.',
 });
 
+export interface RetireFailure {
+  readonly run: RunId;
+  readonly error: unknown;
+}
+
 export class AssistSessions implements AssistSessionsPort {
   constructor(
     private readonly sessions: AssistSessionRepository,
@@ -194,14 +199,21 @@ export class AssistSessions implements AssistSessionsPort {
     }
   }
 
-  /** Fails the unsettled sessions of purposes no context orders any more, and cancels their runs. */
-  async retire(purposes: readonly string[]): Promise<void> {
+  async retire(purposes: readonly string[]): Promise<readonly RetireFailure[]> {
+    const failures: RetireFailure[] = [];
+
     for (const unsettled of await this.sessions.unsettledOf(
       purposes.map((each) => AssistPurpose.of(each)),
     )) {
-      await this.failedAsRetired(unsettled.run);
-      await this.runs.cancel(unsettled.run, RETIRED);
+      try {
+        await this.failedAsRetired(unsettled.run);
+        await this.runs.cancel(unsettled.run, RETIRED);
+      } catch (error) {
+        failures.push({ run: unsettled.run, error });
+      }
     }
+
+    return failures;
   }
 
   private async failedAsRetired(run: RunId): Promise<void> {
