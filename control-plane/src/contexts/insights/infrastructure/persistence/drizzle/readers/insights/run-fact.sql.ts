@@ -168,10 +168,15 @@ export const spreadOver = (ms: SQL, when: SQL): SQL => sql`json_build_object(
 
 const timed = sql`${ran} and ${runFact.ms} is not null`;
 
+const timedOut = sql`${runFact.ending} in ('failed', 'exhausted') and ${runFact.failure} = 'timed-out'`;
+
+export const failed = sql`(${runFact.ending} = 'failed' or ${timedOut})`;
+
 export const tallyColumns = sql`
   ${counted(ran)} as runs,
   ${counted(sql`not ${ran}`)} as cancelled,
-  ${counted(sql`${runFact.ending} = 'failed'`)} as failed,
+  ${counted(sql`${ran} and ${failed}`)} as failed,
+  ${counted(sql`${ran} and ${timedOut}`)} as timed_out,
   ${counted(sql`${runFact.ending} = 'stopped'`)} as stopped,
   ${counted(sql`${ran} and ${runFact.checks} = 'passed'`)} as checks_passed,
   ${counted(sql`${ran} and ${runFact.checks} = 'failed'`)} as checks_failed,
@@ -190,6 +195,7 @@ export interface TallyColumns extends SpendRow {
   readonly runs: number;
   readonly cancelled: number;
   readonly failed: number;
+  readonly timed_out: number;
   readonly stopped: number;
   readonly checks_passed: number;
   readonly checks_failed: number;
@@ -208,6 +214,7 @@ export const tallyCountsOf = (row: TallyColumns): TallyCounts => ({
   runs: row.runs,
   cancelled: row.cancelled,
   failed: row.failed,
+  timedOut: row.timed_out,
   stopped: row.stopped,
   checksPassed: row.checks_passed,
   checksFailed: row.checks_failed,

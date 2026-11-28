@@ -198,6 +198,12 @@ const RECORDING_DECISIONS = [
   `Run \`${DECIDE_COMMAND} --kind <kind> --title "…" --why "…" --path <path>\`, with \`--path\` for each changed file the decision bears on and \`--alternative "…"\` for each other way you weighed. Routine choices anyone would make need no record.`,
 ].join('\n\n');
 
+const REVIEWING_AGAIN = [
+  '## Reviewing again',
+  'An earlier run of this task reviewed this pull request. A review it submitted stays on GitHub, with its verdict, until you submit a new one. Spotlight does not dismiss it.',
+  'Check whether the issues it raised are fixed. Where all of them are, submit your review with `--verdict approve`. Where some are not, say which ones, and give the verdict they need.',
+].join('\n\n');
+
 const PERSISTENT_WORKING_COPY =
   'The task keeps this workspace from one run and station to the next, so work an earlier one left, committed or not, may already be here.';
 
@@ -291,6 +297,7 @@ export const TaskBriefing = {
       secretsOf(input.boundSecrets),
       environmentOf(input.sandboxEnv),
       listing(input.skills, input.listedIn),
+      input.task.reviewsAgain ? REVIEWING_AGAIN : null,
       replying(input.task),
       driven ? null : closing(input.line, input.task.stationId),
     ]

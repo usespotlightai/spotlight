@@ -138,7 +138,7 @@ describe('the mock insights', () => {
     ).toEqual(['Maya Chen', 'Priya Nair', 'Sam Rivera', 'Tom Becker']);
     expect(
       cost.data.cost.byHarness
-        .filter((each) => !each.toolModels)
+        .filter((each) => each.kind === 'harness')
         .map((each) => each.key)
         .sort((a, b) => (a ?? '').localeCompare(b ?? '')),
     ).toEqual(['claude-code', 'codex']);

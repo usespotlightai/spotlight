@@ -218,6 +218,7 @@ const worthImprovingOf = (
           lineId: profile.lineId,
           stationId: profile.stationId,
           runs: now.length,
+          timedOut: now.filter((run) => run.failure === 'timed-out').length,
           signals,
           worstBy: Math.round(worstBy * 10) / 10,
           mixedCurrencies: false,
@@ -710,29 +711,38 @@ const totalCostOf = (run: HistoryRun): number => run.cost?.amount ?? 0;
 const slicesOf = (
   runs: readonly HistoryRun[],
   keyOf: (run: HistoryRun) => string | null,
+  kind: CostSliceResponseDto['kind'],
   amountOf: (run: HistoryRun) => number = totalCostOf,
 ): CostSliceResponseDto[] => {
   const total = sumOf(runs.map(totalCostOf));
   const slice = (
+    sliceKind: CostSliceResponseDto['kind'],
     key: string | null,
-    toolModels: boolean,
     matching: readonly HistoryRun[],
     amount: number,
   ): CostSliceResponseDto => ({
+    kind: sliceKind,
     key,
-    toolModels,
     amount: cents(amount),
     share: shareOf(amount, total),
     runs: matching.length,
+    traced: true,
   });
   const own = distinct(runs.map(keyOf)).map((key) => {
     const matching = runs.filter((run) => keyOf(run) === key);
-    return slice(key, false, matching, sumOf(matching.map(amountOf)));
+    return slice(kind, key, matching, sumOf(matching.map(amountOf)));
   });
   const metered = runs.filter((run) => toolModelsCostOf(run) > 0);
   const toolModels =
     amountOf === harnessCostOf && metered.length > 0
-      ? [slice(null, true, metered, sumOf(metered.map(toolModelsCostOf)))]
+      ? [
+          slice(
+            'tool-models',
+            null,
+            metered,
+            sumOf(metered.map(toolModelsCostOf)),
+          ),
+        ]
       : [];
 
   return [...own, ...toolModels].sort(
@@ -750,7 +760,7 @@ const flowOfCost = (runs: readonly HistoryRun[]) => {
     kind: CostFlowNodeResponseDto['kind'],
     keyOf: (run: HistoryRun) => string | null,
   ): CostFlowNodeResponseDto[] =>
-    slicesOf(priced, keyOf).map(({ key }) => ({
+    slicesOf(priced, keyOf, kind).map(({ key }) => ({
       id: nodeId(kind, key),
       kind,
       key,
@@ -851,10 +861,10 @@ export const costOf = (
       meteredSpend: moneyOf(meteredOf(runs)),
       unpriced: runs.filter((run) => run.cost === null).length,
       mixedCurrencies: false,
-      byHarness: slicesOf(runs, (run) => run.harness, harnessCostOf),
-      byModel: slicesOf(runs, (run) => run.model, harnessCostOf),
-      byStation: slicesOf(runs, (run) => run.stationId),
-      byRepository: slicesOf(runs, repositoryOf),
+      byHarness: slicesOf(runs, (run) => run.harness, 'harness', harnessCostOf),
+      byModel: slicesOf(runs, (run) => run.model, 'model', harnessCostOf),
+      byStation: slicesOf(runs, (run) => run.stationId, 'station'),
+      byRepository: slicesOf(runs, repositoryOf, 'repository'),
       ...flowOfCost(runs),
       cache: cacheOf(runs),
       cacheByStation: distinct(runs.map((run) => run.stationId))

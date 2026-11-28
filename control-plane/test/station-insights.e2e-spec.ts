@@ -39,6 +39,7 @@ import { DrizzleChats } from '@insights/infrastructure/persistence/drizzle/ledge
 import { DrizzleDeletions } from '@insights/infrastructure/persistence/drizzle/ledgers/deletions.ledger';
 import { costCountsIn } from '@insights/infrastructure/persistence/drizzle/readers/insights/cost-counts.sql';
 import { overviewCountsIn } from '@insights/infrastructure/persistence/drizzle/readers/insights/overview-counts.sql';
+import { stationCountsIn } from '@insights/infrastructure/persistence/drizzle/readers/insights/station-counts.sql';
 import { DrizzleStationFacts } from '@insights/infrastructure/persistence/drizzle/readers/station-facts.reader';
 import { DrizzleClaimsRevisionRepository } from '@insights/infrastructure/persistence/drizzle/repositories/claims-revision.repository';
 import { DrizzleClaimsSourceRepository } from '@insights/infrastructure/persistence/drizzle/repositories/claims-source.repository';
@@ -1213,6 +1214,7 @@ describe('what the stations’ signals leave out, and what Agent chats spent', (
       ['left_refused_1', 'refused'],
       ['left_refused_2', 'refused'],
       ['left_lost', 'runner-lost'],
+      ['left_timed_out', 'timed-out'],
       ['left_worked', null],
     ];
 
@@ -1227,7 +1229,12 @@ describe('what the stations’ signals leave out, and what Agent chats spent', (
       });
       await runEnded(
         runId,
-        failure === null ? {} : { outcome: 'failed', failure },
+        failure === null
+          ? {}
+          : {
+              outcome: failure === 'timed-out' ? 'exhausted' : 'failed',
+              failure,
+            },
       );
     }
 
@@ -1248,12 +1255,11 @@ describe('what the stations’ signals leave out, and what Agent chats spent', (
   it('counts for a station only the runs that ended in its own work, and says why the others were left out', async () => {
     const counts = await overviewCountsIn(database.db, inPeriod());
 
-    expect(counts.current.runs).toBe(4);
+    expect(counts.current.runs).toBe(5);
     expect(
       counts.stations.stations.find((each) => each.stationId === 'station_left')
         ?.current.runs,
-    ).toBe(1);
-    expect(counts.stations.team.current.failed).toBe(0);
+    ).toBe(2);
     expect(
       [...counts.leftOut].sort((a, b) => a.cause.localeCompare(b.cause)),
     ).toEqual([
@@ -1262,14 +1268,50 @@ describe('what the stations’ signals leave out, and what Agent chats spent', (
     ]);
   });
 
+  it('counts a timed-out run against its station as a run failure, and names it', async () => {
+    const { stations } = await overviewCountsIn(database.db, inPeriod());
+    const station = stations.stations.find(
+      (each) => each.stationId === 'station_left',
+    );
+
+    expect(stations.team.current.failed).toBe(1);
+    expect(station?.current).toMatchObject({ failed: 1, timedOut: 1 });
+    expect(station?.runFailures).toEqual([
+      { failure: 'timed-out', runs: 1, runIds: ['left_timed_out'] },
+    ]);
+  });
+
+  it('leaves the same runs out of the Stations tab', async () => {
+    const counts = await stationCountsIn(database.db, inPeriod());
+    const station = counts.stations.find(
+      (each) => each.stationId === 'station_left',
+    );
+
+    expect(station?.current.runs).toBe(2);
+    expect(counts.team.current.runs).toBe(2);
+    expect(station?.runFailures.map((each) => each.failure)).toEqual([
+      'timed-out',
+    ]);
+  });
+
+  it('adds what Agent chats spent to the Overview’s spend, and to the day it was spent', async () => {
+    const counts = await overviewCountsIn(database.db, inPeriod());
+    const day = counts.spending.get('2026-11-01');
+
+    expect(counts.current.spend?.currency).toBe('USD');
+    expect(counts.current.spend?.amount).toBeCloseTo(5 * 0.4 + 0.5 + 0.3);
+    expect(day?.runs).toBe(5);
+    expect(day?.spend?.amount).toBeCloseTo(5 * 0.4 + 0.5 + 0.3);
+  });
+
   it('adds what Agent chats spent to the spend, once per run, as a place of its own beside the stations', async () => {
     const { current } = await costCountsIn(database.db, inPeriod());
 
     expect(current.spend?.currency).toBe('USD');
-    expect(current.spend?.amount).toBeCloseTo(4 * 0.4 + 0.5 + 0.3);
+    expect(current.spend?.amount).toBeCloseTo(5 * 0.4 + 0.5 + 0.3);
     expect(current.meteredSpend?.amount).toBeCloseTo(0.1);
-    const share = (part: string) =>
-      current.shares.find((each) => each.part === part && each.key === null);
+    const share = (part: string, key: string | null) =>
+      current.shares.find((each) => each.part === part && each.key === key);
     const link = (source: string, sourceKey: string | null, target: string) =>
       current.links.find(
         (each) =>
@@ -1278,10 +1320,16 @@ describe('what the stations’ signals leave out, and what Agent chats spent', (
           each.target.kind === target,
       );
 
-    expect(share('station')?.runs).toBe(2);
-    expect(share('station')?.amount).toBeCloseTo(0.8);
-    expect(share('tool-models')?.runs).toBe(1);
-    expect(share('tool-models')?.amount).toBeCloseTo(0.1);
+    expect(share('station', null)).toMatchObject({ runs: 2, stationRuns: 0 });
+    expect(share('station', null)?.amount).toBeCloseTo(0.8);
+    expect(share('model', 'opus')).toMatchObject({ runs: 2, stationRuns: 0 });
+    expect(share('model', 'opus')?.amount).toBeCloseTo(0.7);
+    expect(share('model', 'sonnet')).toMatchObject({ runs: 5, stationRuns: 5 });
+    expect(share('tool-models', null)).toMatchObject({
+      runs: 1,
+      stationRuns: 0,
+    });
+    expect(share('tool-models', null)?.amount).toBeCloseTo(0.1);
     expect(link('model', 'opus', 'station')?.target.key).toBeNull();
     expect(link('model', 'opus', 'station')?.amount).toBeCloseTo(0.7);
     expect(link('tool-models', null, 'station')?.target.key).toBeNull();

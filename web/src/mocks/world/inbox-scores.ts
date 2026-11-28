@@ -319,6 +319,7 @@ const firingFrom = (
     insightsPeriod: '30d',
     resolvedAt: resolved ? endOf(resolved) : null,
     currency,
+    timedOut: 0,
     series: series.map((point) => ({
       runId: point.run.runId,
       endedAt: endOf(point.run),

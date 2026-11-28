@@ -24,6 +24,7 @@ import type { RunTools } from '@insights/domain/value-objects/run-tools.vo';
 import type { RunUsage } from '@insights/domain/value-objects/run-usage.vo';
 import type { StationPass } from '@insights/domain/value-objects/station-pass.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -73,6 +74,8 @@ export interface RunFactParts {
   readonly opening: TaskOpeningFact | null;
   readonly pullRequest: RunPullRequest | null;
 }
+
+const TIMED_OUT: RunFailureCode = 'timed-out';
 
 const knownBy =
   (at: Date) =>
@@ -157,6 +160,17 @@ export class RunFact implements RunFactParts {
 
   get countsForItsStation(): boolean {
     return this.leftOut === null;
+  }
+
+  get timedOut(): boolean {
+    return (
+      (this.ending === 'failed' || this.ending === 'exhausted') &&
+      this.end.failure === TIMED_OUT
+    );
+  }
+
+  get failed(): boolean {
+    return this.ending === 'failed' || this.timedOut;
   }
 
   get size(): RunSize | null {

@@ -53,12 +53,8 @@ describe('the tallies of a team’s runs', () => {
   it.each([
     ['the team alone', (db: DrizzleDatabase) => teamCountsIn(db, TEAM)],
     [
-      'each station, every run',
-      (db: DrizzleDatabase) => stationCountsIn(db, TEAM),
-    ],
-    [
       'each station, its own work only',
-      (db: DrizzleDatabase) => stationCountsIn(db, TEAM, 'station-work'),
+      (db: DrizzleDatabase) => stationCountsIn(db, TEAM),
     ],
   ])(
     'select and test for grouping only what they group by, for %s',
@@ -80,4 +76,25 @@ describe('the tallies of a team’s runs', () => {
       }
     },
   );
+});
+
+describe('what a station counts', () => {
+  it('leaves out every run that ended outside its work, in each query it reads', async () => {
+    const dialect = new PgDialect();
+    const queries: string[] = [];
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- reads the SQL it is asked to run
+    const db = {
+      execute: async (query: SQL) => {
+        queries.push(dialect.sqlToQuery(query).sql);
+        return { rows: [] };
+      },
+    } as unknown as DrizzleDatabase;
+
+    await stationCountsIn(db, TEAM);
+
+    expect(queries).toHaveLength(4);
+    for (const query of queries) {
+      expect(query).toContain('"left_out" is null');
+    }
+  });
 });

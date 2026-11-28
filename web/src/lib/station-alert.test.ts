@@ -59,6 +59,25 @@ describe('formatFiring', () => {
     ).toBe('40% of the last 5 runs failed, up from 20% in the 5 before.');
   });
 
+  it('names timed out as the cause of the failed runs that timed out', () => {
+    expect(
+      formatFiring(
+        alert({
+          rule: {
+            measure: 'failed_rate',
+            risesBy: null,
+            fallsBy: null,
+            above: 0.3,
+            below: null,
+            over: 5,
+          },
+          value: 0.4,
+          timedOut: 2,
+        }),
+      ),
+    ).toBe('40% of the last 5 runs failed. 2 of them timed out.');
+  });
+
   it('says the runs stayed level with the ones before when the server reads no move', () => {
     expect(
       formatFiring(

@@ -75,6 +75,7 @@ const TEAMMATES = {
 const NO_RUNS = partial<RunFactsPort>({ of: async () => [] });
 
 const NO_REVIEW_LOCKS: PullRequestReviewLocksPort = { lock: async () => {} };
+const NO_COMMENTS = { comment: async () => {} };
 
 const channels = partial<ChannelChats>({
   reached: async () => null,
@@ -279,6 +280,7 @@ const receive = (
     NO_RUNS,
     TEAMMATES,
     NO_REVIEW_LOCKS,
+    NO_COMMENTS,
   ).react(
     WorkspaceId.of('ws_1'),
     null,
@@ -318,6 +320,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     );
     const happenings = [news(CHANGES_REQUESTED, 'Handle the empty case.')];
 
@@ -356,6 +359,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     );
     const happenings = [news(COMMENTED, 'Still retries.')];
 
@@ -383,6 +387,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     );
     const happenings = [news(COMMENTED, 'Still retries.')];
 
@@ -501,6 +506,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(WorkspaceId.of('ws_1'), null, [reply], 'received-as');
 
     expect(saved?.notes.map((each) => each.kind)).toEqual([
@@ -543,6 +549,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -607,6 +614,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -659,6 +667,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -741,6 +750,7 @@ describe('ReactToHappenings', () => {
         NO_RUNS,
         TEAMMATES,
         NO_REVIEW_LOCKS,
+        NO_COMMENTS,
       ).react(WorkspaceId.of('ws_1'), null, [reply], 'received-as');
 
     it('takes a reply that is only a file as the answer, and keeps the file', async () => {
@@ -808,6 +818,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -845,6 +856,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -905,6 +917,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -957,6 +970,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -1268,6 +1282,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(WorkspaceId.of('ws_1'), null, [news(MERGED, null)], 'received-as');
 
     expect(stored.findByCorrelation).toHaveBeenCalledWith(
@@ -1353,6 +1368,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(stored.add).toHaveBeenCalledTimes(1);
@@ -1443,6 +1459,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(byEmail).toHaveBeenCalledWith(
@@ -1530,6 +1547,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       { membersOf: async () => TeamMembers.of([]) },
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(byEmail).toHaveBeenCalledWith(
@@ -1615,6 +1633,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(added?.assignee).toBeNull();
@@ -1703,6 +1722,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(stored.add).toHaveBeenCalledTimes(1);
@@ -1805,6 +1825,7 @@ describe('ReactToHappenings assigning a task it opens', () => {
             TeamMembers.of([UserId.of('user_dev'), UserId.of('user_lead')]),
         },
         NO_REVIEW_LOCKS,
+        NO_COMMENTS,
       ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
       return added?.assignee?.value ?? null;
@@ -1908,6 +1929,7 @@ describe('ReactToHappenings with a word for a chat', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     );
 
     return { reactions, chatting, refusal };
@@ -2055,6 +2077,7 @@ describe('a happening for a task whose run’s turn is still being decided (R18)
         runs,
         TEAMMATES,
         NO_REVIEW_LOCKS,
+        NO_COMMENTS,
       ),
     };
   };

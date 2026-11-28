@@ -37,6 +37,7 @@ interface ShareRow extends Record<string, unknown> {
   readonly key: string | null;
   readonly amount: number;
   readonly runs: number;
+  readonly station_runs: number;
   readonly first: [number, number];
 }
 
@@ -67,7 +68,7 @@ const runsIn = (team: TeamInPeriod, window: Window, matching: SQL): SQL => sql`
   where ${onTeam(team)} and ${endedIn(window.from, window.to)} and ${matching}`;
 
 /** What the team's runs and its Agent chats' runs spent, a chat's at no station. */
-const spentIn = (team: TeamInPeriod, window: Window): SQL => sql`
+export const spentIn = (team: TeamInPeriod, window: Window): SQL => sql`
   select
     ${runFact.runId} as run_id,
     ${runFact.endedAt} as ended_at,
@@ -101,9 +102,9 @@ const spentIn = (team: TeamInPeriod, window: Window): SQL => sql`
     and ${chatRunSpend.spentAt} >= ${iso(window.from)}::timestamptz
     and ${chatRunSpend.spentAt} < ${iso(window.to)}::timestamptz`;
 
-const spentPriced = sql`spent.cost is not null and coalesce(spent.currency, '') <> ''`;
+export const spentPriced = sql`spent.cost is not null and coalesce(spent.currency, '') <> ''`;
 
-const spentInOrder = sql`spent.ended_at, spent.run_id collate "C"`;
+export const spentInOrder = sql`spent.ended_at, spent.run_id collate "C"`;
 
 const pricedIn = (team: TeamInPeriod, window: Window): SQL => sql`
   select spent.*, row_number() over (order by ${spentInOrder}) as place
@@ -130,6 +131,11 @@ const repositoryShares = sql`
     from shared
     group by shared.name_key
   )`;
+
+const stationRunsIn = (runs: SQL): SQL =>
+  sql`count(*) filter (where ${runs}.station_id is not null)::int`;
+
+const stationRuns = stationRunsIn(sql`priced`);
 
 const firstAt = (offset: SQL, place: SQL = sql`priced.place`): SQL =>
   sql`min(array[${place}::int, (${offset})::int])`;
@@ -166,20 +172,20 @@ const sharesIn = async (
   const result = await db.execute<ShareRow>(sql`
     with priced as (${pricedIn(team, team.period.current)}),
     ${repositoryShares}
-    select 'harness' as part, priced.harness as key, sum(priced.harness_cost::float8 order by priced.place) as amount, count(*)::int as runs, ${firstAt(sql`0`)} as first
+    select 'harness' as part, priced.harness as key, sum(priced.harness_cost::float8 order by priced.place) as amount, count(*)::int as runs, ${stationRuns} as station_runs, ${firstAt(sql`0`)} as first
     from priced group by priced.harness
     union all
-    select 'model', priced.model, sum(priced.harness_cost::float8 order by priced.place), count(*)::int, ${firstAt(sql`0`)}
+    select 'model', priced.model, sum(priced.harness_cost::float8 order by priced.place), count(*)::int, ${stationRuns}, ${firstAt(sql`0`)}
     from priced group by priced.model
     union all
-    select 'tool-models', null, sum(priced.metered_cost::float8 order by priced.place), count(*)::int, ${firstAt(sql`1`)}
+    select 'tool-models', null, sum(priced.metered_cost::float8 order by priced.place), count(*)::int, ${stationRuns}, ${firstAt(sql`1`)}
     from priced where ${toolModelsSpent}
     having count(*) > 0
     union all
-    select 'station', priced.station_id, sum(priced.cost::float8 order by priced.place), count(*)::int, ${firstAt(sql`1`)}
+    select 'station', priced.station_id, sum(priced.cost::float8 order by priced.place), count(*)::int, ${stationRuns}, ${firstAt(sql`1`)}
     from priced group by priced.station_id
     union all
-    select 'repository', spelled.key, sum(shared.amount order by shared.place, shared.position), count(*)::int, ${firstAt(sql`1 + shared.position`, sql`shared.place`)}
+    select 'repository', spelled.key, sum(shared.amount order by shared.place, shared.position), count(*)::int, ${stationRunsIn(sql`shared`)}, ${firstAt(sql`1 + shared.position`, sql`shared.place`)}
     from shared join spelled on spelled.name_key is not distinct from shared.name_key
     group by spelled.key
   `);
@@ -189,6 +195,7 @@ const sharesIn = async (
     key: row.key,
     amount: row.amount,
     runs: row.runs,
+    stationRuns: row.station_runs,
     first: placeOf(row.first),
   }));
 };

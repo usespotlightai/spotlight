@@ -54,6 +54,7 @@ const reviewOf = (
     outside: review.outside !== false,
     draft: review.draft,
     merged: review.merged ?? false,
+    byBot: review.byBot ?? false,
     branch: nonEmpty(review.branch) ? Branch.of(review.branch) : null,
   });
 };

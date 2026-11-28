@@ -26,7 +26,6 @@ import {
   sankeyOf,
   shownDeltaOf,
   sliceFilter,
-  sliceName,
   sliceNamer,
   stationNamesOf,
   tallyTiles,
@@ -464,18 +463,18 @@ describe('cost', () => {
   });
 
   it('names the spend of Agent chats as a row of its own, beside the stations', () => {
-    expect(named('station', null)).toBe('Agent chats');
-    expect(sliceFilter('station', null)).toBeNull();
+    expect(named('agent-chats', null)).toBe('Agent chats');
+    expect(named('station', null)).toBe('A removed station');
     expect(
       sankeyOf(
         [
           { id: 'model:opus', kind: 'model', key: 'opus' },
-          { id: 'station:', kind: 'station', key: null },
+          { id: 'agent-chats:', kind: 'agent-chats', key: null },
           { id: 'repository:', kind: 'repository', key: null },
         ],
         [
-          { source: 'model:opus', target: 'station:', amount: 0.5 },
-          { source: 'station:', target: 'repository:', amount: 0.5 },
+          { source: 'model:opus', target: 'agent-chats:', amount: 0.5 },
+          { source: 'agent-chats:', target: 'repository:', amount: 0.5 },
         ],
         named,
       ).nodes.map((each) => each.name),
@@ -539,20 +538,8 @@ describe('cost', () => {
         named,
       ).nodes[0],
     ).toEqual({ name: 'Tool models', kind: 'tool-models' });
-    expect(
-      sliceName(
-        { key: null, toolModels: true, amount: 2, share: 0.1, runs: 3 },
-        'model',
-        named,
-      ),
-    ).toBe('Tool models');
-    expect(
-      sliceName(
-        { key: null, toolModels: false, amount: 2, share: 0.1, runs: 3 },
-        'model',
-        named,
-      ),
-    ).toBe('Harness default');
+    expect(named('tool-models', null)).toBe('Tool models');
+    expect(named('model', null)).toBe('Harness default');
   });
 });
 

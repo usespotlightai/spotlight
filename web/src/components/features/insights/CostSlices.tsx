@@ -22,7 +22,6 @@ import {
   type SliceNamer,
   sliceFilter,
   sliceHeadings,
-  sliceName,
 } from '@/lib/insights';
 import { cn } from '@/lib/utils';
 
@@ -60,14 +59,15 @@ export function CostSlices({ slicesOf, currency, named }: CostSlicesProps) {
           compact
         >
           {slices.map((slice) => {
-            const label = sliceName(slice, dimension, named);
-            const filter = slice.toolModels
-              ? null
-              : sliceFilter(dimension, slice.key);
+            const label = named(slice.kind, slice.key);
+            const filter =
+              slice.traced && slice.kind !== 'tool-models'
+                ? sliceFilter(dimension, slice.key)
+                : null;
 
             return (
               <li
-                key={slice.toolModels ? 'tool-models' : (slice.key ?? 'none')}
+                key={`${slice.kind}:${slice.key ?? ''}`}
                 data-slot="cost-slice"
                 className={cn(TABLE_ROW, ROW_DIVIDER)}
               >
