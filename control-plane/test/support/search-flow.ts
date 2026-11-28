@@ -689,6 +689,8 @@ const replaysStarted = async (): Promise<boolean> => {
 
 const ORACLE_SCORE = 5;
 
+const ORACLE_COST = 0.1;
+
 const heldSearchRuns: Claimed[] = [];
 
 const runRowOf = async (runId: string) =>
@@ -831,17 +833,20 @@ export const leasedSearchRun = async (
     );
   }, WITHIN);
 
-  const assignment = await claimed();
-  const row = firstOf(
-    await db
-      .select()
-      .from(schema.run)
-      .where(eq(schema.run.id, assignment?.runId ?? '')),
-  );
+  for (;;) {
+    const assignment = present(await claimed());
+    const entry = await entryOf(assignment.runId);
 
-  expect(row?.requesterId).toBe(searchId);
+    if (entry && (await isOracle(entry.replayId))) {
+      await finished(assignment, ORACLE_SCORE, ORACLE_COST);
+      await judged();
+      continue;
+    }
 
-  return present(assignment);
+    expect((await runRowOf(assignment.runId))?.requesterId).toBe(searchId);
+
+    return assignment;
+  }
 };
 
 export const endedSearchRun = async (

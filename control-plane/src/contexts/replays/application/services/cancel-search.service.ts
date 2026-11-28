@@ -1,3 +1,4 @@
+import { reviseReplay } from '@replays/application/services/replay-revisions';
 import type { SearchRunDispatching } from '@replays/application/services/search-run-dispatch.service';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
@@ -38,19 +39,20 @@ export class CancelSearch {
     }
   }
 
-  private stop(replayId: ReplayId): Promise<void> {
-    return this.transaction.inTransaction(async () => {
-      const replay = await this.replays.find(replayId);
-
-      if (replay?.isStoppable) {
-        await this.replays.save(
-          replay.stop(
-            this.clock.now(),
-            ChangeActor.spotlight(replay.workspaceId),
-            'search-ended',
-          ),
-        );
-      }
-    });
+  private async stop(replayId: ReplayId): Promise<void> {
+    await reviseReplay(
+      this.replays,
+      this.transaction,
+      this.clock,
+      () => this.replays.find(replayId),
+      (replay) =>
+        replay.isStoppable
+          ? replay.stop(
+              this.clock.now(),
+              ChangeActor.spotlight(replay.workspaceId),
+              'search-ended',
+            )
+          : replay,
+    );
   }
 }
