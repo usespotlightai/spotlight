@@ -382,7 +382,7 @@ const lookupSchema = z
       .string()
       .regex(
         TOOL,
-        'names a tool as the integration and the tool, as in clef.decide',
+        'names a tool as the integration and the tool, as in triage.classify',
       )
       .optional(),
     with: z.record(z.string(), z.unknown()).optional(),
