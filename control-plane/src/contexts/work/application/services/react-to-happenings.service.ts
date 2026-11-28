@@ -1,3 +1,7 @@
+import type {
+  PullRequestAt,
+  PullRequestPort,
+} from '@github/application/ports/pull-request.port';
 import type { MemberDirectoryPort } from '@identity/application/ports/member-directory.port';
 import type { RunFactsPort } from '@runs/application/ports/run-facts.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -7,6 +11,7 @@ import type { TransactionPort } from '@shared-kernel/application/ports/transacti
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
+import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type {
@@ -104,6 +109,28 @@ const reopenedOrRefused = (reopen: () => Task): Reopening => {
   }
 };
 
+type Reply =
+  | { readonly on: 'channel'; readonly answer: ChannelAnswer }
+  | {
+      readonly on: 'pull-request';
+      readonly at: PullRequestAt;
+      readonly body: string;
+    };
+
+const inChannel = (answer: ChannelAnswer | null): Reply | null =>
+  answer ? { on: 'channel', answer } : null;
+
+const pullRequestAt = (
+  workspaceId: WorkspaceId,
+  pullRequest: PullRequestUrl,
+): PullRequestAt | null => {
+  const { repository, number } = pullRequest;
+
+  return repository && number !== null
+    ? { workspaceId, repository, number }
+    : null;
+};
+
 const identityOf = (happened: Happened): string =>
   JSON.stringify([
     happened.happening,
@@ -133,6 +160,7 @@ export class ReactToHappenings implements HappeningReactionsPort {
     private readonly runs: RunFactsPort,
     private readonly teams: Pick<WorkAccess, 'membersOf'>,
     private readonly reviewLocks: PullRequestReviewLocksPort,
+    private readonly pullRequests: Pick<PullRequestPort, 'comment'>,
   ) {}
 
   async react(
@@ -193,7 +221,7 @@ export class ReactToHappenings implements HappeningReactionsPort {
           happened.attachments,
         );
 
-        const answer = await this.transaction.inTransaction(async () =>
+        const reply = await this.transaction.inTransaction(async () =>
           key === null ||
           (await this.processed.markProcessed(
             workspaceId,
@@ -204,8 +232,8 @@ export class ReactToHappenings implements HappeningReactionsPort {
             : null,
         );
 
-        if (answer) {
-          await this.channels.answer(answer);
+        if (reply) {
+          await this.replied(reply);
         }
       }
 
@@ -215,6 +243,27 @@ export class ReactToHappenings implements HappeningReactionsPort {
     }
 
     return held;
+  }
+
+  private async replied(reply: Reply): Promise<void> {
+    if (reply.on === 'channel') {
+      await this.channels.answer(reply.answer);
+      return;
+    }
+
+    try {
+      await this.pullRequests.comment(reply.at, reply.body);
+    } catch (error) {
+      this.logger.warn(
+        {
+          err: error,
+          workspaceId: reply.at.workspaceId.value,
+          repository: reply.at.repository.value,
+          pullRequest: reply.at.number,
+        },
+        'Could not reply on a pull request',
+      );
+    }
   }
 
   private async lockReviewsClosedBy(
@@ -377,17 +426,15 @@ export class ReactToHappenings implements HappeningReactionsPort {
     teamId: TeamId | null,
     happened: ReceivedHappening,
     attachments: readonly Attachment[],
-  ): Promise<ChannelAnswer | null> {
+  ): Promise<Reply | null> {
     if (happened.opens?.review) {
-      await this.reviewRequested(
+      return this.reviewRequested(
         workspaceId,
         teamId,
         happened,
         happened.opens.review,
         attachments,
       );
-
-      return null;
     }
 
     await this.lockReviewsClosedBy(workspaceId, happened);
@@ -399,7 +446,7 @@ export class ReactToHappenings implements HappeningReactionsPort {
     );
 
     if (task && ChannelChats.reaches(happened)) {
-      return this.mentionedOn(task, happened, attachments);
+      return inChannel(await this.mentionedOn(task, happened, attachments));
     }
 
     if (task) {
@@ -409,7 +456,9 @@ export class ReactToHappenings implements HappeningReactionsPort {
     }
 
     if (ChannelChats.reaches(happened)) {
-      return this.channels.reached(workspaceId, teamId, happened, attachments);
+      return inChannel(
+        await this.channels.reached(workspaceId, teamId, happened, attachments),
+      );
     }
 
     await this.opened(workspaceId, teamId, happened, attachments);
@@ -545,13 +594,13 @@ export class ReactToHappenings implements HappeningReactionsPort {
     happened: ReceivedHappening,
     request: ReviewRequest,
     attachments: readonly Attachment[],
-  ): Promise<void> {
+  ): Promise<Reply | null> {
     if (!happened.opens) {
       this.skipped('opens-nothing', happened, {
         workspaceId: workspaceId.value,
         teamId: teamId?.value,
       });
-      return;
+      return null;
     }
 
     await this.reviewLocks.lock(workspaceId, request.pullRequest);
@@ -573,6 +622,7 @@ export class ReactToHappenings implements HappeningReactionsPort {
         request.pullRequest,
       ),
       reviews: await this.tasks.reviewsOf(workspaceId, request.pullRequest),
+      at: this.clock.now(),
     });
 
     if (answer.kind === 'unconnected') {
@@ -589,6 +639,12 @@ export class ReactToHappenings implements HappeningReactionsPort {
         teamId: teamId?.value,
         pullRequest: request.pullRequest.value,
       });
+
+      const at = pullRequestAt(workspaceId, request.pullRequest);
+
+      return answer.replies && at
+        ? { on: 'pull-request', at, body: ChannelReplies.alreadyMerged }
+        : null;
     }
 
     if (answer.kind === 'nothing') {
@@ -618,6 +674,8 @@ export class ReactToHappenings implements HappeningReactionsPort {
         ),
       );
     }
+
+    return null;
   }
 
   private async findByBranch(

@@ -682,6 +682,11 @@ export const formatSignal = (reading: SignalReading): string => {
 export const formatTaskFailure = (failure: TaskFailureSummary): string =>
   `${failure.source}, ${failure.code}`;
 
+export const timedOutNote = (timedOut: number): string | null =>
+  timedOut === 0
+    ? null
+    : `${formatCount(timedOut)} ${timedOut === 1 ? 'run' : 'runs'} timed out. A timed-out run counts as a run failure.`;
+
 export const formatRunFailure = (failure: RunFailureSummary): string =>
   failure.failure ?? 'No reason given';
 
@@ -742,7 +747,7 @@ export const slicesOf = (
   })[dimension];
 
 export type SliceNamer = (
-  dimension: CostDimension,
+  kind: CostSlice['kind'],
   key: string | null,
 ) => string;
 
@@ -751,14 +756,16 @@ export const sliceNamer =
     names: StationNames,
     harnesses: readonly HarnessResponseDto[] | undefined,
   ): SliceNamer =>
-  (dimension, key) => {
-    switch (dimension) {
+  (kind, key) => {
+    switch (kind) {
       case 'harness':
         return key === null ? '–' : formatHarness(harnesses, key);
       case 'model':
         return formatModel(key);
       case 'station':
-        return key === null ? AGENT_CHATS : formatStation(names, key);
+        return key === null ? REMOVED_STATION : formatStation(names, key);
+      case 'agent-chats':
+        return AGENT_CHATS;
       case 'repository':
         return formatRepository(key);
     }
@@ -805,12 +812,6 @@ export type SankeyShown = {
   readonly links: { source: number; target: number; value: number }[];
 };
 
-const KIND_DIMENSION: Record<CostFlowNode['kind'], CostDimension> = {
-  model: 'model',
-  station: 'station',
-  repository: 'repository',
-};
-
 export const sankeyOf = (
   nodes: readonly CostFlowNode[],
   links: readonly CostFlowLink[],
@@ -820,7 +821,7 @@ export const sankeyOf = (
 
   return {
     nodes: nodes.map((node) => ({
-      name: named(KIND_DIMENSION[node.kind], node.key),
+      name: named(node.kind, node.key),
       kind: node.kind,
     })),
     links: links.flatMap((link) => {
@@ -837,6 +838,7 @@ export const sankeyOf = (
 const SANKEY_DEPTH: Record<CostFlowNode['kind'], number> = {
   model: 0,
   station: 1,
+  'agent-chats': 1,
   repository: 2,
 };
 
@@ -918,6 +920,7 @@ export type FlowLinkRow = {
 const STAGE_NAMES: Record<CostFlowNode['kind'], string> = {
   model: 'Model to station',
   station: 'Station to repository',
+  'agent-chats': 'Agent chats to repository',
   repository: 'Repository',
 };
 

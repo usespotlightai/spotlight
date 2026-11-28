@@ -23,6 +23,7 @@ import {
   STATIONS_WORTH_IMPROVING_NOTE,
   type StationNames,
   targetStationOf,
+  timedOutNote,
   type WorthImproving,
 } from '@/lib/insights';
 import { stationPath } from '@/lib/station';
@@ -71,6 +72,7 @@ export function WorthImprovingList({
           {stations.map((station) => {
             const named = names.get(station.stationId);
             const name = formatStation(names, station.stationId);
+            const timedOut = timedOutNote(station.timedOut);
             const open = collapsibles.isOpen(station.stationId);
 
             return (
@@ -128,6 +130,18 @@ export function WorthImprovingList({
                   {station.signals.map((reading) => (
                     <SignalRow key={reading.signal} reading={reading} />
                   ))}
+                  {timedOut !== null && (
+                    <li
+                      data-slot="timed-out"
+                      className={cn(
+                        'relative col-span-full py-2 pr-2 text-muted-foreground text-xs',
+                        OUTER_GUIDE,
+                        OUTER_INDENT,
+                      )}
+                    >
+                      {timedOut}
+                    </li>
+                  )}
                   {station.mixedCurrencies && (
                     <li
                       className={cn(

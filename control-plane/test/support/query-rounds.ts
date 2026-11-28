@@ -9,7 +9,7 @@ import type { Test } from 'supertest';
 
 import { httpServerOf } from './http-server';
 
-const ROUND_TRIP_MS = 15;
+const ROUND_TRIP_MS = 100;
 
 const PROBE_HEADER = 'x-query-rounds-probe';
 

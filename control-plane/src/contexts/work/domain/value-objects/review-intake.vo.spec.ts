@@ -15,6 +15,7 @@ const requested = (
   outside: false,
   draft: false,
   merged: false,
+  byBot: false,
   branch: Branch.of('fix-uploads'),
   anchor: null,
   ours: false,

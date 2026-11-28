@@ -49,6 +49,7 @@ export interface BriefedTaskParts {
     readonly body: string;
   }[];
   readonly decisions: readonly DecisionOnRecord[];
+  readonly reviewsAgain?: boolean;
 }
 
 const attachmentParts = (
@@ -96,6 +97,7 @@ export class BriefedTask {
     readonly notes: readonly BriefedNote[],
     readonly openReviewComments: readonly BriefedReviewComment[],
     readonly decisions: readonly DecisionOnRecord[],
+    readonly reviewsAgain: boolean,
   ) {}
 
   static of(input: {
@@ -107,6 +109,7 @@ export class BriefedTask {
     notes: readonly BriefedNote[];
     openReviewComments: readonly BriefedReviewComment[];
     decisions?: readonly DecisionOnRecord[];
+    reviewsAgain?: boolean;
   }): BriefedTask {
     return new BriefedTask(
       input.stationId,
@@ -125,6 +128,7 @@ export class BriefedTask {
         body: each.body,
       })),
       decisionsCopied(input.decisions ?? []),
+      input.reviewsAgain ?? false,
     );
   }
 
@@ -153,6 +157,7 @@ export class BriefedTask {
         body: each.body,
       })),
       decisions: parts.decisions,
+      reviewsAgain: parts.reviewsAgain ?? false,
     });
   }
 
@@ -181,6 +186,7 @@ export class BriefedTask {
         body: each.body,
       })),
       decisions: decisionsCopied(this.decisions),
+      reviewsAgain: this.reviewsAgain,
     };
   }
 
@@ -211,7 +217,8 @@ export class BriefedTask {
           each.body === theirs.body
         );
       }) &&
-      sameDecisions(this.decisions, other.decisions)
+      sameDecisions(this.decisions, other.decisions) &&
+      this.reviewsAgain === other.reviewsAgain
     );
   }
 }

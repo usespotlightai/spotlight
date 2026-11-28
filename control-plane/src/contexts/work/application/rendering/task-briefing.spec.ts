@@ -9,6 +9,7 @@ import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
@@ -710,6 +711,61 @@ describe('TaskBriefing', () => {
 
     it('says nothing about replies where there is no review comment', () => {
       expect(brief(triage())).not.toContain('## Replying to review comments');
+    });
+  });
+
+  describe('a review that runs again', () => {
+    const PULL = PullRequestUrl.of('https://github.com/acme/api/pull/7');
+
+    const reviewing = () =>
+      task('station_1').reviews(
+        PULL,
+        { outside: false },
+        lineOf(at('station_1', 'Current', 0)),
+        new Date('2026-08-28T09:15:00.000Z'),
+      );
+
+    const handedOver = (voice: Voice) =>
+      TaskNote.of({
+        position: NotePosition.of(0),
+        station: StationName.of('Triage'),
+        stationId: StationId.of('station_1'),
+        body: TaskNoteBody.of('Requested changes: the retry never stops.'),
+        at: new Date('2026-08-31T12:00:00.000Z'),
+        voice,
+        anchor: null,
+        kind: 'message',
+      });
+
+    it('says the earlier verdict stands until a new review, and to approve what is fixed', () => {
+      const briefing = brief(
+        triage(),
+        withNotes(reviewing(), handedOver(Voice.station(RunId.of('run_1')))),
+      );
+
+      expect(briefing).toContain('## Reviewing again');
+      expect(briefing).toContain(
+        'stays on GitHub, with its verdict, until you submit a new one',
+      );
+      expect(briefing).toContain('`--verdict approve`');
+    });
+
+    it('says nothing of an earlier review where no run reviewed before', () => {
+      expect(
+        brief(triage(), withNotes(reviewing(), handedOver(Voice.world()))),
+      ).not.toContain('## Reviewing again');
+    });
+
+    it('says nothing of an earlier review on a task that reviews no pull request', () => {
+      expect(
+        brief(
+          triage(),
+          withNotes(
+            task('station_1'),
+            handedOver(Voice.station(RunId.of('run_1'))),
+          ),
+        ),
+      ).not.toContain('## Reviewing again');
     });
   });
 

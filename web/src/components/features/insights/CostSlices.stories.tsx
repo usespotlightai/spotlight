@@ -4,15 +4,31 @@ import { MemoryRouter } from 'react-router';
 import { CostSlices } from '@/components/features/insights/CostSlices';
 
 const repositories = Array.from({ length: 12 }, (_, at) => ({
+  kind: 'repository' as const,
   key: `acme/repository-${at}`,
   amount: 12 - at,
   share: (12 - at) / 78,
   runs: at + 1,
+  traced: true,
 }));
 
 const models = [
-  { key: 'claude-sonnet-5-5', amount: 40, share: 0.8, runs: 30 },
-  { key: 'claude-haiku-5-5', amount: 10, share: 0.2, runs: 12 },
+  {
+    kind: 'model' as const,
+    key: 'claude-sonnet-5-5',
+    amount: 40,
+    share: 0.8,
+    runs: 30,
+    traced: true,
+  },
+  {
+    kind: 'model' as const,
+    key: 'claude-haiku-5-5',
+    amount: 10,
+    share: 0.2,
+    runs: 12,
+    traced: true,
+  },
 ];
 
 const named = (_dimension: unknown, key: string | null) => key ?? '–';

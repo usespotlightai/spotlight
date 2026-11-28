@@ -41,6 +41,7 @@ export interface ReviewPayload {
   readonly outside: boolean;
   readonly draft: boolean;
   readonly merged?: boolean;
+  readonly byBot?: boolean;
   readonly branch: string | null;
 }
 

@@ -79,6 +79,7 @@ describe('GitHubWebhookParser', () => {
         details: null,
         reviewComment: null,
         ignoredAsBot: false,
+        sentByBot: false,
         checkSuite: null,
         failedChecks: [],
       });
@@ -105,7 +106,7 @@ describe('GitHubWebhookParser', () => {
       ).toMatchObject({ activity: 'labelled', label: 'spotlight' });
     });
 
-    it('counts a label a bot added, since Spotlight adds none', () => {
+    it('counts a label a bot added, since Spotlight adds none, and says a bot added it', () => {
       expect(
         activity('pull_request', {
           action: 'labeled',
@@ -113,7 +114,11 @@ describe('GitHubWebhookParser', () => {
           sender: { type: 'Bot' },
           pull_request: pull({ merged: false }),
         }),
-      ).toMatchObject({ activity: 'labelled', ignoredAsBot: false });
+      ).toMatchObject({
+        activity: 'labelled',
+        ignoredAsBot: false,
+        sentByBot: true,
+      });
     });
 
     it('carries no label on activity other than labelling', () => {

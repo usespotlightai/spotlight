@@ -494,6 +494,7 @@ import {
   ReadInboxNoticeHandler,
 } from '@work/application/queries/handlers/list-inbox.handler';
 import { ListTaskJournalRunsHandler } from '@work/application/queries/handlers/list-task-journal-runs.handler';
+import { ListTaskMovesHandler } from '@work/application/queries/handlers/list-task-moves.handler';
 import { ListTaskPullRequestsHandler } from '@work/application/queries/handlers/list-task-pull-requests.handler';
 import { ListTaskRunsHandler } from '@work/application/queries/handlers/list-task-runs.handler';
 import {
@@ -524,6 +525,7 @@ import {
   ReadInboxItemQuery,
   ReadInboxNoticeQuery,
 } from '@work/application/queries/list-inbox.query';
+import { ListTaskMovesQuery } from '@work/application/queries/list-task-moves.query';
 import { ListTaskPullRequestsQuery } from '@work/application/queries/list-task-pull-requests.query';
 import { ListTaskRunsQuery } from '@work/application/queries/list-task-runs.query';
 import {
@@ -1388,6 +1390,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       CHANNEL_NOTICES,
       RUN_FACTS,
       PULL_REQUEST_REVIEW_LOCKS,
+      PULL_REQUESTS,
     ],
     useFactory: (
       tasks: TaskRepository,
@@ -1408,6 +1411,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       channelNotices: ChannelNoticesPort,
       runFacts: RunFactsPort,
       reviewLocks: PullRequestReviewLocksPort,
+      pullRequests: PullRequestPort,
     ) =>
       new ReactToHappenings(
         tasks,
@@ -1437,6 +1441,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         runFacts,
         access,
         reviewLocks,
+        pullRequests,
       ),
   },
 
@@ -2171,6 +2176,11 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   ]),
 
   ...bindQueryHandler(ReadTaskNotesQuery, ReadTaskNotesHandler, [
+    RUN_READER,
+    RunAccess,
+  ]),
+
+  ...bindQueryHandler(ListTaskMovesQuery, ListTaskMovesHandler, [
     RUN_READER,
     RunAccess,
   ]),

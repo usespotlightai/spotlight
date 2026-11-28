@@ -7,6 +7,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
@@ -75,6 +76,7 @@ const TEAMMATES = {
 const NO_RUNS = partial<RunFactsPort>({ of: async () => [] });
 
 const NO_REVIEW_LOCKS: PullRequestReviewLocksPort = { lock: async () => {} };
+const NO_COMMENTS = { comment: async () => {} };
 
 const channels = partial<ChannelChats>({
   reached: async () => null,
@@ -220,10 +222,10 @@ const tasks = (found: Task | null) =>
     onBranch: vi.fn(async () => null),
   }) satisfies TaskRepository & TaskPlacementsPort;
 
-const lines = () =>
+const lines = (more: readonly Reaction[] = []) =>
   ({
-    find: vi.fn(async () => line()),
-    findByStation: vi.fn(async () => line()),
+    find: vi.fn(async () => line(more)),
+    findByStation: vi.fn(async () => line(more)),
     ofWorkspace: vi.fn(async () => []),
     ofTeam: vi.fn(async () => []),
     candidate: vi.fn(),
@@ -279,6 +281,7 @@ const receive = (
     NO_RUNS,
     TEAMMATES,
     NO_REVIEW_LOCKS,
+    NO_COMMENTS,
   ).react(
     WorkspaceId.of('ws_1'),
     null,
@@ -318,6 +321,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     );
     const happenings = [news(CHANGES_REQUESTED, 'Handle the empty case.')];
 
@@ -356,6 +360,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     );
     const happenings = [news(COMMENTED, 'Still retries.')];
 
@@ -383,6 +388,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     );
     const happenings = [news(COMMENTED, 'Still retries.')];
 
@@ -501,6 +507,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(WorkspaceId.of('ws_1'), null, [reply], 'received-as');
 
     expect(saved?.notes.map((each) => each.kind)).toEqual([
@@ -543,6 +550,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -607,6 +615,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -659,6 +668,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -741,6 +751,7 @@ describe('ReactToHappenings', () => {
         NO_RUNS,
         TEAMMATES,
         NO_REVIEW_LOCKS,
+        NO_COMMENTS,
       ).react(WorkspaceId.of('ws_1'), null, [reply], 'received-as');
 
     it('takes a reply that is only a file as the answer, and keeps the file', async () => {
@@ -808,6 +819,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -845,6 +857,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -905,6 +918,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -928,6 +942,93 @@ describe('ReactToHappenings', () => {
     );
     expect(dispatched).toHaveLength(0);
     expect(logger.info).not.toHaveBeenCalled();
+  });
+
+  describe('a pull request of the task that closes on a line that sends closed-unmerged tasks to Backlog', () => {
+    const api = PullRequestUrl.of('https://github.com/acme/api/pull/7');
+    const CLOSED_UNMERGED = Happening.of('github.pull_request.closed-unmerged');
+    const ended = (assignee: UserId | null = null) =>
+      Task.rehydrate({
+        ...taskAt(),
+        ownedPullRequests: [OwnedPullRequest.of(api, NOW)],
+        finishedAt: NOW,
+        assignee,
+      });
+
+    const closes = (task: Task, happened: Happened) =>
+      new ReactToHappenings(
+        tasks(task),
+        tasks(task),
+        lines([sends(CLOSED_UNMERGED, 'station_0')]),
+        dispatch,
+        transaction,
+        clock,
+        ids,
+        members,
+        files,
+        processedEventsInMemory(),
+        logger,
+        channels,
+        NO_RUNS,
+        TEAMMATES,
+        NO_REVIEW_LOCKS,
+      ).react(WorkspaceId.of('ws_1'), null, [happened], 'received-as');
+
+    const closedUnmerged: Happened = {
+      ...news(CLOSED_UNMERGED, null),
+      summary: 'The pull request was closed without being merged.',
+      closedPullRequest: api.value,
+      closedUnmerged: true,
+    };
+
+    it('moves the task to Backlog, says why, and asks the person who created it', async () => {
+      await closes(ended(), closedUnmerged);
+
+      const move = itemAt(savedTask().notes, 0);
+      const ask = itemAt(savedTask().notes, 1);
+
+      expect(saved?.stationId.value).toBe('station_0');
+      expect(saved?.assignee).toEqual(UserId.of('user_1'));
+      expect(saved?.hasUnreadAsk).toBe(true);
+      expect(saved?.notes.map((each) => each.kind)).toEqual([
+        'passed',
+        'asked',
+      ]);
+      expect(move?.body.value).toBe(
+        'Moved to Backlog. The pull request was closed without being merged.',
+      );
+      expect(move?.move?.by).toBe('line');
+      expect(move?.move?.why).toBe(
+        'The pull request was closed without being merged.',
+      );
+      expect(ask?.voice.isWorld).toBe(true);
+      expect(ask?.body.value).toMatch(
+        /^The pull request was closed without being merged\.\n\nThe line moved the task to Backlog for this\. To continue, reopen the pull request, move the task to a station, or complete the task\.$/,
+      );
+      expect(dispatched).toHaveLength(0);
+      expect(logger.info).not.toHaveBeenCalled();
+    });
+
+    it('asks the assignee rather than the creator', async () => {
+      await closes(ended(UserId.of('user_9')), closedUnmerged);
+
+      expect(saved?.assignee).toEqual(UserId.of('user_9'));
+      expect(saved?.hasUnreadAsk).toBe(true);
+    });
+
+    it('asks nobody when the pull request merged', async () => {
+      await closes(ended(), {
+        ...news(MERGED, null),
+        closedPullRequest: api.value,
+      });
+
+      expect(saved?.stationId.value).toBe('station_3');
+      expect(saved?.notes.map((each) => each.kind)).toEqual(['passed']);
+      expect(saved?.notes[0]?.body.value).toBe(
+        'Moved to Completed. The pull request was merged.',
+      );
+      expect(saved?.awaitingReview).toBe(false);
+    });
   });
 
   it('keeps a task with another open pull request where it is, and leaves the close to GitHub’s event', async () => {
@@ -957,6 +1058,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(
       WorkspaceId.of('ws_1'),
       null,
@@ -1147,7 +1249,7 @@ describe('ReactToHappenings', () => {
 
       expect(saved?.stationId).toEqual(StationId.of('station_2'));
       expect(saved?.notes[0]?.body.value).toBe(
-        'compose.yml:22\nThis retries forever.',
+        'Moved to Code Review.\n\ncompose.yml:22\nThis retries forever.',
       );
       expect(saved?.deferredMoveTo).toBeNull();
       expect(dispatched).toHaveLength(1);
@@ -1268,6 +1370,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(WorkspaceId.of('ws_1'), null, [news(MERGED, null)], 'received-as');
 
     expect(stored.findByCorrelation).toHaveBeenCalledWith(
@@ -1353,6 +1456,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(stored.add).toHaveBeenCalledTimes(1);
@@ -1443,6 +1547,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(byEmail).toHaveBeenCalledWith(
@@ -1530,6 +1635,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       { membersOf: async () => TeamMembers.of([]) },
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(byEmail).toHaveBeenCalledWith(
@@ -1615,6 +1721,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(added?.assignee).toBeNull();
@@ -1703,6 +1810,7 @@ describe('ReactToHappenings', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
     expect(stored.add).toHaveBeenCalledTimes(1);
@@ -1805,6 +1913,7 @@ describe('ReactToHappenings assigning a task it opens', () => {
             TeamMembers.of([UserId.of('user_dev'), UserId.of('user_lead')]),
         },
         NO_REVIEW_LOCKS,
+        NO_COMMENTS,
       ).react(WorkspaceId.of('ws_1'), null, [filed], 'received-as');
 
       return added?.assignee?.value ?? null;
@@ -1908,6 +2017,7 @@ describe('ReactToHappenings with a word for a chat', () => {
       NO_RUNS,
       TEAMMATES,
       NO_REVIEW_LOCKS,
+      NO_COMMENTS,
     );
 
     return { reactions, chatting, refusal };
@@ -2055,6 +2165,7 @@ describe('a happening for a task whose run’s turn is still being decided (R18)
         runs,
         TEAMMATES,
         NO_REVIEW_LOCKS,
+        NO_COMMENTS,
       ),
     };
   };

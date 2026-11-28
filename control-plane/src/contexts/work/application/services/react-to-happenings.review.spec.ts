@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import type { PullRequestAt } from '@github/application/ports/pull-request.port';
 import type { MemberDirectoryPort } from '@identity/application/ports/member-directory.port';
 import type {
   RunFacts,
@@ -133,6 +134,7 @@ const requested = (
     outside?: boolean;
     pullRequest?: string;
     merged?: boolean;
+    byBot?: boolean;
   } = {},
 ): Happened => {
   const pullRequest = over.pullRequest ?? PULL;
@@ -161,6 +163,7 @@ const requested = (
         outside: over.outside ?? true,
         draft: over.draft ?? false,
         merged: over.merged ?? false,
+        ...(over.byBot ? { byBot: true } : {}),
         branch: over.branch === undefined ? 'fix-uploads' : over.branch,
       },
     },
@@ -261,6 +264,12 @@ const world = (input: {
   const reviewLocks: PullRequestReviewLocksPort = {
     lock: (at, pullRequest) => lock(`${at.value}:${pullRequest.value}`),
   };
+  const commented: { at: PullRequestAt; body: string }[] = [];
+  const pullRequests = {
+    comment: async (at: PullRequestAt, body: string) => {
+      commented.push({ at, body });
+    },
+  };
   const holding = (correlationKeys: CorrelationKeys): Task[] =>
     [...stored.values()].filter(
       (each) =>
@@ -346,6 +355,7 @@ const world = (input: {
     input.runs ?? NO_RUNS,
     TEAMMATES,
     reviewLocks,
+    pullRequests,
   );
 
   let deliveries = 0;
@@ -375,6 +385,7 @@ const world = (input: {
     put: (task: Task) => stored.set(task.id.value, task),
     transaction,
     reviewLocks,
+    commented,
   };
 };
 
@@ -734,6 +745,20 @@ describe('ReactToHappenings, with a review request', () => {
     );
   });
 
+  it('takes the review mark back for a review that runs again', async () => {
+    const line = reviewing({ reviews: policy('mentioned') });
+    const mark = Mark.review(PullRequestUrl.of(PULL));
+    const { react, saved } = world({
+      lines: [line],
+      tasks: [finishedReview(line, 'task_review').releaseMark(mark)],
+    });
+
+    await react(requested('labelled', { label: 'spotlight' }));
+
+    expect(saved.map((each) => each.id.value)).toEqual(['task_review']);
+    expect(saved[0]?.holdsMark(mark)?.since).toEqual(NOW);
+  });
+
   it('reviews again in the task a label opened when Spotlight is mentioned after it finished', async () => {
     const line = reviewing({ reviews: policy('mentioned') });
     const { react, added, saved, stored, put } = world({ lines: [line] });
@@ -804,6 +829,65 @@ describe('ReactToHappenings, with a review request', () => {
 
     expect(added).toEqual([]);
     expect(saved).toEqual([]);
+  });
+
+  it('replies once on a merged pull request to a mention, and to a label a person added', async () => {
+    const line = reviewing({ reviews: policy('mentioned') });
+    const { react, commented } = world({ lines: [line] });
+
+    await react(
+      requested('mentioned', { body: '@spotlight please', merged: true }),
+    );
+    await react(requested('labelled', { label: 'spotlight', merged: true }));
+
+    expect(commented).toHaveLength(2);
+    for (const each of commented) {
+      expect(each.at.repository.value).toBe('acme/api');
+      expect(each.at.number).toBe(7);
+      expect(each.body).toBe(
+        'This pull request is already merged, so Spotlight will not review it.',
+      );
+    }
+  });
+
+  it('replies to no label a bot added to a merged pull request', async () => {
+    const { react, commented } = world({
+      lines: [reviewing({ reviews: policy('mentioned') })],
+    });
+
+    await react(
+      requested('labelled', { label: 'spotlight', merged: true, byBot: true }),
+    );
+
+    expect(commented).toEqual([]);
+  });
+
+  it('says nothing on a merged pull request where the request names no line', async () => {
+    const { react, commented } = world({
+      lines: [reviewing({ reviews: policy('mentioned') })],
+    });
+
+    await react(
+      requested('mentioned', { body: '@octocat please', merged: true }),
+    );
+    await react(requested('labelled', { label: 'other', merged: true }));
+
+    expect(commented).toEqual([]);
+  });
+
+  it('replies on a merged pull request once for a delivery GitHub sends again', async () => {
+    const { react, redeliver, commented } = world({
+      lines: [reviewing({ reviews: policy('mentioned') })],
+    });
+    const mention = requested('mentioned', {
+      body: '@spotlight please',
+      merged: true,
+    });
+
+    await react(mention);
+    await redeliver(1, mention);
+
+    expect(commented).toHaveLength(1);
   });
 
   it('completes every review of a pull request closed without a merge, also an older one opened twice', async () => {

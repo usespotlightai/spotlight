@@ -89,6 +89,7 @@ const REQUEST = ReviewRequest.of({
   outside: false,
   draft: false,
   merged: false,
+  byBot: false,
   branch: Branch.of('fix-uploads'),
 });
 
@@ -128,6 +129,7 @@ const requested = (
     branchTask: over.branchTask ?? null,
     pullRequestTask: over.pullRequestTask ?? null,
     reviews: over.reviews ?? [],
+    at: NOW,
   });
 
 describe('ReactionFor, with a review request', () => {
@@ -246,10 +248,21 @@ describe('ReactionFor, with a review request', () => {
   it('finds the open review by the pull request it reviews, also where a review on another line took its mark', () => {
     const open = underwayOn(review).releaseMark(Mark.review(PULL));
 
-    expect(requested({ reviews: [open] })).toMatchObject({
-      kind: 'reviewsAgain',
-      by: open,
-    });
+    const answer = requested({ reviews: [open] });
+
+    expect(answer.kind).toBe('reviewsAgain');
+    expect(answer.kind === 'reviewsAgain' && answer.by.id).toEqual(open.id);
+  });
+
+  it('takes the review mark back for a review that runs again', () => {
+    const open = underwayOn(review).releaseMark(Mark.review(PULL));
+
+    const answer = requested({ reviews: [open] });
+
+    expect(
+      answer.kind === 'reviewsAgain' &&
+        answer.by.holdsMark(Mark.review(PULL))?.since,
+    ).toEqual(NOW);
   });
 
   it('opens a review on its own line, apart from a review of the same pull request on another', () => {
@@ -258,12 +271,57 @@ describe('ReactionFor, with a review request', () => {
     expect(requested({ reviews: [elsewhere] }).kind).toBe('opens');
   });
 
-  it('reviews no pull request that is already merged', () => {
-    expect(requested({ request: { merged: true } })).toEqual({
-      kind: 'merged',
-    });
+  it('reviews no pull request that is already merged, also where a review of it waits', () => {
+    expect(requested({ request: { merged: true } }).kind).toBe('merged');
     expect(
-      requested({ request: { merged: true }, reviews: [finishedOn(review)] }),
-    ).toEqual({ kind: 'merged' });
+      requested({ request: { merged: true }, reviews: [finishedOn(review)] })
+        .kind,
+    ).toBe('merged');
+  });
+
+  it('replies on a merged pull request to a mention and to a label a person added', () => {
+    expect(
+      requested({
+        request: { merged: true, trigger: 'mentioned' },
+        anchor: Anchor.of({ body: '@spotlight please review' }),
+      }),
+    ).toEqual({ kind: 'merged', replies: true });
+    expect(
+      requested({
+        request: { merged: true, trigger: 'labelled', label: 'spotlight' },
+      }),
+    ).toEqual({ kind: 'merged', replies: true });
+  });
+
+  it('replies to no label a bot added to a merged pull request', () => {
+    expect(
+      requested({
+        request: {
+          merged: true,
+          trigger: 'labelled',
+          label: 'spotlight',
+          byBot: true,
+        },
+      }),
+    ).toEqual({ kind: 'merged', replies: false });
+  });
+
+  it('says nothing on a merged pull request that no line would review', () => {
+    expect(
+      requested({
+        request: {
+          merged: true,
+          trigger: 'mentioned',
+          branch: Branch.of('spotlight/search-1a2b-tidy'),
+        },
+        anchor: Anchor.of({ body: '@spotlight please review' }),
+      }),
+    ).toEqual({ kind: 'nothing' });
+    expect(
+      requested({
+        request: { merged: true, trigger: 'mentioned' },
+        anchor: Anchor.of({ body: '@octocat please review' }),
+      }),
+    ).toEqual({ kind: 'nothing' });
   });
 });

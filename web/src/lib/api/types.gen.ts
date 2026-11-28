@@ -4251,6 +4251,27 @@ export type TaskRunResponseDto = {
   driver: 'line' | 'person';
 };
 
+export type TaskMoveResponseDto = {
+  position: number;
+  at: string;
+  /**
+   * The station the task moved to; null once it is gone
+   */
+  station: string | null;
+  /**
+   * Who moved the task: the line, when something happened in the world, or a person
+   */
+  by: 'line' | 'person' | 'run';
+  /**
+   * The person who moved the task, when a person did
+   */
+  person: TaskPersonResponseDto | null;
+  /**
+   * Why the task moved, when the mover said
+   */
+  why: string | null;
+};
+
 export type AddTaskRequestDto = {
   title: string;
   /**
@@ -7234,11 +7255,11 @@ export type SpreadResponseDto = {
 
 export type HeadlineResponseDto = {
   /**
-   * What the runs that ran cost together; none where nothing was priced or prices came in more than one currency
+   * What the stations’ runs and the Agent chats’ runs cost together, as on the Cost tab; none where nothing was priced or prices came in more than one currency
    */
   spend: MoneyResponseDto | null;
   /**
-   * Runs that ran with no price
+   * Runs, of stations or Agent chats, that ran with no price
    */
   unpriced: number;
   /**
@@ -7266,7 +7287,7 @@ export type HeadlineResponseDto = {
    */
   mergeRate: number | null;
   /**
-   * Spend over merged pull requests
+   * Spend, Agent chats included, over merged pull requests
    */
   costPerMerge: MoneyResponseDto | null;
   /**
@@ -7373,6 +7394,9 @@ export type DayOutputResponseDto = {
    * Runs that ended that day; the Runs tab lists them by day
    */
   runs: number;
+  /**
+   * What the stations’ and the Agent chats’ runs spent that day
+   */
   spend: MoneyResponseDto | null;
   /**
    * Runs that ran with no price
@@ -7398,7 +7422,7 @@ export type DayOutputResponseDto = {
 
 export type SignalReadingResponseDto = {
   /**
-   * sent-back: share of runs whose resolution is sent back; checks-failed: share of checked changes that failed; run-failures: share of runs that failed; task-failures: task failures per run; cost: spend per run
+   * sent-back: share of runs whose resolution is sent back; checks-failed: share of checked changes that failed; run-failures: share of runs that failed or timed out; task-failures: task failures per run; cost: spend per run
    */
   signal: 'sent-back' | 'checks-failed' | 'run-failures' | 'task-failures' | 'cost';
   /**
@@ -7438,6 +7462,10 @@ export type StationWorthImprovingResponseDto = {
    * Runs it ran this period
    */
   runs: number;
+  /**
+   * Of those runs, how many timed out; each counts as a run failure of the station
+   */
+  timedOut: number;
   /**
    * What got worse, or is worse than the team
    */
@@ -7878,7 +7906,11 @@ export type InsightsPeopleResponseDto = {
 
 export type CostSliceResponseDto = {
   /**
-   * What the slice is: a harness, model, station id or repository; none for the harness’s own model, the team’s Agent chats among stations, or runs with no repository
+   * What kind of slice it is: the split’s own kind, or agent-chats for the team’s Agent chats among stations
+   */
+  kind: 'harness' | 'model' | 'station' | 'agent-chats' | 'repository';
+  /**
+   * Which harness, model, station id or repository; none for the harness’s own model, the Agent chats, or runs with no repository
    */
   key: string | null;
   /**
@@ -7893,13 +7925,17 @@ export type CostSliceResponseDto = {
    * Runs in the slice, Agent chat runs among them
    */
   runs: number;
+  /**
+   * Whether Traces lists any of its runs; false for a slice made only of Agent chat runs, which Traces does not list
+   */
+  traced: boolean;
 };
 
 export type CostFlowNodeResponseDto = {
   id: string;
-  kind: 'model' | 'station' | 'repository';
+  kind: 'model' | 'station' | 'agent-chats' | 'repository';
   /**
-   * The model, station id or repository; none for the harness’s own model, the team’s Agent chats as a station, or no repository
+   * The model, station id or repository; none for the harness’s own model, the Agent chats, or no repository
    */
   key: string | null;
 };
@@ -8561,6 +8597,10 @@ export type StationAlertFiringResponseDto = {
    * The currency a cost threshold is in
    */
   currency: string | null;
+  /**
+   * Of the runs the alert read when it fired, how many timed out; a timed-out run counts as a failed run
+   */
+  timedOut: number;
   /**
    * The measure run by run around the firing, the oldest first
    */
@@ -17876,6 +17916,33 @@ export type ListTaskNotesResponses = {
 };
 
 export type ListTaskNotesResponse = ListTaskNotesResponses[keyof ListTaskNotesResponses];
+
+export type ListTaskMovesData = {
+  body?: never;
+  path: {
+    taskId: string;
+    teamId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/tasks/{taskId}/moves';
+};
+
+export type ListTaskMovesErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such task, or not the viewer's
+   */
+  404: unknown;
+};
+
+export type ListTaskMovesResponses = {
+  200: Array<TaskMoveResponseDto>;
+};
+
+export type ListTaskMovesResponse = ListTaskMovesResponses[keyof ListTaskMovesResponses];
 
 export type ReadTaskTraceData = {
   body?: never;

@@ -27,7 +27,7 @@ const tasksRunBy = (facts: readonly RunFact[]): number =>
 
 const ranNewestFirst = (facts: readonly RunFact[]): readonly RunFact[] =>
   facts
-    .filter((each) => each.ran)
+    .filter((each) => each.ran && each.countsForItsStation)
     .sort(
       (a, b) =>
         endedAt(b) - endedAt(a) || b.runId.value.localeCompare(a.runId.value),
@@ -118,6 +118,19 @@ export const readingOf = (
     before.length < rule.over ? null : measureOf(rule.measure, before);
 
   return baseline === null ? null : { value, baseline, ...newest };
+};
+
+export const timedOutThrough = (
+  rule: AlertRule,
+  runId: RunId,
+  newestFirst: readonly RunFact[],
+): number => {
+  const measured = measuredNewestFirst(rule.measure, newestFirst);
+  const at = measured.findIndex((each) => each.runId.equals(runId));
+
+  return at < 0
+    ? 0
+    : measured.slice(at, at + rule.over).filter((each) => each.timedOut).length;
 };
 
 const ALERT_CHART_LEAD = 2;

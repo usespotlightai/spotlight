@@ -1,6 +1,6 @@
 {
-  "id": "146b340e-cede-4694-8c96-cc0437e3da40",
-  "prevId": "6abb823e-cfab-47e1-9fcd-24fbcf4c8bd6",
+  "id": "b76ee9ba-6061-465b-833f-4ed955ec25af",
+  "prevId": "6bd26dc0-bb82-4d0e-af8f-40b6c7e4ead4",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -21048,6 +21048,12 @@
         },
         "deferred_move": {
           "name": "deferred_move",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "move": {
+          "name": "move",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
