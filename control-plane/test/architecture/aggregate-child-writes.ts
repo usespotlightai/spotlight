@@ -157,7 +157,20 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
     ],
   },
   run_usage: {
-    why: 'Runs append-only ledger of model usage per run',
+    why: 'Runs ledger of model usage per run, appended when a run ends; a rebuild counts its spend from the journal where it was not kept',
+    writers: [
+      'contexts/runs/infrastructure/persistence/drizzle/ledgers/run-usages.ledger.ts',
+    ],
+  },
+  run_usage_due: {
+    why: 'Runs queue of the ended runs whose usage is not recorded yet, noted as a run ends and cleared as its usage is recorded',
+    childOf: 'run',
+    writers: [
+      'contexts/runs/infrastructure/persistence/drizzle/ledgers/run-usages.ledger.ts',
+    ],
+  },
+  run_usage_sweep: {
+    why: 'Runs marker that the ended runs without usage were swept into the due queue once, so a later deploy does not sweep them again',
     writers: [
       'contexts/runs/infrastructure/persistence/drizzle/ledgers/run-usages.ledger.ts',
     ],

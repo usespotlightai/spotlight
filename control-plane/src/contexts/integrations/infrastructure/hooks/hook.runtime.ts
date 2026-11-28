@@ -1,11 +1,13 @@
-import type {
+import {
   CompiledHook,
-  HookEventInstance,
-  HookRuntimePort,
-  ListeningHook,
-  WrittenStep,
+  type HookEventInstance,
+  type HookRuntimePort,
+  type ListeningHook,
+  type PlannedHookDefinition,
+  type WrittenStep,
 } from '@integrations/application/ports/hook-runtime.port';
-import type { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
+import type { WrittenBrief } from '@integrations/domain/value-objects/hook-brief.vo';
+import { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
 import type { HookEventName } from '@integrations/domain/value-objects/hook-event.vo';
 import { HookFailure } from '@integrations/domain/value-objects/hook-failure.vo';
 import type { HookKey } from '@integrations/domain/value-objects/hook-key.vo';
@@ -22,6 +24,7 @@ import {
   asJson,
   requiredTextOf,
   requiredValueOf,
+  type Templated,
 } from '@integrations/infrastructure/integrations/templating';
 import type {
   DrizzleHookDefinitionsReader,
@@ -32,7 +35,10 @@ import {
   sanitizedForCel,
 } from '@platform/expressions/cel-variables';
 import type { ExpressionEnginePort } from '@platform/expressions/expression-engine.port';
-import { isTrue } from '@platform/expressions/readings';
+import { ExpressionFailedError } from '@platform/expressions/expression.errors';
+import { isTrue, required } from '@platform/expressions/readings';
+import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
+import type { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 interface Readable {
@@ -41,6 +47,8 @@ interface Readable {
 }
 
 const REMEMBERED = 256;
+
+const UNEVALUATED_BRIEF = 'its brief could not be evaluated';
 
 const reasoned = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -92,6 +100,31 @@ const defaultBody = (hook: Readable, instance: HookEventInstance) => ({
   run: instance.task.runId ? { id: instance.task.runId.value } : null,
 });
 
+const shown = (read: unknown): string => {
+  if (read === null || read === undefined) {
+    return '';
+  }
+
+  return typeof read === 'string' ||
+    typeof read === 'number' ||
+    typeof read === 'boolean' ||
+    typeof read === 'bigint'
+    ? String(read)
+    : asJson(read);
+};
+
+const briefText = (brief: Templated, variables: CelVariables): string =>
+  brief.parts
+    .map((part) =>
+      typeof part === 'string' ? part : shown(required(part, variables)),
+    )
+    .join('');
+
+const brokenBecause = (problems: readonly ConfigurationProblem[]): string =>
+  problems
+    .map((problem) => `${problem.field.rendered} ${problem.reason}`)
+    .join('; ');
+
 const unwritable = (name: HookStepName, error: unknown): WrittenStep => ({
   kind: 'unwritable',
   name,
@@ -106,14 +139,23 @@ export class CompiledHookRuntime implements HookRuntimePort {
   constructor(
     private readonly hooks: DrizzleHookDefinitionsReader,
     private readonly expressions: ExpressionEnginePort,
+    private readonly ids: IdGeneratorPort,
   ) {}
 
   async listening(
     teamId: TeamId,
     on: HookEventName,
+    planned: readonly PlannedHookDefinition[] = [],
   ): Promise<readonly ListeningHook[]> {
-    return (await this.hooks.listening(teamId, on)).map((hook) =>
-      this.compiledOf(hook),
+    const live = (await this.hooks.listening(teamId, on))
+      .filter((hook) => !planned.some((each) => each.key.equals(hook.key)))
+      .map((hook) => this.compiledOf(hook));
+    const asPlanned = planned.flatMap(({ key, definition }) =>
+      definition ? this.plannedOf(teamId, key, definition, on) : [],
+    );
+
+    return [...live, ...asPlanned].sort((one, other) =>
+      one.key.value < other.key.value ? -1 : 1,
     );
   }
 
@@ -160,6 +202,36 @@ export class CompiledHookRuntime implements HookRuntimePort {
     return found.kind === 'call'
       ? this.call(step, found, variables)
       : this.request(step, compiled, found, instance, variables);
+  }
+
+  briefed(
+    hook: ListeningHook,
+    instance: HookEventInstance,
+    earlier: readonly HookStepOutcome[],
+  ): WrittenBrief | null {
+    const compiled = this.readableOf(hook);
+
+    if (!compiled?.ir.brief) {
+      return null;
+    }
+
+    try {
+      return {
+        kind: 'text',
+        text: briefText(
+          compiled.ir.brief,
+          celVariablesFor(compiled, instance, earlier),
+        ),
+      };
+    } catch (error) {
+      return {
+        kind: 'failed',
+        because:
+          error instanceof ExpressionFailedError
+            ? error.reason
+            : UNEVALUATED_BRIEF,
+      };
+    }
   }
 
   private call(
@@ -216,6 +288,55 @@ export class CompiledHookRuntime implements HookRuntimePort {
     return ir ? { key: hook.key, ir } : null;
   }
 
+  private plannedOf(
+    teamId: TeamId,
+    key: HookKey,
+    definition: Readonly<Record<string, unknown>>,
+    on: HookEventName,
+  ): readonly ListeningHook[] {
+    const read = compileHook(definition, this.expressions);
+    const id = HookDefinitionId.of(this.ids.generate());
+
+    if (!read.ok) {
+      return definition.on === on
+        ? [
+            {
+              id,
+              key,
+              teamId,
+              blocks: false,
+              broken: brokenBecause(read.problems),
+              written: null,
+              compiled: null,
+            },
+          ]
+        : [];
+    }
+
+    return read.ir.on === on
+      ? [this.readable({ id, key, teamId }, read.ir)]
+      : [];
+  }
+
+  private readable(
+    hook: Pick<ListeningHook, 'id' | 'key' | 'teamId'>,
+    ir: HookIR,
+  ): ListeningHook {
+    const handle = CompiledHook.issued();
+
+    this.irs.set(handle, ir);
+
+    return {
+      id: hook.id,
+      key: hook.key,
+      teamId: hook.teamId,
+      blocks: ir.hook.blocks,
+      broken: null,
+      written: ir.hook,
+      compiled: handle,
+    };
+  }
+
   private compiledOf(hook: StoredHookDefinition): ListeningHook {
     const key = `${hook.id.value}@${hook.version}`;
     const known = this.compiled.get(key);
@@ -228,28 +349,17 @@ export class CompiledHookRuntime implements HookRuntimePort {
     let compiled: ListeningHook;
 
     if (read.ok) {
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      const handle = Object.freeze({}) as CompiledHook;
-
-      this.irs.set(handle, read.ir);
-      compiled = {
-        id: hook.id,
-        key: hook.key,
-        teamId: hook.teamId,
-        blocks: read.ir.hook.blocks,
-        broken: null,
-        written: read.ir.hook,
-        compiled: handle,
-      };
+      compiled = this.readable(
+        { id: hook.id, key: hook.key, teamId: hook.teamId },
+        read.ir,
+      );
     } else {
       compiled = {
         id: hook.id,
         key: hook.key,
         teamId: hook.teamId,
         blocks: hook.blocks,
-        broken: read.problems
-          .map((problem) => `${problem.field.rendered} ${problem.reason}`)
-          .join('; '),
+        broken: brokenBecause(read.problems),
         written: null,
         compiled: null,
       };

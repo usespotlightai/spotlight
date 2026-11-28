@@ -110,7 +110,14 @@ const entriesOf = (
       concluded: attempt.concluded,
       succeeded: attempt.succeeded,
       reasons: [],
-      measures: { steps: 10, ms: 60_000, cost: null },
+      measures: {
+        steps: 10,
+        ms: 60_000,
+        harnessCost: null,
+        meteredCalls: 0,
+        meteredCost: null,
+        tokens: null,
+      },
       verdict:
         attempt.passedClaims === null
           ? null

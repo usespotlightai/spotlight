@@ -37,15 +37,30 @@ const (
 )
 
 type checkSide struct {
-	State          *string   `json:"state"`
-	Entries        int       `json:"entries"`
-	Scored         int       `json:"scored"`
-	Succeeded      *int      `json:"succeeded"`
-	SuccessRate    *float64  `json:"successRate"`
-	Interval       *interval `json:"interval"`
-	TasksScored    int       `json:"tasksScored"`
-	Spent          *money    `json:"spent"`
-	StoppedBecause *string   `json:"stoppedBecause"`
+	State          *string       `json:"state"`
+	Entries        int           `json:"entries"`
+	Scored         int           `json:"scored"`
+	Succeeded      *int          `json:"succeeded"`
+	SuccessRate    *float64      `json:"successRate"`
+	Interval       *interval     `json:"interval"`
+	TasksScored    int           `json:"tasksScored"`
+	Spent          *money        `json:"spent"`
+	StoppedBecause *string       `json:"stoppedBecause"`
+	Usage          *runUsage     `json:"usage"`
+	SkippedHooks   []skippedHook `json:"skippedHooks"`
+}
+
+type runUsage struct {
+	Runs        int      `json:"runs"`
+	TotalCost   *money   `json:"totalCost"`
+	MeteredCost *money   `json:"meteredCost"`
+	Tokens      *float64 `json:"tokens"`
+	Ms          *float64 `json:"ms"`
+}
+
+type skippedHook struct {
+	Hook    string `json:"hook"`
+	Because string `json:"because"`
 }
 
 type taskSide struct {
@@ -473,6 +488,12 @@ func (r *checkReport) print(out io.Writer) {
 			fmt.Fprintf(out, "  %s\n", describeGain(*read.Gain, "the baseline"))
 		}
 		fmt.Fprintf(out, "  spent %s of a %s ceiling\n", describeSpent(read.Candidate.Spent), formatMoney(read.Threshold.Ceiling))
+		if usage := read.usageCompared(); usage != "" {
+			fmt.Fprintf(out, "  %s\n", usage)
+		}
+		for _, skipped := range read.skippedHooks() {
+			fmt.Fprintf(out, "  %s\n", skipped)
+		}
 		if len(read.ScoringPinnedToLive) > 0 {
 			fmt.Fprintf(out, "  scored with the live %s, which the plan also changes\n", strings.Join(read.ScoringPinnedToLive, ", "))
 		}
@@ -522,7 +543,7 @@ func (r *checkReport) summarise(path string) error {
 	}
 
 	for _, each := range r.Stations {
-		if each.Message == "" && (each.Check == nil || (len(each.Check.Tasks) == 0 && each.Check.Gain == nil && each.Check.judged() == "")) {
+		if each.Message == "" && (each.Check == nil || (len(each.Check.Tasks) == 0 && each.Check.Gain == nil && each.Check.judged() == "" && each.Check.usageCompared() == "" && len(each.Check.skippedHooks()) == 0)) {
 			continue
 		}
 		fmt.Fprintf(&written, "\n### %s\n\n", markdownCell(each.Station))
@@ -537,6 +558,14 @@ func (r *checkReport) summarise(path string) error {
 		}
 		if each.Check != nil && each.Check.Gain != nil {
 			fmt.Fprintf(&written, "%s\n\n", markdownCell(describeGain(*each.Check.Gain, "the baseline")))
+		}
+		if each.Check != nil && each.Check.usageCompared() != "" {
+			fmt.Fprintf(&written, "%s\n\n", markdownCell(each.Check.usageCompared()))
+		}
+		if each.Check != nil {
+			for _, skipped := range each.Check.skippedHooks() {
+				fmt.Fprintf(&written, "%s\n\n", markdownCell(skipped))
+			}
 		}
 		if each.Check != nil && len(each.Check.Tasks) > 0 {
 			written.WriteString("| Task | Live config | Candidate | Regressed |\n")
@@ -571,6 +600,52 @@ func (r *checkRead) undecided() string {
 	default:
 		return because
 	}
+}
+
+func (r *checkRead) usageCompared() string {
+	candidate, baseline := r.Candidate.Usage, r.Baseline.Usage
+	if candidate == nil || baseline == nil || candidate.Runs == 0 || baseline.Runs == 0 {
+		return ""
+	}
+
+	parts := []string{}
+	if candidate.TotalCost != nil && baseline.TotalCost != nil {
+		parts = append(parts, fmt.Sprintf("cost %s against %s", formatMoney(*candidate.TotalCost), formatMoney(*baseline.TotalCost)))
+	}
+	if candidate.MeteredCost != nil && baseline.MeteredCost != nil && (candidate.MeteredCost.Amount > 0 || baseline.MeteredCost.Amount > 0) {
+		parts = append(parts, fmt.Sprintf("tool cost %s against %s", formatMoney(*candidate.MeteredCost), formatMoney(*baseline.MeteredCost)))
+	}
+	if candidate.Tokens != nil && baseline.Tokens != nil {
+		parts = append(parts, fmt.Sprintf("%.0f harness tokens against %.0f", *candidate.Tokens, *baseline.Tokens))
+	}
+	if candidate.Ms != nil && baseline.Ms != nil {
+		parts = append(parts, fmt.Sprintf("%s against %s", durationOf(*candidate.Ms), durationOf(*baseline.Ms)))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+
+	return "mean run of the candidate against the baseline: " + strings.Join(parts, ", ")
+}
+
+func durationOf(ms float64) string {
+	return (time.Duration(ms) * time.Millisecond).Round(time.Second).String()
+}
+
+func (r *checkRead) skippedHooks() []string {
+	seen := map[string]bool{}
+	lines := []string{}
+	for _, side := range []checkSide{r.Candidate, r.Baseline} {
+		for _, each := range side.SkippedHooks {
+			if seen[each.Hook] {
+				continue
+			}
+			seen[each.Hook] = true
+			lines = append(lines, fmt.Sprintf("hook %s did not run in replays: %s", each.Hook, each.Because))
+		}
+	}
+
+	return lines
 }
 
 func (r *checkRead) judged() string {

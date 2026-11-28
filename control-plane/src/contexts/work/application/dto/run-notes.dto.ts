@@ -1,17 +1,22 @@
+import type { UnknownRunUsageFacts } from '@runs/application/ports/run-usage-reader.port';
 import type { AttachmentDto } from '@work/application/dto/attachment.dto';
 import type { FoldedVisitDto, NoteDto } from '@work/application/dto/inbox.dto';
 import type { RunStationDto } from '@work/application/dto/task-run.dto';
 import type { MessageOutcome } from '@work/domain/services/message-effect';
 import type { Progress } from '@work/domain/value-objects/progress';
 
-export interface RunSpendDto {
-  readonly cost: number | null;
+interface MeasuredRunSpendDto {
+  readonly known: true;
+  readonly totalCost: number | null;
+  readonly meteredCost: number | null;
   readonly currency: string | null;
   readonly inputTokens: number | null;
   readonly outputTokens: number | null;
   readonly cacheReadTokens: number | null;
   readonly cacheWriteTokens: number | null;
 }
+
+export type RunSpendDto = MeasuredRunSpendDto | UnknownRunUsageFacts;
 
 interface LatestRunDto {
   readonly id: string;

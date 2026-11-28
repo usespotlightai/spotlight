@@ -904,6 +904,20 @@ describe('workspaceTerraform', () => {
     );
   });
 
+  it('writes the brief of a hook, keeping its expressions for Spotlight', () => {
+    const hook: ResourceOf<'hook'> = {
+      ...resourceOf('hook', 'core/merged'),
+      on: 'run.starting',
+      // oxlint-disable-next-line no-template-curly-in-string -- how a hook expression is written
+      brief: 'The failing test is ${{ step.tell.output.test }}',
+    };
+
+    expect(resourceHcl(CONFIGURATION, hook).hcl).toContain(
+      // oxlint-disable-next-line no-template-curly-in-string -- how Terraform escapes a hook expression
+      '  brief = "The failing test is $${{ step.tell.output.test }}"',
+    );
+  });
+
   it('writes the from of a hook request whenever it was written, even as the default', () => {
     const hook: ResourceOf<'hook'> = {
       ...resourceOf('hook', 'core/merged'),

@@ -369,11 +369,14 @@ describe('the task journal and the run conversations tell one story', () => {
       throwOnError: true,
     });
 
-    expect(journal?.spent?.cost).toBe(run.spend?.cost);
+    const totalCost = run.spend?.known ? run.spend.totalCost : null;
+
+    expect(run.spend?.known).toBe(true);
+    expect(journal?.spent?.cost).toBe(totalCost);
     expect(
       insights.traces
         .flatMap((trace) => trace.runs)
         .find((each) => each.runId === 'run_postgres_2')?.cost?.amount,
-    ).toBe(run.spend?.cost);
+    ).toBe(totalCost);
   });
 });

@@ -13,6 +13,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { insertRuns } from './support/ended-runs';
 import { requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 
@@ -243,7 +244,7 @@ describe('the image each working copy last ran in', () => {
     const images = new DrizzleWorkingCopyImages(db);
     const [task, unstarted] = [randomUUID(), randomUUID()];
 
-    await db.insert(schema.run).values([
+    await insertRuns(db, [
       startedRun(task, {
         ranIn: pinned('runner', 'a'),
         startedAt: minutesAgo(50),

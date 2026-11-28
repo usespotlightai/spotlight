@@ -1,4 +1,5 @@
 import type {
+  HookRuntimePort,
   ListeningHook,
   StepRequest,
   StepResult,
@@ -17,10 +18,13 @@ import {
   USING,
 } from '@integrations/application/services/hook-firings.fake-spec';
 import { RunBeforeHooks } from '@integrations/application/services/run-before-hooks.service';
+import { HookBrief } from '@integrations/domain/value-objects/hook-brief.vo';
 import { HookDecision } from '@integrations/domain/value-objects/hook-decision.vo';
 import { runStarting } from '@integrations/domain/value-objects/hook-event-facts.fake-spec';
+import { HookKey } from '@integrations/domain/value-objects/hook-key.vo';
 import { HookOccurrenceKey } from '@integrations/domain/value-objects/hook-occurrence-key.vo';
 import { RunAttemptRef } from '@integrations/domain/value-objects/run-attempt-ref.vo';
+import { SkippedHook } from '@integrations/domain/value-objects/skipped-hook.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -30,10 +34,12 @@ const setUp = (
   hooks: ListeningHook[],
   step: (request: StepRequest) => StepResult,
   whenHolds: () => boolean = () => true,
+  briefed: HookRuntimePort['briefed'] = () => null,
+  replayDenial: (hook: ListeningHook) => string | null = () => null,
 ) => {
-  const runtime = runtimeOf(hooks, whenHolds);
+  const runtime = runtimeOf(hooks, whenHolds, briefed);
   const calls = { record: vi.fn(async () => {}) };
-  const steps = stepsOf(step, calls);
+  const steps = stepsOf(step, calls, replayDenial);
   let ids = 0;
 
   return {
@@ -211,5 +217,188 @@ describe('RunBeforeHooks', () => {
         event: USING,
       },
     });
+  });
+
+  describe('adding to the briefing of a run that is starting', () => {
+    const FAILING_TEST = hookNamed('failing-test', ['extract', 'locate'], {
+      on: 'run.starting',
+      briefs: true,
+    });
+    const added = (text: string) =>
+      HookDecision.allowed([
+        HookBrief.from(HookKey.of('failing-test'), text) ??
+          expect.unreachable(),
+      ]);
+
+    it('adds the text the hook wrote once its steps ran', async () => {
+      const { before, runtime } = setUp(
+        [FAILING_TEST],
+        (request) => done(request.step, { test: 'api.spec.ts' }),
+        () => true,
+        () => ({ kind: 'text', text: 'The failing test is api.spec.ts' }),
+      );
+
+      await expect(before.decide(TASK, runStarting())).resolves.toEqual(
+        added('The failing test is api.spec.ts'),
+      );
+      expect(runtime.briefed).toHaveBeenCalledWith(
+        FAILING_TEST,
+        expect.objectContaining({ on: 'run.starting' }),
+        [
+          expect.objectContaining({ status: 'done' }),
+          expect.objectContaining({ status: 'done' }),
+        ],
+      );
+    });
+
+    it('still lets the run start when a step failed, saying the hook could not add its text', async () => {
+      const { before, take } = setUp(
+        [FAILING_TEST],
+        () => failed('extract', 'was answered 503'),
+        () => true,
+        () => ({ kind: 'failed', because: 'No such key: test' }),
+      );
+
+      await expect(before.decide(TASK, runStarting())).resolves.toEqual(
+        added(
+          'Hook failing-test could not add its text. Step extract failed: server-error',
+        ),
+      );
+      expect(take).toHaveBeenCalledTimes(1);
+    });
+
+    it('adds nothing when the hook wrote nothing', async () => {
+      const { before } = setUp(
+        [FAILING_TEST],
+        (request) => done(request.step),
+        () => true,
+        () => ({ kind: 'text', text: '  ' }),
+      );
+
+      await expect(before.decide(TASK, runStarting())).resolves.toEqual(
+        ALLOWED,
+      );
+    });
+
+    it('adds nothing from a hook that denies the run', async () => {
+      const { before, runtime } = setUp(
+        [FAILING_TEST],
+        () => ({ ...done('extract'), denyReason: 'the build is red' }),
+        () => true,
+        () => ({ kind: 'text', text: 'The failing test is api.spec.ts' }),
+      );
+
+      expect((await before.decide(TASK, runStarting())).denies).toBe(true);
+      expect(runtime.briefed).not.toHaveBeenCalled();
+    });
+
+    it('adds the text of every hook in turn', async () => {
+      const { before } = setUp(
+        [
+          FAILING_TEST,
+          hookNamed('owners', ['ask'], { on: 'run.starting', briefs: true }),
+        ],
+        (request) => done(request.step),
+        () => true,
+        (hook) => ({ kind: 'text', text: `From ${hook.key.value}` }),
+      );
+
+      expect(
+        (await before.decide(TASK, runStarting())).sections.map(
+          (each) => each.hook,
+        ),
+      ).toEqual(['failing-test', 'owners']);
+    });
+  });
+
+  it('skips a hook in a replay when a step is not read-only, and still runs the others', async () => {
+    const { before, take } = setUp(
+      [
+        hookNamed('ticket', ['open'], { on: 'run.starting', blocks: true }),
+        hookNamed('brief', ['extract'], { on: 'run.starting' }),
+      ],
+      (request) => done(request.step),
+      () => true,
+      () => null,
+      (hook) =>
+        hook.key.value === 'ticket'
+          ? 'Step open calls linear.create-issue, which is not read-only.'
+          : null,
+    );
+
+    await expect(
+      before.decide(TASK, runStarting(), null, { kind: 'replay', planned: [] }),
+    ).resolves.toEqual(
+      HookDecision.allowed(
+        [],
+        [
+          SkippedHook.of(
+            HookKey.of('ticket'),
+            'Step open calls linear.create-issue, which is not read-only.',
+          ),
+        ],
+      ),
+    );
+    expect(take.mock.calls.map(([request]) => request.hook.key.value)).toEqual([
+      'brief',
+    ]);
+  });
+
+  it('skips a broken hook in a replay, even one that blocks, and says why', async () => {
+    const { before, take } = setUp([brokenHook('dba', true)], () =>
+      done('check'),
+    );
+
+    await expect(
+      before.decide(TASK, runStarting(), null, { kind: 'replay', planned: [] }),
+    ).resolves.toEqual(
+      HookDecision.allowed(
+        [],
+        [
+          SkippedHook.of(
+            HookKey.of('dba'),
+            'The hook is broken. Reason: when No such key: gone',
+          ),
+        ],
+      ),
+    );
+    expect(take).not.toHaveBeenCalled();
+  });
+
+  it('asks for the hooks a replay plans in place of the live ones, and only for a replay', async () => {
+    const { before, runtime } = setUp(
+      [hookNamed('extract', ['read'], { on: 'run.starting' })],
+      (request) => done(request.step),
+    );
+    const planned = [
+      {
+        key: HookKey.of('extract'),
+        definition: { key: 'extract', on: 'run.starting', steps: [] },
+      },
+    ];
+
+    await before.decide(TASK, runStarting(), null, {
+      kind: 'replay',
+      planned,
+    });
+    await before.decide(TASK, runStarting());
+
+    expect(runtime.listening.mock.calls).toEqual([
+      [TASK.teamId, 'run.starting', planned],
+      [TASK.teamId, 'run.starting', []],
+    ]);
+  });
+
+  it('runs every matching hook outside a replay, read-only or not', async () => {
+    const { before, take } = setUp(
+      [hookNamed('ticket', ['open'], { on: 'run.starting' })],
+      (request) => done(request.step),
+      () => true,
+      () => null,
+      () => 'Step open calls linear.create-issue, which is not read-only.',
+    );
+
+    await expect(before.decide(TASK, runStarting())).resolves.toEqual(ALLOWED);
+    expect(take).toHaveBeenCalledTimes(1);
   });
 });

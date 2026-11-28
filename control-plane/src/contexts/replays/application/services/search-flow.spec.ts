@@ -37,6 +37,7 @@ import { TurnOffSearches } from '@replays/application/services/turn-off-searches
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
+import { ReplaySpendChanged } from '@replays/domain/events/replay-spend-changed.event';
 import { SearchDeleted } from '@replays/domain/events/search-deleted.event';
 import { SearchEnded } from '@replays/domain/events/search-ended.event';
 import { SearchHoldingOutRequested } from '@replays/domain/events/search-holding-out-requested.event';
@@ -1148,6 +1149,36 @@ describe('RecordSearchProgress', () => {
     expect(theSearch().iterations[1]?.agentSpent?.unpriced).toBe(0);
   });
 
+  it('charges a search again for a replay whose spend changed after it ended', async () => {
+    const started = await start({ budget: BUDGET });
+
+    await delivered();
+
+    const planned = present(memory.replays.get(started.seedReplayId));
+
+    const first = replayedAs(planned, () => 'completed', 0.5);
+
+    await memory.replayRepository.save(first);
+    await delivered();
+
+    const before = theSearch().spent;
+    const spentMore = replayedAs(planned, () => 'completed', 1);
+
+    memory.replays.set(started.seedReplayId, spentMore);
+    await progress().replaySpendChanged(
+      new ReplaySpendChanged(
+        spentMore.id,
+        spentMore.workspaceId,
+        theSearch().id,
+      ),
+    );
+
+    expect(spentMore.spent.amount).toBeGreaterThan(first.spent.amount);
+    expect(theSearch().spent.amount).toBeCloseTo(
+      before.amount + spentMore.spent.amount - first.spent.amount,
+    );
+  });
+
   it('closes an iteration whose run was cancelled before it started without waiting for its usage', async () => {
     await seeded({ ...BUDGET, iterations: 3 });
     const first = activeRun();
@@ -1162,7 +1193,7 @@ describe('RecordSearchProgress', () => {
 });
 
 describe('AdvanceSearches', () => {
-  it('sees a replay end, a run end and a usage whose word was lost, and an unclaimed run left too long', async () => {
+  it('sees a replay end, a run end and its unknown usage, and an unclaimed run left too long', async () => {
     await seeded({ ...BUDGET, iterations: 3 });
     const first = activeRun();
     const proposed = await propose(first, 'firmer');
@@ -1185,6 +1216,7 @@ describe('AdvanceSearches', () => {
       queuedAt: new Date(NOW.getTime() - 30 * 60_000),
       endedAt: new Date(NOW.getTime() - 16 * 60_000),
     });
+    await progress().usageRecorded(first, ModelSpent.of([], 1));
 
     await advancing().processDue();
 
@@ -1223,6 +1255,72 @@ describe('AdvanceSearches', () => {
     expect(theSearch().awaitingAgentSpend.map((each) => each.number)).toEqual([
       2,
     ]);
+  });
+
+  const endedLongAgo = (run: string) =>
+    suppliers.dispatch.runStatuses.set(run, {
+      run: RunId.of(run),
+      phase: 'ended',
+      failed: false,
+      started: true,
+      queuedAt: new Date(NOW.getTime() - 30 * 60_000),
+      endedAt: new Date(NOW.getTime() - 16 * 60_000),
+    });
+
+  it('waits for the usage of an agent run that ended long ago, and assumes nothing it spent', async () => {
+    await seeded({ ...BUDGET, iterations: 3 });
+    const first = activeRun();
+    const before = theSearch().spent;
+
+    endedLongAgo(first);
+    await advancing().processDue();
+
+    expect(theSearch().iterations[0]?.agentSpent).toBeNull();
+    expect(theSearch().awaitingAgentSpend.map((each) => each.number)).toEqual([
+      1,
+    ]);
+    expect(theSearch().spent.equals(before)).toBe(true);
+  });
+
+  it('counts what an agent run spent once, however often its usage is announced', async () => {
+    await seeded({ ...BUDGET, iterations: 3 });
+    const first = activeRun();
+    const before = theSearch().spent;
+
+    endedLongAgo(first);
+    await progress().usageRecorded(
+      first,
+      ModelSpent.of([Money.of(3, 'USD')], 0),
+    );
+    await progress().usageRecorded(
+      first,
+      ModelSpent.of([Money.of(3, 'USD')], 0),
+    );
+    await progress().usageRecorded(
+      first,
+      ModelSpent.of([Money.of(9, 'USD')], 0),
+    );
+    await advancing().processDue();
+
+    expect(theSearch().spent.equals(before.plus(Money.of(3, 'USD')))).toBe(
+      true,
+    );
+    expect(theSearch().iterations).toHaveLength(2);
+  });
+
+  it('counts an agent run whose usage is unknown as one unpriced run', async () => {
+    await seeded({ ...BUDGET, iterations: 3 });
+    const first = activeRun();
+    const before = theSearch().spent;
+
+    endedLongAgo(first);
+    await progress().usageRecorded(first, ModelSpent.of([], 1));
+    await advancing().processDue();
+
+    expect(theSearch().iterations[0]?.agentSpent?.unpriced).toBe(1);
+    expect(
+      theSearch().spent.equals(before.plus(theSearch().ceilingSplit.agentRun)),
+    ).toBe(true);
   });
 
   it('fails an iteration whose never-started run it cancelled, with nothing spent', async () => {

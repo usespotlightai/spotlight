@@ -6,6 +6,7 @@ import type {
 } from '@insights/application/ports/work.port';
 import type { RunUsageReceived } from '@insights/application/services/record-run-usage-summary.service';
 import { FactOwner } from '@insights/domain/value-objects/fact-owner.vo';
+import { MeteredSpend } from '@insights/domain/value-objects/metered-spend.vo';
 import { RunUsage } from '@insights/domain/value-objects/run-usage.vo';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -38,8 +39,9 @@ export class RecordChatSpend {
       changedLines: event.changedLines,
       contextTokens: event.contextTokens,
       contextWindow: event.contextWindow,
-      amount: event.cost,
-      currency: event.currency,
+      harnessCost: event.harnessCost,
+      harnessCurrency: event.harnessCurrency,
+      metered: MeteredSpend.of(event.metered),
       tokens: {
         input: event.inputTokens,
         output: event.outputTokens,
@@ -65,7 +67,8 @@ export class RecordChatSpend {
         harness: run.harness,
         model: run.model,
         repositories: run.repositories,
-        spend: usage.spend,
+        harnessSpend: usage.harnessSpend,
+        metered: usage.metered,
         spentAt: at,
       });
     });

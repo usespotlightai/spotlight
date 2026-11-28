@@ -23,6 +23,10 @@ import { SEARCH_OBJECTIVES } from '@replays/domain/value-objects/search-objectiv
 import { SEARCH_STATES } from '@replays/domain/value-objects/search-state';
 import { CandidatePullRequestResponseDto } from '@replays/presentation/http/dto/config-pull-requests.response.dto';
 import {
+  RunUsageChangeResponseDto,
+  RunUsageResponseDto,
+} from '@replays/presentation/http/dto/replay-checks.response.dto';
+import {
   GainEstimateResponseDto,
   gainResponse,
   intervalResponse,
@@ -233,11 +237,19 @@ export class ReplayedLiveResponseDto {
   })
   readonly currency: string;
 
+  @ApiProperty({
+    type: RunUsageResponseDto,
+    nullable: true,
+    description: 'Mean usage of a baseline run on the compared runs',
+  })
+  readonly usage: RunUsageResponseDto | null;
+
   constructor(live: ReplayedLiveDto) {
     this.successRate = live.successRate;
     this.interval = intervalResponse(live.interval);
     this.costPerRun = live.costPerRun;
     this.currency = live.currency;
+    this.usage = live.usage && new RunUsageResponseDto(live.usage);
   }
 }
 
@@ -491,6 +503,22 @@ export class ReplayedCandidateResponseDto {
   readonly costPerRunOnCompared: number | null;
 
   @ApiProperty({
+    type: RunUsageResponseDto,
+    nullable: true,
+    description:
+      'Mean usage of a candidate run on the compared runs, to set beside live; null without a baseline',
+  })
+  readonly usageOnCompared: RunUsageResponseDto | null;
+
+  @ApiProperty({
+    type: RunUsageChangeResponseDto,
+    nullable: true,
+    description:
+      'How its mean run usage on the compared runs differs from the baseline’s; null without a baseline',
+  })
+  readonly usageChangeOverLive: RunUsageChangeResponseDto | null;
+
+  @ApiProperty({
     nullable: true,
     type: Number,
     description:
@@ -575,6 +603,12 @@ export class ReplayedCandidateResponseDto {
     this.successRateOnCompared = candidate.successRateOnCompared;
     this.intervalOnCompared = intervalResponse(candidate.intervalOnCompared);
     this.costPerRunOnCompared = candidate.costPerRunOnCompared;
+    this.usageOnCompared =
+      candidate.usageOnCompared &&
+      new RunUsageResponseDto(candidate.usageOnCompared);
+    this.usageChangeOverLive =
+      candidate.usageChangeOverLive &&
+      new RunUsageChangeResponseDto(candidate.usageChangeOverLive);
     this.onFrontier = candidate.onFrontier;
     this.search = candidate.search
       ? new ReplayedSearchResponseDto(candidate.search)

@@ -1,4 +1,8 @@
 import type {
+  RunUsageChangeDto,
+  RunUsageDto,
+} from '@replays/application/dto/replay-checks.dto';
+import type {
   GainEstimateDto,
   MoneyDto,
   RateIntervalDto,
@@ -7,6 +11,10 @@ import type {
 } from '@replays/application/dto/replays.dto';
 import type { RateInterval } from '@replays/domain/services/bootstrap';
 import { type GainEstimate } from '@replays/domain/services/gain-estimate';
+import type {
+  RunUsageChange,
+  RunUsageMeans,
+} from '@replays/domain/services/replay-results';
 import type { SetHealth } from '@replays/domain/services/set-health';
 import type { SetNoiseReading } from '@replays/domain/services/set-noise';
 import type { Money } from '@replays/domain/value-objects/money.vo';
@@ -14,6 +22,22 @@ import type { Money } from '@replays/domain/value-objects/money.vo';
 export const moneyView = (money: Money): MoneyDto => ({
   amount: money.amount,
   currency: money.currency,
+});
+
+export const usageView = (usage: RunUsageMeans): RunUsageDto => ({
+  runs: usage.runs,
+  pricedRuns: usage.pricedRuns,
+  totalCost: usage.totalCost && moneyView(usage.totalCost),
+  meteredCost: usage.meteredCost && moneyView(usage.meteredCost),
+  tokens: usage.tokens,
+  ms: usage.ms,
+});
+
+export const usageChangeView = (change: RunUsageChange): RunUsageChangeDto => ({
+  totalCost: change.totalCost && { ...change.totalCost },
+  meteredCost: change.meteredCost && { ...change.meteredCost },
+  tokens: change.tokens,
+  ms: change.ms,
 });
 
 export const intervalView = (

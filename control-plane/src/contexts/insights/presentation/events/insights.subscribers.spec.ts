@@ -28,6 +28,7 @@ import { PullRequestRecord } from '@insights/domain/aggregates/pull-request-reco
 import { RunJudged } from '@insights/domain/events/run-judged.event';
 import { RunRecordEnded } from '@insights/domain/events/run-record-ended.event';
 import { AlertRule } from '@insights/domain/value-objects/alert-rule.vo';
+import { MeteredSpend } from '@insights/domain/value-objects/metered-spend.vo';
 import { SeenEvidence } from '@insights/domain/value-objects/seen-evidence.vo';
 import {
   TaskFailuresInMemory,
@@ -397,6 +398,14 @@ const recordedEvent = (change: Record<string, unknown> = {}) => ({
   ...change,
 });
 
+const REQUESTER = {
+  owner: 'work',
+  kind: 'task',
+  id: 'task_1',
+  token: '0',
+  team: 'team_1',
+} as const;
+
 describe('insightsSubscribers', () => {
   it('names every subscriber within the context', () => {
     const { subscribers } = subscribed();
@@ -571,30 +580,34 @@ describe('insightsSubscribers', () => {
         team: 'team_1',
       },
       listed: true,
-      ms: 60_000,
-      steps: 12,
-      errors: 1,
-      changedLines: 40,
-      contextTokens: 40_000,
-      contextWindow: 200_000,
-      cost: 0.42,
-      currency: 'USD',
-      spentCosts: [{ amount: 0.42, currency: 'USD' }],
-      unpricedCalls: 0,
-      inputTokens: 1_200,
-      outputTokens: 900,
-      cacheReadTokens: 80_000,
-      cacheWriteTokens: null,
-      servers: [
-        {
-          server: 'linear',
-          calls: 2,
-          failed: 1,
-          latency: LatencyHistogram.timing([300, 900]).counts,
-          lastCallFailed: true,
-        },
-      ],
-      skillsRead: ['grafana'],
+      usage: {
+        known: true,
+        ms: 60_000,
+        steps: 12,
+        errors: 1,
+        changedLines: 40,
+        contextTokens: 40_000,
+        contextWindow: 200_000,
+        harnessCost: 0.42,
+        harnessCurrency: 'USD',
+        spentCosts: [{ amount: 0.42, currency: 'USD' }],
+        unpricedCalls: 0,
+        inputTokens: 1_200,
+        outputTokens: 900,
+        cacheReadTokens: 80_000,
+        cacheWriteTokens: null,
+        servers: [
+          {
+            server: 'linear',
+            calls: 2,
+            failed: 1,
+            latency: LatencyHistogram.timing([300, 900]).counts,
+            lastCallFailed: true,
+          },
+        ],
+        skillsRead: ['grafana'],
+        metered: { calls: 0, inputTokens: 0, outputTokens: 0, cost: null },
+      },
     });
     await subscriber.deliver('insights.record-ended-run', runEnded());
     await subscriber.deliver('insights.record-passed-run', {
@@ -608,7 +621,10 @@ describe('insightsSubscribers', () => {
     });
 
     const record = await subscriber.record();
-    expect(record?.usage?.spend).toEqual({ amount: 0.42, currency: 'USD' });
+    expect(record?.usage?.harnessSpend).toEqual({
+      amount: 0.42,
+      currency: 'USD',
+    });
     expect(record?.usage?.tokens).toEqual({
       input: 1_200,
       output: 900,
@@ -621,6 +637,101 @@ describe('insightsSubscribers', () => {
       record?.tools?.servers.find((each) => each.server === 'linear')?.latency,
     ).toEqual(LatencyHistogram.timing([300, 900]));
     expect(record?.tools?.skillsRead.includes('grafana')).toBe(true);
+  });
+
+  it('keeps what tools spent on models with the run’s usage', async () => {
+    const subscriber = subscribed();
+
+    await subscriber.deliver('insights.record-run-usage', {
+      kind: RUN_USAGE_RECORDED,
+      runId: 'run_1',
+      workspaceId: 'ws_1',
+      requester: REQUESTER,
+      listed: true,
+      usage: {
+        known: true,
+        ms: 60_000,
+        steps: 12,
+        errors: 0,
+        changedLines: 40,
+        contextTokens: null,
+        contextWindow: null,
+        harnessCost: 0.42,
+        harnessCurrency: 'USD',
+        spentCosts: [{ amount: 0.42, currency: 'USD' }],
+        unpricedCalls: 0,
+        inputTokens: null,
+        outputTokens: null,
+        cacheReadTokens: null,
+        cacheWriteTokens: null,
+        servers: [],
+        skillsRead: [],
+        metered: {
+          calls: 2,
+          inputTokens: 300,
+          outputTokens: 50,
+          cost: { amount: 0.08, currency: 'USD' },
+        },
+      },
+    });
+
+    const record = await subscriber.record();
+    expect(record?.usage?.spend).toEqual({ amount: 0.5, currency: 'USD' });
+    expect(record?.usage?.metered).toMatchObject({
+      calls: 2,
+      inputTokens: 300,
+      outputTokens: 50,
+      cost: { amount: 0.08, currency: 'USD' },
+    });
+  });
+
+  it('keeps the usage of a run once, however often it is announced, and none that runs could not read', async () => {
+    const subscriber = subscribed();
+    const usage = (known: boolean, amount: number) =>
+      subscriber.deliver('insights.record-run-usage', {
+        kind: RUN_USAGE_RECORDED,
+        runId: 'run_1',
+        workspaceId: 'ws_1',
+        requester: REQUESTER,
+        listed: true,
+        usage: known
+          ? {
+              known: true,
+              ms: 60_000,
+              steps: 12,
+              errors: 0,
+              changedLines: 0,
+              contextTokens: null,
+              contextWindow: null,
+              harnessCost: amount,
+              harnessCurrency: 'USD',
+              spentCosts: [{ amount, currency: 'USD' }],
+              unpricedCalls: 0,
+              inputTokens: null,
+              outputTokens: null,
+              cacheReadTokens: null,
+              cacheWriteTokens: null,
+              servers: [],
+              skillsRead: [],
+              metered: {
+                calls: 0,
+                inputTokens: 0,
+                outputTokens: 0,
+                cost: null,
+              },
+            }
+          : { known: false, reason: 'journal-unreadable' },
+      });
+
+    await usage(false, 0);
+    expect((await subscriber.record())?.usage ?? null).toBeNull();
+
+    await usage(true, 0.42);
+    await usage(true, 0.9);
+    expect((await subscriber.record())?.usage?.spend).toEqual({
+      amount: 0.42,
+      currency: 'USD',
+    });
   });
 
   it('keeps no cost for a run that worked no task', async () => {
@@ -638,14 +749,43 @@ describe('insightsSubscribers', () => {
         team: 'team_1',
       },
       listed: true,
+      usage: {
+        known: true,
+        ms: 60_000,
+        steps: 12,
+        errors: 1,
+        changedLines: 0,
+        contextTokens: null,
+        contextWindow: null,
+        harnessCost: 0.42,
+        harnessCurrency: 'USD',
+        spentCosts: [{ amount: 0.42, currency: 'USD' }],
+        unpricedCalls: 0,
+        inputTokens: null,
+        outputTokens: null,
+        cacheReadTokens: null,
+        cacheWriteTokens: null,
+        servers: [],
+        skillsRead: [],
+        metered: { calls: 0, inputTokens: 0, outputTokens: 0, cost: null },
+      },
+    });
+
+    expect(await subscriber.record()).toBeNull();
+  });
+
+  it('keeps what a run of an Agent chat cost, once, apart from the runs of tasks', async () => {
+    const subscriber = subscribed();
+    const measured = {
+      known: true,
       ms: 60_000,
       steps: 12,
-      errors: 1,
+      errors: 0,
       changedLines: 0,
       contextTokens: null,
       contextWindow: null,
-      cost: 0.42,
-      currency: 'USD',
+      harnessCost: 0.42,
+      harnessCurrency: 'USD',
       spentCosts: [{ amount: 0.42, currency: 'USD' }],
       unpricedCalls: 0,
       inputTokens: null,
@@ -654,13 +794,8 @@ describe('insightsSubscribers', () => {
       cacheWriteTokens: null,
       servers: [],
       skillsRead: [],
-    });
-
-    expect(await subscriber.record()).toBeNull();
-  });
-
-  it('keeps what a run of an Agent chat cost, once, apart from the runs of tasks', async () => {
-    const subscriber = subscribed();
+      metered: { calls: 0, inputTokens: 0, outputTokens: 0, cost: null },
+    };
     const usage = {
       kind: RUN_USAGE_RECORDED,
       runId: 'run_chat',
@@ -673,28 +808,18 @@ describe('insightsSubscribers', () => {
         team: 'team_1',
       },
       listed: true,
-      ms: 60_000,
-      steps: 12,
-      errors: 0,
-      changedLines: 0,
-      contextTokens: null,
-      contextWindow: null,
-      cost: 0.42,
-      currency: 'USD',
-      spentCosts: [{ amount: 0.42, currency: 'USD' }],
-      unpricedCalls: 0,
-      inputTokens: null,
-      outputTokens: null,
-      cacheReadTokens: null,
-      cacheWriteTokens: null,
-      servers: [],
-      skillsRead: [],
+      attempt: 1,
+      usage: measured,
     };
 
+    await subscriber.deliver('insights.record-chat-run-spend', {
+      ...usage,
+      usage: { known: false, reason: 'journal-unreadable' },
+    });
     await subscriber.deliver('insights.record-chat-run-spend', usage);
     await subscriber.deliver('insights.record-chat-run-spend', {
       ...usage,
-      cost: 9,
+      usage: { ...measured, harnessCost: 9 },
     });
     await subscriber.deliver('insights.record-chat-run-spend', {
       ...usage,
@@ -710,7 +835,8 @@ describe('insightsSubscribers', () => {
         harness: 'claude-code',
         model: 'opus',
         repositories: ['acme/api'],
-        spend: { amount: 0.42, currency: 'USD' },
+        harnessSpend: { amount: 0.42, currency: 'USD' },
+        metered: MeteredSpend.NONE,
         spentAt: anOutboxRecord().recordedAt,
       },
     ]);
@@ -1187,22 +1313,26 @@ describe('insightsSubscribers', () => {
         team: 'team_1',
       },
       listed: true,
-      ms: 60_000,
-      steps: 12,
-      errors: 1,
-      changedLines: 0,
-      contextTokens: null,
-      contextWindow: null,
-      cost: 0.42,
-      currency: 'USD',
-      spentCosts: [{ amount: 0.42, currency: 'USD' }],
-      unpricedCalls: 0,
-      inputTokens: null,
-      outputTokens: null,
-      cacheReadTokens: null,
-      cacheWriteTokens: null,
-      servers: [],
-      skillsRead: [],
+      usage: {
+        known: true,
+        ms: 60_000,
+        steps: 12,
+        errors: 1,
+        changedLines: 0,
+        contextTokens: null,
+        contextWindow: null,
+        harnessCost: 0.42,
+        harnessCurrency: 'USD',
+        spentCosts: [{ amount: 0.42, currency: 'USD' }],
+        unpricedCalls: 0,
+        inputTokens: null,
+        outputTokens: null,
+        cacheReadTokens: null,
+        cacheWriteTokens: null,
+        servers: [],
+        skillsRead: [],
+        metered: { calls: 0, inputTokens: 0, outputTokens: 0, cost: null },
+      },
     });
     await subscriber.deliver('insights.record-passed-run', {
       kind: TASK_PASSED,

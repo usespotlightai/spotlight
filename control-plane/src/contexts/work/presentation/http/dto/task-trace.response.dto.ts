@@ -1,9 +1,10 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
 import {
   TRACE_CONNECTION_ERRORS,
   TRACE_CONNECTION_OUTCOMES,
   TRACE_CONNECTION_REASONS,
   type TraceConnectionDto,
+  type TraceSpendDto,
 } from '@work/application/dto/task-trace.dto';
 import {
   JournalStepResponseDto,
@@ -68,6 +69,58 @@ export class TraceConnectionResponseDto {
   }
 }
 
+export class MeasuredTraceSpendResponseDto {
+  @ApiProperty({
+    enum: [true],
+    description: 'Spotlight read what the run used',
+  })
+  readonly known = true as const;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    example: 4.97,
+    description:
+      'What the run cost: its agent harness and the models its tools called, in one currency',
+  })
+  readonly totalCost: number | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    example: 0.12,
+    description:
+      'The part of totalCost that tools reported for the models they called; null where no tool did',
+  })
+  readonly meteredCost: number | null;
+
+  @ApiProperty({ nullable: true, type: String, example: 'USD' })
+  readonly currency: string | null;
+
+  constructor(spend: Extract<TraceSpendDto, { known: true }>) {
+    this.totalCost = spend.totalCost;
+    this.meteredCost = spend.meteredCost;
+    this.currency = spend.currency;
+  }
+}
+
+export class UnknownTraceSpendResponseDto {
+  @ApiProperty({
+    enum: [false],
+    description:
+      'Spotlight could not read what the run used, so its cost is unknown',
+  })
+  readonly known = false as const;
+}
+
+const traceSpendToResponse = (
+  spend: TraceSpendDto,
+): MeasuredTraceSpendResponseDto | UnknownTraceSpendResponseDto =>
+  spend.known
+    ? new MeasuredTraceSpendResponseDto(spend)
+    : new UnknownTraceSpendResponseDto();
+
+@ApiExtraModels(MeasuredTraceSpendResponseDto, UnknownTraceSpendResponseDto)
 export class TraceNodeResponseDto {
   @ApiProperty({ example: 'run:run_1' })
   readonly id: string;
@@ -91,11 +144,19 @@ export class TraceNodeResponseDto {
   })
   readonly category: string;
 
-  @ApiProperty({ nullable: true, type: Number, example: 4.97 })
-  readonly cost: number | null;
-
-  @ApiProperty({ nullable: true, type: String, example: 'USD' })
-  readonly currency: string | null;
+  @ApiProperty({
+    nullable: true,
+    oneOf: [
+      { $ref: getSchemaPath(MeasuredTraceSpendResponseDto) },
+      { $ref: getSchemaPath(UnknownTraceSpendResponseDto) },
+    ],
+    description:
+      'On a run row: what the run cost, or that Spotlight could not read it. Null on every other row',
+  })
+  readonly spend:
+    | MeasuredTraceSpendResponseDto
+    | UnknownTraceSpendResponseDto
+    | null;
 
   @ApiProperty({ nullable: true, type: () => JournalStepResponseDto })
   readonly step: JournalStepResponseDto | null;
@@ -138,8 +199,7 @@ export class TraceNodeResponseDto {
     startedAt: string,
     ms: number,
     category: string,
-    cost: number | null,
-    currency: string | null,
+    spend: TraceSpendDto | null,
     step: JournalStepResponseDto | null,
     place: number | null,
     span: RunSpanResponseDto | null,
@@ -153,8 +213,7 @@ export class TraceNodeResponseDto {
     this.startedAt = startedAt;
     this.ms = ms;
     this.category = category;
-    this.cost = cost;
-    this.currency = currency;
+    this.spend = spend && traceSpendToResponse(spend);
     this.step = step;
     this.place = place;
     this.span = span;

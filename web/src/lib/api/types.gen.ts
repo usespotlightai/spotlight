@@ -2002,6 +2002,32 @@ export type HarnessResponseDto = {
   efforts: Array<string>;
 };
 
+export type AnnounceRunUsageRequestDto = {
+  /**
+   * Announce the usage of the ended runs whose usage Spotlight recorded at or after this time, as an ISO 8601 time
+   */
+  since: string;
+  /**
+   * The `next` cursor of the call before, with the same since. Without it, the call starts at the first run
+   */
+  after?: string;
+  /**
+   * At most this many runs in one call, 50 by default, up to 200
+   */
+  limit?: number;
+};
+
+export type AnnounceRunUsageResponseDto = {
+  /**
+   * How many runs this call announced the usage of again
+   */
+  announced: number;
+  /**
+   * Pass as `after`, with the same since, to announce the next runs; null after the last
+   */
+  next: string | null;
+};
+
 export type SecretBindingResponseDto = {
   /**
    * A host the secret may be sent to, over HTTPS only
@@ -2626,6 +2652,29 @@ export type AttachmentUploadResponseDto = {
   };
 };
 
+export type MeasuredTraceSpendResponseDto = {
+  /**
+   * Spotlight read what the run used
+   */
+  known: true;
+  /**
+   * What the run cost: its agent harness and the models its tools called, in one currency
+   */
+  totalCost: number | null;
+  /**
+   * The part of totalCost that tools reported for the models they called; null where no tool did
+   */
+  meteredCost: number | null;
+  currency: string | null;
+};
+
+export type UnknownTraceSpendResponseDto = {
+  /**
+   * Spotlight could not read what the run used, so its cost is unknown
+   */
+  known: false;
+};
+
 export type StepLocationResponseDto = {
   path: string;
   line: number | null;
@@ -2728,8 +2777,10 @@ export type TraceNodeResponseDto = {
    * The agent working, the overhead around it, or an error
    */
   category: 'agent' | 'overhead' | 'failed';
-  cost: number | null;
-  currency: string | null;
+  /**
+   * On a run row: what the run cost, or that Spotlight could not read it. Null on every other row
+   */
+  spend: MeasuredTraceSpendResponseDto | UnknownTraceSpendResponseDto | null;
   step: JournalStepResponseDto | null;
   /**
    * On a row of a journal step: the number of the step in the run’s journal, (attempt − 1) × 1,000,000 + its position in that attempt’s journal, from 0. A citation of a step names this place
@@ -2827,13 +2878,44 @@ export type HistoryConfigResponseDto = {
   config: RunStationConfigResponseDto;
 };
 
-export type HistoryRunUsageResponseDto = {
+export type HistoryRunCostResponseDto = {
+  amount: number;
+  currency: string;
+};
+
+export type MeasuredHistoryRunUsageResponseDto = {
+  /**
+   * Spotlight read what the run used
+   */
+  known: true;
   ms: number | null;
   steps: number;
   errors: number;
   contextTokens: number | null;
-  cost: number | null;
+  /**
+   * What the run cost: the agent harness and the models its tools called, in one currency
+   */
+  totalCost: number | null;
   currency: string | null;
+  /**
+   * Every cost the run is known to have, one per currency: the agent harness and the models its tools called
+   */
+  spentCosts: Array<HistoryRunCostResponseDto>;
+  /**
+   * How many of the run’s model calls have no known cost: harness sessions and metered tool calls
+   */
+  unpricedCalls: number;
+};
+
+export type UnknownHistoryRunUsageResponseDto = {
+  /**
+   * Spotlight could not read what the run used
+   */
+  known: false;
+  /**
+   * Why the usage is unknown. journal-unreadable: the run journal could not be read. usage-entry-unreadable: an entry that counts toward usage could not be read. recording-failed: recording the usage failed again and again
+   */
+  reason: 'journal-unreadable' | 'usage-entry-unreadable' | 'recording-failed';
 };
 
 export type HistoryHumanActionResponseDto = {
@@ -2848,7 +2930,10 @@ export type RunOutcomeResponseDto = {
    * The number of this run at its station on the task: 1 plus the earlier runs there that completed or failed. Every stay at the station counts.
    */
   runNumber: number;
-  usage: HistoryRunUsageResponseDto | null;
+  /**
+   * What the run used, or that Spotlight could not read it; null until its usage is recorded
+   */
+  usage: MeasuredHistoryRunUsageResponseDto | UnknownHistoryRunUsageResponseDto | null;
   checks: 'passed' | 'failed' | 'skipped' | null;
   humanAction: HistoryHumanActionResponseDto | null;
   /**
@@ -4042,6 +4127,49 @@ export type RunConfigResponseDto = {
   toolsOnMarks: Array<string>;
 };
 
+export type MeasuredRunSpendResponseDto = {
+  /**
+   * Spotlight read what the run used
+   */
+  known: true;
+  /**
+   * What the run cost: the agent harness and the models its tools called, in one currency
+   */
+  totalCost: number | null;
+  /**
+   * The part of totalCost that tools reported for the models they called; null where no tool reported a cost in that currency
+   */
+  meteredCost: number | null;
+  currency: string | null;
+  /**
+   * Fresh input tokens; null where the harness did not report them
+   */
+  inputTokens: number | null;
+  /**
+   * Output tokens; null where the harness did not report them
+   */
+  outputTokens: number | null;
+  /**
+   * Input tokens read from the prompt cache; null where the harness did not report them
+   */
+  cacheReadTokens: number | null;
+  /**
+   * Input tokens written to the prompt cache; null where the harness did not report them
+   */
+  cacheWriteTokens: number | null;
+};
+
+export type UnknownRunSpendResponseDto = {
+  /**
+   * Spotlight could not read what the run used
+   */
+  known: false;
+  /**
+   * Why the usage is unknown. journal-unreadable: the run journal could not be read. usage-entry-unreadable: an entry that counts toward usage could not be read. recording-failed: recording the usage failed again and again
+   */
+  reason: 'journal-unreadable' | 'usage-entry-unreadable' | 'recording-failed';
+};
+
 export type LatestRunResponseDto = {
   id: string;
   state: 'queued' | 'claimed' | 'suspended' | 'completed' | 'failed' | 'cancelled' | 'superseded';
@@ -4061,27 +4189,6 @@ export type LatestRunResponseDto = {
    * Whether you may stop it while it is in progress: it works at a station of its task, and you act on the tasks of the team
    */
   stoppableByYou: boolean;
-};
-
-export type RunSpendResponseDto = {
-  cost: number | null;
-  currency: string | null;
-  /**
-   * Fresh input tokens; null where the harness did not report them
-   */
-  inputTokens: number | null;
-  /**
-   * Output tokens; null where the harness did not report them
-   */
-  outputTokens: number | null;
-  /**
-   * Input tokens read from the prompt cache; null where the harness did not report them
-   */
-  cacheReadTokens: number | null;
-  /**
-   * Input tokens written to the prompt cache; null where the harness did not report them
-   */
-  cacheWriteTokens: number | null;
 };
 
 export type RunNotesResponseDto = {
@@ -4113,9 +4220,9 @@ export type RunNotesResponseDto = {
    */
   folded: Array<FoldedVisitResponseDto>;
   /**
-   * What the run spent, once it has ended and its usage is recorded
+   * What the run spent once it has ended and its usage is recorded, or that Spotlight could not read it
    */
-  spend: RunSpendResponseDto | null;
+  spend: MeasuredRunSpendResponseDto | UnknownRunSpendResponseDto | null;
 };
 
 export type SendMessageRequestDto = {
@@ -5736,9 +5843,9 @@ export type ExpressionDeclarationResponseDto = {
 
 export type ExpressionCallResponseDto = {
   /**
-   * What calls the expression: a binding of a task, chat, inbox-request or notice event, a tool, or a schedule
+   * What calls the expression: a binding of a task, chat, inbox-request or notice event, a tool, a lookup, or a schedule
    */
-  by: 'task' | 'chat' | 'inbox-request' | 'notice' | 'tool' | 'schedule';
+  by: 'task' | 'chat' | 'inbox-request' | 'notice' | 'tool' | 'lookup' | 'schedule';
   /**
    * The variables that depend on what calls the expression, and that this caller gives
    */
@@ -5759,11 +5866,11 @@ export type ExpressionPositionResponseDto = {
    */
   variables: Array<ExpressionDeclarationResponseDto>;
   /**
-   * What the definition adds here: item where the event has a forEach, the names its lookup captures, the inputs of the tools that do the action
+   * What the definition adds here: item where the event has a forEach, the names its lookup captures, lookup where the lookup calls a tool, the inputs of the tools that do the action
    */
-  addedVariables: Array<'item' | 'captures' | 'inputs'>;
+  addedVariables: Array<'item' | 'captures' | 'lookup' | 'inputs'>;
   /**
-   * What can call an expression here, each with the variables it gives. The expression is checked for each caller that the definition has: a binding for the events whose bindings name it, a tool or a schedule for the actions they name. Where the definition has no such caller, it is checked against all of them. Empty where the variables do not depend on what calls the expression
+   * What can call an expression here, each with the variables it gives. The expression is checked for each caller that the definition has: a binding for the events whose bindings name it, a tool or a schedule for the actions they name, and a lookup for the actions of read-only tools. Where the definition has no such caller, it is checked against all of them. Empty where the variables do not depend on what calls the expression
    */
   calls: Array<ExpressionCallResponseDto>;
 };
@@ -5928,6 +6035,10 @@ export type HookDefinitionRequestDto = {
     [key: string]: string;
   };
   steps: Array<HookStepDto>;
+  /**
+   * Text Spotlight adds to the briefing of the run before the agent starts; may contain ${{ }} expressions that read the steps. On run.starting only
+   */
+  brief?: string;
   signing?: HookSigningRequestDto | null;
   failure?: 'continue' | 'block';
   timeoutSeconds?: number;
@@ -5985,6 +6096,10 @@ export type HookResourceResponseDto = {
     [key: string]: string;
   };
   steps: Array<HookStepDto>;
+  /**
+   * Text Spotlight adds to the briefing of the run before the agent starts; may contain ${{ }} expressions that read the steps. On run.starting only
+   */
+  brief?: string;
   signing?: HookSigningDto | null;
   /**
    * What a failed step does to the event: continue lets it go on; block stops it, before an event only
@@ -7864,11 +7979,11 @@ export type InsightsPeopleResponseDto = {
 
 export type CostSliceResponseDto = {
   /**
-   * What kind of slice it is: the split’s own kind, or agent-chats for the team’s Agent chats among stations
+   * What kind of slice it is: the split’s own kind, agent-chats for the team’s Agent chats among stations, or tool-models for what tools spent on models. By harness and by model, the other slices count only what the harness spent
    */
-  kind: 'harness' | 'model' | 'station' | 'agent-chats' | 'repository';
+  kind: 'harness' | 'model' | 'tool-models' | 'station' | 'agent-chats' | 'repository';
   /**
-   * Which harness, model, station id or repository; none for the harness’s own model, the Agent chats, or runs with no repository
+   * Which harness, model, station id or repository; none for the harness’s own model, the Agent chats, runs with no repository, or the tool models
    */
   key: string | null;
   /**
@@ -7891,9 +8006,9 @@ export type CostSliceResponseDto = {
 
 export type CostFlowNodeResponseDto = {
   id: string;
-  kind: 'model' | 'station' | 'agent-chats' | 'repository';
+  kind: 'model' | 'tool-models' | 'station' | 'agent-chats' | 'repository';
   /**
-   * The model, station id or repository; none for the harness’s own model, the Agent chats, or no repository
+   * The model, station id or repository; none for the harness’s own model, the Agent chats, no repository, or the tool models
    */
   key: string | null;
 };
@@ -7951,6 +8066,10 @@ export type CostBreakdownResponseDto = {
    * Spend this period, of the stations’ runs and the Agent chats’ runs; none, and every slice empty, where nothing was priced or prices came in more than one currency
    */
   spend: MoneyResponseDto | null;
+  /**
+   * The part of spend that tools reported for the models they called; the rest is the agent harness
+   */
+  meteredSpend: MoneyResponseDto | null;
   /**
    * Runs, of stations or Agent chats, that ran with no price
    */
@@ -9393,6 +9512,16 @@ export type PlannedHookRequestDto = {
    * The stations the hook matches as planned; none matches every station
    */
   stations?: Array<string>;
+  /**
+   * The hook’s definition as the plan would apply it, as the hook resource stores it; a replay of the planned station runs it in place of the live hook. None when the plan removes the hook or Terraform knows it only after apply
+   */
+  definition?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Whether the plan removes the hook
+   */
+  removed?: boolean;
 };
 
 export type PlannedChangesRequestDto = {
@@ -9413,7 +9542,7 @@ export type PlannedChangesRequestDto = {
    */
   integrations?: Array<PlannedIntegrationRequestDto>;
   /**
-   * The team’s hooks the plan changes, each with the lines and stations it matches as planned
+   * The team’s hooks the plan changes, each with the lines and stations it matches and its definition as planned
    */
   hooks?: Array<PlannedHookRequestDto>;
 };
@@ -9445,7 +9574,7 @@ export type StartReplayCheckRequestDto = {
     [key: string]: unknown;
   };
   /**
-   * What else the plan creates, changes or deletes for the station’s team; when the station depends on one of them, the check answers dependency-changed, since a replay uses only what is live
+   * What else the plan creates, changes or deletes for the station’s team; when the station depends on one of them, the check answers dependency-changed, since a replay uses only what is live; a run.starting hook whose steps call only read-only tools is the one exception, which candidate runs replay as planned
    */
   changed?: PlannedChangesRequestDto;
   reference?: PlannedReferenceRequestDto;
@@ -9544,6 +9673,38 @@ export type RateIntervalResponseDto = {
   high: number;
 };
 
+export type RunUsageResponseDto = {
+  /**
+   * Ended runs of this side whose usage is recorded, runs whose usage is unknown included
+   */
+  runs: number;
+  /**
+   * Runs of this side priced in the check’s currency, which totalCost and meteredCost are the mean of
+   */
+  pricedRuns: number;
+  /**
+   * Mean cost of a priced run: harness and metered tool calls, in the check’s currency
+   */
+  totalCost: MoneyResponseDto | null;
+  /**
+   * Mean cost of the metered tool calls of a run
+   */
+  meteredCost: MoneyResponseDto | null;
+  /**
+   * Mean harness tokens of a run that reported them, cache tokens included
+   */
+  tokens: number | null;
+  /**
+   * Mean wall time of a run that reported it, in milliseconds
+   */
+  ms: number | null;
+};
+
+export type SkippedHookResponseDto = {
+  hook: string;
+  because: string;
+};
+
 export type ReplayCheckSideResponseDto = {
   /**
    * The replay’s state; null once it is gone
@@ -9566,6 +9727,24 @@ export type ReplayCheckSideResponseDto = {
    * Why this side’s replay stopped: superseded by a later check of the same pull request, insufficient credits for the judge model, the search that ran it ended, or the live config moved on so it went stale
    */
   stoppedBecause: 'superseded' | 'insufficient-credits' | 'search-ended' | 'stale' | 'check-failed' | null;
+  usage: RunUsageResponseDto | null;
+  /**
+   * Hooks before run start that this side’s replay runs skipped, since a replay runs only hooks whose steps call read-only tools
+   */
+  skippedHooks: Array<SkippedHookResponseDto>;
+};
+
+export type RunUsageChangeResponseDto = {
+  /**
+   * Mean run cost of the candidate less the baseline; negative when the candidate costs less. Null when a run with usage on either side has no known price in the check’s currency, as the means would then cover different runs
+   */
+  totalCost: MoneyResponseDto | null;
+  /**
+   * Mean metered tool cost of the candidate less the baseline. Null when totalCost is null for the same reason
+   */
+  meteredCost: MoneyResponseDto | null;
+  tokens: number | null;
+  ms: number | null;
 };
 
 export type ReplayCheckTaskSideResponseDto = {
@@ -9665,6 +9844,10 @@ export type ReplayCheckResponseDto = {
   candidate: ReplayCheckSideResponseDto;
   baseline: ReplayCheckSideResponseDto;
   /**
+   * How the candidate’s mean run usage differs from the baseline’s; none without a baseline
+   */
+  usageChange: RunUsageChangeResponseDto | null;
+  /**
    * Each task of the set with the result of both sides and why, the regressed tasks first
    */
   tasks: Array<ReplayCheckTaskResponseDto>;
@@ -9742,13 +9925,44 @@ export type SearchViewConfigResponseDto = {
   };
 };
 
-export type SearchViewUsageResponseDto = {
+export type SearchViewCostResponseDto = {
+  amount: number;
+  currency: string;
+};
+
+export type MeasuredSearchViewUsageResponseDto = {
+  /**
+   * Spotlight read what the run used
+   */
+  known: true;
   ms: number | null;
   steps: number;
   errors: number;
   contextTokens: number | null;
-  cost: number | null;
+  /**
+   * What the run cost: the agent harness and the models its tools called, in one currency
+   */
+  totalCost: number | null;
   currency: string | null;
+  /**
+   * Every cost the run is known to have, one per currency: the agent harness and the models its tools called
+   */
+  spentCosts: Array<SearchViewCostResponseDto>;
+  /**
+   * How many of the run’s model calls have no known cost: harness sessions and metered tool calls
+   */
+  unpricedCalls: number;
+};
+
+export type UnknownSearchViewUsageResponseDto = {
+  /**
+   * Spotlight could not read what the run used
+   */
+  known: false;
+  /**
+   * Why the usage is unknown. journal-unreadable: the run journal could not be read. usage-entry-unreadable: an entry that counts toward usage could not be read. recording-failed: recording the usage failed again and again
+   */
+  reason: 'journal-unreadable' | 'usage-entry-unreadable' | 'recording-failed';
 };
 
 export type SearchViewRunResponseDto = {
@@ -9775,7 +9989,7 @@ export type SearchViewRunResponseDto = {
   /**
    * What the replay cost; a replay run has no outcome of its own, so the response shows its cost beside the run
    */
-  usage: SearchViewUsageResponseDto | null;
+  usage: MeasuredSearchViewUsageResponseDto | UnknownSearchViewUsageResponseDto | null;
   /**
    * The files the run changed, as the history of the station lists them
    */
@@ -10125,6 +10339,10 @@ export type ReplayedLiveResponseDto = {
    * The baseline’s currency, which its cost per run is in; it may differ from the candidate’s
    */
   currency: string;
+  /**
+   * Mean usage of a baseline run on the compared runs
+   */
+  usage: RunUsageResponseDto | null;
 };
 
 export type ReplayedSeedResponseDto = {
@@ -10310,6 +10528,14 @@ export type ReplayedCandidateResponseDto = {
    */
   costPerRunOnCompared: number | null;
   /**
+   * Mean usage of a candidate run on the compared runs, to set beside live; null without a baseline
+   */
+  usageOnCompared: RunUsageResponseDto | null;
+  /**
+   * How its mean run usage on the compared runs differs from the baseline’s; null without a baseline
+   */
+  usageChangeOverLive: RunUsageChangeResponseDto | null;
+  /**
    * Compared runs it did worse on than the baseline; null without a baseline
    */
   regressions: number | null;
@@ -10409,6 +10635,10 @@ export type HookDefinitionRequestDtoWritable = {
     [key: string]: string;
   };
   steps: Array<HookStepDto>;
+  /**
+   * Text Spotlight adds to the briefing of the run before the agent starts; may contain ${{ }} expressions that read the steps. On run.starting only
+   */
+  brief?: string;
   signing?: HookSigningRequestDtoWritable | null;
   failure?: 'continue' | 'block';
   timeoutSeconds?: number;
@@ -14485,6 +14715,38 @@ export type ListHarnessesResponses = {
 };
 
 export type ListHarnessesResponse = ListHarnessesResponses[keyof ListHarnessesResponses];
+
+export type AnnounceRunUsageData = {
+  body: AnnounceRunUsageRequestDto;
+  path?: never;
+  query?: never;
+  url: '/admin/run-usage/announce';
+};
+
+export type AnnounceRunUsageErrors = {
+  /**
+   * A body without since as an ISO 8601 time, or with an after or a limit that is not valid
+   */
+  400: unknown;
+  /**
+   * The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token
+   */
+  401: unknown;
+  /**
+   * No admin token is set
+   */
+  404: unknown;
+  /**
+   * An after that a call with this since did not give
+   */
+  422: unknown;
+};
+
+export type AnnounceRunUsageResponses = {
+  200: AnnounceRunUsageResponseDto;
+};
+
+export type AnnounceRunUsageResponse = AnnounceRunUsageResponses[keyof AnnounceRunUsageResponses];
 
 export type ListSecretsData = {
   body?: never;
@@ -22733,7 +22995,7 @@ export type StartReplayCheckErrors = {
    */
   404: ProblemResponseDto;
   /**
-   * The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed)
+   * The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); a run.starting hook whose steps call only read-only tools is replayed as planned instead
    */
   409: ProblemResponseDto;
   /**

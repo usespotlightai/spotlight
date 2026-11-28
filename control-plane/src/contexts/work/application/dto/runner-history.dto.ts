@@ -1,3 +1,4 @@
+import type { UnknownRunUsageFacts } from '@runs/application/ports/run-usage-reader.port';
 import type { StationConfigShape } from '@work/application/contracts/station-config.contract';
 import type { TaskTraceDto } from '@work/application/dto/task-trace.dto';
 import type { RunResultShape } from '@work/application/ports/run-results.port';
@@ -9,14 +10,24 @@ export interface FileChangeDto {
   readonly omitted: boolean;
 }
 
-export interface HistoryUsage {
+export interface HistoryCost {
+  readonly amount: number;
+  readonly currency: string;
+}
+
+interface MeasuredHistoryUsage {
+  readonly known: true;
   readonly ms: number | null;
   readonly steps: number;
   readonly errors: number;
   readonly contextTokens: number | null;
-  readonly cost: number | null;
+  readonly totalCost: number | null;
   readonly currency: string | null;
+  readonly spentCosts: readonly HistoryCost[];
+  readonly unpricedCalls: number;
 }
+
+export type HistoryUsage = MeasuredHistoryUsage | UnknownRunUsageFacts;
 
 export type HistoryOutcome = RunResultShape & {
   readonly usage: HistoryUsage | null;

@@ -1,4 +1,6 @@
 import { InvalidReplayError } from '@replays/domain/exceptions/invalid-replay.error';
+import type { MeteredUse } from '@replays/domain/value-objects/metered-use.vo';
+import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 
 type Count = number | null;
@@ -10,29 +12,38 @@ export interface TokenCounts {
   readonly cacheWrite: Count;
 }
 
+interface Measured {
+  readonly ms: number | null;
+  readonly steps: number | null;
+  readonly changedLines: number | null;
+  readonly tokens: TokenCounts;
+}
+
 const counted = (count: Count): boolean =>
   count === null || (Number.isSafeInteger(count) && count >= 0);
 
 export class EntryMeasures {
   private constructor(
     readonly ms: number | null,
-    readonly steps: number,
+    readonly steps: number | null,
     readonly changedLines: number | null,
-    readonly cost: Money | null,
+    readonly harnessCost: Money | null,
+    readonly metered: MeteredUse,
+    readonly runSpent: ModelSpent | null,
     readonly tokens: TokenCounts,
   ) {}
 
-  static of(input: {
-    ms: number | null;
-    steps: number;
-    changedLines: number | null;
-    cost: Money | null;
-    tokens: TokenCounts;
-  }): EntryMeasures {
+  static of(
+    input: Measured & {
+      harnessCost: Money | null;
+      metered: MeteredUse;
+      runSpent: ModelSpent | null;
+    },
+  ): EntryMeasures {
     if (input.ms !== null && !(Number.isFinite(input.ms) && input.ms >= 0)) {
       throw new InvalidReplayError('run duration cannot be negative');
     }
-    if (!Number.isSafeInteger(input.steps) || input.steps < 0) {
+    if (input.steps !== null && !counted(input.steps)) {
       throw new InvalidReplayError('run steps must be a whole number');
     }
     if (input.changedLines !== null && !counted(input.changedLines)) {
@@ -48,14 +59,45 @@ export class EntryMeasures {
     ) {
       throw new InvalidReplayError('run tokens must be whole numbers');
     }
+    if (input.runSpent === null && input.metered.calls > 0) {
+      throw new InvalidReplayError(
+        'a run with metered calls must say what it spent',
+      );
+    }
 
     return new EntryMeasures(
       input.ms,
       input.steps,
       input.changedLines,
-      input.cost,
+      input.harnessCost,
+      input.metered,
+      input.runSpent,
       input.tokens,
     );
+  }
+
+  get spent(): ModelSpent {
+    if (this.runSpent) {
+      return this.runSpent;
+    }
+    if (this.harnessCost) {
+      return ModelSpent.of([this.harnessCost], 0);
+    }
+
+    return ModelSpent.of([], this.countedTokens.length > 0 ? 1 : 0);
+  }
+
+  get totalCost(): Money | null {
+    return this.metered.costWith(this.harnessCost);
+  }
+
+  get countedTokens(): readonly number[] {
+    return [
+      this.tokens.input,
+      this.tokens.output,
+      this.tokens.cacheRead,
+      this.tokens.cacheWrite,
+    ].filter((each) => each !== null);
   }
 
   equals(other: EntryMeasures): boolean {
@@ -63,9 +105,14 @@ export class EntryMeasures {
       this.ms === other.ms &&
       this.steps === other.steps &&
       this.changedLines === other.changedLines &&
-      (this.cost === null
-        ? other.cost === null
-        : other.cost !== null && this.cost.equals(other.cost)) &&
+      (this.harnessCost === null
+        ? other.harnessCost === null
+        : other.harnessCost !== null &&
+          this.harnessCost.equals(other.harnessCost)) &&
+      this.metered.equals(other.metered) &&
+      (this.runSpent === null
+        ? other.runSpent === null
+        : other.runSpent !== null && this.runSpent.equals(other.runSpent)) &&
       this.tokens.input === other.tokens.input &&
       this.tokens.output === other.tokens.output &&
       this.tokens.cacheRead === other.tokens.cacheRead &&

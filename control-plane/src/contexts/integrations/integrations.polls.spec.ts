@@ -7,10 +7,27 @@ import type {
   DefinedIntegrationsPort,
   TeamDefinedIntegrations,
 } from '@integrations/application/ports/defined-integrations.port';
-import type { Credentials } from '@integrations/application/ports/integration-runtime.port';
+import type {
+  CallAuth,
+  Credentials,
+  IntegrationRuntimePort,
+  ResolvedTool,
+} from '@integrations/application/ports/integration-runtime.port';
+import { noLookups } from '@integrations/application/ports/lookup-calls.fake-spec';
+import type { LookupCallsPort } from '@integrations/application/ports/lookup-calls.port';
 import { noFiles } from '@integrations/application/ports/notice-file-reader.fake-spec';
 import type { OAuth2ClientsPort } from '@integrations/application/ports/oauth2-clients.port';
+import type { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
+import {
+  LOOKUP_CALLS_PER_READ,
+  LookupCalls,
+} from '@integrations/application/services/lookup-calls.service';
 import { ProcessDuePolls } from '@integrations/application/services/process-due-polls.service';
+import { ActsAs } from '@integrations/domain/value-objects/acts-as.vo';
+import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
+import type { Integration } from '@integrations/domain/value-objects/integration.vo';
+import { ProvidedTool } from '@integrations/domain/value-objects/provided-tool.vo';
+import { ToolBacking } from '@integrations/domain/value-objects/tool-backing.vo';
 import { WorkDeliveryReactions } from '@integrations/infrastructure/acl/delivery-reactions.adapter';
 import { CompiledIntegrationRuntime } from '@integrations/infrastructure/integrations/compiled-integration.runtime';
 import { IntegrationReader } from '@integrations/infrastructure/integrations/integration.reader';
@@ -39,10 +56,13 @@ import {
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
 import type { SecretInjectionPort } from '@secrets/application/ports/secret-injection.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -125,6 +145,8 @@ const polling = (
   react: HappeningReactionsPort['react'],
   file = poll(),
   injection: SecretInjectionPort = injecting().injection,
+  lookups: LookupCallsPort = noLookups,
+  now: () => Date = () => NOW,
 ) =>
   new ProcessDuePolls(
     partial<DefinedIntegrationsPort>({
@@ -143,11 +165,14 @@ const polling = (
     callAuthFor(injection),
     cursors,
     new WorkDeliveryReactions({ react }),
-    partial<ClockPort>({ now: () => NOW }),
+    lookups,
+    partial<ClockPort>({ now }),
     { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
   );
 
-const working = (state: PollState = { cursor: null, polledAt: null }) => {
+const working = (
+  state: PollState = { cursor: null, handled: [], polledAt: null },
+) => {
   const run = vi.fn(
     async (_request: unknown, _against: { cursor: string }) => REPLY,
   );
@@ -170,7 +195,11 @@ const working = (state: PollState = { cursor: null, polledAt: null }) => {
 
 describe('ProcessDuePolls', () => {
   it('polls the service with the cursor it last stored', async () => {
-    const { polls, run } = working({ cursor: 'ENG-0', polledAt: null });
+    const { polls, run } = working({
+      cursor: 'ENG-0',
+      handled: [],
+      polledAt: null,
+    });
 
     await polls.processDue();
 
@@ -191,7 +220,11 @@ describe('ProcessDuePolls', () => {
   });
 
   it('names what it received by the cursor it polled from, so a poll taken again acts once', async () => {
-    const { polls, react } = working({ cursor: 'ENG-0', polledAt: null });
+    const { polls, react } = working({
+      cursor: 'ENG-0',
+      handled: [],
+      polledAt: null,
+    });
 
     await polls.processDue();
 
@@ -205,6 +238,7 @@ describe('ProcessDuePolls', () => {
 
     expect(cursors.stateOf(TEAM, 'linear')).toEqual({
       cursor: 'ENG-2',
+      handled: [],
       polledAt: NOW,
     });
   });
@@ -212,6 +246,7 @@ describe('ProcessDuePolls', () => {
   it('does not poll one that is not yet due', async () => {
     const { polls, run } = working({
       cursor: 'ENG-0',
+      handled: [],
       polledAt: new Date(NOW.getTime() - 30_000),
     });
 
@@ -223,6 +258,7 @@ describe('ProcessDuePolls', () => {
   it('polls one due again after its interval', async () => {
     const { polls, run } = working({
       cursor: 'ENG-0',
+      handled: [],
       polledAt: new Date(NOW.getTime() - 61_000),
     });
 
@@ -234,7 +270,11 @@ describe('ProcessDuePolls', () => {
   it('keeps its cursor and does not react when the service answers with an error', async () => {
     const react = vi.fn(async () => ({ kind: 'reacted' }) as const);
     const cursors = new FakePollCursors();
-    cursors.setState(TEAM, 'linear', { cursor: 'ENG-0', polledAt: null });
+    cursors.setState(TEAM, 'linear', {
+      cursor: 'ENG-0',
+      handled: [],
+      polledAt: null,
+    });
 
     await polling(
       cursors,
@@ -250,6 +290,7 @@ describe('ProcessDuePolls', () => {
     expect(react).not.toHaveBeenCalled();
     expect(cursors.stateOf(TEAM, 'linear')).toEqual({
       cursor: 'ENG-0',
+      handled: [],
       polledAt: NOW,
     });
   });
@@ -316,7 +357,11 @@ describe('ProcessDuePolls', () => {
     const later = new Date(NOW.getTime() + 90_000);
     const react = vi.fn(async () => ({ kind: 'reacted' }) as const);
     const run = vi.fn(async () => {
-      cursors.setState(TEAM, 'linear', { cursor: 'ENG-9', polledAt: later });
+      cursors.setState(TEAM, 'linear', {
+        cursor: 'ENG-9',
+        handled: [],
+        polledAt: later,
+      });
       return REPLY;
     });
 
@@ -324,7 +369,470 @@ describe('ProcessDuePolls', () => {
 
     expect(cursors.stateOf(TEAM, 'linear')).toEqual({
       cursor: 'ENG-9',
+      handled: [],
       polledAt: later,
+    });
+  });
+});
+
+const countingLookups = (called: unknown[]): LookupCallsPort =>
+  new LookupCalls(
+    partial<DefinedIntegrationsPort>({ ofTeam: async () => [] }),
+    partial<IntegrationRuntimePort>({
+      lookupTool: async () =>
+        partial<ResolvedTool>({
+          provided: ProvidedTool.of({
+            integration: IntegrationKey.of('tracker'),
+            name: 'state',
+            description: 'Reads the state of an issue',
+            backing: ToolBacking.action('state'),
+            readOnly: true,
+            approval: null,
+            inputs: [
+              {
+                name: 'issue',
+                schema: InputSchema.ofType('string', null),
+                description: null,
+                required: true,
+                defaulted: false,
+                stdin: false,
+              },
+            ],
+          }),
+          integration: partial<Integration>({
+            actsAs: ActsAs.team(),
+            key: IntegrationKey.of('tracker'),
+          }),
+          defaultFor: () => undefined,
+          attempt: async (inputs) => {
+            called.push(inputs);
+            return { kind: 'answered', output: { open: true }, usage: null };
+          },
+        }),
+    }),
+    partial<CallAuthResolver>({ of: async () => partial<CallAuth>({}) }),
+    partial<LoggerPort>({ info: vi.fn(), warn: vi.fn() }),
+    partial<TelemetryPort>({ count: vi.fn(), measure: vi.fn() }),
+  );
+
+const reacting = () =>
+  vi.fn(
+    async (
+      _workspaceId: unknown,
+      _teamId: unknown,
+      _happenings: Happened[],
+      _receivedAs: string | null,
+    ) => ({ kind: 'reacted' }) as const,
+  );
+
+const markValues = (
+  react: ReturnType<typeof reacting>,
+  call: number,
+): readonly string[] =>
+  (react.mock.calls[call]?.[2] ?? []).flatMap((each) =>
+    each.correlationKeys.marks.map((mark) => mark.value),
+  );
+
+describe('a polled event whose lookup calls a tool', () => {
+  const ROUTED = poll().replace(
+    // oxlint-disable-next-line no-template-curly-in-string -- the file's own expression syntax
+    "      when: '${{ item.done }}'\n",
+    `      when: '\${{ lookup.open }}'
+      lookup:
+        call: tracker.state
+        with:
+          issue: '\${{ item.id }}'
+`,
+  );
+
+  it('raises the items whose tool output when lets through', async () => {
+    const called: unknown[] = [];
+    const react = vi.fn(
+      async (
+        _workspaceId: unknown,
+        _teamId: unknown,
+        _happenings: Happened[],
+        _receivedAs: string | null,
+      ) => ({ kind: 'reacted' }) as const,
+    );
+    const lookups: LookupCallsPort = {
+      forRead: () => ({
+        call: async (_tool, written) => {
+          called.push(written);
+          return {
+            kind: 'answered',
+            output: { open: called.length === 2 },
+            usage: null,
+          };
+        },
+        request: () => true,
+        unwritten: () => undefined,
+      }),
+    };
+
+    await polling(
+      new FakePollCursors(),
+      async () => REPLY,
+      react,
+      ROUTED,
+      injecting().injection,
+      lookups,
+    ).processDue();
+
+    expect(called).toEqual([{ issue: 'ENG-1' }, { issue: 'ENG-2' }]);
+    expect(
+      react.mock.calls[0]?.[2].map((each) =>
+        each.correlationKeys.marks.map((mark) => mark.value),
+      ),
+    ).toEqual([['ENG-2']]);
+  });
+
+  it('reads the events past its limit of lookup calls on the next poll, and moves its cursor only then', async () => {
+    const ISSUES = 25;
+    const issues = Array.from({ length: ISSUES }, (_, at) => ({
+      id: `ENG-${at + 1}`,
+      done: true,
+    }));
+    const called: unknown[] = [];
+    const lookups = countingLookups(called);
+    const react = vi.fn(
+      async (
+        _workspaceId: unknown,
+        _teamId: unknown,
+        _happenings: Happened[],
+        _receivedAs: string | null,
+      ) => ({ kind: 'reacted' }) as const,
+    );
+    const cursors = new FakePollCursors();
+    let now = NOW;
+    const polls = polling(
+      cursors,
+      async () => ({
+        ...REPLY,
+        response: { issues, lastId: `ENG-${ISSUES}` },
+      }),
+      react,
+      ROUTED,
+      injecting().injection,
+      lookups,
+      () => now,
+    );
+    const raisedIn = (call: number) =>
+      (react.mock.calls[call]?.[2] ?? []).map((each) =>
+        each.correlationKeys.marks.map((mark) => mark.value).join(),
+      );
+
+    await polls.processDue();
+
+    expect(raisedIn(0)).toEqual(
+      issues.slice(0, LOOKUP_CALLS_PER_READ).map((each) => each.id),
+    );
+    expect(cursors.stateOf(TEAM, 'linear')).toMatchObject({ cursor: null });
+    expect(cursors.stateOf(TEAM, 'linear')?.handled).toHaveLength(
+      LOOKUP_CALLS_PER_READ,
+    );
+
+    now = new Date(NOW.getTime() + 61_000);
+    await polls.processDue();
+
+    expect(raisedIn(1)).toEqual(
+      issues.slice(LOOKUP_CALLS_PER_READ).map((each) => each.id),
+    );
+    expect(react.mock.calls[1]?.[3]).toBe(react.mock.calls[0]?.[3]);
+    expect(called).toHaveLength(ISSUES);
+    expect(cursors.stateOf(TEAM, 'linear')).toEqual({
+      cursor: `ENG-${ISSUES}`,
+      handled: [],
+      polledAt: now,
+    });
+  });
+
+  const issuesOf = (count: number, item: (at: number) => object) =>
+    Array.from({ length: count }, (_, at) => item(at));
+
+  const pollingOver = (
+    cursors: FakePollCursors,
+    react: ReturnType<typeof reacting>,
+    issues: () => readonly object[],
+    called: unknown[],
+    now: () => Date,
+    file = ROUTED,
+  ) =>
+    polling(
+      cursors,
+      async () => ({
+        ...REPLY,
+        response: { issues: issues(), lastId: 'ENG-9' },
+      }),
+      react,
+      file,
+      injecting().injection,
+      countingLookups(called),
+      now,
+    );
+
+  it('reads every one of the same items past its limit of lookup calls once', async () => {
+    const ISSUES = LOOKUP_CALLS_PER_READ + 5;
+    const called: unknown[] = [];
+    const react = reacting();
+    const cursors = new FakePollCursors();
+    let now = NOW;
+    const polls = pollingOver(
+      cursors,
+      react,
+      () => issuesOf(ISSUES, () => ({ id: 'ENG-1', done: true })),
+      called,
+      () => now,
+    );
+
+    await polls.processDue();
+    now = new Date(NOW.getTime() + 61_000);
+    await polls.processDue();
+
+    expect(called).toHaveLength(ISSUES);
+    expect(markValues(react, 0)).toHaveLength(LOOKUP_CALLS_PER_READ);
+    expect(markValues(react, 1)).toHaveLength(5);
+    expect(cursors.stateOf(TEAM, 'linear')).toMatchObject({
+      cursor: 'ENG-9',
+      handled: [],
+    });
+  });
+
+  it('does not read again what it read when its events change between polls of a page', async () => {
+    const ISSUES = LOOKUP_CALLS_PER_READ + 5;
+    const called: unknown[] = [];
+    const cursors = new FakePollCursors();
+    const issues = () =>
+      issuesOf(ISSUES, (at) => ({ id: `ENG-${at + 1}`, done: true }));
+    const EDITED = ROUTED.replace(
+      '    - forEach:',
+      `    - when: '\${{ false }}'
+      raise:
+        happening: linear.issue.seen
+        label: Seen
+        summary: Seen.
+        marks:
+          - kind: linear.issue
+            value: '\${{ body.lastId }}'
+    - forEach:`,
+    );
+
+    await pollingOver(
+      cursors,
+      reacting(),
+      issues,
+      called,
+      () => NOW,
+    ).processDue();
+    await pollingOver(
+      cursors,
+      reacting(),
+      issues,
+      called,
+      () => new Date(NOW.getTime() + 61_000),
+      EDITED,
+    ).processDue();
+
+    expect(cursors.stateOf(TEAM, 'linear')).toMatchObject({ cursor: 'ENG-9' });
+    expect(called).toHaveLength(ISSUES);
+  });
+
+  it('keeps no more than one page of what it read when the items of the page change', async () => {
+    const ISSUES = LOOKUP_CALLS_PER_READ + 5;
+    const called: unknown[] = [];
+    const cursors = new FakePollCursors();
+    let updated = 1;
+    let now = NOW;
+    const polls = pollingOver(
+      cursors,
+      reacting(),
+      () =>
+        issuesOf(ISSUES, (at) => ({
+          id: `ENG-${at + 1}`,
+          done: true,
+          updated,
+        })),
+      called,
+      () => now,
+    );
+
+    await polls.processDue();
+    const first = cursors.stateOf(TEAM, 'linear')?.handled ?? [];
+    updated = 2;
+    now = new Date(NOW.getTime() + 61_000);
+    await polls.processDue();
+    const second = cursors.stateOf(TEAM, 'linear')?.handled ?? [];
+
+    expect(first).toHaveLength(LOOKUP_CALLS_PER_READ);
+    expect(second).toHaveLength(LOOKUP_CALLS_PER_READ);
+    expect(second.filter((each) => first.includes(each))).toEqual([]);
+  });
+});
+
+describe('a polled event whose lookup sends a request', () => {
+  const REQUESTED = poll().replace(
+    // oxlint-disable-next-line no-template-curly-in-string -- the file's own expression syntax
+    "      when: '${{ item.done }}'\n",
+    `      when: '\${{ item.done }}'
+      lookup:
+        request:
+          method: GET
+          url: https://api.linear.app/issues/\${{ item.id }}
+        capture:
+          open: '\${{ response.open }}'
+`,
+  );
+  const BOTH = `${REQUESTED}    - forEach: '\${{ body.issues }}'
+      when: '\${{ lookup.open }}'
+      lookup:
+        call: tracker.state
+        with:
+          issue: '\${{ item.id }}'
+      raise:
+        happening: linear.issue.called
+        label: Called
+        summary: Called.
+        marks:
+          - kind: linear.issue
+            value: '\${{ item.id }}'
+`;
+  const ISSUES = 15;
+  const issues = Array.from({ length: ISSUES }, (_, at) => ({
+    id: `ENG-${at + 1}`,
+    done: true,
+  }));
+
+  it('counts its requests and the tool calls of other events in one limit, and reads the rest on the next poll', async () => {
+    const requested: unknown[] = [];
+    const called: unknown[] = [];
+    const react = reacting();
+    const cursors = new FakePollCursors();
+    let now = NOW;
+    const polls = polling(
+      cursors,
+      async (_request, against) => {
+        if ('item' in against) {
+          requested.push(against.item);
+          return { ...REPLY, response: { open: true } };
+        }
+
+        return { ...REPLY, response: { issues, lastId: 'ENG-15' } };
+      },
+      react,
+      BOTH,
+      injecting().injection,
+      countingLookups(called),
+      () => now,
+    );
+
+    await polls.processDue();
+
+    expect(requested).toHaveLength(ISSUES);
+    expect(called).toHaveLength(LOOKUP_CALLS_PER_READ - ISSUES);
+    expect(markValues(react, 0)).toHaveLength(LOOKUP_CALLS_PER_READ);
+    expect(cursors.stateOf(TEAM, 'linear')).toMatchObject({ cursor: null });
+
+    now = new Date(NOW.getTime() + 61_000);
+    await polls.processDue();
+
+    expect(requested).toHaveLength(ISSUES);
+    expect(called).toHaveLength(ISSUES);
+    expect(markValues(react, 1)).toHaveLength(
+      2 * ISSUES - LOOKUP_CALLS_PER_READ,
+    );
+    expect(cursors.stateOf(TEAM, 'linear')).toMatchObject({
+      cursor: 'ENG-15',
+      handled: [],
+    });
+  });
+});
+
+describe('a polled event over the whole response', () => {
+  it('reads it again when the response changed between polls of a page', async () => {
+    const called: unknown[] = [];
+    const react = reacting();
+    const cursors = new FakePollCursors();
+    let ready = false;
+    let now = NOW;
+    const READY = poll()
+      .replace(
+        // oxlint-disable-next-line no-template-curly-in-string -- the file's own expression syntax
+        "      when: '${{ item.done }}'\n",
+        `      when: '\${{ lookup.open }}'
+      lookup:
+        call: tracker.state
+        with:
+          issue: '\${{ item.id }}'
+`,
+      )
+      .replace(
+        '    - forEach:',
+        `    - when: '\${{ body.ready }}'
+      raise:
+        happening: linear.board.ready
+        label: Ready
+        summary: Ready.
+        marks:
+          - kind: linear.board
+            value: '\${{ body.board }}'
+    - forEach:`,
+      );
+    const polls = polling(
+      cursors,
+      async () => ({
+        ...REPLY,
+        response: {
+          issues: Array.from(
+            { length: LOOKUP_CALLS_PER_READ + 5 },
+            (_, at) => ({
+              id: `ENG-${at + 1}`,
+              done: true,
+            }),
+          ),
+          lastId: 'ENG-25',
+          board: 'BOARD-1',
+          ready,
+        },
+      }),
+      react,
+      READY,
+      injecting().injection,
+      countingLookups(called),
+      () => now,
+    );
+
+    await polls.processDue();
+
+    expect(markValues(react, 0)).not.toContain('BOARD-1');
+
+    ready = true;
+    now = new Date(NOW.getTime() + 61_000);
+    await polls.processDue();
+
+    expect(markValues(react, 1)).toContain('BOARD-1');
+    expect(called).toHaveLength(LOOKUP_CALLS_PER_READ + 5);
+    expect(cursors.stateOf(TEAM, 'linear')).toMatchObject({ cursor: 'ENG-25' });
+  });
+});
+
+describe('a polled event over items CEL writes', () => {
+  it('reads items that hold integers CEL counted, and moves its cursor', async () => {
+    const react = reacting();
+    const cursors = new FakePollCursors();
+    const COUNTED = poll().replace(
+      // oxlint-disable-next-line no-template-curly-in-string -- the file's own expression syntax
+      "    - forEach: '${{ body.issues }}'\n",
+      `    - forEach: '\${{ body.issues.map(each, {"id": each.id, "done": each.done, "of": size(body.issues)}) }}'
+`,
+    );
+
+    await polling(cursors, async () => REPLY, react, COUNTED).processDue();
+
+    expect(markValues(react, 0)).toEqual(['ENG-1']);
+    expect(cursors.stateOf(TEAM, 'linear')).toEqual({
+      cursor: 'ENG-2',
+      handled: [],
+      polledAt: NOW,
     });
   });
 });

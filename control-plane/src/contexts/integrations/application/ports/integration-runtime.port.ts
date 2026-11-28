@@ -3,12 +3,14 @@ import type {
   ToolCallInputs,
 } from '@integrations/application/dto/declared-tool.dto';
 import type { DefinedIntegration } from '@integrations/application/ports/defined-integrations.port';
+import type { LookupCalling } from '@integrations/application/ports/lookup-calls.port';
 import type { TaskView } from '@integrations/application/ports/tasks-for-hooks.port';
 import type { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
 import type { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
 import type { CallFailureFact } from '@integrations/domain/value-objects/hook-failure.vo';
 import type { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import type { Integration } from '@integrations/domain/value-objects/integration.vo';
+import type { MeteredUsage } from '@integrations/domain/value-objects/metered-usage.vo';
 import type { OAuthTokens } from '@integrations/domain/value-objects/oauth-tokens.vo';
 import type { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
 import type { OfferedTools } from '@integrations/domain/value-objects/offered-tools.vo';
@@ -81,6 +83,8 @@ export type PollResult =
       readonly kind: 'read';
       readonly cursor: string | null;
       readonly happenings: readonly Happened[];
+      readonly handled: readonly string[];
+      readonly unread: number;
     }
   | { readonly kind: 'failed'; readonly error: ServiceError };
 
@@ -161,10 +165,22 @@ export type RefreshResult =
   | { readonly kind: 'other-client' }
   | { readonly kind: 'not-refreshable' };
 
+export interface ToolAnswer {
+  readonly output: ToolOutput;
+  readonly usage: MeteredUsage | null;
+}
+
 export type CallAttempt =
-  | { readonly kind: 'answered'; readonly output: ToolOutput }
-  | { readonly kind: 'timed-out' }
-  | { readonly kind: 'failed'; readonly fact: CallFailureFact };
+  | ({ readonly kind: 'answered' } & ToolAnswer)
+  | {
+      readonly kind: 'timed-out';
+      readonly late: Promise<MeteredUsage | null>;
+    }
+  | {
+      readonly kind: 'failed';
+      readonly fact: CallFailureFact;
+      readonly usage: MeteredUsage | null;
+    };
 
 export interface ResolvedTool {
   readonly integration: Integration;
@@ -190,7 +206,9 @@ export interface IntegrationRuntimePort {
     definitions: readonly DefinedIntegration[],
     integration: Integration,
     cursor: string | null,
+    handled: ReadonlySet<string>,
     callAuth: CallAuth,
+    calling: LookupCalling,
   ): Promise<PollResult>;
 
   runSchedule(
@@ -211,6 +229,12 @@ export interface IntegrationRuntimePort {
     definitions: readonly DefinedIntegration[],
     tool: ToolName,
     task: TaskView,
+  ): Promise<ResolvedTool | null>;
+
+  lookupTool(
+    definitions: readonly DefinedIntegration[],
+    tool: ToolName,
+    teamId: TeamId,
   ): Promise<ResolvedTool | null>;
 
   refresh(

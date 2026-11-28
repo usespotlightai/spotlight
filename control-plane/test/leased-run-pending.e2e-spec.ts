@@ -18,6 +18,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { insertRuns } from './support/ended-runs';
 import { aDispatch } from './support/runs';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
@@ -103,7 +104,7 @@ const leasedRun = (
   runId: string,
   requester: { kind: string; id: string; token: string | null },
 ) =>
-  db.insert(schema.run).values({
+  insertRuns(db, {
     id: runId,
     workspaceId: 'ws_1',
     harness: 'dev',

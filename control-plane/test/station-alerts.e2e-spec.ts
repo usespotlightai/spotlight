@@ -28,6 +28,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
+import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
 import { aDispatch, outcomeOf, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
@@ -72,7 +73,7 @@ const inboxRequestOf = async (taskId: string) => {
 const ranAndEnded = async (minutesAgo: number) => {
   const runId = randomUUID();
 
-  await db.insert(schema.run).values({
+  await insertRuns(db, {
     id: runId,
     workspaceId: team.workspaceId.value,
     harness: 'dev',

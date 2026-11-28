@@ -3,6 +3,7 @@ import type { LifecycleHookTriggers } from '@integrations/application/services/l
 import type { RunBeforeHooks } from '@integrations/application/services/run-before-hooks.service';
 import type { HookDecision as FiredDecision } from '@integrations/domain/value-objects/hook-decision.vo';
 import { HookEventFacts } from '@integrations/domain/value-objects/hook-event-facts.vo';
+import { HookKey } from '@integrations/domain/value-objects/hook-key.vo';
 import { HookOccurrenceKey } from '@integrations/domain/value-objects/hook-occurrence-key.vo';
 import { TaskViewMapper } from '@integrations/infrastructure/acl/task-view.mapper';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -10,13 +11,17 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import type {
   BeforeHookEvent,
+  GatedHookEvent,
   HookDecision,
   LifecycleHooksPort,
+  PlannedHookDto,
+  ReplayHookDecision,
+  RunStartHookDecision,
   ToolUsedHookEvent,
 } from '@work/application/ports/lifecycle-hooks.port';
 import type { TaskViewDto } from '@work/application/ports/task-views.port';
 
-const beforeFactsOf = (event: BeforeHookEvent): HookEventFacts => {
+const beforeFactsOf = (event: GatedHookEvent): HookEventFacts => {
   switch (event.on) {
     case 'tool.using':
       return HookEventFacts.of({
@@ -24,8 +29,6 @@ const beforeFactsOf = (event: BeforeHookEvent): HookEventFacts => {
         tool: Tool.of(event.tool),
         inputs: event.inputs,
       });
-    case 'run.starting':
-      return HookEventFacts.of({ on: event.on });
     case 'handover.submitting':
       return HookEventFacts.of({
         on: event.on,
@@ -48,6 +51,26 @@ const decisionOf = (decision: FiredDecision): HookDecision =>
     ? { kind: 'allowed' }
     : { kind: 'denied', reason: decision.denyReason };
 
+const startDecisionOf = (decision: FiredDecision): RunStartHookDecision =>
+  decision.denyReason === null
+    ? {
+        kind: 'allowed',
+        sections: decision.sections.map(({ hook, text }) => ({ hook, text })),
+      }
+    : { kind: 'denied', reason: decision.denyReason };
+
+const replayDecisionOf = (decision: FiredDecision): ReplayHookDecision =>
+  decision.denyReason === null
+    ? {
+        kind: 'allowed',
+        sections: decision.sections.map(({ hook, text }) => ({ hook, text })),
+        skipped: decision.skipped.map(({ hook, because }) => ({
+          hook,
+          because,
+        })),
+      }
+    : { kind: 'denied', reason: decision.denyReason };
+
 export class LifecycleHooks implements LifecycleHooksPort {
   constructor(
     private readonly listening: HooksListening,
@@ -61,14 +84,47 @@ export class LifecycleHooks implements LifecycleHooksPort {
 
   async before(
     task: TaskViewDto,
-    instance: BeforeHookEvent,
-    until?: Date,
+    instance: GatedHookEvent,
   ): Promise<HookDecision> {
     return decisionOf(
       await this.beforeHooks.decide(
         TaskViewMapper.toView(task),
         beforeFactsOf(instance),
-        until ?? null,
+        null,
+      ),
+    );
+  }
+
+  async beforeRunStart(
+    task: TaskViewDto,
+    until: Date,
+  ): Promise<RunStartHookDecision> {
+    return startDecisionOf(
+      await this.beforeHooks.decide(
+        TaskViewMapper.toView(task),
+        HookEventFacts.of({ on: 'run.starting' }),
+        until,
+      ),
+    );
+  }
+
+  async beforeReplayStart(
+    task: TaskViewDto,
+    until: Date,
+    planned: readonly PlannedHookDto[],
+  ): Promise<ReplayHookDecision> {
+    return replayDecisionOf(
+      await this.beforeHooks.decide(
+        TaskViewMapper.toView(task),
+        HookEventFacts.of({ on: 'run.starting' }),
+        until,
+        {
+          kind: 'replay',
+          planned: planned.map(({ key, definition, removed }) => ({
+            key: HookKey.of(key),
+            definition: removed ? null : definition,
+          })),
+        },
       ),
     );
   }

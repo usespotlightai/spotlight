@@ -1,4 +1,5 @@
 import { scopedTo } from '@identity/application/ports/workspace-outbound-scope.fake-spec';
+import { callingNothing } from '@integrations/application/ports/lookup-calls.fake-spec';
 import {
   compileIntegration,
   type ReadableIntegration,
@@ -95,6 +96,7 @@ const runtimeFor = (...hosts: string[]) => {
       unlimited,
       scopedTo(...hosts),
       async () => null,
+      () => callingNothing,
     ),
   };
 };
@@ -116,7 +118,8 @@ describe('a webhook within the workspace’s outbound hosts', () => {
 
   it('never fetches a file from a host the workspace does not allow', async () => {
     const read = firstOf(
-      await runtimeFor('api.tracker.example').runtime.read(delivered),
+      (await runtimeFor('api.tracker.example').runtime.read(delivered))
+        .happenings,
     );
 
     await expect(read?.attachments?.[0]?.fetch()).rejects.toThrow(

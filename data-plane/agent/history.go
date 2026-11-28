@@ -303,10 +303,14 @@ func runRow(run protocol.HistoryRun) []string {
 	if outcome.HumanAction != nil {
 		humanAction = outcome.HumanAction.Kind
 	}
-	if usage := outcome.Usage; usage != nil {
-		steps = strconv.Itoa(usage.Steps)
-		if usage.Cost != nil {
-			cost = money(*usage.Cost, usage.Currency)
+	if usage := outcome.Usage; usage != nil && !usage.Known {
+		cost, steps = "unknown", "unknown"
+	} else if usage != nil {
+		if usage.Steps != nil {
+			steps = strconv.Itoa(*usage.Steps)
+		}
+		if usage.TotalCost != nil {
+			cost = money(*usage.TotalCost, usage.Currency)
 		}
 		if usage.Ms != nil {
 			took = tookMs(*usage.Ms)

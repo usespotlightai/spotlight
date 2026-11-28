@@ -99,6 +99,11 @@ import {
   PEOPLE,
   type PeoplePort,
 } from '@replays/application/ports/people.port';
+import { PLANNED_HOOKS } from '@replays/application/ports/planned-hooks.port';
+import {
+  REPLAY_START_HOOKS,
+  type ReplayStartHooksPort,
+} from '@replays/application/ports/replay-start-hooks.port';
 import { REPLAYED_CANDIDATES_READER } from '@replays/application/ports/replayed-candidates-reader.port';
 import { RUNS, type RunsPort } from '@replays/application/ports/runs.port';
 import {
@@ -163,6 +168,7 @@ import { OpenConfigPullRequests } from '@replays/application/services/open-confi
 import { PairReplayEntries } from '@replays/application/services/pair-replay-entries.service';
 import { PendingSearchSteps } from '@replays/application/services/pending-search-steps.service';
 import { PickSearchCandidates } from '@replays/application/services/pick-search-candidates.service';
+import { PlannedStartHooks } from '@replays/application/services/planned-start-hooks.service';
 import { PurgeOrphanedReplayRunDecisions } from '@replays/application/services/purge-orphaned-replay-run-decisions.service';
 import { ReconcileConfigPullRequests } from '@replays/application/services/reconcile-config-pull-requests.service';
 import { RecordLineChange } from '@replays/application/services/record-line-change.service';
@@ -172,6 +178,7 @@ import { RecordReplayRunEnding } from '@replays/application/services/record-repl
 import { RecordReplayRunUsage } from '@replays/application/services/record-replay-run-usage.service';
 import { RecordReplayVerdict } from '@replays/application/services/record-replay-verdict.service';
 import { RecordSearchProgress } from '@replays/application/services/record-search-progress.service';
+import { RecordSkippedHooks } from '@replays/application/services/record-skipped-hooks.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import { ReplayRunDispatch } from '@replays/application/services/replay-run-dispatch.service';
 import { ReplaysAccess } from '@replays/application/services/replays-access.service';
@@ -216,6 +223,9 @@ import { InsightsPairJudge } from '@replays/infrastructure/acl/insights-pair-jud
 import { Insights } from '@replays/infrastructure/acl/insights.adapter';
 import { Lines } from '@replays/infrastructure/acl/lines.adapter';
 import { People } from '@replays/infrastructure/acl/people.adapter';
+import { PlannedHooksReader } from '@replays/infrastructure/acl/planned-hooks.adapter';
+import { ReplayRunStartGate } from '@replays/infrastructure/acl/replay-run-start-gate';
+import { ReplayStartHooks } from '@replays/infrastructure/acl/replay-start-hooks.adapter';
 import { Runs } from '@replays/infrastructure/acl/runs.adapter';
 import { SearchNotices } from '@replays/infrastructure/acl/search-notices.adapter';
 import { StartingPointHolds } from '@replays/infrastructure/acl/starting-point-holds.adapter';
@@ -263,6 +273,10 @@ import {
   RUN_REQUESTER_LABELS,
   type RunRequesterLabelsPort,
 } from '@runs/application/ports/run-requester-labels.port';
+import {
+  RUN_START_GATES,
+  type RunStartGatesPort,
+} from '@runs/application/ports/run-start-gates.port';
 import {
   RUNS as WORK_RUNS,
   type RunsPort as WorkRunsPort,
@@ -325,6 +339,10 @@ import {
   TRACE_SCOPES,
   type TraceScopesPort,
 } from '@work/application/ports/trace-scopes.port';
+import {
+  TRIAL_START_HOOKS,
+  type TrialStartHooksPort,
+} from '@work/application/ports/trial-start-hooks.port';
 import {
   TRIALABLE_RUNS,
   type TrialableRunsPort,
@@ -393,6 +411,35 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     useFactory: (trials: WorkStationTrialsPort) => new StationTrials(trials),
   },
   {
+    provide: REPLAY_START_HOOKS,
+    inject: [TRIAL_START_HOOKS],
+    useFactory: (hooks: TrialStartHooksPort) => new ReplayStartHooks(hooks),
+  },
+  {
+    provide: PlannedStartHooks,
+    inject: [
+      REPLAY_START_HOOKS,
+      DrizzleReplayRepository,
+      DrizzleCandidateRepository,
+    ],
+    useFactory: (
+      hooks: ReplayStartHooksPort,
+      replays: DrizzleReplayRepository,
+      candidates: DrizzleCandidateRepository,
+    ) => new PlannedStartHooks(hooks, replays, candidates),
+  },
+  {
+    provide: ReplayRunStartGate,
+    inject: [RUN_START_GATES, PlannedStartHooks],
+    useFactory: (gates: RunStartGatesPort, hooks: PlannedStartHooks) => {
+      const gate = new ReplayRunStartGate(hooks);
+
+      gates.register(gate);
+
+      return gate;
+    },
+  },
+  {
     provide: REPLAYS_LINES,
     inject: [LINES, LINE_RESOURCES],
     useFactory: (lines: LinesPort, resources: LineResourcesPort) =>
@@ -454,6 +501,12 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     inject: [SECRET_USES, TEAM_CONFIGURATION],
     useFactory: (uses: SecretUsesPort, configuration: TeamConfigurationPort) =>
       new DependencyFactsReader(uses, configuration),
+  },
+  {
+    provide: PLANNED_HOOKS,
+    inject: [TEAM_CONFIGURATION],
+    useFactory: (configuration: TeamConfigurationPort) =>
+      new PlannedHooksReader(configuration),
   },
   {
     provide: STATION_SOURCE_EDITOR,
@@ -871,6 +924,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     LOGGER,
     JudgeCalibrations,
     DEPENDENCY_FACTS,
+    PLANNED_HOOKS,
   ]),
   ...bindQueryHandler(ReadReplayCheckQuery, ReadReplayCheckHandler, [
     ReplaysAccess,
@@ -1827,6 +1881,15 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     ) => new RecordReplayRunUsage(replays, transaction, clock),
   },
   {
+    provide: RecordSkippedHooks,
+    inject: [DrizzleReplayRepository, TRANSACTION, CLOCK],
+    useFactory: (
+      replays: DrizzleReplayRepository,
+      transaction: TransactionPort,
+      clock: ClockPort,
+    ) => new RecordSkippedHooks(replays, transaction, clock),
+  },
+  {
     provide: HoldSetStartingPoints,
     inject: [DrizzleReplaySetRepository, REPLAYS_STARTING_POINT_HOLDS],
     useFactory: (
@@ -1988,6 +2051,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       EventSubscribers,
       RecordReplayRunEnding,
       RecordReplayRunUsage,
+      RecordSkippedHooks,
       RecordReplayChangeReview,
       RequestReplayJudging,
       RequestReplayRejudging,
@@ -2033,6 +2097,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       subscribers: EventSubscribers,
       ending: RecordReplayRunEnding,
       recordingUsage: RecordReplayRunUsage,
+      skippingHooks: RecordSkippedHooks,
       reviewing: RecordReplayChangeReview,
       requestingJudging: RequestReplayJudging,
       requestingRejudging: RequestReplayRejudging,
@@ -2078,6 +2143,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         replaysSubscribers({
           ending,
           recordingUsage,
+          skippingHooks,
           reviewing,
           requestingJudging,
           requestingRejudging,

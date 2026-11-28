@@ -16,8 +16,8 @@ const models = [
   {
     kind: 'model' as const,
     key: 'claude-sonnet-5-5',
-    amount: 40,
-    share: 0.8,
+    amount: 36,
+    share: 0.72,
     runs: 30,
     traced: true,
   },
@@ -27,6 +27,14 @@ const models = [
     amount: 10,
     share: 0.2,
     runs: 12,
+    traced: true,
+  },
+  {
+    kind: 'tool-models' as const,
+    key: null,
+    amount: 4,
+    share: 0.08,
+    runs: 9,
     traced: true,
   },
 ];

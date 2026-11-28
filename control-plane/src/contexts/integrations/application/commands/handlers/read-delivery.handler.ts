@@ -3,14 +3,22 @@ import type { CausationPort } from '@integrations/application/ports/causation.po
 import type { DeliveryReactionsPort } from '@integrations/application/ports/delivery-reactions.port';
 import type { DeliveryReaderPort } from '@integrations/application/ports/delivery-reader.port';
 import type { HookFiringHistoryPort } from '@integrations/application/ports/hook-firing-history.port';
+import { LOOKUP_CALLS_PER_READ } from '@integrations/application/services/lookup-calls.service';
 import type { ProviderForDelivery } from '@integrations/application/services/provider-for-delivery.service';
 import { CauseLinks } from '@integrations/domain/services/cause-links';
 import { CausalChain } from '@integrations/domain/value-objects/causal-chain.vo';
-import type { DeliveryFailure } from '@integrations/domain/value-objects/delivery-failure.vo';
+import { DeliveryFailure } from '@integrations/domain/value-objects/delivery-failure.vo';
 import type { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+
+const unreadFailureOf = (unread: number): DeliveryFailure | null =>
+  unread === 0
+    ? null
+    : DeliveryFailure.permanent(
+        `The delivery reached the limit of ${LOOKUP_CALLS_PER_READ} lookup calls in one read, so it did not read ${unread} of its events`,
+      );
 
 export class ReadDeliveryHandler implements CommandHandlerPort<
   ReadDeliveryCommand,
@@ -67,10 +75,14 @@ export class ReadDeliveryHandler implements CommandHandlerPort<
       }
 
       const news = reading.happenings.filter((each) => !each.ourOwn);
+      const unread = unreadFailureOf(reading.unread);
 
       if (news.length === 0) {
-        this.ignored(stored, 'nothing-new');
-        return null;
+        if (!unread) {
+          this.ignored(stored, 'nothing-new');
+        }
+
+        return unread;
       }
 
       const workspaceId = await provider.routes(delivered);
@@ -85,7 +97,7 @@ export class ReadDeliveryHandler implements CommandHandlerPort<
         ? await this.history.chainOf(workspaceId, cause)
         : null;
 
-      return this.causation.runWith(
+      const failure = await this.causation.runWith(
         this.deliveryChain(fired, stored.integration),
         () =>
           this.reactions.react(
@@ -95,6 +107,8 @@ export class ReadDeliveryHandler implements CommandHandlerPort<
             stored.receivedAs,
           ),
       );
+
+      return failure ?? unread;
     }
   }
 

@@ -33,6 +33,7 @@ import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { PlannedReference } from '@replays/domain/value-objects/planned-reference.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
+import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
@@ -134,6 +135,7 @@ describe('ReadReplayedCandidatesHandler', () => {
       changedFrom: StationChanges.none(LIVE_FINGERPRINT),
       reference: PlannedReference.of({ pullRequest: 3 }),
       line: null,
+      hooks: ReplayedHooks.none(),
     });
 
     await memory.candidateRepository.add(planned);

@@ -195,12 +195,21 @@ export const runRecord = pgTable(
     changedLines: integer('changed_lines'),
     contextTokens: integer('context_tokens'),
     contextWindow: integer('context_window'),
-    cost: amount('cost'),
-    currency: text('currency'),
+    harnessCost: amount('harness_cost'),
+    harnessCurrency: text('harness_currency'),
     inputTokens: bigint('input_tokens', { mode: 'number' }),
     outputTokens: bigint('output_tokens', { mode: 'number' }),
     cacheReadTokens: bigint('cache_read_tokens', { mode: 'number' }),
     cacheWriteTokens: bigint('cache_write_tokens', { mode: 'number' }),
+    meteredCalls: integer('metered_calls').notNull().default(0),
+    meteredInputTokens: bigint('metered_input_tokens', { mode: 'number' })
+      .notNull()
+      .default(0),
+    meteredOutputTokens: bigint('metered_output_tokens', { mode: 'number' })
+      .notNull()
+      .default(0),
+    meteredCost: amount('metered_cost'),
+    meteredCurrency: text('metered_currency'),
     tools: jsonb('tools').$type<StoredTools>(),
     dismissals: jsonb('dismissals')
       .$type<StoredDismissal[]>()
@@ -218,7 +227,18 @@ export const runRecord = pgTable(
     version: integer('version').notNull().default(0),
   },
   (table) => [
-    check('run_record_currency_code', isCurrencyCode(table.currency)),
+    check(
+      'run_record_harness_currency_code',
+      isCurrencyCode(table.harnessCurrency),
+    ),
+    check(
+      'run_record_metered_currency_code',
+      isCurrencyCode(table.meteredCurrency),
+    ),
+    check(
+      'run_record_metered_cost_paired',
+      sql`(${table.meteredCost} is null) = (${table.meteredCurrency} is null)`,
+    ),
     index('run_record_team_idx').on(table.teamId, table.endedAt),
     index('run_record_task_idx').on(table.taskId, table.endedAt),
     index('run_record_workspace_idx').on(table.workspaceId),
@@ -277,12 +297,21 @@ export const runFact = pgTable(
     changedLines: integer('changed_lines'),
     contextTokens: integer('context_tokens'),
     contextWindow: integer('context_window'),
-    cost: amount('cost'),
-    currency: text('currency'),
+    harnessCost: amount('harness_cost'),
+    harnessCurrency: text('harness_currency'),
     inputTokens: bigint('input_tokens', { mode: 'number' }),
     outputTokens: bigint('output_tokens', { mode: 'number' }),
     cacheReadTokens: bigint('cache_read_tokens', { mode: 'number' }),
     cacheWriteTokens: bigint('cache_write_tokens', { mode: 'number' }),
+    meteredCalls: integer('metered_calls').notNull().default(0),
+    meteredInputTokens: bigint('metered_input_tokens', { mode: 'number' })
+      .notNull()
+      .default(0),
+    meteredOutputTokens: bigint('metered_output_tokens', { mode: 'number' })
+      .notNull()
+      .default(0),
+    meteredCost: amount('metered_cost'),
+    meteredCurrency: text('metered_currency'),
     tools: jsonb('tools').$type<StoredTools>(),
     dismissals: jsonb('dismissals').$type<StoredDismissal[]>().notNull(),
     memories: jsonb('memories').$type<StoredMemories>().notNull(),
@@ -294,7 +323,18 @@ export const runFact = pgTable(
     pullRequestClosedAt: timestamptz('pull_request_closed_at'),
   },
   (table) => [
-    check('run_fact_currency_code', isCurrencyCode(table.currency)),
+    check(
+      'run_fact_harness_currency_code',
+      isCurrencyCode(table.harnessCurrency),
+    ),
+    check(
+      'run_fact_metered_currency_code',
+      isCurrencyCode(table.meteredCurrency),
+    ),
+    check(
+      'run_fact_metered_cost_paired',
+      sql`(${table.meteredCost} is null) = (${table.meteredCurrency} is null)`,
+    ),
     index('run_fact_team_ended_idx').on(
       table.workspaceId,
       table.teamId,
@@ -515,12 +555,26 @@ export const chatRunSpend = pgTable(
     harness: text('harness').notNull(),
     model: text('model'),
     repositories: jsonb('repositories').$type<string[]>().notNull(),
-    cost: amount('cost'),
-    currency: text('currency'),
+    harnessCost: amount('harness_cost'),
+    harnessCurrency: text('harness_currency'),
+    meteredCalls: integer('metered_calls').notNull().default(0),
+    meteredCost: amount('metered_cost'),
+    meteredCurrency: text('metered_currency'),
     spentAt: timestamptz('spent_at').notNull(),
   },
   (table) => [
-    check('chat_run_spend_currency_code', isCurrencyCode(table.currency)),
+    check(
+      'chat_run_spend_harness_currency_code',
+      isCurrencyCode(table.harnessCurrency),
+    ),
+    check(
+      'chat_run_spend_metered_currency_code',
+      isCurrencyCode(table.meteredCurrency),
+    ),
+    check(
+      'chat_run_spend_metered_cost_paired',
+      sql`(${table.meteredCost} is null) = (${table.meteredCurrency} is null)`,
+    ),
     index('chat_run_spend_team_idx').on(
       table.workspaceId,
       table.teamId,

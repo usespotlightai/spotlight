@@ -35,6 +35,7 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import { PlannedReference } from '@replays/domain/value-objects/planned-reference.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
+import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
@@ -323,6 +324,7 @@ describe('replays, candidates and sets a search stores', () => {
         changedFrom: StationChanges.none(LIVE_FINGERPRINT),
         reference: PlannedReference.of({ commit: 'abcdef0', pullRequest: 7 }),
         line: null,
+        hooks: ReplayedHooks.none(),
       }),
     );
 

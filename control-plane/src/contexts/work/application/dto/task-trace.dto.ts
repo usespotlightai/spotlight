@@ -50,6 +50,15 @@ export interface TraceConnectionDto {
   readonly count: number;
 }
 
+export type TraceSpendDto =
+  | {
+      readonly known: true;
+      readonly totalCost: number | null;
+      readonly meteredCost: number | null;
+      readonly currency: string | null;
+    }
+  | { readonly known: false };
+
 export interface TraceNodeDto {
   readonly id: string;
   readonly kind: NodeKind;
@@ -57,8 +66,7 @@ export interface TraceNodeDto {
   readonly startedAt: string;
   readonly ms: number;
   readonly category: Category;
-  readonly cost: number | null;
-  readonly currency: string | null;
+  readonly spend: TraceSpendDto | null;
   readonly step: JournalStepDto | null;
   readonly place: number | null;
   readonly span: RunSpanDto | null;

@@ -60,13 +60,14 @@ export function CostSlices({ slicesOf, currency, named }: CostSlicesProps) {
         >
           {slices.map((slice) => {
             const label = named(slice.kind, slice.key);
-            const filter = slice.traced
-              ? sliceFilter(dimension, slice.key)
-              : null;
+            const filter =
+              slice.traced && slice.kind !== 'tool-models'
+                ? sliceFilter(dimension, slice.key)
+                : null;
 
             return (
               <li
-                key={slice.key ?? 'none'}
+                key={`${slice.kind}:${slice.key ?? ''}`}
                 data-slot="cost-slice"
                 className={cn(TABLE_ROW, ROW_DIVIDER)}
               >

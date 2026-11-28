@@ -7,10 +7,15 @@ import { RecordToolOutputHandler } from '@integrations/application/commands/hand
 import type { ToolCallInputs } from '@integrations/application/dto/declared-tool.dto';
 import type { DefinedIntegrationsPort } from '@integrations/application/ports/defined-integrations.port';
 import type { InboxLinksPort } from '@integrations/application/ports/inbox-links.port';
+import type {
+  MeteredCall,
+  MeteredCallsPort,
+} from '@integrations/application/ports/metered-calls.port';
 import { noFiles } from '@integrations/application/ports/notice-file-reader.fake-spec';
 import type { OAuth2ClientsPort } from '@integrations/application/ports/oauth2-clients.port';
 import type { OutboundLimitsPort } from '@integrations/application/ports/outbound-limits.port';
 import { ResolveToolForRun } from '@integrations/application/services/resolve-tool-for-run.service';
+import { UnmeteredCalls } from '@integrations/application/services/unmetered-calls.service';
 import { PersonToolPolicy } from '@integrations/domain/aggregates/person-tool-policy.aggregate';
 import { SpecDocument } from '@integrations/domain/aggregates/spec-document.aggregate';
 import { ContentHash } from '@integrations/domain/value-objects/content-hash.vo';
@@ -58,6 +63,8 @@ import {
 } from '@integrations/integrations.tool-answers.fake-spec';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
 import { fieldOf } from '@platform/json/field-of';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -68,14 +75,27 @@ import type { Mock } from 'vitest';
 import { describe, expect, it, vi } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 
+const METERED_AT = new Date('2026-11-27T10:00:00Z');
+
 const integrationToolCalls = (
-  ...[defined, runtime, auth, inferring, personRules, links]: [
+  ...[
+    defined,
+    runtime,
+    auth,
+    inferring,
+    personRules,
+    links,
+    meters,
+    telemetry,
+  ]: [
     ConstructorParameters<typeof ResolveToolForRun>[0],
     ConstructorParameters<typeof ResolveToolForRun>[1],
     ConstructorParameters<typeof ResolveToolForRun>[2],
     ConstructorParameters<typeof RecordToolOutputHandler>[0],
     ConstructorParameters<typeof ResolveToolForRun>[3],
     ConstructorParameters<typeof ResolveToolForRun>[4],
+    MeteredCallsPort?,
+    TelemetryPort?,
   ]
 ) =>
   new IntegrationToolCalls(
@@ -86,6 +106,13 @@ const integrationToolCalls = (
       personRules,
       links,
       new RecordToolOutputHandler(inferring),
+      meters ?? { record: async () => 'journalled' },
+      new UnmeteredCalls(
+        telemetry ??
+          partial<TelemetryPort>({ count: () => {}, measure: () => {} }),
+        { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
+      ),
+      partial<ClockPort>({ now: () => METERED_AT }),
       { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
     ),
   );
@@ -170,6 +197,8 @@ const using = (
     schemas?: InMemoryInferredOutputSchemas;
     policies?: InMemoryPersonToolPolicies;
     limits?: OutboundLimitsPort;
+    meters?: MeteredCallsPort;
+    telemetry?: TelemetryPort;
   } = {},
 ) => {
   const run = vi.fn(
@@ -186,6 +215,8 @@ const using = (
     inferringInto(schemas),
     personRulesFrom(over.policies),
     NO_LINKS,
+    over.meters,
+    over.telemetry,
   );
 
   const resolving = (tool: string, marked = true) =>
@@ -207,6 +238,174 @@ const usingApproved = () =>
       '    action: comment\n    approval:\n      because: It posts publicly, under the team’s name.\n',
     ),
   });
+
+const CLAIRIC = `integration: clairic
+actions:
+  extract:
+    request:
+      method: POST
+      url: https://api.cloudflare.com/client/v4/accounts/acme/ai/run/clairic
+      body:
+        prompt: '\${{ inputs.text }}'
+    usage:
+      inputTokens: '\${{ response.result.usage.prompt_tokens }}'
+      outputTokens: '\${{ response.result.usage.completion_tokens }}'
+      cost: '\${{ double(response.result.usage.prompt_tokens) * 0.000001 }}'
+      currency: USD
+      model: clairic-extract-1
+tools:
+  extract:
+    action: extract
+    description: Extract the fields of a bug report.
+    inputs:
+      text:
+        required: true
+    output: '\${{ response.result.response }}'
+`;
+
+const clairicAnswering = (
+  usage: Readonly<Record<string, unknown>>,
+  status = 200,
+) => {
+  const recorded: MeteredCall[] = [];
+  const { tools } = using(
+    {
+      ok: status < 400,
+      status,
+      response: { result: { response: 'a crash on save', usage } },
+      capture: {},
+    },
+    {
+      file: CLAIRIC,
+      meters: {
+        record: async (run, call) => {
+          expect(run.runId.value).toBe(ATTEMPT.runId);
+          expect(run.attempt).toBe(ATTEMPT.attempt);
+          recorded.push(call);
+
+          return 'journalled';
+        },
+      },
+    },
+  );
+
+  const called = async () => {
+    const resolved = await resolvedTool(
+      tools.resolve('clairic.extract', task(), ATTEMPT, null),
+    );
+
+    return resolved.call({ text: 'It crashes when I save.' });
+  };
+  const extract = async () => answerOf(called());
+
+  return { extract, called, recorded };
+};
+
+describe('a tool whose action reports what its model used', () => {
+  it('measures what a call used when no run takes its usage', async () => {
+    const count = vi.fn();
+    const measure = vi.fn();
+    const { tools } = using(
+      {
+        ok: true,
+        status: 200,
+        response: {
+          result: {
+            response: 'a crash on save',
+            usage: { prompt_tokens: 1_000, completion_tokens: 30 },
+          },
+        },
+        capture: {},
+      },
+      {
+        file: CLAIRIC,
+        meters: { record: async () => 'no-run' },
+        telemetry: partial<TelemetryPort>({ count, measure }),
+      },
+    );
+    const resolved = await resolvedTool(
+      tools.resolve('clairic.extract', task(), ATTEMPT, null),
+    );
+
+    await resolved.call({ text: 'It crashes when I save.' });
+
+    const attributes = {
+      'spotlight.integration': 'clairic',
+      'spotlight.tool': 'clairic.extract',
+      'spotlight.unmetered_call.caller': 'agent',
+      'spotlight.unmetered_call.reason': 'no-run',
+      'spotlight.unmetered_call.priced': 'yes',
+    };
+    expect(count).toHaveBeenCalledWith('spotlight.unmetered_calls', attributes);
+    expect(measure).toHaveBeenCalledWith(
+      'spotlight.unmetered_call.tokens',
+      1_000,
+      {
+        ...attributes,
+        'spotlight.unmetered_call.direction': 'input',
+      },
+    );
+    expect(measure).toHaveBeenCalledWith(
+      'spotlight.unmetered_call.cost',
+      0.001,
+      {
+        ...attributes,
+        'spotlight.unmetered_call.currency': 'USD',
+      },
+    );
+  });
+
+  it('records the tokens and cost against the run attempt that called it', async () => {
+    const { extract, recorded } = clairicAnswering({
+      prompt_tokens: 1_000,
+      completion_tokens: 30,
+    });
+
+    await expect(extract()).resolves.toBe('a crash on save');
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]?.tool.value).toBe('clairic.extract');
+    expect(recorded[0]?.integration.value).toBe('clairic');
+    expect(recorded[0]?.hook).toBeNull();
+    expect(recorded[0]?.at).toEqual(METERED_AT);
+    expect(recorded[0]?.usage).toEqual({
+      model: 'clairic-extract-1',
+      inputTokens: 1_000,
+      outputTokens: 30,
+      cost: { amount: 0.001, currency: 'USD' },
+      unread: [],
+    });
+  });
+
+  it('answers and records an unpriced call when the response does not say what it used', async () => {
+    const { extract, recorded } = clairicAnswering({ prompt_tokens: 'lots' });
+
+    await expect(extract()).resolves.toBe('a crash on save');
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]?.usage).toMatchObject({
+      inputTokens: null,
+      outputTokens: null,
+      cost: null,
+      unread: ['cost', 'input_tokens', 'output_tokens'],
+    });
+  });
+});
+
+describe('a tool whose action reports what its model used, when the call fails', () => {
+  it('records what the failed call used, read from its response', async () => {
+    const { called, recorded } = clairicAnswering(
+      { prompt_tokens: 1_000, completion_tokens: 0 },
+      500,
+    );
+
+    await expect(called()).resolves.toMatchObject({ outcome: 'failed' });
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]?.usage).toMatchObject({
+      inputTokens: 1_000,
+      outputTokens: 0,
+      cost: { amount: 0.001, currency: 'USD' },
+    });
+  });
+});
 
 describe('IntegrationToolCalls', () => {
   it('resolves a tool the team’s integrations declare, as they declare it', async () => {

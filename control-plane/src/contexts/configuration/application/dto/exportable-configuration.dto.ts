@@ -135,6 +135,7 @@ export type ExportableResourceDto =
       readonly when: string | null;
       readonly vars: Readonly<Record<string, string>>;
       readonly steps: readonly HookConfigStep[];
+      readonly brief: string | null;
       readonly signing: HookConfigSigning | null;
       readonly failure: string | null;
       readonly timeoutSeconds: number | null;

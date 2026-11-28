@@ -113,10 +113,13 @@ func scoreOf(candidate protocol.HistoryCandidate) candidateScore {
 	failed := map[string]bool{}
 
 	for _, run := range candidate.Runs {
-		if run.Usage != nil && run.Usage.Cost != nil && run.Usage.Currency != nil {
-			score.Spent[*run.Usage.Currency] += *run.Usage.Cost
-		} else {
+		if run.Usage == nil || !run.Usage.Known || run.Usage.UnpricedCalls == nil {
 			score.Unpriced++
+		} else {
+			for _, cost := range run.Usage.SpentCosts {
+				score.Spent[cost.Currency] += cost.Amount
+			}
+			score.Unpriced += *run.Usage.UnpricedCalls
 		}
 		if run.Verdict != nil {
 			score.Verdicts[*run.Verdict]++

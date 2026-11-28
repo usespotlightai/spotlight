@@ -823,7 +823,7 @@ const worldRuns = (
       const version = versionAt(profile, startedAt);
       const later = at > 0 ? taskRuns.at(at - 1) : undefined;
       const answeredAt = answerOf(each);
-      const amount = RUN_STORIES[each.id]?.spend?.cost ?? null;
+      const amount = RUN_STORIES[each.id]?.spend?.totalCost ?? null;
       history.push({
         runId: each.id,
         taskId: task.id,

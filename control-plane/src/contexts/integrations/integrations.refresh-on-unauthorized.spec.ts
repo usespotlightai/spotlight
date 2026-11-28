@@ -17,6 +17,7 @@ import { CallAuthResolver } from '@integrations/application/services/call-auth-r
 import { ConnectionRefresh } from '@integrations/application/services/connection-refresh.service';
 import { OAuth2ClientResolution } from '@integrations/application/services/oauth2-client-resolution.service';
 import { ResolveToolForRun } from '@integrations/application/services/resolve-tool-for-run.service';
+import { UnmeteredCalls } from '@integrations/application/services/unmetered-calls.service';
 import { IntegrationConnection } from '@integrations/domain/aggregates/integration-connection.aggregate';
 import { OAuth2ClientRegistration } from '@integrations/domain/aggregates/oauth2-client-registration.aggregate';
 import { PersonToolPolicy } from '@integrations/domain/aggregates/person-tool-policy.aggregate';
@@ -68,6 +69,7 @@ import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine
 import { fieldOf } from '@platform/json/field-of';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
@@ -95,6 +97,12 @@ const integrationToolCalls = (
       personRules,
       links,
       new RecordToolOutputHandler(inferring),
+      { record: async () => 'journalled' },
+      new UnmeteredCalls(
+        partial<TelemetryPort>({ count: () => {}, measure: () => {} }),
+        { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
+      ),
+      partial<ClockPort>({ now: () => new Date() }),
       { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
     ),
   );

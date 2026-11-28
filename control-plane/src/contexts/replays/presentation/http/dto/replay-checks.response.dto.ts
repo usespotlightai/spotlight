@@ -4,6 +4,9 @@ import type {
   CheckJudgeDto,
   CheckSideDto,
   ReplayCheckDto,
+  RunUsageChangeDto,
+  RunUsageDto,
+  SkippedHookDto,
 } from '@replays/application/dto/replay-checks.dto';
 import {
   TASK_RESULTS,
@@ -83,6 +86,22 @@ export class PlannedHookRequestDto {
       'The stations the hook matches as planned; none matches every station',
   })
   readonly stations?: readonly string[];
+
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
+    nullable: true,
+    description:
+      'The hook’s definition as the plan would apply it, as the hook resource stores it; a replay of the planned station runs it in place of the live hook. None when the plan removes the hook or Terraform knows it only after apply',
+  })
+  readonly definition?: Record<string, unknown> | null;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    example: false,
+    description: 'Whether the plan removes the hook',
+  })
+  readonly removed?: boolean;
 }
 
 export class PlannedChangesRequestDto {
@@ -105,7 +124,7 @@ export class PlannedChangesRequestDto {
   @ApiPropertyOptional({
     type: [PlannedHookRequestDto],
     description:
-      'The team’s hooks the plan changes, each with the lines and stations it matches as planned',
+      'The team’s hooks the plan changes, each with the lines and stations it matches and its definition as planned',
   })
   readonly hooks?: readonly PlannedHookRequestDto[];
 }
@@ -145,7 +164,7 @@ export class StartReplayCheckRequestDto {
   @ApiPropertyOptional({
     type: PlannedChangesRequestDto,
     description:
-      'What else the plan creates, changes or deletes for the station’s team; when the station depends on one of them, the check answers dependency-changed, since a replay uses only what is live',
+      'What else the plan creates, changes or deletes for the station’s team; when the station depends on one of them, the check answers dependency-changed, since a replay uses only what is live; a run.starting hook whose steps call only read-only tools is the one exception, which candidate runs replay as planned',
   })
   readonly changed?: PlannedChangesRequestDto;
 
@@ -215,6 +234,108 @@ export class ReplayCheckReferenceResponseDto {
   }
 }
 
+export class SkippedHookResponseDto {
+  @ApiProperty({ example: 'ci-brief' })
+  readonly hook: string;
+
+  @ApiProperty({
+    example:
+      'Step open-ticket calls linear.create-issue, which is not read-only.',
+  })
+  readonly because: string;
+
+  constructor(skipped: SkippedHookDto) {
+    this.hook = skipped.hook;
+    this.because = skipped.because;
+  }
+}
+
+export class RunUsageResponseDto {
+  @ApiProperty({
+    description:
+      'Ended runs of this side whose usage is recorded, runs whose usage is unknown included',
+  })
+  readonly runs: number;
+
+  @ApiProperty({
+    description:
+      'Runs of this side priced in the check’s currency, which totalCost and meteredCost are the mean of',
+  })
+  readonly pricedRuns: number;
+
+  @ApiProperty({
+    type: MoneyResponseDto,
+    nullable: true,
+    description:
+      'Mean cost of a priced run: harness and metered tool calls, in the check’s currency',
+  })
+  readonly totalCost: MoneyResponseDto | null;
+
+  @ApiProperty({
+    type: MoneyResponseDto,
+    nullable: true,
+    description: 'Mean cost of the metered tool calls of a run',
+  })
+  readonly meteredCost: MoneyResponseDto | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description:
+      'Mean harness tokens of a run that reported them, cache tokens included',
+  })
+  readonly tokens: number | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description: 'Mean wall time of a run that reported it, in milliseconds',
+  })
+  readonly ms: number | null;
+
+  constructor(usage: RunUsageDto) {
+    this.runs = usage.runs;
+    this.pricedRuns = usage.pricedRuns;
+    this.totalCost = usage.totalCost && new MoneyResponseDto(usage.totalCost);
+    this.meteredCost =
+      usage.meteredCost && new MoneyResponseDto(usage.meteredCost);
+    this.tokens = usage.tokens;
+    this.ms = usage.ms;
+  }
+}
+
+export class RunUsageChangeResponseDto {
+  @ApiProperty({
+    type: MoneyResponseDto,
+    nullable: true,
+    description:
+      'Mean run cost of the candidate less the baseline; negative when the candidate costs less. Null when a run with usage on either side has no known price in the check’s currency, as the means would then cover different runs',
+  })
+  readonly totalCost: MoneyResponseDto | null;
+
+  @ApiProperty({
+    type: MoneyResponseDto,
+    nullable: true,
+    description:
+      'Mean metered tool cost of the candidate less the baseline. Null when totalCost is null for the same reason',
+  })
+  readonly meteredCost: MoneyResponseDto | null;
+
+  @ApiProperty({ nullable: true, type: Number })
+  readonly tokens: number | null;
+
+  @ApiProperty({ nullable: true, type: Number })
+  readonly ms: number | null;
+
+  constructor(change: RunUsageChangeDto) {
+    this.totalCost = change.totalCost && new MoneyResponseDto(change.totalCost);
+    this.meteredCost =
+      change.meteredCost && new MoneyResponseDto(change.meteredCost);
+    this.tokens = change.tokens;
+    this.ms = change.ms;
+  }
+}
+
 export class ReplayCheckSideResponseDto {
   @ApiProperty({
     enum: [...REPLAY_STATES, null],
@@ -258,6 +379,17 @@ export class ReplayCheckSideResponseDto {
   })
   readonly stoppedBecause: string | null;
 
+  @ApiProperty({ type: RunUsageResponseDto, nullable: true })
+  readonly usage: RunUsageResponseDto | null;
+
+  @ApiProperty({
+    type: SkippedHookResponseDto,
+    isArray: true,
+    description:
+      'Hooks before run start that this side’s replay runs skipped, since a replay runs only hooks whose steps call read-only tools',
+  })
+  readonly skippedHooks: SkippedHookResponseDto[];
+
   constructor(side: CheckSideDto) {
     this.state = side.state;
     this.entries = side.entries;
@@ -268,6 +400,10 @@ export class ReplayCheckSideResponseDto {
     this.tasksScored = side.tasksScored;
     this.spent = side.spent && new MoneyResponseDto(side.spent);
     this.stoppedBecause = side.stoppedBecause;
+    this.usage = side.usage && new RunUsageResponseDto(side.usage);
+    this.skippedHooks = side.skippedHooks.map(
+      (each) => new SkippedHookResponseDto(each),
+    );
   }
 }
 
@@ -514,6 +650,14 @@ export class ReplayCheckResponseDto {
   readonly baseline: ReplayCheckSideResponseDto;
 
   @ApiProperty({
+    type: RunUsageChangeResponseDto,
+    nullable: true,
+    description:
+      'How the candidate’s mean run usage differs from the baseline’s; none without a baseline',
+  })
+  readonly usageChange: RunUsageChangeResponseDto | null;
+
+  @ApiProperty({
     type: ReplayCheckTaskResponseDto,
     isArray: true,
     description:
@@ -559,6 +703,8 @@ export class ReplayCheckResponseDto {
     this.compared = check.compared;
     this.candidate = new ReplayCheckSideResponseDto(check.candidate);
     this.baseline = new ReplayCheckSideResponseDto(check.baseline);
+    this.usageChange =
+      check.usageChange && new RunUsageChangeResponseDto(check.usageChange);
     this.tasks = check.tasks.map(
       (each) => new ReplayCheckTaskResponseDto(each),
     );

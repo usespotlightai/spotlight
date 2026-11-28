@@ -33,7 +33,7 @@ export class ProviderDeliveryReader implements DeliveryReaderPort {
     delivered: Delivered,
   ): Promise<DeliveryReading> {
     try {
-      return { kind: 'read', happenings: await provider.read(delivered) };
+      return { kind: 'read', ...(await provider.read(delivered)) };
     } catch (error) {
       const failure = deliveryFailureOf(error);
 

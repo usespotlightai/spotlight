@@ -106,4 +106,31 @@ describe('a structured value', () => {
       '{"count":3,"name":"queue"}',
     );
   });
+
+  it('writes the value of an expression as JSON, so integers CEL counted are numbers', () => {
+    const structured: Structured = {
+      kind: 'map',
+      entries: [
+        {
+          key: 'count',
+          value: {
+            kind: 'templated',
+            templated: templated(compile('size(ask.labels)')),
+          },
+        },
+        {
+          key: 'bytes',
+          value: { kind: 'templated', templated: templated(compile('b"hi"')) },
+        },
+      ],
+    };
+
+    expect(
+      requiredValueOf(structured, { ask: { labels: ['bug', 'ui'] } }),
+    ).toEqual({ count: 2, bytes: 'aGk=' });
+  });
+
+  it('writes an integer too large for a JSON number as its exact digits', () => {
+    expect(asJson({ id: 2n ** 63n - 1n })).toBe('{"id":"9223372036854775807"}');
+  });
 });

@@ -18,6 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
+import { insertRuns } from './support/ended-runs';
 import { aDispatch, outcomeOf, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 import { createTeam } from './support/team';
@@ -181,7 +182,7 @@ beforeAll(async () => {
     createdById: team.owner.value,
   });
   const ranAt = new Date();
-  await db.insert(schema.run).values({
+  await insertRuns(db, {
     ...requestedByTask(TASK, { teamId: team.teamId.value }),
     id: RUN,
     workspaceId,

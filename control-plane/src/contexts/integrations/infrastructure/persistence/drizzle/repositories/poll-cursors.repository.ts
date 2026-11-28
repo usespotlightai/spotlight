@@ -32,6 +32,7 @@ export class DrizzlePollCursors implements PollCursorRepository {
           teamId,
           integration,
           cursor: found.cursor,
+          handled: found.handled,
           polledAt: found.polledAt,
           version: found.version,
         })
@@ -49,6 +50,7 @@ export class DrizzlePollCursors implements PollCursorRepository {
         teamId: TeamId.of(row.teamId),
         integration: IntegrationKey.rehydrate(row.integration),
         cursor: row.cursor,
+        handled: row.handled,
         polledAt: row.polledAt,
         version: row.version,
       }),
@@ -73,7 +75,11 @@ export class DrizzlePollCursors implements PollCursorRepository {
   }
 
   async save(cursor: PollCursor): Promise<void> {
-    const written = { cursor: cursor.cursor, polledAt: cursor.polledAt };
+    const written = {
+      cursor: cursor.cursor,
+      handled: [...cursor.handled],
+      polledAt: cursor.polledAt,
+    };
     const saved = cursor.isNew
       ? await this.context.db
           .insert(pollCursor)

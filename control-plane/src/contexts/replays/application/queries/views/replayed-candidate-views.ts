@@ -20,6 +20,8 @@ import {
   gainView,
   healthView,
   intervalView,
+  usageChangeView,
+  usageView,
 } from '@replays/application/queries/views/replay-views';
 import {
   chartCurrencyOf,
@@ -28,7 +30,10 @@ import {
 import { servingBaselineOf } from '@replays/domain/services/baseline';
 import { frontierOf } from '@replays/domain/services/frontier';
 import { gainBetween } from '@replays/domain/services/gain-estimate';
-import { taskComparisons } from '@replays/domain/services/replay-results';
+import {
+  taskComparisons,
+  usageChangeOf,
+} from '@replays/domain/services/replay-results';
 import { scoredOn, scoresOf } from '@replays/domain/services/search-scores';
 import type { SetHealth } from '@replays/domain/services/set-health';
 import {
@@ -167,6 +172,8 @@ const gainOverReference = (
   | 'successRateOnCompared'
   | 'intervalOnCompared'
   | 'costPerRunOnCompared'
+  | 'usageOnCompared'
+  | 'usageChangeOverLive'
   | 'regressions'
   | 'compared'
   | 'gainOverLive'
@@ -189,11 +196,17 @@ const gainOverReference = (
             interval: intervalView(theirs.interval),
             costPerRun: theirs.costPerRun,
             currency: live.currency,
+            usage: theirs.usage && usageView(theirs.usage),
           }
         : null,
     successRateOnCompared: ours?.score ?? null,
     intervalOnCompared: intervalView(ours?.interval ?? null),
     costPerRunOnCompared: ours?.costPerRun ?? null,
+    usageOnCompared: ours?.usage ? usageView(ours.usage) : null,
+    usageChangeOverLive:
+      ours?.usage && theirs?.usage
+        ? usageChangeView(usageChangeOf(ours.usage, theirs.usage))
+        : null,
     regressions: live ? compared.filter((each) => each.regressed).length : null,
     compared: compared.length,
     gainOverLive: gainView(

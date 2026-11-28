@@ -59,16 +59,23 @@ export const assistSubscribers = (
         return;
       }
 
+      const { usage } = event;
+
       await sessions.usageRecorded({
         runId: event.runId,
-        call: {
-          inputTokens: event.inputTokens,
-          outputTokens: event.outputTokens,
-          cost:
-            event.cost !== null && event.currency !== null
-              ? { amount: event.cost, currency: event.currency }
-              : null,
-        },
+        call: usage.known
+          ? {
+              inputTokens: usage.inputTokens,
+              outputTokens: usage.outputTokens,
+              cost:
+                usage.harnessCost !== null && usage.harnessCurrency !== null
+                  ? {
+                      amount: usage.harnessCost,
+                      currency: usage.harnessCurrency,
+                    }
+                  : null,
+            }
+          : { inputTokens: null, outputTokens: null, cost: null },
       });
     },
   ),

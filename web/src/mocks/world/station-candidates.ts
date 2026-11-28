@@ -5,6 +5,7 @@ import type {
 } from '@/lib/api';
 import { daysAgo, hoursAgo } from '@/mocks/clock';
 import { world } from '@/mocks/world';
+import { comparedUsage, usageOf } from '@/mocks/world/replay-usage';
 
 type Period = ReplayedPeriodResponseDto['name'];
 
@@ -155,6 +156,11 @@ const STATIONS = (): Readonly<
                 },
                 costPerRun: 0.89,
                 currency: 'USD',
+                usage: usageOf(5, {
+                  cost: 0.89,
+                  tokens: 1_960_000,
+                  ms: 381_000,
+                }),
               },
               successRateOnCompared: 0.8,
               intervalOnCompared: {
@@ -163,6 +169,11 @@ const STATIONS = (): Readonly<
                 high: 0.96,
               },
               costPerRunOnCompared: 0.98,
+              ...comparedUsage(
+                5,
+                { cost: 0.98, tokens: 2_160_000, ms: 405_000 },
+                { cost: 0.89, tokens: 1_960_000, ms: 381_000 },
+              ),
               regressions: 0,
               compared: 5,
               gainOverLive: {
@@ -266,6 +277,11 @@ const STATIONS = (): Readonly<
                 },
                 costPerRun: 0.89,
                 currency: 'USD',
+                usage: usageOf(5, {
+                  cost: 0.89,
+                  tokens: 1_960_000,
+                  ms: 381_000,
+                }),
               },
               successRateOnCompared: 0.6,
               intervalOnCompared: {
@@ -274,6 +290,11 @@ const STATIONS = (): Readonly<
                 high: 0.88,
               },
               costPerRunOnCompared: 0.42,
+              ...comparedUsage(
+                5,
+                { cost: 0.42, tokens: 920_000, ms: 259_000 },
+                { cost: 0.89, tokens: 1_960_000, ms: 381_000 },
+              ),
               regressions: 1,
               compared: 5,
               gainOverLive: {
@@ -359,6 +380,11 @@ const STATIONS = (): Readonly<
                 },
                 costPerRun: 0.89,
                 currency: 'USD',
+                usage: usageOf(5, {
+                  cost: 0.89,
+                  tokens: 1_960_000,
+                  ms: 381_000,
+                }),
               },
               successRateOnCompared: 0.6,
               intervalOnCompared: {
@@ -367,6 +393,11 @@ const STATIONS = (): Readonly<
                 high: 0.88,
               },
               costPerRunOnCompared: 1.21,
+              ...comparedUsage(
+                5,
+                { cost: 1.21, tokens: 2_660_000, ms: 465_000 },
+                { cost: 0.89, tokens: 1_960_000, ms: 381_000 },
+              ),
               regressions: 1,
               compared: 5,
               gainOverLive: {
@@ -452,6 +483,11 @@ const STATIONS = (): Readonly<
                 },
                 costPerRun: 0.89,
                 currency: 'USD',
+                usage: usageOf(5, {
+                  cost: 0.89,
+                  tokens: 1_960_000,
+                  ms: 381_000,
+                }),
               },
               successRateOnCompared: 0.6,
               intervalOnCompared: {
@@ -460,6 +496,11 @@ const STATIONS = (): Readonly<
                 high: 0.88,
               },
               costPerRunOnCompared: 1.04,
+              ...comparedUsage(
+                5,
+                { cost: 1.04, tokens: 2_290_000, ms: 420_000 },
+                { cost: 0.89, tokens: 1_960_000, ms: 381_000 },
+              ),
               regressions: 1,
               compared: 5,
               gainOverLive: {
@@ -598,6 +639,12 @@ const STATIONS = (): Readonly<
                 },
                 costPerRun: 0.16,
                 currency: 'USD',
+                usage: usageOf(5, {
+                  cost: 0.16,
+                  tools: 0.03,
+                  tokens: 350_000,
+                  ms: 192_000,
+                }),
               },
               successRateOnCompared: 0.8,
               intervalOnCompared: {
@@ -606,6 +653,11 @@ const STATIONS = (): Readonly<
                 high: 0.96,
               },
               costPerRunOnCompared: 0.18,
+              ...comparedUsage(
+                5,
+                { cost: 0.18, tools: 0.03, tokens: 400_000, ms: 197_000 },
+                { cost: 0.16, tools: 0.03, tokens: 350_000, ms: 192_000 },
+              ),
               regressions: 1,
               compared: 5,
               gainOverLive: {
@@ -691,6 +743,12 @@ const STATIONS = (): Readonly<
                 },
                 costPerRun: 0.18,
                 currency: 'USD',
+                usage: usageOf(2, {
+                  cost: 0.18,
+                  tools: 0.03,
+                  tokens: 400_000,
+                  ms: 197_000,
+                }),
               },
               successRateOnCompared: 0.5,
               intervalOnCompared: {
@@ -699,6 +757,11 @@ const STATIONS = (): Readonly<
                 high: 0.91,
               },
               costPerRunOnCompared: 0.21,
+              ...comparedUsage(
+                2,
+                { cost: 0.21, tools: 0.06, tokens: 460_000, ms: 205_000 },
+                { cost: 0.18, tools: 0.03, tokens: 400_000, ms: 197_000 },
+              ),
               regressions: 1,
               compared: 2,
               gainOverLive: {
@@ -848,6 +911,11 @@ const STATIONS = (): Readonly<
                 },
                 costPerRun: 0.7,
                 currency: 'USD',
+                usage: usageOf(5, {
+                  cost: 0.7,
+                  tokens: 1_540_000,
+                  ms: 332_000,
+                }),
               },
               successRateOnCompared: 0.8,
               intervalOnCompared: {
@@ -856,6 +924,11 @@ const STATIONS = (): Readonly<
                 high: 0.96,
               },
               costPerRunOnCompared: 0.27,
+              ...comparedUsage(
+                5,
+                { cost: 0.27, tokens: 590_000, ms: 220_000 },
+                { cost: 0.7, tokens: 1_540_000, ms: 332_000 },
+              ),
               regressions: 0,
               compared: 5,
               gainOverLive: {
@@ -941,6 +1014,11 @@ const STATIONS = (): Readonly<
                 },
                 costPerRun: 0.7,
                 currency: 'USD',
+                usage: usageOf(5, {
+                  cost: 0.7,
+                  tokens: 1_540_000,
+                  ms: 332_000,
+                }),
               },
               successRateOnCompared: 0.6,
               intervalOnCompared: {
@@ -949,6 +1027,11 @@ const STATIONS = (): Readonly<
                 high: 0.88,
               },
               costPerRunOnCompared: 0.61,
+              ...comparedUsage(
+                5,
+                { cost: 0.61, tokens: 1_340_000, ms: 309_000 },
+                { cost: 0.7, tokens: 1_540_000, ms: 332_000 },
+              ),
               regressions: 1,
               compared: 5,
               gainOverLive: {
@@ -1041,6 +1124,11 @@ const STATIONS = (): Readonly<
                 },
                 costPerRun: 0.7,
                 currency: 'USD',
+                usage: usageOf(5, {
+                  cost: 0.7,
+                  tokens: 1_540_000,
+                  ms: 332_000,
+                }),
               },
               successRateOnCompared: 0.6,
               intervalOnCompared: {
@@ -1049,6 +1137,11 @@ const STATIONS = (): Readonly<
                 high: 0.88,
               },
               costPerRunOnCompared: 0.43,
+              ...comparedUsage(
+                5,
+                { cost: 0.43, tokens: 950_000, ms: 262_000 },
+                { cost: 0.7, tokens: 1_540_000, ms: 332_000 },
+              ),
               regressions: 1,
               compared: 5,
               gainOverLive: {
@@ -1215,6 +1308,7 @@ const STATIONS = (): Readonly<
                 },
                 costPerRun: 0.43,
                 currency: 'USD',
+                usage: usageOf(5, { cost: 0.43, tokens: 950_000, ms: 262_000 }),
               },
               successRateOnCompared: 0.8,
               intervalOnCompared: {
@@ -1223,6 +1317,11 @@ const STATIONS = (): Readonly<
                 high: 0.96,
               },
               costPerRunOnCompared: 0.47,
+              ...comparedUsage(
+                5,
+                { cost: 0.47, tokens: 1_030_000, ms: 272_000 },
+                { cost: 0.43, tokens: 950_000, ms: 262_000 },
+              ),
               regressions: 0,
               compared: 5,
               gainOverLive: {
@@ -1308,6 +1407,7 @@ const STATIONS = (): Readonly<
                 },
                 costPerRun: 0.43,
                 currency: 'USD',
+                usage: usageOf(5, { cost: 0.43, tokens: 950_000, ms: 262_000 }),
               },
               successRateOnCompared: 0.8,
               intervalOnCompared: {
@@ -1316,6 +1416,11 @@ const STATIONS = (): Readonly<
                 high: 0.96,
               },
               costPerRunOnCompared: 1.02,
+              ...comparedUsage(
+                5,
+                { cost: 1.02, tokens: 2_240_000, ms: 415_000 },
+                { cost: 0.43, tokens: 950_000, ms: 262_000 },
+              ),
               regressions: 0,
               compared: 5,
               gainOverLive: {
@@ -1401,6 +1506,7 @@ const STATIONS = (): Readonly<
                 },
                 costPerRun: 0.43,
                 currency: 'USD',
+                usage: usageOf(5, { cost: 0.43, tokens: 950_000, ms: 262_000 }),
               },
               successRateOnCompared: 0.6,
               intervalOnCompared: {
@@ -1409,6 +1515,11 @@ const STATIONS = (): Readonly<
                 high: 0.88,
               },
               costPerRunOnCompared: 0.52,
+              ...comparedUsage(
+                5,
+                { cost: 0.52, tokens: 1_140_000, ms: 285_000 },
+                { cost: 0.43, tokens: 950_000, ms: 262_000 },
+              ),
               regressions: 0,
               compared: 5,
               gainOverLive: {
@@ -1547,6 +1658,11 @@ const STATIONS = (): Readonly<
                 },
                 costPerRun: 1.03,
                 currency: 'USD',
+                usage: usageOf(5, {
+                  cost: 1.03,
+                  tokens: 2_270_000,
+                  ms: 418_000,
+                }),
               },
               successRateOnCompared: 0.6,
               intervalOnCompared: {
@@ -1555,6 +1671,11 @@ const STATIONS = (): Readonly<
                 high: 0.88,
               },
               costPerRunOnCompared: 0.9,
+              ...comparedUsage(
+                5,
+                { cost: 0.9, tokens: 1_980_000, ms: 384_000 },
+                { cost: 1.03, tokens: 2_270_000, ms: 418_000 },
+              ),
               regressions: 0,
               compared: 5,
               gainOverLive: {
@@ -1640,6 +1761,11 @@ const STATIONS = (): Readonly<
                 },
                 costPerRun: 1.03,
                 currency: 'USD',
+                usage: usageOf(5, {
+                  cost: 1.03,
+                  tokens: 2_270_000,
+                  ms: 418_000,
+                }),
               },
               successRateOnCompared: 0.4,
               intervalOnCompared: {
@@ -1648,6 +1774,11 @@ const STATIONS = (): Readonly<
                 high: 0.77,
               },
               costPerRunOnCompared: 1.57,
+              ...comparedUsage(
+                5,
+                { cost: 1.57, tokens: 3_450_000, ms: 558_000 },
+                { cost: 1.03, tokens: 2_270_000, ms: 418_000 },
+              ),
               regressions: 1,
               compared: 5,
               gainOverLive: {
@@ -1806,6 +1937,11 @@ const STATIONS = (): Readonly<
                 },
                 costPerRun: 0.72,
                 currency: 'USD',
+                usage: usageOf(5, {
+                  cost: 0.72,
+                  tokens: 1_580_000,
+                  ms: 337_000,
+                }),
               },
               successRateOnCompared: 0.8,
               intervalOnCompared: {
@@ -1814,6 +1950,11 @@ const STATIONS = (): Readonly<
                 high: 0.96,
               },
               costPerRunOnCompared: 0.72,
+              ...comparedUsage(
+                5,
+                { cost: 0.72, tokens: 1_580_000, ms: 337_000 },
+                { cost: 0.72, tokens: 1_580_000, ms: 337_000 },
+              ),
               regressions: 0,
               compared: 5,
               gainOverLive: {
@@ -1906,6 +2047,11 @@ const STATIONS = (): Readonly<
                 },
                 costPerRun: 0.72,
                 currency: 'USD',
+                usage: usageOf(5, {
+                  cost: 0.72,
+                  tokens: 1_580_000,
+                  ms: 337_000,
+                }),
               },
               successRateOnCompared: 0.8,
               intervalOnCompared: {
@@ -1914,6 +2060,11 @@ const STATIONS = (): Readonly<
                 high: 0.96,
               },
               costPerRunOnCompared: 1,
+              ...comparedUsage(
+                5,
+                { cost: 1, tokens: 2_200_000, ms: 410_000 },
+                { cost: 0.72, tokens: 1_580_000, ms: 337_000 },
+              ),
               regressions: 0,
               compared: 5,
               gainOverLive: {
@@ -1999,6 +2150,11 @@ const STATIONS = (): Readonly<
                 },
                 costPerRun: 0.72,
                 currency: 'USD',
+                usage: usageOf(5, {
+                  cost: 0.72,
+                  tokens: 1_580_000,
+                  ms: 337_000,
+                }),
               },
               successRateOnCompared: 0.4,
               intervalOnCompared: {
@@ -2007,6 +2163,11 @@ const STATIONS = (): Readonly<
                 high: 0.77,
               },
               costPerRunOnCompared: 0.27,
+              ...comparedUsage(
+                5,
+                { cost: 0.27, tokens: 590_000, ms: 220_000 },
+                { cost: 0.72, tokens: 1_580_000, ms: 337_000 },
+              ),
               regressions: 1,
               compared: 5,
               gainOverLive: {
@@ -2161,6 +2322,11 @@ const STATIONS = (): Readonly<
                 },
                 costPerRun: 1.17,
                 currency: 'USD',
+                usage: usageOf(5, {
+                  cost: 1.17,
+                  tokens: 2_570_000,
+                  ms: 454_000,
+                }),
               },
               successRateOnCompared: 0.8,
               intervalOnCompared: {
@@ -2169,6 +2335,11 @@ const STATIONS = (): Readonly<
                 high: 0.96,
               },
               costPerRunOnCompared: 0.62,
+              ...comparedUsage(
+                5,
+                { cost: 0.62, tokens: 1_360_000, ms: 311_000 },
+                { cost: 1.17, tokens: 2_570_000, ms: 454_000 },
+              ),
               regressions: 0,
               compared: 5,
               gainOverLive: {
@@ -2254,6 +2425,11 @@ const STATIONS = (): Readonly<
                 },
                 costPerRun: 1.17,
                 currency: 'USD',
+                usage: usageOf(5, {
+                  cost: 1.17,
+                  tokens: 2_570_000,
+                  ms: 454_000,
+                }),
               },
               successRateOnCompared: 1,
               intervalOnCompared: {
@@ -2262,6 +2438,11 @@ const STATIONS = (): Readonly<
                 high: 1,
               },
               costPerRunOnCompared: 1.11,
+              ...comparedUsage(
+                5,
+                { cost: 1.11, tokens: 2_440_000, ms: 439_000 },
+                { cost: 1.17, tokens: 2_570_000, ms: 454_000 },
+              ),
               regressions: 0,
               compared: 5,
               gainOverLive: {

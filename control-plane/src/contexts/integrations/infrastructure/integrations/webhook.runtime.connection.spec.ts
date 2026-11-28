@@ -1,5 +1,6 @@
 import { scopedTo } from '@identity/application/ports/workspace-outbound-scope.fake-spec';
 import type { ActiveConnection } from '@integrations/application/ports/integration-runtime.port';
+import { callingNothing } from '@integrations/application/ports/lookup-calls.fake-spec';
 import { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
 import { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
 import {
@@ -132,6 +133,7 @@ const reading = (
     unlimited,
     scopedTo('chat.example', 'files.chat.example'),
     connectionOf,
+    () => callingNothing,
   );
 
   return { runtime, sentWith, fetchedWith, connectionOf };
@@ -149,7 +151,7 @@ describe('a webhook that calls back with the team’s connection', () => {
       connectionWith('xoxb-team'),
     );
 
-    const read = firstOf(await runtime.read(delivered));
+    const read = firstOf((await runtime.read(delivered)).happenings);
     await read?.attachments?.[0]?.fetch();
 
     expect(sentWith).toEqual(['xoxb-team']);
@@ -173,7 +175,7 @@ describe('a webhook that calls back with the team’s connection', () => {
     const connection = connectionWith('xoxb-old', 'xoxb-new');
     const { runtime, fetchedWith } = reading(connection, [200], [401, 200]);
 
-    const read = firstOf(await runtime.read(delivered));
+    const read = firstOf((await runtime.read(delivered)).happenings);
     await read?.attachments?.[0]?.fetch();
 
     expect(connection.unauthorized).toHaveBeenCalledExactlyOnceWith(
@@ -186,7 +188,7 @@ describe('a webhook that calls back with the team’s connection', () => {
     const connection = connectionWith('xoxb-old', 'xoxb-new');
     const { runtime, fetchedWith } = reading(connection, [401, 200]);
 
-    const read = firstOf(await runtime.read(delivered));
+    const read = firstOf((await runtime.read(delivered)).happenings);
     await read?.attachments?.[0]?.fetch();
 
     expect(connection.unauthorized).toHaveBeenCalledOnce();
@@ -197,7 +199,9 @@ describe('a webhook that calls back with the team’s connection', () => {
     const connection = connectionWith('xoxb-old', 'xoxb-new');
     const { runtime, sentWith } = reading(connection, [401, 401]);
 
-    await expect(runtime.read(delivered)).resolves.toHaveLength(1);
+    await expect(
+      runtime.read(delivered).then((read) => read.happenings),
+    ).resolves.toHaveLength(1);
 
     expect(connection.unauthorized).toHaveBeenCalledOnce();
     expect(sentWith).toEqual(['xoxb-old', 'xoxb-new']);
@@ -207,7 +211,7 @@ describe('a webhook that calls back with the team’s connection', () => {
     const connection = connectionWith('xoxb-old', 'xoxb-new');
     const { runtime, fetchedWith } = reading(connection, [200], [401, 401]);
 
-    const read = firstOf(await runtime.read(delivered));
+    const read = firstOf((await runtime.read(delivered)).happenings);
 
     await expect(read?.attachments?.[0]?.fetch()).rejects.toThrow(
       'fetching a file: the host answered 401 without it',

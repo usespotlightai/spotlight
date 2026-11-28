@@ -20,6 +20,11 @@ export interface HappeningDeclaration {
   readonly answers: boolean;
 }
 
+export interface WebhookReading {
+  readonly happenings: readonly Happened[];
+  readonly unread: number;
+}
+
 export interface WebhookProviderPort {
   readonly key: string;
 
@@ -33,7 +38,7 @@ export interface WebhookProviderPort {
 
   received?(delivered: Delivered): Promise<void>;
 
-  read(delivered: Delivered): Promise<readonly Happened[]>;
+  read(delivered: Delivered): Promise<WebhookReading>;
 
   answer?(delivered: Delivered): string | null;
 }

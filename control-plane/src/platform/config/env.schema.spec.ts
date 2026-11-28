@@ -247,9 +247,9 @@ describe('envSchema event webhook', () => {
       envSchema.parse({
         ...webhook,
         SPOTLIGHT_EVENT_WEBHOOK_KINDS:
-          ' identity., runs.run-usage-recorded.v1 ,',
+          ' identity., runs.run-usage-recorded.v2 ,',
       }).SPOTLIGHT_EVENT_WEBHOOK_KINDS,
-    ).toEqual(['identity.', 'runs.run-usage-recorded.v1']);
+    ).toEqual(['identity.', 'runs.run-usage-recorded.v2']);
 
     for (const kinds of [
       'identity',

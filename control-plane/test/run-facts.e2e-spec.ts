@@ -8,6 +8,7 @@ import { runFilterOf } from '@insights/domain/services/run-filter';
 import { DeletionScope } from '@insights/domain/value-objects/deletion-scope.vo';
 import { Dismissal } from '@insights/domain/value-objects/dismissal.vo';
 import { InsightsPeriod } from '@insights/domain/value-objects/insights-period.vo';
+import { MeteredSpend } from '@insights/domain/value-objects/metered-spend.vo';
 import { PersonAction } from '@insights/domain/value-objects/person-action.vo';
 import { RunAgentConfig } from '@insights/domain/value-objects/run-agent-config.vo';
 import { RunEnd } from '@insights/domain/value-objects/run-end.vo';
@@ -114,8 +115,9 @@ const withUsageRecorded = (record: RunRecord): RunRecord =>
       changedLines: 40,
       contextTokens: null,
       contextWindow: null,
-      amount: 1.25,
-      currency: 'USD',
+      harnessCost: 1.25,
+      harnessCurrency: 'USD',
+      metered: MeteredSpend.NONE,
       tokens: {
         input: 1000,
         output: 200,
@@ -273,7 +275,7 @@ describe('run facts', () => {
       ran: true,
       beganAt: at(1.25),
       usageRecorded: false,
-      cost: null,
+      harnessCost: null,
     });
 
     const recorded = await records.of(RunId.of('run_1'));
@@ -285,8 +287,8 @@ describe('run facts', () => {
 
     expect(await factOf('run_1')).toMatchObject({
       usageRecorded: true,
-      cost: 1.25,
-      currency: 'USD',
+      harnessCost: 1.25,
+      harnessCurrency: 'USD',
       ms: 900_000,
       decidingAction: 'accepted',
       decidingActionAt: at(0.5),
@@ -399,7 +401,7 @@ describe('run facts', () => {
     );
 
     expect(await factOf('run_1')).toMatchObject({
-      cost: 1.25,
+      harnessCost: 1.25,
       pullRequestState: 'merged',
     });
   });
@@ -514,12 +516,12 @@ describe('run facts', () => {
 
     await database.db
       .update(runFact)
-      .set({ cost: 99 })
+      .set({ harnessCost: 99 })
       .where(eq(runFact.runId, 'run_1'));
     await database.db.delete(runFact).where(eq(runFact.runId, 'run_2'));
     await database.db
       .update(runFact)
-      .set({ cost: 99 })
+      .set({ harnessCost: 99 })
       .where(eq(runFact.runId, 'run_old'));
 
     const drift = await facts.repairEndedSince(at(24 * 3));
@@ -529,7 +531,7 @@ describe('run facts', () => {
     expect(
       (await allFacts()).filter((each) => each.runId !== 'run_old'),
     ).toEqual(healthy.filter((each) => each.runId !== 'run_old'));
-    expect((await factOf('run_old'))?.cost).toBe(99);
+    expect((await factOf('run_old'))?.harnessCost).toBe(99);
   });
 
   it('finds nothing to repair when every fact matches its run', async () => {

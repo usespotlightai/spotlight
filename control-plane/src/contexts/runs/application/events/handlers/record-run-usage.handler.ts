@@ -1,49 +1,54 @@
 import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.port';
-import type { RunFactsPort } from '@runs/application/ports/run-facts.port';
-import type { RunUsageWriterPort } from '@runs/application/ports/run-usage-writer.port';
+import type {
+  RunUsageWriterPort,
+  UsageRecording,
+} from '@runs/application/ports/run-usage-writer.port';
 import { RecordedRunUsage } from '@runs/domain/entities/recorded-run-usage.entity';
+import type { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import type { RunEnded } from '@runs/domain/events/run-ended.event';
 import type { RunExhausted } from '@runs/domain/events/run-exhausted.event';
-import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
-import { RunRequester } from '@runs/domain/value-objects/run-requester.vo';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import type { UnknownUsageReason } from '@runs/domain/value-objects/run-usage.vo';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 export class RecordRunUsage {
   constructor(
-    private readonly facts: RunFactsPort,
     private readonly usages: RunUsageWriterPort,
     private readonly launch: HarnessLaunchPort,
+    private readonly logger: LoggerPort,
   ) {}
 
-  onRunEnded(event: RunEnded): Promise<void> {
-    return this.record(event.runId);
+  async onRunEnded(
+    event: RunEnded | RunExhausted | RunCancelled,
+  ): Promise<void> {
+    await this.recordUsageOf(event.runId);
   }
 
-  onRunExhausted(event: RunExhausted): Promise<void> {
-    return this.record(event.runId);
-  }
-
-  private async record(runId: RunId): Promise<void> {
-    const facts = firstOf(await this.facts.of([runId]));
-    const read = facts?.ended ? await this.usages.readingsOf(runId) : null;
-
-    if (!facts || !read) {
-      return;
-    }
-
-    await this.usages.record(
-      RecordedRunUsage.of({
-        run: {
-          id: facts.runId,
-          workspaceId: facts.workspaceId,
-          requester: RunRequester.of({ ...facts.requester, team: facts.team }),
-          listed: facts.policy.listed,
-          attempt: RunAttempt.of(facts.runId, read.attempt),
-        },
+  recordUsageOf(runId: RunId): Promise<UsageRecording> {
+    return this.usages.record(runId, (read) => {
+      const recorded = RecordedRunUsage.of({
+        run: read.run,
         readings: read.readings,
         skillHomes: this.launch.skillHomes(),
-      }),
+      });
+
+      if (!recorded.usage.known) {
+        this.logger.error(
+          { runId: runId.value, reason: recorded.usage.reason },
+          'Spotlight could not read what a run used, so its usage is unknown',
+        );
+      }
+
+      return recorded;
+    });
+  }
+
+  recordUnknownUsageOf(
+    runId: RunId,
+    reason: UnknownUsageReason,
+  ): Promise<UsageRecording> {
+    return this.usages.recordUnread(runId, (run) =>
+      RecordedRunUsage.unknown({ run, reason }),
     );
   }
 }

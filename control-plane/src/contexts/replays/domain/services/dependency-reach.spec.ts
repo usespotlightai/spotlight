@@ -1,9 +1,13 @@
-import { dependenciesChanged } from '@replays/domain/services/dependency-reach';
+import {
+  dependenciesChanged,
+  hooksToReplay,
+} from '@replays/domain/services/dependency-reach';
 import type {
   DependencyFacts,
   StationDependsOn,
 } from '@replays/domain/value-objects/dependency-facts';
 import { PlannedChanges } from '@replays/domain/value-objects/planned-changes.vo';
+import { PlannedHookDocument } from '@replays/domain/value-objects/planned-hook-document.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -19,7 +23,14 @@ const reached = (
   changes: Parameters<typeof PlannedChanges.of>[0],
   facts: DependencyFacts = NONE,
   dependsOn: readonly StationDependsOn[] = [BUILD],
-) => dependenciesChanged(dependsOn, PlannedChanges.of(changes), facts);
+  replayableHooks: readonly string[] = [],
+) =>
+  dependenciesChanged(
+    dependsOn,
+    PlannedChanges.of(changes),
+    facts,
+    replayableHooks,
+  );
 
 const hook = (key: string) => ({ key, lines: [], stations: [] });
 
@@ -71,6 +82,40 @@ describe('dependenciesChanged', () => {
         },
       ),
     ).toEqual([{ kind: 'hook', key: 'notify' }]);
+  });
+
+  it('lets through a changed hook a replay can run as planned, and replays only the hooks that reach the station', () => {
+    const facts: DependencyFacts = {
+      hooks: [
+        { key: 'extract', integrations: ['clairic'] },
+        { key: 'notify', integrations: [] },
+      ],
+      onMarksAsPlanned: [],
+      secrets: [],
+    };
+    const definition = { key: 'extract', on: 'run.starting', steps: [] };
+    const changes = {
+      hooks: [
+        { ...hook('extract'), definition },
+        { ...hook('notify'), removed: true },
+        { ...hook('elsewhere'), definition: { key: 'elsewhere' } },
+      ],
+    };
+
+    expect(reached(changes, facts, [BUILD], ['extract', 'elsewhere'])).toEqual([
+      { kind: 'hook', key: 'notify' },
+    ]);
+    expect(
+      reached(changes, facts, [BUILD], ['extract', 'notify', 'elsewhere']),
+    ).toEqual([]);
+    expect(hooksToReplay(PlannedChanges.of(changes), facts).hooks).toEqual([
+      {
+        key: 'extract',
+        definition: PlannedHookDocument.of('extract', definition),
+        removed: false,
+      },
+      { key: 'notify', definition: null, removed: true },
+    ]);
   });
 
   it('names a secret that something the station depends on carries', () => {

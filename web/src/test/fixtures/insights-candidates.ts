@@ -3,6 +3,7 @@ import type {
   InsightsCandidates,
   SetCandidate,
 } from '@/lib/insights-candidates';
+import { comparedUsage, usageOf } from '@/mocks/world/replay-usage';
 import { daysAgo, LINE_ID, PERIOD } from '@/test/fixtures/insights';
 
 const candidate = (
@@ -29,6 +30,8 @@ const candidate = (
   live: null,
   successRateOnCompared: null,
   costPerRunOnCompared: null,
+  usageOnCompared: null,
+  usageChangeOverLive: null,
   regressions: null,
   compared: 0,
   gainOverLive: null,
@@ -160,10 +163,16 @@ const IMPLEMENTATION_SET: CandidatesSet = {
         interval: { rate: 0.56, low: 0.36, high: 0.74 },
         costPerRun: 0.6,
         currency: 'USD',
+        usage: usageOf(18, { cost: 0.6, tokens: 1_320_000, ms: 306_000 }),
       },
       successRateOnCompared: 0.72,
       intervalOnCompared: { rate: 0.72, low: 0.52, high: 0.9 },
       costPerRunOnCompared: 0.82,
+      ...comparedUsage(
+        18,
+        { cost: 0.82, tokens: 1_800_000, ms: 363_000 },
+        { cost: 0.6, tokens: 1_320_000, ms: 306_000 },
+      ),
       regressions: 1,
       compared: 18,
       gainOverLive: {
@@ -219,6 +228,7 @@ const IMPLEMENTATION_SET: CandidatesSet = {
         interval: { rate: 0.56, low: 0.36, high: 0.74 },
         costPerRun: 0.6,
         currency: 'USD',
+        usage: usageOf(18, { cost: 0.6, tokens: 1_320_000, ms: 306_000 }),
       },
       successRateOnCompared: 0.5,
       intervalOnCompared: { rate: 0.5, low: 0.3, high: 0.68 },
@@ -267,6 +277,7 @@ const IMPLEMENTATION_SET: CandidatesSet = {
         interval: { rate: 0.56, low: 0.36, high: 0.74 },
         costPerRun: 0.6,
         currency: 'USD',
+        usage: usageOf(18, { cost: 0.6, tokens: 1_320_000, ms: 306_000 }),
       },
       successRateOnCompared: 0.61,
       intervalOnCompared: { rate: 0.61, low: 0.41, high: 0.79 },
@@ -358,10 +369,21 @@ const REVIEW_SET: CandidatesSet = {
         interval: { rate: 0.75, low: 0.55, high: 0.93 },
         costPerRun: 0.21,
         currency: 'USD',
+        usage: usageOf(12, {
+          cost: 0.21,
+          tools: 0.02,
+          tokens: 460_000,
+          ms: 205_000,
+        }),
       },
       successRateOnCompared: 0.75,
       intervalOnCompared: { rate: 0.75, low: 0.55, high: 0.93 },
       costPerRunOnCompared: 0.21,
+      ...comparedUsage(
+        12,
+        { cost: 0.21, tools: 0.02, tokens: 410_000, ms: 198_000 },
+        { cost: 0.21, tools: 0.02, tokens: 460_000, ms: 205_000 },
+      ),
       regressions: 0,
       compared: 12,
       gainOverLive: {
@@ -407,10 +429,21 @@ const REVIEW_SET: CandidatesSet = {
         interval: { rate: 0.75, low: 0.55, high: 0.93 },
         costPerRun: 0.21,
         currency: 'USD',
+        usage: usageOf(12, {
+          cost: 0.21,
+          tools: 0.02,
+          tokens: 460_000,
+          ms: 205_000,
+        }),
       },
       successRateOnCompared: 0.67,
       intervalOnCompared: { rate: 0.67, low: 0.47, high: 0.85 },
       costPerRunOnCompared: 0.24,
+      ...comparedUsage(
+        12,
+        { cost: 0.24, tools: 0.05, tokens: 530_000, ms: 212_000 },
+        { cost: 0.21, tools: 0.02, tokens: 460_000, ms: 205_000 },
+      ),
       regressions: 2,
       compared: 12,
       gainOverLive: {

@@ -581,8 +581,10 @@ webhook:
       const read = compileIntegration(parseYaml(WITH_LOOKUP), expressions);
       const lookup = read.ok ? read.readable.webhook?.events[0]?.lookup : null;
 
-      expect(lookup?.request.url).toBeDefined();
-      expect(lookup?.capture.map((each) => each.name)).toEqual(['email']);
+      expect(lookup?.kind === 'request' && lookup.request.url).toBeTruthy();
+      expect(
+        lookup?.kind === 'request' && lookup.capture.map((each) => each.name),
+      ).toEqual(['email']);
     });
 
     it('compiles the email the opened task is assigned by', () => {
@@ -634,6 +636,219 @@ webhook:
         'Choose another name. A run names done in its handover to finish its task.',
       ],
     ]);
+  });
+
+  describe('an event whose lookup calls a tool', () => {
+    const CALLED = `      lookup:
+        call: clef.decide
+        with:
+          text: \${{ body.issue.title }}
+`;
+
+    const CALLING = (lookup: string, more = '') => `integration: github
+webhook:
+  verify:
+    token:
+      secret: secret.GITHUB_TOKEN
+  events:
+    - when: \${{ lookup.label == "bug" }}
+${lookup}      raise:
+        happening: github.issue
+        opens:
+          lineRole: delivery
+          title: \${{ lookup.title }}
+        marks:
+          - kind: github.issue
+            value: \${{ body.issue.url }}
+${more}`;
+
+    const OWN = (readOnly: boolean, reads = 'inputs.text') => `actions:
+  classify:
+    request:
+      url: https://models.example.com/classify
+      body: '\${{ {"text": ${reads}} }}'
+tools:
+  classify:
+    action: classify
+    description: Sorts an issue into a label
+    readOnly: ${readOnly}
+    inputs:
+      text:
+        type: string
+`;
+
+    const OWN_CALLED = `      lookup:
+        call: github.classify
+`;
+
+    const reasons = (text: string) =>
+      problems(text).map((each) => ({
+        at: each.field.rendered,
+        reason: each.reason,
+      }));
+
+    it('compiles the tool it calls and the inputs it gives', () => {
+      const read = compileIntegration(parseYaml(CALLING(CALLED)), expressions);
+      const lookup = read.ok ? read.readable.webhook?.events[0]?.lookup : null;
+
+      expect(lookup?.kind === 'call' && lookup.tool.value).toBe('clef.decide');
+      expect(lookup?.kind === 'call' && lookup.with.kind).toBe('map');
+    });
+
+    it('lets when and raise read the output of the tool as lookup', () => {
+      const read = compileIntegration(parseYaml(CALLING(CALLED)), expressions);
+
+      expect(read.ok && read.warnings).toEqual([]);
+    });
+
+    it('warns where when reads lookup but the lookup makes a request', () => {
+      const requested = `      lookup:
+        request:
+          url: https://api.github.com/user
+        capture:
+          label: \${{ response.label }}
+`;
+      const read = compileIntegration(
+        parseYaml(CALLING(requested)),
+        expressions,
+      );
+
+      expect(
+        read.ok && read.warnings.map((each) => each.field.rendered),
+      ).toEqual([
+        'webhook.events[0].when',
+        'webhook.events[0].raise.opens.title',
+      ]);
+    });
+
+    it('refuses a lookup that names both a request and a call', () => {
+      const both = `${CALLED}        request:
+          url: https://api.github.com/user
+        capture:
+          label: \${{ response.label }}
+`;
+
+      expect(reasons(CALLING(both))).toContainEqual({
+        at: 'webhook.events[0].lookup',
+        reason:
+          'names exactly one of request and call. A lookup either makes a request or calls a tool',
+      });
+    });
+
+    it('refuses a lookup that names neither a request nor a call', () => {
+      expect(reasons(CALLING('      lookup: {}\n'))).toEqual([
+        {
+          at: 'webhook.events[0].lookup',
+          reason:
+            'names exactly one of request and call. A lookup either makes a request or calls a tool',
+        },
+      ]);
+    });
+
+    it('refuses a capture beside a call', () => {
+      const captured = `${CALLED}        capture:
+          label: \${{ response.label }}
+`;
+
+      expect(reasons(CALLING(captured))).toEqual([
+        {
+          at: 'webhook.events[0].lookup.capture',
+          reason:
+            'goes only with request. An expression reads the output of the tool as lookup',
+        },
+      ]);
+    });
+
+    it('refuses inputs beside a request', () => {
+      const given = `      lookup:
+        request:
+          url: https://api.github.com/user
+        capture:
+          label: \${{ response.label }}
+        with:
+          text: hello
+`;
+
+      expect(reasons(CALLING(given))).toEqual([
+        {
+          at: 'webhook.events[0].lookup.with',
+          reason: 'sets inputs for a tool. It goes only with call',
+        },
+      ]);
+    });
+
+    it('refuses a request without a capture', () => {
+      const uncaptured = `      lookup:
+        request:
+          url: https://api.github.com/user
+`;
+
+      expect(reasons(CALLING(uncaptured))).toEqual([
+        {
+          at: 'webhook.events[0].lookup.capture',
+          reason: 'names what the lookup keeps from the response',
+        },
+      ]);
+    });
+
+    it('calls a read-only tool of its own integration', () => {
+      const read = compileIntegration(
+        parseYaml(CALLING(OWN_CALLED, OWN(true))),
+        expressions,
+      );
+
+      expect(read.ok && read.warnings).toEqual([]);
+    });
+
+    it('refuses a call to a tool of its own integration that is not read-only', () => {
+      expect(reasons(CALLING(OWN_CALLED, OWN(false)))).toEqual([
+        {
+          at: 'webhook.events[0].lookup.call',
+          reason:
+            'calls github.classify, which is not read-only. A lookup calls its tool on every event it reads',
+        },
+      ]);
+    });
+
+    it('refuses a call to a tool its own integration does not offer', () => {
+      expect(reasons(CALLING(OWN_CALLED))).toEqual([
+        {
+          at: 'webhook.events[0].lookup.call',
+          reason:
+            'names github.classify, which no integration of the team offers',
+        },
+      ]);
+    });
+
+    it('warns where a read-only tool reads the task, which a lookup does not give', () => {
+      const read = compileIntegration(
+        parseYaml(CALLING(OWN_CALLED, OWN(true, 'task.title'))),
+        expressions,
+      );
+
+      expect(
+        read.ok &&
+          read.warnings.map((each) => ({
+            at: each.field.rendered,
+            reason: each.reason,
+          })),
+      ).toEqual([
+        {
+          at: 'actions.classify.request.body',
+          reason:
+            'does not check: Unknown variable: task. A lookup has no such variable',
+        },
+      ]);
+    });
+
+    it('does not check a read-only tool against a lookup when no lookup calls it', () => {
+      const read = compileIntegration(
+        parseYaml(CALLING(CALLED, OWN(true, 'task.title'))),
+        expressions,
+      );
+
+      expect(read.ok && read.warnings).toEqual([]);
+    });
   });
 
   describe('a mark that does not find a task', () => {
@@ -2323,5 +2538,115 @@ actions:
         }),
       ],
     });
+  });
+});
+
+describe('an action that reports what its model used', () => {
+  const METERED = (usage: string) => `integration: clairic
+actions:
+  extract:
+    request:
+      method: POST
+      url: https://api.cloudflare.com/client/v4/accounts/acme/ai/run/clairic
+      body:
+        prompt: '\${{ inputs.text }}'
+      capture:
+        answer: '\${{ response.result.response }}'
+${usage}
+tools:
+  extract:
+    action: extract
+    description: Extract the fields of a bug report.
+    inputs:
+      text:
+        required: true
+    output: '\${{ capture.answer }}'
+`;
+
+  const WORKERS_AI = `    usage:
+      inputTokens: '\${{ response.result.usage.prompt_tokens }}'
+      outputTokens: '\${{ response.result.usage.completion_tokens }}'
+      cost: '\${{ double(response.result.usage.total_tokens) * 0.0000011 }}'
+      currency: USD
+      model: '\${{ response.result.model }}'`;
+
+  const read = (text: string) =>
+    compileIntegration(parseYaml(text), expressions);
+
+  it('reads tokens, cost and the model from the response, with no warning', () => {
+    const compiled = read(METERED(WORKERS_AI));
+    const usage = compiled.ok
+      ? compiled.readable.actions.get('extract')?.usage
+      : undefined;
+
+    expect(compiled.ok && compiled.warnings).toEqual([]);
+    expect(usage?.inputTokens?.source).toBe(
+      'response.result.usage.prompt_tokens',
+    );
+    expect(usage?.cost).not.toBeNull();
+    expect(usage?.currency?.parts).toEqual(['USD']);
+  });
+
+  it('reports nothing for an action that reads no usage', () => {
+    const compiled = read(METERED(''));
+
+    expect(compiled.ok && compiled.readable.actions.get('extract')?.usage).toBe(
+      null,
+    );
+  });
+
+  it('refuses a cost without its currency, and a currency without a cost', () => {
+    expect(
+      complaining(
+        METERED(`    usage:
+      cost: '\${{ response.result.cost }}'`),
+        'actions.extract.usage',
+      ).map((each) => [dottedOf(each.field), each.reason]),
+    ).toEqual([
+      [
+        'actions.extract.usage.currency',
+        'names the currency of cost, as in USD',
+      ],
+    ]);
+    expect(
+      complaining(
+        METERED(`    usage:
+      inputTokens: '\${{ response.result.usage.prompt_tokens }}'
+      currency: USD`),
+        'actions.extract.usage',
+      ).map((each) => each.reason),
+    ).toEqual(['goes only with cost']);
+  });
+
+  it('refuses usage that reads no tokens and no cost', () => {
+    expect(
+      complaining(
+        METERED(`    usage:
+      model: clairic-1`),
+        'actions.extract.usage',
+      ).map((each) => each.reason),
+    ).toEqual(['reads at least one of inputTokens, outputTokens and cost']);
+  });
+
+  it('refuses a currency that is no ISO 4217 code', () => {
+    expect(
+      complaining(
+        METERED(`    usage:
+      cost: '\${{ response.result.cost }}'
+      currency: dollars`),
+        'actions.extract.usage.currency',
+      ).map((each) => each.reason),
+    ).toEqual(['is an ISO 4217 code, as in USD']);
+  });
+
+  it('warns about a usage expression that reads what the response scope does not give', () => {
+    const compiled = read(
+      METERED(`    usage:
+      inputTokens: '\${{ body.usage.prompt_tokens }}'`),
+    );
+
+    expect(
+      compiled.ok && compiled.warnings.map((each) => dottedOf(each.field)),
+    ).toEqual(['actions.extract.usage.inputTokens']);
   });
 });

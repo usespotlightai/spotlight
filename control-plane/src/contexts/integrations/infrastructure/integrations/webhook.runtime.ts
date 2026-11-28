@@ -14,16 +14,23 @@ import type {
   Credentials,
   SigningSecrets,
 } from '@integrations/application/ports/integration-runtime.port';
+import type { LookupCalling } from '@integrations/application/ports/lookup-calls.port';
 import type { OutboundLimitsPort } from '@integrations/application/ports/outbound-limits.port';
 import type {
   Delivered,
   HappeningDeclaration,
   WebhookHeaders,
   WebhookProviderPort,
+  WebhookReading,
 } from '@integrations/application/ports/webhook-provider.port';
 import type { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
 import type { DeclaredHappening } from '@integrations/domain/value-objects/declared-happening.vo';
-import { readEvents } from '@integrations/infrastructure/integrations/happenings';
+import {
+  calledFor,
+  requestedFor,
+  type Enriched,
+  readEvents,
+} from '@integrations/infrastructure/integrations/happenings';
 import type {
   AuthIR,
   EventIR,
@@ -40,8 +47,7 @@ import {
   type CelVariables,
   sanitizedForCel,
 } from '@platform/expressions/cel-variables';
-import { ExpressionFailedError } from '@platform/expressions/expression.errors';
-import { evaluateText, isTrue, value } from '@platform/expressions/readings';
+import { evaluateText, isTrue } from '@platform/expressions/readings';
 import { fieldOf } from '@platform/json/field-of';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -50,7 +56,6 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import type { Happened } from '@work/application/contracts/happenings.contract';
 
 const ED25519_SPKI = Buffer.from('302a300506032b6570032100', 'hex');
 
@@ -102,6 +107,7 @@ export class WebhookRuntime implements WebhookProviderPort {
     private readonly limits: OutboundLimitsPort,
     private readonly scope: WorkspaceOutboundScopePort,
     private readonly connectionOf: () => Promise<ActiveConnection | null>,
+    private readonly lookupCalling: () => LookupCalling,
   ) {}
 
   get key(): string {
@@ -352,15 +358,15 @@ export class WebhookRuntime implements WebhookProviderPort {
     return this.workspaceId;
   }
 
-  async read(delivered: Delivered): Promise<readonly Happened[]> {
+  async read(delivered: Delivered): Promise<WebhookReading> {
     const ignoreWhen = this.readable.webhook?.ignoreWhen;
-
-    return readEvents(
+    const calling = this.lookupCalling();
+    const { happenings, unread } = await readEvents(
       this.readable.webhook?.events ?? [],
       (happening) => this.declaring(happening),
       this.bindings(delivered),
       (against) => (ignoreWhen ? isTrue(ignoreWhen, against) : false),
-      (event, against) => this.enriched(event, against),
+      (event, against) => this.enriched(event, against, calling),
       (request, against) =>
         this.onBehalfOf(async () => {
           const fetched = await this.connected(
@@ -390,44 +396,26 @@ export class WebhookRuntime implements WebhookProviderPort {
           return fetched.bytes;
         }),
     );
+
+    return { happenings, unread };
   }
 
   private async enriched(
     event: EventIR,
     against: CelVariables,
-  ): Promise<CelVariables> {
-    if (!event.lookup) {
-      return against;
-    }
-
-    let result: Awaited<ReturnType<HttpOutbound['run']>>;
-
+    calling: LookupCalling,
+  ): Promise<Enriched> {
     const lookup = event.lookup;
 
-    try {
-      result = await this.onBehalfOf(() =>
-        this.lookedUp(lookup.request, against),
-      );
-    } catch (error) {
-      if (error instanceof ExpressionFailedError) {
-        return against;
-      }
-
-      throw error;
-    }
-
-    if (!result.ok) {
+    if (!lookup) {
       return against;
     }
 
-    const beside = { ...against, response: sanitizedForCel(result.response) };
-    const captured: Record<string, unknown> = {};
-
-    for (const each of event.lookup.capture) {
-      captured[each.name] = value(each.value, beside);
-    }
-
-    return { ...against, ...captured };
+    return lookup.kind === 'call'
+      ? calledFor(lookup, against, calling)
+      : requestedFor(lookup, against, calling, () =>
+          this.onBehalfOf(() => this.lookedUp(lookup.request, against)),
+        );
   }
 
   private declaring(happening: string): DeclaredHappening | null {

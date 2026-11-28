@@ -12,6 +12,14 @@ import { HOOK_ON_FAILURES } from '@integrations/domain/value-objects/hook.vo';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ResourceResponseDto } from '@platform/http/dto/resource.response.dto';
 
+export const BRIEF_EXAMPLE =
+  // oxlint-disable-next-line no-template-curly-in-string -- how a hook expression is written
+  'The failing test is ${{ step.extract.output.test }}';
+
+export const BRIEF_DESCRIPTION =
+  // oxlint-disable-next-line no-template-curly-in-string -- how a hook expression is written
+  'Text Spotlight adds to the briefing of the run before the agent starts; may contain ${{ }} expressions that read the steps. On run.starting only';
+
 export class HookMatchDto {
   @ApiProperty({
     type: [String],
@@ -224,6 +232,12 @@ export class HookResourceResponseDto extends ResourceResponseDto {
   @ApiProperty({ type: [HookStepDto] })
   readonly steps: HookStepDto[];
 
+  @ApiPropertyOptional({
+    example: BRIEF_EXAMPLE,
+    description: BRIEF_DESCRIPTION,
+  })
+  readonly brief?: string;
+
   @ApiPropertyOptional({ type: HookSigningDto, nullable: true })
   readonly signing: HookSigningDto | null;
 
@@ -255,6 +269,10 @@ export class HookResourceResponseDto extends ResourceResponseDto {
 
     this.vars = { ...hook.vars };
     this.steps = hook.steps.map((step) => new HookStepDto(step));
+
+    if (hook.brief !== null) {
+      this.brief = hook.brief;
+    }
     this.signing = hook.signing ? new HookSigningDto(hook.signing) : null;
     this.failure = hook.failure;
     this.timeoutSeconds = hook.timeoutSeconds;

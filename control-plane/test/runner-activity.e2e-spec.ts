@@ -11,6 +11,7 @@ import { DrizzleWorkTitlesReader } from '@work/infrastructure/persistence/drizzl
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { insertRuns } from './support/ended-runs';
 import {
   requestedByChat,
   requestedBySearch,
@@ -86,7 +87,7 @@ describe('which run each busy runner is working on', () => {
       title: 'Plan the migration',
       harness: 'dev',
     });
-    await db.insert(schema.run).values([
+    await insertRuns(db, [
       leasedRun({
         ...requestedByTask(taskId, { teamId: 'team_line' }),
         claimedBy: 'runner_task',
@@ -162,7 +163,7 @@ describe('the last run of each working copy', () => {
     const last = randomUUID();
     const other = randomUUID();
 
-    await db.insert(schema.run).values([
+    await insertRuns(db, [
       leasedRun({
         ...requestedByTask(taskId, { teamId: 'team_line' }),
         id: first,

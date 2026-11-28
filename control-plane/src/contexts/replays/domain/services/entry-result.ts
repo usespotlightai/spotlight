@@ -8,6 +8,7 @@ import type { EntryJudging } from '@replays/domain/value-objects/entry-judging.v
 import type { EntryMeasures } from '@replays/domain/value-objects/entry-measures.vo';
 import {
   type EntryReason,
+  type EntryReasonCode,
   reasonOf,
 } from '@replays/domain/value-objects/entry-reason';
 import type { RunEnd } from '@replays/domain/value-objects/run-end.vo';
@@ -50,6 +51,14 @@ const ended = (
   ...reasons: EntryReason[]
 ): EntryResult => ({ succeeded, reasons, concluded: true });
 
+const unstackedBecause = (changedLines: number | null): EntryReasonCode => {
+  if (changedLines === null) {
+    return 'change-unknown';
+  }
+
+  return changedLines === 0 ? 'no-change' : 'no-change-stack';
+};
+
 const unstacked = (checked: boolean, measures: EntryMeasures | null): Part => {
   if (!checked) {
     return ABSENT;
@@ -60,9 +69,7 @@ const unstacked = (checked: boolean, measures: EntryMeasures | null): Part => {
 
   return {
     kind: 'unscored',
-    reasons: [
-      reasonOf(measures.changedLines === 0 ? 'no-change' : 'no-change-stack'),
-    ],
+    reasons: [reasonOf(unstackedBecause(measures.changedLines))],
   };
 };
 

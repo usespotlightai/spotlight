@@ -5,7 +5,7 @@ import type { Window } from '@insights/domain/value-objects/insights-period.vo';
 import type { RunResolution } from '@insights/domain/value-objects/run-resolution';
 import type { Money } from '@insights/domain/value-objects/run-usage.vo';
 import { runFact } from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
-import { type SQL, sql } from 'drizzle-orm';
+import { type AnyColumn, type SQL, sql } from 'drizzle-orm';
 
 export const iso = (at: Date): string => at.toISOString();
 
@@ -17,7 +17,24 @@ export const ran = sql`${runFact.ran}`;
 
 export const countsForItsStation = sql`${runFact.leftOut} is null`;
 
-const priced = sql`${ran} and ${runFact.cost} is not null and coalesce(${runFact.currency}, '') <> ''`;
+interface RunCostColumns {
+  readonly harnessCost: AnyColumn;
+  readonly harnessCurrency: AnyColumn;
+  readonly meteredCalls: AnyColumn;
+  readonly meteredCost: AnyColumn;
+  readonly meteredCurrency: AnyColumn;
+}
+
+export const runCostOf = (run: RunCostColumns): SQL => sql`(case
+  when ${run.meteredCalls} = 0 then ${run.harnessCost}
+  when ${run.meteredCurrency} = ${run.harnessCurrency} then round(${run.harnessCost} + ${run.meteredCost}, 6)
+end)`;
+
+export const runCost = runCostOf(runFact);
+
+export const pricedRun = sql`${runCost} is not null and coalesce(${runFact.harnessCurrency}, '') <> ''`;
+
+const priced = sql`${ran} and ${pricedRun}`;
 
 export const withResolution = (resolution: RunResolution): SQL =>
   sql`${ran} and ${runFact.resolution} = ${resolution}`;
@@ -103,9 +120,9 @@ export const stationsInEndOrder = (facts: SQL, part?: SQL): SQL => {
 };
 
 const spendColumns = sql`
-  sum(${runFact.cost}::float8 order by ${inEndOrder}) filter (where ${priced}) as amount,
-  min(${runFact.currency}) filter (where ${priced}) as currency,
-  count(distinct ${runFact.currency}) filter (where ${priced})::int as currencies,
+  sum(${runCost}::float8 order by ${inEndOrder}) filter (where ${priced}) as amount,
+  min(${runFact.harnessCurrency}) filter (where ${priced}) as currency,
+  count(distinct ${runFact.harnessCurrency}) filter (where ${priced})::int as currencies,
   ${counted(sql`${ran} and not (${priced})`)} as unpriced`;
 
 export interface SpendRow {
@@ -119,6 +136,18 @@ export const spendOf = (row: SpendRow): Money | null =>
   row.currencies === 1 && row.amount !== null && row.currency !== null
     ? { amount: row.amount, currency: row.currency }
     : null;
+
+export interface MeteredSpendRow extends SpendRow {
+  readonly metered_amount: number | null;
+}
+
+export const meteredSpendOf = (row: MeteredSpendRow): Money | null => {
+  const spend = spendOf(row);
+
+  return spend && row.metered_amount !== null
+    ? { amount: row.metered_amount, currency: spend.currency }
+    : null;
+};
 
 export const percentilesOver = (
   ms: SQL,

@@ -160,7 +160,7 @@ export const envSchema = databaseSchema
     SPOTLIGHT_EVENT_WEBHOOK_SECRET: unsetWhenEmpty(
       z.string().refine(SigningSecret.isWellFormed, SIGNING_SECRET_RULE),
     ),
-    // The integration event kinds to send in full, or the contexts whose integration events to send, separated by commas, as in identity.,runs.run-usage-recorded.v1. With no value, Spotlight sends every integration event.
+    // The integration event kinds to send in full, or the contexts whose integration events to send, separated by commas, as in identity.,runs.run-usage-recorded.v2. With no value, Spotlight sends every integration event.
     SPOTLIGHT_EVENT_WEBHOOK_KINDS: z
       .string()
       .default('')
@@ -176,7 +176,7 @@ export const envSchema = databaseSchema
             .string()
             .refine(
               (each) => isIntegrationEventKind(each) || isContextPrefix(each),
-              'is an integration event kind, such as runs.run-usage-recorded.v1, or a context, such as identity.',
+              'is an integration event kind, such as runs.run-usage-recorded.v2, or a context, such as identity.',
             ),
         ),
       ),

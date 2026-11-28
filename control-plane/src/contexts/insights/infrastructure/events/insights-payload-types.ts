@@ -30,6 +30,7 @@ import { InboxAsk } from '@insights/domain/value-objects/inbox-ask.vo';
 import { InsightsPeriod } from '@insights/domain/value-objects/insights-period.vo';
 import { JudgeReason } from '@insights/domain/value-objects/judge-reason.vo';
 import { JudgingRound } from '@insights/domain/value-objects/judging-round.vo';
+import { MeteredSpend } from '@insights/domain/value-objects/metered-spend.vo';
 import { PairReason } from '@insights/domain/value-objects/pair-reason.vo';
 import { PersonAction } from '@insights/domain/value-objects/person-action.vo';
 import { Rubric } from '@insights/domain/value-objects/rubric.vo';
@@ -69,6 +70,7 @@ export const INSIGHTS_PAYLOAD_TYPES = [
   PersonAction,
   HumanLabel,
   RunUsage,
+  MeteredSpend,
   RunEnd,
   RunFact,
   RunLocation,

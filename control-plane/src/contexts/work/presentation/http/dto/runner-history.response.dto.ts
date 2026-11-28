@@ -1,6 +1,11 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
+import {
+  UNKNOWN_USAGE_REASON_FACTS,
+  type UnknownUsageReason,
+} from '@runs/application/ports/run-usage-reader.port';
 import type {
   FileChangeDto,
+  HistoryCost,
   HistoryOutcome,
   HistoryRunDto,
   HistoryUsage,
@@ -39,7 +44,26 @@ export class HistoryConfigResponseDto {
   }
 }
 
-export class HistoryRunUsageResponseDto {
+export class HistoryRunCostResponseDto {
+  @ApiProperty({ example: 0.42 })
+  readonly amount: number;
+
+  @ApiProperty({ example: 'USD' })
+  readonly currency: string;
+
+  constructor(from: HistoryCost) {
+    this.amount = from.amount;
+    this.currency = from.currency;
+  }
+}
+
+class MeasuredHistoryRunUsageResponseDto {
+  @ApiProperty({
+    enum: [true],
+    description: 'Spotlight read what the run used',
+  })
+  readonly known = true as const;
+
   @ApiProperty({ nullable: true, type: Number })
   readonly ms: number | null;
 
@@ -52,21 +76,73 @@ export class HistoryRunUsageResponseDto {
   @ApiProperty({ nullable: true, type: Number })
   readonly contextTokens: number | null;
 
-  @ApiProperty({ nullable: true, type: Number })
-  readonly cost: number | null;
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description:
+      'What the run cost: the agent harness and the models its tools called, in one currency',
+  })
+  readonly totalCost: number | null;
 
   @ApiProperty({ nullable: true, type: String })
   readonly currency: string | null;
 
-  constructor(from: HistoryUsage) {
+  @ApiProperty({
+    type: () => [HistoryRunCostResponseDto],
+    description:
+      'Every cost the run is known to have, one per currency: the agent harness and the models its tools called',
+  })
+  readonly spentCosts: HistoryRunCostResponseDto[];
+
+  @ApiProperty({
+    description:
+      'How many of the run’s model calls have no known cost: harness sessions and metered tool calls',
+  })
+  readonly unpricedCalls: number;
+
+  constructor(from: Extract<HistoryUsage, { known: true }>) {
     this.ms = from.ms;
     this.steps = from.steps;
     this.errors = from.errors;
     this.contextTokens = from.contextTokens;
-    this.cost = from.cost;
+    this.totalCost = from.totalCost;
     this.currency = from.currency;
+    this.spentCosts = from.spentCosts.map(
+      (each) => new HistoryRunCostResponseDto(each),
+    );
+    this.unpricedCalls = from.unpricedCalls;
   }
 }
+
+class UnknownHistoryRunUsageResponseDto {
+  @ApiProperty({
+    enum: [false],
+    description: 'Spotlight could not read what the run used',
+  })
+  readonly known = false as const;
+
+  @ApiProperty({
+    enum: [...UNKNOWN_USAGE_REASON_FACTS],
+    description:
+      'Why the usage is unknown. journal-unreadable: the run journal could not be read. usage-entry-unreadable: an entry that counts toward usage could not be read. recording-failed: recording the usage failed again and again',
+  })
+  readonly reason: UnknownUsageReason;
+
+  constructor(reason: UnknownUsageReason) {
+    this.reason = reason;
+  }
+}
+
+type HistoryRunUsageResponseDto =
+  | MeasuredHistoryRunUsageResponseDto
+  | UnknownHistoryRunUsageResponseDto;
+
+const historyUsageToResponse = (
+  usage: HistoryUsage,
+): HistoryRunUsageResponseDto =>
+  usage.known
+    ? new MeasuredHistoryRunUsageResponseDto(usage)
+    : new UnknownHistoryRunUsageResponseDto(usage.reason);
 
 export class HistoryHumanActionResponseDto {
   @ApiProperty({ enum: RUN_HUMAN_ACTION_KINDS })
@@ -81,6 +157,10 @@ export class HistoryHumanActionResponseDto {
   }
 }
 
+@ApiExtraModels(
+  MeasuredHistoryRunUsageResponseDto,
+  UnknownHistoryRunUsageResponseDto,
+)
 export class RunOutcomeResponseDto {
   @ApiProperty({
     enum: [
@@ -103,7 +183,15 @@ export class RunOutcomeResponseDto {
   })
   readonly runNumber: number;
 
-  @ApiProperty({ nullable: true, type: () => HistoryRunUsageResponseDto })
+  @ApiProperty({
+    nullable: true,
+    oneOf: [
+      { $ref: getSchemaPath(MeasuredHistoryRunUsageResponseDto) },
+      { $ref: getSchemaPath(UnknownHistoryRunUsageResponseDto) },
+    ],
+    description:
+      'What the run used, or that Spotlight could not read it; null until its usage is recorded',
+  })
   readonly usage: HistoryRunUsageResponseDto | null;
 
   @ApiProperty({
@@ -127,7 +215,7 @@ export class RunOutcomeResponseDto {
     this.ending = from.ending;
     this.failure = from.failure;
     this.runNumber = from.runNumber;
-    this.usage = from.usage ? new HistoryRunUsageResponseDto(from.usage) : null;
+    this.usage = from.usage ? historyUsageToResponse(from.usage) : null;
     this.checks = from.checks;
     this.humanAction = from.humanAction
       ? new HistoryHumanActionResponseDto(from.humanAction)

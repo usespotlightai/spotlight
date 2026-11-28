@@ -11,6 +11,9 @@ const SORTABLE_TIME = 'YYYY-MM-DD"T"HH24:MI:SS.US';
 export const sortableTime = (column: SQLWrapper): SQL<string> =>
   sql<string>`to_char(${column} at time zone 'UTC', ${SORTABLE_TIME})`;
 
+export const sortableTimeOf = (at: Date): string =>
+  `${at.toISOString().slice(0, 23)}000`;
+
 export const isSortableTime = (key: string): boolean =>
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}$/.test(key);
 
@@ -57,6 +60,13 @@ export const olderThan = (
   cursor: Cursor,
 ): SQL =>
   sql`(${time}, ${id}) < (${cursor.key}::timestamp at time zone 'UTC', ${cursor.id})`;
+
+export const newerThan = (
+  time: SQLWrapper,
+  id: SQLWrapper,
+  cursor: Cursor,
+): SQL =>
+  sql`(${time}, ${id}) > (${cursor.key}::timestamp at time zone 'UTC', ${cursor.id})`;
 
 export const notNewerThan = (
   time: SQLWrapper,

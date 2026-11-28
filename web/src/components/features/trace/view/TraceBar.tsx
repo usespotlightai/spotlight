@@ -44,9 +44,15 @@ export function TraceBar({ node, trace }: { node: TraceNode; trace: Trace }) {
         }}
       >
         {formatShortDuration(node.ms)}
-        {node.cost !== null && (
+        {node.spend?.known === false && (
           <span className="hidden pl-3 @md/trace:inline">
-            ∑{spentOn(node.cost)}
+            <span aria-hidden>∑?</span>
+            <span className="sr-only">cost unknown</span>
+          </span>
+        )}
+        {node.spend?.known && node.spend.totalCost !== null && (
+          <span className="hidden pl-3 @md/trace:inline">
+            ∑{spentOn(node.spend.totalCost)}
           </span>
         )}
       </span>

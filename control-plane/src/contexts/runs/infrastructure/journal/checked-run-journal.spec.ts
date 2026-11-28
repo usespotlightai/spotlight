@@ -19,6 +19,7 @@ const checking = () => {
       seq: 1,
       type: 'run.paused',
       at: new Date(0),
+      inserted: true,
     })),
   } satisfies RunJournalPort;
   const logger = {

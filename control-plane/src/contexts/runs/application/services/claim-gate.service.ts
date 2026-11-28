@@ -7,6 +7,7 @@ import {
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
+import { BriefingSection } from '@runs/domain/value-objects/run-briefing.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
@@ -17,7 +18,11 @@ const PAST_THE_POLL_MS = 5_000;
 
 const MAX_GATE_MS = 12_000;
 
-export type RunStart = 'starts' | 'denied' | 'requeued';
+export type RunStart =
+  | { readonly kind: 'starts'; readonly run: Run }
+  | { readonly kind: 'denied' }
+  | { readonly kind: 'requeued' }
+  | { readonly kind: 'lost' };
 
 export class ClaimGate implements RunStartGatesPort {
   private readonly gates = new Map<string, RunStartGate>();
@@ -40,25 +45,41 @@ export class ClaimGate implements RunStartGatesPort {
     const decision = await this.decisionOn(run, pollUntil);
 
     if (decision.kind === 'allowed') {
-      return 'starts';
+      const now = this.clock.now();
+      const briefing = {
+        sections: decision.sections.map(({ hook, text }) =>
+          BriefingSection.of(hook, text),
+        ),
+        skipped: decision.skipped,
+      };
+
+      if (run.briefedBy(runner, briefing, now) === run) {
+        return { kind: 'starts', run };
+      }
+
+      const briefed = await this.revised(run, runner, (current) =>
+        current.briefedBy(runner, briefing, now),
+      );
+
+      return briefed ? { kind: 'starts', run: briefed } : { kind: 'lost' };
     }
 
     if (decision.kind === 'denied') {
       await this.revised(run, runner, (current) =>
         current.deniedStart(runner, decision.reason, this.clock.now()),
       );
-      return 'denied';
+      return { kind: 'denied' };
     }
 
     await this.revised(run, runner, (current) =>
       current.requeue(runner, this.clock.now(), decision.because),
     );
-    return 'requeued';
+    return { kind: 'requeued' };
   }
 
   private async decisionOn(run: Run, pollUntil: Date): Promise<StartDecision> {
     if (!run.policy.gated) {
-      return { kind: 'allowed' };
+      return { kind: 'allowed', sections: [], skipped: null };
     }
 
     const requester = run.requester;
@@ -116,17 +137,19 @@ export class ClaimGate implements RunStartGatesPort {
     run: Run,
     runner: RunnerId,
     change: (current: Run) => Run,
-  ): Promise<void> {
+  ): Promise<Run | null> {
     for (let attempt = 1; ; attempt++) {
       const found = await this.runs.findById(run.id);
 
       if (!found || found.hasEnded || !found.wasClaimedBy(runner)) {
-        return;
+        return null;
       }
 
       try {
-        await this.runs.save(change(found));
-        return;
+        const changed = change(found);
+
+        await this.runs.save(changed);
+        return changed;
       } catch (error) {
         if (
           !(error instanceof RunVersionConflictError) ||

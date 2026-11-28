@@ -23,6 +23,7 @@ import type { RecordReplayRunEnding } from '@replays/application/services/record
 import type { RecordReplayRunUsage } from '@replays/application/services/record-replay-run-usage.service';
 import type { RecordReplayVerdict } from '@replays/application/services/record-replay-verdict.service';
 import type { RecordSearchProgress } from '@replays/application/services/record-search-progress.service';
+import type { RecordSkippedHooks } from '@replays/application/services/record-skipped-hooks.service';
 import type { ReportJudgeClaimsPullRequests } from '@replays/application/services/report-judge-claims-pull-requests.service';
 import type { RequestJudgeClaimsPullRequests } from '@replays/application/services/request-judge-claims-pull-requests.service';
 import type { RequestReplayJudging } from '@replays/application/services/request-replay-judging.service';
@@ -62,6 +63,7 @@ import type { ReplaySetDeleted } from '@replays/domain/events/replay-set-deleted
 import type { ReplaySetEntriesChanged } from '@replays/domain/events/replay-set-entries-changed.event';
 import type { ReplaySetStationGone } from '@replays/domain/events/replay-set-station-gone.event';
 import type { ReplaySideBySideJudgingRequested } from '@replays/domain/events/replay-side-by-side-judging-requested.event';
+import type { ReplaySpendChanged } from '@replays/domain/events/replay-spend-changed.event';
 import type { ReplayStopped } from '@replays/domain/events/replay-stopped.event';
 import type { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import type { SearchDeleted } from '@replays/domain/events/search-deleted.event';
@@ -106,6 +108,10 @@ import {
   type RunEndedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/run-ended.integration-event';
 import {
+  RUN_START_HOOKS_SKIPPED,
+  type RunStartHooksSkippedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/run-start-hooks-skipped.integration-event';
+import {
   RUN_USAGE_RECORDED,
   type RunUsageRecordedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/run-usage-recorded.integration-event';
@@ -144,6 +150,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 export interface ReplaysReactions {
   readonly ending: RecordReplayRunEnding;
   readonly recordingUsage: RecordReplayRunUsage;
+  readonly skippingHooks: RecordSkippedHooks;
   readonly reviewing: RecordReplayChangeReview;
   readonly requestingJudging: RequestReplayJudging;
   readonly requestingRejudging: RequestReplayRejudging;
@@ -194,14 +201,17 @@ const requestedASearch = (event: {
 }): boolean =>
   Boolean(ReplaysRequester.decode(event.requester)?.searchIteration);
 
-const spentOf = (event: {
-  readonly spentCosts: readonly { amount: number; currency: string }[];
-  readonly unpricedCalls: number;
-}): ModelSpent =>
-  ModelSpent.of(
-    event.spentCosts.map((each) => Money.of(each.amount, each.currency)),
-    event.unpricedCalls,
-  );
+const UNKNOWN_SPEND = ModelSpent.of([], 1);
+
+const spentOf = (event: RunUsageRecordedIntegrationEvent): ModelSpent =>
+  event.usage.known
+    ? ModelSpent.of(
+        event.usage.spentCosts.map((each) =>
+          Money.of(each.amount, each.currency),
+        ),
+        event.usage.unpricedCalls,
+      )
+    : UNKNOWN_SPEND;
 
 export const replaysSubscribers = (
   reactions: ReplaysReactions,
@@ -234,20 +244,43 @@ export const replaysSubscribers = (
         return;
       }
 
+      const { usage } = event;
+
       await reactions.recordingUsage.usageRecorded({
         runId: event.runId,
-        ms: event.ms,
-        steps: event.steps,
-        changedLines: event.changedLines,
-        cost: event.cost,
-        currency: event.currency,
-        tokens: {
-          input: event.inputTokens,
-          output: event.outputTokens,
-          cacheRead: event.cacheReadTokens,
-          cacheWrite: event.cacheWriteTokens,
-        },
+        usage: usage.known
+          ? {
+              known: true,
+              ms: usage.ms,
+              steps: usage.steps,
+              changedLines: usage.changedLines,
+              harnessCost: usage.harnessCost,
+              harnessCurrency: usage.harnessCurrency,
+              tokens: {
+                input: usage.inputTokens,
+                output: usage.outputTokens,
+                cacheRead: usage.cacheReadTokens,
+                cacheWrite: usage.cacheWriteTokens,
+              },
+              metered: usage.metered,
+              spent: {
+                costs: usage.spentCosts,
+                unpricedCalls: usage.unpricedCalls,
+              },
+            }
+          : { known: false },
       });
+    },
+  ),
+  subscribing<RunStartHooksSkippedIntegrationEvent>(
+    'replays.record-skipped-start-hooks',
+    [RUN_START_HOOKS_SKIPPED],
+    async (event) => {
+      if (!requestedAReplay(event)) {
+        return;
+      }
+
+      await reactions.skippingHooks.skipped(event);
     },
   ),
   subscribing<
@@ -440,6 +473,11 @@ export const replaysSubscribers = (
     'replays.record-search-replay-ended',
     ['replay.ended'],
     (event) => reactions.searching.replayEnded(event),
+  ),
+  subscribing<ReplaySpendChanged>(
+    'replays.record-search-replay-spend',
+    ['replay.spend-changed'],
+    (event) => reactions.searching.replaySpendChanged(event),
   ),
   subscribing<RunEndedIntegrationEvent>(
     'replays.record-search-run-ended',

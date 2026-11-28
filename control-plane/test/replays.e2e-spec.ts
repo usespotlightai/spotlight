@@ -56,6 +56,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { type Answer, openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
+import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
 import { overriding } from './support/overriding';
 import { writtenStation } from './support/replays';
@@ -157,7 +158,7 @@ const anOriginal = async (): Promise<Original> => {
       size: 4,
     })),
   );
-  await db.insert(schema.run).values({
+  await insertRuns(db, {
     id: runId,
     workspaceId: team.workspaceId.value,
     ...requestedByTask(taskId, { teamId: team.teamId.value }),
@@ -246,7 +247,7 @@ const anEndedStationRun = async (
     createdById: team.owner.value,
     assigneeId: team.owner.value,
   });
-  await db.insert(schema.run).values({
+  await insertRuns(db, {
     id: runId,
     workspaceId: team.workspaceId.value,
     ...requestedByTask(taskId, { teamId: team.teamId.value }),

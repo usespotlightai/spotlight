@@ -8,7 +8,7 @@ export const claimedRun = (run: Run): ClaimedWorkDto => ({
     id: run.id.value,
     harness: run.harness.value,
     attempt: run.attempt.number,
-    spec: run.spec.value,
+    spec: run.spec.claimed,
     extensions: run.extensions.value,
     workingCopyKey: run.workingCopyKey?.value ?? null,
   },

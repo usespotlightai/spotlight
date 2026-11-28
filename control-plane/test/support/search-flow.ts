@@ -59,6 +59,7 @@ import {
   searchStarted,
 } from './auto-searches';
 import { bodyOf } from './body';
+import { insertRuns } from './ended-runs';
 import { eventually } from './eventually';
 import { posted, said, spent } from './harness-events';
 import { keptSet } from './kept-sets';
@@ -332,7 +333,7 @@ export const anOriginal = async (stationId = BUILD): Promise<Original> => {
     finishedAt: at,
     workingCopyReleasedAt: at,
   });
-  await db.insert(schema.run).values({
+  await insertRuns(db, {
     id: runId,
     workspaceId: team.workspaceId.value,
     ...requestedByTask(taskId, { teamId: team.teamId.value }),

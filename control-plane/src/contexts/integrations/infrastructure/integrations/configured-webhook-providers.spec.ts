@@ -5,6 +5,7 @@ import type {
   DefinedIntegration,
   DefinedIntegrationsPort,
 } from '@integrations/application/ports/defined-integrations.port';
+import { noLookups } from '@integrations/application/ports/lookup-calls.fake-spec';
 import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import { ConfiguredWebhookProviders } from '@integrations/infrastructure/integrations/configured-webhook-providers';
 import { IntegrationReader } from '@integrations/infrastructure/integrations/integration.reader';
@@ -77,6 +78,7 @@ const configured = (
       unscoped,
       { now: () => new Date(), sleep: async () => {} },
       { activeOf: async () => null },
+      noLookups,
     ),
   };
 };

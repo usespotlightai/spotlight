@@ -526,6 +526,21 @@ describe('cost', () => {
       links: [{ source: 0, target: 1, value: 4 }],
     });
   });
+
+  it('names the spend of models that tools called Tool models, in the flow and in the slices', () => {
+    expect(
+      sankeyOf(
+        [
+          { id: 't', kind: 'tool-models', key: null },
+          { id: 's', kind: 'station', key: 'station_build' },
+        ],
+        [{ source: 't', target: 's', amount: 2 }],
+        named,
+      ).nodes[0],
+    ).toEqual({ name: 'Tool models', kind: 'tool-models' });
+    expect(named('tool-models', null)).toBe('Tool models');
+    expect(named('model', null)).toBe('Harness default');
+  });
 });
 
 describe('runs left out of the stations’ signals', () => {

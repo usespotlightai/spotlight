@@ -11,6 +11,7 @@ import {
   TERMINAL_RUN_STATES,
 } from '@runs/domain/value-objects/run-state';
 import { RUN_TURN_STATES } from '@runs/domain/value-objects/run-turn.vo';
+import { UNKNOWN_USAGE_REASONS } from '@runs/domain/value-objects/run-usage.vo';
 import { WAIT_REASONS } from '@runs/domain/value-objects/run-waiting';
 import { RUNNER_SOURCE_KINDS } from '@runs/domain/value-objects/runner-source.vo';
 import { WORKING_COPY_RESTORES } from '@runs/domain/value-objects/working-copy-key.vo';
@@ -29,6 +30,7 @@ import {
   primaryKey,
   text,
   unique,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 export const runState = pgEnum('run_state', RUN_STATES);
@@ -43,6 +45,11 @@ export const runnerSourceKind = pgEnum(
 );
 
 export const runWaitReason = pgEnum('run_wait_reason', WAIT_REASONS);
+
+export const runUsageUnknownReason = pgEnum(
+  'run_usage_unknown_reason',
+  UNKNOWN_USAGE_REASONS,
+);
 
 export const workingCopyRestores = pgEnum(
   'working_copy_restores',
@@ -189,6 +196,9 @@ export const run = pgTable(
     ),
     index('run_team_idx').on(table.teamId, table.createdAt),
     index('run_created_idx').on(table.createdAt, table.id),
+    index('run_ended_updated_idx')
+      .on(table.updatedAt)
+      .where(sql`${table.endedAt} is not null`),
     index('run_turn_idx').on(table.turn, table.suspendedAt),
     check(
       'run_turn_check',
@@ -226,8 +236,14 @@ export const runJournalEntry = pgTable(
     receivedAt: timestamptz('received_at').defaultNow().notNull(),
     message: text('message'),
     data: text('data'),
+    occurrence: text('occurrence'),
   },
-  (table) => [primaryKey({ columns: [table.runId, table.attempt, table.seq] })],
+  (table) => [
+    primaryKey({ columns: [table.runId, table.attempt, table.seq] }),
+    uniqueIndex('run_journal_entry_occurrence_idx')
+      .on(table.runId, table.occurrence)
+      .where(sql`${table.occurrence} is not null`),
+  ],
 );
 
 export interface RunUsageServerCalls {
@@ -243,34 +259,87 @@ export interface RunUsageTools {
   readonly skills: readonly string[];
 }
 
+export interface RunUsageMetered {
+  readonly calls: number;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly costs: readonly {
+    readonly amount: number;
+    readonly currency: string;
+  }[];
+  readonly unpriced: number;
+}
+
+export interface RunUsageSpent {
+  readonly costs: readonly {
+    readonly amount: number;
+    readonly currency: string;
+  }[];
+  readonly unpriced: number;
+}
+
 export const runUsage = pgTable(
   'run_usage',
   {
     runId: text('run_id').notNull(),
     attempt: integer('attempt').notNull(),
     ms: integer('ms'),
-    steps: integer('steps').notNull().default(0),
-    errors: integer('errors').notNull().default(0),
-    changedLines: integer('changed_lines').notNull().default(0),
+    steps: integer('steps'),
+    errors: integer('errors'),
+    changedLines: integer('changed_lines'),
     contextTokens: integer('context_tokens'),
     contextWindow: integer('context_window'),
-    cost: amount('cost'),
-    currency: text('currency'),
+    harnessCost: amount('harness_cost'),
+    harnessCurrency: text('harness_currency'),
     inputTokens: bigint('input_tokens', { mode: 'number' }),
     outputTokens: bigint('output_tokens', { mode: 'number' }),
     cacheReadTokens: bigint('cache_read_tokens', { mode: 'number' }),
     cacheWriteTokens: bigint('cache_write_tokens', { mode: 'number' }),
-    tools: jsonb('tools')
-      .$type<RunUsageTools>()
-      .notNull()
-      .default({ servers: [], skills: [] }),
+    tools: jsonb('tools').$type<RunUsageTools>(),
+    metered: jsonb('metered').$type<RunUsageMetered>().default({
+      calls: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      costs: [],
+      unpriced: 0,
+    }),
+    spent: jsonb('spent').$type<RunUsageSpent>(),
+    unknownBecause: runUsageUnknownReason('unknown_because'),
     recordedAt: timestamptz('recorded_at').defaultNow().notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.runId, table.attempt] }),
-    check('run_usage_currency_code', isCurrencyCode(table.currency)),
+    index('run_usage_recorded_idx').on(table.recordedAt, table.runId),
+    check(
+      'run_usage_harness_currency_code',
+      isCurrencyCode(table.harnessCurrency),
+    ),
+    check(
+      'run_usage_measured_or_unknown',
+      sql`(${table.unknownBecause} is null and ${table.steps} is not null and ${table.errors} is not null and ${table.changedLines} is not null and ${table.tools} is not null and ${table.metered} is not null) or (${table.unknownBecause} is not null and ${table.ms} is null and ${table.steps} is null and ${table.errors} is null and ${table.changedLines} is null and ${table.contextTokens} is null and ${table.contextWindow} is null and ${table.harnessCost} is null and ${table.harnessCurrency} is null and ${table.inputTokens} is null and ${table.outputTokens} is null and ${table.cacheReadTokens} is null and ${table.cacheWriteTokens} is null and ${table.tools} is null and ${table.metered} is null and ${table.spent} is null)`,
+    ),
   ],
 );
+
+export const runUsageDue = pgTable(
+  'run_usage_due',
+  {
+    runId: text('run_id')
+      .primaryKey()
+      .references(() => run.id, { onDelete: 'cascade' }),
+    notedAt: timestamptz('noted_at').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+  },
+  (table) => [
+    index('run_usage_due_noted_idx').on(table.notedAt),
+    check('run_usage_due_attempts_not_negative', sql`${table.attempts} >= 0`),
+  ],
+);
+
+export const runUsageSweep = pgTable('run_usage_sweep', {
+  sweep: text('sweep').primaryKey(),
+  sweptAt: timestamptz('swept_at').notNull(),
+});
 
 // Why Spotlight provisions no runner for a queued run, as it last noted it. It is apart from the run, so that noting it does not raise the run's version.
 export const runWait = pgTable('run_wait', {

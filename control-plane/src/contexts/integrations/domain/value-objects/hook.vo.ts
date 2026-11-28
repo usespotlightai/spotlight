@@ -1,9 +1,20 @@
 import { InvalidHookError } from '@integrations/domain/exceptions/invalid-hook.error';
+import {
+  personlessCallDenial,
+  unofferedTool,
+} from '@integrations/domain/services/personless-calls';
 import type { ActsAs } from '@integrations/domain/value-objects/acts-as.vo';
+import {
+  HookBrief,
+  type WrittenBrief,
+} from '@integrations/domain/value-objects/hook-brief.vo';
 import { HookDecision } from '@integrations/domain/value-objects/hook-decision.vo';
 import type { HookEventFacts } from '@integrations/domain/value-objects/hook-event-facts.vo';
 import type { HookEvent } from '@integrations/domain/value-objects/hook-event.vo';
-import { HookFailure } from '@integrations/domain/value-objects/hook-failure.vo';
+import {
+  HookFailure,
+  type HookFailureCode,
+} from '@integrations/domain/value-objects/hook-failure.vo';
 import type { HookKey } from '@integrations/domain/value-objects/hook-key.vo';
 import type {
   HookMatch,
@@ -42,11 +53,17 @@ interface HookFields {
   readonly signing: HookSigning | null;
   readonly failure: HookOnFailure;
   readonly timeoutSeconds: number;
+  readonly briefs: boolean;
 }
 
 export interface StepEnded {
   readonly denyReason: string | null;
   readonly failedBecause: string | null;
+}
+
+export interface StepFailed {
+  readonly step: HookStepName;
+  readonly code: HookFailureCode;
 }
 
 export type HookRequestOrigin = 'spotlight' | 'network';
@@ -138,6 +155,13 @@ const guardSteps = (fields: HookFields): void => {
 };
 
 const guardFailure = (fields: HookFields): void => {
+  if (fields.briefs && !fields.event.briefsTheRun) {
+    throw new InvalidHookError(
+      at('brief'),
+      'adds to the briefing of a run that is starting. It goes only with on: run.starting',
+    );
+  }
+
   if (fields.failure === 'block' && !fields.event.isBefore) {
     throw new InvalidHookError(
       at('failure'),
@@ -207,6 +231,10 @@ export class Hook {
     return this.fields.timeoutSeconds;
   }
 
+  get briefs(): boolean {
+    return this.fields.briefs;
+  }
+
   get tools(): readonly ToolName[] {
     return uniqueNames([
       ...this.fields.match.tools,
@@ -258,28 +286,12 @@ export class Hook {
     provided: ProvidedTool | null,
     actsAs: ActsAs | null,
   ): HookFailure | null {
-    if (provided === null || actsAs === null || !provided.tool.equals(named)) {
-      return HookFailure.of(
-        'not-allowed',
-        `names ${named.value}, which no integration of the team offers now`,
-      );
-    }
+    const denial =
+      provided === null || actsAs === null || !provided.tool.equals(named)
+        ? unofferedTool(named)
+        : personlessCallDenial('hook', provided, actsAs);
 
-    if (provided.approval) {
-      return HookFailure.of(
-        'not-allowed',
-        `calls ${named.value}, which needs a person's approval before each call. A hook cannot approve the call`,
-      );
-    }
-
-    if (actsAs.byRequester) {
-      return HookFailure.of(
-        'not-allowed',
-        `names ${named.value}, which acts as the person who started a task. A hook acts as nobody`,
-      );
-    }
-
-    return null;
+    return denial === null ? null : HookFailure.of('not-allowed', denial);
   }
 
   requestDenial(step: HookStepName, url: URL): HookFailure | null {
@@ -314,5 +326,27 @@ export class Hook {
           `Hook ${hook} failed at step ${step.value} and blocks on failure. Reason: ${ended.failedBecause}`,
         )
       : HookDecision.allowed();
+  }
+
+  briefingFrom(
+    brief: WrittenBrief | null,
+    failed: StepFailed | null,
+  ): HookBrief | null {
+    const hook = this.fields.key;
+
+    if (brief === null) {
+      return null;
+    }
+
+    if (brief.kind === 'text') {
+      return HookBrief.from(hook, brief.text);
+    }
+
+    return HookBrief.from(
+      hook,
+      failed
+        ? `Hook ${hook.value} could not add its text. Step ${failed.step.value} failed: ${failed.code}`
+        : `Hook ${hook.value} could not add its text: ${brief.because}`,
+    );
   }
 }

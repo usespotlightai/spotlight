@@ -677,6 +677,23 @@ describe('Search', () => {
       );
     });
 
+    it('takes the replay’s charge as a whole, so a run priced later is charged once and not also as unpriced', () => {
+      const seeded = aSearch().recordReplayEndState(
+        SEED,
+        'finished',
+        charged(5, 1),
+        NOW,
+        searchRunIds(),
+        true,
+      );
+      const priced = seeded.replaySpent(SEED, charged(6, 0));
+
+      expect(priced.seed.replay.spent?.amount).toBe(6);
+      expect(priced.seed.replay.unpriced).toBe(0);
+      expect(priced.spent.equals(usd(6))).toBe(true);
+      expect(priced.replaySpent(SEED, charged(0))).toBe(priced);
+    });
+
     it('takes word that Work queued its run, and what its agent spent', () => {
       const runIds = searchRunIds();
       const search = searching(aSearch(), runIds)

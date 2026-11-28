@@ -10,6 +10,7 @@ import type {
 } from '@insights/domain/services/run-filter';
 import type { Window } from '@insights/domain/value-objects/insights-period.vo';
 import type { RunHumanAction } from '@insights/domain/value-objects/person-action.vo';
+import { usageOf } from '@insights/infrastructure/persistence/drizzle/mappers/run-parts.mapper';
 import { withResolution } from '@insights/infrastructure/persistence/drizzle/readers/insights/run-fact.sql';
 import {
   runFact,
@@ -194,13 +195,7 @@ const listedOf = (row: FactRow): ListedRun => ({
   queuedMs: row.queuedMs,
   runningMs: row.runningMs,
   ms: row.usageRecorded ? row.ms : null,
-  cost:
-    row.usageRecorded &&
-    row.cost !== null &&
-    row.currency !== null &&
-    row.currency !== ''
-      ? { amount: row.cost, currency: row.currency }
-      : null,
+  cost: usageOf(row, 'run fact')?.spend ?? null,
   tokens: row.usageRecorded
     ? {
         input: row.inputTokens,

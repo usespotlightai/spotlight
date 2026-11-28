@@ -13,7 +13,9 @@ import {
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import { PlannedHookDocument } from '@replays/domain/value-objects/planned-hook-document.vo';
 import { PlannedReference } from '@replays/domain/value-objects/planned-reference.vo';
+import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
@@ -110,6 +112,7 @@ describe('Candidate', () => {
         changedFrom: StationChanges.none(LIVE_FINGERPRINT),
         reference,
         line: null,
+        hooks: ReplayedHooks.none(),
       });
 
     it('is found by a search, naming the search, its iteration and hypothesis, without an audit record', () => {
@@ -191,6 +194,7 @@ describe('Candidate', () => {
         fingerprint: candidate.fingerprint,
         hashes: candidate.hashes,
         line: null,
+        hooks: ReplayedHooks.none(),
         scoring: candidate.scoring,
         changedFrom: candidate.changedFrom,
         createdAt: NOW,
@@ -221,6 +225,57 @@ describe('Candidate', () => {
           reference: null,
         }),
       ).toThrow(InconsistentStateError);
+      expect(() =>
+        Candidate.rehydrate({
+          ...state,
+          kind: 'searched',
+          search: candidate.search,
+          reference: null,
+          hooks: ReplayedHooks.of([
+            { key: 'extract', definition: null, removed: false },
+          ]),
+        }),
+      ).toThrow('replays planned hooks only when it checks a planned change');
+    });
+
+    it('keeps the hooks a planned change replays, by key', () => {
+      const hooks = ReplayedHooks.of([
+        { key: 'gone', definition: null, removed: true },
+        {
+          key: 'extract',
+          definition: PlannedHookDocument.of('extract', {
+            key: 'extract',
+            on: 'run.starting',
+          }),
+          removed: false,
+        },
+      ]);
+
+      expect(
+        Candidate.plan({
+          ...made,
+          id: CandidateId.of('candidate_planned'),
+          changedFrom: StationChanges.none(LIVE_FINGERPRINT),
+          reference: PlannedReference.of({ pullRequest: 42 }),
+          line: null,
+          hooks,
+        }).hooks.hooks.map((each) => each.key),
+      ).toEqual(['extract', 'gone']);
+      expect(() =>
+        ReplayedHooks.of([
+          { key: 'gone', definition: null, removed: true },
+          { key: 'gone', definition: null, removed: true },
+        ]),
+      ).toThrow('must replay each planned hook once');
+      expect(() =>
+        ReplayedHooks.of([
+          {
+            key: 'gone',
+            definition: PlannedHookDocument.of('gone', { key: 'gone' }),
+            removed: true,
+          },
+        ]),
+      ).toThrow('must either remove a planned hook or replay its definition');
     });
   });
 });
