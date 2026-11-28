@@ -235,6 +235,7 @@ describe('TraceView', () => {
       />,
     );
 
+    expect(rows()[0]).toHaveTextContent('∑?');
     expect(rows()[0]).toHaveTextContent('cost unknown');
     expect(rows()[0]).not.toHaveTextContent('$');
 
