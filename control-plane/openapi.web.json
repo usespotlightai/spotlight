@@ -11967,6 +11967,31 @@
           "sendsBack"
         ]
       },
+      "LinkedStationResponseDto": {
+        "type": "object",
+        "properties": {
+          "color": {
+            "type": "string",
+            "example": "#f59e0b",
+            "description": "The station colour"
+          },
+          "position": {
+            "type": "number",
+            "example": 0,
+            "description": "Where the station is on its line, from 0 at Backlog"
+          },
+          "count": {
+            "type": "number",
+            "example": 5,
+            "description": "How many stations its line has"
+          }
+        },
+        "required": [
+          "color",
+          "position",
+          "count"
+        ]
+      },
       "LinkedTaskResponseDto": {
         "type": "object",
         "properties": {
@@ -11984,12 +12009,23 @@
             "type": "string",
             "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
             "description": "The team whose line the task is on"
+          },
+          "station": {
+            "nullable": true,
+            "description": "The station the task is at. Null for a task on a team the caller does not see",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LinkedStationResponseDto"
+              }
+            ]
           }
         },
         "required": [
           "id",
           "title",
-          "teamId"
+          "teamId",
+          "station"
         ]
       },
       "TaskResponseDto": {
@@ -12163,6 +12199,13 @@
               "$ref": "#/components/schemas/LinkedTaskResponseDto"
             }
           },
+          "related": {
+            "description": "The tasks linked to this task by a blocker that is completed: the completed tasks it waited for, and the tasks that waited for it. Empty for a task with no such link",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedTaskResponseDto"
+            }
+          },
           "blockable": {
             "type": "boolean",
             "example": true,
@@ -12192,6 +12235,7 @@
           "handMoves",
           "blockedBy",
           "blocks",
+          "related",
           "blockable"
         ]
       },

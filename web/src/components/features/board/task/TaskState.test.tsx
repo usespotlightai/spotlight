@@ -20,6 +20,7 @@ const task = (over: Partial<Task> = {}) =>
     note: null,
     blockedBy: [],
     blocks: [],
+    related: [],
     ...over,
   });
 
@@ -53,19 +54,18 @@ describe('TaskState', () => {
     expect(screen.queryByText('In progress')).not.toBeInTheDocument();
   });
 
-  it('flags a blocked task, and names its blockers only in the tooltip', () => {
-    renderIn(
+  it('leaves a blocked task to its link chips', () => {
+    const { container } = renderIn(
       <TaskState
         task={task({
-          blockedBy: [{ id: 'task_0', title: 'Web 1/4', teamId: 'team_1' }],
+          blockedBy: [
+            { id: 'task_0', title: 'Web 1/4', teamId: 'team_1', station: null },
+          ],
         })}
       />,
     );
 
-    expect(screen.getByRole('img', { name: 'Blocked' })).toHaveAccessibleDescription(
-      'The task starts when each blocker is completed. Blocked by: Web 1/4.',
-    );
-    expect(screen.queryByText('Web 1/4')).not.toBeInTheDocument();
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('says nothing about a task that is simply waiting its turn', () => {

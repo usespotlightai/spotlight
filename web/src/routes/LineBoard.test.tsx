@@ -78,6 +78,7 @@ const tasks = [
     handMoves: AT_WORK('station_1'),
     blockedBy: [],
     blocks: [],
+    related: [],
   },
   {
     id: 'task_2',
@@ -88,6 +89,7 @@ const tasks = [
     handMoves: AT_WORK('station_2'),
     blockedBy: [],
     blocks: [],
+    related: [],
   },
   {
     id: 'task_3',
@@ -98,6 +100,7 @@ const tasks = [
     handMoves: AT_WORK('station_1'),
     blockedBy: [],
     blocks: [],
+    related: [],
   },
   {
     id: 'task_4',
@@ -108,6 +111,7 @@ const tasks = [
     handMoves: opens(line.stations.map(({ id }) => id)),
     blockedBy: [],
     blocks: [],
+    related: [],
   },
 ];
 
@@ -453,6 +457,7 @@ describe('LineBoard', () => {
         handMoves: opens(['station_5'], 'out-of-completed'),
         blockedBy: [],
         blocks: [],
+        related: [],
       },
     ]);
     renderAt('line_1');

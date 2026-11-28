@@ -26,6 +26,7 @@ const task = (id: string, stationId: string): Task => ({
   handMoves: [],
   blockedBy: [],
   blocks: [],
+  related: [],
   blockable: false,
 });
 

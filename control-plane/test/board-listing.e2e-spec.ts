@@ -110,6 +110,9 @@ describe('what a task blocks', () => {
     const api = await add('Add the API');
     const docs = await add('Write the docs');
     const web = await add('Show it on the web', [api.id, docs.id]);
+    const polish = await add('Polish it', [api.id]);
+
+    await tasks.save(polish.blockerCompleted(api.id, line, [], NOW));
 
     const listed = await board.listForTeam(teamId, {
       state: 'board',
@@ -117,16 +120,27 @@ describe('what a task blocks', () => {
     });
     const named = (title: string) =>
       listed.items.find((each) => each.title === title);
-    const waiting = [
-      { id: web.id.value, title: 'Show it on the web', teamId: teamId.value },
-    ];
+    const linked = (task: Task) => ({
+      id: task.id.value,
+      title: task.title.value,
+      teamId: teamId.value,
+      stations: line.stations.length,
+    });
+    const linksOf = (title: string, kind: 'blockedBy' | 'blocks' | 'related') =>
+      (named(title)?.[kind] ?? []).map(({ station, ...rest }) => ({
+        ...rest,
+        stations: station.count,
+      }));
 
-    expect(named('Add the API')?.blocks).toEqual(waiting);
-    expect(named('Write the docs')?.blocks).toEqual(waiting);
-    expect(named('Show it on the web')?.blocks).toEqual([]);
+    expect(linksOf('Add the API', 'blocks')).toEqual([linked(web)]);
+    expect(linksOf('Write the docs', 'blocks')).toEqual([linked(web)]);
+    expect(linksOf('Show it on the web', 'blocks')).toEqual([]);
     expect(
-      named('Show it on the web')?.blockedBy.map((each) => each.title),
+      linksOf('Show it on the web', 'blockedBy').map((each) => each.title),
     ).toEqual(['Add the API', 'Write the docs']);
+    expect(linksOf('Add the API', 'related')).toEqual([linked(polish)]);
+    expect(linksOf('Polish it', 'related')).toEqual([linked(api)]);
+    expect(named('Polish it')?.blockedBy).toEqual([]);
   });
 });
 

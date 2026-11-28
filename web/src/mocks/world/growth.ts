@@ -101,6 +101,7 @@ const task = (
   handMoves: [],
   blockedBy: [],
   blocks: [],
+  related: [],
   blockable: false,
   createdBy: PRIYA,
   assignee: PRIYA,

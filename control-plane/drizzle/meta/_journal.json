@@ -120,6 +120,13 @@
       "when": 1795899108630,
       "tag": "20261128205148_task_blocked_by",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795905755680,
+      "tag": "20261128224235_task_completed_blockers",
+      "breakpoints": true
     }
   ]
 }

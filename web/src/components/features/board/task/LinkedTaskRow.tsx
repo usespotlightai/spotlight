@@ -1,8 +1,10 @@
-import { Flag, X } from 'lucide-react';
+import { X } from 'lucide-react';
 
+import { StationIcon } from '@/components/features/board/column/StationIcon';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { Button } from '@/components/ui/button';
 import { nonEmpty } from '@/lib/non-empty';
+import { stationShare } from '@/lib/station';
 import { type LinkedTask, linkedTaskTitle, taskPath } from '@/lib/task';
 import { cn } from '@/lib/utils';
 
@@ -18,8 +20,13 @@ type LinkedTaskRowProps = {
 export function LinkedTaskRow({ slug, linked, onRemove }: LinkedTaskRowProps) {
   const title = linkedTaskTitle(linked);
   const removable = onRemove !== undefined;
-  const lead = (
-    <Flag className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+  const lead = linked.station ? (
+    <StationIcon
+      share={stationShare(linked.station.position, linked.station.count)}
+      color={linked.station.color}
+    />
+  ) : (
+    <StationIcon share={0} className="text-muted-foreground" />
   );
 
   return (

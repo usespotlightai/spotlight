@@ -1,9 +1,6 @@
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
-import type {
-  LinkedTaskDto,
-  TaskDto,
-} from '@work/application/dto/task.dto';
+import type { LinkedTaskDto, TaskDto } from '@work/application/dto/task.dto';
 import type {
   LinkedTaskSummary,
   TaskHoldSummary,
@@ -54,8 +51,11 @@ const seenBy = (
   linked: LinkedTaskSummary,
   teamsSeen: ReadonlySet<string>,
 ): LinkedTaskDto => ({
-  ...linked,
-  title: teamsSeen.has(linked.teamId) ? linked.title : null,
+  id: linked.id,
+  teamId: linked.teamId,
+  ...(teamsSeen.has(linked.teamId)
+    ? { title: linked.title, station: linked.station }
+    : { title: null, station: null }),
 });
 
 const blockableAt = (line: LineMap | null, summary: TaskSummary): boolean => {
@@ -110,6 +110,7 @@ export const TaskMapper = {
       })),
       blockedBy: summary.blockedBy.map((each) => seenBy(each, teamsSeen)),
       blocks: summary.blocks.map((each) => seenBy(each, teamsSeen)),
+      related: summary.related.map((each) => seenBy(each, teamsSeen)),
       blockable: blockableAt(reading.lineOf(summary.stationId), summary),
       note: summary.note
         ? {

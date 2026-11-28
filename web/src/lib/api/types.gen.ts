@@ -3902,6 +3902,21 @@ export type TaskHandMoveResponseDto = {
   sendsBack: boolean;
 };
 
+export type LinkedStationResponseDto = {
+  /**
+   * The station colour
+   */
+  color: string;
+  /**
+   * Where the station is on its line, from 0 at Backlog
+   */
+  position: number;
+  /**
+   * How many stations its line has
+   */
+  count: number;
+};
+
 export type LinkedTaskResponseDto = {
   id: string;
   /**
@@ -3912,6 +3927,10 @@ export type LinkedTaskResponseDto = {
    * The team whose line the task is on
    */
   teamId: string;
+  /**
+   * The station the task is at. Null for a task on a team the caller does not see
+   */
+  station: LinkedStationResponseDto | null;
 };
 
 export type TaskResponseDto = {
@@ -3991,6 +4010,10 @@ export type TaskResponseDto = {
    * The open tasks that wait for this task. Each starts when this task and its other blockers are completed. Empty for a task that blocks nothing
    */
   blocks: Array<LinkedTaskResponseDto>;
+  /**
+   * The tasks linked to this task by a blocker that is completed: the completed tasks it waited for, and the tasks that waited for it. Empty for a task with no such link
+   */
+  related: Array<LinkedTaskResponseDto>;
   /**
    * Whether the task can start to wait for other tasks: only a task that has not started can
    */

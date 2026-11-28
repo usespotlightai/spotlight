@@ -85,7 +85,7 @@ export class ReleaseBlockedTasks {
   ): Promise<void> {
     const errors: unknown[] = [];
 
-    for (const waiting of await this.tasks.waitingFor(workspaceId, blocker)) {
+    for (const waiting of await this.tasks.linkedTo(workspaceId, blocker)) {
       await this.released(waiting.id, release).catch((error: unknown) => {
         errors.push(error);
       });

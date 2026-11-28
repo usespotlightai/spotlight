@@ -2,15 +2,22 @@ import { AddBlockerMenu } from '@/components/features/board/task/AddBlockerMenu'
 import { LinkedTaskRow } from '@/components/features/board/task/LinkedTaskRow';
 import { TASK_PROPERTIES_HEADING } from '@/components/features/board/task/TaskLayout';
 import { useBlockTask } from '@/hooks/api/useBlockTask';
+import type { StationResponseDto } from '@/lib/api';
 import type { LinkedTask, Task } from '@/lib/task';
 
 type BlockedBySectionProps = {
   slug?: string;
   teamId: string;
   task: Task;
+  stations?: readonly StationResponseDto[];
 };
 
-export function BlockedBySection({ slug, teamId, task }: BlockedBySectionProps) {
+export function BlockedBySection({
+  slug,
+  teamId,
+  task,
+  stations = [],
+}: BlockedBySectionProps) {
   const { mutate } = useBlockTask();
 
   if (task.blockedBy.length === 0 && !task.blockable) {
@@ -42,6 +49,7 @@ export function BlockedBySection({ slug, teamId, task }: BlockedBySectionProps) 
         <AddBlockerMenu
           teamId={teamId}
           task={task}
+          stations={stations}
           onAdd={(blocker) => save([...task.blockedBy, blocker])}
         />
       )}

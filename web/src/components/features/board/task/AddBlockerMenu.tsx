@@ -9,15 +9,27 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useTasks } from '@/hooks/api/useTasks';
-import { blockerCandidates, type LinkedTask, type Task } from '@/lib/task';
+import type { StationResponseDto } from '@/lib/api';
+import {
+  blockerCandidates,
+  type LinkedTask,
+  linkedTaskOf,
+  type Task,
+} from '@/lib/task';
 
 type AddBlockerMenuProps = {
   teamId: string;
   task: Task;
+  stations: readonly StationResponseDto[];
   onAdd: (blocker: LinkedTask) => void;
 };
 
-export function AddBlockerMenu({ teamId, task, onAdd }: AddBlockerMenuProps) {
+export function AddBlockerMenu({
+  teamId,
+  task,
+  stations,
+  onAdd,
+}: AddBlockerMenuProps) {
   const { data: tasks } = useTasks(teamId);
   const candidates = blockerCandidates(task, tasks ?? []);
 
@@ -37,12 +49,12 @@ export function AddBlockerMenu({ teamId, task, onAdd }: AddBlockerMenuProps) {
               No other open tasks.
             </p>
           )}
-          {candidates.map(({ id, title }) => (
+          {candidates.map((candidate) => (
             <DropdownMenuItem
-              key={id}
-              onClick={() => onAdd({ id, title, teamId })}
+              key={candidate.id}
+              onClick={() => onAdd(linkedTaskOf(candidate, teamId, stations))}
             >
-              <span className="truncate">{title}</span>
+              <span className="truncate">{candidate.title}</span>
             </DropdownMenuItem>
           ))}
         </DropdownMenuGroup>

@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { StationIcon } from '@/components/features/board/column/StationIcon';
 import { AssigneePicker } from '@/components/features/board/task/AssigneePicker';
 import { DropIndicator } from '@/components/features/board/task/DropIndicator';
+import { TaskLinkChips } from '@/components/features/board/task/TaskLinkChips';
 import { TaskState } from '@/components/features/board/task/TaskState';
 import { CommandScope } from '@/components/shell/command/CommandScope';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
@@ -128,8 +129,9 @@ export function TaskRow({
           </TrailLink>
         </span>
 
-        <span className="col-start-3 row-start-2 flex pl-1.5 empty:hidden @xl/pane:contents">
+        <span className="col-start-3 row-start-2 flex gap-1.5 pl-1.5 empty:hidden @xl/pane:contents">
           <TaskState task={task} stateTo={stateTo} />
+          <TaskLinkChips task={task} />
         </span>
 
         <CommandScope active={focused || hovered} rank={hovered ? 3 : 2}>

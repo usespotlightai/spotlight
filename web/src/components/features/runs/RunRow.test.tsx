@@ -53,6 +53,7 @@ describe('RunRow, what a run is doing', () => {
           awaitingReview: null,
           blockedBy: [],
           blocks: [],
+          related: [],
         })}
       />,
     );
@@ -75,6 +76,7 @@ describe('RunRow, what a run is doing', () => {
           awaitingReview: null,
           blockedBy: [],
           blocks: [],
+          related: [],
         })}
       />,
     );

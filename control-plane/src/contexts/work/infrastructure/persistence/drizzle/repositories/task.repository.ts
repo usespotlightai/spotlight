@@ -322,6 +322,7 @@ const toTask = (
       ),
     ),
     blockedBy: row.blockedBy.map((each) => TaskId.of(each)),
+    completedBlockers: row.completedBlockers.map((each) => TaskId.of(each)),
   });
 
 interface PushedHeadRow {
@@ -422,6 +423,7 @@ export class DrizzleTaskRepository implements TaskRepository {
         unreadAsk: added.hasUnreadAsk,
         draftGeneration: added.draftGeneration.value,
         blockedBy: added.blockedBy.map((each) => each.value),
+        completedBlockers: added.completedBlockers.map((each) => each.value),
       }),
     );
 
@@ -498,6 +500,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           awaitedTurnAttempt: saved.awaitedTurn?.attempt ?? null,
           answeredTurnAt: saved.answeredTurnAt,
           blockedBy: saved.blockedBy.map((each) => each.value),
+          completedBlockers: saved.completedBlockers.map((each) => each.value),
         })
         .where(
           and(eq(task.id, saved.id.value), eq(task.version, saved.version)),
@@ -829,7 +832,7 @@ export class DrizzleTaskRepository implements TaskRepository {
     return this.whole(found);
   }
 
-  async waitingFor(
+  async linkedTo(
     workspaceId: WorkspaceId,
     blocker: TaskId,
   ): Promise<readonly Task[]> {
@@ -839,8 +842,16 @@ export class DrizzleTaskRepository implements TaskRepository {
       .where(
         and(
           eq(task.workspaceId, workspaceId.value),
-          sql`cardinality(${task.blockedBy}) > 0`,
-          arrayContains(task.blockedBy, [blocker.value]),
+          or(
+            and(
+              sql`cardinality(${task.blockedBy}) > 0`,
+              arrayContains(task.blockedBy, [blocker.value]),
+            ),
+            and(
+              sql`cardinality(${task.completedBlockers}) > 0`,
+              arrayContains(task.completedBlockers, [blocker.value]),
+            ),
+          ),
         ),
       )
       .orderBy(asc(task.id));

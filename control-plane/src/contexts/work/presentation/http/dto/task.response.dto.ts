@@ -162,6 +162,26 @@ export class TaskHandMoveResponseDto {
   }
 }
 
+export class LinkedStationResponseDto {
+  @ApiProperty({ example: '#f59e0b', description: 'The station colour' })
+  readonly color: string;
+
+  @ApiProperty({
+    example: 0,
+    description: 'Where the station is on its line, from 0 at Backlog',
+  })
+  readonly position: number;
+
+  @ApiProperty({ example: 5, description: 'How many stations its line has' })
+  readonly count: number;
+
+  constructor(color: string, position: number, count: number) {
+    this.color = color;
+    this.position = position;
+    this.count = count;
+  }
+}
+
 export class LinkedTaskResponseDto {
   @ApiProperty({ example: 'a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13' })
   readonly id: string;
@@ -180,10 +200,24 @@ export class LinkedTaskResponseDto {
   })
   readonly teamId: string;
 
-  constructor(id: string, title: string | null, teamId: string) {
+  @ApiProperty({
+    type: LinkedStationResponseDto,
+    nullable: true,
+    description:
+      'The station the task is at. Null for a task on a team the caller does not see',
+  })
+  readonly station: LinkedStationResponseDto | null;
+
+  constructor(
+    id: string,
+    title: string | null,
+    teamId: string,
+    station: LinkedStationResponseDto | null,
+  ) {
     this.id = id;
     this.title = title;
     this.teamId = teamId;
+    this.station = station;
   }
 }
 
@@ -349,6 +383,13 @@ export class TaskResponseDto {
   readonly blocks: readonly LinkedTaskResponseDto[];
 
   @ApiProperty({
+    type: [LinkedTaskResponseDto],
+    description:
+      'The tasks linked to this task by a blocker that is completed: the completed tasks it waited for, and the tasks that waited for it. Empty for a task with no such link',
+  })
+  readonly related: readonly LinkedTaskResponseDto[];
+
+  @ApiProperty({
     example: true,
     description:
       'Whether the task can start to wait for other tasks: only a task that has not started can',
@@ -378,6 +419,7 @@ export class TaskResponseDto {
     handMoves: readonly TaskHandMoveResponseDto[],
     blockedBy: readonly LinkedTaskResponseDto[],
     blocks: readonly LinkedTaskResponseDto[],
+    related: readonly LinkedTaskResponseDto[],
     blockable: boolean,
   ) {
     this.id = id;
@@ -402,6 +444,7 @@ export class TaskResponseDto {
     this.handMoves = handMoves;
     this.blockedBy = blockedBy;
     this.blocks = blocks;
+    this.related = related;
     this.blockable = blockable;
   }
 }

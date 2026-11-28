@@ -39,6 +39,7 @@ const task = (
   handMoves,
   blockedBy: [],
   blocks: [],
+  related: [],
   blockable: false,
 });
 
@@ -281,6 +282,7 @@ describe('a task blocked by others', () => {
       id: `id_${title}`,
       title,
       teamId: 'team_1',
+      station: null,
     })),
   });
 
@@ -300,7 +302,12 @@ describe('a task blocked by others', () => {
   });
 
   it('offers as blockers the other tasks of the board it is not linked to yet', () => {
-    const linked = (id: string) => ({ id, title: id, teamId: 'team_1' });
+    const linked = (id: string) => ({
+      id,
+      title: id,
+      teamId: 'team_1',
+      station: null,
+    });
 
     expect(
       blockerCandidates(
@@ -322,7 +329,7 @@ describe('a task blocked by others', () => {
   it('keeps the title of a task on a team the person does not see to that team', () => {
     expect(
       blockedByNote({
-        blockedBy: [{ id: 'x', title: null, teamId: 'team_2' }],
+        blockedBy: [{ id: 'x', title: null, teamId: 'team_2', station: null }],
       })?.list?.items,
     ).toEqual(['A task on another team']);
   });

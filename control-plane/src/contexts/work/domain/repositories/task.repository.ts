@@ -34,10 +34,7 @@ export interface TaskRepository {
 
   onBranch(workspaceId: WorkspaceId, branch: Branch): Promise<Task | null>;
 
-  waitingFor(
-    workspaceId: WorkspaceId,
-    blocker: TaskId,
-  ): Promise<readonly Task[]>;
+  linkedTo(workspaceId: WorkspaceId, blocker: TaskId): Promise<readonly Task[]>;
 
   blockersAmong(ids: readonly TaskId[]): Promise<readonly Task[]>;
 

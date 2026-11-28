@@ -23,6 +23,9 @@ import { TaskSearch } from '@work/domain/value-objects/task-search.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { describe, expect, it, vi } from 'vitest';
 
+const BACKLOG = { color: '#a1a1aa', position: 0, count: 4 };
+const DONE = { color: '#22c55e', position: 3, count: 4 };
+
 const created = new Date('2026-08-27T09:15:00.000Z');
 
 const summaries: TaskSummary[] = [
@@ -48,6 +51,7 @@ const summaries: TaskSummary[] = [
     blocked: false,
     blockedBy: [],
     blocks: [],
+    related: [],
   },
   {
     id: 'task_2',
@@ -71,6 +75,7 @@ const summaries: TaskSummary[] = [
     blocked: false,
     blockedBy: [],
     blocks: [],
+    related: [],
   },
 ];
 
@@ -195,11 +200,16 @@ describe('ListTasksHandler', () => {
       ...summaries[1],
       blocked: true,
       blockedBy: [
-        { id: 'task_8', title: 'Ours', teamId: 'team_1' },
-        { id: 'task_9', title: 'Theirs', teamId: 'team_2' },
+        { id: 'task_8', title: 'Ours', teamId: 'team_1', station: BACKLOG },
+        { id: 'task_9', title: 'Theirs', teamId: 'team_2', station: BACKLOG },
       ],
-      blocks: [{ id: 'task_7', title: 'Waiting', teamId: 'team_3' }],
-    } as TaskSummary;
+      blocks: [
+        { id: 'task_7', title: 'Waiting', teamId: 'team_3', station: BACKLOG },
+      ],
+      related: [
+        { id: 'task_6', title: 'Shipped', teamId: 'team_2', station: DONE },
+      ],
+    } satisfies TaskSummary;
     const access = partial<WorkAccess>({
       standingOn: vi.fn(async () =>
         TeamStanding.of({
@@ -217,11 +227,14 @@ describe('ListTasksHandler', () => {
     );
 
     expect(page?.items[1]?.blockedBy).toEqual([
-      { id: 'task_8', title: 'Ours', teamId: 'team_1' },
-      { id: 'task_9', title: null, teamId: 'team_2' },
+      { id: 'task_8', title: 'Ours', teamId: 'team_1', station: BACKLOG },
+      { id: 'task_9', title: null, teamId: 'team_2', station: null },
     ]);
     expect(page?.items[1]?.blocks).toEqual([
-      { id: 'task_7', title: null, teamId: 'team_3' },
+      { id: 'task_7', title: null, teamId: 'team_3', station: null },
+    ]);
+    expect(page?.items[1]?.related).toEqual([
+      { id: 'task_6', title: null, teamId: 'team_2', station: null },
     ]);
   });
 

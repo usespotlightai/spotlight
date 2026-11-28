@@ -141,6 +141,10 @@ export const task = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    completedBlockers: text('completed_blockers')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     version: integer('version').notNull().default(0),
     createdAt: timestamptz('created_at').defaultNow().notNull(),
     updatedAt: timestamptz('updated_at')
@@ -165,6 +169,9 @@ export const task = pgTable(
     index('task_blocked_by_idx')
       .using('gin', table.blockedBy)
       .where(sql`cardinality(${table.blockedBy}) > 0`),
+    index('task_completed_blockers_idx')
+      .using('gin', table.completedBlockers)
+      .where(sql`cardinality(${table.completedBlockers}) > 0`),
     index('task_workspace_assignee_idx').on(
       table.workspaceId,
       table.assigneeId,

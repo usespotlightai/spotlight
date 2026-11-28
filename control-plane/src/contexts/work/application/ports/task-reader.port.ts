@@ -32,10 +32,17 @@ export interface TaskHoldSummary {
   readonly chatId: string | null;
 }
 
+export interface LinkedStationSummary {
+  readonly color: string;
+  readonly position: number;
+  readonly count: number;
+}
+
 export interface LinkedTaskSummary {
   readonly id: string;
   readonly title: string;
   readonly teamId: string;
+  readonly station: LinkedStationSummary;
 }
 
 export interface TaskSummary {
@@ -60,6 +67,7 @@ export interface TaskSummary {
   readonly blocked: boolean;
   readonly blockedBy: readonly LinkedTaskSummary[];
   readonly blocks: readonly LinkedTaskSummary[];
+  readonly related: readonly LinkedTaskSummary[];
 }
 
 interface TaskRunNotStartedSummary {

@@ -87,8 +87,12 @@ const releasing = (stored: Task[], conflicts = 0) => {
   let failing = conflicts;
   const transactions = { count: 0 };
   const tasks = partial<TaskRepository>({
-    waitingFor: async (_at: WorkspaceId, blocker: TaskId) =>
-      stored.filter((each) => each.waitsFor(blocker)),
+    linkedTo: async (_at: WorkspaceId, blocker: TaskId) =>
+      stored.filter(
+        (each) =>
+          each.waitsFor(blocker) ||
+          each.completedBlockers.some((done) => done.equals(blocker)),
+      ),
     find: async (id: TaskId) =>
       stored.find((each) => each.id.equals(id)) ?? null,
     save: async (each: Task) => {
@@ -188,7 +192,47 @@ describe('ReleaseBlockedTasks', () => {
 
     expect(saved.map((each) => each.stationId)).toEqual([line.backlog.id]);
     expect(saved.map((each) => each.blockedBy)).toEqual([[other.id]]);
+    expect(saved.map((each) => each.completedBlockers)).toEqual([[first.id]]);
     expect(saved.map((each) => each.currentRunId)).toEqual([null]);
+  });
+
+  it('keeps the completed blocker of a task it starts, so the link stays', async () => {
+    const first = opened('Web 1/4');
+    const second = opened('Web 2/4', [first]);
+    const { handler, saved } = releasing([first, second]);
+
+    await handler.onCompleted(
+      new TaskCompleted(first.id, WORKSPACE, line.completed.id, NOW),
+    );
+
+    expect(
+      saved.map((each) => [
+        each.blocked,
+        each.blockedBy,
+        each.completedBlockers,
+      ]),
+    ).toEqual([[false, [], [first.id]]]);
+  });
+
+  it('forgets a completed blocker that is deleted, and says nothing about it', async () => {
+    const first = opened('Web 1/4');
+    const second = opened('Web 2/4', [first]);
+    const started = releasing([first, second]);
+
+    await started.handler.onCompleted(
+      new TaskCompleted(first.id, WORKSPACE, line.completed.id, NOW),
+    );
+
+    const { handler, saved } = releasing([...started.saved]);
+
+    await handler.onDeleted(
+      new TaskDeleted(first.id, WORKSPACE, first.title, first.stationId),
+    );
+
+    expect(saved.map((each) => each.completedBlockers)).toEqual([[]]);
+    expect(lastNoteOf(saved[0])?.body.value).toBe(
+      lastNoteOf(started.saved[0])?.body.value,
+    );
   });
 
   it('tries again when another save came first', async () => {

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { EDITOR_NAMES, type EditorApp } from '@/lib/editor';
 import { world } from '@/mocks/world';
-import { blockedBy } from '@/mocks/world/blocking';
+import { blockedBy, relatedTo } from '@/mocks/world/blocking';
 import { onHoldBy } from '@/mocks/world/holds';
 import { MAYA, SAM } from '@/mocks/world/people';
 import { choice, type PageArgs, pageStory } from '@/stories/application';
@@ -38,6 +38,8 @@ const finishedAtReview = (taskId: string) => {
 const blockSome = () => {
   blockedBy(TEAM, 'task_billing', ['task_retries']);
   blockedBy(TEAM, 'task_tokens', ['task_rate_limits', 'task_retry_after']);
+  relatedTo(TEAM, 'task_billing', ['task_search']);
+  relatedTo(TEAM, 'task_search', ['task_billing']);
 };
 
 const meta = {

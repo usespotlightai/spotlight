@@ -102,6 +102,30 @@ export const handMoveDenial = (task: {
 
 export type LinkedTask = Task['blockedBy'][number];
 
+type LinkedStation = { readonly id: string; readonly color: string };
+
+export const linkedTaskOf = (
+  task: Pick<Task, 'id' | 'title' | 'stationId'>,
+  teamId: string,
+  stations: readonly LinkedStation[],
+): LinkedTask => {
+  const station = stations.find((each) => each.id === task.stationId);
+
+  return {
+    id: task.id,
+    title: task.title,
+    teamId,
+    station:
+      station === undefined
+        ? null
+        : {
+            color: station.color,
+            position: stations.indexOf(station),
+            count: stations.length,
+          },
+  };
+};
+
 export const linkedTaskTitle = (linked: Pick<LinkedTask, 'title'>): string =>
   linked.title ?? 'A task on another team';
 
@@ -116,6 +140,18 @@ export const blockedByNote = (
         list: {
           title: 'Blocked by',
           items: task.blockedBy.map((each) => linkedTaskTitle(each)),
+        },
+      };
+
+export const blocksNote = (task: Pick<Task, 'blocks'>): TooltipNote | null =>
+  task.blocks.length === 0
+    ? null
+    : {
+        title: 'Blocking',
+        body: 'Each task starts when its blockers are completed.',
+        list: {
+          title: 'Blocks',
+          items: task.blocks.map((each) => linkedTaskTitle(each)),
         },
       };
 

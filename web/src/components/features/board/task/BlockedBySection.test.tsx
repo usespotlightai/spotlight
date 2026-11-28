@@ -17,6 +17,7 @@ const task = (over: Partial<Task> = {}) =>
     finished: false,
     blockedBy: [],
     blocks: [],
+    related: [],
     blockable: true,
     ...over,
   });
@@ -62,15 +63,21 @@ describe('BlockedBySection', () => {
     expect(blocked).toHaveBeenCalledWith({
       teamId: 'team_1',
       taskId: 'task_2',
-      blockedBy: [{ id: 'task_1', title: 'Web 1/4', teamId: 'team_1' }],
+      blockedBy: [
+        { id: 'task_1', title: 'Web 1/4', teamId: 'team_1', station: null },
+      ],
     });
   });
 
   it('does not offer a task that already blocks it or waits for it', async () => {
     renderWith(
       task({
-        blockedBy: [{ id: 'task_1', title: 'Web 1/4', teamId: 'team_1' }],
-        blocks: [{ id: 'task_3', title: 'Web 3/4', teamId: 'team_1' }],
+        blockedBy: [
+          { id: 'task_1', title: 'Web 1/4', teamId: 'team_1', station: null },
+        ],
+        blocks: [
+          { id: 'task_3', title: 'Web 3/4', teamId: 'team_1', station: null },
+        ],
       }),
     );
 
@@ -80,8 +87,18 @@ describe('BlockedBySection', () => {
   });
 
   it('removes one blocker and keeps the others', async () => {
-    const first = { id: 'task_1', title: 'Web 1/4', teamId: 'team_1' };
-    const second = { id: 'task_3', title: 'Web 3/4', teamId: 'team_1' };
+    const first = {
+      id: 'task_1',
+      title: 'Web 1/4',
+      teamId: 'team_1',
+      station: null,
+    };
+    const second = {
+      id: 'task_3',
+      title: 'Web 3/4',
+      teamId: 'team_1',
+      station: null,
+    };
 
     renderWith(task({ blockedBy: [first, second] }));
 
@@ -103,7 +120,11 @@ describe('BlockedBySection', () => {
 
   it('shows a blocker on a team the person does not see without its title or a link', () => {
     renderWith(
-      task({ blockedBy: [{ id: 'task_9', title: null, teamId: 'team_2' }] }),
+      task({
+        blockedBy: [
+          { id: 'task_9', title: null, teamId: 'team_2', station: null },
+        ],
+      }),
     );
 
     expect(screen.getByText('A task on another team')).toBeInTheDocument();

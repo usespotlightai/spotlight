@@ -640,6 +640,7 @@ const chatHandlers = [
           handMoves: [],
           blockedBy: [],
           blocks: [],
+          related: [],
           blockable: false,
         },
       ];

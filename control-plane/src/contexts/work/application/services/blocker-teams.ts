@@ -12,7 +12,9 @@ export const blockerTeamsSeen = async (
   const others = [
     ...new Set(
       summaries.flatMap((each) =>
-        [...each.blockedBy, ...each.blocks].map((one) => one.teamId),
+        [...each.blockedBy, ...each.blocks, ...each.related].map(
+          (one) => one.teamId,
+        ),
       ),
     ),
   ].filter((each) => each !== teamId.value);

@@ -275,6 +275,7 @@ export class Task extends EventRecorder {
     readonly base: Branch | null = null,
     readonly pushedHeads: readonly PushedHead[] = [],
     readonly blockedBy: readonly TaskId[] = [],
+    readonly completedBlockers: readonly TaskId[] = [],
   ) {
     super();
   }
@@ -483,6 +484,7 @@ export class Task extends EventRecorder {
     base?: Branch | null;
     pushedHeads?: readonly PushedHead[];
     blockedBy?: readonly TaskId[];
+    completedBlockers?: readonly TaskId[];
   }): Task {
     if (input.version < 0) {
       throw new InconsistentStateError('task', 'has a negative version');
@@ -573,6 +575,22 @@ export class Task extends EventRecorder {
       );
     }
 
+    const completedBlockers = input.completedBlockers ?? [];
+
+    if (
+      completedBlockers.some(
+        (each, at) =>
+          each.equals(input.id) ||
+          blockedBy.some((open) => open.equals(each)) ||
+          completedBlockers.findIndex((other) => other.equals(each)) !== at,
+      )
+    ) {
+      throw new InconsistentStateError(
+        'task',
+        'names a completed blocker twice, or as one it still waits for',
+      );
+    }
+
     if (
       blockedBy.length > 0 &&
       (input.finishedAt !== null || input.currentRunId !== null)
@@ -645,6 +663,7 @@ export class Task extends EventRecorder {
       input.base ?? null,
       input.pushedHeads ?? [],
       blockedBy,
+      completedBlockers,
     );
 
     if (
@@ -3543,6 +3562,7 @@ export class Task extends EventRecorder {
     pushedHeads?: readonly PushedHead[];
     base?: Branch | null;
     blockedBy?: readonly TaskId[];
+    completedBlockers?: readonly TaskId[];
   }): Task {
     const next = new Task(
       this.id,
@@ -3584,6 +3604,7 @@ export class Task extends EventRecorder {
       part.base !== undefined ? part.base : this.base,
       part.pushedHeads ?? this.pushedHeads,
       part.blockedBy ?? this.blockedBy,
+      part.completedBlockers ?? this.completedBlockers,
     );
 
     next.inheritEvents(this);
@@ -3752,7 +3773,7 @@ export class Task extends EventRecorder {
     const unblocked = this.blockedOnlyBy(
       this.blockedBy.filter((each) => !each.equals(blocker)),
       null,
-    );
+    ).with({ completedBlockers: [...this.completedBlockers, blocker] });
     const entry = line.entry;
 
     if (
@@ -3785,6 +3806,14 @@ export class Task extends EventRecorder {
     at: Date,
     shownTitle: TaskTitle | null = null,
   ): Task {
+    if (this.completedBlockers.some((each) => each.equals(blocker))) {
+      return this.with({
+        completedBlockers: this.completedBlockers.filter(
+          (each) => !each.equals(blocker),
+        ),
+      });
+    }
+
     if (!this.waitsFor(blocker)) {
       return this;
     }

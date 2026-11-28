@@ -253,6 +253,7 @@ export const workHandlers: RequestHandler[] = [
         handMoves: [],
         blockedBy: [],
         blocks: [],
+        related: [],
         blockable: false,
       };
 
@@ -405,7 +406,9 @@ export const workHandlers: RequestHandler[] = [
       replaceTask(teamId, {
         ...task,
         blockedBy: blockers.flatMap((each) =>
-          each ? [{ id: each.id, title: each.title, teamId }] : [],
+          each
+            ? [{ id: each.id, title: each.title, teamId, station: null }]
+            : [],
         ),
       });
       linkBlocks(teamId);

@@ -1,8 +1,6 @@
-import type {
-  LinkedTaskDto,
-  TaskDto,
-} from '@work/application/dto/task.dto';
+import type { LinkedTaskDto, TaskDto } from '@work/application/dto/task.dto';
 import {
+  LinkedStationResponseDto,
   LinkedTaskResponseDto,
   TaskHandMoveResponseDto,
   TaskNoteResponseDto,
@@ -16,7 +14,17 @@ import { AttachmentHttpMapper } from '@work/presentation/http/mappers/attachment
 import { stationLabelOf } from '@work/presentation/http/mappers/station-label';
 
 const linkedOf = (each: LinkedTaskDto): LinkedTaskResponseDto =>
-  new LinkedTaskResponseDto(each.id, each.title, each.teamId);
+  new LinkedTaskResponseDto(
+    each.id,
+    each.title,
+    each.teamId,
+    each.station &&
+      new LinkedStationResponseDto(
+        each.station.color,
+        each.station.position,
+        each.station.count,
+      ),
+  );
 
 export const TaskHttpMapper = {
   toResponse(dto: TaskDto): TaskResponseDto {
@@ -87,6 +95,7 @@ export const TaskHttpMapper = {
       ),
       dto.blockedBy.map(linkedOf),
       dto.blocks.map(linkedOf),
+      dto.related.map(linkedOf),
       dto.blockable,
     );
   },

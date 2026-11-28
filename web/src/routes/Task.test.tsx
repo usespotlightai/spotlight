@@ -31,6 +31,7 @@ const task = {
   pullRequests: [],
   blockedBy: [],
   blocks: [],
+  related: [],
   blockable: false,
 };
 
@@ -445,11 +446,19 @@ describe('Task', () => {
       {
         ...task,
         stationId: 'station_0',
-        blockedBy: [{ id: 'task_0', title: 'Web 1/4', teamId: 'team_1' }],
-        blocks: [{ id: 'task_2', title: 'Web 3/4', teamId: 'team_1' }],
+        blockedBy: [
+          { id: 'task_0', title: 'Web 1/4', teamId: 'team_1', station: null },
+        ],
+        blocks: [
+          { id: 'task_2', title: 'Web 3/4', teamId: 'team_1', station: null },
+        ],
       },
     ]);
     renderAt('task_1');
+
+    expect(screen.getByRole('button', { name: /Station/ })).toHaveTextContent(
+      'Blocked',
+    );
 
     const blockedBy = screen.getByRole('heading', { name: 'Blocked by' });
     const blocks = screen.getByRole('heading', { name: 'Blocks' });
@@ -464,6 +473,28 @@ describe('Task', () => {
       'href',
       '/w/acme/team/team_1/tasks/task_2',
     );
+  });
+
+  it('lists a link whose blocker is completed under Related, and calls the task blocked no more', () => {
+    listed.mockReturnValue([
+      {
+        ...task,
+        related: [
+          { id: 'task_0', title: 'Web 1/4', teamId: 'team_1', station: null },
+        ],
+      },
+    ]);
+    renderAt('task_1');
+
+    expect(
+      screen.getByRole('heading', { name: 'Related' }).parentElement,
+    ).toHaveTextContent('Web 1/4');
+    expect(
+      screen.queryByRole('heading', { name: 'Blocks' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Station/ }),
+    ).not.toHaveTextContent('Blocked');
   });
 
   it('moves the task to a station picked from the sidebar', async () => {
