@@ -111,25 +111,6 @@ describe('HostOutages.ofSources', () => {
   });
 });
 
-describe('HostOutages.hingesOnWaitingWork', () => {
-  const outage = {
-    source: CredentialSource.ofId(POOL_ID),
-    hosts: ['dev-host'],
-    since: minutesAfter(0),
-  };
-
-  it('asks whether work waits only from two minutes of quiet until five', () => {
-    expect(HostOutages.hingesOnWaitingWork(outage, minutesAfter(1))).toBe(
-      false,
-    );
-    expect(HostOutages.hingesOnWaitingWork(outage, minutesAfter(2))).toBe(true);
-    expect(HostOutages.hingesOnWaitingWork(outage, minutesAfter(4))).toBe(true);
-    expect(HostOutages.hingesOnWaitingWork(outage, minutesAfter(5))).toBe(
-      false,
-    );
-  });
-});
-
 describe('HostOutages.tellsAPerson', () => {
   const outage = {
     source: CredentialSource.ofId(POOL_ID),
@@ -152,18 +133,38 @@ describe('HostOutages.tellsAPerson', () => {
     ).toBe(true);
   });
 
-  it('tells a person once the hosts have been offline for five minutes, with no work waiting', () => {
-    expect(
-      HostOutages.tellsAPerson(outage, {
-        workWaits: false,
-        now: minutesAfter(4),
-      }),
-    ).toBe(false);
+  it('tells nobody while no work waits that the hosts could take, however long they are offline', () => {
     expect(
       HostOutages.tellsAPerson(outage, {
         workWaits: false,
         now: minutesAfter(5),
       }),
+    ).toBe(false);
+    expect(
+      HostOutages.tellsAPerson(outage, {
+        workWaits: false,
+        now: minutesAfter(60 * 12),
+      }),
+    ).toBe(false);
+  });
+});
+
+describe('HostOutages.quietLongEnoughToTell', () => {
+  const outage = {
+    source: CredentialSource.ofId(POOL_ID),
+    hosts: ['dev-host'],
+    since: minutesAfter(0),
+  };
+
+  it('finds the hosts quiet long enough to tell of from two minutes on', () => {
+    expect(HostOutages.quietLongEnoughToTell(outage, minutesAfter(1))).toBe(
+      false,
+    );
+    expect(HostOutages.quietLongEnoughToTell(outage, minutesAfter(2))).toBe(
+      true,
+    );
+    expect(
+      HostOutages.quietLongEnoughToTell(outage, minutesAfter(60 * 12)),
     ).toBe(true);
   });
 });

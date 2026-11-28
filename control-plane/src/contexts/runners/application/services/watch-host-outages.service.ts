@@ -106,7 +106,7 @@ export class WatchHostOutages {
       }
 
       const workWaits =
-        HostOutages.hingesOnWaitingWork(outage, now) &&
+        HostOutages.quietLongEnoughToTell(outage, now) &&
         (waiting ??= await this.queued.waitingIn(
           workspaceId,
           now,

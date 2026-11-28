@@ -100,4 +100,29 @@ describe('HostOutage', () => {
       }),
     ).toBe(true);
   });
+
+  it('is over once a person deletes the last host of its source that can take work, and not while a quiet one is left', () => {
+    const outage = raised();
+    const now = minutesAfter(10);
+
+    expect(outage.isOverOnceHostsAreDeleted({ remaining: [], now })).toBe(true);
+    expect(
+      outage.isOverOnceHostsAreDeleted({
+        remaining: [aNamedHost('spare-host', { harnesses: [] })],
+        now,
+      }),
+    ).toBe(true);
+    expect(
+      outage.isOverOnceHostsAreDeleted({
+        remaining: [aNamedHost('spare-host', { lastAt: 10 })],
+        now,
+      }),
+    ).toBe(true);
+    expect(
+      outage.isOverOnceHostsAreDeleted({
+        remaining: [aNamedHost('spare-host')],
+        now,
+      }),
+    ).toBe(false);
+  });
 });

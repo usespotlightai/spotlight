@@ -950,6 +950,9 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(DeleteHostCommand, DeleteHostHandler, [
     WORKSPACE_ACCESS,
     DrizzleRunnerHostRepository,
+    DrizzleHostOutageRepository,
+    TRANSACTION,
+    CLOCK,
   ]),
 
   ...bindCommandHandler(CreateRunnerTrustCommand, CreateRunnerTrustHandler, [

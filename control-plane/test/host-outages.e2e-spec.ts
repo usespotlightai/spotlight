@@ -1,16 +1,32 @@
 import { randomUUID } from 'node:crypto';
 
+import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-access.port';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { DeleteHostHandler } from '@runners/application/commands/handlers/delete-host.handler';
+import { DeleteHostCommand } from '@runners/application/commands/host.commands';
 import { HostOutageLookup } from '@runners/application/services/host-outages.service';
+import { WatchHostOutages } from '@runners/application/services/watch-host-outages.service';
 import { HostOutage } from '@runners/domain/aggregates/host-outage.aggregate';
+import type { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
+import { aPullPool } from '@runners/domain/aggregates/runner-pool.fake-spec';
 import { HostOutageVersionConflictError } from '@runners/domain/exceptions/host-outage-version-conflict.error';
+import {
+  aNamedHost,
+  minutesAfter,
+} from '@runners/domain/services/host-outages.fake-spec';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import { HostOutageId } from '@runners/domain/value-objects/host-outage-id.vo';
 import { DrizzleHostOutageRepository } from '@runners/infrastructure/persistence/drizzle/repositories/host-outage.repository';
+import { DrizzleRunnerHostRepository } from '@runners/infrastructure/persistence/drizzle/repositories/runner-host.repository';
+import { DrizzleRunnerPoolRepository } from '@runners/infrastructure/persistence/drizzle/repositories/runner-pool.repository';
+import { DrizzleRunnerTrustRepository } from '@runners/infrastructure/persistence/drizzle/repositories/runner-trust.repository';
 import { HOST_OUTAGE_BEGAN } from '@shared-kernel/application/integration-events/host-outage-began.integration-event';
 import { HOST_OUTAGE_ENDED } from '@shared-kernel/application/integration-events/host-outage-ended.integration-event';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { actorFor } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
+import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { ReopenNoticeHandler } from '@work/application/commands/handlers/reopen-notice.handler';
 import { ResolveNoticeHandler } from '@work/application/commands/handlers/resolve-notice.handler';
@@ -38,6 +54,9 @@ let database: TestDatabase;
 let context: DrizzleContext;
 let outages: DrizzleHostOutageRepository;
 let notices: DrizzleNoticeRepository;
+let hosts: DrizzleRunnerHostRepository;
+let pools: DrizzleRunnerPoolRepository;
+let trusts: DrizzleRunnerTrustRepository;
 const dispatched: DomainEvent[] = [];
 
 beforeAll(async () => {
@@ -50,6 +69,9 @@ beforeAll(async () => {
   };
   outages = new DrizzleHostOutageRepository(context, events);
   notices = new DrizzleNoticeRepository(context, events);
+  hosts = new DrizzleRunnerHostRepository(context, events);
+  pools = new DrizzleRunnerPoolRepository(context, events);
+  trusts = new DrizzleRunnerTrustRepository(context, events);
 }, 60_000);
 
 afterAll(async () => {
@@ -218,5 +240,157 @@ describe('the notice of a host outage', () => {
       ),
     ).rejects.toMatchObject({ kind: 'conflict' });
     expect((await noticeOf())?.resolvedAt).toEqual(RAISED_AT);
+  });
+});
+
+describe('the sweep for host outages', () => {
+  it('tells nobody of a pool whose hosts are offline while no work waits for them, and raises the outage once work waits', async () => {
+    const pool = aPullPool({ id: PoolId.of(randomUUID()) });
+    const host = aNamedHost(`laptop-${randomUUID()}`, { through: pool });
+    const queued = { waits: false };
+    const sweepAt = (minutes: number) =>
+      new WatchHostOutages(
+        outages,
+        hosts,
+        pools,
+        trusts,
+        {
+          waitingIn: async () => ({ couldBeTakenWith: () => queued.waits }),
+        },
+        { generate: randomUUID },
+        { now: () => minutesAfter(minutes), sleep: async () => {} },
+        partial<LoggerPort>({ error: () => {} }),
+      ).sweep();
+
+    await pools.add(pool);
+    await hosts.add(host);
+
+    await sweepAt(5);
+    await sweepAt(60 * 10);
+
+    expect(await outages.ofSource(host.source)).toBeNull();
+
+    queued.waits = true;
+    await sweepAt(60 * 10 + 1);
+
+    expect((await outages.ofSource(host.source))?.hosts).toEqual([
+      host.report.name,
+    ]);
+  });
+});
+
+describe('deleting a host', () => {
+  const deleting = () =>
+    new DeleteHostHandler(
+      partial<WorkspaceAccessPort>({
+        permissionsIn: async (workspaceId) => ({
+          workspaceId,
+          slug: 'acme',
+          plans: false,
+          configures: false,
+          scopes: new Set(['runners'] as const),
+          isAdmin: true,
+        }),
+      }),
+      hosts,
+      outages,
+      context,
+      { now: () => minutesAfter(30), sleep: async () => {} },
+    );
+  const deleted = (host: RunnerHost) =>
+    deleting().execute(
+      new DeleteHostCommand('acme', host.id.value, actorFor().principal),
+    );
+  const outageAbout = async (host: RunnerHost) => {
+    const outage = HostOutage.raise({
+      id: HostOutageId.of(randomUUID()),
+      workspaceId: host.workspaceId,
+      outage: {
+        source: host.source,
+        hosts: [host.report.name],
+        since: minutesAfter(0),
+      },
+      sourceKey: 'default',
+      at: minutesAfter(2),
+    });
+
+    await outages.add(outage);
+
+    return outage;
+  };
+
+  it('ends the outage of the pool, and resolves its notice, once a person deletes its last host', async () => {
+    const pool = aPullPool({ id: PoolId.of(randomUUID()) });
+    const host = aNamedHost(`laptop-${randomUUID()}`, { through: pool });
+    const clock = { now: () => minutesAfter(30), sleep: async () => {} };
+    const admin = partial<WorkAccess>({
+      ...workAccessSeeing(() => false, { admin: true }),
+      memberWorkspaceAt: async () => host.workspaceId,
+    });
+    const telling = new TellAdminsOfHostOutages(
+      new HostOutageLookup(outages),
+      new Notices(notices, admin, context, { generate: randomUUID }, clock),
+    );
+    const about = {
+      outageId: '',
+      workspaceId: host.workspaceId.value,
+      source: 'pool',
+      sourceId: host.source.id,
+    } as const;
+
+    await hosts.add(host);
+    const outage = await outageAbout(host);
+    await telling.began({
+      ...about,
+      kind: HOST_OUTAGE_BEGAN,
+      outageId: outage.id.value,
+      sourceKey: 'default',
+      hosts: [host.report.name],
+      since: minutesAfter(0).toISOString(),
+    });
+
+    await expect(deleted(host)).resolves.toEqual({ outcome: 'deleted' });
+
+    expect(await hosts.find(host.id)).toBeNull();
+    expect(await outages.ofSource(host.source)).toBeNull();
+    expect(dispatched).toContainEqual(
+      expect.objectContaining({
+        kind: 'host-outage.ended',
+        outageId: outage.id,
+        at: minutesAfter(30),
+      }),
+    );
+
+    await telling.ended({
+      ...about,
+      kind: HOST_OUTAGE_ENDED,
+      outageId: outage.id.value,
+    });
+
+    expect(
+      (
+        await notices.about({
+          workspaceId: host.workspaceId,
+          teamId: null,
+          addressee: null,
+          form: 'advice',
+          subject: NoticeSubject.of(`host-outage ${outage.id.value}`),
+        })
+      )?.resolvedAt,
+    ).toEqual(minutesAfter(30));
+  });
+
+  it('keeps the outage while another offline host of the pool is left', async () => {
+    const pool = aPullPool({ id: PoolId.of(randomUUID()) });
+    const host = aNamedHost(`laptop-${randomUUID()}`, { through: pool });
+    const spare = aNamedHost(`spare-${randomUUID()}`, { through: pool });
+
+    await hosts.add(host);
+    await hosts.add(spare);
+    const outage = await outageAbout(host);
+
+    await deleted(host);
+
+    expect((await outages.ofSource(host.source))?.id).toEqual(outage.id);
   });
 });

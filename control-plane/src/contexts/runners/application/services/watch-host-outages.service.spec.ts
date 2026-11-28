@@ -62,7 +62,7 @@ const watching = (...known: RunnerHost[]) => {
     workWaits: boolean;
     pool: RunnerPool | null;
     otherPools: RunnerPool[];
-  } = { workWaits: false, pool: aPullPool(), otherPools: [] };
+  } = { workWaits: true, pool: aPullPool(), otherPools: [] };
   let at = minutesAfter(0);
   let ids = 0;
 
@@ -128,13 +128,14 @@ describe('WatchHostOutages', () => {
     expect(watch.reads()).toBe(1);
   });
 
-  it('reads the queue once per workspace for all its quiet pools, and only while it decides whether a person hears of them', async () => {
+  it('reads the queue once per workspace for all its quiet pools, and not before they have been quiet for two minutes', async () => {
     const gpuPool = aPullPool({ id: PoolId.of('pool_2'), labels: ['gpu'] });
     const watch = watching(
       aNamedHost('dev-host'),
       aNamedHost('gpu-host', { through: gpuPool }),
     );
     watch.state.otherPools = [gpuPool];
+    watch.state.workWaits = false;
 
     expect(await watch.sweepAt(1)).toEqual([]);
     expect(watch.reads()).toBe(0);
@@ -144,19 +145,22 @@ describe('WatchHostOutages', () => {
     expect(watch.reads()).toBe(2);
     expect(watch.asked).toEqual([['linux'], ['gpu'], ['linux'], ['gpu']]);
 
-    expect(await watch.sweepAt(5)).toEqual([
+    watch.state.workWaits = true;
+
+    expect(await watch.sweepAt(4)).toEqual([
       'host-outage.began',
       'host-outage.began',
     ]);
-    expect(watch.reads()).toBe(2);
+    expect(watch.reads()).toBe(3);
   });
 
-  it('waits a few minutes before it raises an outage while no work waits that the hosts could take', async () => {
+  it('raises no outage while no work waits that the hosts could take, however long they are offline', async () => {
     const watch = watching(aNamedHost('dev-host'));
+    watch.state.workWaits = false;
 
-    expect(await watch.sweepAt(2)).toEqual([]);
-    expect(await watch.sweepAt(4)).toEqual([]);
-    expect(await watch.sweepAt(5)).toEqual(['host-outage.began']);
+    expect(await watch.sweepAt(5)).toEqual([]);
+    expect(await watch.sweepAt(60 * 12)).toEqual([]);
+    expect(watch.outages.open.size).toBe(0);
   });
 
   it('names the pool and its quiet hosts in the outage', async () => {

@@ -40,7 +40,7 @@ const checked = (state: State): State => {
   return state;
 };
 
-// The hosts of a pull pool or a trust all stopped reporting in, and Spotlight told the admins. It lasts until a host of the source reports in again, or the source is gone.
+// The hosts of a pull pool or a trust all stopped reporting in, and Spotlight told the admins. It lasts until a host of the source reports in again, a person deletes its last host, or the source is gone.
 export class HostOutage extends EventRecorder {
   private constructor(
     private readonly state: State,
@@ -126,6 +126,15 @@ export class HostOutage extends EventRecorder {
       !input.sourceExists ||
       HostOutages.quietOf(input.hosts, input.now) === null
     );
+  }
+
+  isOverOnceHostsAreDeleted(input: {
+    readonly remaining: readonly RunnerHost[];
+    readonly now: Date;
+  }): boolean {
+    const quiet = HostOutages.quietOf(input.remaining, input.now);
+
+    return quiet === null || quiet.hosts.length === 0;
   }
 
   end(at: Date): HostOutage {
