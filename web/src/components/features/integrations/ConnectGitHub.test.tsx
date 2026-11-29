@@ -18,7 +18,7 @@ vi.mock('@/hooks/api/useConnectGitHubInstallation', () => ({
 }));
 
 const showing = () =>
-  render(<ConnectGitHub slug="acme" installUrl={INSTALL} className="" />);
+  render(<ConnectGitHub slug="acme" installUrl={INSTALL} />);
 
 beforeEach(() => {
   installations.data = [

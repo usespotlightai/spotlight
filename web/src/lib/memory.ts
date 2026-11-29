@@ -10,7 +10,6 @@ import {
   type ApprovalStatus,
   WAITING_FOR_APPROVAL,
 } from '@/lib/approval-status';
-import { ANOTHER_TOOL } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import { teamSectionPath } from '@/lib/team';
 
@@ -45,12 +44,7 @@ export const suppliedMemories = (memories: RunMemoriesData): TeamMemory[] => {
 export const hasNoMemories = (memories: RunMemoriesData): boolean =>
   suppliedMemories(memories).length === 0 && memories.proposed.length === 0;
 
-export type MemoryProvenance = Pick<
-  ProposedMemoryResponseDto,
-  'steps' | 'notes' | 'harness'
->;
-
-export type MemoryProvenanceNote = MemoryProvenance['notes'][number];
+export type SourceRun = { readonly path: string; readonly title: string };
 
 export const MAX_MEMORY_BODY = 1_000;
 
@@ -95,17 +89,6 @@ export const approvable = (memory: ProposedMemory): boolean =>
 
 export const dimmed = (memory: ProposedMemory): boolean =>
   memory.state === 'rejected' || memory.state === 'lapsed';
-
-export const authorOf = (note: MemoryProvenanceNote): string => {
-  if (note.by === 'world') {
-    return ANOTHER_TOOL;
-  }
-
-  return note.author?.name ?? 'A teammate';
-};
-
-export const citesAnything = (provenance: MemoryProvenance): boolean =>
-  provenance.steps.length + provenance.notes.length > 0;
 
 type Scoped = Pick<ProposedMemory, 'scope' | 'repository' | 'paths'>;
 

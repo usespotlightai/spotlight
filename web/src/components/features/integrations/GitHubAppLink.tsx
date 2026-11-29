@@ -1,5 +1,5 @@
 import { ConnectGitHub } from '@/components/features/integrations/ConnectGitHub';
-import { pillClass } from '@/lib/pill';
+import { ButtonLink } from '@/components/ui/button-link';
 
 type GitHubAppLinkProps = {
   slug: string;
@@ -9,19 +9,12 @@ type GitHubAppLinkProps = {
 
 export function GitHubAppLink({ slug, href, installed }: GitHubAppLinkProps) {
   if (!installed) {
-    return (
-      <ConnectGitHub
-        slug={slug}
-        installUrl={href}
-        className={pillClass('default')}
-        align="end"
-      />
-    );
+    return <ConnectGitHub slug={slug} installUrl={href} align="end" />;
   }
 
   return (
-    <a href={href} className={pillClass('outline')}>
+    <ButtonLink href={href} target="_self" variant="outline">
       Manage on GitHub
-    </a>
+    </ButtonLink>
   );
 }

@@ -10,6 +10,7 @@ type MemoryReviewProps = {
   teamId: string;
   taskId: string;
   runId: string;
+  runTitle: string;
   memories: readonly ProposedMemory[];
 };
 

@@ -2,7 +2,7 @@ import { JudgeDisagreementItem } from '@/components/features/inbox/disagreements
 import { InboxRowSkeleton } from '@/components/features/inbox/InboxRowSkeleton';
 import { MembersOnly } from '@/components/features/team/MembersOnly';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
-import { PillLink } from '@/components/shared/PillLink';
+import { ButtonLink } from '@/components/ui/button-link';
 import { useJudgeDisagreement } from '@/hooks/api/useJudgeDisagreement';
 import { notFound } from '@/lib/error';
 import { inboxRunPath } from '@/lib/inbox';
@@ -48,12 +48,13 @@ export function JudgeQuestionPart({
         disagreement={disagreement.data}
       />
 
-      <PillLink
+      <ButtonLink
+        variant="outline"
         to={inboxRunPath(slug, teamId, disagreement.data.runId)}
         className="self-start"
       >
         Open the run
-      </PillLink>
+      </ButtonLink>
     </div>
   );
 }

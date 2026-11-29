@@ -4,8 +4,8 @@ import { RestoreMemoryButton } from '@/components/features/memory/RestoreMemoryB
 import { RetireReply } from '@/components/features/memory/RetireReply';
 import { SaveCancelButtons } from '@/components/features/memory/SaveCancelButtons';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
-import { PillButton } from '@/components/shared/PillButton';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
+import { Button } from '@/components/ui/button';
 import { useTeamMemory } from '@/hooks/api/useTeamMemory';
 import { failed, loading } from '@/lib/query';
 
@@ -82,21 +82,16 @@ export function MemoryDetails({
 
       {memory.status === 'active' && !retiring && !editing && (
         <div className="flex flex-wrap items-center gap-2">
-          <PillButton
-            variant="default"
-            size="regular"
-            className="pointer-coarse:h-9"
-            onClick={onEdit}
-          >
+          <Button variant="default" onClick={onEdit}>
             Edit
-          </PillButton>
-          <PillButton
-            size="regular"
-            className="hover:text-destructive pointer-coarse:h-9"
+          </Button>
+          <Button
+            variant="outline"
+            className="hover:text-destructive"
             onClick={() => setRetiring(true)}
           >
             Retire
-          </PillButton>
+          </Button>
         </div>
       )}
 

@@ -1,6 +1,6 @@
 import { useLocation } from 'react-router';
 
-import { PillButton } from '@/components/shared/PillButton';
+import { Button } from '@/components/ui/button';
 import { useConnectIntegration } from '@/hooks/api/useConnectIntegration';
 import type { Integration } from '@/lib/integration';
 
@@ -17,7 +17,7 @@ export function YourAccountButton({
   const connect = useConnectIntegration(teamId);
 
   return (
-    <PillButton
+    <Button
       data-need="you"
       variant="default"
       aria-label={
@@ -35,6 +35,6 @@ export function YourAccountButton({
       }
     >
       {connect.isPending ? 'Opening…' : 'Connect your account'}
-    </PillButton>
+    </Button>
   );
 }

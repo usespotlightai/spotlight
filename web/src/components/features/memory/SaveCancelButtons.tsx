@@ -1,4 +1,4 @@
-import { PillButton } from '@/components/shared/PillButton';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 type SaveCancelButtonsProps = {
@@ -18,24 +18,17 @@ export function SaveCancelButtons({
 }: SaveCancelButtonsProps) {
   return (
     <div className={cn('flex items-center gap-2', className)}>
-      <PillButton
-        size="regular"
-        className="pointer-coarse:h-9"
+      <Button
         type="button"
         variant="default"
         disabled={unsaveable}
         onClick={onSave}
       >
         {saving ? 'Saving…' : 'Save'}
-      </PillButton>
-      <PillButton
-        size="regular"
-        className="pointer-coarse:h-9"
-        type="button"
-        onClick={onCancel}
-      >
+      </Button>
+      <Button variant="outline" type="button" onClick={onCancel}>
         Cancel
-      </PillButton>
+      </Button>
     </div>
   );
 }

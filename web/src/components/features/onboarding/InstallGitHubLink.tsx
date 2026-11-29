@@ -1,23 +1,17 @@
 import { useLocation } from 'react-router';
 
 import { ConnectGitHub } from '@/components/features/integrations/ConnectGitHub';
-import { buttonVariants } from '@/components/ui/button-variants';
+import { ButtonLink } from '@/components/ui/button-link';
 import { useGitHub } from '@/hooks/api/useGitHub';
 import { installUrlFor } from '@/lib/github';
 import { nonEmpty } from '@/lib/non-empty';
-import { cn } from '@/lib/utils';
 
 type InstallGitHubLinkProps = {
   slug: string;
   teamId: string;
-  className?: string;
 };
 
-export function InstallGitHubLink({
-  slug,
-  teamId,
-  className,
-}: InstallGitHubLinkProps) {
+export function InstallGitHubLink({ slug, teamId }: InstallGitHubLinkProps) {
   const here = useLocation();
   const { data: github } = useGitHub(slug);
 
@@ -32,25 +26,12 @@ export function InstallGitHubLink({
   });
 
   if (!github.connected) {
-    return (
-      <ConnectGitHub
-        slug={slug}
-        installUrl={installUrl}
-        className={cn(buttonVariants({ size: 'sm' }), className)}
-      />
-    );
+    return <ConnectGitHub slug={slug} installUrl={installUrl} />;
   }
 
   return (
-    <a
-      href={installUrl}
-      className={cn(
-        buttonVariants({ variant: 'outline', size: 'sm' }),
-        className,
-        'bg-card',
-      )}
-    >
+    <ButtonLink href={installUrl} target="_self" variant="outline">
       Configure on GitHub
-    </a>
+    </ButtonLink>
   );
 }

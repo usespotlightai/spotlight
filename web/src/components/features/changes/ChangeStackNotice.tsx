@@ -2,10 +2,8 @@ import { CircleDashed, Layers, TriangleAlert } from 'lucide-react';
 
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Notice } from '@/components/shared/Notice';
-import { TrailLink } from '@/components/shell/layout/TrailLink';
-import { buttonVariants } from '@/components/ui/button-variants';
+import { ButtonLink } from '@/components/ui/button-link';
 import type { ChangeStack } from '@/lib/change-stack';
-import { cn } from '@/lib/utils';
 
 export interface StackNoticeBack {
   readonly to: string;
@@ -22,15 +20,9 @@ export function ChangeStackNotice({
   back: target,
 }: ChangeStackNoticeProps) {
   const back = target && (
-    <TrailLink
-      to={target.to}
-      className={cn(
-        buttonVariants({ variant: 'outline', size: 'sm' }),
-        'rounded-full bg-card shadow-none',
-      )}
-    >
+    <ButtonLink to={target.to} variant="outline">
       {target.label}
-    </TrailLink>
+    </ButtonLink>
   );
 
   if (stack?.state === 'generating') {

@@ -4,7 +4,7 @@ import { MessageCard } from '@/components/features/inbox/conversation/MessageCar
 import { NOTE_BOX, PersonNote } from '@/components/features/memory/PersonNote';
 import { PersonAvatar } from '@/components/shared/avatar/PersonAvatar';
 import { AutoGrowTextarea } from '@/components/shared/form/AutoGrowTextarea';
-import { PillButton } from '@/components/shared/PillButton';
+import { Button } from '@/components/ui/button';
 import { useRetireMemory } from '@/hooks/api/useRetireMemory';
 import { useMe } from '@/hooks/useMe';
 import { MAX_RETIRE_REASON } from '@/lib/memory';
@@ -67,23 +67,12 @@ export function RetireInPlace({
         </MessageCard>
 
         <div className="flex items-center justify-end gap-2 pt-1">
-          <PillButton
-            size="regular"
-            className="pointer-coarse:h-9"
-            type="button"
-            onClick={onCancel}
-          >
+          <Button variant="outline" type="button" onClick={onCancel}>
             Cancel
-          </PillButton>
-          <PillButton
-            size="regular"
-            className="pointer-coarse:h-9"
-            type="submit"
-            variant="default"
-            disabled={!ready}
-          >
+          </Button>
+          <Button type="submit" variant="default" disabled={!ready}>
             Retire
-          </PillButton>
+          </Button>
         </div>
       </PersonNote>
     </form>

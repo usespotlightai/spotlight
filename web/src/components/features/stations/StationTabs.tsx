@@ -24,7 +24,6 @@ export function StationTabs({
     <TabLinks
       label="Station"
       current={current}
-      variant="underline"
       className={cn('-ml-2', className)}
       tabs={stationTabsOf(station).map((tab) => ({
         id: tab.id,

@@ -9,7 +9,7 @@ import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { DecisionCard } from '@/components/shared/DecisionCard';
 import { DecisionHeader } from '@/components/shared/DecisionHeader';
 import { DecisionTitle } from '@/components/shared/DecisionTitle';
-import { PillLink } from '@/components/shared/PillLink';
+import { ButtonLink } from '@/components/ui/button-link';
 import { useLines } from '@/hooks/api/useLines';
 import { useStationAlert } from '@/hooks/api/useStationAlert';
 import { notFound } from '@/lib/error';
@@ -94,14 +94,18 @@ export function StationAlertCard({
       )}
 
       <div className="flex flex-wrap gap-2">
-        <PillLink
+        <ButtonLink
+          variant="outline"
           to={stationPath(slug, teamId, firing.lineId, firing.stationId)}
         >
           Open the station
-        </PillLink>
-        <PillLink to={alertOnInsightsPath(slug, teamId, firing)}>
+        </ButtonLink>
+        <ButtonLink
+          variant="outline"
+          to={alertOnInsightsPath(slug, teamId, firing)}
+        >
           Open in Insights
-        </PillLink>
+        </ButtonLink>
         {named && (
           <ImproveStationLink
             slug={slug}

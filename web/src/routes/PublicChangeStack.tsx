@@ -1,11 +1,11 @@
-import { Link, useLocation, useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 
 import { PublicChangeStackPage } from '@/components/features/changes/ChangeStackPage';
 import { ChangeStackSkeleton } from '@/components/features/changes/ChangeStackSkeleton';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { Logo } from '@/components/shared/icons';
 import { PageNotice } from '@/components/shared/PageNotice';
-import { buttonVariants } from '@/components/ui/button-variants';
+import { ButtonLink } from '@/components/ui/button-link';
 import {
   usePublicRunChangeStacks,
   usePublicTaskChangeStacks,
@@ -13,7 +13,6 @@ import {
 import { useSession } from '@/hooks/api/useSession';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
-import { cn } from '@/lib/utils';
 
 export function PublicChangeStack() {
   const { data: session } = useSession();
@@ -33,16 +32,9 @@ export function PublicChangeStack() {
         </span>
 
         {!signedIn && (
-          <Link
-            to="/login"
-            state={{ from: location }}
-            className={cn(
-              buttonVariants({ variant: 'outline', size: 'sm' }),
-              'rounded-full bg-card shadow-none',
-            )}
-          >
+          <ButtonLink to="/login" state={{ from: location }} variant="outline">
             Log in
-          </Link>
+          </ButtonLink>
         )}
       </div>
 

@@ -21,8 +21,7 @@ export function SendOrStop({ onStop, unsendable }: SendOrStopProps) {
           render={
             <Button
               type="button"
-              size="icon-sm"
-              className="rounded-full pointer-coarse:size-9"
+              size="icon-md"
               onClick={onStop}
               aria-label="Stop"
             />
@@ -42,8 +41,7 @@ export function SendOrStop({ onStop, unsendable }: SendOrStopProps) {
         render={
           <Button
             type="submit"
-            size="icon-sm"
-            className="rounded-full pointer-coarse:size-9"
+            size="icon-md"
             disabled={unsendable}
             aria-label="Send"
           />

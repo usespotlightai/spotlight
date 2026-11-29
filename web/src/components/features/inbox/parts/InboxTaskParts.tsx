@@ -55,6 +55,7 @@ function PartBody({
           teamId={item.teamId}
           taskId={item.taskId}
           runId={about}
+          runTitle={item.title}
         />
       );
     case 'alert':

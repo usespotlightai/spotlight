@@ -44,15 +44,10 @@ export function StopRunDialog({
         </DialogHeader>
 
         <DialogFooter className="sm:justify-end">
-          <DialogClose render={<Button variant="outline" size="sm" />}>
+          <DialogClose render={<Button variant="outline" />}>
             Keep it running
           </DialogClose>
-          <Button
-            variant="destructive"
-            size="sm"
-            disabled={!move}
-            onClick={onConfirm}
-          >
+          <Button variant="destructive" disabled={!move} onClick={onConfirm}>
             Stop run and move
           </Button>
         </DialogFooter>

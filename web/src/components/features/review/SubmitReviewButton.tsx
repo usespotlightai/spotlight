@@ -63,7 +63,7 @@ export function SubmitReviewButton() {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
-          <Button size="sm" className="rounded-full">
+          <Button>
             <span>
               Finish <span className="@max-2xl/pane:sr-only">review</span>
             </span>
@@ -115,7 +115,7 @@ export function SubmitReviewButton() {
         </fieldset>
 
         <div className="flex items-center justify-end gap-2">
-          <Button size="sm" disabled={!ready} onClick={send}>
+          <Button disabled={!ready} onClick={send}>
             Submit review
           </Button>
         </div>

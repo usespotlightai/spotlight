@@ -2,11 +2,9 @@ import { FlaskConical } from 'lucide-react';
 
 import { EmptyFrame } from '@/components/shared/EmptyFrame';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { TrailLink } from '@/components/shell/layout/TrailLink';
-import { buttonVariants } from '@/components/ui/button-variants';
+import { ButtonLink } from '@/components/ui/button-link';
 import { nonEmpty } from '@/lib/non-empty';
 import { linePath, teamPath } from '@/lib/team';
-import { cn } from '@/lib/utils';
 
 type NoCandidatesProps = {
   slug: string;
@@ -21,19 +19,16 @@ export function NoCandidates({ slug, teamId, lineId }: NoCandidatesProps) {
         icon={FlaskConical}
         title="No candidates replayed in this period"
         action={
-          <TrailLink
+          <ButtonLink
             to={
               nonEmpty(lineId)
                 ? linePath(slug, teamId, lineId)
                 : teamPath(slug, teamId)
             }
-            className={cn(
-              buttonVariants({ variant: 'outline', size: 'sm' }),
-              'rounded-full bg-card shadow-none',
-            )}
+            variant="outline"
           >
             {nonEmpty(lineId) ? 'Open the line' : 'Open the team’s lines'}
-          </TrailLink>
+          </ButtonLink>
         }
       >
         Spotlight replays the candidates of each automatic search here.

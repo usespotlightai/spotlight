@@ -34,7 +34,7 @@ export function CopyBlock({ text, label, focused, onCopy }: CopyBlockProps) {
               <Button
                 ref={focused ? focusOnMount : undefined}
                 variant="ghost"
-                size="icon-xs"
+                size="icon-sm"
                 aria-label={copied ? 'Copied' : label}
                 className="m-1.5 text-muted-foreground"
                 onClick={() => {

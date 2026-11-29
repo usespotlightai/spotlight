@@ -11,6 +11,7 @@ type MemoryThreadProps = {
   teamId: string;
   taskId: string;
   runId: string;
+  runTitle: string;
   trail: readonly BreadcrumbSegment[];
 };
 
@@ -19,6 +20,7 @@ export function MemoryThread({
   teamId,
   taskId,
   runId,
+  runTitle,
   trail,
 }: MemoryThreadProps) {
   const review = useMemoryReview({ teamId, taskId, runId });
@@ -33,7 +35,12 @@ export function MemoryThread({
               label: `Memory ${at + 1}`,
               group: 'Memories proposed',
               content: (
-                <MemoryDecision {...about} memory={memory} position={at + 1} />
+                <MemoryDecision
+                  {...about}
+                  runTitle={runTitle}
+                  memory={memory}
+                  position={at + 1}
+                />
               ),
             },
           ]
@@ -45,7 +52,7 @@ export function MemoryThread({
       {...about}
       trail={trail}
       docked={docked}
-      after={<ProposedMemories {...about} />}
+      after={<ProposedMemories {...about} runTitle={runTitle} />}
     />
   );
 }

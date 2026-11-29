@@ -1,8 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
 import { useTabLinks } from '@/hooks/useTabLinks';
-import { tabPathOf } from '@/lib/app-tabs';
+import { tabLinksOutside, tabPathOf } from '@/lib/app-tabs';
 
 const ORIGIN = window.location.origin;
 
@@ -86,6 +87,57 @@ describe('useTabLinks', () => {
     fireEvent.click(screen.getByText('Another workspace'), { metaKey: true });
     fireEvent.click(screen.getByText('The pull request'), { metaKey: true });
     fireEvent.click(screen.getByText('The report'), { metaKey: true });
+
+    expect(openAt).not.toHaveBeenCalled();
+  });
+});
+
+function InboxLinks({ openAt }: { openAt: (path: string) => void }) {
+  useTabLinks('acme', openAt);
+
+  return (
+    <MemoryRouter initialEntries={['/w/acme/inbox']}>
+      <Routes>
+        <Route path="/w/acme/inbox" element={<InboxPage />} />
+        <Route path="*" element={<p>Left the inbox</p>} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+function InboxPage() {
+  return (
+    <div {...tabLinksOutside('/w/acme/inbox')}>
+      <a href="/w/acme/inbox/notice_2">Another notice</a>
+      <Link to="/w/acme/team/team_1/lines/line_1/patterns/pattern_1">
+        The pattern
+      </Link>
+      <a href="https://github.com/acme/api/pull/1">The pull request</a>
+    </div>
+  );
+}
+
+describe('useTabLinks inside the inbox', () => {
+  it('opens a link that leaves the inbox in a Spotlight tab on a plain click', () => {
+    const openAt = vi.fn();
+    render(<InboxLinks openAt={openAt} />);
+
+    const event = fireEvent.click(screen.getByText('The pattern'));
+
+    expect(event).toBe(false);
+    expect(openAt).toHaveBeenCalledExactlyOnceWith(
+      '/w/acme/team/team_1/lines/line_1/patterns/pattern_1',
+    );
+    expect(screen.queryByText('Left the inbox')).toBeNull();
+  });
+
+  it('keeps links between inbox entries and links outside Spotlight in place', () => {
+    const openAt = vi.fn();
+    render(<InboxLinks openAt={openAt} />);
+
+    fireEvent.click(screen.getByText('Another notice'));
+    fireEvent.click(screen.getByText('The pull request'));
+    fireEvent.click(screen.getByText('The pattern'), { shiftKey: true });
 
     expect(openAt).not.toHaveBeenCalled();
   });

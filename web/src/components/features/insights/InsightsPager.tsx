@@ -35,8 +35,7 @@ export function InsightsPager({
             <Button
               type="button"
               variant="outline"
-              size="icon-xs"
-              className="pointer-coarse:size-9"
+              size="icon-sm"
               aria-label="Previous page"
               disabled={page <= 1}
               onClick={() => onPage(page - 1)}
@@ -54,8 +53,7 @@ export function InsightsPager({
             <Button
               type="button"
               variant="outline"
-              size="icon-xs"
-              className="pointer-coarse:size-9"
+              size="icon-sm"
               aria-label="Next page"
               disabled={page >= lastPage}
               onClick={() => onPage(page + 1)}

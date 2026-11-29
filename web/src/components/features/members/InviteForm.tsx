@@ -115,15 +115,11 @@ export function InviteForm({
         )}
 
         <DialogFooter>
-          <DialogClose
-            disabled={sending}
-            render={<Button variant="outline" size="sm" />}
-          >
+          <DialogClose disabled={sending} render={<Button variant="outline" />}>
             Cancel
           </DialogClose>
           <Button
             type="submit"
-            size="sm"
             disabled={sending || tooMany || parsed.valid.length === 0}
           >
             {sending ? 'Sending…' : 'Send invites'}

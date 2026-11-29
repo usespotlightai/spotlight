@@ -4,12 +4,14 @@ import { useRejectMemory } from '@/hooks/api/useRejectMemory';
 import { useRestoreMemory } from '@/hooks/api/useRestoreMemory';
 import type { ProposedMemory } from '@/lib/memory';
 import { nonEmpty } from '@/lib/non-empty';
+import { runPath } from '@/lib/run';
 
 type MemoryDecisionProps = {
   slug: string;
   teamId: string;
   taskId: string;
   runId: string;
+  runTitle: string;
   memory: ProposedMemory;
   position: number;
 };
@@ -19,6 +21,7 @@ export function MemoryDecision({
   teamId,
   taskId,
   runId,
+  runTitle,
   memory,
   position,
 }: MemoryDecisionProps) {
@@ -31,6 +34,7 @@ export function MemoryDecision({
     <ProposedMemoryCard
       memory={memory}
       position={position}
+      run={{ path: runPath(slug, teamId, runId), title: runTitle }}
       pending={approve.isPending || reject.isPending || restore.isPending}
       onApprove={(body) =>
         approve.mutate({

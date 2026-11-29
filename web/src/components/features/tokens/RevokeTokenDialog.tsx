@@ -45,12 +45,11 @@ export function RevokeTokenDialog({
         </DialogHeader>
 
         <DialogFooter>
-          <DialogClose render={<Button variant="outline" size="sm" />}>
+          <DialogClose render={<Button variant="outline" />}>
             Keep it
           </DialogClose>
           <Button
             variant="destructive"
-            size="sm"
             disabled={!token || revoking}
             onClick={() =>
               token && revoke.mutate(token, { onSuccess: onClose })

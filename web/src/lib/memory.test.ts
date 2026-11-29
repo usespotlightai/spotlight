@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
 import {
   appliesTo,
-  authorOf,
   filterOf,
   memoryCounts,
   memoryFilesOf,
@@ -248,25 +247,6 @@ describe('placeTreeOf', () => {
         },
       ],
     });
-  });
-});
-
-describe('authorOf', () => {
-  it('names the teammate who wrote the note, and names another tool as the author of a note from it', () => {
-    expect(
-      authorOf({
-        position: 1,
-        by: 'person',
-        author: { id: 'user_1', name: 'Maya Chen', image: null },
-        text: 'A.',
-      }),
-    ).toBe('Maya Chen');
-    expect(
-      authorOf({ position: 1, by: 'person', author: null, text: 'A.' }),
-    ).toBe('A teammate');
-    expect(
-      authorOf({ position: 2, by: 'world', author: null, text: 'B.' }),
-    ).toBe('Another tool');
   });
 });
 

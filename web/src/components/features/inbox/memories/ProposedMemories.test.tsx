@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProposedMemories } from '@/components/features/inbox/memories/ProposedMemories';
@@ -62,9 +63,13 @@ const ABOUT = {
   runId: 'run_1',
 };
 
+const RUN_TITLE = 'Add retries to the billing webhook';
+
 const showing = (memories: ProposedMemory[]) => {
   reviewState.data = { taskId: 'task_1', runId: 'run_1', memories };
-  return render(<ProposedMemories {...ABOUT} />);
+  return render(<ProposedMemories {...ABOUT} runTitle={RUN_TITLE} />, {
+    wrapper: MemoryRouter,
+  });
 };
 
 beforeEach(() => {
@@ -127,8 +132,9 @@ describe('ProposedMemories', () => {
     };
     render(
       <SettledPartContext value>
-        <ProposedMemories {...ABOUT} />
+        <ProposedMemories {...ABOUT} runTitle={RUN_TITLE} />
       </SettledPartContext>,
+      { wrapper: MemoryRouter },
     );
 
     expect(screen.getByText('Not decided')).toBeInTheDocument();
@@ -159,7 +165,7 @@ describe('ProposedMemories', () => {
     expect(screen.getAllByRole('button', { name: /^Approve/ })).toHaveLength(2);
   });
 
-  it('names the author of each note it came from, and the harness behind its steps', () => {
+  it('links its source to the run that proposed it, in place of the notes and steps', () => {
     showing([
       memory({
         id: 'one',
@@ -176,29 +182,18 @@ describe('ProposedMemories', () => {
       }),
     ]);
 
-    expect(screen.getByText('Maya Chen')).toBeInTheDocument();
-    expect(screen.getByText('Claude Code')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: RUN_TITLE })).toHaveAttribute(
+      'href',
+      '/w/acme/team/team_1/runs/run_1',
+    );
+    expect(screen.queryByText('Drain webhooks first.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Keep the drain order.')).not.toBeInTheDocument();
   });
 
-  it('shows the source of a memory from outside, and no warning', () => {
-    showing([
-      memory({
-        id: 'outside',
-        body: 'Outside.',
-        source: 'outside',
-        notes: [
-          {
-            position: 3,
-            by: 'world',
-            author: null,
-            text: 'Restart it after deploys.',
-          },
-        ],
-      }),
-    ]);
+  it('shows no warning on a memory from outside', () => {
+    showing([memory({ id: 'outside', body: 'Outside.', source: 'outside' })]);
 
     expect(screen.queryByText(/outside the team/)).not.toBeInTheDocument();
-    expect(screen.getByText('Restart it after deploys.')).toBeInTheDocument();
   });
 
   it('approves an edited memory with its new body', async () => {
@@ -240,7 +235,7 @@ describe('ProposedMemories', () => {
         }),
       ],
     };
-    rerender(<ProposedMemories {...ABOUT} />);
+    rerender(<ProposedMemories {...ABOUT} runTitle={RUN_TITLE} />);
 
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(
@@ -413,7 +408,9 @@ describe('ProposedMemories', () => {
   it('keeps its place while the memories load', () => {
     reviewState.data = undefined;
     reviewState.isPending = true;
-    render(<ProposedMemories {...ABOUT} />);
+    render(<ProposedMemories {...ABOUT} runTitle={RUN_TITLE} />, {
+      wrapper: MemoryRouter,
+    });
 
     expect(
       screen.getByRole('status', {
@@ -431,7 +428,9 @@ describe('ProposedMemories', () => {
         memory({ id: 'two', state: 'approved' }),
       ],
     };
-    render(<ProposedMemories {...ABOUT} />);
+    render(<ProposedMemories {...ABOUT} runTitle={RUN_TITLE} />, {
+      wrapper: MemoryRouter,
+    });
 
     const line = screen.getByRole('button', {
       name: 'Claude Code proposed 2 memories · 1 to review',
@@ -446,7 +445,9 @@ describe('ProposedMemories', () => {
   it('offers to try again when the memories could not be loaded', async () => {
     reviewState.data = undefined;
     reviewState.errorUpdateCount = 1;
-    render(<ProposedMemories {...ABOUT} />);
+    render(<ProposedMemories {...ABOUT} runTitle={RUN_TITLE} />, {
+      wrapper: MemoryRouter,
+    });
 
     await userEvent.click(screen.getByRole('button', { name: /Try again/ }));
 

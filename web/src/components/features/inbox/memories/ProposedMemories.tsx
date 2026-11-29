@@ -16,6 +16,7 @@ type ProposedMemoriesProps = {
   teamId: string;
   taskId: string;
   runId: string;
+  runTitle: string;
 };
 
 export function ProposedMemories({
@@ -23,6 +24,7 @@ export function ProposedMemories({
   teamId,
   taskId,
   runId,
+  runTitle,
 }: ProposedMemoriesProps) {
   const [open, setOpen] = useState(true);
   const review = useMemoryReview({ teamId, taskId, runId });
@@ -66,6 +68,7 @@ export function ProposedMemories({
             teamId={teamId}
             taskId={taskId}
             runId={runId}
+            runTitle={runTitle}
             memories={memories}
           />
         </div>

@@ -2,7 +2,7 @@ import { Inbox } from 'lucide-react';
 
 import { MemoryCard } from '@/components/features/runs/memories/MemoryCard';
 import { MemoryHandleLink } from '@/components/features/runs/memories/MemoryHandleLink';
-import { PillLink } from '@/components/shared/PillLink';
+import { ButtonLink } from '@/components/ui/button-link';
 import { inboxItemPath } from '@/lib/inbox';
 import { KIND_LABELS, proposalStateOf, type RunProposal } from '@/lib/memory';
 import { nonEmpty } from '@/lib/non-empty';
@@ -47,10 +47,14 @@ export function ProposedMemoryItem({
         waiting !== null &&
         waiting !== false &&
         waiting !== '' && (
-          <PillLink to={inboxItemPath(slug, waiting)}>
+          <ButtonLink
+            variant="outline"
+            size="sm"
+            to={inboxItemPath(slug, waiting)}
+          >
             <Inbox aria-hidden className="size-3" />
             {proposalStateOf(proposal)}
-          </PillLink>
+          </ButtonLink>
         )
       }
       retirable={

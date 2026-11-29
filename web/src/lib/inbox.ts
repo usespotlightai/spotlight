@@ -156,7 +156,7 @@ export interface ThreadInput {
   readonly agent: string;
 }
 
-export const ANOTHER_TOOL = 'Another tool';
+const ANOTHER_TOOL = 'Another tool';
 
 const authorOf = (note: Note): string => {
   if (note.voice === 'person') {

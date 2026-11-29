@@ -52,7 +52,7 @@ export function InviteOutcomes({ outcomes }: InviteOutcomesProps) {
       </div>
 
       <DialogFooter>
-        <DialogClose render={<Button size="sm" autoFocus />}>Done</DialogClose>
+        <DialogClose render={<Button autoFocus />}>Done</DialogClose>
       </DialogFooter>
     </>
   );

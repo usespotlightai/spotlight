@@ -227,7 +227,6 @@ export function ResumeDialog({
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
                   disabled={stop.isPending}
                   onClick={() => stop.mutate({ teamId, runId: turn })}
                 >
@@ -250,12 +249,11 @@ export function ResumeDialog({
             <Button
               type="button"
               variant="outline"
-              size="sm"
               onClick={() => onOpenChange(false)}
             >
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={!ready}>
+            <Button type="submit" disabled={!ready}>
               {resumeAction(next)}
             </Button>
           </DialogFooter>

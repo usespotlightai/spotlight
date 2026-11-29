@@ -19,6 +19,7 @@ import {
   proposalStatusOf,
   proposalTitleOf,
   undecided,
+  type SourceRun,
 } from '@/lib/memory';
 import { NOT_DECIDED, SettledPartContext } from '@/lib/settled-part';
 import { cn } from '@/lib/utils';
@@ -26,6 +27,7 @@ import { cn } from '@/lib/utils';
 type ProposedMemoryCardProps = {
   memory: ProposedMemory;
   position: number;
+  run: SourceRun;
   pending: boolean;
   onApprove: (body?: string) => void;
   onReject: () => void;
@@ -58,6 +60,7 @@ function ProposedMemoryTitle({
 export function ProposedMemoryCard({
   memory,
   position,
+  run,
   pending,
   onApprove,
   onReject,
@@ -125,6 +128,7 @@ export function ProposedMemoryCard({
         <div className="pt-1.5">
           <ProposedMemoryFacts
             memory={memory}
+            run={run}
             editing={editing}
             pending={pending}
             body={body}

@@ -1,6 +1,6 @@
 import { Hand } from 'lucide-react';
 
-import { Pill } from '@/components/shared/Pill';
+import { Tag } from '@/components/shared/Tag';
 import { WithTooltip } from '@/components/shared/WithTooltip';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useMe } from '@/hooks/useMe';
@@ -16,9 +16,7 @@ type OnHoldPillProps = {
 export function OnHoldPill({ hold, to }: OnHoldPillProps) {
   const me = useMe();
   const pill = (
-    <Pill lead={<Hand className="size-3.5 shrink-0" aria-hidden />}>
-      On hold
-    </Pill>
+    <Tag lead={<Hand className="size-3.5 shrink-0" aria-hidden />}>On hold</Tag>
   );
 
   return (

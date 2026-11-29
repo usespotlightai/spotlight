@@ -19,7 +19,6 @@ export function DecideDevice({ userCode }: DecideDeviceProps) {
         <Button
           variant="outline"
           size="lg"
-          className="rounded-full bg-card px-6 shadow-none"
           disabled={decide.isPending}
           onClick={() => decide.mutate('deny')}
         >
@@ -27,7 +26,6 @@ export function DecideDevice({ userCode }: DecideDeviceProps) {
         </Button>
         <Button
           size="lg"
-          className="rounded-full px-6"
           disabled={decide.isPending}
           onClick={() => decide.mutate('approve')}
         >

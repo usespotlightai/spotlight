@@ -2,10 +2,8 @@ import { GitPullRequest } from 'lucide-react';
 
 import { EmptyFrame } from '@/components/shared/EmptyFrame';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { TrailLink } from '@/components/shell/layout/TrailLink';
-import { buttonVariants } from '@/components/ui/button-variants';
+import { ButtonLink } from '@/components/ui/button-link';
 import { teamSettingsPath } from '@/lib/settings';
-import { cn } from '@/lib/utils';
 
 type NoPullRequestsProps = {
   slug: string;
@@ -19,15 +17,12 @@ export function NoPullRequests({ slug, teamId }: NoPullRequestsProps) {
         icon={GitPullRequest}
         title="No pull requests in this period"
         action={
-          <TrailLink
+          <ButtonLink
             to={teamSettingsPath(slug, teamId, 'integrations')}
-            className={cn(
-              buttonVariants({ variant: 'outline', size: 'sm' }),
-              'rounded-full bg-card shadow-none',
-            )}
+            variant="outline"
           >
             Connect a repository
-          </TrailLink>
+          </ButtonLink>
         }
       >
         Pull requests by Spotlight, people and bots show here. Please install

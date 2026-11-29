@@ -61,14 +61,10 @@ export function TaskActions({ title, running, onDelete }: TaskActionsProps) {
           </DialogHeader>
 
           <DialogFooter className="sm:justify-end">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setConfirming(false)}
-            >
+            <Button variant="outline" onClick={() => setConfirming(false)}>
               Keep it
             </Button>
-            <Button variant="destructive" size="sm" onClick={onDelete}>
+            <Button variant="destructive" onClick={onDelete}>
               {running ? 'Stop run and delete' : 'Delete task'}
             </Button>
           </DialogFooter>

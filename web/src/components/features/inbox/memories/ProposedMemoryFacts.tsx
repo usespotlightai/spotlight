@@ -1,19 +1,21 @@
 import { use } from 'react';
 
-import { MemoryProvenanceList } from '@/components/features/memory/MemoryProvenanceList';
 import { MemoryScopeRows } from '@/components/features/memory/MemoryScopeRows';
 import { ExpandableText } from '@/components/shared/ExpandableText';
 import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
 import { InPlaceTextarea } from '@/components/shared/form/InPlaceTextarea';
+import { TEXT_LINK } from '@/components/shared/text-link';
+import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { DockedContext } from '@/lib/decision-tray';
 import {
-  citesAnything,
   MAX_MEMORY_BODY,
   type ProposedMemory,
+  type SourceRun,
 } from '@/lib/memory';
 
 type ProposedMemoryFactsProps = {
   memory: ProposedMemory;
+  run: SourceRun;
   editing: boolean;
   pending: boolean;
   body: string;
@@ -23,6 +25,7 @@ type ProposedMemoryFactsProps = {
 
 export function ProposedMemoryFacts({
   memory,
+  run,
   editing,
   pending,
   body,
@@ -90,14 +93,14 @@ export function ProposedMemoryFacts({
 
       <MemoryScopeRows memory={memory} />
 
-      {citesAnything(memory) && (
-        <FactRow>
-          <dt className={FACT_LABEL}>Source</dt>
-          <dd>
-            <MemoryProvenanceList provenance={memory} />
-          </dd>
-        </FactRow>
-      )}
+      <FactRow>
+        <dt className={FACT_LABEL}>Source</dt>
+        <dd className={FACT_VALUE}>
+          <TrailLink to={run.path} className={TEXT_LINK}>
+            {run.title}
+          </TrailLink>
+        </dd>
+      </FactRow>
     </dl>
   );
 }

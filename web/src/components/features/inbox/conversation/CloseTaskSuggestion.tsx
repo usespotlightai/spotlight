@@ -5,7 +5,7 @@ import { DecisionCard } from '@/components/shared/DecisionCard';
 import { DecisionControls } from '@/components/shared/DecisionControls';
 import { DecisionHeader } from '@/components/shared/DecisionHeader';
 import { DecisionTitle } from '@/components/shared/DecisionTitle';
-import { PillButton } from '@/components/shared/PillButton';
+import { Button } from '@/components/ui/button';
 import { useCloseTask } from '@/hooks/api/useCloseTask';
 import type { ClosableTask } from '@/hooks/useClosableTask';
 import { DockedContext } from '@/lib/decision-tray';
@@ -25,7 +25,7 @@ export function CloseTaskSuggestion({
 }: CloseTaskSuggestionProps) {
   const close = useCloseTask();
   const docked = use(DockedContext) !== null;
-  const Action = docked ? DecisionButton : PillButton;
+  const Action = docked ? DecisionButton : Button;
   const action = (
     <Action
       variant="default"

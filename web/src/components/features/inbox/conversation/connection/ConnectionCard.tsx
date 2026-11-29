@@ -6,7 +6,7 @@ import { DecisionCard } from '@/components/shared/DecisionCard';
 import { DecisionControls } from '@/components/shared/DecisionControls';
 import { DecisionHeader } from '@/components/shared/DecisionHeader';
 import { DecisionTitle } from '@/components/shared/DecisionTitle';
-import { PillButton } from '@/components/shared/PillButton';
+import { Button } from '@/components/ui/button';
 import { useConnectIntegration } from '@/hooks/api/useConnectIntegration';
 import type { InboxConnectionResponseDto } from '@/lib/api';
 import { DockedContext } from '@/lib/decision-tray';
@@ -50,7 +50,7 @@ export function ConnectionCard({
   const theirs = viewer === connection.personId;
   const who = connection.personName || 'the person who started this task';
   const docked = use(DockedContext) !== null;
-  const Action = docked ? DecisionButton : PillButton;
+  const Action = docked ? DecisionButton : Button;
   const action =
     !connection.met && !outdated && theirs && nonEmpty(teamId) ? (
       <Action

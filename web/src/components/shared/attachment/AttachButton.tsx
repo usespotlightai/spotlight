@@ -8,7 +8,6 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { nonEmpty } from '@/lib/non-empty';
-import { cn } from '@/lib/utils';
 
 type AttachButtonProps = {
   onAttach: (files: File[]) => void;
@@ -30,12 +29,9 @@ export function AttachButton({
   const button = (
     <Button
       type="button"
-      variant="ghost"
-      size={nonEmpty(label) ? 'sm' : 'icon-sm'}
-      className={cn(
-        nonEmpty(label) ? 'pointer-coarse:h-9' : 'pointer-coarse:size-9',
-        className,
-      )}
+      variant="outline"
+      size={nonEmpty(label) ? 'md' : 'icon-md'}
+      className={className}
       disabled={disabled}
       onClick={() => picker.current?.click()}
       aria-label="Attach files"

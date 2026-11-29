@@ -97,7 +97,6 @@ export function AccountNotifications() {
           >
             <Button
               variant="outline"
-              size="sm"
               onClick={() => desktopApp()?.openNotificationSettings?.()}
             >
               Open macOS Settings

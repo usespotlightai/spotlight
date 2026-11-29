@@ -37,8 +37,7 @@ export function RunNotStartedNotice({
       <Button
         type="button"
         variant="outline"
-        size="xs"
-        className="shrink-0 rounded-full bg-card"
+        className="shrink-0"
         disabled={start.isPending}
         onClick={() => start.mutate({ teamId, taskId })}
       >

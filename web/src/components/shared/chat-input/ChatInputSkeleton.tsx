@@ -5,7 +5,6 @@ import {
   STACKED,
 } from '@/components/shared/chat-input/chat-input-layout';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
-import { buttonVariants } from '@/components/ui/button-variants';
 import { cn } from '@/lib/utils';
 
 export function ChatInputSkeleton({ placeholder }: { placeholder: string }) {
@@ -29,12 +28,9 @@ export function ChatInputSkeleton({ placeholder }: { placeholder: string }) {
         </span>
         <span
           aria-hidden
-          className={cn(
-            buttonVariants({ size: 'icon-sm' }),
-            'rounded-full opacity-50 [grid-area:send]',
-          )}
+          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground opacity-50 [grid-area:send]"
         >
-          <ArrowUp />
+          <ArrowUp className="size-4" />
         </span>
       </div>
 

@@ -1,7 +1,7 @@
 import { Check, CircleDashed, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { Pill } from '@/components/shared/Pill';
+import { Tag } from '@/components/shared/Tag';
 import { type AnswerVerdict, VERDICT_LABELS } from '@/lib/change-stack';
 
 const ICONS = {
@@ -14,8 +14,8 @@ const ICONS = {
 
 export function QuestionVerdict({ verdict }: { verdict: AnswerVerdict }) {
   return (
-    <Pill lead={ICONS[verdict]} className="py-0 pr-1.5 pl-1">
+    <Tag lead={ICONS[verdict]} size="compact">
       {VERDICT_LABELS[verdict]}
-    </Pill>
+    </Tag>
   );
 }

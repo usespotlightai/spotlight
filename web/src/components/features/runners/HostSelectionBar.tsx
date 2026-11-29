@@ -33,13 +33,7 @@ export function HostSelectionBar({
         {count} selected
       </span>
 
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={deleting}
-        onClick={onDelete}
-        className="rounded-full bg-card shadow-none"
-      >
+      <Button variant="outline" disabled={deleting} onClick={onDelete}>
         {deleting ? 'Deleting…' : 'Delete'}
       </Button>
 
@@ -49,10 +43,9 @@ export function HostSelectionBar({
           render={
             <Button
               variant="ghost"
-              size="icon-sm"
+              size="icon-md"
               onClick={onClear}
               aria-label="Clear selection"
-              className="rounded-full"
             />
           }
         >

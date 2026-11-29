@@ -1,7 +1,7 @@
 import { X } from 'lucide-react';
 
 import { ChoiceSelect } from '@/components/shared/form/ChoiceSelect';
-import { Pill } from '@/components/shared/Pill';
+import { Tag } from '@/components/shared/Tag';
 import type { LineResponseDto } from '@/lib/api';
 import {
   filterLabel,
@@ -85,10 +85,7 @@ export function RunsFilters({
       />
 
       {others.map((key) => (
-        <Pill
-          key={key}
-          className="h-7 rounded-md bg-transparent px-2 font-normal text-foreground text-sm"
-        >
+        <Tag key={key} className="text-foreground">
           <span className="text-muted-foreground">{filterLabel(key)}</span>
           {formatValue(key, filter[key] ?? '')}
           <button
@@ -99,7 +96,7 @@ export function RunsFilters({
           >
             <X aria-hidden className="size-3" />
           </button>
-        </Pill>
+        </Tag>
       ))}
     </fieldset>
   );
