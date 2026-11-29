@@ -6,9 +6,25 @@ import type {
   MemoryReview,
   UsageMemory,
 } from '@maintenance/domain/value-objects/usage-run';
-import type { RetirementProposalsPort } from '@memory/application/ports/retirement-proposals.port';
+import type {
+  RetirementProposalsPort,
+  RetirementReview,
+} from '@memory/application/ports/retirement-proposals.port';
 import type { TeamMemoryUsePort } from '@memory/application/ports/team-memory-use.port';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+
+const reviewOf = (review: RetirementReview | null): MemoryReview | null => {
+  if (review?.state !== 'rejected') {
+    return review;
+  }
+
+  return {
+    state: 'rejected',
+    decidedAt: review.decidedAt,
+    decidedBy: UserId.of(review.decidedBy),
+    heldUntil: review.heldUntil,
+  };
+};
 
 export class UsageMemories implements UsageMemoriesPort {
   constructor(
@@ -35,24 +51,27 @@ export class UsageMemories implements UsageMemoriesPort {
     }));
   }
 
-  async reviewOf(
+  async latestReviewOf(
     owner: MemoryOwner,
     memoryId: string,
   ): Promise<MemoryReview | null> {
-    const review = await this.retirements.reviewOf({
-      teamId: owner.teamId.value,
-      memoryId,
-    });
+    return reviewOf(
+      await this.retirements.latestReviewOf({
+        teamId: owner.teamId.value,
+        memoryId,
+      }),
+    );
+  }
 
-    if (review?.state !== 'rejected') {
-      return review;
-    }
-
-    return {
-      state: 'rejected',
-      decidedAt: review.decidedAt,
-      decidedBy: UserId.of(review.decidedBy),
-      heldUntil: review.heldUntil,
-    };
+  async reviewIn(
+    owner: MemoryOwner,
+    change: { readonly memoryId: string; readonly upkeepId: string },
+  ): Promise<MemoryReview | null> {
+    return reviewOf(
+      await this.retirements.reviewIn(
+        { teamId: owner.teamId.value, memoryId: change.memoryId },
+        change.upkeepId,
+      ),
+    );
   }
 }

@@ -18,5 +18,13 @@ export interface UsageMemoriesPort {
     memoryIds: readonly string[],
   ): Promise<readonly UsageMemory[]>;
 
-  reviewOf(owner: MemoryOwner, memoryId: string): Promise<MemoryReview | null>;
+  latestReviewOf(
+    owner: MemoryOwner,
+    memoryId: string,
+  ): Promise<MemoryReview | null>;
+
+  reviewIn(
+    owner: MemoryOwner,
+    change: { readonly memoryId: string; readonly upkeepId: string },
+  ): Promise<MemoryReview | null>;
 }

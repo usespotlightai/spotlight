@@ -57,6 +57,7 @@ const proposals = (
     teamId: TeamId;
     memoryId: MemoryId;
     finding: UpkeepFinding;
+    inUpkeep: MemoryUpkeepId | null;
   }[] = [];
   let next = 0;
   const service = new RetirementProposals(
@@ -71,8 +72,8 @@ const proposals = (
       add: async (upkeep) => {
         added.push(upkeep);
       },
-      latestRetirementOf: async (teamId, memoryId, finding) => {
-        asked.push({ teamId, memoryId, finding });
+      latestRetirementOf: async (teamId, memoryId, finding, inUpkeep) => {
+        asked.push({ teamId, memoryId, finding, inUpkeep });
         return input.latest ?? null;
       },
     }),
@@ -161,12 +162,24 @@ describe('proposing to retire a memory with no effect', () => {
 describe('the review of a retirement for no effect', () => {
   const OWNED = { teamId: 'team_1', memoryId: 'memory_12' };
 
-  it('reads the latest retirement of the memory for no effect', async () => {
+  it('reads the latest retirement of the memory for no effect, or the one in a named memory review', async () => {
     const { service, asked } = proposals();
 
-    expect(await service.reviewOf(OWNED)).toBeNull();
+    expect(await service.latestReviewOf(OWNED)).toBeNull();
+    expect(await service.reviewIn(OWNED, 'upkeep_1')).toBeNull();
     expect(asked).toEqual([
-      { teamId: TEAM, memoryId: MEMORY_ID, finding: 'no-effect' },
+      {
+        teamId: TEAM,
+        memoryId: MEMORY_ID,
+        finding: 'no-effect',
+        inUpkeep: null,
+      },
+      {
+        teamId: TEAM,
+        memoryId: MEMORY_ID,
+        finding: 'no-effect',
+        inUpkeep: MemoryUpkeepId.of('upkeep_1'),
+      },
     ]);
   });
 
@@ -182,7 +195,7 @@ describe('the review of a retirement for no effect', () => {
         },
       });
 
-      expect(await service.reviewOf(OWNED)).toEqual({ state });
+      expect(await service.latestReviewOf(OWNED)).toEqual({ state });
     }
   });
 
@@ -194,7 +207,7 @@ describe('the review of a retirement for no effect', () => {
       },
     });
 
-    expect(await service.reviewOf(OWNED)).toEqual({
+    expect(await service.latestReviewOf(OWNED)).toEqual({
       state: 'rejected',
       decidedAt: NOW,
       decidedBy: 'user_maya',

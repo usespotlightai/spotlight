@@ -79,11 +79,26 @@ export class RetirementProposals implements RetirementProposalsPort {
     });
   }
 
-  async reviewOf(memory: OwnedMemory): Promise<RetirementReview | null> {
+  latestReviewOf(memory: OwnedMemory): Promise<RetirementReview | null> {
+    return this.reviewOf(memory, null);
+  }
+
+  reviewIn(
+    memory: OwnedMemory,
+    upkeepId: string,
+  ): Promise<RetirementReview | null> {
+    return this.reviewOf(memory, MemoryUpkeepId.of(upkeepId));
+  }
+
+  private async reviewOf(
+    memory: OwnedMemory,
+    inUpkeep: MemoryUpkeepId | null,
+  ): Promise<RetirementReview | null> {
     const latest = await this.upkeeps.latestRetirementOf(
       TeamId.of(memory.teamId),
       MemoryId.of(memory.memoryId),
       OUTCOME_FINDING,
+      inUpkeep,
     );
 
     if (latest?.state !== 'rejected') {

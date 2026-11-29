@@ -126,6 +126,11 @@ export type UsageSettling =
   | { readonly kind: 'kept'; readonly by: UserId; readonly until: Date }
   | { readonly kind: 'incomparable' };
 
+export type MemoryHold =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'reviewing' }
+  | { readonly kind: 'kept'; readonly by: UserId; readonly until: Date };
+
 interface PatternFields {
   readonly id: PatternId;
   readonly workspaceId: WorkspaceId;
@@ -184,6 +189,15 @@ const ROUTES_OF_ONE_TYPE = [
   'team',
   'memory-change',
 ] as const satisfies readonly PatternRouteKind[];
+
+const changesItsMemory = (
+  route: PatternRoute,
+  evidence: PatternEvidence,
+): boolean =>
+  route.kind !== 'memory-change' ||
+  (evidence.source === 'usage' &&
+    route.memoryId === evidence.finding.subject &&
+    nonEmpty(route.upkeepId.trim()));
 
 const routeFits = (route: PatternRoute, filesTo: PatternRouteKind): boolean =>
   ROUTES_OF_ONE_TYPE.every(
@@ -452,6 +466,10 @@ export class Pattern extends EventRecorder {
       );
     }
 
+    if (fields.route && !changesItsMemory(fields.route, fields.evidence)) {
+      throw inconsistent('went to a change of another memory than its own');
+    }
+
     return new Pattern(fields);
   }
 
@@ -663,6 +681,44 @@ export class Pattern extends EventRecorder {
     }
   }
 
+  heldBy(hold: MemoryHold, now: Date): Pattern {
+    this.usageEvidence('is held by a memory review only when found in usage');
+
+    if (this.s.type !== 'memory') {
+      throw new InvalidPatternError(
+        'is held by a memory review only when it is about a memory',
+      );
+    }
+
+    const { state, dismissal } = this.s;
+
+    switch (hold.kind) {
+      case 'none':
+        return this;
+      case 'reviewing': {
+        if (state !== 'surfaced') {
+          return this;
+        }
+
+        const held = this.with({ state: 'watching', surfacedAt: null });
+        held.record(new PatternSettled(this.s.id, this.s.teamId, 'held'));
+        return held;
+      }
+      case 'kept':
+        if (state === 'watching' || state === 'surfaced') {
+          return this.dismissedAt(hold.by, now, hold.until);
+        }
+
+        return state === 'dismissed' &&
+          dismissal !== null &&
+          dismissal.until.getTime() < hold.until.getTime()
+          ? this.with({
+              dismissal: { by: hold.by, at: now, until: hold.until },
+            })
+          : this;
+    }
+  }
+
   removedFromStation(now: Date): Pattern {
     this.usageEvidence('is removed from its station only when found in usage');
 
@@ -790,14 +846,7 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    const { evidence } = this.s;
-
-    if (
-      route.kind === 'memory-change' &&
-      (evidence.source !== 'usage' ||
-        route.memoryId !== evidence.finding.subject ||
-        !nonEmpty(route.upkeepId.trim()))
-    ) {
+    if (!changesItsMemory(route, this.s.evidence)) {
       throw new InvalidPatternError(
         'about a memory goes to a change of that same memory',
       );

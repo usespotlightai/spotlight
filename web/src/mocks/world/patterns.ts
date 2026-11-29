@@ -415,7 +415,7 @@ const seed = (): Record<string, PatternRecord> => ({
             value: '30 of 40 runs since it was approved (75%)',
           },
           { label: 'Difference', value: '55 points lower' },
-          { label: 'At best', value: '28 points lower, with 95% confidence' },
+          { label: 'At best', value: '28.6 points lower, with 95% confidence' },
           { label: 'Briefed', value: 'In 17 of the last 60 runs' },
           { label: 'Read during the run', value: 'In 3 of the last 60 runs' },
         ],

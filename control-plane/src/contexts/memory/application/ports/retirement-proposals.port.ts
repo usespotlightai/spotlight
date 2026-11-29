@@ -28,5 +28,10 @@ export type RetirementReview =
 export interface RetirementProposalsPort {
   propose(retirement: ProposedRetirement): Promise<RetirementProposalOutcome>;
 
-  reviewOf(memory: OwnedMemory): Promise<RetirementReview | null>;
+  latestReviewOf(memory: OwnedMemory): Promise<RetirementReview | null>;
+
+  reviewIn(
+    memory: OwnedMemory,
+    upkeepId: string,
+  ): Promise<RetirementReview | null>;
 }

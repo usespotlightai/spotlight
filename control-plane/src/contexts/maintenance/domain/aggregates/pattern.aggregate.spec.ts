@@ -1622,6 +1622,15 @@ describe('a pattern about a memory', () => {
     expect(() =>
       Pattern.rehydrate({
         ...filed,
+        route: { ...CHANGE, memoryId: 'memory_other' },
+      }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Pattern.rehydrate({ ...filed, route: { ...CHANGE, upkeepId: ' ' } }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Pattern.rehydrate({
+        ...filed,
         evidence: {
           ...evidence,
           settling: { runs: 0, tasks: null, waitingFor: 'runs' },
@@ -1639,5 +1648,71 @@ describe('a pattern about a memory', () => {
     expect(() =>
       Pattern.rehydrate({ ...fieldsOf(surfaced()), type: 'memory' }),
     ).toThrow(InconsistentStateError);
+  });
+
+  const HELD_UNTIL = at(90);
+  const KEPT = { kind: 'kept', by: PERSON, until: HELD_UNTIL } as const;
+
+  it('goes back to watching while a change of its memory waits for the team, and tells the inbox', () => {
+    const shown = found(memoryFinding());
+    shown.pullEvents();
+    const held = shown.heldBy({ kind: 'reviewing' }, at(1));
+
+    expect(held).toMatchObject({ state: 'watching', surfacedAt: null });
+    expect(held.pullEvents()).toMatchObject([
+      { kind: 'pattern.settled', state: 'held' },
+    ]);
+    expect(held.heldBy({ kind: 'reviewing' }, at(2))).toBe(held);
+    expect(filedNow().heldBy({ kind: 'reviewing' }, at(1)).state).toBe(
+      'fixing',
+    );
+  });
+
+  it('does not surface while it is held, and surfaces once nothing holds it', () => {
+    const watching = found(memoryFinding(), false);
+
+    expect(
+      watching
+        .measured(memoryFinding(), at(1), false)
+        .heldBy({ kind: 'reviewing' }, at(1)).state,
+    ).toBe('watching');
+    expect(
+      watching
+        .measured(memoryFinding(), at(1), true)
+        .heldBy({ kind: 'none' }, at(1)).state,
+    ).toBe('surfaced');
+  });
+
+  it('is dismissed by the person who kept its memory, until the review holds it, from watching or surfaced', () => {
+    for (const pattern of [
+      found(memoryFinding()),
+      found(memoryFinding(), false),
+    ]) {
+      expect(pattern.heldBy(KEPT, at(1))).toMatchObject({
+        state: 'dismissed',
+        dismissal: { by: PERSON, at: at(1), until: HELD_UNTIL },
+        history: { dismissed: 1, closed: 0 },
+      });
+    }
+  });
+
+  it('stays dismissed at least until the review holds its memory, and counts no second dismissal', () => {
+    const early = found(memoryFinding()).dismissed(PERSON, NOW);
+    const later = { ...KEPT, until: at(DISMISSED_FOR_MS / DAY_MS + 10) };
+    const extended = early.heldBy(later, at(1));
+
+    expect(extended).toMatchObject({
+      state: 'dismissed',
+      dismissal: { by: PERSON, until: later.until },
+      history: { dismissed: 1 },
+    });
+    expect(extended.heldBy(KEPT, at(2))).toBe(extended);
+    expect(filedNow().heldBy(KEPT, at(1)).state).toBe('fixing');
+  });
+
+  it('is held by a memory review only when it is about a memory', () => {
+    expect(() => found().heldBy({ kind: 'none' }, NOW)).toThrow(
+      InvalidPatternError,
+    );
   });
 });

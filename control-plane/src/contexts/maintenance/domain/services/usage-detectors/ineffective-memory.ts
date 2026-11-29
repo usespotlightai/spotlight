@@ -1,4 +1,7 @@
-import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
+import type {
+  MemoryHold,
+  UsageSettling,
+} from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   inStartOrder,
   tasksOf,
@@ -170,6 +173,16 @@ const pointsOf = (points: number): string => {
   return `${size} ${size === 1 ? 'point' : 'points'} ${points > 0 ? 'higher' : 'lower'}`;
 };
 
+export const bestCaseOf = (upper: number): string => {
+  const tenths = Math.floor(upper * 1000);
+
+  if (tenths === 0) {
+    return 'No difference';
+  }
+
+  return `${(Math.abs(tenths) / 10).toFixed(1)} points ${tenths > 0 ? 'higher' : 'lower'}`;
+};
+
 const exampleNoteOf = (run: UsageRun, memoryId: string): string =>
   `${run.accepted ? 'Accepted' : 'Not accepted'}, ${briefedWith(run, memoryId) ? 'briefed with it' : 'read it during the run'}`;
 
@@ -226,7 +239,7 @@ const findingOf = (input: {
       },
       {
         label: 'At best',
-        value: `${pointsOf(Math.ceil(interval.upper * 100))}, with 95% confidence`,
+        value: `${bestCaseOf(interval.upper)}, with 95% confidence`,
       },
       {
         label: REACH_FACTS.briefed,
@@ -266,6 +279,25 @@ export const ineffectiveMemoryFinding = (input: {
   return comparison && comparison.interval.upper < MIN_EFFECT
     ? findingOf({ station: input.station, memory: input.memory, comparison })
     : null;
+};
+
+export const memoryHoldOf = (
+  review: MemoryReview | null,
+  now: Date,
+): MemoryHold => {
+  switch (review?.state) {
+    case 'pending':
+    case 'approved':
+      return { kind: 'reviewing' };
+    case 'rejected':
+      return now.getTime() < review.heldUntil.getTime()
+        ? { kind: 'kept', by: review.decidedBy, until: review.heldUntil }
+        : { kind: 'none' };
+    case 'applied':
+    case 'lapsed':
+    case undefined:
+      return { kind: 'none' };
+  }
 };
 
 export const ineffectiveMemorySettling = (input: {

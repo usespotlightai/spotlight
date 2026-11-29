@@ -36,6 +36,7 @@ export interface MemoryUpkeepRepository {
     teamId: TeamId,
     memoryId: MemoryId,
     finding: UpkeepFinding,
+    inUpkeep: MemoryUpkeepId | null,
   ): Promise<LatestRetirement | null>;
 }
 

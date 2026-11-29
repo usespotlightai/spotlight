@@ -65,10 +65,14 @@ let team: CreatedTeam;
 let detection: DetectUsagePatterns;
 let lineId: string;
 let stationId: string;
+let reviewId: string;
 let memoryId: string;
 let keptId: string;
+let sharedId: string;
 
 const ranAt = async (input: {
+  stationId: string;
+  memoryIds: readonly string[];
   beganAt: Date;
   taskId: string;
   accepted: boolean;
@@ -81,7 +85,7 @@ const ranAt = async (input: {
     workspaceId: team.workspaceId.value,
     teamId: team.teamId.value,
     lineId,
-    stationId,
+    stationId: input.stationId,
     taskId: input.taskId,
     harness: 'claude-code',
     model: 'claude-sonnet-4-5',
@@ -111,7 +115,7 @@ const ranAt = async (input: {
     changedLines: 12,
     dismissals: [],
     memories: {
-      briefed: input.briefed ? [memoryId, keptId] : [],
+      briefed: input.briefed ? [...input.memoryIds] : [],
       cut: [],
       read: [],
       recalled: [],
@@ -128,12 +132,16 @@ const ran = async (input: {
   without: number;
   acceptedWithout: number;
   at: (index: number) => Date;
+  stationId?: string;
+  memoryIds?: readonly string[];
 }): Promise<void> => {
   for (let index = 0; index < input.withIt + input.without; index += 1) {
     const briefed = index < input.withIt;
     const position = briefed ? index : index - input.withIt;
 
     await ranAt({
+      stationId: input.stationId ?? stationId,
+      memoryIds: input.memoryIds ?? [memoryId, keptId],
       beganAt: input.at(index),
       taskId: `task_${index % 4}`,
       briefed,
@@ -143,7 +151,10 @@ const ran = async (input: {
   }
 };
 
-const memoryPattern = async (about: string): Promise<PatternBody> => {
+const memoryPattern = async (
+  about: string,
+  at = stationId,
+): Promise<PatternBody> => {
   const line = bodyOf<LineBody>(
     await served(app)
       .get(
@@ -154,7 +165,8 @@ const memoryPattern = async (about: string): Promise<PatternBody> => {
   );
   const found = line.patterns.find(
     (each) =>
-      each.detector === 'ineffective-memory' && each.key.endsWith(about),
+      each.detector === 'ineffective-memory' &&
+      each.key === `usage:ineffective-memory:${at}:${about}`,
   );
 
   if (!found) {
@@ -225,7 +237,7 @@ beforeAll(async () => {
   stationId = randomUUID();
   await db
     .update(schema.station)
-    .set({ position: 2 })
+    .set({ position: 3 })
     .where(
       and(
         eq(schema.station.lineId, lineId),
@@ -241,9 +253,27 @@ beforeAll(async () => {
     position: 1,
     kind: 'work',
   });
+  reviewId = randomUUID();
+  await insertStations(db, {
+    id: reviewId,
+    workspaceId: team.workspaceId.value,
+    lineId,
+    key: 'checking',
+    name: 'Checking',
+    position: 2,
+    kind: 'work',
+  });
+  await db
+    .update(schema.line)
+    .set({
+      maintenance: { enabled: true, station: 'build', maxOpen: 2, file: 'ask' },
+    })
+    .where(eq(schema.line.id, lineId));
   memoryId = randomUUID();
   keptId = randomUUID();
+  sharedId = randomUUID();
   for (const [id, body] of [
+    [sharedId, 'Run the linter before you hand over.'],
     [
       memoryId,
       'Use pnpm, not npm, in the web folder.\nThe lockfile is pnpm-lock.yaml.',
@@ -314,7 +344,7 @@ describe('maintenance of a memory with no effect', () => {
           label: 'Accepted without it',
           value: '30 of 40 runs since it was approved (75%)',
         },
-        { label: 'At best', value: '28 points lower, with 95% confidence' },
+        { label: 'At best', value: '28.6 points lower, with 95% confidence' },
       ]),
     );
     expect(surfaced.finding?.examples).toHaveLength(3);
@@ -419,5 +449,59 @@ describe('maintenance of a memory with no effect', () => {
     const again = await versionOf(dismissed.id);
     await detection.sweep();
     expect(await versionOf(dismissed.id)).toBe(again);
+  }, 120_000);
+
+  it('follows the team’s decision on a memory at every station that found it', async () => {
+    const start = Date.now() + 2 * HOUR_MS;
+
+    for (const at of [stationId, reviewId]) {
+      await ran({
+        withIt: 20,
+        acceptedWith: 4,
+        without: 40,
+        acceptedWithout: 30,
+        at: (index) => new Date(start + index * 60_000),
+        stationId: at,
+        memoryIds: [sharedId],
+      });
+    }
+
+    await detection.sweep();
+    const atBuild = await memoryPattern(sharedId);
+    expect(atBuild.state).toBe('surfaced');
+    expect((await memoryPattern(sharedId, reviewId)).state).toBe('surfaced');
+
+    await filedNow(atBuild.id);
+    await detection.sweep();
+    expect((await memoryPattern(sharedId)).state).toBe('fixing');
+    expect((await memoryPattern(sharedId, reviewId)).state).toBe('watching');
+
+    await decided(sharedId, 'reject');
+    const rejected = (await proposalOf(sharedId)).memory_upkeep_proposal;
+    const heldUntil = (rejected.decidedAt?.getTime() ?? 0) + 90 * 24 * HOUR_MS;
+    await detection.sweep();
+
+    for (const at of [stationId, reviewId]) {
+      const dismissed = await memoryPattern(sharedId, at);
+
+      expect(dismissed.state).toBe('dismissed');
+      expect(Date.parse(dismissed.dismissedUntil ?? '')).toBe(heldUntil);
+      expect(
+        firstOf(
+          await db
+            .select({
+              by: schema.pattern.dismissedBy,
+              dismissed: schema.pattern.dismissedCount,
+            })
+            .from(schema.pattern)
+            .where(eq(schema.pattern.id, dismissed.id)),
+        ),
+      ).toEqual({ by: team.owner.value, dismissed: 1 });
+    }
+
+    const held = (await memoryPattern(sharedId, reviewId)).id;
+    const version = await versionOf(held);
+    await detection.sweep();
+    expect(await versionOf(held)).toBe(version);
   }, 120_000);
 });

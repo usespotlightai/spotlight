@@ -1,10 +1,12 @@
 import {
+  bestCaseOf,
   differenceInterval,
   INEFFECTIVE_MEMORY_WINDOW_RUNS,
   ineffectiveMemoryFinding,
   ineffectiveMemorySettling,
   MIN_EFFECT,
   memoriesReachingRuns,
+  memoryHoldOf,
   wilsonInterval,
 } from '@maintenance/domain/services/usage-detectors/ineffective-memory';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
@@ -174,7 +176,7 @@ describe('the ineffective memory detector', () => {
         value: '30 of 40 runs since it was approved (75%)',
       },
       { label: 'Difference', value: '55 points lower' },
-      { label: 'At best', value: '28 points lower, with 95% confidence' },
+      { label: 'At best', value: '28.6 points lower, with 95% confidence' },
       { label: 'Briefed', value: 'In 18 of the last 60 runs' },
       { label: 'Read during the run', value: 'In 2 of the last 60 runs' },
     ]);
@@ -430,5 +432,74 @@ describe('settling an ineffective memory after its fix', () => {
     expect(settled(MEMORY, { state: 'lapsed' })).toEqual({
       kind: 'incomparable',
     });
+  });
+});
+
+const shownPointsOf = (text: string): number => {
+  const [size, , direction] = text.split(' ');
+
+  return text === 'No difference'
+    ? 0
+    : Number(size) * (direction === 'lower' ? -1 : 1);
+};
+
+describe('the best case of a memory', () => {
+  it('stays under the threshold at its edge, and says which way it goes', () => {
+    expect(bestCaseOf(0.0995)).toBe('9.9 points higher');
+    expect(bestCaseOf(0.09999)).toBe('9.9 points higher');
+    expect(bestCaseOf(0.0001)).toBe('No difference');
+    expect(bestCaseOf(0)).toBe('No difference');
+    expect(bestCaseOf(-0.0001)).toBe('0.1 points lower');
+    expect(bestCaseOf(-0.2853)).toBe('28.6 points lower');
+  });
+
+  it('never shows the threshold or more while the rule holds, and understates the bound by at most 0.1 point', () => {
+    fc.assert(
+      fc.property(
+        fc.double({ min: -1, max: MIN_EFFECT, maxExcluded: true, noNaN: true }),
+        (upper) => {
+          const shown = shownPointsOf(bestCaseOf(upper));
+
+          return shown < 10 && upper * 100 - shown <= 0.1 + 1e-9;
+        },
+      ),
+    );
+  });
+});
+
+describe('holding a memory back by its latest review', () => {
+  const NOW_AT = new Date('2026-11-29T12:00:00.000Z');
+  const until = new Date('2027-02-27T12:00:00.000Z');
+  const maya = UserId.of('user_maya');
+  const rejected = {
+    state: 'rejected',
+    decidedAt: NOW_AT,
+    decidedBy: maya,
+    heldUntil: until,
+  } as const;
+
+  it('holds it while a change waits for the team, and keeps it by the same person until the review stops holding it', () => {
+    expect(memoryHoldOf({ state: 'pending' }, NOW_AT)).toEqual({
+      kind: 'reviewing',
+    });
+    expect(memoryHoldOf({ state: 'approved' }, NOW_AT)).toEqual({
+      kind: 'reviewing',
+    });
+    expect(memoryHoldOf(rejected, NOW_AT)).toEqual({
+      kind: 'kept',
+      by: maya,
+      until,
+    });
+    expect(memoryHoldOf(rejected, until)).toEqual({ kind: 'none' });
+  });
+
+  it('holds nothing with no review, or once the change was applied or lapsed', () => {
+    for (const review of [
+      null,
+      { state: 'applied' },
+      { state: 'lapsed' },
+    ] as const) {
+      expect(memoryHoldOf(review, NOW_AT)).toEqual({ kind: 'none' });
+    }
   });
 });

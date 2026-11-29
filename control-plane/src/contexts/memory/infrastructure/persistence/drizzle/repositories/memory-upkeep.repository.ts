@@ -227,6 +227,7 @@ export class DrizzleMemoryUpkeepRepository implements MemoryUpkeepRepository {
     teamId: TeamId,
     memoryId: MemoryId,
     finding: UpkeepFinding,
+    inUpkeep: MemoryUpkeepId | null,
   ): Promise<LatestRetirement | null> {
     const latest = firstOf(
       await this.context.db
@@ -243,6 +244,7 @@ export class DrizzleMemoryUpkeepRepository implements MemoryUpkeepRepository {
         .where(
           and(
             eq(memoryUpkeep.teamId, teamId.value),
+            inUpkeep ? eq(memoryUpkeep.id, inUpkeep.value) : undefined,
             eq(memoryUpkeepProposal.change, 'retire'),
             eq(memoryUpkeepProposal.finding, finding),
             sql`${memoryUpkeepProposal.memoryIds} @> ${JSON.stringify([memoryId.value])}::jsonb`,

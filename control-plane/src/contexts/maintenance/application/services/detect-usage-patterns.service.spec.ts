@@ -155,6 +155,7 @@ const detection = (input: {
   afterReads?: RunsAfterRead[];
   memories?: readonly UsageMemory[];
   review?: MemoryReview | null;
+  latest?: MemoryReview | null;
   reviewed?: string[];
   now?: Date;
 }) => {
@@ -187,8 +188,12 @@ const detection = (input: {
       (input.memories ?? []).filter(
         (each) => team.teamId.equals(line.teamId) && ids.includes(each.id),
       ),
-    reviewOf: async (_team, memoryId) => {
-      input.reviewed?.push(memoryId);
+    latestReviewOf: async (_team, memoryId) => {
+      input.reviewed?.push(`latest of ${memoryId}`);
+      return input.latest ?? null;
+    },
+    reviewIn: async (_team, change) => {
+      input.reviewed?.push(`${change.memoryId} in ${change.upkeepId}`);
       return input.review ?? null;
     },
   };
@@ -313,10 +318,10 @@ describe('detecting usage patterns', () => {
       ['ws_1', 'team_1', 'station_build', 'any', 1],
       ['ws_1', 'team_1', 'station_build', 'priced', 40],
       ['ws_1', 'team_1', 'station_build', 'reads-known', 60],
-      ['ws_1', 'team_1', 'station_build', 'any', 60],
       ['ws_1', 'team_1', 'station_review', 'any', 1],
       ['ws_1', 'team_1', 'station_review', 'priced', 40],
       ['ws_1', 'team_1', 'station_review', 'reads-known', 60],
+      ['ws_1', 'team_1', 'station_build', 'any', 60],
       ['ws_1', 'team_1', 'station_review', 'any', 60],
     ]);
   });
@@ -1372,7 +1377,10 @@ describe('detecting memories with no effect', () => {
       expect(pattern?.state).toBe('fixing');
       expect(progressOf(pattern)).toBeNull();
       expect(afterReads).toEqual([]);
-      expect(reviewed).toEqual([MEMORY.id]);
+      expect(reviewed).toEqual([
+        'latest of memory_pnpm',
+        'memory_pnpm in upkeep_1',
+      ]);
       expect(patterns.saved).toEqual([]);
     }
   });
@@ -1415,5 +1423,125 @@ describe('detecting memories with no effect', () => {
       dismissal: { by: UserId.of('user_maya'), until: heldUntil },
       history: { dismissed: 1, closed: 0 },
     });
+  });
+
+  const REVIEW_KEY = 'usage:ineffective-memory:station_review:memory_pnpm';
+  const MAYA = UserId.of('user_maya');
+  const HELD_UNTIL = new Date(NOW.getTime() + 90 * 24 * HOUR_MS);
+  const KEPT: MemoryReview = {
+    state: 'rejected',
+    decidedAt: NOW,
+    decidedBy: MAYA,
+    heldUntil: HELD_UNTIL,
+  };
+  const atBoth = () => ({
+    station_build: memoryRuns(NO_BETTER),
+    station_review: memoryRuns(NO_BETTER),
+  });
+
+  const filedAtBuild = async (patterns: Patterns): Promise<void> => {
+    await detection({ patterns, runs: atBoth(), memories: [MEMORY] }).sweep();
+    const atBuild = patterns.stored.get(MEMORY_KEY);
+
+    if (!atBuild) {
+      throw new Error('no memory pattern at Implementation');
+    }
+
+    patterns.stored.set(
+      MEMORY_KEY,
+      atBuild.filed(
+        { kind: 'memory-change', memoryId: MEMORY.id, upkeepId: 'upkeep_1' },
+        NOW,
+      ),
+    );
+  };
+
+  it('holds the pattern of every other station back while the change of its memory waits for the team, and reads the review once per memory', async () => {
+    const patterns = new Patterns();
+    await filedAtBuild(patterns);
+    expect(patterns.stored.get(REVIEW_KEY)?.state).toBe('surfaced');
+
+    const reviewed: string[] = [];
+    await detection({
+      patterns,
+      runs: atBoth(),
+      memories: [MEMORY],
+      latest: { state: 'pending' },
+      review: { state: 'pending' },
+      reviewed,
+      now: new Date(NOW.getTime() + HOUR_MS),
+    }).sweep();
+
+    expect(patterns.stored.get(MEMORY_KEY)?.state).toBe('fixing');
+    expect(patterns.stored.get(REVIEW_KEY)?.state).toBe('watching');
+    expect(reviewed).toEqual([
+      'latest of memory_pnpm',
+      'memory_pnpm in upkeep_1',
+    ]);
+  });
+
+  it('surfaces no new pattern about a memory whose change waits for the team', async () => {
+    const patterns = new Patterns();
+
+    await detection({
+      patterns,
+      runs: { station_build: memoryRuns(NO_BETTER) },
+      memories: [MEMORY],
+      latest: { state: 'approved' },
+    }).sweep();
+
+    expect(patterns.stored.get(MEMORY_KEY)?.state).toBe('watching');
+  });
+
+  it('dismisses the pattern of every station once the team kept the memory, by the same person, until the review holds it', async () => {
+    const patterns = new Patterns();
+    await filedAtBuild(patterns);
+
+    await detection({
+      patterns,
+      runs: atBoth(),
+      memories: [MEMORY],
+      latest: KEPT,
+      review: KEPT,
+      now: new Date(NOW.getTime() + HOUR_MS),
+    }).sweep();
+
+    for (const key of [MEMORY_KEY, REVIEW_KEY]) {
+      expect(patterns.stored.get(key)).toMatchObject({
+        state: 'dismissed',
+        dismissal: { by: MAYA, until: HELD_UNTIL },
+        history: { dismissed: 1, closed: 0 },
+      });
+    }
+
+    await detection({
+      patterns,
+      runs: atBoth(),
+      memories: [MEMORY],
+      latest: KEPT,
+      now: HELD_UNTIL,
+    }).sweep();
+
+    expect(patterns.stored.get(REVIEW_KEY)?.state).toBe('surfaced');
+  });
+
+  it('settles a filed pattern on the review its own change names, not on the latest review of its memory', async () => {
+    const patterns = new Patterns();
+    await filedAtBuild(patterns);
+
+    await detection({
+      patterns,
+      runs: atBoth(),
+      memories: [MEMORY],
+      latest: { state: 'pending' },
+      review: KEPT,
+      now: new Date(NOW.getTime() + HOUR_MS),
+    }).sweep();
+
+    expect(patterns.stored.get(MEMORY_KEY)).toMatchObject({
+      state: 'dismissed',
+      dismissal: { by: MAYA, until: HELD_UNTIL },
+    });
+    expect(patterns.stored.get(REVIEW_KEY)?.state).toBe('watching');
   });
 });
