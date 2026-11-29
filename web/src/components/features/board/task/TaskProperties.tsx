@@ -11,17 +11,15 @@ import {
   TASK_PROPERTIES,
   TASK_PROPERTIES_HEADING,
 } from '@/components/features/board/task/TaskLayout';
-import { TaskPullRequestLink } from '@/components/features/board/task/TaskPullRequestLink';
+import { TaskPullRequestLinks } from '@/components/features/board/task/TaskPullRequestLinks';
 import { TaskSourceLink } from '@/components/features/board/task/TaskSourceLink';
 import { TaskChangesLink } from '@/components/features/changes/TaskChangesLink';
 import { OpenInEditorRow } from '@/components/features/editor/OpenInEditorRow';
 import { TaskMaintenanceLink } from '@/components/features/maintenance/TaskMaintenanceLink';
 import { TaskTraceLink } from '@/components/features/trace/TaskTraceLink';
 import { useMoveTask } from '@/hooks/api/useMoveTask';
-import { useTaskPullRequests } from '@/hooks/api/useTaskPullRequests';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
-import { pullRequestStateAt } from '@/lib/pull-request-state';
 import { stopsRun, type Task } from '@/lib/task';
 
 type TaskPropertiesProps = {
@@ -38,10 +36,6 @@ export function TaskProperties({
   line,
 }: TaskPropertiesProps) {
   const moveTask = useMoveTask();
-  const { data: pullRequests = [] } = useTaskPullRequests(
-    teamId,
-    task.pullRequests.length > 0 ? task.id : null,
-  );
   const [stopping, setStopping] = useState<string | null>(null);
   const station = line?.stations.find((each) => each.id === task.stationId);
   const stoppingAt = line?.stations.find((each) => each.id === stopping);
@@ -167,14 +161,7 @@ export function TaskProperties({
           />
         )}
 
-        {task.pullRequests.map((href) => (
-          <TaskPullRequestLink
-            key={href}
-            href={href}
-            named={task.pullRequests.length > 1}
-            state={pullRequestStateAt(pullRequests, href)}
-          />
-        ))}
+        <TaskPullRequestLinks teamId={teamId} task={task} />
       </section>
 
       {nonEmpty(teamId) && (
