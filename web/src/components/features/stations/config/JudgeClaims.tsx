@@ -1,8 +1,13 @@
+import { cn } from '@/lib/utils';
+
 export function JudgeClaims({ claims }: { claims: readonly string[] }) {
   return (
     <ol
       data-slot="judge-claims"
-      className="flex list-decimal flex-col gap-1 pl-4 text-foreground text-sm leading-5 marker:text-muted-foreground"
+      className={cn(
+        'flex list-decimal flex-col gap-1 text-foreground text-sm leading-5 marker:text-muted-foreground marker:tabular-nums',
+        claims.length < 10 ? 'pl-4' : 'pl-7',
+      )}
     >
       {claims.map((claim, at) => (
         <li
