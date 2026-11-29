@@ -19,8 +19,10 @@ export interface TaskMark {
   readonly value: string;
 }
 
+type Markdown = string;
+
 interface MessagePayload {
-  readonly body: string;
+  readonly body: Markdown;
   readonly path?: string | null;
   readonly from?: number | null;
   readonly to?: number | null;
@@ -49,7 +51,7 @@ interface OpensPayload {
   readonly lineRole: string;
   readonly station: string | null;
   readonly title: string;
-  readonly description: string | null;
+  readonly description: Markdown | null;
   readonly assignEmail: string | null;
   readonly marks: readonly TaskMark[];
   readonly review?: ReviewPayload | null;

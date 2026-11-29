@@ -16,7 +16,7 @@ export function AuthoredText({
       className={cn('flex min-w-0 flex-col gap-2', nonEmpty(label) && 'pt-2')}
     >
       {nonEmpty(label) && (
-        <p className="text-muted-foreground text-xs">{label}</p>
+        <p className="text-muted-foreground text-sm leading-5">{label}</p>
       )}
       <ScrollArea
         data-slot="authored-text"

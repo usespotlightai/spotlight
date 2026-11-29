@@ -97,10 +97,29 @@ describe('Notice', () => {
     expect(resolved.resolve(later(4))).toBe(resolved);
   });
 
+  it('links within its team by a path and an optional query', () => {
+    expect(
+      NoticeLink.of({
+        path: 'insights?tab=patterns&pattern=pattern_1',
+        label: 'Open it',
+      }).path,
+    ).toBe('insights?tab=patterns&pattern=pattern_1');
+  });
+
   it('rejects a subject it cannot name, a form it does not know, a link out of its team or unnamed, and wording out of bounds', () => {
     expect(() => created(' ')).toThrow(InvalidNoticeError);
     expect(() => noticeForm('gossip')).toThrow(InvalidNoticeError);
-    for (const path of ['', '/lines/1', 'lines/../x', 'https://x.test/y']) {
+    for (const path of [
+      '',
+      '/lines/1',
+      'lines/../x',
+      'https://x.test/y',
+      'insights?',
+      'insights?tab',
+      'insights?tab=patterns&',
+      'insights?tab=a?b=c',
+      'insights?next=/w/x',
+    ]) {
       expect(() => NoticeLink.of({ path, label: 'Open it' })).toThrow(
         InvalidNoticeError,
       );

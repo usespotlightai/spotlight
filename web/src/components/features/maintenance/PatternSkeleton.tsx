@@ -8,7 +8,7 @@ export function PatternSkeleton({ titled }: { titled: boolean }) {
       aria-label="Loading the pattern"
       className="flex flex-col gap-6"
     >
-      {titled && <SkeletonLine className="w-80 text-xl leading-7" />}
+      {titled && <SkeletonLine className="w-72 text-base leading-6" />}
       <div>
         {['w-40', 'w-28', 'w-24'].map((width) => (
           <FactRow key={width} wide>

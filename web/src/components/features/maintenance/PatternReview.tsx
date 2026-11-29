@@ -8,7 +8,6 @@ import { PatternSkeleton } from '@/components/features/maintenance/PatternSkelet
 import { UsageFindingDetails } from '@/components/features/maintenance/UsageFindingDetails';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { PageTitle } from '@/components/shared/PageTitle';
 import { usePattern, useDecidePattern } from '@/hooks/api/useMaintenance';
 import { notFound } from '@/lib/error';
 import { filingBlockOf } from '@/lib/maintenance';
@@ -63,7 +62,11 @@ export function PatternReview({
 
   return (
     <div data-slot="pattern" className="flex flex-col gap-6">
-      {titled && <PageTitle>{pattern.summary}</PageTitle>}
+      {titled && (
+        <h3 className="font-medium text-base text-foreground">
+          {pattern.summary}
+        </h3>
+      )}
 
       <PatternFacts slug={slug} teamId={teamId} pattern={pattern} />
 

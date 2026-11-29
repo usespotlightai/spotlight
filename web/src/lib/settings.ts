@@ -1,4 +1,4 @@
-import { Settings2, SquareMousePointer, Webhook } from 'lucide-react';
+import { Blocks, Settings2, SquareMousePointer } from 'lucide-react';
 
 import type { CustomSettingsPageDto } from '@/lib/api';
 import type { Role } from '@/lib/role';
@@ -35,7 +35,7 @@ export const customSettingsPagesIn = (
 
 export const TEAM_SETTINGS_PAGES = [
   { id: 'general', label: 'General', icon: Settings2 },
-  { id: 'integrations', label: 'Integrations', icon: Webhook },
+  { id: 'integrations', label: 'Integrations', icon: Blocks },
   { id: 'skills', label: 'Skills', icon: SquareMousePointer },
 ] as const;
 

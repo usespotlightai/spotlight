@@ -109,7 +109,7 @@ function InboxPage() {
   return (
     <div {...tabLinksOutside('/w/acme/inbox')}>
       <a href="/w/acme/inbox/notice_2">Another notice</a>
-      <Link to="/w/acme/team/team_1/lines/line_1/patterns/pattern_1">
+      <Link to="/w/acme/team/team_1/insights?tab=patterns&pattern=pattern_1">
         The pattern
       </Link>
       <a href="https://github.com/acme/api/pull/1">The pull request</a>
@@ -130,7 +130,7 @@ describe('useTabLinks inside the inbox', () => {
 
     expect(event).toBe(false);
     expect(openAt).toHaveBeenCalledExactlyOnceWith(
-      '/w/acme/team/team_1/lines/line_1/patterns/pattern_1',
+      '/w/acme/team/team_1/insights?tab=patterns&pattern=pattern_1',
     );
     expect(screen.queryByText('Left the inbox')).toBeNull();
   });
@@ -164,7 +164,7 @@ describe('useTabLinks inside the inbox', () => {
     fireEvent.click(screen.getByText('The pattern'), { metaKey: true });
 
     expect(openAt).toHaveBeenCalledExactlyOnceWith(
-      '/w/acme/team/team_1/lines/line_1/patterns/pattern_1',
+      '/w/acme/team/team_1/insights?tab=patterns&pattern=pattern_1',
     );
   });
 });
