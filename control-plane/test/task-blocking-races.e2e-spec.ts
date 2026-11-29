@@ -397,6 +397,7 @@ describe('what blocks what, against Postgres (e2e)', () => {
     const open = await inbox.open({
       workspaceId: line.workspaceId.value,
       viewer: owner,
+      isAdmin: false,
       teamsSeen: new Set([line.teamId.value]),
       teamsActedOn: new Set([line.teamId.value]),
       teamsJoined: new Set([line.teamId.value]),

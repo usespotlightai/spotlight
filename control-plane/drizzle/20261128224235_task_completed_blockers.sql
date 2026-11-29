@@ -1,2 +1,0 @@
-ALTER TABLE "task" ADD COLUMN "completed_blockers" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
-CREATE INDEX "task_completed_blockers_idx" ON "task" USING gin ("completed_blockers") WHERE cardinality("task"."completed_blockers") > 0;

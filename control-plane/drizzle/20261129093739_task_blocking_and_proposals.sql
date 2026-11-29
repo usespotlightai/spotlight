@@ -41,11 +41,15 @@ CREATE TABLE "task_proposal_set" (
 --> statement-breakpoint
 ALTER TABLE "task" ADD COLUMN "proposed_by_task_id" text;--> statement-breakpoint
 ALTER TABLE "task" ADD COLUMN "proposed_by_number" integer;--> statement-breakpoint
+ALTER TABLE "task" ADD COLUMN "blocked_by" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "task" ADD COLUMN "completed_blockers" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
 ALTER TABLE "task_proposal" ADD CONSTRAINT "task_proposal_task_id_task_proposal_set_task_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."task_proposal_set"("task_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "task_proposal_attachment" ADD CONSTRAINT "task_proposal_attachment_proposal_fk" FOREIGN KEY ("task_id","number") REFERENCES "public"."task_proposal"("task_id","number") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "task_proposal_run_idx" ON "task_proposal" USING btree ("task_id","run_id");--> statement-breakpoint
 CREATE INDEX "task_proposal_attachment_proposal_idx" ON "task_proposal_attachment" USING btree ("task_id","number");--> statement-breakpoint
 CREATE UNIQUE INDEX "task_proposed_by_uidx" ON "task" USING btree ("proposed_by_task_id","proposed_by_number");--> statement-breakpoint
+CREATE INDEX "task_blocked_by_idx" ON "task" USING gin ("blocked_by") WHERE cardinality("task"."blocked_by") > 0;--> statement-breakpoint
+CREATE INDEX "task_completed_blockers_idx" ON "task" USING gin ("completed_blockers") WHERE cardinality("task"."completed_blockers") > 0;--> statement-breakpoint
 ALTER TABLE "task" ADD CONSTRAINT "task_proposed_in_names_both" CHECK (("task"."proposed_in_chat_id" is null) = ("task"."proposed_in_position" is null));--> statement-breakpoint
 ALTER TABLE "task" ADD CONSTRAINT "task_proposed_by_names_both" CHECK (("task"."proposed_by_task_id" is null) = ("task"."proposed_by_number" is null));--> statement-breakpoint
 ALTER TABLE "task" ADD CONSTRAINT "task_proposed_once" CHECK ("task"."proposed_in_chat_id" is null or "task"."proposed_by_task_id" is null);

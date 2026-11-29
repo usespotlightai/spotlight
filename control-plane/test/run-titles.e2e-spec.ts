@@ -339,6 +339,7 @@ describe('the titles of the runs on the Runners page, for viewers on different t
       mayView: async () => true,
       teamAccessIn: async (_slug, viewer) => ({
         workspaceId: WorkspaceId.of(WORKSPACE),
+        isAdmin: false,
         teams: [TEAM_A, TEAM_B].map((team) => ({
           teamId: TeamId.of(team),
           sees: true,
