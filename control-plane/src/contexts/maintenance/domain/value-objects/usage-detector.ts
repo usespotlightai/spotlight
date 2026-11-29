@@ -12,6 +12,7 @@ export type StationUsageDetector = (typeof STATION_USAGE_DETECTORS)[number];
 export const USAGE_DETECTORS = [
   ...STATION_USAGE_DETECTORS,
   'hand-off-bounce',
+  'checks-after-hand-over',
 ] as const;
 
 export type UsageDetector = (typeof USAGE_DETECTORS)[number];
@@ -34,7 +35,7 @@ export interface TimeSettleWindow {
 
 export type UsageSettleWindow = RunsSettleWindow | TimeSettleWindow;
 
-export type UsageSubject = 'none' | 'skill' | 'station';
+export type UsageSubject = 'none' | 'skill' | 'station' | 'check';
 
 export interface UsageDetectorRule {
   readonly type: PatternType;
@@ -66,8 +67,25 @@ export const USAGE_DETECTOR_RULES = {
     evidence: { runs: 3, tasks: 3 },
     settle: { kind: 'time', withinMs: 14 * DAY_MS },
   },
+  'checks-after-hand-over': {
+    type: 'codebase',
+    subject: 'check',
+    evidence: { runs: 3, tasks: 3 },
+    settle: { kind: 'time', withinMs: 14 * DAY_MS },
+  },
 } as const satisfies Readonly<Record<UsageDetector, UsageDetectorRule>> &
   Readonly<Record<StationUsageDetector, StationUsageDetectorRule>>;
+
+type RulesOf = typeof USAGE_DETECTOR_RULES;
+
+export type TaskDetector = {
+  [Detector in UsageDetector]: RulesOf[Detector]['type'] extends 'codebase'
+    ? Detector
+    : never;
+}[UsageDetector];
+
+export const filesTasks = (detector: UsageDetector): detector is TaskDetector =>
+  USAGE_DETECTOR_RULES[detector].type === 'codebase';
 
 export const isStationUsageDetector = (
   detector: UsageDetector,

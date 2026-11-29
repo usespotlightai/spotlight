@@ -144,6 +144,7 @@ describe('the cost outlier detector', () => {
       runId: costly.runId,
       taskId: costly.taskId,
       note: '$3.10, accepted',
+      output: null,
     });
   });
 
@@ -286,7 +287,7 @@ describe('settling a cost outlier after its fix', () => {
   it('waits for 10 runs on a new config after the fix, and says how many it has', () => {
     expect(settled(onNewConfig(9, 0.1))).toEqual({
       kind: 'waiting',
-      progress: { runs: 9, waitingFor: 'runs-on-new-config' },
+      progress: { runs: 9, tasks: null, waitingFor: 'runs-on-new-config' },
     });
   });
 
@@ -299,7 +300,7 @@ describe('settling a cost outlier after its fix', () => {
 
     expect(settled([...old, ...unknown])).toEqual({
       kind: 'waiting',
-      progress: { runs: 0, waitingFor: 'runs-on-new-config' },
+      progress: { runs: 0, tasks: null, waitingFor: 'runs-on-new-config' },
     });
     expect(settled([...old, ...onNewConfig(10, 0.1)])).toEqual({
       kind: 'under',
@@ -322,7 +323,7 @@ describe('settling a cost outlier after its fix', () => {
     expect(settled(recent(10, 0.1), scope)).toEqual({ kind: 'under' });
     expect(settled(recent(9, 0.1), scope)).toEqual({
       kind: 'waiting',
-      progress: { runs: 9, waitingFor: 'runs' },
+      progress: { runs: 9, tasks: null, waitingFor: 'runs' },
     });
     expect(settled(recent(10, 0.9), scope).kind).toBe('over');
   });
@@ -338,7 +339,10 @@ describe('settling a cost outlier after its fix', () => {
         finding,
         scope: null,
       }),
-    ).toEqual({ kind: 'waiting', progress: { runs: 0, waitingFor: 'time' } });
+    ).toEqual({
+      kind: 'waiting',
+      progress: { runs: 0, tasks: null, waitingFor: 'time' },
+    });
   });
 
   it('counts no unpriced run toward the window', () => {
@@ -349,7 +353,7 @@ describe('settling a cost outlier after its fix', () => {
 
     expect(settled([...unpriced, ...onNewConfig(9, 0.1)])).toEqual({
       kind: 'waiting',
-      progress: { runs: 9, waitingFor: 'runs-on-new-config' },
+      progress: { runs: 9, tasks: null, waitingFor: 'runs-on-new-config' },
     });
   });
 
@@ -400,7 +404,7 @@ describe('settling a cost outlier after its fix', () => {
 
     const another = {
       kind: 'waiting',
-      progress: { runs: 10, waitingFor: 'another-task' },
+      progress: { runs: 10, tasks: null, waitingFor: 'another-task' },
     };
 
     expect(settled(one)).toEqual(another);

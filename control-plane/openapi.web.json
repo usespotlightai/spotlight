@@ -15271,6 +15271,11 @@
             "example": 1,
             "description": "The runs since the fix that count against it"
           },
+          "tasks": {
+            "type": "number",
+            "example": 1,
+            "description": "The tasks of those runs, the count its threshold is measured in"
+          },
           "settlesAt": {
             "type": "string",
             "example": "2026-12-12T10:00:00.000Z",
@@ -15280,6 +15285,7 @@
         "required": [
           "window",
           "runs",
+          "tasks",
           "settlesAt"
         ]
       },
@@ -15288,7 +15294,8 @@
         "enum": [
           "cost-outlier",
           "unused-skill",
-          "hand-off-bounce"
+          "hand-off-bounce",
+          "checks-after-hand-over"
         ]
       },
       "UsageFactResponseDto": {

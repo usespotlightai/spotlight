@@ -258,7 +258,9 @@ const findingOf = (input: {
       runId: each.runId,
       taskId: each.taskId,
       note: `${money(each.cost.amount)}, ${each.accepted ? 'accepted' : 'not accepted'}`,
+      output: null,
     })),
+    namedTasks: [],
   });
 };
 
@@ -341,15 +343,20 @@ const waitingOf = (
   scope: SettleScope | null,
 ): UsageSettlingProgress => {
   if (scope === null) {
-    return { runs: 0, waitingFor: 'time' };
+    return { runs: 0, tasks: null, waitingFor: 'time' };
   }
 
   if (qualifying.length >= COST_OUTLIER_SETTLE_RUNS) {
-    return { runs: COST_OUTLIER_SETTLE_RUNS, waitingFor: 'another-task' };
+    return {
+      runs: COST_OUTLIER_SETTLE_RUNS,
+      tasks: null,
+      waitingFor: 'another-task',
+    };
   }
 
   return {
     runs: qualifying.length,
+    tasks: null,
     waitingFor: scope.onAnyConfig ? 'runs' : 'runs-on-new-config',
   };
 };

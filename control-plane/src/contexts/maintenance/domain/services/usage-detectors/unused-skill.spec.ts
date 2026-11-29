@@ -233,7 +233,7 @@ describe('settling an unused skill after its fix', () => {
   it('waits for 30 runs on a new config that keep the skill unread, and says how many it has', () => {
     expect(settled(onNewConfig(29))).toEqual({
       kind: 'waiting',
-      progress: { runs: 29, waitingFor: 'runs-on-new-config' },
+      progress: { runs: 29, tasks: null, waitingFor: 'runs-on-new-config' },
     });
   });
 
@@ -257,7 +257,7 @@ describe('settling an unused skill after its fix', () => {
 
     expect(settled([...old, ...unknown, ...unknownReads])).toEqual({
       kind: 'waiting',
-      progress: { runs: 0, waitingFor: 'runs-on-new-config' },
+      progress: { runs: 0, tasks: null, waitingFor: 'runs-on-new-config' },
     });
   });
 
@@ -266,7 +266,7 @@ describe('settling an unused skill after its fix', () => {
       settled(onNewConfig(40, { taskId: TaskId.of('task_only') })),
     ).toEqual({
       kind: 'waiting',
-      progress: { runs: 30, waitingFor: 'another-task' },
+      progress: { runs: 30, tasks: null, waitingFor: 'another-task' },
     });
   });
 
@@ -276,7 +276,7 @@ describe('settling an unused skill after its fix', () => {
     expect(scope).toEqual({ onAnyConfig: true, otherThan: null });
     expect(settled(unread(29), scope)).toEqual({
       kind: 'waiting',
-      progress: { runs: 29, waitingFor: 'runs' },
+      progress: { runs: 29, tasks: null, waitingFor: 'runs' },
     });
     expect(settled(unread(30), scope).kind).toBe('over');
   });
@@ -292,7 +292,10 @@ describe('settling an unused skill after its fix', () => {
         finding,
         scope: null,
       }),
-    ).toEqual({ kind: 'waiting', progress: { runs: 0, waitingFor: 'time' } });
+    ).toEqual({
+      kind: 'waiting',
+      progress: { runs: 0, tasks: null, waitingFor: 'time' },
+    });
   });
 
   it('opens again only with a finding that meets the evidence minimum, after the fix', () => {

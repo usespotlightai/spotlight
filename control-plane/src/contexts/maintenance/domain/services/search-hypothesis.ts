@@ -14,7 +14,7 @@ const askOf = (finding: UsageFinding): string => {
 
 const evidenceOf = (finding: UsageFinding): string[] => [
   'What the runs show:',
-  ...finding.facts.map((each) => `- ${each.label}: ${each.value}`),
+  ...finding.shownFacts.map((each) => `- ${each.label}: ${each.value}`),
   ...(finding.examples.length > 0
     ? [
         'Example runs:',

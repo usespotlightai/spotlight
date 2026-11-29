@@ -5,6 +5,7 @@ import { LINE_HAND_OFFS } from '@insights/application/ports/line-hand-offs.port'
 import { RUN_ACCEPTANCE } from '@insights/application/ports/run-acceptance.port';
 import { STATION_RUN_COUNTS } from '@insights/application/ports/station-run-counts.port';
 import { STATION_RUN_USAGE } from '@insights/application/ports/station-run-usage.port';
+import { STATION_WINDOW_RUNS } from '@insights/application/ports/station-window-runs.port';
 import {
   CONFIG_CHANGE_OUTCOME_CONTROLLERS,
   CONFIG_CHANGE_OUTCOME_PROVIDERS,
@@ -43,6 +44,7 @@ const BINDINGS = contextBindings([RUN_RESULTS]);
     RUN_ACCEPTANCE,
     STATION_RUN_COUNTS,
     STATION_RUN_USAGE,
+    STATION_WINDOW_RUNS,
     LINE_HAND_OFFS,
     ...BINDINGS.exposedTokens,
   ],

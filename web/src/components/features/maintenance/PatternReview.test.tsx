@@ -255,7 +255,7 @@ describe('PatternReview', () => {
   });
 
   it('says the team took a hand-off bounce and when it settles', () => {
-    const taken = (runs: number) =>
+    const taken = (runs: number, tasks: number) =>
       showing(
         usage({
           type: 'process',
@@ -267,22 +267,54 @@ describe('PatternReview', () => {
           settling: {
             window: 'time',
             runs,
+            tasks,
             settlesAt: '2026-12-12T10:00:00.000Z',
           },
         }),
       );
 
-    const view = taken(0);
+    const view = taken(0, 0);
     expect(
       screen.getByText('The team took it, settles on Dec 12'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /team took it/ })).toBeNull();
     view.unmount();
 
-    taken(1);
+    taken(1, 1);
     expect(
       screen.getByText(
-        'The team took it, settles on Dec 12, 1 run sent back since',
+        'The team took it, settles on Dec 12, seen again in 1 run on 1 task since',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says when a fixed check after hand-over settles, and how often it was seen since the fix', () => {
+    const fixed = (runs: number, tasks: number) =>
+      showing(
+        usage({
+          state: 'fixing',
+          type: 'codebase',
+          detector: 'checks-after-hand-over',
+          filesTo: 'task',
+          fixingSince: '2026-11-28T10:00:00.000Z',
+          route: { kind: 'task', taskId: 'task_fix', memoryId: null },
+          settling: {
+            window: 'time',
+            runs,
+            tasks,
+            settlesAt: '2026-12-12T10:00:00.000Z',
+          },
+        }),
+      );
+
+    const quiet = fixed(0, 0);
+    expect(screen.getByText('Fixed, settles on Dec 12')).toBeInTheDocument();
+    quiet.unmount();
+
+    fixed(3, 2);
+    expect(
+      screen.getByText(
+        'Fixed, settles on Dec 12, seen again in 3 runs on 2 tasks since',
       ),
     ).toBeInTheDocument();
   });

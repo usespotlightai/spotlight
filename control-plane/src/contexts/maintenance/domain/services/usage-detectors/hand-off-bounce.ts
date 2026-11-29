@@ -229,8 +229,10 @@ const findingOf = (input: {
           reason === undefined
             ? 'Sent back with no reason given'
             : quoted(reason),
+        output: null,
       };
     }),
+    namedTasks: [],
   });
 };
 
@@ -336,6 +338,10 @@ export const handOffBounceSettling = (input: {
 
   return {
     kind: 'waiting',
-    progress: { runs: afterFix.length, waitingFor: 'window-end' },
+    progress: {
+      runs: afterFix.length,
+      tasks: tasksOf(afterFix),
+      waitingFor: 'window-end',
+    },
   };
 };

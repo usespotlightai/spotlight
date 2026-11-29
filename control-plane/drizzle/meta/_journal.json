@@ -211,6 +211,20 @@
       "when": 1795988117322,
       "tag": "20261129213517_usage_finding_proposal",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795989295854,
+      "tag": "20261129215455_checks_after_hand_over_usage_detector",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795989297046,
+      "tag": "20261129215457_usage_finding_named_tasks_and_outputs",
+      "breakpoints": true
     }
   ]
 }

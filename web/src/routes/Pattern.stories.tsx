@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { patternPath } from '@/lib/maintenance';
 import { DELIVERY_ID, PLATFORM_ID, SLUG } from '@/mocks/world';
 import {
+  CHECKS_PATTERN_ID,
   FIXING_PATTERN_ID,
   HAND_OFF_PATTERN_ID,
   PATTERN_ID,
@@ -37,4 +38,9 @@ export const FromUsage: StoryObj<typeof meta> = {
 export const HandOffBounce: StoryObj<typeof meta> = {
   name: 'Hand-off bounce',
   args: { patternId: HAND_OFF_PATTERN_ID },
+};
+
+export const ChecksFailAfterHandOver: StoryObj<typeof meta> = {
+  name: 'Checks fail after hand-over',
+  args: { patternId: CHECKS_PATTERN_ID },
 };

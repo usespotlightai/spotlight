@@ -1,0 +1,54 @@
+import type { RunCheckFailuresPort } from '@change-review/application/ports/run-check-failures.port';
+import type { StationWindowRunsPort } from '@insights/application/ports/station-window-runs.port';
+import type {
+  FailedChecksRead,
+  HandedOverChecksPort,
+} from '@maintenance/application/ports/handed-over-checks.port';
+import type { UsageRunsPlace } from '@maintenance/application/ports/usage-runs.port';
+import type { FailedCheck } from '@maintenance/domain/value-objects/failed-check';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+
+export class HandedOverChecks implements HandedOverChecksPort {
+  constructor(
+    private readonly runs: StationWindowRunsPort,
+    private readonly checks: RunCheckFailuresPort,
+  ) {}
+
+  async failedBetween(
+    place: UsageRunsPlace,
+    read: FailedChecksRead,
+  ): Promise<readonly FailedCheck[]> {
+    const runs = await this.runs.between(
+      {
+        workspaceId: place.workspaceId.value,
+        teamId: place.teamId.value,
+        stationId: place.stationId.value,
+      },
+      { after: read.after, until: read.until, count: read.runs },
+    );
+    const byId = new Map(runs.map((each) => [each.runId, each]));
+    const failures = await this.checks.ofRuns(place.workspaceId.value, {
+      runIds: [...byId.keys()],
+      perCheck: read.perCheck,
+      outputTail: read.outputTail,
+    });
+
+    return failures.flatMap((failure): FailedCheck[] => {
+      const run = byId.get(failure.runId);
+
+      return run
+        ? [
+            {
+              runId: RunId.of(run.runId),
+              taskId: TaskId.of(run.taskId),
+              beganAt: run.beganAt,
+              repository: failure.repository,
+              command: failure.command,
+              output: failure.output,
+            },
+          ]
+        : [];
+    });
+  }
+}

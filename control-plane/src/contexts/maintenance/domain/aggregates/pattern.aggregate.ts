@@ -200,22 +200,39 @@ const ensureConsistentEvidence = (fields: PatternFields): void => {
     throw inconsistent('counts a negative or broken number of runs settling');
   }
 
+  const byTime = USAGE_DETECTOR_RULES[evidence.detector].settle.kind === 'time';
+
   if (
     evidence.settling &&
-    (evidence.settling.waitingFor === 'window-end') !==
-      (USAGE_DETECTOR_RULES[evidence.detector].settle.kind === 'time')
+    (evidence.settling.waitingFor === 'window-end') !== byTime
   ) {
     throw inconsistent('waits for what its settle window does not give');
+  }
+
+  if (evidence.settling && (evidence.settling.tasks === null) === byTime) {
+    throw inconsistent(
+      'counts the tasks settling exactly when it settles over a time window',
+    );
+  }
+
+  if (
+    evidence.settling &&
+    evidence.settling.tasks !== null &&
+    (!counted(evidence.settling.tasks) ||
+      evidence.settling.tasks > evidence.settling.runs)
+  ) {
+    throw inconsistent('counts a broken number of tasks settling');
   }
 };
 
 const startedSettling = (finding: UsageFinding): UsageSettlingProgress => {
   if (USAGE_DETECTOR_RULES[finding.detector].settle.kind === 'time') {
-    return { runs: 0, waitingFor: 'window-end' };
+    return { runs: 0, tasks: 0, waitingFor: 'window-end' };
   }
 
   return {
     runs: 0,
+    tasks: null,
     waitingFor:
       finding.agentFingerprint === null ? 'time' : 'runs-on-new-config',
   };
@@ -238,7 +255,8 @@ const routeKindOf = (
 const sameProgress = (
   a: UsageSettlingProgress | null,
   b: UsageSettlingProgress,
-): boolean => a?.runs === b.runs && a.waitingFor === b.waitingFor;
+): boolean =>
+  a?.runs === b.runs && a.tasks === b.tasks && a.waitingFor === b.waitingFor;
 
 const settlingKept = (fields: PatternFields): PatternEvidence => {
   const { evidence } = fields;
@@ -613,12 +631,15 @@ export class Pattern extends EventRecorder {
     }
 
     switch (settling.kind) {
-      case 'waiting':
-        return sameProgress(evidence.settling, settling.progress)
-          ? this
-          : this.with({
-              evidence: { ...evidence, settling: settling.progress },
-            });
+      case 'waiting': {
+        if (sameProgress(evidence.settling, settling.progress)) {
+          return this;
+        }
+
+        const settled = { ...evidence, settling: settling.progress };
+        ensureConsistentEvidence({ ...this.s, evidence: settled });
+        return this.with({ evidence: settled });
+      }
       case 'under':
         return this.with({ state: 'resolved' });
       case 'incomparable':

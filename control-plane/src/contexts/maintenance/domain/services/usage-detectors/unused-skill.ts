@@ -100,7 +100,9 @@ const findingOf = (input: {
         runId: each.runId,
         taskId: each.taskId,
         note: `${each.accepted ? 'Accepted' : 'Not accepted'}, did not read ${skill}`,
+        output: null,
       })),
+    namedTasks: [],
   });
 };
 
@@ -150,17 +152,24 @@ const progressOf = (
   onAnyConfig: boolean,
 ): UsageSettlingProgress => {
   if (runs >= RULE.settle.runs) {
-    return { runs: RULE.settle.runs, waitingFor: 'another-task' };
+    return { runs: RULE.settle.runs, tasks: null, waitingFor: 'another-task' };
   }
 
-  return { runs, waitingFor: onAnyConfig ? 'runs' : 'runs-on-new-config' };
+  return {
+    runs,
+    tasks: null,
+    waitingFor: onAnyConfig ? 'runs' : 'runs-on-new-config',
+  };
 };
 
 export const unusedSkillSettling: UsageDetection['settling'] = (input) => {
   const { scope } = input;
 
   if (scope === null) {
-    return { kind: 'waiting', progress: { runs: 0, waitingFor: 'time' } };
+    return {
+      kind: 'waiting',
+      progress: { runs: 0, tasks: null, waitingFor: 'time' },
+    };
   }
 
   const skill = skillOf(input.finding);

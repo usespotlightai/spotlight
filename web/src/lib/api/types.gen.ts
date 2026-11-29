@@ -5115,12 +5115,16 @@ export type UsageSettlingByTimeResponseDto = {
    */
   runs: number;
   /**
+   * The tasks of those runs, the count its threshold is measured in
+   */
+  tasks: number;
+  /**
    * When it settles if it stays under its threshold until then
    */
   settlesAt: string;
 };
 
-export type UsageDetector = 'cost-outlier' | 'unused-skill' | 'hand-off-bounce';
+export type UsageDetector = 'cost-outlier' | 'unused-skill' | 'hand-off-bounce' | 'checks-after-hand-over';
 
 export type UsageFactResponseDto = {
   label: string;

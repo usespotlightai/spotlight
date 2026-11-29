@@ -100,6 +100,7 @@ import {
   type ReviewingLocksPort,
 } from '@change-review/application/ports/reviewing-locks.port';
 import { RUN_CHANGE_CHECKS } from '@change-review/application/ports/run-change-checks.port';
+import { RUN_CHECK_FAILURES } from '@change-review/application/ports/run-check-failures.port';
 import {
   STICKY_COMMENT_POSTER,
   type StickyCommentPosterPort,
@@ -188,6 +189,7 @@ import { DrizzleReviewDeliveries } from '@change-review/infrastructure/persisten
 import { DrizzleReviewReader } from '@change-review/infrastructure/persistence/drizzle/repositories/review.reader';
 import { DrizzleReviewRepository } from '@change-review/infrastructure/persistence/drizzle/repositories/review.repository';
 import { DrizzleRunChangeChecksReader } from '@change-review/infrastructure/persistence/drizzle/repositories/run-change-checks.reader';
+import { DrizzleRunCheckFailuresReader } from '@change-review/infrastructure/persistence/drizzle/repositories/run-check-failures.reader';
 import { DrizzleStackCheckRepository } from '@change-review/infrastructure/persistence/drizzle/repositories/stack-check.repository';
 import { DrizzleReviewingLocks } from '@change-review/infrastructure/persistence/drizzle/reviewing-locks';
 import { MarkdownCommentBodies } from '@change-review/infrastructure/rendering/markdown-comment-bodies';
@@ -379,6 +381,7 @@ const adapters: Provider[] = [
     ) => new ClaimReviewWork(checks, stacks, patches, transaction, diffs),
   },
   { provide: RUN_CHANGE_CHECKS, useClass: DrizzleRunChangeChecksReader },
+  { provide: RUN_CHECK_FAILURES, useClass: DrizzleRunCheckFailuresReader },
   {
     provide: PULL_REQUEST_CHANGES,
     inject: [DrizzleChangeStackRepository],

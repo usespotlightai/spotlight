@@ -61,6 +61,7 @@ const DETECTORS: Record<UsageDetector, string> = {
   'cost-outlier': 'Cost outlier',
   'unused-skill': 'Unused skill',
   'hand-off-bounce': 'Hand-off bounce',
+  'checks-after-hand-over': 'Checks fail after hand-over',
 };
 
 export const foundByOf = (pattern: Pattern): string =>
@@ -91,7 +92,7 @@ const settlingOf = (pattern: Pattern, settling: UsageSettling): string => {
 
     return settling.runs === 0
       ? settles
-      : `${settles}, ${counted(settling.runs, 'run', 'runs')} sent back since`;
+      : `${settles}, seen again in ${counted(settling.runs, 'run', 'runs')} on ${counted(settling.tasks, 'task', 'tasks')} since`;
   }
 
   const runs = `${settling.runs} of ${settling.needs}`;

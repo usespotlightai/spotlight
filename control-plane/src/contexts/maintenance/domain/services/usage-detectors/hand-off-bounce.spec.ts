@@ -393,7 +393,7 @@ describe('settling a hand-off bounce', () => {
       bounceOn(`fix_${index}`, at + index * HOUR_MS),
     ).flat();
 
-  const progress = { runs: 1, waitingFor: 'window-end' } as const;
+  const progress = { runs: 1, tasks: 1, waitingFor: 'window-end' } as const;
 
   const settling = (runs: readonly HandOffRun[], now = NOW) =>
     handOffBounceSettling({
@@ -435,7 +435,7 @@ describe('settling a hand-off bounce', () => {
   it('waits for the window to end while the pair bounces on fewer than 3 tasks', () => {
     expect(settling(afterFix(2))).toEqual({
       kind: 'waiting',
-      progress: { runs: 2, waitingFor: 'window-end' },
+      progress: { runs: 2, tasks: 2, waitingFor: 'window-end' },
     });
   });
 
@@ -487,7 +487,7 @@ describe('settling a hand-off bounce', () => {
 
     expect(settling(runs)).toEqual({
       kind: 'waiting',
-      progress: { runs: 0, waitingFor: 'window-end' },
+      progress: { runs: 0, tasks: 0, waitingFor: 'window-end' },
     });
   });
 

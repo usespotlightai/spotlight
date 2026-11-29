@@ -40,7 +40,7 @@ const iso = (at: Date | null): string | null => at?.toISOString() ?? null;
 
 const findingOf = (finding: UsageFinding): UsageFindingDto => ({
   proposal: finding.proposal,
-  facts: finding.facts.map((each) => ({ ...each })),
+  facts: finding.shownFacts.map((each) => ({ ...each })),
   examples: finding.examples.map((each) => ({
     runId: each.runId.value,
     note: each.note,
@@ -62,9 +62,17 @@ const settlingOf = (
     USAGE_DETECTOR_RULES[evidence.detector].settle;
 
   if (window.kind === 'time') {
+    if (settling.tasks === null) {
+      throw new InconsistentStateError(
+        'pattern',
+        'settles over a time window without counting its tasks',
+      );
+    }
+
     return {
       window: 'time',
       runs: settling.runs,
+      tasks: settling.tasks,
       settlesAt: settlesAt(window, since).toISOString(),
     };
   }

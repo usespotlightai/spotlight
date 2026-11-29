@@ -1,0 +1,3 @@
+ALTER TYPE "public"."usage_detector" ADD VALUE 'checks-after-hand-over';--> statement-breakpoint
+ALTER TABLE "pattern" ADD COLUMN "settling_tasks" integer;--> statement-breakpoint
+ALTER TABLE "pattern" ADD CONSTRAINT "pattern_settling_tasks_of_runs" CHECK ("pattern"."settling_tasks" is null or ("pattern"."settling_runs" is not null and "pattern"."settling_tasks" >= 0 and "pattern"."settling_tasks" <= "pattern"."settling_runs"));

@@ -1,0 +1,331 @@
+import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
+import type { FailedCheck } from '@maintenance/domain/value-objects/failed-check';
+import {
+  settlesAt,
+  USAGE_DETECTOR_RULES,
+} from '@maintenance/domain/value-objects/usage-detector';
+import {
+  MAX_NAMED_TASKS,
+  type NamedTask,
+  type UsageExample,
+  UsageFinding,
+} from '@maintenance/domain/value-objects/usage-finding.vo';
+import type { UsageStation } from '@maintenance/domain/value-objects/usage-run';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const DETECTOR = 'checks-after-hand-over';
+
+const RULE = USAGE_DETECTOR_RULES[DETECTOR];
+
+const CHECKS_FAILING_WITHIN_MS = 14 * DAY_MS;
+
+export const CHECKS_READ = {
+  runs: 2_000,
+  perCheck: 100,
+  outputTail: 1_200,
+};
+
+const QUOTED_EXAMPLES = 2;
+
+const MAX_SUBJECT_COMMAND = 500;
+
+const MAX_SHOWN_COMMAND = 80;
+
+const MAX_FACT_COMMAND = 300;
+
+const MAX_TASK_NAME = 80;
+
+const DAYS = Math.round(CHECKS_FAILING_WITHIN_MS / DAY_MS);
+
+const SETTLE_DAYS = Math.round(RULE.settle.withinMs / DAY_MS);
+
+const DAY_FORMAT = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+
+export const checkSubjectOf = (check: {
+  readonly repository: string | null;
+  readonly command: string;
+}): string =>
+  JSON.stringify([
+    check.repository,
+    check.command.slice(0, MAX_SUBJECT_COMMAND),
+  ]);
+
+const cut = (text: string, most: number): string =>
+  text.length > most ? `${text.slice(0, most - 2)} …` : text;
+
+const quotedOf = (output: string): string | null => {
+  const trimmed = output.trim();
+
+  return trimmed.length === 0 ? null : trimmed;
+};
+
+const inStartOrder = (failures: readonly FailedCheck[]): FailedCheck[] =>
+  [...failures].sort(
+    (a, b) =>
+      a.beganAt.getTime() - b.beganAt.getTime() ||
+      a.runId.value.localeCompare(b.runId.value),
+  );
+
+const onePerRun = (failures: readonly FailedCheck[]): FailedCheck[] => {
+  const runs = new Map<string, FailedCheck>();
+
+  for (const each of inStartOrder(failures)) {
+    runs.set(each.runId.value, each);
+  }
+
+  return inStartOrder([...runs.values()]);
+};
+
+const tasksOf = (failures: readonly FailedCheck[]): string[] => [
+  ...new Set(failures.map((each) => each.taskId.value)),
+];
+
+const latestTasksOf = (failures: readonly FailedCheck[]): FailedCheck[] => {
+  const seen = new Set<string>();
+
+  return [...failures].reverse().filter((each) => {
+    if (seen.has(each.taskId.value)) {
+      return false;
+    }
+
+    seen.add(each.taskId.value);
+    return true;
+  });
+};
+
+const examplesOf = (failures: readonly FailedCheck[]): UsageExample[] =>
+  latestTasksOf(failures)
+    .slice(0, QUOTED_EXAMPLES)
+    .map((each) => ({
+      runId: each.runId,
+      taskId: each.taskId,
+      note: `Failed after hand-over on ${DAY_FORMAT.format(each.beganAt)}`,
+      output: quotedOf(each.output),
+    }));
+
+const namedTasksOf = (
+  failures: readonly FailedCheck[],
+  names: ReadonlyMap<string, string>,
+): NamedTask[] =>
+  latestTasksOf(failures)
+    .slice(0, MAX_NAMED_TASKS)
+    .flatMap((each) => {
+      const name = names.get(each.taskId.value);
+
+      return name === undefined || name.trim().length === 0
+        ? []
+        : [{ taskId: each.taskId, name: cut(name.trim(), MAX_TASK_NAME) }];
+    });
+
+const findingOf = (input: {
+  station: UsageStation;
+  failures: readonly FailedCheck[];
+  names: ReadonlyMap<string, string>;
+  afterFix: boolean;
+}): UsageFinding => {
+  const { station, failures, afterFix } = input;
+  const [first] = failures;
+  const last = failures[failures.length - 1];
+  const tasks = tasksOf(failures).length;
+  const where = first.repository === null ? '' : ` in ${first.repository}`;
+  const which = afterFix ? 'since the fix' : `in ${DAYS} days`;
+
+  return UsageFinding.found({
+    detector: DETECTOR,
+    stationId: station.id,
+    subject: checkSubjectOf(first),
+    summary: `${station.name} hands over work that fails ${cut(first.command, MAX_SHOWN_COMMAND)}${where}, on ${tasks} tasks ${which}`,
+    proposal: `Make the agents pass ${cut(first.command, MAX_SHOWN_COMMAND)} before they hand over their work`,
+    measure: {
+      value: tasks,
+      threshold: RULE.evidence.tasks,
+      unit: 'tasks',
+      currency: null,
+    },
+    runs: failures.length,
+    tasks,
+    from: first.beganAt,
+    to: last.beganAt,
+    agentFingerprint: null,
+    facts: [
+      { label: 'Check', value: cut(first.command, MAX_FACT_COMMAND) },
+      ...(first.repository === null
+        ? []
+        : [{ label: 'Repository', value: first.repository }]),
+      {
+        label: 'Failed after hand-over',
+        value: `${failures.length} runs on ${tasks} tasks ${which}`,
+      },
+    ],
+    examples: examplesOf(failures),
+    namedTasks: namedTasksOf(failures, input.names),
+  });
+};
+
+const meetsEvidence = (failures: readonly FailedCheck[]): boolean =>
+  failures.length >= RULE.evidence.runs &&
+  tasksOf(failures).length >= RULE.evidence.tasks;
+
+const bySubject = (
+  failures: readonly FailedCheck[],
+): Map<string, FailedCheck[]> => {
+  const groups = new Map<string, FailedCheck[]>();
+
+  for (const each of failures) {
+    const subject = checkSubjectOf(each);
+    groups.set(subject, [...(groups.get(subject) ?? []), each]);
+  }
+
+  return groups;
+};
+
+const recentOf = (
+  failures: readonly FailedCheck[],
+  now: Date,
+): FailedCheck[] => {
+  const since = now.getTime() - CHECKS_FAILING_WITHIN_MS;
+
+  return failures.filter(
+    (each) =>
+      each.beganAt.getTime() >= since &&
+      each.beganAt.getTime() <= now.getTime(),
+  );
+};
+
+const foundGroups = (
+  failures: readonly FailedCheck[],
+  now: Date,
+): FailedCheck[][] =>
+  [...bySubject(recentOf(failures, now)).entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, group]) => onePerRun(group))
+    .filter(meetsEvidence);
+
+interface SettleInput {
+  readonly subject: string | null;
+  readonly fixingSince: Date;
+}
+
+const afterFixOf = (
+  failures: readonly FailedCheck[],
+  settle: SettleInput,
+): FailedCheck[] => {
+  const bound = settlesAt(RULE.settle, settle.fixingSince).getTime();
+
+  return onePerRun(
+    failures.filter(
+      (each) =>
+        checkSubjectOf(each) === settle.subject &&
+        each.beganAt.getTime() > settle.fixingSince.getTime() &&
+        each.beganAt.getTime() <= bound,
+    ),
+  );
+};
+
+export const checksReadSince = (
+  now: Date,
+  fixingSince: readonly Date[],
+): Date =>
+  new Date(
+    Math.min(
+      now.getTime() - CHECKS_FAILING_WITHIN_MS,
+      ...fixingSince.map((each) => each.getTime()),
+    ),
+  );
+
+export const checksTasksToName = (input: {
+  failures: readonly FailedCheck[];
+  now: Date;
+  settling: readonly SettleInput[];
+}): string[] => {
+  const groups = [
+    ...foundGroups(input.failures, input.now),
+    ...input.settling
+      .map((each) => afterFixOf(input.failures, each))
+      .filter(meetsEvidence),
+  ];
+
+  return [
+    ...new Set(
+      groups.flatMap((group) =>
+        latestTasksOf(group)
+          .slice(0, MAX_NAMED_TASKS)
+          .map((each) => each.taskId.value),
+      ),
+    ),
+  ];
+};
+
+export const checksAfterHandOverFindings = (input: {
+  station: UsageStation;
+  failures: readonly FailedCheck[];
+  names: ReadonlyMap<string, string>;
+  now: Date;
+}): UsageFinding[] =>
+  foundGroups(input.failures, input.now).map((failures) =>
+    findingOf({
+      station: input.station,
+      failures,
+      names: input.names,
+      afterFix: false,
+    }),
+  );
+
+export const checksAfterHandOverSettling = (input: {
+  station: UsageStation;
+  failures: readonly FailedCheck[];
+  names: ReadonlyMap<string, string>;
+  finding: UsageFinding;
+  fixingSince: Date;
+  now: Date;
+}): UsageSettling => {
+  const counted = afterFixOf(input.failures, {
+    subject: input.finding.subject,
+    fixingSince: input.fixingSince,
+  });
+
+  if (meetsEvidence(counted)) {
+    return {
+      kind: 'over',
+      finding: findingOf({
+        station: input.station,
+        failures: counted,
+        names: input.names,
+        afterFix: true,
+      }),
+    };
+  }
+
+  if (
+    input.now.getTime() >= settlesAt(RULE.settle, input.fixingSince).getTime()
+  ) {
+    return { kind: 'under' };
+  }
+
+  return {
+    kind: 'waiting',
+    progress: {
+      runs: counted.length,
+      tasks: tasksOf(counted).length,
+      waitingFor: 'window-end',
+    },
+  };
+};
+
+export const CHECKS_AFTER_HAND_OVER_TASK = {
+  title: 'Stop handing over work that fails its check',
+  change: [
+    'Make the agents hand over work that passes this check, in this order of preference:',
+    '1. Add the check to the agents’ work before they hand over, in the repository’s own agent instructions: AGENTS.md or a skill in the repository that runs the check and tells the agent to fix what it finds.',
+    '2. Fix the cause the check finds, when the same failure comes from the code and not from the agents’ work: a test that depends on order or time, a missing setup step or a broken default.',
+  ],
+  doneWhen: [
+    'The check passes on your change. When it fails without a cause in the code, for example a test that passes and fails on the same code, say so in your hand-over and name the failing test.',
+    `After the fix is merged, Spotlight watches this check for ${SETTLE_DAYS} days. The pattern settles when the check fails after hand-over on fewer than ${RULE.evidence.tasks} tasks in that time, and opens again when it fails on ${RULE.evidence.tasks} or more.`,
+  ],
+} as const;

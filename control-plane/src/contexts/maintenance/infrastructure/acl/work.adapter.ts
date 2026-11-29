@@ -49,6 +49,20 @@ export class Work implements WorkPort {
       : null;
   }
 
+  async taskNames(
+    taskIds: readonly TaskId[],
+  ): Promise<ReadonlyMap<string, string>> {
+    const tasks = await Promise.all(
+      taskIds.map((each) => this.history.task(each)),
+    );
+
+    return new Map(
+      tasks.flatMap((task) =>
+        task ? [[task.id.value, task.title] as const] : [],
+      ),
+    );
+  }
+
   async taskWithPullRequest(
     workspaceId: WorkspaceId,
     pullRequest: string,

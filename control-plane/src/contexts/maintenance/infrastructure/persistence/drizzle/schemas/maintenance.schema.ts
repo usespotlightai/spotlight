@@ -59,6 +59,11 @@ export interface UsageFindingColumn {
     readonly runId: string;
     readonly taskId: string;
     readonly note: string;
+    readonly output: string | null;
+  }[];
+  readonly namedTasks: readonly {
+    readonly taskId: string;
+    readonly name: string;
   }[];
 }
 
@@ -123,6 +128,7 @@ export const pattern = pgTable(
     stationId: text('station_id'),
     finding: jsonb('finding').$type<UsageFindingColumn>(),
     settlingRuns: integer('settling_runs'),
+    settlingTasks: integer('settling_tasks'),
     settlingWaitingFor: usageWaitingFor('settling_waiting_for'),
     state: patternState('state').notNull(),
     routeKind: patternRouteKind('route_kind'),
@@ -167,6 +173,10 @@ export const pattern = pgTable(
     check(
       'pattern_settling_while_fixing',
       sql`(${table.settlingRuns} is null) = (${table.settlingWaitingFor} is null) and (${table.settlingRuns} is not null) = (${table.source} = 'usage' and ${table.state} = 'fixing') and (${table.settlingRuns} is null or ${table.settlingRuns} >= 0)`,
+    ),
+    check(
+      'pattern_settling_tasks_of_runs',
+      sql`${table.settlingTasks} is null or (${table.settlingRuns} is not null and ${table.settlingTasks} >= 0 and ${table.settlingTasks} <= ${table.settlingRuns})`,
     ),
     check(
       'pattern_history_check_of_corrections',

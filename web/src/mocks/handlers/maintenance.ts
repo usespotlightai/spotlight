@@ -32,8 +32,9 @@ const filed = (pattern: Pattern): Pattern => {
     route,
     fixingSince: hoursAgo(0),
     settling:
-      pattern.filesTo === 'team'
-        ? { window: 'time', runs: 0, settlesAt: daysAgo(-14) }
+      pattern.filesTo === 'team' ||
+      pattern.detector === 'checks-after-hand-over'
+        ? { window: 'time', runs: 0, tasks: 0, settlesAt: daysAgo(-14) }
         : {
             window: 'runs',
             runs: 0,

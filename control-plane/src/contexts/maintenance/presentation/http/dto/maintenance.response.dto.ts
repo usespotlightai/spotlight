@@ -357,6 +357,13 @@ class UsageSettlingByTimeResponseDto {
   readonly runs: number;
 
   @ApiProperty({
+    example: 1,
+    description:
+      'The tasks of those runs, the count its threshold is measured in',
+  })
+  readonly tasks: number;
+
+  @ApiProperty({
     example: '2026-12-12T10:00:00.000Z',
     description: 'When it settles if it stays under its threshold until then',
   })
@@ -364,6 +371,7 @@ class UsageSettlingByTimeResponseDto {
 
   constructor(settling: UsageSettlingByTimeDto) {
     this.runs = settling.runs;
+    this.tasks = settling.tasks;
     this.settlesAt = settling.settlesAt;
   }
 }

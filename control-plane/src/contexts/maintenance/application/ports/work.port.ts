@@ -66,4 +66,6 @@ export interface WorkPort {
   file(task: FiledMaintenanceTask): Promise<TaskId>;
 
   note(taskId: TaskId, text: string): Promise<void>;
+
+  taskNames(taskIds: readonly TaskId[]): Promise<ReadonlyMap<string, string>>;
 }

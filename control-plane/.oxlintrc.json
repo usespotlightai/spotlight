@@ -1139,11 +1139,10 @@
                   "@runners/**",
                   "@runs/**",
                   "@configuration/**",
-                  "@change-review/**",
                   "@integrations/**",
                   "@notifications/**"
                 ],
-                "message": "Context boundary: 'maintenance' may depend on identity, lines, work, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'maintenance' may depend on identity, lines, work, change-review, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -1163,6 +1162,10 @@
                   "!@memory/application/ports/**",
                   "!@memory/application/contracts/**",
                   "!@memory/memory.module",
+                  "@change-review/**",
+                  "!@change-review/application/ports/**",
+                  "!@change-review/application/contracts/**",
+                  "!@change-review/change-review.module",
                   "@insights/**",
                   "!@insights/application/ports/**",
                   "!@insights/application/contracts/**",
@@ -3477,11 +3480,10 @@
                   "@runners/**",
                   "@runs/**",
                   "@configuration/**",
-                  "@change-review/**",
                   "@integrations/**",
                   "@notifications/**"
                 ],
-                "message": "Context boundary: 'maintenance' may depend on identity, lines, work, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'maintenance' may depend on identity, lines, work, change-review, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3501,6 +3503,10 @@
                   "!@memory/application/ports/**",
                   "!@memory/application/contracts/**",
                   "!@memory/memory.module",
+                  "@change-review/**",
+                  "!@change-review/application/ports/**",
+                  "!@change-review/application/contracts/**",
+                  "!@change-review/change-review.module",
                   "@insights/**",
                   "!@insights/application/ports/**",
                   "!@insights/application/contracts/**",
@@ -3627,11 +3633,10 @@
                   "@runners/**",
                   "@runs/**",
                   "@configuration/**",
-                  "@change-review/**",
                   "@integrations/**",
                   "@notifications/**"
                 ],
-                "message": "Context boundary: 'maintenance' may depend on identity, lines, work, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'maintenance' may depend on identity, lines, work, change-review, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3651,6 +3656,10 @@
                   "!@memory/application/ports/**",
                   "!@memory/application/contracts/**",
                   "!@memory/memory.module",
+                  "@change-review/**",
+                  "!@change-review/application/ports/**",
+                  "!@change-review/application/contracts/**",
+                  "!@change-review/change-review.module",
                   "@insights/**",
                   "!@insights/application/ports/**",
                   "!@insights/application/contracts/**",
@@ -4906,11 +4915,10 @@
                   "@runners/**",
                   "@runs/**",
                   "@configuration/**",
-                  "@change-review/**",
                   "@integrations/**",
                   "@notifications/**"
                 ],
-                "message": "Context boundary: 'maintenance' may depend on identity, lines, work, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'maintenance' may depend on identity, lines, work, change-review, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -4938,6 +4946,12 @@
                   "!@memory/application/dto/**",
                   "!@memory/application/errors/**",
                   "!@memory/memory.module",
+                  "@change-review/**",
+                  "!@change-review/application/ports/**",
+                  "!@change-review/application/contracts/**",
+                  "!@change-review/application/dto/**",
+                  "!@change-review/application/errors/**",
+                  "!@change-review/change-review.module",
                   "@insights/**",
                   "!@insights/application/ports/**",
                   "!@insights/application/contracts/**",
