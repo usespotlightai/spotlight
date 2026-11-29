@@ -25,6 +25,7 @@ export function useResolveInboxNotice(): UseMutationResult<
     mutationFn: async ({ slug, noticeId }: ResolveInboxNoticeInput) => {
       const { response } = await resolveInboxNotice({
         path: { slug, noticeId },
+        keepalive: true,
         throwOnError: true,
       });
       await refreshAfterWrite(queryClient, response, [

@@ -195,6 +195,52 @@ describe('InboxNotice', () => {
       });
     });
 
+    it('moves it to resolved when you close the tab after reading it, once', () => {
+      const { unmount } = renderNotice();
+
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      window.dispatchEvent(new Event('pagehide'));
+      unmount();
+
+      expect(resolve).toHaveBeenCalledTimes(1);
+      expect(resolve).toHaveBeenCalledWith({
+        slug: 'acme',
+        noticeId: 'notice_1',
+      });
+    });
+
+    it('keeps it open when you close the tab within a few seconds', () => {
+      renderNotice();
+
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      window.dispatchEvent(new Event('pagehide'));
+
+      expect(resolve).not.toHaveBeenCalled();
+    });
+
+    it('keeps reading time when the notice refreshes while you read it', () => {
+      const { rerender, unmount } = renderNotice();
+
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      waiting.mockReturnValue([notice({ unread: false })]);
+      rerender(noticeAt());
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+
+      expect(resolve).not.toHaveBeenCalled();
+
+      unmount();
+
+      expect(resolve).toHaveBeenCalledTimes(1);
+    });
+
     it('resolves the notice you left when you open the next one', async () => {
       waiting.mockReturnValue([notice(), notice({ id: 'notice_2' })]);
       const go = browse();

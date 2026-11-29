@@ -12,7 +12,6 @@ type Visit = {
   settledDuringVisit: boolean;
 };
 
-// Resolves an open notice when the person leaves it after reading it for a few seconds, so the inbox does not move while they read. A notice that the person cannot resolve stays open: for example, a notice that resolves itself when its cause ends. A notice that someone resolved during the visit also stays as it is.
 export function useResolveNoticeOnLeaving(
   slug: string | undefined,
   noticeId: string | undefined,
@@ -46,21 +45,30 @@ export function useResolveNoticeOnLeaving(
     }
 
     let seen = false;
+    let left = false;
     const timer = setTimeout(() => {
       seen = true;
     }, SEEN_AFTER_MS);
 
-    return () => {
-      clearTimeout(timer);
-      const left = visit.current;
+    const leave = () => {
+      const visited = visit.current;
       if (
+        !left &&
         seen &&
-        left.noticeId === noticeId &&
-        left.resolvable &&
-        !left.settledDuringVisit
+        visited.noticeId === noticeId &&
+        visited.resolvable &&
+        !visited.settledDuringVisit
       ) {
+        left = true;
         resolveNotice({ slug, noticeId });
       }
+    };
+
+    window.addEventListener('pagehide', leave);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pagehide', leave);
+      leave();
     };
   }, [slug, noticeId, resolveNotice]);
 }
