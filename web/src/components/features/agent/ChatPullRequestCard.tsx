@@ -3,6 +3,7 @@ import { DecisionButton } from '@/components/shared/DecisionButton';
 import { DecisionCard } from '@/components/shared/DecisionCard';
 import { DecisionControls } from '@/components/shared/DecisionControls';
 import { DecisionHeader } from '@/components/shared/DecisionHeader';
+import { DecisionLink } from '@/components/shared/DecisionLink';
 import { DecisionTitle } from '@/components/shared/DecisionTitle';
 import { Mention } from '@/components/shared/Mention';
 import { Sentence } from '@/components/shared/Sentence';
@@ -79,13 +80,19 @@ export function ChatPullRequestCard({
 
       {task && (
         <DecisionControls>
-          <ButtonLink
-            variant="outline"
-            className="mr-auto min-w-18"
-            to={taskPath(slug, teamId, pullRequest.taskId)}
-          >
-            Open task
-          </ButtonLink>
+          {pullRequest.state === 'held' ? (
+            <DecisionLink to={taskPath(slug, teamId, pullRequest.taskId)}>
+              Open task
+            </DecisionLink>
+          ) : (
+            <ButtonLink
+              variant="outline"
+              className="mr-auto min-w-18"
+              to={taskPath(slug, teamId, pullRequest.taskId)}
+            >
+              Open task
+            </ButtonLink>
+          )}
           {pullRequest.state === 'held' && (
             <DecisionButton
               variant="default"
