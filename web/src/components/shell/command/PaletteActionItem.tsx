@@ -19,12 +19,7 @@ export function PaletteActionItem({ action, onRun }: PaletteActionItemProps) {
     >
       <action.icon />
       <span className="truncate">{action.title}</span>
-      <ShortcutKeys
-        id={action.id}
-        filled
-        size="sm"
-        className="ml-auto"
-      />
+      <ShortcutKeys id={action.id} filled size="sm" className="ml-auto" />
     </CommandItem>
   );
 }
