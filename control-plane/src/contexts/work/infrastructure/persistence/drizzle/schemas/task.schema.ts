@@ -119,6 +119,8 @@ export const task = pgTable(
     openedFrom: text('opened_from').notNull(),
     proposedInChatId: text('proposed_in_chat_id'),
     proposedInPosition: integer('proposed_in_position'),
+    proposedByTaskId: text('proposed_by_task_id'),
+    proposedByNumber: integer('proposed_by_number'),
     assigneeId: text('assignee_id'),
     currentRunId: text('current_run_id'),
     sessionId: text('session_id'),
@@ -162,6 +164,22 @@ export const task = pgTable(
     uniqueIndex('task_proposed_in_uidx').on(
       table.proposedInChatId,
       table.proposedInPosition,
+    ),
+    uniqueIndex('task_proposed_by_uidx').on(
+      table.proposedByTaskId,
+      table.proposedByNumber,
+    ),
+    check(
+      'task_proposed_in_names_both',
+      sql`(${table.proposedInChatId} is null) = (${table.proposedInPosition} is null)`,
+    ),
+    check(
+      'task_proposed_by_names_both',
+      sql`(${table.proposedByTaskId} is null) = (${table.proposedByNumber} is null)`,
+    ),
+    check(
+      'task_proposed_once',
+      sql`${table.proposedInChatId} is null or ${table.proposedByTaskId} is null`,
     ),
     index('task_station_idx').on(table.stationId, table.rank),
     index('task_origin_station_idx').on(table.originStationId),

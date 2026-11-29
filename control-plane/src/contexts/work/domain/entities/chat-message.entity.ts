@@ -1,5 +1,6 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { TaskProposal } from '@work/domain/entities/task-proposal.entity';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
@@ -8,6 +9,7 @@ import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo
 import type { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
 import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import type { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
+import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
 import type { TaskDescription } from '@work/domain/value-objects/task-description.vo';
 import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
@@ -68,7 +70,8 @@ export class ChatMessage {
     title: TaskTitle;
     description: TaskDescription | null;
     base: Branch | null;
-    blockedBy?: readonly MessagePosition[];
+    blockedBy?: readonly ProposalPosition[];
+    blockedByTasks?: readonly TaskId[];
     attachments?: readonly Attachment[];
     at: Date;
   }): ChatMessage {
@@ -81,7 +84,10 @@ export class ChatMessage {
       input.runId,
       input.attachments ?? [],
       [],
-      TaskProposal.open(input),
+      TaskProposal.open({
+        ...input,
+        position: ProposalPosition.of(input.position.value),
+      }),
       input.at,
       null,
       null,
@@ -147,7 +153,10 @@ export class ChatMessage {
     acknowledgedBy: RunId | null;
     pullRequest: ChatPullRequest | null;
   }): ChatMessage {
-    if (input.proposal && !input.proposal.position.equals(input.position)) {
+    if (
+      input.proposal &&
+      input.proposal.position.value !== input.position.value
+    ) {
       throw new InconsistentStateError(
         'chat message',
         'has a proposal made somewhere else',

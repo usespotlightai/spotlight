@@ -36,6 +36,7 @@ const OPEN: Proposal = {
   state: 'open',
   taskId: null,
   blockedBy: [],
+  blockedByTasks: [],
 };
 
 const MOCKUP: Attachment = {

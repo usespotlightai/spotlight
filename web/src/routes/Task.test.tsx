@@ -129,6 +129,9 @@ vi.mock('@/hooks/api/useTaskRuns', () => ({
 vi.mock('@/hooks/api/useTaskMoves', () => ({
   useTaskMoves: () => ({ data: [] }),
 }));
+vi.mock('@/hooks/api/useTaskProposals', () => ({
+  useTaskProposals: () => ({ data: [] }),
+}));
 vi.mock('@/hooks/api/useTaskChangeStack', () => ({
   useTaskChangeStack: () => ({ data: stacked() }),
 }));

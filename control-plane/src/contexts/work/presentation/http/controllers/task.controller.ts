@@ -35,6 +35,11 @@ import { mapPage, type Page } from '@shared-kernel/application/dto/page.dto';
 import { AddTaskCommand } from '@work/application/commands/add-task.command';
 import { AssignTaskCommand } from '@work/application/commands/assign-task.command';
 import { BlockTaskCommand } from '@work/application/commands/block-task.command';
+import {
+  AcceptTaskProposalCommand,
+  DismissTaskProposalCommand,
+  RestoreTaskProposalCommand,
+} from '@work/application/commands/decide-task-proposal.command';
 import { DeleteTaskCommand } from '@work/application/commands/delete-task.command';
 import { MoveTaskCommand } from '@work/application/commands/move-task.command';
 import { ResumeLineCommand } from '@work/application/commands/resume-line.command';
@@ -46,6 +51,7 @@ import type { NoteDto } from '@work/application/dto/inbox.dto';
 import type { RunConfigDto } from '@work/application/dto/run-config.dto';
 import type { RunNotesDto } from '@work/application/dto/run-notes.dto';
 import type { TaskMoveDto } from '@work/application/dto/task-move.dto';
+import type { TaskProposalDto } from '@work/application/dto/task-proposal.dto';
 import type { TaskPullRequestDto } from '@work/application/dto/task-pull-request.dto';
 import type {
   TaskRunDto,
@@ -54,6 +60,7 @@ import type {
 import type { TaskTraceDto } from '@work/application/dto/task-trace.dto';
 import type { TaskDto } from '@work/application/dto/task.dto';
 import { ListTaskMovesQuery } from '@work/application/queries/list-task-moves.query';
+import { ListTaskProposalsQuery } from '@work/application/queries/list-task-proposals.query';
 import { ListTaskPullRequestsQuery } from '@work/application/queries/list-task-pull-requests.query';
 import { ListTaskRunsQuery } from '@work/application/queries/list-task-runs.query';
 import {
@@ -78,6 +85,7 @@ import { MoveTaskRequestDto } from '@work/presentation/http/dto/move-task.reques
 import { ResumeLineRequestDto } from '@work/presentation/http/dto/resume-line.request.dto';
 import { RunConfigResponseDto } from '@work/presentation/http/dto/run-config.response.dto';
 import { TaskMoveResponseDto } from '@work/presentation/http/dto/task-move.response.dto';
+import { TaskProposalResponseDto } from '@work/presentation/http/dto/task-proposal.response.dto';
 import { TaskPullRequestResponseDto } from '@work/presentation/http/dto/task-pull-request.response.dto';
 import { SendMessageRequestDto } from '@work/presentation/http/dto/task-run.request.dto';
 import {
@@ -99,6 +107,7 @@ import { draftGenerationInput } from '@work/presentation/http/mappers/draft-gene
 import { idsInput } from '@work/presentation/http/mappers/ids-input';
 import { NoteHttpMapper } from '@work/presentation/http/mappers/note.http.mapper';
 import { requiredIdsInput } from '@work/presentation/http/mappers/required-ids-input';
+import { TaskProposalHttpMapper } from '@work/presentation/http/mappers/task-proposal.http.mapper';
 import { TaskRunHttpMapper } from '@work/presentation/http/mappers/task-run.http.mapper';
 import { TaskTraceHttpMapper } from '@work/presentation/http/mappers/task-trace.http.mapper';
 import { TaskHttpMapper } from '@work/presentation/http/mappers/task.http.mapper';
@@ -488,6 +497,123 @@ export class TaskController {
     }
 
     return moves.map((each) => new TaskMoveResponseDto(each));
+  }
+
+  @Get('tasks/:taskId/proposals')
+  @ApiOperation({
+    operationId: 'listTaskProposals',
+    summary: 'The tasks the runs of a task proposed, oldest first',
+    description:
+      'A station run that may use propose-task proposes tasks for a person to create. Each proposal is numbered on its task from 1.',
+  })
+  @ApiParam({ name: 'taskId' })
+  @ApiQuery({
+    name: 'runId',
+    type: String,
+    required: false,
+    description: 'Only the proposals of this run',
+  })
+  @ApiOkResponse({ type: TaskProposalResponseDto, isArray: true })
+  @ApiNotFoundResponse({ description: "No such task, or not the viewer's" })
+  async taskProposals(
+    @Param('teamId') teamId: string,
+    @Param('taskId') taskId: string,
+    @Query('runId') runId: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<TaskProposalResponseDto[]> {
+    const proposals = await this.queryBus.execute<
+      ListTaskProposalsQuery,
+      readonly TaskProposalDto[] | null
+    >(new ListTaskProposalsQuery(teamId, taskId, runId ?? null, user.id));
+
+    if (!proposals) {
+      throw new NotFoundException(`Task ${taskId} not found.`);
+    }
+
+    return proposals.map((each) => TaskProposalHttpMapper.toResponse(each));
+  }
+
+  @Post('tasks/:taskId/proposals/:number/acceptance')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    operationId: 'acceptTaskProposal',
+    summary: 'Accept a task a run proposed, so it is created',
+  })
+  @ApiParam({ name: 'taskId' })
+  @ApiParam({ name: 'number', type: Number })
+  @ApiNoContentResponse({ description: 'The task is being created' })
+  @ApiNotFoundResponse({ description: 'No such task for this caller' })
+  @ApiConflictResponse({
+    description:
+      'The proposal is already decided, or an earlier proposal it waits for is not a task yet',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'The caller is not a member of the team, nor a workspace admin',
+  })
+  async acceptProposal(
+    @Param('teamId') teamId: string,
+    @Param('taskId') taskId: string,
+    @Param('number', ParseIntPipe) number: number,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new AcceptTaskProposalCommand(teamId, taskId, number, user.id),
+    );
+  }
+
+  @Post('tasks/:taskId/proposals/:number/dismissal')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    operationId: 'dismissTaskProposal',
+    summary: 'Turn down a task a run proposed',
+  })
+  @ApiParam({ name: 'taskId' })
+  @ApiParam({ name: 'number', type: Number })
+  @ApiNoContentResponse({ description: 'The proposal was dismissed' })
+  @ApiNotFoundResponse({ description: 'No such task for this caller' })
+  @ApiConflictResponse({ description: 'The proposal is already decided' })
+  @ApiForbiddenResponse({
+    description:
+      'The caller is not a member of the team, nor a workspace admin',
+  })
+  async dismissProposal(
+    @Param('teamId') teamId: string,
+    @Param('taskId') taskId: string,
+    @Param('number', ParseIntPipe) number: number,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new DismissTaskProposalCommand(teamId, taskId, number, user.id),
+    );
+  }
+
+  @Delete('tasks/:taskId/proposals/:number/dismissal')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    operationId: 'restoreTaskProposal',
+    summary: 'Open again a task proposal that was dismissed or replaced',
+  })
+  @ApiParam({ name: 'taskId' })
+  @ApiParam({ name: 'number', type: Number })
+  @ApiNoContentResponse({ description: 'The proposal is open again' })
+  @ApiNotFoundResponse({ description: 'No such task for this caller' })
+  @ApiConflictResponse({
+    description: 'The proposal is not dismissed or replaced',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'The caller is not a member of the team, nor a workspace admin',
+  })
+  async restoreProposal(
+    @Param('teamId') teamId: string,
+    @Param('taskId') taskId: string,
+    @Param('number', ParseIntPipe) number: number,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new RestoreTaskProposalCommand(teamId, taskId, number, user.id),
+    );
   }
 
   @Get('tasks/:taskId/trace')

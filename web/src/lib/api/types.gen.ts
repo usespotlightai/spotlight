@@ -3124,7 +3124,7 @@ export type InboxPartPreviewResponseDto = {
   /**
    * The kind of the newest unread part, preferring one that blocks the line
    */
-  kind: 'question' | 'failure' | 'judge-question' | 'memories' | 'alert';
+  kind: 'question' | 'failure' | 'judge-question' | 'memories' | 'proposals' | 'alert';
   /**
    * How many unread questions are of that kind
    */
@@ -3139,11 +3139,11 @@ export type InboxPartResponseDto = {
   /**
    * What waits: question when a station asks, failure when a run failed or was refused and waits for an answer, judge-question when the judge and people disagree on a run, memories when a run proposed memories, alert when a station alert fired. Only question and failure block the line
    */
-  kind: 'question' | 'failure' | 'judge-question' | 'memories' | 'alert';
+  kind: 'question' | 'failure' | 'judge-question' | 'memories' | 'proposals' | 'alert';
   /**
    * The form of the inbox request; null for a conversation
    */
-  form: 'memories' | 'alert' | 'judge-disagreement' | null;
+  form: 'memories' | 'alert' | 'judge-disagreement' | 'task-proposals' | null;
   /**
    * What the inbox request is about: for memories, the run that proposed them; for alert, the alert; for judge-disagreement, the disagreement. Null for a conversation
    */
@@ -4392,6 +4392,56 @@ export type TaskMoveResponseDto = {
   why: string | null;
 };
 
+export type ProposalBlockerResponseDto = {
+  taskId: string;
+  title: string;
+};
+
+export type ProposalResponseDto = {
+  lineId: string;
+  lineName: string | null;
+  stationId: string;
+  stationName: string | null;
+  stationColor: string | null;
+  /**
+   * The position of the station on its line, from 0
+   */
+  stationPosition: number | null;
+  /**
+   * How many stations its line has
+   */
+  stationCount: number | null;
+  title: string;
+  description: string | null;
+  state: 'open' | 'accepted' | 'created' | 'dismissed' | 'replaced';
+  /**
+   * The task it became, once created
+   */
+  taskId: string | null;
+  /**
+   * The earlier proposals it waits for, by the position of their message in a chat or by their number on a task. Each must become a task before this one can
+   */
+  blockedBy: Array<number>;
+  /**
+   * The existing tasks of the team it waits for. It starts when each is completed
+   */
+  blockedByTasks: Array<ProposalBlockerResponseDto>;
+};
+
+export type TaskProposalResponseDto = {
+  /**
+   * Its number on the task, from 1
+   */
+  number: number;
+  /**
+   * The run that proposed it
+   */
+  runId: string;
+  proposedAt: string;
+  attachments: Array<AttachmentResponseDto>;
+  proposal: ProposalResponseDto;
+};
+
 export type AddTaskRequestDto = {
   title: string;
   /**
@@ -4582,33 +4632,6 @@ export type ChatTraceResponseDto = {
   title: string;
 };
 
-export type ChatProposalResponseDto = {
-  lineId: string;
-  lineName: string | null;
-  stationId: string;
-  stationName: string | null;
-  stationColor: string | null;
-  /**
-   * The position of the station on its line, from 0
-   */
-  stationPosition: number | null;
-  /**
-   * How many stations its line has
-   */
-  stationCount: number | null;
-  title: string;
-  description: string | null;
-  state: 'open' | 'accepted' | 'created' | 'dismissed' | 'replaced';
-  /**
-   * The task it became, once created
-   */
-  taskId: string | null;
-  /**
-   * The messages of the proposals in this chat that it waits for. Each must become a task before this one can
-   */
-  blockedBy: Array<number>;
-};
-
 export type ChatPullRequestResponseDto = {
   /**
    * The task that tracks the pull request
@@ -4651,7 +4674,7 @@ export type ChatMessageResponseDto = {
    * Traces shared with the agent
    */
   traces: Array<ChatTraceResponseDto>;
-  proposal: ChatProposalResponseDto | null;
+  proposal: ProposalResponseDto | null;
   /**
    * The pull request the agent opened, on an opened message
    */
@@ -18217,6 +18240,155 @@ export type ListTaskMovesResponses = {
 };
 
 export type ListTaskMovesResponse = ListTaskMovesResponses[keyof ListTaskMovesResponses];
+
+export type ListTaskProposalsData = {
+  body?: never;
+  path: {
+    teamId: string;
+    taskId: string;
+  };
+  query?: {
+    /**
+     * Only the proposals of this run
+     */
+    runId?: string;
+  };
+  url: '/teams/{teamId}/tasks/{taskId}/proposals';
+};
+
+export type ListTaskProposalsErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such task, or not the viewer's
+   */
+  404: unknown;
+};
+
+export type ListTaskProposalsResponses = {
+  200: Array<TaskProposalResponseDto>;
+};
+
+export type ListTaskProposalsResponse = ListTaskProposalsResponses[keyof ListTaskProposalsResponses];
+
+export type AcceptTaskProposalData = {
+  body?: never;
+  path: {
+    teamId: string;
+    taskId: string;
+    number: number;
+  };
+  query?: never;
+  url: '/teams/{teamId}/tasks/{taskId}/proposals/{number}/acceptance';
+};
+
+export type AcceptTaskProposalErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team, nor a workspace admin
+   */
+  403: unknown;
+  /**
+   * No such task for this caller
+   */
+  404: unknown;
+  /**
+   * The proposal is already decided, or an earlier proposal it waits for is not a task yet
+   */
+  409: unknown;
+};
+
+export type AcceptTaskProposalResponses = {
+  /**
+   * The task is being created
+   */
+  204: void;
+};
+
+export type AcceptTaskProposalResponse = AcceptTaskProposalResponses[keyof AcceptTaskProposalResponses];
+
+export type RestoreTaskProposalData = {
+  body?: never;
+  path: {
+    teamId: string;
+    taskId: string;
+    number: number;
+  };
+  query?: never;
+  url: '/teams/{teamId}/tasks/{taskId}/proposals/{number}/dismissal';
+};
+
+export type RestoreTaskProposalErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team, nor a workspace admin
+   */
+  403: unknown;
+  /**
+   * No such task for this caller
+   */
+  404: unknown;
+  /**
+   * The proposal is not dismissed or replaced
+   */
+  409: unknown;
+};
+
+export type RestoreTaskProposalResponses = {
+  /**
+   * The proposal is open again
+   */
+  204: void;
+};
+
+export type RestoreTaskProposalResponse = RestoreTaskProposalResponses[keyof RestoreTaskProposalResponses];
+
+export type DismissTaskProposalData = {
+  body?: never;
+  path: {
+    teamId: string;
+    taskId: string;
+    number: number;
+  };
+  query?: never;
+  url: '/teams/{teamId}/tasks/{taskId}/proposals/{number}/dismissal';
+};
+
+export type DismissTaskProposalErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team, nor a workspace admin
+   */
+  403: unknown;
+  /**
+   * No such task for this caller
+   */
+  404: unknown;
+  /**
+   * The proposal is already decided
+   */
+  409: unknown;
+};
+
+export type DismissTaskProposalResponses = {
+  /**
+   * The proposal was dismissed
+   */
+  204: void;
+};
+
+export type DismissTaskProposalResponse = DismissTaskProposalResponses[keyof DismissTaskProposalResponses];
 
 export type ReadTaskTraceData = {
   body?: never;

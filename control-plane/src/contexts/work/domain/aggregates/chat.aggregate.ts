@@ -42,6 +42,10 @@ import { UnknownStationError } from '@work/domain/exceptions/unknown-station.err
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import { chatUnread } from '@work/domain/services/chat-inbox';
 import { chatPlacement } from '@work/domain/services/chat-placement';
+import {
+  type NumberedProposal,
+  ProposalList,
+} from '@work/domain/services/proposal-list';
 import { TraceAccess } from '@work/domain/services/trace-access';
 import type { AttachmentId } from '@work/domain/value-objects/attachment-id.vo';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
@@ -58,6 +62,7 @@ import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import type { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
+import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import type { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import type { PullRequestStep } from '@work/domain/value-objects/pull-request-step';
 import { Resume } from '@work/domain/value-objects/resume.vo';
@@ -66,11 +71,6 @@ import type { TaskDescription } from '@work/domain/value-objects/task-descriptio
 import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import type { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
 import { WorkingCopyRelease } from '@work/domain/value-objects/working-copy-release.vo';
-
-export interface NumberedProposal {
-  readonly number: number;
-  readonly proposal: TaskProposal;
-}
 
 export interface ChatRunEnding {
   readonly session: HarnessSession | null;
@@ -856,13 +856,17 @@ export class Chat extends EventRecorder {
     attachments?: readonly Attachment[];
     replaces?: readonly number[];
     blockedBy?: readonly number[];
+    blockedByTasks?: readonly TaskId[];
     at: Date;
   }): Chat {
     const replaced = this.replacedBy(input.replaces ?? [], input.at);
     const message = ChatMessage.propose({
       ...input,
       position: this.proposalPositionFor(input.runId),
-      blockedBy: replaced.chat.proposalPositionsOf(input.blockedBy ?? []),
+      blockedBy: ProposalList.positionsOf(
+        replaced.chat.proposals,
+        input.blockedBy ?? [],
+      ),
     });
     const proposed = replaced.chat.with({
       messages: [...replaced.chat.messages, message],
@@ -898,70 +902,17 @@ export class Chat extends EventRecorder {
     numbers: readonly number[],
     at: Date,
   ): { chat: Chat; positions: MessagePosition[] } {
-    const named = numbers.map((number) => {
-      const found = this.proposals.find((each) => each.number === number);
-
-      if (!found) {
-        throw new InvalidChatTransitionError(
-          `Chat ${this.id.value} has no proposal ${number} to replace.`,
-        );
-      }
-
-      return found.proposal;
-    });
-    const open = named.filter((proposal) => proposal.isOpen);
+    const replaced = ProposalList.replacedBy(this.proposals, numbers, at);
 
     return {
-      chat: open.reduce<Chat>(
-        (chat, proposal) => chat.replaceProposal(proposal.replace(at)),
+      chat: replaced.reduce<Chat>(
+        (chat, proposal) => chat.replaceProposal(proposal),
         this,
       ),
-      positions: open.map((proposal) => proposal.position),
+      positions: replaced.map((proposal) =>
+        MessagePosition.of(proposal.position.value),
+      ),
     };
-  }
-
-  private proposalPositionsOf(
-    numbers: readonly number[],
-  ): readonly MessagePosition[] {
-    return [...new Set(numbers)].map((number) => {
-      const found = this.proposals.find((each) => each.number === number);
-
-      if (!found) {
-        throw new InvalidChatTransitionError(
-          `Chat ${this.id.value} has no proposal ${number} to wait for.`,
-        );
-      }
-
-      if (!found.proposal.blocks) {
-        throw new InvalidChatTransitionError(
-          `Proposal ${number} is ${found.proposal.state}. A proposal cannot wait for it.`,
-        );
-      }
-
-      return found.proposal.position;
-    });
-  }
-
-  private blockersOf(proposal: TaskProposal): readonly TaskId[] {
-    return proposal.blockedBy.flatMap((position) => {
-      const earlier = this.proposalAt(position);
-
-      if (earlier.taskId) {
-        return [earlier.taskId];
-      }
-
-      if (earlier.blocks) {
-        const number =
-          this.proposals.find((each) => each.proposal.equals(earlier))
-            ?.number ?? position.value;
-
-        throw new InvalidChatTransitionError(
-          `This proposal waits for proposal ${number}. Create that task first.`,
-        );
-      }
-
-      return [];
-    });
   }
 
   proposalPositionFor(runId: RunId): MessagePosition {
@@ -990,14 +941,13 @@ export class Chat extends EventRecorder {
     this.assertStarter(by);
 
     const proposal = this.proposalAt(position).accept(at);
-    const blockedBy = this.blockersOf(proposal);
+    const blockedBy = ProposalList.blockersOf(this.proposals, proposal);
     const next = this.replaceProposal(proposal);
 
     next.record(
       new ProposalAccepted(
-        this.id,
+        ProposalOrigin.inChat({ chatId: this.id, position }),
         this.workspaceId,
-        position,
         proposal.placement,
         proposal.title,
         proposal.description,
@@ -1031,7 +981,13 @@ export class Chat extends EventRecorder {
   }
 
   recordAcceptanceFailure(position: MessagePosition, at: Date): Chat {
-    const proposal = this.replaceProposal(this.proposalAt(position).reopen());
+    const accepted = this.proposalAt(position);
+
+    if (!accepted.awaitsTask) {
+      return this;
+    }
+
+    const proposal = this.replaceProposal(accepted.reopen());
     const reopened = proposal.resolvedAt
       ? proposal.with({ resolvedAt: null, reopenedAt: at })
       : proposal;
@@ -1126,7 +1082,7 @@ export class Chat extends EventRecorder {
   private replaceProposal(proposal: TaskProposal): Chat {
     return this.with({
       messages: this.messages.map((message) =>
-        message.position.equals(proposal.position)
+        message.position.value === proposal.position.value
           ? message.withProposal(proposal)
           : message,
       ),

@@ -1,6 +1,7 @@
 import { StationAlertCard } from '@/components/features/inbox/alerts/StationAlertCard';
 import { ProposedMemories } from '@/components/features/inbox/memories/ProposedMemories';
 import { JudgeQuestionPart } from '@/components/features/inbox/parts/JudgeQuestionPart';
+import { RunProposedTasks } from '@/components/features/inbox/proposals/RunProposedTasks';
 import { type InboxItem, type InboxPart, requestPartsOf } from '@/lib/inbox';
 import { SettledPartContext } from '@/lib/settled-part';
 import { cn } from '@/lib/utils';
@@ -19,6 +20,7 @@ const PART_TITLES: Record<NonNullable<InboxPart['form']>, string> = {
   'judge-disagreement': 'Judge question',
   memories: 'Proposed memories',
   alert: 'Station alert',
+  'task-proposals': 'Proposed tasks',
 };
 
 function PartBody({
@@ -53,6 +55,15 @@ function PartBody({
     case 'alert':
       return (
         <StationAlertCard slug={slug} teamId={item.teamId} alertId={about} />
+      );
+    case 'task-proposals':
+      return (
+        <RunProposedTasks
+          slug={slug}
+          teamId={item.teamId}
+          taskId={item.taskId}
+          runId={about}
+        />
       );
     case null:
       return null;

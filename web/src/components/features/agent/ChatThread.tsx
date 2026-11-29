@@ -29,9 +29,9 @@ import {
   type ChatMoment,
   momentsOf,
   phaseOf,
-  type Proposal,
   proposalsWaitedFor,
   runsOfTurn,
+  stillOpen,
   turnsOf,
 } from '@/lib/chat';
 import {
@@ -46,11 +46,6 @@ import {
 } from '@/lib/inbox';
 import { TURNS_SHOWN_FIRST } from '@/lib/turns';
 import { cn } from '@/lib/utils';
-
-const STILL_OPEN: ReadonlySet<Proposal['state']> = new Set([
-  'open',
-  'accepted',
-]);
 
 const ARRIVING =
   'motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:animate-in motion-safe:duration-200';
@@ -107,7 +102,7 @@ export function ChatThread({
   const tray = useDecisionTray(
     `chat-${chat.id}`,
     moments.flatMap((moment): DockedDecision[] => {
-      if (moment.kind === 'proposed' && STILL_OPEN.has(moment.proposal.state)) {
+      if (moment.kind === 'proposed' && stillOpen(moment.proposal)) {
         return [
           {
             id: moment.key,

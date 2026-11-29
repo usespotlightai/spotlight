@@ -1,7 +1,6 @@
 import type { ChatDto, ChatSummaryDto } from '@work/application/dto/chat.dto';
 import {
   ChatMessageResponseDto,
-  ChatProposalResponseDto,
   ChatPullRequestResponseDto,
   ChatResponseDto,
   ChatSetupResponseDto,
@@ -11,6 +10,7 @@ import {
 } from '@work/presentation/http/dto/chat.response.dto';
 import { InboxAuthorResponseDto } from '@work/presentation/http/dto/inbox.response.dto';
 import { AttachmentHttpMapper } from '@work/presentation/http/mappers/attachment.http.mapper';
+import { ProposalHttpMapper } from '@work/presentation/http/mappers/proposal.http.mapper';
 
 export const ChatHttpMapper = {
   summaryToResponse(dto: ChatSummaryDto): ChatSummaryResponseDto {
@@ -59,20 +59,7 @@ export const ChatHttpMapper = {
               (each) => new ChatTraceResponseDto(each.taskId, each.title),
             ),
             message.proposal
-              ? new ChatProposalResponseDto(
-                  message.proposal.lineId,
-                  message.proposal.lineName,
-                  message.proposal.stationId,
-                  message.proposal.stationName,
-                  message.proposal.stationColor,
-                  message.proposal.stationPosition,
-                  message.proposal.stationCount,
-                  message.proposal.title,
-                  message.proposal.description,
-                  message.proposal.state,
-                  message.proposal.taskId,
-                  message.proposal.blockedBy,
-                )
+              ? ProposalHttpMapper.toResponse(message.proposal)
               : null,
             message.pullRequest
               ? new ChatPullRequestResponseDto(

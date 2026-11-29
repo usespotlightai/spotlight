@@ -142,6 +142,7 @@ describe('momentsOf', () => {
         state: 'open',
         taskId: null,
         blockedBy: [],
+        blockedByTasks: [],
       },
     });
     const running = (ms: number) =>
@@ -236,6 +237,7 @@ describe('momentsOf', () => {
             state: 'open',
             taskId: null,
             blockedBy: [],
+            blockedByTasks: [],
           },
         }),
       ],
@@ -682,6 +684,7 @@ describe('a proposal that waits for others', () => {
     position: number,
     title: string,
     blockedBy: number[] = [],
+    blockedByTasks: { taskId: string; title: string }[] = [],
   ): ChatMessage =>
     message({
       position,
@@ -700,6 +703,7 @@ describe('a proposal that waits for others', () => {
         state: 'open',
         taskId: null,
         blockedBy,
+        blockedByTasks,
       },
     });
 
@@ -714,5 +718,17 @@ describe('a proposal that waits for others', () => {
     expect(
       first.proposal && proposalsWaitedFor(messages, first.proposal),
     ).toEqual([]);
+  });
+
+  it('names the existing tasks it waits for after the earlier proposals', () => {
+    const first = proposed(1, 'Web 1/4');
+    const second = proposed(2, 'Web 2/4', [1], [
+      { taskId: 'task_api', title: 'API: add priority' },
+    ]);
+
+    expect(
+      second.proposal &&
+        proposalsWaitedFor([message({}), first, second], second.proposal),
+    ).toEqual(['Web 1/4', 'API: add priority']);
   });
 });

@@ -105,6 +105,39 @@ type Row = typeof task.$inferSelect;
 type NoteRow = typeof taskNote.$inferSelect;
 type AttachmentRow = typeof taskAttachment.$inferSelect;
 
+const proposalOriginOf = (
+  row: Pick<
+    Row,
+    | 'proposedInChatId'
+    | 'proposedInPosition'
+    | 'proposedByTaskId'
+    | 'proposedByNumber'
+  >,
+): ProposalOrigin | null => {
+  if (row.proposedInChatId !== null && row.proposedInPosition !== null) {
+    return ProposalOrigin.inChat({
+      chatId: ChatId.of(row.proposedInChatId),
+      position: MessagePosition.of(row.proposedInPosition),
+    });
+  }
+
+  if (row.proposedByTaskId !== null && row.proposedByNumber !== null) {
+    return ProposalOrigin.byTask({
+      taskId: TaskId.of(row.proposedByTaskId),
+      number: row.proposedByNumber,
+    });
+  }
+
+  return null;
+};
+
+const proposalOriginRow = (origin: ProposalOrigin | null) => ({
+  proposedInChatId: origin?.kind === 'chat' ? origin.chatId.value : null,
+  proposedInPosition: origin?.kind === 'chat' ? origin.position.value : null,
+  proposedByTaskId: origin?.kind === 'task' ? origin.taskId.value : null,
+  proposedByNumber: origin?.kind === 'task' ? origin.number : null,
+});
+
 const toAttachments = (
   rows: readonly AttachmentRow[],
   at: number | null,
@@ -268,13 +301,7 @@ const toTask = (
       : null,
     createdBy: nonEmpty(row.createdById) ? UserId.of(row.createdById) : null,
     openedFrom: TaskOrigin.decode(row.openedFrom),
-    proposedIn:
-      row.proposedInChatId !== null && row.proposedInPosition !== null
-        ? ProposalOrigin.of({
-            chatId: ChatId.of(row.proposedInChatId),
-            position: MessagePosition.of(row.proposedInPosition),
-          })
-        : null,
+    proposedIn: proposalOriginOf(row),
     assignee: nonEmpty(row.assigneeId) ? UserId.of(row.assigneeId) : null,
     finishedAt: row.finishedAt,
     draftGeneration: DraftGeneration.of(row.draftGeneration),
@@ -407,8 +434,7 @@ export class DrizzleTaskRepository implements TaskRepository {
         originStationId: added.originStationId?.value ?? null,
         createdById: added.createdBy?.value ?? null,
         openedFrom: added.openedFrom.encoded,
-        proposedInChatId: added.proposedIn?.chatId.value ?? null,
-        proposedInPosition: added.proposedIn?.position.value ?? null,
+        ...proposalOriginRow(added.proposedIn),
         assigneeId: added.assignee?.value ?? null,
         reviewedPullRequest: added.reviewedPullRequest?.url.value ?? null,
         reviewFromOutside: added.fromOutside,
@@ -459,12 +485,10 @@ export class DrizzleTaskRepository implements TaskRepository {
 
       if (
         written.proposedIn &&
-        violates(error, UNIQUE_VIOLATION, 'task_proposed_in_uidx')
+        (violates(error, UNIQUE_VIOLATION, 'task_proposed_in_uidx') ||
+          violates(error, UNIQUE_VIOLATION, 'task_proposed_by_uidx'))
       ) {
-        throw new ProposalAlreadyOpenedError(
-          written.proposedIn.chatId.value,
-          written.proposedIn.position.value,
-        );
+        throw new ProposalAlreadyOpenedError(written.proposedIn);
       }
 
       throw error;

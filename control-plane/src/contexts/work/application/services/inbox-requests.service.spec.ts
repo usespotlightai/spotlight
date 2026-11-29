@@ -158,4 +158,61 @@ describe('InboxRequests', () => {
     expect(fresh.stored).toHaveLength(1);
     expect(fresh.stored[0]?.open).toBe(true);
   });
+
+  it('asks again: opens a request, brings back a settled one, and leaves one a person resolved until it asks more', async () => {
+    const { inboxRequests, stored } = asiding();
+    const proposals: InboxRequestOf = {
+      taskId: TASK,
+      form: 'task-proposals',
+      about: 'run_1',
+    };
+
+    await inboxRequests.askAgain({ ...proposals, asks: 2 });
+    await inboxRequests.resolve(proposals);
+    await inboxRequests.askAgain({ ...proposals, asks: 1 });
+
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.open).toBe(true);
+    expect(stored[0]?.asks.value).toBe(1);
+
+    stored.splice(
+      0,
+      stored.length,
+      ...stored.map((each) => each.resolve(NOW, true)),
+    );
+    await inboxRequests.askAgain({ ...proposals, asks: 1 });
+
+    expect(stored[0]?.open).toBe(false);
+
+    await inboxRequests.askAgain({ ...proposals, asks: 2 });
+
+    expect(stored[0]?.open).toBe(true);
+    expect(stored[0]?.asks.value).toBe(2);
+  });
+
+  it('settles: resolves an open request, makes none, and lets a new proposal through once everything a person muted was decided', async () => {
+    const { inboxRequests, stored } = asiding();
+    const proposals: InboxRequestOf = {
+      taskId: TASK,
+      form: 'task-proposals',
+      about: 'run_1',
+    };
+
+    await inboxRequests.settle(proposals);
+
+    expect(stored).toHaveLength(0);
+
+    await inboxRequests.askAgain({ ...proposals, asks: 3 });
+    stored.splice(
+      0,
+      stored.length,
+      ...stored.map((each) => each.resolve(NOW, true)),
+    );
+    await inboxRequests.settle(proposals);
+    await inboxRequests.askAgain({ ...proposals, asks: 1 });
+
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.open).toBe(true);
+    expect(stored[0]?.asks.value).toBe(1);
+  });
 });

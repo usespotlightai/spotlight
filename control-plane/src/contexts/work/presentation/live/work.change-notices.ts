@@ -57,6 +57,12 @@ import type { TaskNoted } from '@work/domain/events/task-noted.event';
 import type { TaskNotesAcknowledged } from '@work/domain/events/task-notes-acknowledged.event';
 import type { TaskOpened } from '@work/domain/events/task-opened.event';
 import type { TaskPassed } from '@work/domain/events/task-passed.event';
+import type { TaskProposalAcceptanceFailed } from '@work/domain/events/task-proposal-acceptance-failed.event';
+import type { TaskProposalBecameTask } from '@work/domain/events/task-proposal-became-task.event';
+import type { TaskProposalDismissed } from '@work/domain/events/task-proposal-dismissed.event';
+import type { TaskProposalRestored } from '@work/domain/events/task-proposal-restored.event';
+import type { TaskProposalsReplaced } from '@work/domain/events/task-proposals-replaced.event';
+import type { TaskProposedByRun } from '@work/domain/events/task-proposed-by-run.event';
 import type { TaskProposed } from '@work/domain/events/task-proposed.event';
 import type { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
 import type { TaskPullRequestReopened } from '@work/domain/events/task-pull-request-reopened.event';
@@ -118,6 +124,12 @@ type TaskEvent =
   | TaskMoved
   | TaskOpened
   | TaskPassed
+  | TaskProposedByRun
+  | TaskProposalAcceptanceFailed
+  | TaskProposalBecameTask
+  | TaskProposalDismissed
+  | TaskProposalRestored
+  | TaskProposalsReplaced
   | PullRequestOpened
   | PullRequestReviewTaken
   | TaskRunAssigned
@@ -184,6 +196,12 @@ const TASK_KINDS = [
   'task.moved',
   'task.opened',
   'task.passed',
+  'task.proposed-by-run',
+  'task.proposal-acceptance-failed',
+  'task.proposal-became-task',
+  'task.proposal-dismissed',
+  'task.proposal-restored',
+  'task.proposals-replaced',
   'task.pull-request-opened',
   'task.pull-request-review-taken',
   'task.run-assigned',
@@ -211,12 +229,16 @@ export const WORK_CHANGE_NOTICES: readonly ChangeNoticeMapper[] = [
       changedFor(event.by.value, 'chat', { chatId: event.chatId.value }),
   ),
   noticing<ProposalAccepted>(
-    'work.chat-proposal-accepted',
-    ['chat.proposal-accepted'],
+    'work.proposal-accepted',
+    ['proposal.accepted'],
     (event) =>
-      changedFor(event.acceptedBy.value, 'chat', {
-        chatId: event.chatId.value,
-      }),
+      event.origin.kind === 'chat'
+        ? changedFor(event.acceptedBy.value, 'chat', {
+            chatId: event.origin.chatId.value,
+          })
+        : changedIn(event.workspaceId.value, 'task', {
+            taskId: event.origin.taskId.value,
+          }),
   ),
   noticing<TaskEvent>('work.task-changed', TASK_KINDS, (event) =>
     changedIn(event.workspaceId.value, 'task', { taskId: event.taskId.value }),

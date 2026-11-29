@@ -13,7 +13,8 @@ type TaskArgs = {
     | 'task_postgres'
     | 'task_search'
     | 'task_latency'
-    | 'task_billing';
+    | 'task_billing'
+    | 'task_retry_after';
   readonly preferred: EditorApp;
   readonly editor: 'closed' | 'menu' | 'setup';
   readonly hold: 'none' | 'taken' | 'yours';
@@ -62,6 +63,7 @@ const meta = {
         task_search: 'Completed',
         task_latency: 'From an integration',
         task_billing: 'In Backlog',
+        task_retry_after: 'Tasks proposed',
       }),
       preferred: choice('Editor chosen last', EDITOR_NAMES),
       editor: choice('Open in an editor', {
@@ -173,6 +175,10 @@ export const FromAnIntegration: StoryObj<typeof meta> = {
 
 export const SendBack: StoryObj<typeof meta> = {
   args: { task: 'task_postgres', sendBack: 'dialog' },
+};
+
+export const ProposedTasks: StoryObj<typeof meta> = {
+  args: { task: 'task_retry_after' },
 };
 
 export const Held: StoryObj<typeof meta> = {

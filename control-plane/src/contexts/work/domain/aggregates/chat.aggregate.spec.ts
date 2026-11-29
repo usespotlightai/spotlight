@@ -39,6 +39,7 @@ import { TaskProposed } from '@work/domain/events/task-proposed.event';
 import { InvalidAttachmentError } from '@work/domain/exceptions/invalid-attachment.error';
 import { InvalidChatMessageError } from '@work/domain/exceptions/invalid-chat-message.error';
 import { InvalidChatTransitionError } from '@work/domain/exceptions/invalid-chat-transition.error';
+import { InvalidTaskProposalError } from '@work/domain/exceptions/invalid-task-proposal.error';
 import { MixedRunnerImagesError } from '@work/domain/exceptions/mixed-runner-images.error';
 import { NotASetupChatError } from '@work/domain/exceptions/not-a-setup-chat.error';
 import { NotTheChatStarterError } from '@work/domain/exceptions/not-the-chat-starter.error';
@@ -60,6 +61,7 @@ import {
 import { Mark } from '@work/domain/value-objects/mark.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
+import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
 import { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
@@ -873,6 +875,7 @@ describe('Chat', () => {
       .recordAcceptanceFailure(SECOND, LATER);
 
     expect(reopened.proposalAt(SECOND).isOpen).toBe(true);
+    expect(reopened.recordAcceptanceFailure(SECOND, LATER)).toBe(reopened);
   });
 
   it('dismisses a proposal once, saying so', () => {
@@ -881,7 +884,7 @@ describe('Chat', () => {
     expect(dismissed.proposalAt(SECOND).state).toBe('dismissed');
     expect(dismissed.pullEvents()).toEqual([expect.any(ProposalDismissed)]);
     expect(() => dismissed.accept(SECOND, LEON, LATER)).toThrow(
-      InvalidChatTransitionError,
+      InvalidTaskProposalError,
     );
   });
 
@@ -905,7 +908,7 @@ describe('Chat', () => {
 
   it('opens again only a dismissed or replaced proposal', () => {
     expect(() => proposing().restoreProposal(SECOND, LEON, LATER)).toThrow(
-      InvalidChatTransitionError,
+      InvalidTaskProposalError,
     );
   });
 
@@ -977,7 +980,7 @@ describe('Chat', () => {
         replaces: [4],
         at: LATER,
       }),
-    ).toThrow(InvalidChatTransitionError);
+    ).toThrow(InvalidTaskProposalError);
   });
 
   describe('a plan of tasks that wait for each other', () => {
@@ -998,11 +1001,9 @@ describe('Chat', () => {
 
     it('names, by number, the earlier proposals a proposal waits for', () => {
       expect(waiting(proposing(), [1]).proposalAt(THIRD).blockedBy).toEqual([
-        SECOND,
+        ProposalPosition.of(SECOND.value),
       ]);
-      expect(() => waiting(proposing(), [2])).toThrow(
-        InvalidChatTransitionError,
-      );
+      expect(() => waiting(proposing(), [2])).toThrow(InvalidTaskProposalError);
     });
 
     it('creates a waiting task only once the task it waits for exists, and blocks it by that task', () => {
@@ -1023,6 +1024,39 @@ describe('Chat', () => {
         .find((each) => each instanceof ProposalAccepted);
 
       expect(accepted?.blockedBy).toEqual([TaskId.of('task_1')]);
+    });
+
+    it('also waits for the existing tasks it names, once created', () => {
+      const planned = proposing().propose({
+        runId: RunId.of('run_1'),
+        placement: ProposalPlacement.of({
+          lineId: LineId.of('line_1'),
+          stationId: StationId.of('station_1'),
+        }),
+        title: TaskTitle.of('Back off with jitter'),
+        description: null,
+        base: null,
+        blockedBy: [1],
+        blockedByTasks: [TaskId.of('task_api'), TaskId.of('task_api')],
+        at: LATER,
+      });
+      const first = planned
+        .accept(SECOND, LEON, LATER)
+        .proposalBecame(SECOND, TaskId.of('task_1'), LATER);
+      first.pullEvents();
+
+      const accepted = first
+        .accept(THIRD, LEON, LATER)
+        .pullEvents()
+        .find((each) => each instanceof ProposalAccepted);
+
+      expect(planned.proposalAt(THIRD).blockedByTasks).toEqual([
+        TaskId.of('task_api'),
+      ]);
+      expect(accepted?.blockedBy).toEqual([
+        TaskId.of('task_1'),
+        TaskId.of('task_api'),
+      ]);
     });
 
     it('cannot wait for a proposal the person dismissed, nor for one it replaces', () => {
@@ -1060,7 +1094,7 @@ describe('Chat', () => {
   it('never creates a task from a proposal nobody accepted', () => {
     expect(() =>
       proposing().proposalBecame(SECOND, TaskId.of('task_1'), LATER),
-    ).toThrow(InvalidChatTransitionError);
+    ).toThrow(InvalidTaskProposalError);
   });
 
   it('has no proposal where there is only a message', () => {

@@ -2,6 +2,7 @@ import type { RepositorySettingsPort } from '@github/application/ports/repositor
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
 import type { AttachmentCopies } from '@work/application/services/attachment-copies';
@@ -11,12 +12,25 @@ import { requestedBase } from '@work/application/services/requested-base';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import type { ProposalAccepted } from '@work/domain/events/proposal-accepted.event';
 import type { TaskOpened } from '@work/domain/events/task-opened.event';
+import { DispatchVersionConflictError } from '@work/domain/exceptions/dispatch-version-conflict.error';
 import { ProposalAlreadyOpenedError } from '@work/domain/exceptions/proposal-already-opened.error';
+import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-conflict.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import type { TaskProposalSetRepository } from '@work/domain/repositories/task-proposal-set.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { Blocking } from '@work/domain/services/blocking';
 import { Placement } from '@work/domain/services/placement';
-import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
+import type { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
+
+const copiedFrom = (origin: ProposalOrigin): string =>
+  origin.kind === 'chat'
+    ? `${origin.chatId.value}-${origin.position.value}`
+    : `${origin.taskId.value}-p${origin.number}`;
+
+const refusedForGood = (error: unknown): error is DomainError =>
+  error instanceof DomainError &&
+  !(error instanceof TaskVersionConflictError) &&
+  !(error instanceof DispatchVersionConflictError);
 
 export interface ProposalAcceptances {
   onProposalAccepted(event: ProposalAccepted): Promise<void>;
@@ -27,6 +41,7 @@ export interface ProposalAcceptances {
 export class CreateTaskFromProposal implements ProposalAcceptances {
   constructor(
     private readonly chats: ChatRepository,
+    private readonly proposalSets: TaskProposalSetRepository,
     private readonly lines: LineMapsPort,
     private readonly placements: TaskPlacementsPort,
     private readonly createTask: CreateTask,
@@ -42,25 +57,22 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
   ) {}
 
   async onProposalAccepted(event: ProposalAccepted): Promise<void> {
+    if (!(await this.stillAccepted(event.origin))) {
+      return;
+    }
+
     const line = await this.lines.find(event.placement.lineId);
     const station = line?.stationAt(event.placement.stationId);
 
     if (!line || !station || !line.workspaceId.equals(event.workspaceId)) {
-      const chat = await this.chats.find(event.chatId);
-
-      if (chat) {
-        await this.chats.save(
-          chat.recordAcceptanceFailure(event.position, this.clock.now()),
-        );
-      }
-
+      await this.reopen(event.origin);
       return;
     }
 
     const attachments = await this.copies.copy(
       event.workspaceId,
       event.attachments,
-      (place) => `${event.chatId.value}-${event.position.value}-task-${place}`,
+      (place) => `${copiedFrom(event.origin)}-task-${place}`,
     );
 
     const base = await requestedBase(this.settings, line, event.base);
@@ -90,10 +102,7 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
               (await this.placements.placementsAt(at)).map((each) => each.rank),
             ),
             createdBy: event.acceptedBy,
-            proposedIn: ProposalOrigin.of({
-              chatId: event.chatId,
-              position: event.position,
-            }),
+            proposedIn: event.origin,
             now: this.clock.now(),
             newId: () => this.ids.generate(),
           }),
@@ -101,29 +110,77 @@ export class CreateTaskFromProposal implements ProposalAcceptances {
         });
       });
     } catch (error) {
-      if (!(error instanceof ProposalAlreadyOpenedError)) {
+      if (error instanceof ProposalAlreadyOpenedError) {
+        return;
+      }
+
+      if (!refusedForGood(error)) {
         throw error;
       }
+
+      await this.reopen(event.origin);
     }
   }
 
   async onTaskOpened(event: TaskOpened): Promise<void> {
-    if (!event.proposedIn) {
-      return;
+    const origin = event.proposedIn;
+
+    if (origin?.kind === 'chat') {
+      const chat = await this.chats.find(origin.chatId);
+
+      if (chat) {
+        await this.chats.save(
+          chat.proposalBecame(origin.position, event.taskId, this.clock.now()),
+        );
+      }
     }
 
-    const chat = await this.chats.find(event.proposedIn.chatId);
-
-    if (!chat) {
-      return;
-    }
-
-    await this.chats.save(
-      chat.proposalBecame(
-        event.proposedIn.position,
+    if (origin?.kind === 'task') {
+      const set = await this.proposalSets.find(origin.taskId);
+      const became = set?.proposalBecame(
+        origin.number,
         event.taskId,
         this.clock.now(),
-      ),
-    );
+      );
+
+      if (became && became !== set) {
+        await this.proposalSets.save(became);
+      }
+    }
+  }
+
+  private async stillAccepted(origin: ProposalOrigin): Promise<boolean> {
+    if (origin.kind === 'chat') {
+      const chat = await this.chats.find(origin.chatId);
+
+      return chat?.proposalAt(origin.position).awaitsTask ?? false;
+    }
+
+    const set = await this.proposalSets.find(origin.taskId);
+
+    return set?.entryOf(origin.number).proposal.awaitsTask ?? false;
+  }
+
+  private async reopen(origin: ProposalOrigin): Promise<void> {
+    if (origin.kind === 'chat') {
+      const chat = await this.chats.find(origin.chatId);
+      const reopened = chat?.recordAcceptanceFailure(
+        origin.position,
+        this.clock.now(),
+      );
+
+      if (reopened && reopened !== chat) {
+        await this.chats.save(reopened);
+      }
+
+      return;
+    }
+
+    const set = await this.proposalSets.find(origin.taskId);
+    const reopened = set?.recordAcceptanceFailure(origin.number);
+
+    if (reopened && reopened !== set) {
+      await this.proposalSets.save(reopened);
+    }
   }
 }

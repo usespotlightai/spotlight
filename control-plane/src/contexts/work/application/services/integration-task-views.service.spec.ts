@@ -108,7 +108,7 @@ describe('IntegrationTaskViews', () => {
       at: StationId.of('station_1'),
       title: TaskTitle.of('Fix the queue'),
       rank: TaskRank.of('i'),
-      proposedIn: ProposalOrigin.of({
+      proposedIn: ProposalOrigin.inChat({
         chatId: ChatId.of('chat_1'),
         position: MessagePosition.of(1),
       }),

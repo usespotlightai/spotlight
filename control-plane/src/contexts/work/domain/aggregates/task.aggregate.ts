@@ -56,6 +56,7 @@ import { AssignedToAnotherPersonError } from '@work/domain/exceptions/assigned-t
 import { DraftAlreadySentError } from '@work/domain/exceptions/draft-already-sent.error';
 import { HeldForAgentChatError } from '@work/domain/exceptions/held-for-agent-chat.error';
 import { InvalidApprovalAnswerError } from '@work/domain/exceptions/invalid-approval-answer.error';
+import { InvalidAttachmentError } from '@work/domain/exceptions/invalid-attachment.error';
 import { InvalidTaskBlockerError } from '@work/domain/exceptions/invalid-task-blocker.error';
 import { InvalidTaskTransitionError } from '@work/domain/exceptions/invalid-task-transition.error';
 import { MoveDeniedError } from '@work/domain/exceptions/move-denied.error';
@@ -117,6 +118,7 @@ import {
   type ApprovalDecision,
   type ApprovalEdits,
 } from '@work/domain/value-objects/approval.vo';
+import type { AttachmentId } from '@work/domain/value-objects/attachment-id.vo';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { AwaitedTurn } from '@work/domain/value-objects/awaited-turn.vo';
 import { Branch } from '@work/domain/value-objects/branch.vo';
@@ -1589,7 +1591,9 @@ export class Task extends EventRecorder {
   }
 
   marksWithProposal(chatMarks: readonly Mark[]): readonly Mark[] {
-    return this.proposedIn ? [...chatMarks, ...this.marks] : this.marks;
+    return this.proposedIn?.kind === 'chat'
+      ? [...chatMarks, ...this.marks]
+      : this.marks;
   }
 
   holdsMark(mark: Mark): HeldMark | null {
@@ -2901,6 +2905,24 @@ export class Task extends EventRecorder {
       ...this.attachments,
       ...this.notes.flatMap((note) => note.attachments),
     ];
+  }
+
+  attachmentsOf(ids: readonly AttachmentId[]): readonly Attachment[] {
+    const distinct = ids.filter(
+      (id, at) => ids.findIndex((each) => each.equals(id)) === at,
+    );
+
+    return distinct.map((id) => {
+      const found = this.allAttachments.find((each) => each.id.equals(id));
+
+      if (!found) {
+        throw new InvalidAttachmentError(
+          `${id.value} is not attached to task ${this.id.value}`,
+        );
+      }
+
+      return found;
+    });
   }
 
   acknowledgeUpTo(by: RunId, position: NotePosition, at: Date): Task {

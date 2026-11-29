@@ -1,4 +1,5 @@
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { InvalidTaskBlockerError } from '@work/domain/exceptions/invalid-task-blocker.error';
@@ -30,6 +31,32 @@ const openAmong = (
     .map((each) => each.task);
 
 export const Blocking = {
+  forProposal(
+    workspaceId: WorkspaceId,
+    teamId: TeamId,
+    blockers: readonly Blocker[],
+  ): readonly TaskId[] {
+    for (const { task: blocker, line } of blockers) {
+      if (!blocker.workspaceId.equals(workspaceId)) {
+        throw new UnknownTaskError(blocker.id.value);
+      }
+
+      if (!line.teamId.equals(teamId)) {
+        throw new InvalidTaskBlockerError(
+          `Task ${blocker.id.value} is on another team. A proposal can only wait for the open tasks of its team.`,
+        );
+      }
+
+      if (blocker.completedOn(line)) {
+        throw new InvalidTaskBlockerError(
+          `Task ${blocker.id.value} is completed. A proposal can only wait for open tasks.`,
+        );
+      }
+    }
+
+    return openAmong(workspaceId, blockers).map((each) => each.id);
+  },
+
   forNewTask(
     workspaceId: WorkspaceId,
     blockers: readonly Blocker[],

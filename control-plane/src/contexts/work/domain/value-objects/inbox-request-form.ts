@@ -4,6 +4,7 @@ export const INBOX_REQUEST_FORMS = [
   'memories',
   'alert',
   'judge-disagreement',
+  'task-proposals',
 ] as const;
 
 export type InboxRequestForm = (typeof INBOX_REQUEST_FORMS)[number];

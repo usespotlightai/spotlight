@@ -117,6 +117,19 @@ describe('TaskInbox.standingOf', () => {
     });
   });
 
+  it('previews a station question before newer task proposals, since proposals do not block the line', () => {
+    expect(TaskInbox.blocksTheLine('proposals')).toBe(false);
+    expect(
+      TaskInbox.standingOf([
+        part('question', 1),
+        part('proposals', 2, { asks: 2 }),
+      ]),
+    ).toMatchObject({
+      unreadCount: 3,
+      latest: { kind: 'question', count: 1 },
+    });
+  });
+
   it('previews how many judge questions are unread, and is quiet while only they are', () => {
     expect(TaskInbox.standingOf(disagreements)).toMatchObject({
       latest: { kind: 'judge-question', count: 3 },

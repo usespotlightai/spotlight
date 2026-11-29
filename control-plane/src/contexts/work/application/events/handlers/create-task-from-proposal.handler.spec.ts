@@ -21,10 +21,15 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { AttachmentCopies } from '@work/application/services/attachment-copies';
 import type { CreateTask } from '@work/application/services/create-task';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
+import { TaskProposalSet } from '@work/domain/aggregates/task-proposal-set.aggregate';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { ProposalAccepted } from '@work/domain/events/proposal-accepted.event';
 import { TaskOpened } from '@work/domain/events/task-opened.event';
+import { ProposalAlreadyOpenedError } from '@work/domain/exceptions/proposal-already-opened.error';
+import { TaskBranchTakenError } from '@work/domain/exceptions/task-branch-taken.error';
+import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-conflict.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import type { TaskProposalSetRepository } from '@work/domain/repositories/task-proposal-set.repository';
 import { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { Branch } from '@work/domain/value-objects/branch.vo';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
@@ -38,8 +43,10 @@ import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
+import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { Voice } from '@work/domain/value-objects/voice.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const NOW = new Date('2026-09-14T09:00:00.000Z');
@@ -111,9 +118,8 @@ const acceptedWith = (
   blockedBy: readonly TaskId[] = [],
 ) =>
   new ProposalAccepted(
-    accepted().id,
+    ProposalOrigin.inChat({ chatId: accepted().id, position: SECOND }),
     WorkspaceId.of('ws_1'),
-    SECOND,
     PLACED,
     TaskTitle.of('Back off exponentially'),
     null,
@@ -125,14 +131,69 @@ const acceptedWith = (
 
 const event = acceptedWith([]);
 
-const creating = (line: LineMap | null, stored: readonly Task[] = []) => {
+const PROPOSING = TaskId.of('task_plan');
+const BY_TASK = ProposalOrigin.byTask({ taskId: PROPOSING, number: 1 });
+
+const acceptedSet = () =>
+  TaskProposalSet.start({
+    taskId: PROPOSING,
+    workspaceId: WorkspaceId.of('ws_1'),
+  })
+    .propose({
+      by: { id: PROPOSING, currentRunId: RunId.of('run_1') },
+      runId: RunId.of('run_1'),
+      placement: PLACED,
+      title: TaskTitle.of('Back off exponentially'),
+      description: null,
+      base: null,
+      blockedByTasks: [PROPOSING],
+      at: NOW,
+    })
+    .accept(1, LEON, NOW);
+
+const acceptedOnTask = (attachments: readonly Attachment[] = []) =>
+  new ProposalAccepted(
+    BY_TASK,
+    WorkspaceId.of('ws_1'),
+    PLACED,
+    TaskTitle.of('Back off exponentially'),
+    null,
+    null,
+    attachments,
+    LEON,
+    [PROPOSING],
+  );
+
+const openedFrom = (origin: ProposalOrigin) =>
+  new TaskOpened(
+    TaskId.of('task_9'),
+    WorkspaceId.of('ws_1'),
+    TeamId.of('team_1'),
+    LineId.of('line_1'),
+    StationId.of('station_1'),
+    null,
+    NOW,
+    false,
+    origin,
+  );
+
+const creating = (
+  line: LineMap | null,
+  stored: readonly Task[] = [],
+  set: TaskProposalSet | null = acceptedSet(),
+) => {
   const save = vi.fn(async (_saved: Chat) => undefined);
+  const saveSet = vi.fn(async (_saved: TaskProposalSet) => undefined);
   const create = vi.fn(async ({ task }: { task: Task }) => task);
   const copy = vi.fn(async () => undefined);
   const handler = new CreateTaskFromProposal(
     partial<ChatRepository>({
       find: vi.fn(async () => accepted()),
       save,
+    }),
+    partial<TaskProposalSetRepository>({
+      find: vi.fn(async () => set),
+      save: saveSet,
     }),
     partial<LineMapsPort>({
       find: vi.fn(async () => line),
@@ -152,7 +213,7 @@ const creating = (line: LineMap | null, stored: readonly Task[] = []) => {
     { inTransaction: (work) => work() },
   );
 
-  return { handler, save, create, copy };
+  return { handler, save, saveSet, create, copy };
 };
 
 describe('CreateTaskFromProposal', () => {
@@ -170,7 +231,10 @@ describe('CreateTaskFromProposal', () => {
     expect(opened).toBeInstanceOf(TaskOpened);
     expect(
       instanceOf(TaskOpened, opened).proposedIn?.equals(
-        ProposalOrigin.of({ chatId: ChatId.of('chat_1'), position: SECOND }),
+        ProposalOrigin.inChat({
+          chatId: ChatId.of('chat_1'),
+          position: SECOND,
+        }),
       ),
     ).toBe(true);
   });
@@ -235,7 +299,10 @@ describe('CreateTaskFromProposal', () => {
         null,
         new Date(),
         false,
-        ProposalOrigin.of({ chatId: ChatId.of('chat_1'), position: SECOND }),
+        ProposalOrigin.inChat({
+          chatId: ChatId.of('chat_1'),
+          position: SECOND,
+        }),
       ),
     );
 
@@ -264,6 +331,33 @@ describe('CreateTaskFromProposal', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('opens the proposal again where the task is refused for good', async () => {
+    const { handler, save, create } = creating(LINE);
+    create.mockRejectedValueOnce(new TaskBranchTakenError('feat/retries'));
+
+    await handler.onProposalAccepted(event);
+
+    expect(save.mock.calls[0]?.[0].proposalAt(SECOND).isOpen).toBe(true);
+  });
+
+  it('leaves the proposal accepted and tries again when the task changed meanwhile', async () => {
+    const { handler, save, create } = creating(LINE);
+    const conflict = new TaskVersionConflictError('task_9');
+    create.mockRejectedValueOnce(conflict);
+
+    await expect(handler.onProposalAccepted(event)).rejects.toBe(conflict);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('leaves the proposal accepted and tries again when storing the task fails', async () => {
+    const { handler, save, create } = creating(LINE);
+    const outage = new Error('connection reset');
+    create.mockRejectedValueOnce(outage);
+
+    await expect(handler.onProposalAccepted(event)).rejects.toBe(outage);
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('opens the proposal again where its line is gone', async () => {
     const { handler, save, create } = creating(null);
 
@@ -271,5 +365,154 @@ describe('CreateTaskFromProposal', () => {
 
     expect(create).not.toHaveBeenCalled();
     expect(save.mock.calls[0]?.[0].proposalAt(SECOND).isOpen).toBe(true);
+  });
+});
+
+describe('CreateTaskFromProposal for a proposal of a task', () => {
+  it('creates the task once, with the proposal of the task as its origin', async () => {
+    const { handler, create, saveSet } = creating(LINE);
+
+    await handler.onProposalAccepted(acceptedOnTask());
+
+    const task = firstOf(create.mock.calls)?.[0].task;
+    const [opened] = task?.pullEvents() ?? [];
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(instanceOf(TaskOpened, opened).proposedIn?.equals(BY_TASK)).toBe(
+      true,
+    );
+    expect(saveSet).not.toHaveBeenCalled();
+  });
+
+  it('creates nothing more when the proposal already became a task', async () => {
+    const { handler, create } = creating(LINE);
+    create.mockRejectedValueOnce(new ProposalAlreadyOpenedError(BY_TASK));
+
+    await expect(
+      handler.onProposalAccepted(acceptedOnTask()),
+    ).resolves.toBeUndefined();
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the proposing task while it is open, and starts at once when it is complete', async () => {
+    const proposing = Task.add({
+      line: LINE,
+      at: StationId.of('station_1'),
+      title: TaskTitle.of('Plan the retries'),
+      rank: TaskRank.of('i'),
+      now: NOW,
+      newId: () => PROPOSING.value,
+    });
+    const open = creating(LINE, [proposing]);
+
+    await open.handler.onProposalAccepted(acceptedOnTask());
+
+    expect(open.create.mock.calls[0]?.[0].task.blockedBy).toEqual([PROPOSING]);
+
+    const done = creating(LINE, [
+      proposing.moveTo(
+        LINE,
+        StationId.of('station_2'),
+        TaskRank.of('j'),
+        {
+          line: LINE,
+          body: TaskNoteBody.of('Done.'),
+          at: NOW,
+          voice: Voice.station(),
+        },
+        { mover: LEON },
+      ),
+    ]);
+
+    await done.handler.onProposalAccepted(acceptedOnTask());
+
+    expect(done.create.mock.calls[0]?.[0].task.blockedBy).toEqual([]);
+  });
+
+  it('creates a task no other task waits for, so it closes no cycle', async () => {
+    const { handler, create } = creating(LINE);
+
+    await handler.onProposalAccepted(acceptedOnTask());
+
+    const task = firstOf(create.mock.calls)?.[0].task;
+    expect(task?.id.value).toBe('task_9');
+    expect(task?.blockedBy.some((each) => each.equals(task.id))).toBe(false);
+  });
+
+  it('names each copied file by the task and number of the proposal', async () => {
+    const { handler, create } = creating(LINE);
+
+    await handler.onProposalAccepted(acceptedOnTask([MOCKUP]));
+
+    expect(
+      firstOf(create.mock.calls[0]?.[0].task.attachments ?? [])?.id.value,
+    ).toBe('task_plan-p1-task-0');
+  });
+
+  it('opens the proposal of the task again where the task is refused for good', async () => {
+    const { handler, create, saveSet } = creating(LINE);
+    create.mockRejectedValueOnce(new TaskBranchTakenError('feat/retries'));
+
+    await handler.onProposalAccepted(acceptedOnTask());
+
+    expect(firstOf(saveSet.mock.calls)?.[0].entryOf(1).proposal.isOpen).toBe(
+      true,
+    );
+  });
+
+  it('leaves the proposal of the task accepted when the task changed meanwhile', async () => {
+    const { handler, create, saveSet } = creating(LINE);
+    const conflict = new TaskVersionConflictError('task_9');
+    create.mockRejectedValueOnce(conflict);
+
+    await expect(handler.onProposalAccepted(acceptedOnTask())).rejects.toBe(
+      conflict,
+    );
+    expect(saveSet).not.toHaveBeenCalled();
+  });
+
+  it('opens the proposal of the task again where its line is gone', async () => {
+    const { handler, create, saveSet } = creating(null);
+
+    await handler.onProposalAccepted(acceptedOnTask());
+
+    expect(create).not.toHaveBeenCalled();
+    expect(firstOf(saveSet.mock.calls)?.[0].entryOf(1).proposal.isOpen).toBe(
+      true,
+    );
+  });
+
+  it('creates nothing when a redelivered acceptance finds the proposal open again', async () => {
+    const { handler, create, saveSet } = creating(
+      LINE,
+      [],
+      acceptedSet().recordAcceptanceFailure(1),
+    );
+
+    await handler.onProposalAccepted(acceptedOnTask());
+
+    expect(create).not.toHaveBeenCalled();
+    expect(saveSet).not.toHaveBeenCalled();
+  });
+
+  it('remembers on the proposing task the task its proposal became, once', async () => {
+    const { handler, saveSet } = creating(LINE);
+
+    await handler.onTaskOpened(openedFrom(BY_TASK));
+
+    const saved = firstOf(saveSet.mock.calls)?.[0];
+    expect(saved?.entryOf(1).proposal.taskId?.value).toBe('task_9');
+
+    const again = creating(LINE, [], saved ?? null);
+    await again.handler.onTaskOpened(openedFrom(BY_TASK));
+
+    expect(again.saveSet).not.toHaveBeenCalled();
+  });
+
+  it('leaves a deleted proposing task alone when its proposal opens', async () => {
+    const { handler, saveSet } = creating(LINE, [], null);
+
+    await handler.onTaskOpened(openedFrom(BY_TASK));
+
+    expect(saveSet).not.toHaveBeenCalled();
   });
 });

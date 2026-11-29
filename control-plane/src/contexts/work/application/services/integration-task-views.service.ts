@@ -51,9 +51,10 @@ export class IntegrationTaskViews {
     stationId: StationId,
   ): Promise<SeenTaskDto> {
     const station = line.stationAt(stationId);
-    const fromChat = task.proposedIn
-      ? await this.chatMarks.ambientOf(task.proposedIn.chatId)
-      : [];
+    const fromChat =
+      task.proposedIn?.kind === 'chat'
+        ? await this.chatMarks.ambientOf(task.proposedIn.chatId)
+        : [];
 
     return {
       taskId: task.id.value,

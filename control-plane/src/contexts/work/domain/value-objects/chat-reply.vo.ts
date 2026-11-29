@@ -1,7 +1,7 @@
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import type { NumberedProposal } from '@work/domain/aggregates/chat.aggregate';
 import type { TaskProposal } from '@work/domain/entities/task-proposal.entity';
+import type { NumberedProposal } from '@work/domain/services/proposal-list';
 
 export type ProposalDecision = 'accept' | 'dismiss';
 

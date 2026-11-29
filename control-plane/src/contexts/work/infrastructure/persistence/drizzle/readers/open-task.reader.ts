@@ -22,7 +22,7 @@ export class DrizzleOpenTaskReader implements OpenTaskReaderPort {
 
   async newest(
     lineId: LineId,
-    current: TaskId,
+    current: TaskId | null,
     limit: number,
   ): Promise<readonly OpenTaskReading[]> {
     const rows = await this.db
@@ -40,7 +40,7 @@ export class DrizzleOpenTaskReader implements OpenTaskReaderPort {
           eq(workStation.lineId, lineId.value),
           ne(workStation.kind, 'completed'),
           eq(task.isSetup, false),
-          ne(task.id, current.value),
+          current ? ne(task.id, current.value) : undefined,
         ),
       )
       .orderBy(desc(task.createdAt), desc(task.id))

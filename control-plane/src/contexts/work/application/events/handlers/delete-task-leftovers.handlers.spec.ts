@@ -3,10 +3,13 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { DeleteTaskDraft } from '@work/application/events/handlers/delete-task-draft.handler';
 import { DeleteTaskInboxRequests } from '@work/application/events/handlers/delete-task-inbox-requests.handler';
+import { DeleteTaskProposals } from '@work/application/events/handlers/delete-task-proposals.handler';
 import type { TaskDraftStatesPort } from '@work/application/ports/task-draft-states.port';
 import type { InboxRequest } from '@work/domain/aggregates/inbox-request.aggregate';
+import { TaskProposalSet } from '@work/domain/aggregates/task-proposal-set.aggregate';
 import { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import type { InboxRequestRepository } from '@work/domain/repositories/inbox-request.repository';
+import type { TaskProposalSetRepository } from '@work/domain/repositories/task-proposal-set.repository';
 import { InboxRequestId } from '@work/domain/value-objects/inbox-request-id.vo';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -46,5 +49,35 @@ describe('a deleted task’s shared draft', () => {
     ).on(deleted);
 
     expect(forget).toHaveBeenCalledWith(TASK);
+  });
+});
+
+describe('a deleted task’s proposals', () => {
+  it('are removed with the set that holds them', async () => {
+    const set = TaskProposalSet.start({
+      taskId: TASK,
+      workspaceId: WorkspaceId.of('ws_1'),
+    });
+    const remove = vi.fn<(removed: TaskProposalSet) => Promise<void>>(
+      async () => {},
+    );
+
+    await new DeleteTaskProposals(
+      partial<TaskProposalSetRepository>({ find: async () => set, remove }),
+    ).on(deleted);
+
+    expect(remove).toHaveBeenCalledWith(set);
+  });
+
+  it('leave nothing to remove when the task proposed nothing', async () => {
+    const remove = vi.fn<(removed: TaskProposalSet) => Promise<void>>(
+      async () => {},
+    );
+
+    await new DeleteTaskProposals(
+      partial<TaskProposalSetRepository>({ find: async () => null, remove }),
+    ).on(deleted);
+
+    expect(remove).not.toHaveBeenCalled();
   });
 });

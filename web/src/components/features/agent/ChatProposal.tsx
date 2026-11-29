@@ -41,7 +41,7 @@ export function ChatProposal({
     teamId,
     proposal,
     card,
-    { awaiting, position },
+    { awaiting, key: position },
   );
 
   return (
