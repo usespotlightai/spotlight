@@ -33,9 +33,10 @@ to the release. The installed app updates itself from the latest release.
 
 When a push to `develop` changes `desktop/`, the `desktop-canary` job in
 `.github/workflows/staging.yml` builds the same app as version
-`<release>-canary.<run>.<attempt>`. It puts the app on the `canary`
-prerelease, next to the staging binaries, and moves the `desktop-canary` tag to
-the commit. A push that leaves `desktop/` as it is at that tag builds no app.
+`<release>-canary.<run>.<attempt>.g<commit>`, where `<commit>` is the first 12
+characters of the commit. It puts the app on the `canary` prerelease, next to
+the staging binaries. A push that leaves `desktop/` as it is at the commit in
+the version in `canary-mac.yml` builds no app.
 
 Install it from
 [Spotlight-canary.dmg](https://github.com/usespotlightai/spotlight/releases/download/canary/Spotlight-canary.dmg).
