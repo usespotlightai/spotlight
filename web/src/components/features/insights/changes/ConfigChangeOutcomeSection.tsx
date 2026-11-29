@@ -3,8 +3,9 @@ import type { ReactNode } from 'react';
 import { ConfigChangeOutcomeSkeleton } from '@/components/features/insights/changes/ConfigChangeOutcomeSkeleton';
 import { ConfigChangeOutcomeView } from '@/components/features/insights/changes/ConfigChangeOutcomeView';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
+import { InfoTooltip } from '@/components/shared/InfoTooltip';
 import { useConfigChangeOutcomes } from '@/hooks/api/useConfigChangeOutcomes';
-import { outcomeOfChange } from '@/lib/config-change-outcomes';
+import { OUTCOME_NOTE, outcomeOfChange } from '@/lib/config-change-outcomes';
 import type { InsightsPeriod } from '@/lib/insights';
 import type { ChangeAt } from '@/lib/insights-changes';
 import { failed, loading } from '@/lib/query';
@@ -44,7 +45,10 @@ export function ConfigChangeOutcomeSection({
 
   return (
     <section className="flex flex-col gap-1">
-      <h3 className="font-medium text-foreground text-sm">Outcome</h3>
+      <h3 className="flex items-center gap-1.5 font-medium text-foreground text-sm">
+        Outcome
+        <InfoTooltip tooltip={OUTCOME_NOTE} />
+      </h3>
       {shown}
     </section>
   );

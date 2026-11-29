@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import type { ReactNode } from 'react';
 
 import { ConfigChangeOutcomeSkeleton } from '@/components/features/insights/changes/ConfigChangeOutcomeSkeleton';
 import { ConfigChangeOutcomeView } from '@/components/features/insights/changes/ConfigChangeOutcomeView';
+import { useTheme } from '@/hooks/useTheme';
 import type { ConfigChangeOutcome } from '@/lib/config-change-outcomes';
 import {
   SUPERSEDED_MEASURES,
@@ -23,14 +25,26 @@ const closed: ConfigChangeOutcome = {
   measures: [...WORSE_MEASURES],
 };
 
+function PanelFrame({ children }: { children: ReactNode }) {
+  useTheme();
+
+  return (
+    <div className="min-h-dvh bg-background p-4">
+      <div className="w-[420px] rounded-xl border-[0.5px] border-border bg-card px-4 py-4">
+        {children}
+      </div>
+    </div>
+  );
+}
+
 const meta = {
   title: 'Team/Insights/Stations/Config change outcome',
   component: ConfigChangeOutcomeView,
   decorators: [
     (Story) => (
-      <div className="max-w-sm p-4">
+      <PanelFrame>
         <Story />
-      </div>
+      </PanelFrame>
     ),
   ],
   args: { outcome: closed },

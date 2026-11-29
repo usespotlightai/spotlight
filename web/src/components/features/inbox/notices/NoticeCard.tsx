@@ -56,27 +56,37 @@ export function NoticeCard({ slug, notice }: NoticeCardProps) {
         </section>
       )}
 
-      {patternId !== null && patternTeamId !== null && (
+      {patternId !== null && patternTeamId !== null ? (
         <CorrectionPatternReview
           slug={slug}
           teamId={patternTeamId}
           patternId={patternId}
-        />
-      )}
-
-      <div className="flex flex-wrap items-center gap-2">
-        {notice.externalLink && (
-          <ExternalPillLink variant="default" href={notice.externalLink.url}>
-            {notice.externalLink.label}
-          </ExternalPillLink>
-        )}
-        <PillLink
-          variant={notice.externalLink ? 'outline' : 'default'}
-          to={noticeLinkPath(slug, notice)}
         >
-          {notice.linkLabel}
-        </PillLink>
-      </div>
+          <PillLink to={noticeLinkPath(slug, notice)}>
+            {notice.linkLabel}
+          </PillLink>
+        </CorrectionPatternReview>
+      ) : (
+        <NoticeLinks slug={slug} notice={notice} />
+      )}
     </article>
+  );
+}
+
+function NoticeLinks({ slug, notice }: NoticeCardProps) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {notice.externalLink && (
+        <ExternalPillLink variant="default" href={notice.externalLink.url}>
+          {notice.externalLink.label}
+        </ExternalPillLink>
+      )}
+      <PillLink
+        variant={notice.externalLink ? 'outline' : 'default'}
+        to={noticeLinkPath(slug, notice)}
+      >
+        {notice.linkLabel}
+      </PillLink>
+    </div>
   );
 }

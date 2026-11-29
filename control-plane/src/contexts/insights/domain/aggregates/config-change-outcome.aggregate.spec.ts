@@ -430,6 +430,56 @@ describe('ConfigChangeOutcome', () => {
     ).toThrow(InconsistentStateError);
   });
 
+  it('rehydrates a closed outcome with a verdict on each measure it compared and none on one it could not', () => {
+    const closed = opened().measured(
+      sampleOf({
+        before: beforeRuns(30),
+        after: afterRuns(OUTCOME_WINDOW_RUNS),
+      }),
+      AT,
+    );
+    const closing = present(closed.closing);
+    const [first, ...rest] = closing.measures;
+    const parts = {
+      remeasureAt: null,
+      id: closed.id,
+      station,
+      change,
+      link: { pullRequest: null, commit: null, lookups: 0, job: null },
+      collected: OUTCOME_WINDOW_RUNS,
+      version: 1,
+    };
+    const uncompared = { ...present(first), difference: null, verdict: null };
+
+    expect(
+      ConfigChangeOutcome.rehydrate({
+        ...parts,
+        closing: { ...closing, measures: [uncompared, ...rest] },
+      }).closing?.measures[0]?.verdict,
+    ).toBeNull();
+    expect(() =>
+      ConfigChangeOutcome.rehydrate({
+        ...parts,
+        closing: {
+          ...closing,
+          measures: [
+            { ...uncompared, verdict: 'no-clear-difference' },
+            ...rest,
+          ],
+        },
+      }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      ConfigChangeOutcome.rehydrate({
+        ...parts,
+        closing: {
+          ...closing,
+          measures: [{ ...present(first), verdict: null }, ...rest],
+        },
+      }),
+    ).toThrow(InconsistentStateError);
+  });
+
   it('keeps its verdicts once closed', () => {
     const closed = opened().measured(
       sampleOf({

@@ -23,7 +23,7 @@ export class PatternNotices implements PatternNoticesPort {
       form: 'pattern',
       subject: subjectOf(notice.patternId),
       link: `lines/${notice.lineId.value}/patterns/${notice.patternId.value}`,
-      linkLabel: 'See the corrections',
+      linkLabel: 'Open the pattern',
       externalLink: null,
       headline: `People keep correcting the agents for the same thing: ${notice.summary}`,
       points: [

@@ -5,6 +5,7 @@ import { ConfigChangeOutcomeSection } from '@/components/features/insights/chang
 import type { ConfigChangeOutcome } from '@/lib/config-change-outcomes';
 import {
   SUPERSEDED_MEASURES,
+  UNCOMPARED_MEASURES,
   WORSE_MEASURES,
 } from '@/mocks/world/config-change-outcomes';
 
@@ -77,7 +78,7 @@ describe('ConfigChangeOutcomeSection', () => {
     expect(screen.getByText('4 of 10 runs')).toBeInTheDocument();
   });
 
-  it('shows the partial numbers and no verdict when a newer change cut the window short', () => {
+  it('says there is no verdict and shows no numbers when a newer change cut the window short', () => {
     answer.current = queried({
       outcomes: [
         {
@@ -90,15 +91,25 @@ describe('ConfigChangeOutcomeSection', () => {
     });
     shown();
 
+    expect(screen.getByText('3 of 10 runs')).toBeInTheDocument();
+    expect(screen.getByText(/No verdict\./)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('table', { name: 'Outcome of the change' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('says a measure was not compared rather than giving it a verdict', () => {
+    answer.current = queried({
+      outcomes: [{ ...outcome, measures: [...UNCOMPARED_MEASURES] }],
+    });
+    shown();
+
     const table = screen.getByRole('table', { name: 'Outcome of the change' });
 
-    expect(screen.getByText('3 of 10 runs')).toBeInTheDocument();
     expect(
       within(table).getByRole('row', { name: /Follow-ups per run/ }),
-    ).toHaveTextContent('0.401.30');
-    expect(
-      within(table).queryByRole('columnheader', { name: 'Verdict' }),
-    ).not.toBeInTheDocument();
+    ).toHaveTextContent('Not compared');
+    expect(within(table).queryByText('No clear difference')).toBeNull();
   });
 
   it('says so when the change has no outcome on record', () => {

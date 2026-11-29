@@ -24,6 +24,8 @@ const READY_TASKS = 2;
 
 export const READY_WITHIN_MS = 14 * DAY_MS;
 
+export type PatternFilingBlock = 'not-waiting' | 'search-asked';
+
 export const RESOLVED_AFTER_MS = 30 * DAY_MS;
 
 export const DISMISSED_FOR_MS = 90 * DAY_MS;
@@ -330,20 +332,29 @@ export class CorrectionPattern extends EventRecorder {
     }
   }
 
-  ensureFileable(now: Date): void {
+  filingBlock(now: Date): PatternFilingBlock | null {
     if (this.s.state !== 'surfaced') {
-      throw new InvalidCorrectionPatternError(
-        `is filed only once it surfaced, and this one is ${this.s.state}`,
-      );
+      return 'not-waiting';
     }
 
-    if (
-      this.s.searchClaimedAt &&
+    return this.s.searchClaimedAt &&
       now.getTime() - this.s.searchClaimedAt.getTime() < SEARCH_CLAIM_MS
-    ) {
-      throw new InvalidCorrectionPatternError(
-        'is filed only once, and a station search for this one is being asked for',
-      );
+      ? 'search-asked'
+      : null;
+  }
+
+  ensureFileable(now: Date): void {
+    switch (this.filingBlock(now)) {
+      case 'not-waiting':
+        throw new InvalidCorrectionPatternError(
+          `is filed only once it surfaced, and this one is ${this.s.state}`,
+        );
+      case 'search-asked':
+        throw new InvalidCorrectionPatternError(
+          'is filed only once, and a station search for this one is being asked for',
+        );
+      case null:
+        return;
     }
   }
 

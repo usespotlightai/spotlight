@@ -13,7 +13,10 @@ import {
   maintenanceBrief,
   maintenanceTitle,
 } from '@maintenance/domain/services/maintenance-brief';
-import { ensureSlotFree } from '@maintenance/domain/services/maintenance-slots';
+import {
+  ensureSlotFree,
+  slotsFull,
+} from '@maintenance/domain/services/maintenance-slots';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { PatternRoute } from '@maintenance/domain/value-objects/pattern-route';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -108,10 +111,7 @@ export class PatternFiling {
         return;
       }
 
-      if (
-        locked.onLine.filter((each) => each.holdsSlot).length >=
-        locked.line.maxOpen
-      ) {
+      if (slotsFull(locked.onLine, locked.line.maxOpen)) {
         return;
       }
 

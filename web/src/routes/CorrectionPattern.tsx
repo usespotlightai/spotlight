@@ -20,6 +20,7 @@ export function CorrectionPattern() {
             slug={slug}
             teamId={teamId}
             patternId={patternId}
+            titled
           />
         </div>
       </ScrollArea>

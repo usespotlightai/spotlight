@@ -29,52 +29,55 @@ const measured = (
   ...shape,
 });
 
-const closed = ConfigChangeOutcome.rehydrate({
-  remeasureAt: null,
-  id: ConfigChangeOutcomeId.of('outcome_1'),
-  station: {
-    workspaceId: WorkspaceId.of('ws_1'),
-    teamId: TeamId.of('team_1'),
-    lineId: LineId.of('line_1'),
-    stationId: StationId.of('station_1'),
-  },
-  change: {
-    before: ConfigFingerprint.of('a'.repeat(64)),
-    after: ConfigFingerprint.of('b'.repeat(64)),
-    firstRunId: RunId.of('run_1'),
-    tookEffectAt: new Date('2026-11-10T12:00:00.000Z'),
-  },
-  link: {
-    pullRequest: PullRequestUrl.of('https://github.com/acme/config/pull/7'),
-    commit: null,
-    lookups: 0,
-    job: null,
-  },
-  collected: 10,
-  closing: {
-    at: new Date('2026-11-12T12:00:00.000Z'),
-    window: 'closed',
-    measures: [
-      measured({ measure: 'follow-ups-per-run', before: 0.4, after: 1.2 }),
-      measured({
-        measure: 'sent-back-or-held-rate',
-        before: 0.1,
-        after: 0.6,
-        difference: { estimate: 0.5, low: 0.2, high: 0.8 },
-        verdict: 'worse',
-      }),
-      measured({
-        measure: 'cost-per-accepted-run',
-        before: 1.5,
-        after: 1.25,
-        currency: 'USD',
-        difference: { estimate: -0.25, low: -0.5, high: -0.1 },
-        verdict: 'better',
-      }),
-    ],
-  },
-  version: 4,
-});
+const closedWith = (measures: readonly MeasureOutcome[]) =>
+  ConfigChangeOutcome.rehydrate({
+    remeasureAt: null,
+    id: ConfigChangeOutcomeId.of('outcome_1'),
+    station: {
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      lineId: LineId.of('line_1'),
+      stationId: StationId.of('station_1'),
+    },
+    change: {
+      before: ConfigFingerprint.of('a'.repeat(64)),
+      after: ConfigFingerprint.of('b'.repeat(64)),
+      firstRunId: RunId.of('run_1'),
+      tookEffectAt: new Date('2026-11-10T12:00:00.000Z'),
+    },
+    link: {
+      pullRequest: PullRequestUrl.of('https://github.com/acme/config/pull/7'),
+      commit: null,
+      lookups: 0,
+      job: null,
+    },
+    collected: 10,
+    closing: {
+      at: new Date('2026-11-12T12:00:00.000Z'),
+      window: 'closed',
+      measures,
+    },
+    version: 4,
+  });
+
+const closed = closedWith([
+  measured({ measure: 'follow-ups-per-run', before: 0.4, after: 1.2 }),
+  measured({
+    measure: 'sent-back-or-held-rate',
+    before: 0.1,
+    after: 0.6,
+    difference: { estimate: 0.5, low: 0.2, high: 0.8 },
+    verdict: 'worse',
+  }),
+  measured({
+    measure: 'cost-per-accepted-run',
+    before: 1.5,
+    after: 1.25,
+    currency: 'USD',
+    difference: { estimate: -0.25, low: -0.5, high: -0.1 },
+    verdict: 'better',
+  }),
+]);
 
 describe('config change outcome words', () => {
   it('comments one row for each measure, with its values, its interval and its verdict', () => {
@@ -96,6 +99,29 @@ describe('config change outcome words', () => {
     );
     expect(comment).toContain(
       'Runs are compared by size, small with small and large with large.',
+    );
+  });
+
+  it('comments a measure it could not compare as not compared, rather than as no clear difference', () => {
+    const comment = outcomesCommentOf([
+      {
+        outcome: closedWith([
+          measured({ measure: 'follow-ups-per-run' }),
+          measured({ measure: 'sent-back-or-held-rate' }),
+          measured({
+            measure: 'cost-per-accepted-run',
+            before: 1.5,
+            after: null,
+            difference: null,
+            verdict: null,
+          }),
+        ]),
+        stationName: 'Build',
+      },
+    ]);
+
+    expect(comment).toContain(
+      '| Cost per accepted run | 1.50 | Unknown | Not compared | Not compared |',
     );
   });
 

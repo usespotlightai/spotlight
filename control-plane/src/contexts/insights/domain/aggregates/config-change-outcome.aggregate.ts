@@ -162,11 +162,13 @@ const consistent = (parts: OutcomeParts): OutcomeParts => {
   if (
     closing?.window === 'closed' &&
     (collected !== OUTCOME_WINDOW_RUNS ||
-      closing.measures.some((each) => each.verdict === null))
+      closing.measures.some(
+        (each) => (each.verdict === null) !== (each.difference === null),
+      ))
   ) {
     throw new InconsistentStateError(
       'config change outcome',
-      'closes with one verdict for each measure over its whole window',
+      'closes over its whole window with a verdict for each measure it compared, and none for one it could not',
     );
   }
   if (

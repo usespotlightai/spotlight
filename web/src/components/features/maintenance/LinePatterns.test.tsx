@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -40,14 +40,53 @@ describe('LinePatterns', () => {
   it('says maintenance needs a station and names the setting on a line with several work stations and no maintenance block', () => {
     showing(lineMaintenanceOf(INCIDENTS_ID, []));
 
-    expect(
-      screen.getByText('Maintenance is off on this line'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Maintenance is off')).toBeInTheDocument();
     expect(
       screen.getByText(
         /Maintenance needs a station on a line with several work stations\./,
       ),
     ).toHaveTextContent('Line setting required: maintenance.station');
+  });
+
+  it('lists each pattern as a row that opens its page, and leaves the decision to that page', () => {
+    const line = lineMaintenanceOf(DELIVERY_ID, []);
+    showing({
+      ...line,
+      patterns: [
+        {
+          id: 'pattern_1',
+          lineId: DELIVERY_ID,
+          key: 'missing-null-check',
+          summary: 'Agents read optional settings without a null check',
+          type: 'codebase',
+          state: 'surfaced',
+          rank: 6,
+          corrections: 3,
+          tasks: 2,
+          recentCorrections: 3,
+          recentTasks: 2,
+          lastCorrectedAt: '2026-11-27T10:00:00.000Z',
+          surfacedAt: '2026-11-27T10:00:00.000Z',
+          fixingSince: null,
+          dismissedUntil: null,
+          route: null,
+          historyCheck: null,
+          fix: null,
+        },
+      ],
+    });
+
+    const list = screen.getByRole('list', { name: 'Correction patterns' });
+    expect(
+      within(list).getByRole('link', {
+        name: 'Agents read optional settings without a null check',
+      }),
+    ).toHaveAttribute(
+      'href',
+      `/w/acme/team/team_1/lines/${DELIVERY_ID}/patterns/pattern_1`,
+    );
+    expect(within(list).getByText('Waiting for the team')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
   });
 
   it('asks for no station where the line files maintenance at one', () => {

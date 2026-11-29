@@ -474,7 +474,8 @@ describe('the outcome of a station config change (e2e)', () => {
           }),
           expect.objectContaining({
             measure: 'cost-per-accepted-run',
-            verdict: 'no-clear-difference',
+            difference: null,
+            verdict: null,
           }),
         ],
       }),

@@ -7,6 +7,7 @@ import {
   formatMeasureValue,
   measureNote,
   outcomeOfChange,
+  shownVerdictOf,
   verdictLabel,
   windowLabel,
 } from '@/lib/config-change-outcomes';
@@ -67,6 +68,27 @@ describe('config change outcomes', () => {
 
   it('names each verdict', () => {
     expect(verdictLabel('no-clear-difference')).toBe('No clear difference');
+  });
+
+  it('says a measure with no verdict was not compared, and one with no clear difference was', () => {
+    expect(
+      shownVerdictOf(
+        measure({
+          measure: 'cost-per-accepted-run',
+          difference: null,
+          verdict: null,
+        }),
+      ),
+    ).toEqual({ verdict: 'not-compared', label: 'Not compared' });
+    expect(
+      shownVerdictOf(
+        measure({
+          measure: 'follow-ups-per-run',
+          difference: { estimate: 0.1, low: -0.2, high: 0.4 },
+          verdict: 'no-clear-difference',
+        }),
+      ),
+    ).toEqual({ verdict: 'no-clear-difference', label: 'No clear difference' });
   });
 
   it('formats each measure in its own unit', () => {

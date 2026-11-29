@@ -68,8 +68,11 @@ const correction: Correction = {
   checked: 'caught',
 };
 
-const showing = (shown: CorrectionPattern) => {
-  found.data = { pattern: shown, corrections: [correction] };
+const showing = (
+  shown: CorrectionPattern,
+  filingBlock: CorrectionPatternDetail['filingBlock'] = null,
+) => {
+  found.data = { pattern: shown, corrections: [correction], filingBlock };
   return render(
     <MemoryRouter>
       <CorrectionPatternReview
@@ -105,6 +108,18 @@ describe('CorrectionPatternReview', () => {
     );
   });
 
+  it('says why a pattern cannot be filed while every maintenance slot is taken', () => {
+    showing(pattern({}), 'slots-full');
+
+    const file = screen.getByRole('button', { name: 'File a task' });
+
+    expect(file).toBeDisabled();
+    expect(file).toHaveAccessibleDescription(
+      'Each maintenance slot on this line is taken. Filing opens when a maintenance task finishes.',
+    );
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toBeEnabled();
+  });
+
   it('sends a station pattern to a station search', async () => {
     showing(pattern({ type: 'station' }));
 
@@ -125,6 +140,43 @@ describe('CorrectionPatternReview', () => {
     expect(decide.mutate).toHaveBeenCalledWith(
       expect.objectContaining({ decision: 'dismiss' }),
     );
+  });
+
+  it('says how often people corrected it since the fix', () => {
+    showing(
+      pattern({
+        state: 'fixing',
+        fix: { before: 0.31, after: 0.12, verdict: 'better' },
+      }),
+    );
+
+    expect(
+      screen.getByText('Fewer corrections: 0.12 per run, 0.31 before'),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the link it is given beside the decision', () => {
+    found.data = {
+      pattern: pattern({}),
+      corrections: [correction],
+      filingBlock: null,
+    };
+    render(
+      <MemoryRouter>
+        <CorrectionPatternReview
+          slug="acme"
+          teamId="team_1"
+          patternId="pattern_1"
+        >
+          <a href="/pattern">Open the pattern</a>
+        </CorrectionPatternReview>
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole('link', { name: 'Open the pattern' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'File a task' })).toBeVisible();
   });
 
   it('links a filed pattern to its maintenance task and offers no choice', () => {

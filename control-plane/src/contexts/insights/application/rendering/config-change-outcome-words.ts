@@ -71,7 +71,7 @@ const closedSectionOf = ({ outcome, stationName }: NamedOutcome): string[] => {
     '| --- | --- | --- | --- | --- |',
     ...measures.map(
       (each) =>
-        `| ${MEASURE_LABELS[each.measure]} | ${valueOf(each, each.before)} | ${valueOf(each, each.after)} | ${intervalOf(each)} | ${each.verdict === null ? 'None' : VERDICT_LABELS[each.verdict]} |`,
+        `| ${MEASURE_LABELS[each.measure]} | ${valueOf(each, each.before)} | ${valueOf(each, each.after)} | ${intervalOf(each)} | ${each.verdict === null ? 'Not compared' : VERDICT_LABELS[each.verdict]} |`,
     ),
     '',
     likeWithLike

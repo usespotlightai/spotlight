@@ -1,5 +1,6 @@
 import type { PatternState } from '@maintenance/domain/aggregates/correction-pattern.aggregate';
 import type { RateVerdict } from '@maintenance/domain/services/correction-rate';
+import type { FilingBlock } from '@maintenance/domain/services/filing-block';
 import type { MaintenanceMeasures } from '@maintenance/domain/services/maintenance-measures';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import type { CheckOutcome } from '@maintenance/domain/value-objects/history-check';
@@ -64,6 +65,7 @@ export interface CorrectionDto {
 
 export interface PatternDetailDto {
   readonly pattern: PatternDto;
+  readonly filingBlock: FilingBlock | null;
   readonly corrections: readonly CorrectionDto[];
 }
 

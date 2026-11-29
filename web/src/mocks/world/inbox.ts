@@ -352,11 +352,8 @@ const NOTICES: StoredNotice[] = [
     teamId: PLATFORM_ID,
     form: 'pattern',
     headline:
-      'People keep correcting the same mistake on the Delivery line: agents read optional settings without a null check',
-    points: [
-      '3 corrections on 2 tasks in the last 14 days.',
-      'File it as a maintenance task to add a lint rule or a test, or dismiss it.',
-    ],
+      'People keep correcting the agents for the same thing: agents read optional settings without a null check',
+    points: ['3 corrections', '2 tasks'],
     link: `lines/line_delivery/patterns/${PATTERN_ID}`,
     linkLabel: 'Open the pattern',
     externalLink: null,

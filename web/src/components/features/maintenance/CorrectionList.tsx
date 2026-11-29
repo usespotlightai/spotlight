@@ -22,13 +22,16 @@ export function CorrectionList({
   corrections,
 }: CorrectionListProps) {
   return (
-    <section aria-labelledby="pattern-corrections" className="pt-3">
-      <h4
+    <section
+      aria-labelledby="pattern-corrections"
+      className="flex flex-col gap-1"
+    >
+      <h2
         id="pattern-corrections"
-        className="pb-1 font-medium text-muted-foreground text-xs"
+        className="font-medium text-foreground text-sm"
       >
-        Corrections behind it
-      </h4>
+        Corrections
+      </h2>
       <ul className="flex flex-col divide-y divide-border">
         {corrections.map((correction) => {
           const place = placeOf(correction);

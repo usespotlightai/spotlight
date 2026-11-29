@@ -79,7 +79,7 @@ export class ChangeMeasureOutcomeResponseDto {
     enum: [...CHANGE_VERDICTS, null],
     nullable: true,
     description:
-      'Better or worse where the whole interval is below or above zero, otherwise no clear difference; none for an outcome a newer change superseded',
+      'Better or worse where the whole interval is below or above zero, otherwise no clear difference. None where the measure was not compared: no difference, or an outcome a newer change superseded',
   })
   readonly verdict: string | null;
 

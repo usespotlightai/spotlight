@@ -7,8 +7,8 @@ import type {
   CorrectionResponseDto,
   LineMaintenanceResponseDto,
 } from '@/lib/api';
-import type { ApprovalStatus } from '@/lib/approval-status';
 import { formatDate } from '@/lib/date-format';
+import type { NestedHeading } from '@/lib/nested-table';
 import { linePath } from '@/lib/team';
 
 export type LineMaintenance = LineMaintenanceResponseDto;
@@ -51,18 +51,6 @@ const STATES: Record<CorrectionPattern['state'], string> = {
 
 export const stateOf = (pattern: CorrectionPattern): string =>
   STATES[pattern.state];
-
-const STATUSES: Record<CorrectionPattern['state'], ApprovalStatus> = {
-  watching: 'pending',
-  surfaced: 'pending',
-  filed: 'working',
-  fixing: 'working',
-  resolved: 'approved',
-  dismissed: 'dismissed',
-};
-
-export const statusOf = (pattern: CorrectionPattern): ApprovalStatus =>
-  STATUSES[pattern.state];
 
 const CAUSES: Record<CorrectionPattern['type'], string> = {
   codebase: 'In the code',
@@ -143,16 +131,63 @@ export const rateChangeOf = (
   detail: `${VERDICTS[change.verdict]}, ${rate(change.before)} before`,
 });
 
-export const slotsOf = (line: LineMaintenance): string =>
-  `${line.open} of ${line.maxOpen} open`;
+export const fixOf = (pattern: CorrectionPattern): string | null => {
+  if (pattern.fix === null) {
+    return null;
+  }
+
+  const { verdict, after, before } = pattern.fix;
+
+  return `${VERDICTS[verdict]}: ${rate(after)} per run, ${rate(before)} before`;
+};
+
+export const historyCheckOf = (pattern: CorrectionPattern): string | null =>
+  pattern.historyCheck === null
+    ? null
+    : `${pattern.historyCheck.caught} caught, ${pattern.historyCheck.missed} missed, ${pattern.historyCheck.tooWide} too wide`;
+
+export const closedOf = (line: LineMaintenance): string =>
+  `${line.measures.closed} closed without a merge`;
 
 export const spendOf = (line: LineMaintenance): string =>
-  `$${line.spend.spentUsd.toFixed(2)} of $${line.spend.capUsd.toFixed(2)}`;
+  `$${line.spend.spentUsd.toFixed(2)}`;
+
+export const capOf = (line: LineMaintenance): string =>
+  `Cap: $${line.spend.capUsd.toFixed(2)} a month`;
+
+export const NO_PATTERNS =
+  'No mistake has been corrected 3 times on 2 tasks in 14 days.';
+
+export const NEEDS_STATION = 'Line setting required: maintenance.station';
+
+type FilingBlock = NonNullable<CorrectionPatternDetail['filingBlock']>;
+
+const FILING_BLOCKS: Record<FilingBlock, string> = {
+  'not-waiting': 'This pattern no longer waits for the team.',
+  'search-asked':
+    'A station search is already asked for. Filing opens again if the search does not start.',
+  'no-station': NEEDS_STATION,
+  'slots-full':
+    'Each maintenance slot on this line is taken. Filing opens when a maintenance task finishes.',
+};
+
+export const filingBlockOf = (detail: CorrectionPatternDetail): string | null =>
+  detail.filingBlock === null ? null : FILING_BLOCKS[detail.filingBlock];
+
+export const PATTERNS_NOTE =
+  'Mistakes that people corrected 3 times on 2 tasks in 14 days. Open a pattern to file a fix or dismiss it.';
+
+export const PATTERN_HEADINGS: readonly NestedHeading[] = [
+  { label: 'Pattern', indent: 'edge', size: 'minmax(16rem,3fr)' },
+  { label: 'Seen', size: 'minmax(10rem,max-content)' },
+  { label: 'Cause', size: 'minmax(9rem,max-content)' },
+  { label: 'State', size: 'minmax(12rem,1fr)' },
+];
 
 export const unpricedOf = (line: LineMaintenance): string | undefined =>
   line.spend.unpriced === 0
     ? undefined
-    : `${counted(line.spend.unpriced, 'session', 'sessions')} without a price in dollars, charged at a set rate`;
+    : ` ${counted(line.spend.unpriced, 'session', 'sessions')} had no price in dollars. Spotlight charged a set rate for them.`;
 
 export const listedPatterns = (
   line: LineMaintenance,

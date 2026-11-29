@@ -139,9 +139,11 @@ const sidesOf = (samples: Samples<MeasuredRun>) => ({
 
 const ROUNDING = 1e-9;
 
-const verdictOf = (difference: BootstrapInterval | null): ChangeVerdict => {
+const verdictOf = (
+  difference: BootstrapInterval | null,
+): ChangeVerdict | null => {
   if (difference === null) {
-    return 'no-clear-difference';
+    return null;
   }
   if (difference.high < -ROUNDING) {
     return 'better';

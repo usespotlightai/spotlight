@@ -56,7 +56,7 @@ export const UNCOMPARED_MEASURES: readonly ChangeMeasureOutcomeResponseDto[] =
     before: each.measure === 'cost-per-accepted-run' ? null : each.before,
     after: each.measure === 'cost-per-accepted-run' ? null : each.after,
     difference: null,
-    verdict: 'no-clear-difference',
+    verdict: null,
     currency: null,
     runsBefore: 6,
     runsAfter: 10,

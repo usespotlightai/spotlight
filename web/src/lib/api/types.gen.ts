@@ -5125,6 +5125,10 @@ export type CorrectionResponseDto = {
 
 export type CorrectionPatternDetailResponseDto = {
   pattern: CorrectionPatternResponseDto;
+  /**
+   * What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
+   */
+  filingBlock: 'not-waiting' | 'search-asked' | 'no-station' | 'slots-full' | null;
   corrections: Array<CorrectionResponseDto>;
 };
 
@@ -8057,7 +8061,7 @@ export type ChangeMeasureOutcomeResponseDto = {
    */
   difference: ChangeDifferenceResponseDto | null;
   /**
-   * Better or worse where the whole interval is below or above zero, otherwise no clear difference; none for an outcome a newer change superseded
+   * Better or worse where the whole interval is below or above zero, otherwise no clear difference. None where the measure was not compared: no difference, or an outcome a newer change superseded
    */
   verdict: 'better' | 'worse' | 'no-clear-difference' | null;
   /**

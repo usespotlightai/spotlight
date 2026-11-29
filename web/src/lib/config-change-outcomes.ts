@@ -15,7 +15,7 @@ export type ChangeMeasureOutcome = ChangeMeasureOutcomeResponseDto;
 
 type ChangeMeasureName = ChangeMeasureOutcome['measure'];
 
-export type ChangeVerdict = NonNullable<ChangeMeasureOutcome['verdict']>;
+type ChangeVerdict = NonNullable<ChangeMeasureOutcome['verdict']>;
 
 const MEASURE_LABELS: Readonly<Record<ChangeMeasureName, string>> = {
   'follow-ups-per-run': 'Follow-ups per run',
@@ -23,10 +23,21 @@ const MEASURE_LABELS: Readonly<Record<ChangeMeasureName, string>> = {
   'cost-per-accepted-run': 'Cost per accepted run',
 };
 
-const VERDICT_LABELS: Readonly<Record<ChangeVerdict, string>> = {
+export type ShownVerdict = ChangeVerdict | 'not-compared';
+
+const VERDICT_LABELS: Readonly<Record<ShownVerdict, string>> = {
   better: 'Better',
   worse: 'Worse',
   'no-clear-difference': 'No clear difference',
+  'not-compared': 'Not compared',
+};
+
+export const shownVerdictOf = (
+  measure: ChangeMeasureOutcome,
+): { verdict: ShownVerdict; label: string } => {
+  const verdict: ShownVerdict = measure.verdict ?? 'not-compared';
+
+  return { verdict, label: VERDICT_LABELS[verdict] };
 };
 
 export const outcomeOfChange = (
@@ -41,7 +52,7 @@ export const outcomeOfChange = (
 export const measureLabel = (measure: ChangeMeasureOutcome): string =>
   MEASURE_LABELS[measure.measure];
 
-export const verdictLabel = (verdict: ChangeVerdict): string =>
+export const verdictLabel = (verdict: ShownVerdict): string =>
   VERDICT_LABELS[verdict];
 
 const amountOf = (measure: ChangeMeasureOutcome, value: number): string => {
@@ -89,8 +100,8 @@ export const measureNote = (
 export const windowLabel = (outcome: ConfigChangeOutcome): string =>
   `${outcome.collected} of ${outcome.windowRuns} runs`;
 
-export const COLLECTING_NOTE =
-  'Spotlight compares the first runs after the change that a person accepted, sent back or held as wrong. It gives a verdict for each measure when the window is full.';
+export const OUTCOME_NOTE =
+  'Spotlight compares the first runs after the change that a person accepted, sent back or held as wrong, with the runs before it. It gives a verdict for each measure when the window is full.';
 
 export const SUPERSEDED_NOTE =
-  'A newer config change took effect before the window was full. Spotlight shows the numbers of the runs it had, and gives no verdict.';
+  'A newer config change took effect before the window was full. Spotlight gives no verdict for this change.';

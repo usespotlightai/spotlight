@@ -71,6 +71,12 @@ export function BeforeAfter({
 
   return (
     <div data-slot="before-after" className="flex flex-col gap-5">
+      <ConfigChangeOutcomeSection
+        teamId={teamId}
+        period={period}
+        change={change}
+      />
+
       <section className="flex flex-col gap-1">
         <h3 className="font-medium text-foreground text-sm">What changed</h3>
         {marker.changes.length > 0 ? (
@@ -92,12 +98,6 @@ export function BeforeAfter({
           verdicts={marker.verdicts}
         />
       </section>
-
-      <ConfigChangeOutcomeSection
-        teamId={teamId}
-        period={period}
-        change={change}
-      />
 
       <div className="flex flex-wrap gap-2">
         <PillLink

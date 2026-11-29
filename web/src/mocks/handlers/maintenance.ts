@@ -5,7 +5,11 @@ import { api, json, notFound, problem } from '@/mocks/http';
 import {
   correctionPatterns,
   lineMaintenanceOf,
+  patternDetailOf,
 } from '@/mocks/world/correction-patterns';
+
+const detailOf = (record: Parameters<typeof patternDetailOf>[0]) =>
+  patternDetailOf(record, Object.values(correctionPatterns()));
 
 const ROUTES = {
   codebase: 'task',
@@ -26,7 +30,7 @@ export const maintenanceHandlers: RequestHandler[] = [
   api.get('/teams/:teamId/maintenance/patterns/:patternId', ({ params }) => {
     const found = entryOf(correctionPatterns(), String(params.patternId));
 
-    return found ? json(found) : notFound();
+    return found ? json(detailOf(found)) : notFound();
   }),
 
   ...(['file', 'dismiss'] as const).map((verb) =>
@@ -60,7 +64,7 @@ export const maintenanceHandlers: RequestHandler[] = [
               }
             : { ...found.pattern, state: 'dismissed' };
 
-        return json(found);
+        return json(detailOf(found));
       },
     ),
   ),
@@ -70,6 +74,6 @@ export const maintenanceHandlers: RequestHandler[] = [
       (each) => each.pattern.route?.taskId === params.taskId,
     );
 
-    return json({ fixes: fixes ?? null });
+    return json({ fixes: fixes ? detailOf(fixes) : null });
   }),
 ];

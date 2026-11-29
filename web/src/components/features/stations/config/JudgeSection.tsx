@@ -1,4 +1,3 @@
-import { AuthoredText } from '@/components/features/stations/config/AuthoredText';
 import { JudgeClaims } from '@/components/features/stations/config/JudgeClaims';
 import {
   Property,
@@ -21,19 +20,18 @@ export function JudgeSection({ station }: { station: StationResponseDto }) {
           </Property>
         )}
         {judge && (
-          <Property label="Passes when" slot="pass-share">
-            {formatPassThreshold(judge.passThreshold)}
-          </Property>
+          <>
+            <Property label="Passes when" slot="pass-share">
+              {formatPassThreshold(judge.passThreshold)}
+            </Property>
+            <Property label={CLAIMS_LABEL}>
+              <ExpandableText what="claims" size="tall">
+                <JudgeClaims claims={judge.claims} />
+              </ExpandableText>
+            </Property>
+          </>
         )}
       </PropertyList>
-
-      {judge && (
-        <AuthoredText label={CLAIMS_LABEL}>
-          <ExpandableText what="claims" size="tall">
-            <JudgeClaims claims={judge.claims} />
-          </ExpandableText>
-        </AuthoredText>
-      )}
     </TabSection>
   );
 }

@@ -148,7 +148,7 @@ describe('measureOutcomesOf', () => {
     expect(outcomeOf('follow-ups-per-run', before, after)).toEqual(once);
   });
 
-  it(`compares nothing below ${OUTCOME_WINDOW_RUNS} runs on either side, and still shows both values`, () => {
+  it(`compares nothing below ${OUTCOME_WINDOW_RUNS} runs on either side, gives no verdict, and still shows both values`, () => {
     const before = runs(OUTCOME_WINDOW_RUNS - 1, () => ({ followUps: 0 }));
     const after = runs(10, () => ({ followUps: 5 }));
     const outcome = outcomeOf('follow-ups-per-run', before, after);
@@ -157,12 +157,12 @@ describe('measureOutcomesOf', () => {
       before: 0,
       after: 5,
       difference: null,
-      verdict: 'no-clear-difference',
+      verdict: null,
       runsBefore: OUTCOME_WINDOW_RUNS - 1,
     });
   });
 
-  it('prices only runs with a known cost, and compares no costs in two currencies', () => {
+  it('prices only runs with a known cost, and compares no costs in two currencies, giving no verdict', () => {
     const before = runs(30, () => ({ amount: 1, currency: 'USD' }));
     const unpriced = runs(10, () => ({ amount: null }));
     const inEuros = runs(10, () => ({ amount: 5, currency: 'EUR' }));
@@ -170,25 +170,25 @@ describe('measureOutcomesOf', () => {
     expect(outcomeOf('cost-per-accepted-run', before, unpriced)).toMatchObject({
       after: null,
       runsAfter: 0,
-      verdict: 'no-clear-difference',
+      verdict: null,
     });
     expect(outcomeOf('cost-per-accepted-run', before, inEuros)).toMatchObject({
       before: null,
       after: null,
       currency: null,
       difference: null,
-      verdict: 'no-clear-difference',
+      verdict: null,
     });
   });
 
-  it('has no cost per accepted run without an accepted run', () => {
+  it('has no cost per accepted run and no verdict on it without an accepted run', () => {
     const before = runs(30, () => ({ amount: 1 }));
     const after = runs(10, () => ({ amount: 1, sentBack: true }));
 
     expect(outcomeOf('cost-per-accepted-run', before, after)).toMatchObject({
       after: null,
       difference: null,
-      verdict: 'no-clear-difference',
+      verdict: null,
     });
     expect(outcomeOf('sent-back-or-held-rate', before, after).verdict).toBe(
       'worse',

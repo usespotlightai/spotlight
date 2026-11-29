@@ -36,6 +36,7 @@ describe('the notice of a surfaced correction pattern', () => {
         form: 'pattern',
         subject: 'correction-pattern pattern_1',
         autoResolve: true,
+        linkLabel: 'Open the pattern',
         points: ['3 corrections', '2 tasks'],
       }),
     ]);

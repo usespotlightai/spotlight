@@ -5,14 +5,20 @@ import type {
   PatternDto,
   RateChangeDto,
 } from '@maintenance/application/dto/maintenance.dto';
+import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
 import {
   type CorrectionPattern,
   RESOLVED_AFTER_MS,
 } from '@maintenance/domain/aggregates/correction-pattern.aggregate';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
+import type { CorrectionPatternRepository } from '@maintenance/domain/repositories/correction-pattern.repository';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import { correctionRateChange } from '@maintenance/domain/services/correction-rate';
+import {
+  type FilingBlock,
+  filingBlockOf,
+} from '@maintenance/domain/services/filing-block';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
@@ -24,6 +30,8 @@ const sum = (values: readonly number[]): number =>
 export class PatternViews {
   constructor(
     private readonly corrections: CorrectionRepository,
+    private readonly patterns: CorrectionPatternRepository,
+    private readonly lines: LinesPort,
     private readonly runs: RunCountsPort,
     private readonly clock: ClockPort,
   ) {}
@@ -57,6 +65,7 @@ export class PatternViews {
 
     return {
       pattern: this.summaryOf(pattern, await this.fixOf(pattern, now), now),
+      filingBlock: await this.filingBlockOf(pattern, now),
       corrections: corrections.map((each): CorrectionDto => ({
         id: each.id.value,
         taskId: each.taskId.value,
@@ -107,6 +116,23 @@ export class PatternViews {
         corrections: sum(counted.map((each) => each.corrections[1])),
         runs: sum(counted.map((each) => each.runs[1])),
       },
+    );
+  }
+
+  private async filingBlockOf(
+    pattern: CorrectionPattern,
+    now: Date,
+  ): Promise<FilingBlock | null> {
+    const line = await this.lines.line(pattern.lineId);
+
+    return filingBlockOf(
+      pattern,
+      {
+        hasStation: (line?.station ?? null) !== null,
+        maxOpen: line?.maxOpen ?? 0,
+      },
+      await this.patterns.ofLine(pattern.lineId),
+      now,
     );
   }
 

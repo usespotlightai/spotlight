@@ -12,6 +12,10 @@ import type {
 import { PATTERN_STATES } from '@maintenance/domain/aggregates/correction-pattern.aggregate';
 import { ESTIMATED_SESSION_USD } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
 import { RATE_VERDICTS } from '@maintenance/domain/services/correction-rate';
+import {
+  FILING_BLOCKS,
+  type FilingBlock,
+} from '@maintenance/domain/services/filing-block';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
 import {
   CHECK_OUTCOMES,
@@ -261,11 +265,22 @@ export class CorrectionPatternDetailResponseDto {
   @ApiProperty({ type: CorrectionPatternResponseDto })
   readonly pattern: CorrectionPatternResponseDto;
 
+  @ApiProperty({
+    enum: [...FILING_BLOCKS, null],
+    nullable: true,
+    type: String,
+    example: 'slots-full',
+    description:
+      'What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed',
+  })
+  readonly filingBlock: FilingBlock | null;
+
   @ApiProperty({ type: CorrectionResponseDto, isArray: true })
   readonly corrections: CorrectionResponseDto[];
 
   constructor(detail: PatternDetailDto) {
     this.pattern = new CorrectionPatternResponseDto(detail.pattern);
+    this.filingBlock = detail.filingBlock;
     this.corrections = detail.corrections.map(
       (each) => new CorrectionResponseDto(each),
     );

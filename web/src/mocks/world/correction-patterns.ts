@@ -1,4 +1,5 @@
 import type {
+  CorrectionPatternDetailResponseDto,
   CorrectionPatternResponseDto,
   CorrectionResponseDto,
   LineMaintenanceResponseDto,
@@ -161,6 +162,8 @@ export const correctionPatterns = perWorld(
   (kind): Record<string, PatternRecord> => (kind === 'empty' ? {} : seed()),
 );
 
+const MAX_OPEN = 2;
+
 export const lineMaintenanceOf = (
   lineId: string,
   records: readonly PatternRecord[],
@@ -175,7 +178,7 @@ export const lineMaintenanceOf = (
     lineId,
     enabled: !needsStation,
     automatic: false,
-    maxOpen: 2,
+    maxOpen: MAX_OPEN,
     open: patterns.filter((each) => each.state === 'filed').length,
     station: needsStation ? null : 'Implementation',
     needsStation,
@@ -198,3 +201,31 @@ export const lineMaintenanceOf = (
     patterns,
   };
 };
+
+const filingBlockOf = (
+  pattern: CorrectionPatternResponseDto,
+  records: readonly PatternRecord[],
+): CorrectionPatternDetailResponseDto['filingBlock'] => {
+  if (pattern.state !== 'surfaced') {
+    return 'not-waiting';
+  }
+  if (pattern.type !== 'codebase') {
+    return null;
+  }
+
+  const line = lineMaintenanceOf(pattern.lineId, records);
+
+  if (line.station === null) {
+    return 'no-station';
+  }
+
+  return line.open >= line.maxOpen ? 'slots-full' : null;
+};
+
+export const patternDetailOf = (
+  record: PatternRecord,
+  records: readonly PatternRecord[],
+): CorrectionPatternDetailResponseDto => ({
+  ...record,
+  filingBlock: filingBlockOf(record.pattern, records),
+});

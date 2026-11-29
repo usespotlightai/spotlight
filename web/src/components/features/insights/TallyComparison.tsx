@@ -1,6 +1,6 @@
+import { ComparisonTable } from '@/components/features/insights/ComparisonTable';
 import { DeltaGlyph } from '@/components/features/insights/DeltaGlyph';
 import { comparedRows, type MeasureVerdict } from '@/lib/tally-comparison';
-import { cn } from '@/lib/utils';
 
 type TallyComparisonProps = {
   label: string;
@@ -18,58 +18,23 @@ export function TallyComparison({
   verdicts,
 }: TallyComparisonProps) {
   return (
-    <table
-      aria-label={label}
-      data-slot="tally-comparison"
-      className="w-full text-xs"
-    >
-      <thead>
-        <tr className="text-left text-muted-foreground">
-          <th scope="col" className={cn('py-1 font-normal')}>
-            <span className="sr-only">Measure</span>
-          </th>
-          <th scope="col" className={cn('py-1 text-right font-normal')}>
-            {oneLabel}
-          </th>
-          <th scope="col" className={cn('py-1 text-right font-normal')}>
-            {otherLabel}
-          </th>
-          <th scope="col" className={cn('py-1 pl-3 text-right font-normal')}>
-            Change
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {comparedRows(runs, verdicts).map((row) => (
-          <tr key={row.id} className={cn('border-border border-t-[0.5px]')}>
-            <th
-              scope="row"
-              className={cn(
-                'py-1.5 text-left font-normal text-muted-foreground',
-              )}
-            >
-              {row.label}
-            </th>
-            <td
-              className={cn('py-1.5 text-right text-foreground tabular-nums')}
-            >
-              {row.one}
-            </td>
-            <td
-              className={cn('py-1.5 text-right text-foreground tabular-nums')}
-            >
-              {row.other}
-            </td>
-            <td data-slot="verdict" className={cn('py-1.5 pl-3 text-right')}>
-              {row.delta ? (
-                <DeltaGlyph delta={row.delta} />
-              ) : (
-                <span className="text-muted-foreground">–</span>
-              )}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <ComparisonTable
+      label={label}
+      slot="tally-comparison"
+      oneLabel={oneLabel}
+      otherLabel={otherLabel}
+      lastLabel="Change"
+      rows={comparedRows(runs, verdicts).map((row) => ({
+        id: row.id,
+        label: row.label,
+        one: row.one,
+        other: row.other,
+        last: row.delta ? (
+          <DeltaGlyph delta={row.delta} />
+        ) : (
+          <span className="text-muted-foreground">–</span>
+        ),
+      }))}
+    />
   );
 }
