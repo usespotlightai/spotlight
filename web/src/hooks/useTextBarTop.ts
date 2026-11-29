@@ -2,14 +2,13 @@ import { type RefObject, useLayoutEffect, useState } from 'react';
 
 export function useTextBarTop(
   footer: RefObject<HTMLDivElement | null>,
-  floating: boolean,
 ): number {
   const [textBarTop, setTextBarTop] = useState(0);
 
   useLayoutEffect(() => {
     const element = footer.current;
 
-    if (!floating || !element) {
+    if (!element) {
       return;
     }
 
@@ -27,7 +26,7 @@ export function useTextBarTop(
     measure();
 
     return () => resized.disconnect();
-  }, [footer, floating]);
+  }, [footer]);
 
   return textBarTop;
 }
