@@ -5,6 +5,7 @@ import type { TaskPlacementsPort } from '@work/application/ports/task-placements
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { handedToRun } from '@work/application/services/handed-to-run';
 import type { NewNote, Task } from '@work/domain/aggregates/task.aggregate';
+import { HandoverFor } from '@work/domain/services/handover-for';
 import { Placement } from '@work/domain/services/placement';
 import { routeAfterRun } from '@work/domain/services/route-after-run';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
@@ -55,11 +56,12 @@ export class RunRouting {
   }
 
   async routed(
-    handover: ResolvedHandover,
+    given: ResolvedHandover,
     task: Task,
     line: LineMap | null,
     run: RunId,
   ): Promise<Task> {
+    const handover = HandoverFor.finishing(given, task.abandonedPullRequests);
     const newNote = this.newNoteOf(handover, line, run);
     const routing = routeAfterRun(handover, line, task);
 

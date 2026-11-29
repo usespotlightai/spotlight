@@ -520,18 +520,14 @@ export class Task extends EventRecorder {
       );
     }
 
-    const opened = owned.flatMap((each) =>
-      each.url.repository ? [each.url.repository] : [],
-    );
-
     if (
-      opened.some((each, at) =>
-        opened.slice(at + 1).some((other) => other.equals(each)),
+      owned.some((each, at) =>
+        owned.slice(at + 1).some((other) => other.url.equals(each.url)),
       )
     ) {
       throw new InconsistentStateError(
         'task',
-        'has two pull requests in one repository',
+        'owns the same pull request twice',
       );
     }
 
@@ -1298,9 +1294,8 @@ export class Task extends EventRecorder {
 
   private ownedPullRequest(url: PullRequestUrl, at: Date, line: LineMap): Task {
     if (
-      url.repository !== null
-        ? this.pullRequestIn(url.repository) !== null
-        : this.pullRequests.some((each) => each.equals(url))
+      this.ownsPullRequest(url) ||
+      (url.repository !== null && this.pullRequestIn(url.repository) !== null)
     ) {
       return this;
     }
@@ -1544,9 +1539,19 @@ export class Task extends EventRecorder {
     );
 
     return (
-      (inRepository.find((each) => each.open) ?? firstOf(inRepository))?.url ??
-      null
+      (
+        inRepository.find((each) => each.open) ??
+        inRepository.find((each) => each.merged)
+      )?.url ?? null
     );
+  }
+
+  get abandonedPullRequests(): readonly PullRequestUrl[] {
+    const kept = this.ownedPullRequests.some(
+      (each) => each.open || each.merged,
+    );
+
+    return kept ? [] : this.pullRequests;
   }
 
   pullRequestStep(repository: Repository): PullRequestStep {

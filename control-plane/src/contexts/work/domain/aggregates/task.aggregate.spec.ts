@@ -1861,7 +1861,81 @@ describe('Task, what it is doing', () => {
         expect(task.pullRequests).toEqual([url, docs]);
       });
 
-      it('is never stored with two in one repository, or beside one it reviews', () => {
+      describe('once one closed', () => {
+        const next = PullRequestUrl.of(
+          'https://github.com/acme/widgets/pull/8',
+        );
+        const widgets = Repository.of('acme/widgets');
+        const closed = (merged: boolean) =>
+          added()
+            .assignRun(RUN, LINE)
+            .recordPullRequest(RUN, url, NOW, LINE)
+            .pullRequestClosed(url, NOW, NOTHING_HELD, merged);
+
+        it('opens a new one where it was closed without merging', () => {
+          expect(closed(false).pullRequestIn(widgets)).toBeNull();
+          expect(closed(false).pullRequestStep(widgets)).toEqual({
+            kind: 'open',
+          });
+        });
+
+        it('records the new one beside the one closed without merging, and edits it from then on', () => {
+          const task = closed(false);
+          task.pullEvents();
+          const reopened = task.recordPullRequest(RUN, next, NOW, LINE);
+
+          expect(reopened.pullRequests).toEqual([url, next]);
+          expect(reopened.openPullRequests).toEqual([next]);
+          expect(reopened.pullRequestStep(widgets)).toEqual({
+            kind: 'edit',
+            pullRequest: next,
+          });
+          expect(
+            reopened
+              .pullEvents()
+              .filter((each) => each.kind === 'task.pull-request-opened'),
+          ).toHaveLength(1);
+        });
+
+        it('never records the one closed without merging a second time', () => {
+          const task = closed(false);
+
+          expect(
+            task.recordPullRequest(RUN, url, NOW, LINE).pullRequests,
+          ).toEqual([url]);
+        });
+
+        it('edits a merged one rather than opening another', () => {
+          expect(closed(true).pullRequestStep(widgets)).toEqual({
+            kind: 'edit',
+            pullRequest: url,
+          });
+          expect(
+            closed(true).recordPullRequest(RUN, next, NOW, LINE).pullRequests,
+          ).toEqual([url]);
+        });
+
+        it('names only pull requests all closed without merging as abandoned', () => {
+          expect(closed(false).abandonedPullRequests).toEqual([url]);
+          expect(closed(true).abandonedPullRequests).toEqual([]);
+          expect(
+            closed(false).recordPullRequest(RUN, next, NOW, LINE)
+              .abandonedPullRequests,
+          ).toEqual([]);
+          expect(added().abandonedPullRequests).toEqual([]);
+        });
+
+        it('takes the old one back once a person reopens it beside the new one', () => {
+          const both = closed(false)
+            .recordPullRequest(RUN, next, NOW, LINE)
+            .pullRequestReopened(url);
+
+          expect(both.openPullRequests).toEqual([url, next]);
+          expect(() => Task.rehydrate({ ...both })).not.toThrow();
+        });
+      });
+
+      it('is never stored twice, or beside one it reviews', () => {
         const task = added();
 
         expect(() =>
@@ -1870,12 +1944,24 @@ describe('Task, what it is doing', () => {
             ownedPullRequests: [
               OwnedPullRequest.of(url, NOW),
               OwnedPullRequest.of(
-                PullRequestUrl.of('https://github.com/Acme/Widgets/pull/9'),
+                PullRequestUrl.of('https://github.com/Acme/Widgets/pull/7'),
                 NOW,
               ),
             ],
           }),
         ).toThrow(InconsistentStateError);
+        expect(() =>
+          Task.rehydrate({
+            ...task,
+            ownedPullRequests: [
+              OwnedPullRequest.of(url, NOW, NOW),
+              OwnedPullRequest.of(
+                PullRequestUrl.of('https://github.com/Acme/Widgets/pull/9'),
+                NOW,
+              ),
+            ],
+          }),
+        ).not.toThrow();
         expect(() =>
           Task.rehydrate({
             ...task,
