@@ -113,6 +113,10 @@ function InboxPage() {
         The pattern
       </Link>
       <a href="https://github.com/acme/api/pull/1">The pull request</a>
+      <a href="/w/acme/team/team_1/runs" target="_blank">
+        The runs in a window
+      </a>
+      <div data-link="/w/acme/team/team_1/memory">The memory row</div>
     </div>
   );
 }
@@ -140,5 +144,27 @@ describe('useTabLinks inside the inbox', () => {
     fireEvent.click(screen.getByText('The pattern'), { shiftKey: true });
 
     expect(openAt).not.toHaveBeenCalled();
+  });
+
+  it('leaves links with their own target and rows with their own handler alone', () => {
+    const openAt = vi.fn();
+    render(<InboxLinks openAt={openAt} />);
+
+    const opening = fireEvent.click(screen.getByText('The runs in a window'));
+    fireEvent.click(screen.getByText('The memory row'));
+
+    expect(opening).toBe(true);
+    expect(openAt).not.toHaveBeenCalled();
+  });
+
+  it('opens a Command-clicked link that leaves the inbox in one Spotlight tab', () => {
+    const openAt = vi.fn();
+    render(<InboxLinks openAt={openAt} />);
+
+    fireEvent.click(screen.getByText('The pattern'), { metaKey: true });
+
+    expect(openAt).toHaveBeenCalledExactlyOnceWith(
+      '/w/acme/team/team_1/lines/line_1/patterns/pattern_1',
+    );
   });
 });

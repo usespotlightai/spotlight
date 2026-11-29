@@ -29,8 +29,8 @@ function ButtonLink({
       <a
         data-slot="button-link"
         data-variant={variant}
-        rel={target === "_blank" ? "noopener noreferrer" : undefined}
         {...props}
+        rel={relOf(target, props.rel)}
         target={target}
         className={classes}
       />
@@ -45,6 +45,16 @@ function ButtonLink({
       className={classes}
     />
   )
+}
+
+function relOf(target: string, rel: string | undefined): string | undefined {
+  if (target !== "_blank") {
+    return rel
+  }
+
+  return [...new Set([...(rel?.split(/\s+/) ?? []), "noopener", "noreferrer"])]
+    .filter(Boolean)
+    .join(" ")
 }
 
 function isExternal(

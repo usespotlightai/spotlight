@@ -14,7 +14,18 @@ const plainClick = (event: MouseEvent): boolean =>
   event.type === 'click' &&
   event.button === 0 &&
   !event.shiftKey &&
-  !event.altKey;
+  !event.altKey &&
+  !event.metaKey &&
+  !event.ctrlKey;
+
+const opensInPlace = (target: Element | null): boolean => {
+  const holder = target?.closest('a[href], [data-link]');
+
+  return (
+    holder instanceof HTMLAnchorElement &&
+    (holder.target === '' || holder.target === '_self')
+  );
+};
 
 const leavesItsArea = (target: Element | null, path: string): boolean => {
   const area = target
@@ -55,7 +66,11 @@ export function useTabLinks(
   const leaving = useEffectEvent((event: MouseEvent) => {
     const link = plainClick(event) ? linkOf(event) : null;
 
-    if (link && leavesItsArea(link.target, link.path)) {
+    if (
+      link &&
+      opensInPlace(link.target) &&
+      leavesItsArea(link.target, link.path)
+    ) {
       event.preventDefault();
       openAt(link.path);
     }

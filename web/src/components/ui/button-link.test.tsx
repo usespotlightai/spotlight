@@ -30,6 +30,19 @@ describe('ButtonLink', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
+  it('keeps noopener and noreferrer when a caller adds its own rel', () => {
+    renderLink(
+      <ButtonLink href="https://github.com/acme" rel="external">
+        Open on GitHub
+      </ButtonLink>,
+    );
+
+    expect(screen.getByRole('link', { name: 'Open on GitHub' })).toHaveAttribute(
+      'rel',
+      'external noopener noreferrer',
+    );
+  });
+
   it('opens an outside page in the same tab when asked', () => {
     renderLink(
       <ButtonLink href="https://github.com/apps/acme" target="_self">
