@@ -8,15 +8,15 @@ import {
 
 import { inboxKeys } from '@/hooks/api/useInbox';
 import {
-  dismissCorrectionPattern,
-  fileCorrectionPattern,
-  listCorrectionPatterns,
-  readCorrectionPattern,
+  dismissPattern,
+  filePattern,
+  listLinePatterns,
+  readPattern,
   readTaskMaintenance,
   type TaskMaintenanceResponseDto,
 } from '@/lib/api';
 import type {
-  CorrectionPatternDetail,
+  PatternDetail,
   LineMaintenance,
   PatternDecision,
 } from '@/lib/maintenance';
@@ -41,7 +41,7 @@ export function useLineMaintenance(
     queryKey: maintenanceKeys.line(teamId, lineId),
     enabled: nonEmpty(teamId) && nonEmpty(lineId),
     queryFn: async () => {
-      const { data } = await listCorrectionPatterns({
+      const { data } = await listLinePatterns({
         path: { teamId: required(teamId), lineId: required(lineId) },
         throwOnError: true,
       });
@@ -50,15 +50,15 @@ export function useLineMaintenance(
   });
 }
 
-export function useCorrectionPattern(
+export function usePattern(
   teamId?: string,
   patternId?: string,
-): UseQueryResult<CorrectionPatternDetail> {
+): UseQueryResult<PatternDetail> {
   return useQuery({
     queryKey: maintenanceKeys.pattern(teamId, patternId),
     enabled: nonEmpty(teamId) && nonEmpty(patternId),
     queryFn: async () => {
-      const { data } = await readCorrectionPattern({
+      const { data } = await readPattern({
         path: { teamId: required(teamId), patternId: required(patternId) },
         throwOnError: true,
       });
@@ -93,7 +93,7 @@ type DecidePatternInput = {
 };
 
 export function useDecidePattern(): UseMutationResult<
-  CorrectionPatternDetail,
+  PatternDetail,
   Error,
   DecidePatternInput
 > {
@@ -101,8 +101,7 @@ export function useDecidePattern(): UseMutationResult<
 
   return useMutation({
     mutationFn: async ({ teamId, patternId, decision }: DecidePatternInput) => {
-      const decide =
-        decision === 'file' ? fileCorrectionPattern : dismissCorrectionPattern;
+      const decide = decision === 'file' ? filePattern : dismissPattern;
       const { data } = await decide({
         path: { teamId, patternId },
         throwOnError: true,

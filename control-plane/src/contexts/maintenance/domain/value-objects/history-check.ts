@@ -1,4 +1,4 @@
-import { InvalidCorrectionPatternError } from '@maintenance/domain/exceptions/invalid-correction-pattern.error';
+import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 
 export const CHECK_OUTCOMES = [
@@ -45,13 +45,13 @@ export class HistoryCheck {
     const command = input.command.trim();
 
     if (!command || command.length > MAX_COMMAND) {
-      throw new InvalidCorrectionPatternError(
+      throw new InvalidPatternError(
         `history check names its command in at most ${MAX_COMMAND} characters`,
       );
     }
 
     if (input.results.length === 0) {
-      throw new InvalidCorrectionPatternError(
+      throw new InvalidPatternError(
         'history check reports at least one correction',
       );
     }
@@ -63,7 +63,7 @@ export class HistoryCheck {
           each.paths.some((path) => path.length > MAX_CHECKED_PATH),
       )
     ) {
-      throw new InvalidCorrectionPatternError(
+      throw new InvalidPatternError(
         `history check names at most ${MAX_CHECKED_PATHS} paths per correction, each of at most ${MAX_CHECKED_PATH} characters`,
       );
     }
@@ -73,7 +73,7 @@ export class HistoryCheck {
         (each) => !Number.isInteger(each.pathsOmitted) || each.pathsOmitted < 0,
       )
     ) {
-      throw new InvalidCorrectionPatternError(
+      throw new InvalidPatternError(
         'history check counts the paths it left out as a whole number of at least 0',
       );
     }
@@ -81,7 +81,7 @@ export class HistoryCheck {
     const ids = input.results.map((each) => each.correctionId.value);
 
     if (new Set(ids).size !== ids.length) {
-      throw new InvalidCorrectionPatternError(
+      throw new InvalidPatternError(
         'history check reports each correction once',
       );
     }

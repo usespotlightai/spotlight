@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { LinePatterns } from '@/components/features/maintenance/LinePatterns';
 import type { LineMaintenanceResponseDto } from '@/lib/api';
 import { DELIVERY_ID, INCIDENTS_ID } from '@/mocks/world';
-import { lineMaintenanceOf } from '@/mocks/world/correction-patterns';
+import { lineMaintenanceOf } from '@/mocks/world/patterns';
 
 const found = vi.hoisted(() => ({
   line: null as LineMaintenanceResponseDto | null,
@@ -60,12 +60,13 @@ describe('LinePatterns', () => {
           summary: 'Agents read optional settings without a null check',
           type: 'codebase',
           state: 'surfaced',
-          rank: 6,
-          corrections: 3,
+          source: 'corrections',
+          rank: 1,
+          seen: 3,
           tasks: 2,
-          recentCorrections: 3,
+          recentSeen: 3,
           recentTasks: 2,
-          lastCorrectedAt: '2026-11-27T10:00:00.000Z',
+          lastSeenAt: '2026-11-27T10:00:00.000Z',
           surfacedAt: '2026-11-27T10:00:00.000Z',
           fixingSince: null,
           dismissedUntil: null,
@@ -76,7 +77,7 @@ describe('LinePatterns', () => {
       ],
     });
 
-    const list = screen.getByRole('list', { name: 'Correction patterns' });
+    const list = screen.getByRole('list', { name: 'Patterns' });
     expect(
       within(list).getByRole('link', {
         name: 'Agents read optional settings without a null check',
@@ -86,6 +87,7 @@ describe('LinePatterns', () => {
       `/w/acme/team/team_1/lines/${DELIVERY_ID}/patterns/pattern_1`,
     );
     expect(within(list).getByText('Waiting for the team')).toBeInTheDocument();
+    expect(within(list).getByText('Corrections')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
   });
 

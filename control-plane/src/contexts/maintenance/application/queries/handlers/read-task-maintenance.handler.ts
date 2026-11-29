@@ -4,7 +4,7 @@ import type { ReadTaskMaintenanceQuery } from '@maintenance/application/queries/
 import type { MaintenanceAccess } from '@maintenance/application/services/maintenance-access.service';
 import type { PatternViews } from '@maintenance/application/services/pattern-views.service';
 import { NotOnTeamError } from '@maintenance/domain/exceptions/not-on-team.error';
-import type { CorrectionPatternRepository } from '@maintenance/domain/repositories/correction-pattern.repository';
+import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -18,7 +18,7 @@ export class ReadTaskMaintenanceHandler implements QueryHandlerPort<
   constructor(
     private readonly access: MaintenanceAccess,
     private readonly work: WorkPort,
-    private readonly patterns: CorrectionPatternRepository,
+    private readonly patterns: PatternRepository,
     private readonly views: PatternViews,
   ) {}
 

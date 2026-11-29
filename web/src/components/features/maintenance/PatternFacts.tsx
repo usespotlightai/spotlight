@@ -3,9 +3,10 @@ import { Link } from 'react-router';
 import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
 import {
   causeOf,
-  type CorrectionPattern,
   fixOf,
+  foundByOf,
   historyCheckOf,
+  type Pattern,
   seenOf,
   stateOf,
 } from '@/lib/maintenance';
@@ -15,7 +16,7 @@ import { taskPath } from '@/lib/task';
 type PatternFactsProps = {
   slug: string;
   teamId: string;
-  pattern: CorrectionPattern;
+  pattern: Pattern;
 };
 
 export function PatternFacts({ slug, teamId, pattern }: PatternFactsProps) {
@@ -43,6 +44,10 @@ export function PatternFacts({ slug, teamId, pattern }: PatternFactsProps) {
       <FactRow wide>
         <dt className={FACT_LABEL}>Seen</dt>
         <dd className={FACT_VALUE}>{seenOf(pattern)}</dd>
+      </FactRow>
+      <FactRow wide>
+        <dt className={FACT_LABEL}>Found by</dt>
+        <dd className={FACT_VALUE}>{foundByOf(pattern)}</dd>
       </FactRow>
       <FactRow wide>
         <dt className={FACT_LABEL}>Cause</dt>

@@ -8,8 +8,9 @@ import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import {
   causeOf,
-  type CorrectionPattern,
-  correctionPatternPath,
+  foundByOf,
+  type Pattern,
+  patternPath,
   NO_PATTERNS,
   PATTERN_HEADINGS,
   PATTERNS_NOTE,
@@ -22,7 +23,7 @@ import { cn } from '@/lib/utils';
 type PatternTableProps = {
   slug: string;
   teamId: string;
-  patterns: readonly CorrectionPattern[];
+  patterns: readonly Pattern[];
 };
 
 export function PatternTable({ slug, teamId, patterns }: PatternTableProps) {
@@ -36,11 +37,11 @@ export function PatternTable({ slug, teamId, patterns }: PatternTableProps) {
       {patterns.length === 0 ? (
         <p className="text-muted-foreground text-sm">{NO_PATTERNS}</p>
       ) : (
-        <NestedTable label="Correction patterns" headings={PATTERN_HEADINGS}>
+        <NestedTable label="Patterns" headings={PATTERN_HEADINGS}>
           {patterns.map((pattern) => (
             <li
               key={pattern.id}
-              data-slot="correction-pattern"
+              data-slot="pattern"
               className={cn(
                 'col-span-full grid grid-cols-2 items-baseline gap-x-6 gap-y-2 py-2 pr-2 @4xl:grid-cols-subgrid',
                 ROW_DIVIDER,
@@ -53,12 +54,7 @@ export function PatternTable({ slug, teamId, patterns }: PatternTableProps) {
                 )}
               >
                 <TrailLink
-                  to={correctionPatternPath(
-                    slug,
-                    teamId,
-                    pattern.lineId,
-                    pattern.id,
-                  )}
+                  to={patternPath(slug, teamId, pattern.lineId, pattern.id)}
                   className="text-foreground underline-offset-2 hover:underline"
                 >
                   {pattern.summary}
@@ -66,6 +62,9 @@ export function PatternTable({ slug, teamId, patterns }: PatternTableProps) {
               </p>
               <NestedCell heading="Seen" numeric={false}>
                 {seenOf(pattern)}
+              </NestedCell>
+              <NestedCell heading="Found by" numeric={false}>
+                {foundByOf(pattern)}
               </NestedCell>
               <NestedCell heading="Cause" numeric={false}>
                 {causeOf(pattern)}

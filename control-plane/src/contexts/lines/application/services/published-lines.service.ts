@@ -89,6 +89,10 @@ export class PublishedLines implements LinesPort {
     return this.views.keepingWarmSandboxes();
   }
 
+  all(): Promise<readonly LineView[]> {
+    return this.views.all();
+  }
+
   async preview(request: StationPreviewRequest): Promise<StationPreview> {
     const key = request.stationKey.value;
     const line = await this.lines.find(request.lineId);

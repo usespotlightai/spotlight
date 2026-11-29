@@ -1,0 +1,171 @@
+import type {
+  LatestRunsRead,
+  RunsAfterRead,
+  StationRunsPlace,
+  StationRunUsage,
+  StationRunUsagePort,
+} from '@insights/application/ports/station-run-usage.port';
+import { BASELINE_RUNS } from '@insights/domain/services/change-outcome-verdicts';
+import type { RunFact } from '@insights/domain/value-objects/run-fact.vo';
+import {
+  factOfRow,
+  type RunFactRow,
+} from '@insights/infrastructure/persistence/drizzle/mappers/run-fact.mapper';
+import { countsForItsStation } from '@insights/infrastructure/persistence/drizzle/readers/insights/run-fact.sql';
+import { runFact } from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
+import { Injectable } from '@nestjs/common';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { itemAt } from '@shared-kernel/domain/item-at';
+import { and, eq, gt, isNotNull, lt, ne, or, type SQL, sql } from 'drizzle-orm';
+
+const PAGE_ROWS = 200;
+
+const MAX_PAGES = 5;
+
+const usageOf = (fact: RunFact): StationRunUsage | null => {
+  const label = fact.humanLabel;
+
+  if (!label) {
+    return null;
+  }
+
+  const tokens = fact.usage?.tokens;
+
+  return {
+    runId: fact.runId.value,
+    taskId: fact.taskId.value,
+    beganAt: fact.end.beganAt,
+    accepted: label.passes,
+    cost: fact.usage?.spend ?? null,
+    tokens: {
+      input: tokens?.input ?? null,
+      output: tokens?.output ?? null,
+      cacheRead: tokens?.cacheRead ?? null,
+      cacheWrite: tokens?.cacheWrite ?? null,
+    },
+    model: fact.end.agentConfig.model,
+    effort: fact.end.agentConfig.effort,
+    agentFingerprint: fact.end.agentFingerprint,
+  };
+};
+
+type Order = 'newest' | 'oldest';
+
+interface RunStart {
+  readonly beganAt: Date;
+  readonly runId: string;
+}
+
+const pastOf = (row: RunStart, order: Order): SQL | undefined =>
+  order === 'newest'
+    ? or(
+        lt(runFact.beganAt, row.beganAt),
+        and(
+          eq(runFact.beganAt, row.beganAt),
+          sql`${runFact.runId} collate "C" < ${row.runId} collate "C"`,
+        ),
+      )
+    : or(
+        gt(runFact.beganAt, row.beganAt),
+        and(
+          eq(runFact.beganAt, row.beganAt),
+          sql`${runFact.runId} collate "C" > ${row.runId} collate "C"`,
+        ),
+      );
+
+const orderOf = (order: Order): SQL[] =>
+  order === 'newest'
+    ? [sql`${runFact.beganAt} desc`, sql`${runFact.runId} collate "C" desc`]
+    : [sql`${runFact.beganAt} asc`, sql`${runFact.runId} collate "C" asc`];
+
+interface Paged {
+  readonly place: StationRunsPlace;
+  readonly count: number;
+  readonly order: Order;
+  readonly where: SQL | undefined;
+  readonly kept: (usage: StationRunUsage) => boolean;
+}
+
+@Injectable()
+export class DrizzleStationRunUsage implements StationRunUsagePort {
+  readonly baselineRuns = BASELINE_RUNS;
+
+  constructor(private readonly context: DrizzleContext) {}
+
+  async latest(
+    place: StationRunsPlace,
+    read: LatestRunsRead,
+  ): Promise<readonly StationRunUsage[]> {
+    return (
+      await this.paged({
+        place,
+        count: read.count,
+        order: 'newest',
+        where: undefined,
+        kept: () => true,
+      })
+    ).reverse();
+  }
+
+  firstAfter(
+    place: StationRunsPlace,
+    read: RunsAfterRead,
+  ): Promise<readonly StationRunUsage[]> {
+    return this.paged({
+      place,
+      count: read.count,
+      order: 'oldest',
+      where: and(
+        gt(runFact.beganAt, read.after),
+        read.otherThan === null
+          ? undefined
+          : and(
+              isNotNull(runFact.agentFingerprint),
+              ne(runFact.agentFingerprint, read.otherThan),
+            ),
+      ),
+      kept: (usage) => usage.cost !== null,
+    });
+  }
+
+  private async paged(read: Paged): Promise<StationRunUsage[]> {
+    const found: StationRunUsage[] = [];
+    let past: RunStart | null = null;
+
+    for (let page = 0; page < MAX_PAGES && found.length < read.count; page++) {
+      const rows: RunFactRow[] = await this.context.db
+        .select()
+        .from(runFact)
+        .where(
+          and(
+            eq(runFact.workspaceId, read.place.workspaceId),
+            eq(runFact.teamId, read.place.teamId),
+            eq(runFact.stationId, read.place.stationId),
+            countsForItsStation,
+            read.where,
+            past ? pastOf(past, read.order) : undefined,
+          ),
+        )
+        .orderBy(...orderOf(read.order))
+        .limit(PAGE_ROWS);
+
+      for (const row of rows) {
+        const usage = usageOf(factOfRow(row));
+
+        if (usage && read.kept(usage) && found.length < read.count) {
+          found.push(usage);
+        }
+      }
+
+      const last = itemAt(rows, rows.length - 1);
+
+      if (!last || rows.length < PAGE_ROWS) {
+        break;
+      }
+
+      past = { beganAt: last.beganAt, runId: last.runId };
+    }
+
+    return found;
+  }
+}

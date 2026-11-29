@@ -4,11 +4,11 @@ import type {
 } from '@maintenance/application/ports/lines.port';
 import type { RoutesPort } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
-import type { CorrectionPattern } from '@maintenance/domain/aggregates/correction-pattern.aggregate';
+import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
 import { UnknownPatternError } from '@maintenance/domain/exceptions/unknown-pattern.error';
-import type { CorrectionPatternRepository } from '@maintenance/domain/repositories/correction-pattern.repository';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
+import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import {
   maintenanceBrief,
   maintenanceTitle,
@@ -17,6 +17,7 @@ import {
   ensureSlotFree,
   slotsFull,
 } from '@maintenance/domain/services/maintenance-slots';
+import { searchHypothesisOf } from '@maintenance/domain/services/search-hypothesis';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { PatternRoute } from '@maintenance/domain/value-objects/pattern-route';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -24,10 +25,16 @@ import type { TransactionPort } from '@shared-kernel/application/ports/transacti
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
-const busiestStation = (pattern: CorrectionPattern): StationId => {
+const searchedStation = (pattern: Pattern): StationId => {
+  const { evidence } = pattern;
+
+  if (evidence.source === 'usage') {
+    return evidence.stationId;
+  }
+
   const counts = new Map<string, { id: StationId; count: number }>();
 
-  for (const member of pattern.members) {
+  for (const member of evidence.members) {
     const seen = counts.get(member.stationId.value);
     counts.set(member.stationId.value, {
       id: member.stationId,
@@ -39,18 +46,18 @@ const busiestStation = (pattern: CorrectionPattern): StationId => {
 };
 
 interface SearchClaim {
-  readonly pattern: CorrectionPattern;
+  readonly pattern: Pattern;
   readonly by: UserId;
   readonly at: Date;
 }
 
 type Filing =
-  | { readonly kind: 'filed'; readonly pattern: CorrectionPattern }
+  | { readonly kind: 'filed'; readonly pattern: Pattern }
   | { readonly kind: 'claimed'; readonly claim: SearchClaim };
 
 export class PatternFiling {
   constructor(
-    private readonly patterns: CorrectionPatternRepository,
+    private readonly patterns: PatternRepository,
     private readonly corrections: CorrectionRepository,
     private readonly lines: LinesPort,
     private readonly work: WorkPort,
@@ -59,10 +66,7 @@ export class PatternFiling {
     private readonly transaction: TransactionPort,
   ) {}
 
-  async file(
-    patternId: PatternId,
-    by: UserId | null,
-  ): Promise<CorrectionPattern> {
+  async file(patternId: PatternId, by: UserId | null): Promise<Pattern> {
     const filing = await this.transaction.inTransaction(
       async (): Promise<Filing> => {
         const { pattern, line, onLine } = await this.lockedOrUnknown(patternId);
@@ -120,9 +124,9 @@ export class PatternFiling {
   }
 
   private async lockedOrUnknown(patternId: PatternId): Promise<{
-    pattern: CorrectionPattern;
+    pattern: Pattern;
     line: MaintainedLine;
-    onLine: readonly CorrectionPattern[];
+    onLine: readonly Pattern[];
   }> {
     const locked = await this.locked(patternId);
 
@@ -134,9 +138,9 @@ export class PatternFiling {
   }
 
   private async locked(patternId: PatternId): Promise<{
-    pattern: CorrectionPattern;
+    pattern: Pattern;
     line: MaintainedLine;
-    onLine: readonly CorrectionPattern[];
+    onLine: readonly Pattern[];
   } | null> {
     const found = await this.patterns.find(patternId);
     const line = found && (await this.lines.line(found.lineId));
@@ -152,12 +156,18 @@ export class PatternFiling {
   }
 
   private async filedToTask(
-    pattern: CorrectionPattern,
+    pattern: Pattern,
     line: MaintainedLine,
-    onLine: readonly CorrectionPattern[],
+    onLine: readonly Pattern[],
     by: UserId | null,
-  ): Promise<CorrectionPattern> {
+  ): Promise<Pattern> {
     const station = line.station;
+
+    if (pattern.source !== 'corrections') {
+      throw new PatternNotRoutableError(
+        'a pattern from the runs goes to a station search, not a task',
+      );
+    }
 
     if (!station) {
       throw new PatternNotRoutableError(
@@ -182,7 +192,7 @@ export class PatternFiling {
   }
 
   private async claimedForSearch(
-    pattern: CorrectionPattern,
+    pattern: Pattern,
     by: UserId | null,
     now: Date,
   ): Promise<SearchClaim> {
@@ -198,7 +208,7 @@ export class PatternFiling {
     return { pattern: claimed, by, at: now };
   }
 
-  private async searched(claim: SearchClaim): Promise<CorrectionPattern> {
+  private async searched(claim: SearchClaim): Promise<Pattern> {
     const { pattern, by, at } = claim;
     const outcome = await this.routes
       .search({
@@ -206,9 +216,9 @@ export class PatternFiling {
         workspaceId: pattern.workspaceId,
         teamId: pattern.teamId,
         lineId: pattern.lineId,
-        stationId: busiestStation(pattern),
+        stationId: searchedStation(pattern),
         requester: by,
-        summary: pattern.summary,
+        hypothesis: searchHypothesisOf(pattern),
       })
       .catch(async (error: unknown) => {
         await this.released(claim);
@@ -241,7 +251,7 @@ export class PatternFiling {
     });
   }
 
-  private async remembered(pattern: CorrectionPattern): Promise<PatternRoute> {
+  private async remembered(pattern: Pattern): Promise<PatternRoute> {
     const corrections = await this.corrections.find(
       pattern.members.map((each) => each.correctionId),
     );
@@ -274,9 +284,9 @@ export class PatternFiling {
   }
 
   private async filedTo(
-    pattern: CorrectionPattern,
+    pattern: Pattern,
     route: PatternRoute,
-  ): Promise<CorrectionPattern> {
+  ): Promise<Pattern> {
     const filed = pattern.filed(route, this.clock.now());
 
     await this.patterns.save(filed);

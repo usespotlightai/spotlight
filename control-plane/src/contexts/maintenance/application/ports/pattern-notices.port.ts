@@ -1,3 +1,4 @@
+import type { SurfacedEvidence } from '@maintenance/domain/events/pattern-surfaced.event';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -11,9 +12,7 @@ export interface PatternNotice {
   readonly teamId: TeamId;
   readonly lineId: LineId;
   readonly summary: string;
-  readonly corrections: number;
-  readonly tasks: number;
-  readonly reopened: boolean;
+  readonly evidence: SurfacedEvidence;
 }
 
 export interface PatternNoticesPort {

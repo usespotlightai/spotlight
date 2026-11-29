@@ -4,9 +4,7 @@ export class UnknownRunError extends DomainError {
   readonly kind = 'not-found' as const;
 
   constructor(runId: string) {
-    super(
-      `No run ${runId} held by this runner, or it fixes no correction pattern.`,
-    );
+    super(`No run ${runId} held by this runner, or it fixes no pattern.`);
     this.name = 'UnknownRunError';
   }
 }

@@ -1,9 +1,10 @@
 import type {
-  CorrectionPatternDetailResponseDto,
-  CorrectionPatternResponseDto,
   CorrectionResponseDto,
   LineMaintenanceResponseDto,
+  PatternFromCorrectionsResponseDto,
+  PatternFromUsageResponseDto,
 } from '@/lib/api';
+import type { Pattern, PatternDetail } from '@/lib/maintenance';
 import { daysAgo, hoursAgo } from '@/mocks/clock';
 import {
   DELIVERY_ID,
@@ -16,31 +17,66 @@ export const PATTERN_ID = 'pattern_null_check';
 
 export const FIXING_PATTERN_ID = 'pattern_retry_after';
 
+export const USAGE_PATTERN_ID = 'pattern_build_cost';
+
+const BUILD_STATION_ID = 'station_build';
+
 const FIX_TASK_ID = 'task_retry_after';
 
 export type PatternRecord = {
-  pattern: CorrectionPatternResponseDto;
+  pattern: Pattern;
   corrections: CorrectionResponseDto[];
 };
 
 const pattern = (
   over: Pick<
-    CorrectionPatternResponseDto,
-    'id' | 'key' | 'summary' | 'type' | 'state' | 'corrections' | 'tasks'
+    PatternFromCorrectionsResponseDto,
+    'id' | 'key' | 'summary' | 'type' | 'state' | 'seen' | 'tasks'
   > &
-    Partial<CorrectionPatternResponseDto>,
-): CorrectionPatternResponseDto => ({
+    Partial<PatternFromCorrectionsResponseDto>,
+): PatternFromCorrectionsResponseDto => ({
   lineId: DELIVERY_ID,
-  rank: over.corrections * over.tasks,
-  recentCorrections: over.corrections,
+  source: 'corrections',
+  rank: (over.seen / 3) * (over.tasks / 2),
+  recentSeen: over.seen,
   recentTasks: over.tasks,
-  lastCorrectedAt: hoursAgo(5),
+  lastSeenAt: hoursAgo(5),
   surfacedAt: hoursAgo(5),
   fixingSince: null,
   dismissedUntil: null,
   route: null,
   historyCheck: null,
   fix: null,
+  ...over,
+});
+
+const usagePattern = (
+  over: Pick<
+    PatternFromUsageResponseDto,
+    | 'id'
+    | 'key'
+    | 'summary'
+    | 'stationId'
+    | 'state'
+    | 'rank'
+    | 'seen'
+    | 'tasks'
+    | 'finding'
+  > &
+    Partial<PatternFromUsageResponseDto>,
+): PatternFromUsageResponseDto => ({
+  lineId: DELIVERY_ID,
+  source: 'usage',
+  type: 'station',
+  detector: 'cost-outlier',
+  recentSeen: over.seen,
+  recentTasks: over.tasks,
+  lastSeenAt: hoursAgo(2),
+  surfacedAt: hoursAgo(1),
+  fixingSince: null,
+  dismissedUntil: null,
+  route: null,
+  settling: null,
   ...over,
 });
 
@@ -68,7 +104,7 @@ const seed = (): Record<string, PatternRecord> => ({
       summary: 'Agents read optional settings without a null check',
       type: 'codebase',
       state: 'surfaced',
-      corrections: 3,
+      seen: 3,
       tasks: 2,
     }),
     corrections: [
@@ -110,7 +146,7 @@ const seed = (): Record<string, PatternRecord> => ({
       summary: 'Agents open a pull request before the tests pass',
       type: 'process',
       state: 'surfaced',
-      corrections: 3,
+      seen: 3,
       tasks: 3,
     }),
     corrections: [
@@ -130,7 +166,7 @@ const seed = (): Record<string, PatternRecord> => ({
       summary: 'Agents read Retry-After as milliseconds',
       type: 'codebase',
       state: 'fixing',
-      corrections: 4,
+      seen: 4,
       tasks: 3,
       surfacedAt: daysAgo(12),
       fixingSince: daysAgo(4),
@@ -156,10 +192,54 @@ const seed = (): Record<string, PatternRecord> => ({
       }),
     ],
   },
+  [USAGE_PATTERN_ID]: {
+    pattern: usagePattern({
+      id: USAGE_PATTERN_ID,
+      key: `usage:cost-outlier:${BUILD_STATION_ID}`,
+      summary:
+        'Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
+      stationId: BUILD_STATION_ID,
+      state: 'surfaced',
+      rank: 1.3125,
+      seen: 10,
+      tasks: 4,
+      finding: {
+        facts: [
+          {
+            label: 'Cost per accepted run',
+            value: '$0.84 over the last 10 runs',
+          },
+          { label: 'Baseline', value: '$0.32 over the 30 runs before' },
+          { label: 'Accepted runs', value: '10 of 10' },
+          { label: 'Input tokens', value: '12.0k per run' },
+          { label: 'Output tokens', value: '800 per run' },
+          { label: 'Cache read tokens', value: '412.0k per run' },
+          { label: 'Cache write tokens', value: '2.0k per run' },
+          { label: 'Model', value: 'claude-opus-4-5, claude-sonnet-4-5' },
+          { label: 'Effort', value: 'high' },
+        ],
+        examples: [
+          {
+            runId: 'run_build_costly',
+            note: '$3.10, accepted',
+          },
+          {
+            runId: 'run_build_retry',
+            note: '$1.42, accepted',
+          },
+          {
+            runId: 'run_build_docs',
+            note: '$0.97, accepted',
+          },
+        ],
+      },
+    }),
+    corrections: [],
+  },
 });
 
-export const correctionPatterns = perWorld(
-  (kind): Record<string, PatternRecord> => (kind === 'empty' ? {} : seed()),
+export const patternRecords = perWorld((kind): Record<string, PatternRecord> =>
+  kind === 'empty' ? {} : seed(),
 );
 
 const MAX_OPEN = 2;
@@ -203,9 +283,9 @@ export const lineMaintenanceOf = (
 };
 
 const filingBlockOf = (
-  pattern: CorrectionPatternResponseDto,
+  pattern: Pattern,
   records: readonly PatternRecord[],
-): CorrectionPatternDetailResponseDto['filingBlock'] => {
+): PatternDetail['filingBlock'] => {
   if (pattern.state !== 'surfaced') {
     return 'not-waiting';
   }
@@ -225,7 +305,15 @@ const filingBlockOf = (
 export const patternDetailOf = (
   record: PatternRecord,
   records: readonly PatternRecord[],
-): CorrectionPatternDetailResponseDto => ({
-  ...record,
-  filingBlock: filingBlockOf(record.pattern, records),
-});
+): PatternDetail => {
+  const filingBlock = filingBlockOf(record.pattern, records);
+
+  return record.pattern.source === 'usage'
+    ? { source: 'usage', pattern: record.pattern, filingBlock }
+    : {
+        source: 'corrections',
+        pattern: record.pattern,
+        filingBlock,
+        corrections: record.corrections,
+      };
+};

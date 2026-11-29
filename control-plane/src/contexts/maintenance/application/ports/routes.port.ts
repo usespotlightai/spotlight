@@ -16,7 +16,7 @@ export interface SearchRoute {
   readonly lineId: LineId;
   readonly stationId: StationId;
   readonly requester: UserId;
-  readonly summary: string;
+  readonly hypothesis: string;
 }
 
 export interface MemoryRoute {

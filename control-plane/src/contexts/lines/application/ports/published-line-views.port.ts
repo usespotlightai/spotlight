@@ -16,4 +16,6 @@ export interface PublishedLineViewsPort {
   ofWorkspace(workspaceId: WorkspaceId): Promise<readonly LineView[]>;
 
   keepingWarmSandboxes(): Promise<readonly LineView[]>;
+
+  all(): Promise<readonly LineView[]>;
 }

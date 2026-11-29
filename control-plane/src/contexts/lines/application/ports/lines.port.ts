@@ -38,5 +38,7 @@ export interface LinesPort {
 
   keepingWarmSandboxes(): Promise<readonly LineView[]>;
 
+  all(): Promise<readonly LineView[]>;
+
   preview(request: StationPreviewRequest): Promise<StationPreview>;
 }

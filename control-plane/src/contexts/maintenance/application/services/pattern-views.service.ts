@@ -3,26 +3,65 @@ import type {
   CorrectionDto,
   PatternDetailDto,
   PatternDto,
+  PatternFromCorrectionsDto,
+  PatternFromUsageDto,
   RateChangeDto,
+  UsageFindingDto,
+  UsageSettlingDto,
 } from '@maintenance/application/dto/maintenance.dto';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
-import {
-  type CorrectionPattern,
-  RESOLVED_AFTER_MS,
-} from '@maintenance/domain/aggregates/correction-pattern.aggregate';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
-import type { CorrectionPatternRepository } from '@maintenance/domain/repositories/correction-pattern.repository';
+import {
+  type CorrectionEvidence,
+  type Pattern,
+  RESOLVED_AFTER_MS,
+  type UsageEvidence,
+} from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
+import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { correctionRateChange } from '@maintenance/domain/services/correction-rate';
 import {
   type FilingBlock,
   filingBlockOf,
 } from '@maintenance/domain/services/filing-block';
+import {
+  everyRunCountsAt,
+  USAGE_DETECTOR_RULES,
+} from '@maintenance/domain/value-objects/usage-detector';
+import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null;
+
+const findingOf = (finding: UsageFinding): UsageFindingDto => ({
+  facts: finding.facts.map((each) => ({ ...each })),
+  examples: finding.examples.map((each) => ({
+    runId: each.runId.value,
+    note: each.note,
+  })),
+});
+
+const settlingOf = (
+  pattern: Pattern,
+  evidence: UsageEvidence,
+): UsageSettlingDto | null => {
+  const { settling } = evidence;
+  const since = pattern.fixingSince;
+
+  return settling && since
+    ? {
+        runs: settling.runs,
+        needs: USAGE_DETECTOR_RULES[evidence.detector].settleRuns,
+        waitingFor: settling.waitingFor,
+        everyRunCountsAt: everyRunCountsAt(
+          evidence.detector,
+          since,
+        ).toISOString(),
+      }
+    : null;
+};
 
 const sum = (values: readonly number[]): number =>
   values.reduce((total, each) => total + each, 0);
@@ -30,42 +69,49 @@ const sum = (values: readonly number[]): number =>
 export class PatternViews {
   constructor(
     private readonly corrections: CorrectionRepository,
-    private readonly patterns: CorrectionPatternRepository,
+    private readonly patterns: PatternRepository,
     private readonly lines: LinesPort,
     private readonly runs: RunCountsPort,
     private readonly clock: ClockPort,
   ) {}
 
-  async summaries(
-    patterns: readonly CorrectionPattern[],
-  ): Promise<PatternDto[]> {
+  async summaries(patterns: readonly Pattern[]): Promise<PatternDto[]> {
     const now = this.clock.now();
     const viewed = await Promise.all(
-      patterns.map(async (each) =>
-        this.summaryOf(each, await this.fixOf(each, now), now),
-      ),
+      patterns.map((each) => this.summaryOf(each, now)),
     );
 
     return viewed.sort(
-      (a, b) =>
-        b.rank - a.rank || b.lastCorrectedAt.localeCompare(a.lastCorrectedAt),
+      (a, b) => b.rank - a.rank || b.lastSeenAt.localeCompare(a.lastSeenAt),
     );
   }
 
-  async detail(pattern: CorrectionPattern): Promise<PatternDetailDto> {
+  async detail(pattern: Pattern): Promise<PatternDetailDto> {
     const now = this.clock.now();
+    const { evidence } = pattern;
+    const filingBlock = await this.filingBlockOf(pattern, now);
+
+    if (evidence.source === 'usage') {
+      return {
+        source: 'usage',
+        pattern: this.fromUsageOf(pattern, evidence, now),
+        filingBlock,
+      };
+    }
+
     const corrections = await this.corrections.find(
-      pattern.members.map((each) => each.correctionId),
+      evidence.members.map((each) => each.correctionId),
     );
     const checked = new Map(
-      (pattern.historyCheck?.results ?? []).map(
+      (evidence.historyCheck?.results ?? []).map(
         (each) => [each.correctionId.value, each.outcome] as const,
       ),
     );
 
     return {
-      pattern: this.summaryOf(pattern, await this.fixOf(pattern, now), now),
-      filingBlock: await this.filingBlockOf(pattern, now),
+      source: 'corrections',
+      pattern: await this.fromCorrectionsOf(pattern, evidence, now),
+      filingBlock,
       corrections: corrections.map((each): CorrectionDto => ({
         id: each.id.value,
         taskId: each.taskId.value,
@@ -120,7 +166,7 @@ export class PatternViews {
   }
 
   private async filingBlockOf(
-    pattern: CorrectionPattern,
+    pattern: Pattern,
     now: Date,
   ): Promise<FilingBlock | null> {
     const line = await this.lines.line(pattern.lineId);
@@ -137,7 +183,7 @@ export class PatternViews {
   }
 
   private async fixOf(
-    pattern: CorrectionPattern,
+    pattern: Pattern,
     now: Date,
   ): Promise<RateChangeDto | null> {
     const since = pattern.fixingSince;
@@ -175,15 +221,18 @@ export class PatternViews {
     );
   }
 
-  private summaryOf(
-    pattern: CorrectionPattern,
-    fix: RateChangeDto | null,
-    now: Date,
-  ): PatternDto {
+  private async summaryOf(pattern: Pattern, now: Date): Promise<PatternDto> {
+    const { evidence } = pattern;
+
+    return evidence.source === 'usage'
+      ? this.fromUsageOf(pattern, evidence, now)
+      : this.fromCorrectionsOf(pattern, evidence, now);
+  }
+
+  private baseOf(pattern: Pattern, now: Date) {
     const tally = pattern.tally;
     const recent = pattern.recentTally(now);
     const route = pattern.route;
-    const check = pattern.historyCheck;
 
     return {
       id: pattern.id.value,
@@ -193,11 +242,11 @@ export class PatternViews {
       type: pattern.type,
       state: pattern.state,
       rank: pattern.rank(now),
-      corrections: tally.corrections,
+      seen: tally.seen,
       tasks: tally.tasks,
-      recentCorrections: recent.corrections,
+      recentSeen: recent.seen,
       recentTasks: recent.tasks,
-      lastCorrectedAt: pattern.lastCorrectedAt.toISOString(),
+      lastSeenAt: pattern.lastSeenAt.toISOString(),
       surfacedAt: iso(pattern.surfacedAt),
       fixingSince: iso(pattern.fixingSince),
       dismissedUntil: iso(pattern.dismissal?.until ?? null),
@@ -208,10 +257,38 @@ export class PatternViews {
             memoryId: route.kind === 'memory' ? route.memoryId : null,
           }
         : null,
+    };
+  }
+
+  private fromUsageOf(
+    pattern: Pattern,
+    evidence: UsageEvidence,
+    now: Date,
+  ): PatternFromUsageDto {
+    return {
+      ...this.baseOf(pattern, now),
+      source: 'usage',
+      detector: evidence.detector,
+      stationId: evidence.stationId.value,
+      finding: findingOf(evidence.finding),
+      settling: settlingOf(pattern, evidence),
+    };
+  }
+
+  private async fromCorrectionsOf(
+    pattern: Pattern,
+    evidence: CorrectionEvidence,
+    now: Date,
+  ): Promise<PatternFromCorrectionsDto> {
+    const check = evidence.historyCheck;
+
+    return {
+      ...this.baseOf(pattern, now),
+      source: 'corrections',
       historyCheck: check
         ? { command: check.command, at: check.at.toISOString(), ...check.tally }
         : null,
-      fix,
+      fix: await this.fixOf(pattern, now),
     };
   }
 }

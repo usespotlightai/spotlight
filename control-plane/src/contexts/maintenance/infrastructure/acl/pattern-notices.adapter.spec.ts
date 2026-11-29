@@ -1,3 +1,4 @@
+import type { PatternNotice } from '@maintenance/application/ports/pattern-notices.port';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.adapter';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -10,34 +11,66 @@ import type {
 } from '@work/application/ports/notices.port';
 import { describe, expect, it } from 'vitest';
 
-describe('the notice of a surfaced correction pattern', () => {
+const PLACE = {
+  patternId: PatternId.of('pattern_1'),
+  workspaceId: WorkspaceId.of('ws_1'),
+  teamId: TeamId.of('team_1'),
+  lineId: LineId.of('line_1'),
+};
+
+const noticed = async (notice: PatternNotice): Promise<NoticeOf[]> => {
+  const created: NoticeOf[] = [];
+
+  await new PatternNotices(
+    partial<NoticesPort>({
+      create: async (each) => {
+        created.push(each);
+      },
+    }),
+  ).surfaced(notice);
+
+  return created;
+};
+
+describe('the notice of a surfaced pattern', () => {
   it('resolves itself once the team files or dismisses the pattern, so no person resolves it on opening', async () => {
-    const created: NoticeOf[] = [];
-
-    await new PatternNotices(
-      partial<NoticesPort>({
-        create: async (notice) => {
-          created.push(notice);
-        },
+    expect(
+      await noticed({
+        ...PLACE,
+        summary: 'Agents forget the null check',
+        evidence: { source: 'corrections', corrections: 3, tasks: 2 },
       }),
-    ).surfaced({
-      patternId: PatternId.of('pattern_1'),
-      workspaceId: WorkspaceId.of('ws_1'),
-      teamId: TeamId.of('team_1'),
-      lineId: LineId.of('line_1'),
-      summary: 'Agents forget the null check',
-      corrections: 3,
-      tasks: 2,
-      reopened: false,
-    });
-
-    expect(created).toEqual([
+    ).toEqual([
       expect.objectContaining({
         form: 'pattern',
-        subject: 'correction-pattern pattern_1',
+        subject: 'pattern pattern_1',
         autoResolve: true,
         linkLabel: 'Open the pattern',
+        headline:
+          'People keep correcting the agents for the same thing: Agents forget the null check',
         points: ['3 corrections', '2 tasks'],
+      }),
+    ]);
+  });
+
+  it('says what a usage pattern found, not that people corrected anything', async () => {
+    expect(
+      await noticed({
+        ...PLACE,
+        summary:
+          'Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
+        evidence: {
+          source: 'usage',
+          detector: 'cost-outlier',
+          runs: 10,
+          tasks: 4,
+        },
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        headline:
+          'The runs show a usage pattern: Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
+        points: ['Cost outlier', '10 runs', '4 tasks'],
       }),
     ]);
   });

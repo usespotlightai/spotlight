@@ -1,9 +1,9 @@
-import type { CorrectionPattern } from '@maintenance/domain/aggregates/correction-pattern.aggregate';
 import { ESTIMATED } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
+import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
-import type { CorrectionPatternRepository } from '@maintenance/domain/repositories/correction-pattern.repository';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { GroupingSpendRepository } from '@maintenance/domain/repositories/grouping-spend.repository';
+import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -28,7 +28,7 @@ const removedAll = async <T>(
 export class EraseMaintenance {
   constructor(
     private readonly corrections: CorrectionRepository,
-    private readonly patterns: CorrectionPatternRepository,
+    private readonly patterns: PatternRepository,
     private readonly groupings: TaskGroupingRepository,
     private readonly spends: GroupingSpendRepository,
     private readonly clock: ClockPort,
@@ -91,9 +91,7 @@ export class EraseMaintenance {
     });
   }
 
-  private async withdrawn(
-    patterns: readonly CorrectionPattern[],
-  ): Promise<void> {
+  private async withdrawn(patterns: readonly Pattern[]): Promise<void> {
     for (const pattern of patterns) {
       await this.patterns.save(pattern.withdrawn());
     }

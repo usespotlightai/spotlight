@@ -1,7 +1,7 @@
 import { FactRow } from '@/components/shared/FactRow';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 
-export function CorrectionPatternSkeleton({ titled }: { titled: boolean }) {
+export function PatternSkeleton({ titled }: { titled: boolean }) {
   return (
     <div
       role="status"
@@ -17,7 +17,7 @@ export function CorrectionPatternSkeleton({ titled }: { titled: boolean }) {
           </FactRow>
         ))}
       </div>
-      <p className="font-medium text-foreground text-sm">Corrections</p>
+      <SkeletonLine className="w-24 font-medium text-sm leading-5" />
     </div>
   );
 }

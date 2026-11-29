@@ -63,7 +63,13 @@ export class DrizzlePublishedLineViews implements PublishedLineViewsPort {
     return this.viewsWhere(gt(line.warmSandboxes, 0));
   }
 
-  private async viewsWhere(where: SQL): Promise<readonly LineView[]> {
+  all(): Promise<readonly LineView[]> {
+    return this.viewsWhere(undefined);
+  }
+
+  private async viewsWhere(
+    where: SQL | undefined,
+  ): Promise<readonly LineView[]> {
     const rows: LineRow[] = await this.context.db
       .select()
       .from(line)

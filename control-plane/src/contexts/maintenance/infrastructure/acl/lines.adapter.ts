@@ -47,4 +47,8 @@ export class Lines implements LinesPort {
 
     return line ? maintainedLineOf(line) : null;
   }
+
+  async all(): Promise<readonly MaintainedLine[]> {
+    return (await this.lines.all()).map(maintainedLineOf);
+  }
 }

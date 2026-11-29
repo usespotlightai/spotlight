@@ -4926,7 +4926,7 @@
     },
     "/teams/{teamId}/lines/{lineId}/maintenance/patterns": {
       "get": {
-        "operationId": "listCorrectionPatterns",
+        "operationId": "listLinePatterns",
         "parameters": [
           {
             "name": "teamId",
@@ -4963,7 +4963,7 @@
             "description": "No such team, line, task or pattern for this caller"
           }
         },
-        "summary": "The mistakes people keep correcting on a line, ranked, with how maintenance changed the correction rate",
+        "summary": "The patterns of a line, from what people keep correcting and from what the runs show, ranked, with how maintenance changed the correction rate",
         "tags": [
           "maintenance"
         ]
@@ -4971,7 +4971,7 @@
     },
     "/teams/{teamId}/maintenance/patterns/{patternId}": {
       "get": {
-        "operationId": "readCorrectionPattern",
+        "operationId": "readPattern",
         "parameters": [
           {
             "name": "teamId",
@@ -4996,7 +4996,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CorrectionPatternDetailResponseDto"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PatternFromCorrectionsDetailResponseDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PatternFromUsageDetailResponseDto"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "source",
+                    "mapping": {
+                      "corrections": "#/components/schemas/PatternFromCorrectionsDetailResponseDto",
+                      "usage": "#/components/schemas/PatternFromUsageDetailResponseDto"
+                    }
+                  }
                 }
               }
             }
@@ -5008,7 +5022,7 @@
             "description": "No such team, line, task or pattern for this caller"
           }
         },
-        "summary": "A correction pattern and the corrections behind it",
+        "summary": "A pattern and the corrections or the usage finding behind it",
         "tags": [
           "maintenance"
         ]
@@ -5016,7 +5030,7 @@
     },
     "/teams/{teamId}/maintenance/patterns/{patternId}/file": {
       "post": {
-        "operationId": "fileCorrectionPattern",
+        "operationId": "filePattern",
         "parameters": [
           {
             "name": "teamId",
@@ -5041,7 +5055,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CorrectionPatternDetailResponseDto"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PatternFromCorrectionsDetailResponseDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PatternFromUsageDetailResponseDto"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "source",
+                    "mapping": {
+                      "corrections": "#/components/schemas/PatternFromCorrectionsDetailResponseDto",
+                      "usage": "#/components/schemas/PatternFromUsageDetailResponseDto"
+                    }
+                  }
                 }
               }
             }
@@ -5067,7 +5095,7 @@
     },
     "/teams/{teamId}/maintenance/patterns/{patternId}/dismiss": {
       "post": {
-        "operationId": "dismissCorrectionPattern",
+        "operationId": "dismissPattern",
         "parameters": [
           {
             "name": "teamId",
@@ -5092,7 +5120,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CorrectionPatternDetailResponseDto"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PatternFromCorrectionsDetailResponseDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PatternFromUsageDetailResponseDto"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "source",
+                    "mapping": {
+                      "corrections": "#/components/schemas/PatternFromCorrectionsDetailResponseDto",
+                      "usage": "#/components/schemas/PatternFromUsageDetailResponseDto"
+                    }
+                  }
                 }
               }
             }
@@ -5107,7 +5149,7 @@
             "description": "The pattern does not wait for the team"
           }
         },
-        "summary": "Leave a pattern be: it comes back after 90 days, or sooner with twice the corrections",
+        "summary": "Leave a pattern be: it comes back after 90 days, or sooner with twice the corrections or twice its threshold",
         "tags": [
           "maintenance"
         ]
@@ -5152,7 +5194,7 @@
             "description": "No such team, line, task or pattern for this caller"
           }
         },
-        "summary": "The correction pattern a maintenance task was filed to fix, with its evidence",
+        "summary": "The pattern a maintenance task was filed to fix, with its evidence",
         "tags": [
           "maintenance"
         ]
@@ -14749,124 +14791,7 @@
           "endpoint"
         ]
       },
-      "GroupingSpendResponseDto": {
-        "type": "object",
-        "properties": {
-          "month": {
-            "type": "string",
-            "example": "2026-11"
-          },
-          "spentUsd": {
-            "type": "number",
-            "example": 1.25
-          },
-          "capUsd": {
-            "type": "number",
-            "example": 5
-          },
-          "unpriced": {
-            "type": "number",
-            "example": 0,
-            "description": "Sessions that ran with no price in USD, each charged 0.25 USD against the cap"
-          },
-          "estimated": {
-            "type": "number",
-            "example": 0,
-            "description": "Sessions whose cost was never reported, because they failed to finish, waited too long or their task was deleted, each charged 0.25 USD against the cap"
-          }
-        },
-        "required": [
-          "month",
-          "spentUsd",
-          "capUsd",
-          "unpriced",
-          "estimated"
-        ]
-      },
-      "CorrectionRateVerdict": {
-        "type": "string",
-        "enum": [
-          "better",
-          "worse",
-          "unchanged",
-          "insufficient"
-        ],
-        "description": "insufficient while either side has fewer than 5 runs"
-      },
-      "CorrectionRateChangeResponseDto": {
-        "type": "object",
-        "properties": {
-          "before": {
-            "type": "number",
-            "nullable": true,
-            "example": 0.4,
-            "description": "Corrections per run before"
-          },
-          "after": {
-            "type": "number",
-            "nullable": true,
-            "example": 0.1,
-            "description": "Corrections per run after"
-          },
-          "verdict": {
-            "description": "insufficient while either side has fewer than 5 runs",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CorrectionRateVerdict"
-              }
-            ]
-          }
-        },
-        "required": [
-          "before",
-          "after",
-          "verdict"
-        ]
-      },
-      "MaintenanceMeasuresResponseDto": {
-        "type": "object",
-        "properties": {
-          "filed": {
-            "type": "number",
-            "example": 4,
-            "description": "Patterns filed as a maintenance task, a station search or a memory"
-          },
-          "dismissed": {
-            "type": "number",
-            "example": 1,
-            "description": "Patterns a person dismissed"
-          },
-          "merged": {
-            "type": "number",
-            "example": 2,
-            "description": "Maintenance tasks whose pull request merged"
-          },
-          "closed": {
-            "type": "number",
-            "example": 1,
-            "description": "Maintenance tasks closed or completed without a merge"
-          },
-          "caught": {
-            "type": "number",
-            "example": 5,
-            "description": "Corrections a history check caught"
-          },
-          "checked": {
-            "type": "number",
-            "example": 6,
-            "description": "Corrections a history check could check"
-          }
-        },
-        "required": [
-          "filed",
-          "dismissed",
-          "merged",
-          "closed",
-          "caught",
-          "checked"
-        ]
-      },
-      "CorrectionPatternType": {
+      "PatternType": {
         "type": "string",
         "enum": [
           "codebase",
@@ -14874,7 +14799,7 @@
           "process"
         ]
       },
-      "CorrectionPatternState": {
+      "PatternState": {
         "type": "string",
         "enum": [
           "watching",
@@ -14957,7 +14882,47 @@
           "notCheckable"
         ]
       },
-      "CorrectionPatternResponseDto": {
+      "CorrectionRateVerdict": {
+        "type": "string",
+        "enum": [
+          "better",
+          "worse",
+          "unchanged",
+          "insufficient"
+        ],
+        "description": "insufficient while either side has fewer than 5 runs"
+      },
+      "CorrectionRateChangeResponseDto": {
+        "type": "object",
+        "properties": {
+          "before": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.4,
+            "description": "Corrections per run before"
+          },
+          "after": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.1,
+            "description": "Corrections per run after"
+          },
+          "verdict": {
+            "description": "insufficient while either side has fewer than 5 runs",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrectionRateVerdict"
+              }
+            ]
+          }
+        },
+        "required": [
+          "before",
+          "after",
+          "verdict"
+        ]
+      },
+      "PatternFromCorrectionsResponseDto": {
         "type": "object",
         "properties": {
           "id": {
@@ -14979,43 +14944,45 @@
           "type": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CorrectionPatternType"
+                "$ref": "#/components/schemas/PatternType"
               }
             ]
           },
           "state": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CorrectionPatternState"
+                "$ref": "#/components/schemas/PatternState"
               }
             ]
           },
           "rank": {
             "type": "number",
-            "example": 6,
-            "description": "Corrections times tasks within the last 14 days"
+            "example": 1.5,
+            "description": "How far the pattern is past what surfaces it: 1 when it just surfaces. For corrections, recent corrections over 3 times recent tasks over 2; for usage, the measure over its threshold"
           },
-          "corrections": {
+          "seen": {
             "type": "number",
-            "example": 4
+            "example": 4,
+            "description": "Corrections, or runs that show a usage pattern"
           },
           "tasks": {
             "type": "number",
             "example": 3
           },
-          "recentCorrections": {
+          "recentSeen": {
             "type": "number",
             "example": 3,
-            "description": "Within the last 14 days"
+            "description": "Corrections within the last 14 days, or the runs of a usage finding"
           },
           "recentTasks": {
             "type": "number",
             "example": 2,
-            "description": "Within the last 14 days"
+            "description": "Tasks of recentSeen"
           },
-          "lastCorrectedAt": {
+          "lastSeenAt": {
             "type": "string",
-            "example": "2026-11-20T10:00:00.000Z"
+            "example": "2026-11-20T10:00:00.000Z",
+            "description": "The last correction, or the last run of a usage finding"
           },
           "surfacedAt": {
             "type": "string",
@@ -15037,6 +15004,13 @@
                 "$ref": "#/components/schemas/PatternRouteResponseDto"
               }
             ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "corrections"
+            ],
+            "description": "People corrected the agents for the same thing"
           },
           "historyCheck": {
             "nullable": true,
@@ -15066,86 +15040,18 @@
           "type",
           "state",
           "rank",
-          "corrections",
+          "seen",
           "tasks",
-          "recentCorrections",
+          "recentSeen",
           "recentTasks",
-          "lastCorrectedAt",
+          "lastSeenAt",
           "surfacedAt",
           "fixingSince",
           "dismissedUntil",
           "route",
+          "source",
           "historyCheck",
           "fix"
-        ]
-      },
-      "LineMaintenanceResponseDto": {
-        "type": "object",
-        "properties": {
-          "lineId": {
-            "type": "string",
-            "example": "line_1"
-          },
-          "enabled": {
-            "type": "boolean",
-            "description": "Whether patterns surface on this line"
-          },
-          "automatic": {
-            "type": "boolean",
-            "description": "Whether codebase patterns are filed as tasks without asking"
-          },
-          "maxOpen": {
-            "type": "number",
-            "example": 2
-          },
-          "open": {
-            "type": "number",
-            "example": 1,
-            "description": "Maintenance tasks open now"
-          },
-          "station": {
-            "type": "string",
-            "nullable": true,
-            "example": "Build",
-            "description": "The station maintenance tasks are filed at"
-          },
-          "needsStation": {
-            "type": "boolean",
-            "description": "Whether maintenance is off because the line has several work stations and names none for maintenance tasks"
-          },
-          "spend": {
-            "$ref": "#/components/schemas/GroupingSpendResponseDto"
-          },
-          "correctionRate": {
-            "description": "Corrections per run on the line in the last 30 days against the 30 before",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CorrectionRateChangeResponseDto"
-              }
-            ]
-          },
-          "measures": {
-            "$ref": "#/components/schemas/MaintenanceMeasuresResponseDto"
-          },
-          "patterns": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CorrectionPatternResponseDto"
-            }
-          }
-        },
-        "required": [
-          "lineId",
-          "enabled",
-          "automatic",
-          "maxOpen",
-          "open",
-          "station",
-          "needsStation",
-          "spend",
-          "correctionRate",
-          "measures",
-          "patterns"
         ]
       },
       "CorrectionSource": {
@@ -15248,11 +15154,17 @@
           "checked"
         ]
       },
-      "CorrectionPatternDetailResponseDto": {
+      "PatternFromCorrectionsDetailResponseDto": {
         "type": "object",
         "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "corrections"
+            ]
+          },
           "pattern": {
-            "$ref": "#/components/schemas/CorrectionPatternResponseDto"
+            "$ref": "#/components/schemas/PatternFromCorrectionsResponseDto"
           },
           "filingBlock": {
             "type": "string",
@@ -15275,23 +15187,465 @@
           }
         },
         "required": [
+          "source",
           "pattern",
           "filingBlock",
           "corrections"
+        ]
+      },
+      "UsageDetector": {
+        "type": "string",
+        "enum": [
+          "cost-outlier"
+        ]
+      },
+      "UsageFactResponseDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "example": "Cost per accepted run"
+          },
+          "value": {
+            "type": "string",
+            "example": "$0.84 over the last 10 runs"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ]
+      },
+      "UsageExampleResponseDto": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "example": "run_1"
+          },
+          "note": {
+            "type": "string",
+            "example": "$2.10, accepted"
+          }
+        },
+        "required": [
+          "runId",
+          "note"
+        ]
+      },
+      "UsageFindingResponseDto": {
+        "type": "object",
+        "properties": {
+          "facts": {
+            "description": "What the runs show: the measure against its baseline, the token split, model and effort",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageFactResponseDto"
+            }
+          },
+          "examples": {
+            "description": "The runs that show it most",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageExampleResponseDto"
+            }
+          }
+        },
+        "required": [
+          "facts",
+          "examples"
+        ]
+      },
+      "UsageWaitingFor": {
+        "type": "string",
+        "enum": [
+          "runs-on-new-config",
+          "runs",
+          "another-task",
+          "time"
+        ],
+        "description": "What it waits for: runs-on-new-config while only runs on a station config other than the one it was found on count, runs once every run since the fix counts, another-task while its runs come from one task, time while the finding names no station config and no run counts before everyRunCountsAt"
+      },
+      "UsageSettlingResponseDto": {
+        "type": "object",
+        "properties": {
+          "runs": {
+            "type": "number",
+            "example": 3,
+            "description": "The priced runs since the fix that count towards settling"
+          },
+          "needs": {
+            "type": "number",
+            "example": 10,
+            "description": "The runs it needs to settle"
+          },
+          "waitingFor": {
+            "description": "What it waits for: runs-on-new-config while only runs on a station config other than the one it was found on count, runs once every run since the fix counts, another-task while its runs come from one task, time while the finding names no station config and no run counts before everyRunCountsAt",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UsageWaitingFor"
+              }
+            ]
+          },
+          "everyRunCountsAt": {
+            "type": "string",
+            "example": "2026-12-12T10:00:00.000Z",
+            "description": "From when every run since the fix counts, on any config"
+          }
+        },
+        "required": [
+          "runs",
+          "needs",
+          "waitingFor",
+          "everyRunCountsAt"
+        ]
+      },
+      "PatternFromUsageResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "pattern_1"
+          },
+          "lineId": {
+            "type": "string",
+            "example": "line_1"
+          },
+          "key": {
+            "type": "string",
+            "example": "missing-null-check"
+          },
+          "summary": {
+            "type": "string",
+            "example": "Agents forget the null check on optional settings"
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternType"
+              }
+            ]
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternState"
+              }
+            ]
+          },
+          "rank": {
+            "type": "number",
+            "example": 1.5,
+            "description": "How far the pattern is past what surfaces it: 1 when it just surfaces. For corrections, recent corrections over 3 times recent tasks over 2; for usage, the measure over its threshold"
+          },
+          "seen": {
+            "type": "number",
+            "example": 4,
+            "description": "Corrections, or runs that show a usage pattern"
+          },
+          "tasks": {
+            "type": "number",
+            "example": 3
+          },
+          "recentSeen": {
+            "type": "number",
+            "example": 3,
+            "description": "Corrections within the last 14 days, or the runs of a usage finding"
+          },
+          "recentTasks": {
+            "type": "number",
+            "example": 2,
+            "description": "Tasks of recentSeen"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "example": "2026-11-20T10:00:00.000Z",
+            "description": "The last correction, or the last run of a usage finding"
+          },
+          "surfacedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "fixingSince": {
+            "type": "string",
+            "nullable": true
+          },
+          "dismissedUntil": {
+            "type": "string",
+            "nullable": true
+          },
+          "route": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternRouteResponseDto"
+              }
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "usage"
+            ],
+            "description": "A detector found it in the runs"
+          },
+          "detector": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UsageDetector"
+              }
+            ]
+          },
+          "stationId": {
+            "type": "string",
+            "example": "station_1",
+            "description": "The station the pattern is about"
+          },
+          "finding": {
+            "$ref": "#/components/schemas/UsageFindingResponseDto"
+          },
+          "settling": {
+            "nullable": true,
+            "description": "How far the fix is from settling. Null when it is not fixing",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UsageSettlingResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "lineId",
+          "key",
+          "summary",
+          "type",
+          "state",
+          "rank",
+          "seen",
+          "tasks",
+          "recentSeen",
+          "recentTasks",
+          "lastSeenAt",
+          "surfacedAt",
+          "fixingSince",
+          "dismissedUntil",
+          "route",
+          "source",
+          "detector",
+          "stationId",
+          "finding",
+          "settling"
+        ]
+      },
+      "PatternFromUsageDetailResponseDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "usage"
+            ]
+          },
+          "pattern": {
+            "$ref": "#/components/schemas/PatternFromUsageResponseDto"
+          },
+          "filingBlock": {
+            "type": "string",
+            "enum": [
+              "not-waiting",
+              "search-asked",
+              "no-station",
+              "slots-full",
+              null
+            ],
+            "nullable": true,
+            "example": "slots-full",
+            "description": "What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
+          }
+        },
+        "required": [
+          "source",
+          "pattern",
+          "filingBlock"
+        ]
+      },
+      "GroupingSpendResponseDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-11"
+          },
+          "spentUsd": {
+            "type": "number",
+            "example": 1.25
+          },
+          "capUsd": {
+            "type": "number",
+            "example": 5
+          },
+          "unpriced": {
+            "type": "number",
+            "example": 0,
+            "description": "Sessions that ran with no price in USD, each charged 0.25 USD against the cap"
+          },
+          "estimated": {
+            "type": "number",
+            "example": 0,
+            "description": "Sessions whose cost was never reported, because they failed to finish, waited too long or their task was deleted, each charged 0.25 USD against the cap"
+          }
+        },
+        "required": [
+          "month",
+          "spentUsd",
+          "capUsd",
+          "unpriced",
+          "estimated"
+        ]
+      },
+      "MaintenanceMeasuresResponseDto": {
+        "type": "object",
+        "properties": {
+          "filed": {
+            "type": "number",
+            "example": 4,
+            "description": "Patterns filed as a maintenance task, a station search or a memory"
+          },
+          "dismissed": {
+            "type": "number",
+            "example": 1,
+            "description": "Patterns a person dismissed"
+          },
+          "merged": {
+            "type": "number",
+            "example": 2,
+            "description": "Maintenance tasks whose pull request merged"
+          },
+          "closed": {
+            "type": "number",
+            "example": 1,
+            "description": "Maintenance tasks closed or completed without a merge"
+          },
+          "caught": {
+            "type": "number",
+            "example": 5,
+            "description": "Corrections a history check caught"
+          },
+          "checked": {
+            "type": "number",
+            "example": 6,
+            "description": "Corrections a history check could check"
+          }
+        },
+        "required": [
+          "filed",
+          "dismissed",
+          "merged",
+          "closed",
+          "caught",
+          "checked"
+        ]
+      },
+      "LineMaintenanceResponseDto": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "example": "line_1"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether patterns surface on this line"
+          },
+          "automatic": {
+            "type": "boolean",
+            "description": "Whether codebase patterns are filed as tasks without asking"
+          },
+          "maxOpen": {
+            "type": "number",
+            "example": 2
+          },
+          "open": {
+            "type": "number",
+            "example": 1,
+            "description": "Maintenance tasks open now"
+          },
+          "station": {
+            "type": "string",
+            "nullable": true,
+            "example": "Build",
+            "description": "The station maintenance tasks are filed at"
+          },
+          "needsStation": {
+            "type": "boolean",
+            "description": "Whether maintenance is off because the line has several work stations and names none for maintenance tasks"
+          },
+          "spend": {
+            "$ref": "#/components/schemas/GroupingSpendResponseDto"
+          },
+          "correctionRate": {
+            "description": "Corrections per run on the line in the last 30 days against the 30 before",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrectionRateChangeResponseDto"
+              }
+            ]
+          },
+          "measures": {
+            "$ref": "#/components/schemas/MaintenanceMeasuresResponseDto"
+          },
+          "patterns": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/PatternFromCorrectionsResponseDto"
+                },
+                {
+                  "$ref": "#/components/schemas/PatternFromUsageResponseDto"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "source",
+                "mapping": {
+                  "corrections": "#/components/schemas/PatternFromCorrectionsResponseDto",
+                  "usage": "#/components/schemas/PatternFromUsageResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "lineId",
+          "enabled",
+          "automatic",
+          "maxOpen",
+          "open",
+          "station",
+          "needsStation",
+          "spend",
+          "correctionRate",
+          "measures",
+          "patterns"
         ]
       },
       "TaskMaintenanceResponseDto": {
         "type": "object",
         "properties": {
           "fixes": {
-            "nullable": true,
-            "description": "The pattern the task was filed to fix, when it was",
-            "type": "object",
-            "allOf": [
+            "oneOf": [
               {
-                "$ref": "#/components/schemas/CorrectionPatternDetailResponseDto"
+                "$ref": "#/components/schemas/PatternFromCorrectionsDetailResponseDto"
+              },
+              {
+                "$ref": "#/components/schemas/PatternFromUsageDetailResponseDto"
               }
-            ]
+            ],
+            "nullable": true,
+            "description": "The pattern the task was filed to fix, when it was"
           }
         },
         "required": [

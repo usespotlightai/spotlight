@@ -3,6 +3,7 @@ import { GitHubModule } from '@github/github.module';
 import { IdentityModule } from '@identity/identity.module';
 import { RUN_ACCEPTANCE } from '@insights/application/ports/run-acceptance.port';
 import { STATION_RUN_COUNTS } from '@insights/application/ports/station-run-counts.port';
+import { STATION_RUN_USAGE } from '@insights/application/ports/station-run-usage.port';
 import {
   CONFIG_CHANGE_OUTCOME_CONTROLLERS,
   CONFIG_CHANGE_OUTCOME_PROVIDERS,
@@ -37,7 +38,12 @@ const BINDINGS = contextBindings([RUN_RESULTS]);
     ...CONFIG_CHANGE_OUTCOME_PROVIDERS,
     ...BINDINGS.exposed,
   ],
-  exports: [RUN_ACCEPTANCE, STATION_RUN_COUNTS, ...BINDINGS.exposedTokens],
+  exports: [
+    RUN_ACCEPTANCE,
+    STATION_RUN_COUNTS,
+    STATION_RUN_USAGE,
+    ...BINDINGS.exposedTokens,
+  ],
 })
 export class InsightsModule {}
 

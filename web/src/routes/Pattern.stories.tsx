@@ -1,18 +1,19 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import { correctionPatternPath } from '@/lib/maintenance';
+import { patternPath } from '@/lib/maintenance';
 import { DELIVERY_ID, PLATFORM_ID, SLUG } from '@/mocks/world';
 import {
   FIXING_PATTERN_ID,
   PATTERN_ID,
-} from '@/mocks/world/correction-patterns';
+  USAGE_PATTERN_ID,
+} from '@/mocks/world/patterns';
 import { type PageArgs, pageStory } from '@/stories/application';
 
 const meta = {
   title: 'Team/Insights/Patterns/Pattern',
   ...pageStory<{ patternId: string }>({
     at: ({ patternId }) =>
-      correctionPatternPath(SLUG, PLATFORM_ID, DELIVERY_ID, patternId),
+      patternPath(SLUG, PLATFORM_ID, DELIVERY_ID, patternId),
     args: { patternId: PATTERN_ID },
   }),
 } satisfies Meta<PageArgs & { patternId: string }>;
@@ -25,4 +26,9 @@ export const WaitingForTheTeam: StoryObj<typeof meta> = {
 
 export const Fixing: StoryObj<typeof meta> = {
   args: { patternId: FIXING_PATTERN_ID },
+};
+
+export const FromUsage: StoryObj<typeof meta> = {
+  name: 'From usage',
+  args: { patternId: USAGE_PATTERN_ID },
 };

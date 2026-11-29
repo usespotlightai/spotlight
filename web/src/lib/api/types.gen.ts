@@ -4945,18 +4945,25 @@ export type PushUnsubscriptionRequestDto = {
   endpoint: string;
 };
 
-export type GroupingSpendResponseDto = {
-  month: string;
-  spentUsd: number;
-  capUsd: number;
-  /**
-   * Sessions that ran with no price in USD, each charged 0.25 USD against the cap
-   */
-  unpriced: number;
-  /**
-   * Sessions whose cost was never reported, because they failed to finish, waited too long or their task was deleted, each charged 0.25 USD against the cap
-   */
-  estimated: number;
+export type PatternType = 'codebase' | 'station' | 'process';
+
+export type PatternState = 'watching' | 'surfaced' | 'filed' | 'fixing' | 'resolved' | 'dismissed';
+
+export type PatternRouteKind = 'task' | 'search' | 'memory';
+
+export type PatternRouteResponseDto = {
+  kind: PatternRouteKind;
+  taskId: string | null;
+  memoryId: string | null;
+};
+
+export type HistoryCheckResponseDto = {
+  command: string;
+  at: string;
+  caught: number;
+  missed: number;
+  tooWide: number;
+  notCheckable: number;
 };
 
 /**
@@ -4979,117 +4986,47 @@ export type CorrectionRateChangeResponseDto = {
   verdict: CorrectionRateVerdict;
 };
 
-export type MaintenanceMeasuresResponseDto = {
-  /**
-   * Patterns filed as a maintenance task, a station search or a memory
-   */
-  filed: number;
-  /**
-   * Patterns a person dismissed
-   */
-  dismissed: number;
-  /**
-   * Maintenance tasks whose pull request merged
-   */
-  merged: number;
-  /**
-   * Maintenance tasks closed or completed without a merge
-   */
-  closed: number;
-  /**
-   * Corrections a history check caught
-   */
-  caught: number;
-  /**
-   * Corrections a history check could check
-   */
-  checked: number;
-};
-
-export type CorrectionPatternType = 'codebase' | 'station' | 'process';
-
-export type CorrectionPatternState = 'watching' | 'surfaced' | 'filed' | 'fixing' | 'resolved' | 'dismissed';
-
-export type PatternRouteKind = 'task' | 'search' | 'memory';
-
-export type PatternRouteResponseDto = {
-  kind: PatternRouteKind;
-  taskId: string | null;
-  memoryId: string | null;
-};
-
-export type HistoryCheckResponseDto = {
-  command: string;
-  at: string;
-  caught: number;
-  missed: number;
-  tooWide: number;
-  notCheckable: number;
-};
-
-export type CorrectionPatternResponseDto = {
+export type PatternFromCorrectionsResponseDto = {
   id: string;
   lineId: string;
   key: string;
   summary: string;
-  type: CorrectionPatternType;
-  state: CorrectionPatternState;
+  type: PatternType;
+  state: PatternState;
   /**
-   * Corrections times tasks within the last 14 days
+   * How far the pattern is past what surfaces it: 1 when it just surfaces. For corrections, recent corrections over 3 times recent tasks over 2; for usage, the measure over its threshold
    */
   rank: number;
-  corrections: number;
+  /**
+   * Corrections, or runs that show a usage pattern
+   */
+  seen: number;
   tasks: number;
   /**
-   * Within the last 14 days
+   * Corrections within the last 14 days, or the runs of a usage finding
    */
-  recentCorrections: number;
+  recentSeen: number;
   /**
-   * Within the last 14 days
+   * Tasks of recentSeen
    */
   recentTasks: number;
-  lastCorrectedAt: string;
+  /**
+   * The last correction, or the last run of a usage finding
+   */
+  lastSeenAt: string;
   surfacedAt: string | null;
   fixingSince: string | null;
   dismissedUntil: string | null;
   route: PatternRouteResponseDto | null;
+  /**
+   * People corrected the agents for the same thing
+   */
+  source: 'corrections';
   historyCheck: HistoryCheckResponseDto | null;
   /**
    * How often people corrected this in the 30 days before the fix against since, per run at its stations
    */
   fix: CorrectionRateChangeResponseDto | null;
-};
-
-export type LineMaintenanceResponseDto = {
-  lineId: string;
-  /**
-   * Whether patterns surface on this line
-   */
-  enabled: boolean;
-  /**
-   * Whether codebase patterns are filed as tasks without asking
-   */
-  automatic: boolean;
-  maxOpen: number;
-  /**
-   * Maintenance tasks open now
-   */
-  open: number;
-  /**
-   * The station maintenance tasks are filed at
-   */
-  station: string | null;
-  /**
-   * Whether maintenance is off because the line has several work stations and names none for maintenance tasks
-   */
-  needsStation: boolean;
-  spend: GroupingSpendResponseDto;
-  /**
-   * Corrections per run on the line in the last 30 days against the 30 before
-   */
-  correctionRate: CorrectionRateChangeResponseDto;
-  measures: MaintenanceMeasuresResponseDto;
-  patterns: Array<CorrectionPatternResponseDto>;
 };
 
 export type CorrectionSource = 'message' | 'sent-back' | 'held' | 'review-comment' | 'push' | 'revert';
@@ -5123,8 +5060,9 @@ export type CorrectionResponseDto = {
   checked: CorrectionCheckOutcome | null;
 };
 
-export type CorrectionPatternDetailResponseDto = {
-  pattern: CorrectionPatternResponseDto;
+export type PatternFromCorrectionsDetailResponseDto = {
+  source: 'corrections';
+  pattern: PatternFromCorrectionsResponseDto;
   /**
    * What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
@@ -5132,11 +5070,188 @@ export type CorrectionPatternDetailResponseDto = {
   corrections: Array<CorrectionResponseDto>;
 };
 
+export type UsageDetector = 'cost-outlier';
+
+export type UsageFactResponseDto = {
+  label: string;
+  value: string;
+};
+
+export type UsageExampleResponseDto = {
+  runId: string;
+  note: string;
+};
+
+export type UsageFindingResponseDto = {
+  /**
+   * What the runs show: the measure against its baseline, the token split, model and effort
+   */
+  facts: Array<UsageFactResponseDto>;
+  /**
+   * The runs that show it most
+   */
+  examples: Array<UsageExampleResponseDto>;
+};
+
+/**
+ * What it waits for: runs-on-new-config while only runs on a station config other than the one it was found on count, runs once every run since the fix counts, another-task while its runs come from one task, time while the finding names no station config and no run counts before everyRunCountsAt
+ */
+export type UsageWaitingFor = 'runs-on-new-config' | 'runs' | 'another-task' | 'time';
+
+export type UsageSettlingResponseDto = {
+  /**
+   * The priced runs since the fix that count towards settling
+   */
+  runs: number;
+  /**
+   * The runs it needs to settle
+   */
+  needs: number;
+  /**
+   * What it waits for: runs-on-new-config while only runs on a station config other than the one it was found on count, runs once every run since the fix counts, another-task while its runs come from one task, time while the finding names no station config and no run counts before everyRunCountsAt
+   */
+  waitingFor: UsageWaitingFor;
+  /**
+   * From when every run since the fix counts, on any config
+   */
+  everyRunCountsAt: string;
+};
+
+export type PatternFromUsageResponseDto = {
+  id: string;
+  lineId: string;
+  key: string;
+  summary: string;
+  type: PatternType;
+  state: PatternState;
+  /**
+   * How far the pattern is past what surfaces it: 1 when it just surfaces. For corrections, recent corrections over 3 times recent tasks over 2; for usage, the measure over its threshold
+   */
+  rank: number;
+  /**
+   * Corrections, or runs that show a usage pattern
+   */
+  seen: number;
+  tasks: number;
+  /**
+   * Corrections within the last 14 days, or the runs of a usage finding
+   */
+  recentSeen: number;
+  /**
+   * Tasks of recentSeen
+   */
+  recentTasks: number;
+  /**
+   * The last correction, or the last run of a usage finding
+   */
+  lastSeenAt: string;
+  surfacedAt: string | null;
+  fixingSince: string | null;
+  dismissedUntil: string | null;
+  route: PatternRouteResponseDto | null;
+  /**
+   * A detector found it in the runs
+   */
+  source: 'usage';
+  detector: UsageDetector;
+  /**
+   * The station the pattern is about
+   */
+  stationId: string;
+  finding: UsageFindingResponseDto;
+  /**
+   * How far the fix is from settling. Null when it is not fixing
+   */
+  settling: UsageSettlingResponseDto | null;
+};
+
+export type PatternFromUsageDetailResponseDto = {
+  source: 'usage';
+  pattern: PatternFromUsageResponseDto;
+  /**
+   * What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
+   */
+  filingBlock: 'not-waiting' | 'search-asked' | 'no-station' | 'slots-full' | null;
+};
+
+export type GroupingSpendResponseDto = {
+  month: string;
+  spentUsd: number;
+  capUsd: number;
+  /**
+   * Sessions that ran with no price in USD, each charged 0.25 USD against the cap
+   */
+  unpriced: number;
+  /**
+   * Sessions whose cost was never reported, because they failed to finish, waited too long or their task was deleted, each charged 0.25 USD against the cap
+   */
+  estimated: number;
+};
+
+export type MaintenanceMeasuresResponseDto = {
+  /**
+   * Patterns filed as a maintenance task, a station search or a memory
+   */
+  filed: number;
+  /**
+   * Patterns a person dismissed
+   */
+  dismissed: number;
+  /**
+   * Maintenance tasks whose pull request merged
+   */
+  merged: number;
+  /**
+   * Maintenance tasks closed or completed without a merge
+   */
+  closed: number;
+  /**
+   * Corrections a history check caught
+   */
+  caught: number;
+  /**
+   * Corrections a history check could check
+   */
+  checked: number;
+};
+
+export type LineMaintenanceResponseDto = {
+  lineId: string;
+  /**
+   * Whether patterns surface on this line
+   */
+  enabled: boolean;
+  /**
+   * Whether codebase patterns are filed as tasks without asking
+   */
+  automatic: boolean;
+  maxOpen: number;
+  /**
+   * Maintenance tasks open now
+   */
+  open: number;
+  /**
+   * The station maintenance tasks are filed at
+   */
+  station: string | null;
+  /**
+   * Whether maintenance is off because the line has several work stations and names none for maintenance tasks
+   */
+  needsStation: boolean;
+  spend: GroupingSpendResponseDto;
+  /**
+   * Corrections per run on the line in the last 30 days against the 30 before
+   */
+  correctionRate: CorrectionRateChangeResponseDto;
+  measures: MaintenanceMeasuresResponseDto;
+  patterns: Array<PatternFromCorrectionsResponseDto | PatternFromUsageResponseDto>;
+};
+
 export type TaskMaintenanceResponseDto = {
   /**
    * The pattern the task was filed to fix, when it was
    */
-  fixes: CorrectionPatternDetailResponseDto | null;
+  fixes: PatternFromCorrectionsDetailResponseDto | PatternFromUsageDetailResponseDto | null;
 };
 
 export type CheckLinesResponseDto = {
@@ -19145,7 +19260,7 @@ export type SubscribeToPushResponses = {
 
 export type SubscribeToPushResponse = SubscribeToPushResponses[keyof SubscribeToPushResponses];
 
-export type ListCorrectionPatternsData = {
+export type ListLinePatternsData = {
   body?: never;
   path: {
     teamId: string;
@@ -19155,7 +19270,7 @@ export type ListCorrectionPatternsData = {
   url: '/teams/{teamId}/lines/{lineId}/maintenance/patterns';
 };
 
-export type ListCorrectionPatternsErrors = {
+export type ListLinePatternsErrors = {
   /**
    * No valid session
    */
@@ -19166,13 +19281,13 @@ export type ListCorrectionPatternsErrors = {
   404: unknown;
 };
 
-export type ListCorrectionPatternsResponses = {
+export type ListLinePatternsResponses = {
   200: LineMaintenanceResponseDto;
 };
 
-export type ListCorrectionPatternsResponse = ListCorrectionPatternsResponses[keyof ListCorrectionPatternsResponses];
+export type ListLinePatternsResponse = ListLinePatternsResponses[keyof ListLinePatternsResponses];
 
-export type ReadCorrectionPatternData = {
+export type ReadPatternData = {
   body?: never;
   path: {
     teamId: string;
@@ -19182,7 +19297,7 @@ export type ReadCorrectionPatternData = {
   url: '/teams/{teamId}/maintenance/patterns/{patternId}';
 };
 
-export type ReadCorrectionPatternErrors = {
+export type ReadPatternErrors = {
   /**
    * No valid session
    */
@@ -19193,13 +19308,17 @@ export type ReadCorrectionPatternErrors = {
   404: unknown;
 };
 
-export type ReadCorrectionPatternResponses = {
-  200: CorrectionPatternDetailResponseDto;
+export type ReadPatternResponses = {
+  200: ({
+    source: 'corrections';
+  } & PatternFromCorrectionsDetailResponseDto) | ({
+    source: 'usage';
+  } & PatternFromUsageDetailResponseDto);
 };
 
-export type ReadCorrectionPatternResponse = ReadCorrectionPatternResponses[keyof ReadCorrectionPatternResponses];
+export type ReadPatternResponse = ReadPatternResponses[keyof ReadPatternResponses];
 
-export type FileCorrectionPatternData = {
+export type FilePatternData = {
   body?: never;
   path: {
     teamId: string;
@@ -19209,7 +19328,7 @@ export type FileCorrectionPatternData = {
   url: '/teams/{teamId}/maintenance/patterns/{patternId}/file';
 };
 
-export type FileCorrectionPatternErrors = {
+export type FilePatternErrors = {
   /**
    * No valid session
    */
@@ -19228,13 +19347,17 @@ export type FileCorrectionPatternErrors = {
   422: unknown;
 };
 
-export type FileCorrectionPatternResponses = {
-  200: CorrectionPatternDetailResponseDto;
+export type FilePatternResponses = {
+  200: ({
+    source: 'corrections';
+  } & PatternFromCorrectionsDetailResponseDto) | ({
+    source: 'usage';
+  } & PatternFromUsageDetailResponseDto);
 };
 
-export type FileCorrectionPatternResponse = FileCorrectionPatternResponses[keyof FileCorrectionPatternResponses];
+export type FilePatternResponse = FilePatternResponses[keyof FilePatternResponses];
 
-export type DismissCorrectionPatternData = {
+export type DismissPatternData = {
   body?: never;
   path: {
     teamId: string;
@@ -19244,7 +19367,7 @@ export type DismissCorrectionPatternData = {
   url: '/teams/{teamId}/maintenance/patterns/{patternId}/dismiss';
 };
 
-export type DismissCorrectionPatternErrors = {
+export type DismissPatternErrors = {
   /**
    * No valid session
    */
@@ -19259,11 +19382,15 @@ export type DismissCorrectionPatternErrors = {
   422: unknown;
 };
 
-export type DismissCorrectionPatternResponses = {
-  200: CorrectionPatternDetailResponseDto;
+export type DismissPatternResponses = {
+  200: ({
+    source: 'corrections';
+  } & PatternFromCorrectionsDetailResponseDto) | ({
+    source: 'usage';
+  } & PatternFromUsageDetailResponseDto);
 };
 
-export type DismissCorrectionPatternResponse = DismissCorrectionPatternResponses[keyof DismissCorrectionPatternResponses];
+export type DismissPatternResponse = DismissPatternResponses[keyof DismissPatternResponses];
 
 export type ReadTaskMaintenanceData = {
   body?: never;
@@ -19307,7 +19434,7 @@ export type ReadMaintenanceCorrectionsErrors = {
    */
   401: unknown;
   /**
-   * No such run leased by this runner, or it fixes no correction pattern
+   * No such run leased by this runner, or it fixes no pattern
    */
   404: unknown;
 };
@@ -19333,7 +19460,7 @@ export type RecordMaintenanceCheckErrors = {
    */
   401: unknown;
   /**
-   * No such run leased by this runner, or it fixes no correction pattern
+   * No such run leased by this runner, or it fixes no pattern
    */
   404: unknown;
   /**

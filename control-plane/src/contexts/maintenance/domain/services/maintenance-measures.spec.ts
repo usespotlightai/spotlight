@@ -1,7 +1,7 @@
 import {
-  CorrectionPattern,
+  Pattern,
   type PatternMember,
-} from '@maintenance/domain/aggregates/correction-pattern.aggregate';
+} from '@maintenance/domain/aggregates/pattern.aggregate';
 import { maintenanceMeasures } from '@maintenance/domain/services/maintenance-measures';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
@@ -29,7 +29,7 @@ const member = (task: string): PatternMember => {
 };
 
 const surfaced = (id: string) =>
-  CorrectionPattern.started({
+  Pattern.ofCorrection({
     id: PatternId.of(id),
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),

@@ -18,10 +18,11 @@ const ROUTE: SearchRoute = {
   lineId: LineId.of('line_1'),
   stationId: StationId.of('station_1'),
   requester: UserId.of('user_1'),
-  summary: 'Agents polish out of order',
+  hypothesis:
+    'People keep correcting the agents at this station for the same thing: Agents polish out of order',
 };
 
-describe('the routes of a correction pattern', () => {
+describe('the routes of a pattern', () => {
   it('asks for a station search under a candidate name the search takes, one per pattern', async () => {
     const asked: StationSearchRequest[] = [];
     const routes = new Routes(
@@ -36,7 +37,7 @@ describe('the routes of a correction pattern', () => {
 
     expect(await routes.search(ROUTE)).toEqual({ outcome: 'requested' });
     expect(asked.map((each) => each.name)).toEqual([
-      'correction-pattern-9f1c2a3b-4d5e-6f70-8192-a3b4c5d6e7f8',
+      'pattern-9f1c2a3b-4d5e-6f70-8192-a3b4c5d6e7f8',
     ]);
   });
 });

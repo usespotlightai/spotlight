@@ -3,7 +3,7 @@ import { Repeat } from 'lucide-react';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useTaskMaintenance } from '@/hooks/api/useMaintenance';
-import { correctionPatternPath, seenOf } from '@/lib/maintenance';
+import { fixesOf, patternPath } from '@/lib/maintenance';
 import { loading } from '@/lib/query';
 
 type TaskMaintenanceLinkProps = {
@@ -40,9 +40,9 @@ export function TaskMaintenanceLink({
 
   return (
     <TrailLink
-      to={correctionPatternPath(slug, teamId, pattern.lineId, pattern.id)}
+      to={patternPath(slug, teamId, pattern.lineId, pattern.id)}
       className={`${ROW} outline-none transition-colors hover:bg-accent`}
-      title={`Fixes a mistake people corrected: ${seenOf(pattern)}`}
+      title={fixesOf(pattern)}
     >
       <Repeat className="size-4 text-muted-foreground" aria-hidden />
       <span className="truncate text-foreground">{pattern.summary}</span>

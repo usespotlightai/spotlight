@@ -8,7 +8,7 @@ import type { ProposedMemoriesPort } from '@memory/application/ports/proposed-me
 import type { StationSearchRequestsPort } from '@replays/application/ports/station-search-requests.port';
 
 const candidateNameOf = (route: SearchRoute): string =>
-  `correction-pattern-${route.patternId.value}`
+  `pattern-${route.patternId.value}`
     .toLowerCase()
     .replace(/[^a-z0-9-]/g, '-')
     .slice(0, 63);
@@ -27,7 +27,7 @@ export class Routes implements RoutesPort {
       stationId: route.stationId.value,
       requester: route.requester.value,
       name: candidateNameOf(route),
-      hypothesis: `People keep correcting the agents at this station for the same thing: ${route.summary}`,
+      hypothesis: route.hypothesis,
     });
 
     return outcome.outcome === 'refused'

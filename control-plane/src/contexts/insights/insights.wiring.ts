@@ -37,6 +37,7 @@ import {
   type StationFactsPort,
 } from '@insights/application/ports/station-facts.port';
 import { STATION_RUN_COUNTS } from '@insights/application/ports/station-run-counts.port';
+import { STATION_RUN_USAGE } from '@insights/application/ports/station-run-usage.port';
 import { WORK, type WorkPort } from '@insights/application/ports/work.port';
 import { ListInsightsPullRequestsHandler } from '@insights/application/queries/handlers/list-insights-pull-requests.handler';
 import { ListInsightsTracesHandler } from '@insights/application/queries/handlers/list-insights-traces.handler';
@@ -115,6 +116,7 @@ import { DrizzleFirstSeen } from '@insights/infrastructure/persistence/drizzle/r
 import { DrizzleInsightsReader } from '@insights/infrastructure/persistence/drizzle/readers/insights.reader';
 import { DrizzleStationFacts } from '@insights/infrastructure/persistence/drizzle/readers/station-facts.reader';
 import { DrizzleStationRunCounts } from '@insights/infrastructure/persistence/drizzle/readers/station-run-counts.reader';
+import { DrizzleStationRunUsage } from '@insights/infrastructure/persistence/drizzle/readers/station-run-usage.reader';
 import { DrizzleConfigChangeOutcomeCommentRepository } from '@insights/infrastructure/persistence/drizzle/repositories/config-change-outcome-comment.repository';
 import { DrizzleConfigChangeOutcomeRepository } from '@insights/infrastructure/persistence/drizzle/repositories/config-change-outcome.repository';
 import { DrizzlePullRequestRecordRepository } from '@insights/infrastructure/persistence/drizzle/repositories/pull-request-record.repository';
@@ -374,6 +376,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
     WORK,
   ]),
   { provide: STATION_RUN_COUNTS, useClass: DrizzleStationRunCounts },
+  { provide: STATION_RUN_USAGE, useClass: DrizzleStationRunUsage },
   {
     provide: RUN_ACCEPTANCE,
     inject: [STATION_FACTS],

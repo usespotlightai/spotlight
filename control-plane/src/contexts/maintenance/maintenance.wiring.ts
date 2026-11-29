@@ -11,6 +11,10 @@ import {
   type StationRunCountsPort,
 } from '@insights/application/ports/station-run-counts.port';
 import {
+  STATION_RUN_USAGE,
+  type StationRunUsagePort,
+} from '@insights/application/ports/station-run-usage.port';
+import {
   LINES as LINES_VIEW,
   type LinesPort as LinesViewPort,
 } from '@lines/application/ports/lines.port';
@@ -49,6 +53,10 @@ import {
   RUN_COUNTS,
   type RunCountsPort,
 } from '@maintenance/application/ports/run-counts.port';
+import {
+  USAGE_RUNS,
+  type UsageRunsPort,
+} from '@maintenance/application/ports/usage-runs.port';
 import { WORK, type WorkPort } from '@maintenance/application/ports/work.port';
 import { ListLinePatternsHandler } from '@maintenance/application/queries/handlers/list-line-patterns.handler';
 import { ReadCheckCorrectionsHandler } from '@maintenance/application/queries/handlers/read-check-corrections.handler';
@@ -59,6 +67,7 @@ import { ReadCheckCorrectionsQuery } from '@maintenance/application/queries/read
 import { ReadPatternQuery } from '@maintenance/application/queries/read-pattern.query';
 import { ReadTaskMaintenanceQuery } from '@maintenance/application/queries/read-task-maintenance.query';
 import { CheckedRuns } from '@maintenance/application/services/checked-runs.service';
+import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
 import { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
@@ -68,10 +77,6 @@ import { PatternViews } from '@maintenance/application/services/pattern-views.se
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import { TeamPatterns } from '@maintenance/application/services/team-patterns.service';
 import {
-  CORRECTION_PATTERNS,
-  type CorrectionPatternRepository,
-} from '@maintenance/domain/repositories/correction-pattern.repository';
-import {
   CORRECTIONS,
   type CorrectionRepository,
 } from '@maintenance/domain/repositories/correction.repository';
@@ -79,6 +84,10 @@ import {
   GROUPING_SPENDS,
   type GroupingSpendRepository,
 } from '@maintenance/domain/repositories/grouping-spend.repository';
+import {
+  PATTERNS,
+  type PatternRepository,
+} from '@maintenance/domain/repositories/pattern.repository';
 import {
   TASK_GROUPINGS,
   type TaskGroupingRepository,
@@ -89,12 +98,13 @@ import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.
 import { People } from '@maintenance/infrastructure/acl/people.adapter';
 import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
 import { RunCounts } from '@maintenance/infrastructure/acl/run-counts.adapter';
+import { UsageRuns } from '@maintenance/infrastructure/acl/usage-runs.adapter';
 import { Work } from '@maintenance/infrastructure/acl/work.adapter';
 import { MAINTENANCE_PAYLOAD_TYPES } from '@maintenance/infrastructure/events/maintenance-payload-types';
 import { AssistCorrectionGrouper } from '@maintenance/infrastructure/grouping/assist-correction-grouper';
-import { DrizzleCorrectionPatternRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/correction-pattern.repository';
 import { DrizzleCorrectionRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/correction.repository';
 import { DrizzleGroupingSpendRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/grouping-spend.repository';
+import { DrizzlePatternRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/pattern.repository';
 import { DrizzleTaskGroupingRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/task-grouping.repository';
 import { maintenanceSubscribers } from '@maintenance/presentation/events/maintenance.subscribers';
 import { MaintenanceController } from '@maintenance/presentation/http/controllers/maintenance.controller';
@@ -209,6 +219,11 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     useFactory: (counts: StationRunCountsPort) => new RunCounts(counts),
   },
   {
+    provide: USAGE_RUNS,
+    inject: [STATION_RUN_USAGE],
+    useFactory: (runs: StationRunUsagePort) => new UsageRuns(runs),
+  },
+  {
     provide: CORRECTION_GROUPER,
     inject: [ASSIST_SESSIONS],
     useFactory: (sessions: AssistSessionsPort) =>
@@ -216,8 +231,8 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   { provide: CORRECTIONS, useClass: DrizzleCorrectionRepository },
   {
-    provide: CORRECTION_PATTERNS,
-    useClass: DrizzleCorrectionPatternRepository,
+    provide: PATTERNS,
+    useClass: DrizzlePatternRepository,
   },
   { provide: TASK_GROUPINGS, useClass: DrizzleTaskGroupingRepository },
   { provide: GROUPING_SPENDS, useClass: DrizzleGroupingSpendRepository },
@@ -228,24 +243,22 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: TeamPatterns,
-    inject: [MaintenanceAccess, CORRECTION_PATTERNS],
-    useFactory: (
-      access: MaintenanceAccess,
-      patterns: CorrectionPatternRepository,
-    ) => new TeamPatterns(access, patterns),
+    inject: [MaintenanceAccess, PATTERNS],
+    useFactory: (access: MaintenanceAccess, patterns: PatternRepository) =>
+      new TeamPatterns(access, patterns),
   },
   {
     provide: CheckedRuns,
-    inject: [HELD_RUNS, CORRECTION_PATTERNS],
-    useFactory: (runs: HeldRunsPort, patterns: CorrectionPatternRepository) =>
+    inject: [HELD_RUNS, PATTERNS],
+    useFactory: (runs: HeldRunsPort, patterns: PatternRepository) =>
       new CheckedRuns(runs, patterns),
   },
   {
     provide: PatternViews,
-    inject: [CORRECTIONS, CORRECTION_PATTERNS, LINES, RUN_COUNTS, CLOCK],
+    inject: [CORRECTIONS, PATTERNS, LINES, RUN_COUNTS, CLOCK],
     useFactory: (
       corrections: CorrectionRepository,
-      patterns: CorrectionPatternRepository,
+      patterns: PatternRepository,
       lines: LinesPort,
       runs: RunCountsPort,
       clock: ClockPort,
@@ -286,7 +299,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     inject: [
       TASK_GROUPINGS,
       CORRECTIONS,
-      CORRECTION_PATTERNS,
+      PATTERNS,
       GROUPING_SPENDS,
       CORRECTION_GROUPER,
       LINES,
@@ -301,7 +314,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     useFactory: (
       groupings: TaskGroupingRepository,
       corrections: CorrectionRepository,
-      patterns: CorrectionPatternRepository,
+      patterns: PatternRepository,
       spends: GroupingSpendRepository,
       grouper: CorrectionGrouperPort,
       lines: LinesPort,
@@ -331,17 +344,9 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: PatternFiling,
-    inject: [
-      CORRECTION_PATTERNS,
-      CORRECTIONS,
-      LINES,
-      WORK,
-      ROUTES,
-      CLOCK,
-      TRANSACTION,
-    ],
+    inject: [PATTERNS, CORRECTIONS, LINES, WORK, ROUTES, CLOCK, TRANSACTION],
     useFactory: (
-      patterns: CorrectionPatternRepository,
+      patterns: PatternRepository,
       corrections: CorrectionRepository,
       lines: LinesPort,
       work: WorkPort,
@@ -361,14 +366,26 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: FollowThrough,
-    inject: [CORRECTION_PATTERNS, RecordCorrections, WORK, CLOCK, TRANSACTION],
+    inject: [PATTERNS, RecordCorrections, WORK, CLOCK, TRANSACTION],
     useFactory: (
-      patterns: CorrectionPatternRepository,
+      patterns: PatternRepository,
       recording: RecordCorrections,
       work: WorkPort,
       clock: ClockPort,
       transaction: TransactionPort,
     ) => new FollowThrough(patterns, recording, work, clock, transaction),
+  },
+  {
+    provide: DetectUsagePatterns,
+    inject: [PATTERNS, USAGE_RUNS, LINES, ID_GENERATOR, CLOCK, ERROR_REPORTS],
+    useFactory: (
+      patterns: PatternRepository,
+      runs: UsageRunsPort,
+      lines: LinesPort,
+      ids: IdGeneratorPort,
+      clock: ClockPort,
+      reports: ErrorReportsPort,
+    ) => new DetectUsagePatterns(patterns, runs, lines, ids, clock, reports),
   },
   {
     provide: PatternReactions,
@@ -383,7 +400,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: EraseMaintenance,
     inject: [
       CORRECTIONS,
-      CORRECTION_PATTERNS,
+      PATTERNS,
       TASK_GROUPINGS,
       GROUPING_SPENDS,
       CLOCK,
@@ -391,7 +408,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     ],
     useFactory: (
       corrections: CorrectionRepository,
-      patterns: CorrectionPatternRepository,
+      patterns: PatternRepository,
       groupings: TaskGroupingRepository,
       spends: GroupingSpendRepository,
       clock: ClockPort,
@@ -412,18 +429,18 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   ]),
   ...bindCommandHandler(DismissPatternCommand, DismissPatternHandler, [
     TeamPatterns,
-    CORRECTION_PATTERNS,
+    PATTERNS,
     CLOCK,
   ]),
   ...bindCommandHandler(RecordHistoryCheckCommand, RecordHistoryCheckHandler, [
     CheckedRuns,
-    CORRECTION_PATTERNS,
+    PATTERNS,
     CLOCK,
   ]),
   ...bindQueryHandler(ListLinePatternsQuery, ListLinePatternsHandler, [
     MaintenanceAccess,
     LINES,
-    CORRECTION_PATTERNS,
+    PATTERNS,
     GROUPING_SPENDS,
     PatternViews,
     CLOCK,
@@ -435,7 +452,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   ...bindQueryHandler(ReadTaskMaintenanceQuery, ReadTaskMaintenanceHandler, [
     MaintenanceAccess,
     WORK,
-    CORRECTION_PATTERNS,
+    PATTERNS,
     PatternViews,
   ]),
   ...bindQueryHandler(ReadCheckCorrectionsQuery, ReadCheckCorrectionsHandler, [
@@ -444,12 +461,13 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   ]),
   {
     provide: PendingJobWorker,
-    inject: [GroupCorrections, FollowThrough, LOGGER],
+    inject: [GroupCorrections, FollowThrough, DetectUsagePatterns, LOGGER],
     useFactory: (
       grouping: GroupCorrections,
       following: FollowThrough,
+      detecting: DetectUsagePatterns,
       logger: LoggerPort,
-    ) => new PendingJobWorker([grouping, following], logger),
+    ) => new PendingJobWorker([grouping, following, detecting], logger),
   },
   {
     provide: MAINTENANCE_EVENTS,

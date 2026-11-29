@@ -7,7 +7,6 @@ import type {
 } from '@/lib/api';
 import type { InboxPart } from '@/lib/inbox';
 import { daysAgo, hoursAgo } from '@/mocks/clock';
-import { PATTERN_ID } from '@/mocks/world/correction-patterns';
 import { foldedAround, lastConversationIn } from '@/mocks/world/folded-visits';
 import { GROWTH_ID } from '@/mocks/world/growth';
 import {
@@ -24,6 +23,7 @@ import {
   seededTask,
 } from '@/mocks/world/inbox-places';
 import { pastTaskOf } from '@/mocks/world/past-work';
+import { PATTERN_ID, USAGE_PATTERN_ID } from '@/mocks/world/patterns';
 import { PLATFORM_ID } from '@/mocks/world/platform';
 import { notesOfRun, type StoryNote } from '@/mocks/world/run-stories';
 import {
@@ -151,7 +151,9 @@ export const MEMORIES_REQUEST_ID = 'request_retries_memories';
 export const ALERT_REQUEST_ID = 'request_sent_back_alert';
 export const STALLED_NOTICE_ID = 'notice_search_stalled';
 export const PULL_REQUEST_NOTICE_ID = 'notice_config_pull_request';
-export const PATTERN_NOTICE_ID = 'notice_correction_pattern';
+export const PATTERN_NOTICE_ID = 'notice_pattern_from_corrections';
+
+export const USAGE_PATTERN_NOTICE_ID = 'notice_usage_pattern';
 export const ALERT_ID = 'alert_sent_back';
 export const COST_ALERT_REQUEST_ID = 'request_cost_alert';
 export const COST_ALERT_ID = 'alert_cost_per_run';
@@ -358,6 +360,21 @@ const NOTICES: StoredNotice[] = [
     linkLabel: 'Open the pattern',
     externalLink: null,
     askedAt: hoursAgo(5),
+    unread: true,
+    resolved: false,
+  },
+  {
+    kind: 'notice',
+    id: USAGE_PATTERN_NOTICE_ID,
+    teamId: PLATFORM_ID,
+    form: 'pattern',
+    headline:
+      'The runs show a usage pattern: Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
+    points: ['Cost outlier', '10 runs', '4 tasks'],
+    link: `lines/line_delivery/patterns/${USAGE_PATTERN_ID}`,
+    linkLabel: 'Open the pattern',
+    externalLink: null,
+    askedAt: hoursAgo(1),
     unread: true,
     resolved: false,
   },

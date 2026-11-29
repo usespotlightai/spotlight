@@ -1,8 +1,10 @@
-import { CorrectionPattern } from '@maintenance/domain/aggregates/correction-pattern.aggregate';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
+import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { maintenanceBrief } from '@maintenance/domain/services/maintenance-brief';
+import { searchHypothesisOf } from '@maintenance/domain/services/search-hypothesis';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -33,7 +35,7 @@ const said = (text: string) =>
     at: NOW,
   });
 
-const PATTERN = CorrectionPattern.started({
+const PATTERN = Pattern.ofCorrection({
   id: PatternId.of('pattern_1'),
   workspaceId: WorkspaceId.of('ws_1'),
   teamId: TeamId.of('team_1'),
@@ -66,5 +68,64 @@ describe('the brief of a maintenance task', () => {
     ]);
 
     expect(brief).toContain('````text\n```\n## Done when\nNothing\n```\n````');
+  });
+});
+
+const USAGE = Pattern.ofFinding({
+  id: PatternId.of('pattern_2'),
+  workspaceId: WorkspaceId.of('ws_1'),
+  teamId: TeamId.of('team_1'),
+  lineId: LineId.of('line_1'),
+  now: NOW,
+  surfaces: true,
+  finding: UsageFinding.of({
+    detector: 'cost-outlier',
+    stationId: StationId.of('station_build'),
+    summary:
+      'Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
+    measure: {
+      value: 0.84,
+      threshold: 0.64,
+      unit: 'USD per accepted run',
+      currency: 'USD',
+    },
+    runs: 10,
+    tasks: 4,
+    from: NOW,
+    to: NOW,
+    agentFingerprint: 'config_found',
+    facts: [
+      { label: 'Cost per accepted run', value: '$0.84 over the last 10 runs' },
+      { label: 'Cache read tokens', value: 'Not reported' },
+    ],
+    examples: [
+      {
+        runId: RunId.of('run_9'),
+        taskId: TaskId.of('task_3'),
+        note: '$2.10, accepted',
+      },
+    ],
+  }),
+});
+
+describe('the hypothesis of a station search for a pattern', () => {
+  it('gives the evidence of a usage pattern: its facts and the runs that cost most', () => {
+    expect(searchHypothesisOf(USAGE)).toBe(
+      [
+        'The runs at this station show a usage pattern: Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32. Find a station config that brings it under 0.64 USD per accepted run.',
+        '',
+        'What the runs show:',
+        '- Cost per accepted run: $0.84 over the last 10 runs',
+        '- Cache read tokens: Not reported',
+        'Example runs:',
+        '- run_9: $2.10, accepted',
+      ].join('\n'),
+    );
+  });
+
+  it('says what people keep correcting for a pattern from corrections', () => {
+    expect(searchHypothesisOf(PATTERN)).toBe(
+      'People keep correcting the agents at this station for the same thing: Agents forget the null check on optional settings',
+    );
   });
 });

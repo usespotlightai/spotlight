@@ -2,15 +2,38 @@ import type {
   PatternNotice,
   PatternNoticesPort,
 } from '@maintenance/application/ports/pattern-notices.port';
+import type { SurfacedEvidence } from '@maintenance/domain/events/pattern-surfaced.event';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import type { UsageDetector } from '@maintenance/domain/value-objects/usage-detector';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { NoticesPort } from '@work/application/ports/notices.port';
 
+const DETECTOR_NAMES: Readonly<Record<UsageDetector, string>> = {
+  'cost-outlier': 'Cost outlier',
+};
+
 const subjectOf = (patternId: PatternId): string =>
-  `correction-pattern ${patternId.value}`;
+  `pattern ${patternId.value}`;
 
 const counted = (count: number, one: string, many: string): string =>
   `${count} ${count === 1 ? one : many}`;
+
+const headlineOf = (notice: PatternNotice): string =>
+  notice.evidence.source === 'corrections'
+    ? `People keep correcting the agents for the same thing: ${notice.summary}`
+    : `The runs show a usage pattern: ${notice.summary}`;
+
+const pointsOf = (evidence: SurfacedEvidence): string[] =>
+  evidence.source === 'corrections'
+    ? [
+        counted(evidence.corrections, 'correction', 'corrections'),
+        counted(evidence.tasks, 'task', 'tasks'),
+      ]
+    : [
+        DETECTOR_NAMES[evidence.detector],
+        counted(evidence.runs, 'run', 'runs'),
+        counted(evidence.tasks, 'task', 'tasks'),
+      ];
 
 export class PatternNotices implements PatternNoticesPort {
   constructor(private readonly notices: NoticesPort) {}
@@ -25,11 +48,8 @@ export class PatternNotices implements PatternNoticesPort {
       link: `lines/${notice.lineId.value}/patterns/${notice.patternId.value}`,
       linkLabel: 'Open the pattern',
       externalLink: null,
-      headline: `People keep correcting the agents for the same thing: ${notice.summary}`,
-      points: [
-        counted(notice.corrections, 'correction', 'corrections'),
-        counted(notice.tasks, 'task', 'tasks'),
-      ],
+      headline: headlineOf(notice),
+      points: pointsOf(notice.evidence),
       autoResolve: true,
     });
   }

@@ -27,8 +27,8 @@ vi.mock('@/hooks/api/useInbox', () => ({
   }),
 }));
 
-vi.mock('@/components/features/maintenance/CorrectionPatternReview', () => ({
-  CorrectionPatternReview: ({ patternId }: { patternId: string }) => (
+vi.mock('@/components/features/maintenance/PatternReview', () => ({
+  PatternReview: ({ patternId }: { patternId: string }) => (
     <div data-testid="pattern-review">{patternId}</div>
   ),
 }));

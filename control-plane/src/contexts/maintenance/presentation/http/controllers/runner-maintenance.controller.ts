@@ -72,8 +72,7 @@ const reportedOf = (raw: unknown): ReportedCheck => {
 })
 @ApiParam({ name: 'runId', type: String })
 @ApiNotFoundResponse({
-  description:
-    'No such run leased by this runner, or it fixes no correction pattern',
+  description: 'No such run leased by this runner, or it fixes no pattern',
 })
 @MachineOnly()
 @Controller('runs/:runId/maintenance')

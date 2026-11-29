@@ -1,4 +1,4 @@
-import type { CorrectionPattern } from '@maintenance/domain/aggregates/correction-pattern.aggregate';
+import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { slotsFull } from '@maintenance/domain/services/maintenance-slots';
 
 export const FILING_BLOCKS = [
@@ -16,9 +16,9 @@ export interface FilingLine {
 }
 
 export const filingBlockOf = (
-  pattern: CorrectionPattern,
+  pattern: Pattern,
   line: FilingLine,
-  onLine: readonly CorrectionPattern[],
+  onLine: readonly Pattern[],
   now: Date,
 ): FilingBlock | null => {
   const own = pattern.filingBlock(now);

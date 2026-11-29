@@ -2124,7 +2124,7 @@
             "description": "Missing, no longer valid or wrong runner token"
           },
           "404": {
-            "description": "No such run leased by this runner, or it fixes no correction pattern"
+            "description": "No such run leased by this runner, or it fixes no pattern"
           }
         },
         "summary": "The corrections behind the pattern the run’s maintenance task fixes, for checking a new check against history",
@@ -2171,7 +2171,7 @@
             "description": "Missing, no longer valid or wrong runner token"
           },
           "404": {
-            "description": "No such run leased by this runner, or it fixes no correction pattern"
+            "description": "No such run leased by this runner, or it fixes no pattern"
           },
           "422": {
             "description": "No command, no results, or a result about another pattern"
