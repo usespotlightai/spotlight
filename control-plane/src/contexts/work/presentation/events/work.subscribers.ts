@@ -65,6 +65,7 @@ import type { CancelDetachedRun } from '@work/application/events/handlers/cancel
 import type { ProposalAcceptances } from '@work/application/events/handlers/create-task-from-proposal.handler';
 import type { DeleteTaskDraft } from '@work/application/events/handlers/delete-task-draft.handler';
 import type { DeleteTaskInboxRequests } from '@work/application/events/handlers/delete-task-inbox-requests.handler';
+import type { DeleteTaskProposals } from '@work/application/events/handlers/delete-task-proposals.handler';
 import type { DeleteTeamChats } from '@work/application/events/handlers/delete-team-chats.handler';
 import type { DispatchRunEndings } from '@work/application/events/handlers/dispatch-run-endings.handler';
 import type { DropUnorderedRun } from '@work/application/events/handlers/drop-unordered-run.handler';
@@ -74,11 +75,16 @@ import type { NotifyOutsideToolsOfNotices } from '@work/application/events/handl
 import type { NotifyOutsideTools } from '@work/application/events/handlers/notify-outside-tools.handler';
 import type { OrderChatRun } from '@work/application/events/handlers/order-chat-run.handler';
 import type { OrderTaskRun } from '@work/application/events/handlers/order-task-run.handler';
+import type { ReleaseBlockedTasks } from '@work/application/events/handlers/release-blocked-tasks.handler';
 import type { ReleaseTakenMarks } from '@work/application/events/handlers/release-taken-marks.handler';
 import type { RetargetStackedTasks } from '@work/application/events/handlers/retarget-stacked-tasks.handler';
 import type { RetireChatSandbox } from '@work/application/events/handlers/retire-chat-sandbox.handler';
 import type { RetireTaskSandbox } from '@work/application/events/handlers/retire-task-sandbox.handler';
 import type { TakeUpAnsweredRun } from '@work/application/events/handlers/take-up-answered-run.handler';
+import {
+  type TaskProposalInbox,
+  type TaskProposalsChanged,
+} from '@work/application/events/handlers/task-proposal-inbox.handler';
 import type { TellAdminsOfHostOutages } from '@work/application/events/handlers/tell-admins-of-host-outages.handler';
 import type { TellChatOfTask } from '@work/application/events/handlers/tell-chat-of-task.handler';
 import type { TrackSetupPullRequests } from '@work/application/events/handlers/track-setup-pull-requests.handler';
@@ -108,6 +114,7 @@ import type { ProposalAccepted } from '@work/domain/events/proposal-accepted.eve
 import type { ProposalDismissed } from '@work/domain/events/proposal-dismissed.event';
 import type { SetupPullRequestOpened } from '@work/domain/events/setup-pull-request-opened.event';
 import type { TaskAnswered } from '@work/domain/events/task-answered.event';
+import type { TaskCompleted } from '@work/domain/events/task-completed.event';
 import type { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import type { TaskFinished } from '@work/domain/events/task-finished.event';
 import type { TaskMarked } from '@work/domain/events/task-marked.event';
@@ -160,6 +167,8 @@ export const workSubscribers = (reactions: {
   setup: ReconcileSetup;
   deletingChats: DeleteTeamChats;
   taskInboxRequests: DeleteTaskInboxRequests;
+  deletedTaskProposals: DeleteTaskProposals;
+  taskProposals: TaskProposalInbox;
   taskDraft: DeleteTaskDraft;
   taskSandbox: RetireTaskSandbox;
   chatSandbox: RetireChatSandbox;
@@ -170,6 +179,7 @@ export const workSubscribers = (reactions: {
   setupPullRequests: TrackSetupPullRequests;
   stackedTasks: RetargetStackedTasks;
   chatsOfTasks: TellChatOfTask;
+  blockedTasks: ReleaseBlockedTasks;
   hostOutages: TellAdminsOfHostOutages;
 }): readonly DomainEventSubscriber[] => [
   subscribing<HostOutageBeganIntegrationEvent>(
@@ -280,7 +290,7 @@ export const workSubscribers = (reactions: {
   ),
   subscribing<ProposalAccepted>(
     'work.create-task-from-proposal',
-    ['chat.proposal-accepted'],
+    ['proposal.accepted'],
     (event) => reactions.acceptances.onProposalAccepted(event),
     { callsOut: true },
   ),
@@ -423,9 +433,38 @@ export const workSubscribers = (reactions: {
     { callsOut: true },
   ),
   subscribing<TaskDeleted>(
+    'work.delete-proposals-of-deleted-task',
+    ['task.deleted'],
+    (event) => reactions.deletedTaskProposals.on(event),
+  ),
+  subscribing<TaskProposalsChanged>(
+    'work.ask-about-task-proposals',
+    [
+      'task.proposed-by-run',
+      'task.proposals-replaced',
+      'task.proposal-dismissed',
+      'task.proposal-restored',
+      'task.proposal-became-task',
+      'task.proposal-acceptance-failed',
+    ],
+    (event) => reactions.taskProposals.on(event),
+  ),
+  subscribing<TaskDeleted>(
     'work.delete-draft-of-deleted-task',
     ['task.deleted'],
     (event) => reactions.taskDraft.on(event),
+  ),
+  subscribing<TaskCompleted>(
+    'work.start-tasks-blocked-by-completed-task',
+    ['task.completed'],
+    (event) => reactions.blockedTasks.onCompleted(event),
+    { callsOut: true },
+  ),
+  subscribing<TaskDeleted>(
+    'work.release-tasks-blocked-by-deleted-task',
+    ['task.deleted'],
+    (event) => reactions.blockedTasks.onDeleted(event),
+    { callsOut: true },
   ),
   subscribing<TaskFinished>(
     'work.retire-sandbox-of-finished-task',

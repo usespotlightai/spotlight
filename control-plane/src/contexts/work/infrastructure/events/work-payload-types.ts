@@ -39,6 +39,8 @@ import { TaskApprovalReturned } from '@work/domain/events/task-approval-returned
 import { TaskAsked } from '@work/domain/events/task-asked.event';
 import { TaskAssigned } from '@work/domain/events/task-assigned.event';
 import { TaskBaseMoved } from '@work/domain/events/task-base-moved.event';
+import { TaskBlockersChanged } from '@work/domain/events/task-blockers-changed.event';
+import { TaskCompleted } from '@work/domain/events/task-completed.event';
 import { TaskConversationRead } from '@work/domain/events/task-conversation-read.event';
 import { TaskConversationReopened } from '@work/domain/events/task-conversation-reopened.event';
 import { TaskDeleted } from '@work/domain/events/task-deleted.event';
@@ -54,6 +56,12 @@ import { TaskNoted } from '@work/domain/events/task-noted.event';
 import { TaskNotesAcknowledged } from '@work/domain/events/task-notes-acknowledged.event';
 import { TaskOpened } from '@work/domain/events/task-opened.event';
 import { TaskPassed } from '@work/domain/events/task-passed.event';
+import { TaskProposalAcceptanceFailed } from '@work/domain/events/task-proposal-acceptance-failed.event';
+import { TaskProposalBecameTask } from '@work/domain/events/task-proposal-became-task.event';
+import { TaskProposalDismissed } from '@work/domain/events/task-proposal-dismissed.event';
+import { TaskProposalRestored } from '@work/domain/events/task-proposal-restored.event';
+import { TaskProposalsReplaced } from '@work/domain/events/task-proposals-replaced.event';
+import { TaskProposedByRun } from '@work/domain/events/task-proposed-by-run.event';
 import { TaskProposed } from '@work/domain/events/task-proposed.event';
 import { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
 import { TaskPullRequestReopened } from '@work/domain/events/task-pull-request-reopened.event';
@@ -105,6 +113,7 @@ import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HeldMark } from '@work/domain/value-objects/held-mark.vo';
 import { HistoryAccess } from '@work/domain/value-objects/history-access.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
+import { InboxRequestAsks } from '@work/domain/value-objects/inbox-request-asks.vo';
 import { InboxRequestId } from '@work/domain/value-objects/inbox-request-id.vo';
 import { InboxRequestRead } from '@work/domain/value-objects/inbox-request-read.vo';
 import { InboxRequestSubject } from '@work/domain/value-objects/inbox-request-subject.vo';
@@ -124,8 +133,12 @@ import { NoticeSubject } from '@work/domain/value-objects/notice-subject.vo';
 import { NoticeWording } from '@work/domain/value-objects/notice-wording.vo';
 import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.vo';
 import { ProfileMissing } from '@work/domain/value-objects/profile-missing.vo';
-import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
+import {
+  ChatProposalOrigin,
+  TaskProposalOrigin,
+} from '@work/domain/value-objects/proposal-origin.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
+import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
 import { PullRequestTitle } from '@work/domain/value-objects/pull-request-title.vo';
 import { PushedHead } from '@work/domain/value-objects/pushed-head.vo';
 import { Reaction } from '@work/domain/value-objects/reaction.vo';
@@ -228,7 +241,9 @@ export const WORK_PAYLOAD_TYPES = [
   MessagePosition,
   CalledTool,
   NotePosition,
-  ProposalOrigin,
+  ChatProposalOrigin,
+  TaskProposalOrigin,
+  ProposalPosition,
   ProposalPlacement,
   ReviewComment,
   TaskFailure,
@@ -253,6 +268,7 @@ export const WORK_PAYLOAD_TYPES = [
   TraceReference,
   Voice,
   DraftGeneration,
+  InboxRequestAsks,
   InboxRequestId,
   NoticeId,
   NoticeLink,
@@ -304,6 +320,8 @@ export const WORK_PAYLOAD_TYPES = [
   TaskReordered,
   TaskPullRequestClosed,
   TaskBaseMoved,
+  TaskBlockersChanged,
+  TaskCompleted,
   TaskPullRequestReopened,
   TaskConversationRead,
   TaskNotesAcknowledged,
@@ -333,6 +351,12 @@ export const WORK_PAYLOAD_TYPES = [
   InboxRequestResolved,
   InboxRequestMarkedRead,
   TaskDeleted,
+  TaskProposedByRun,
+  TaskProposalAcceptanceFailed,
+  TaskProposalBecameTask,
+  TaskProposalDismissed,
+  TaskProposalRestored,
+  TaskProposalsReplaced,
   TaskFinished,
   TaskRunAssigned,
   TaskRunDetached,

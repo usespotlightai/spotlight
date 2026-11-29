@@ -17,7 +17,7 @@ export interface OpenTaskReading {
 export interface OpenTaskReaderPort {
   newest(
     lineId: LineId,
-    current: TaskId,
+    current: TaskId | null,
     limit: number,
   ): Promise<readonly OpenTaskReading[]>;
 }

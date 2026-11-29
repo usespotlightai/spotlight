@@ -37,6 +37,10 @@ const task: TaskSummary = {
   origin: 'person',
   hold: null,
   runNotStarted: null,
+  blocked: false,
+  blockedBy: [],
+  blocks: [],
+  related: [],
 };
 
 const reader = (found: TaskSummary | null): TaskReaderPort => ({

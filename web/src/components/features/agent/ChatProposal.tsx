@@ -15,6 +15,7 @@ type ChatProposalProps = {
   chatId: string;
   position: number;
   proposal: Proposal;
+  blockerTitles?: readonly string[];
   attachments: readonly Attachment[];
   awaiting: RefObject<Set<number>>;
 };
@@ -25,6 +26,7 @@ export function ChatProposal({
   chatId,
   position,
   proposal,
+  blockerTitles = [],
   attachments,
   awaiting,
 }: ChatProposalProps) {
@@ -39,7 +41,7 @@ export function ChatProposal({
     teamId,
     proposal,
     card,
-    { awaiting, position },
+    { awaiting, key: position },
   );
 
   return (
@@ -48,6 +50,7 @@ export function ChatProposal({
       slug={slug}
       teamId={teamId}
       proposal={proposal}
+      blockerTitles={blockerTitles}
       attachments={attachments}
       pending={pending}
       onCreate={() => {

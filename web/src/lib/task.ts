@@ -7,6 +7,7 @@ import { formatDate } from '@/lib/date-format';
 import { nonEmpty } from '@/lib/non-empty';
 import { stationShare } from '@/lib/station';
 import { teamPath } from '@/lib/team';
+import type { TooltipNote } from '@/lib/tooltip-note';
 
 export type Task = TaskResponseDto;
 
@@ -57,6 +58,7 @@ const DENIALS: Record<Denial, string> = {
   'between-work-stations': 'Only runs move it here',
   'out-of-completed': 'A completed task stays completed',
   'on-hold': 'On hold for someone else',
+  blocked: 'Waits for the tasks it is blocked by',
 };
 
 const NAMES = new Intl.ListFormat('en', { type: 'conjunction' });
@@ -97,6 +99,71 @@ export const handMoveDenial = (task: {
 
   return first && denials.every(Boolean) ? DENIALS[first] : null;
 };
+
+export type LinkedTask = Task['blockedBy'][number];
+
+type LinkedStation = { readonly id: string; readonly color: string };
+
+export const linkedTaskOf = (
+  task: Pick<Task, 'id' | 'title' | 'stationId'>,
+  teamId: string,
+  stations: readonly LinkedStation[],
+): LinkedTask => {
+  const station = stations.find((each) => each.id === task.stationId);
+
+  return {
+    id: task.id,
+    title: task.title,
+    teamId,
+    station:
+      station === undefined
+        ? null
+        : {
+            color: station.color,
+            position: stations.indexOf(station),
+            count: stations.length,
+          },
+  };
+};
+
+export const linkedTaskTitle = (linked: Pick<LinkedTask, 'title'>): string =>
+  linked.title ?? 'A task on another team';
+
+export const blockedByNote = (
+  task: Pick<Task, 'blockedBy'>,
+): TooltipNote | null =>
+  task.blockedBy.length === 0
+    ? null
+    : {
+        title: 'Blocked',
+        body: 'The task starts when each blocker is completed.',
+        list: {
+          title: 'Blocked by',
+          items: task.blockedBy.map((each) => linkedTaskTitle(each)),
+        },
+      };
+
+export const blocksNote = (task: Pick<Task, 'blocks'>): TooltipNote | null =>
+  task.blocks.length === 0
+    ? null
+    : {
+        title: 'Blocking',
+        body: 'Each task starts when its blockers are completed.',
+        list: {
+          title: 'Blocks',
+          items: task.blocks.map((each) => linkedTaskTitle(each)),
+        },
+      };
+
+export const blockerCandidates = (
+  task: Pick<Task, 'id' | 'blockedBy' | 'blocks'>,
+  board: readonly Task[],
+): Task[] =>
+  board.filter(
+    (each) =>
+      each.id !== task.id &&
+      ![...task.blockedBy, ...task.blocks].some((one) => one.id === each.id),
+  );
 
 export const stopsRun = (
   stations: readonly Placed[],

@@ -10,7 +10,10 @@ import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import type { TaskToolContext } from '@work/application/ports/integration-tools.port';
+import type {
+  ChatToolContext,
+  TaskToolContext,
+} from '@work/application/ports/integration-tools.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type {
   OpenTaskReaderPort,
@@ -18,6 +21,7 @@ import type {
 } from '@work/application/ports/open-task-reader.port';
 import { OpenTasksToolUse } from '@work/application/services/open-tasks.tool-use';
 import { UnknownStationError } from '@work/domain/exceptions/unknown-station.error';
+import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import {
   lineMapOf,
   stationOf,
@@ -32,6 +36,15 @@ const CONTEXT: TaskToolContext = {
   workspaceId: WorkspaceId.of('ws_1'),
   taskId: TaskId.of('task_1'),
   stationId: StationId.of('station_triage'),
+  requester: null,
+};
+
+const IN_CHAT: ChatToolContext = {
+  kind: 'chat',
+  runId: RunId.of('run_2'),
+  workspaceId: WorkspaceId.of('ws_1'),
+  chatId: ChatId.of('chat_1'),
+  teamId: TeamId.of('team_1'),
   requester: null,
 };
 
@@ -97,6 +110,7 @@ const using = (
 ) => {
   const lines = partial<LineMapsPort>({
     findByStation: vi.fn(async () => line),
+    ofTeam: vi.fn(async () => (line ? [line] : [])),
   });
   const tasks = {
     newest: vi.fn<OpenTaskReaderPort['newest']>(async () => found),
@@ -150,6 +164,28 @@ describe('OpenTasksToolUse', () => {
       TaskId.of('task_1'),
       51,
     );
+  });
+
+  it('lists the open tasks on the lines of the team for a chat, each with its line', async () => {
+    const { tool, tasks } = using(delivery, [
+      reading('task_2', 'station_spec'),
+    ]);
+
+    expect(await tool.call(IN_CHAT)).toEqual({
+      tasks: [
+        {
+          id: 'task_2',
+          title: 'Task task_2',
+          line: 'delivery',
+          station: 'spec',
+          createdAt: '2026-11-14T11:35:00.000Z',
+          description: null,
+          lastNote: null,
+        },
+      ],
+      more: false,
+    });
+    expect(tasks.newest).toHaveBeenCalledWith(LineId.of('line_1'), null, 51);
   });
 
   it('gives the start of a long description and last note', async () => {

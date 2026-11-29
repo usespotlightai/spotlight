@@ -9,6 +9,7 @@ import { ConfiguringSpotlight } from '@work/application/rendering/configuring-sp
 import { Learned } from '@work/application/rendering/learned';
 import { SettingUp } from '@work/application/rendering/setting-up';
 import { SpotlightCli } from '@work/application/rendering/spotlight-cli';
+import { TeamLines } from '@work/application/rendering/team-lines';
 import { Traced } from '@work/application/rendering/traced';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatMessage } from '@work/domain/entities/chat-message.entity';
@@ -27,21 +28,7 @@ const linesOf = (lines: readonly LineMap[]): string =>
     : [
         '## The lines',
         'Work moves along lines of stations. A task starts at a station and is passed along the line from there.',
-        ...lines.map((line) =>
-          [
-            `### ${line.name.value} (\`${line.key.value}\`)`,
-            line.stations
-              .map((station) =>
-                [
-                  `- \`${station.key.value}\` — ${station.name.value}`,
-                  station.description?.trim(),
-                ]
-                  .filter(Boolean)
-                  .join(': '),
-              )
-              .join('\n'),
-          ].join('\n\n'),
-        ),
+        TeamLines.listed(lines),
       ].join('\n\n');
 
 const workingCopyOf = (chat: Chat): string =>
@@ -64,6 +51,7 @@ const proposing = [
   'The person sees each proposal here and decides whether to create it. Nothing is created until they do, so do not propose anything they have not agreed to.',
   'Each proposal is shown to them in full the moment you make it, so do not list or summarise what you proposed afterwards. A short line saying it is their move is enough.',
   'When a new proposal takes the place of earlier ones, name each earlier one with `--replaces <number>`. Its number is in the list of proposals so far. The person then sees the earlier one as replaced, and does not have to dismiss it.',
+  'When a task can only start after earlier ones are merged, as in a plan of steps, name each earlier one with `--blocked-by <number>`. When it waits for a task that already exists, find that task with `spotlight tools call open-tasks` and name it with `--blocked-by <task id>`. The task then waits in Backlog and starts by itself when each is completed, so do not ask the person to move it on.',
 ].join('\n\n');
 
 const changing = [

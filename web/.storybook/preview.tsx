@@ -38,7 +38,7 @@ const preview: Preview = {
             'GitHub installed',
           ],
           'Inbox',
-          ['Items', 'Notices'],
+          ['Items', 'Notices', 'Proposed tasks'],
           'Team',
           [
             'Landing',

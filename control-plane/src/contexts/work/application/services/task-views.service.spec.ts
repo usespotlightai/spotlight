@@ -215,7 +215,7 @@ describe('TaskViews', () => {
       title: TaskTitle.of('Fix the queue'),
       rank: TaskRank.of('i'),
       createdBy: UserId.of('user_1'),
-      proposedIn: ProposalOrigin.of({
+      proposedIn: ProposalOrigin.inChat({
         chatId: ChatId.of('chat_1'),
         position: MessagePosition.of(0),
       }),

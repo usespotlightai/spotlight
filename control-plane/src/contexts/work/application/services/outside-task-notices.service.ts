@@ -11,6 +11,7 @@ import type { Mark } from '@work/domain/value-objects/mark.vo';
 const FORMS: Readonly<Record<InboxRequestForm, InboxRequestFormName>> = {
   memories: 'memories',
   alert: 'alert',
+  'task-proposals': 'task-proposals',
 };
 
 export interface OutboundTaskNotifier {

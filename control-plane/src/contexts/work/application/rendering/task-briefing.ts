@@ -7,6 +7,7 @@ import {
 import type { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { SkillKey } from '@shared-kernel/domain/value-objects/skill-key.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { SkillBrief } from '@work/application/dto/ready-skill.dto';
 import type {
   BriefedMemory,
@@ -16,6 +17,7 @@ import { Attached } from '@work/application/rendering/attached';
 import { ConfiguringSpotlight } from '@work/application/rendering/configuring-spotlight';
 import { Learned } from '@work/application/rendering/learned';
 import { SpotlightCli } from '@work/application/rendering/spotlight-cli';
+import { TeamLines } from '@work/application/rendering/team-lines';
 import { enabledIntegrations } from '@work/domain/services/enabled-integrations';
 import {
   DECIDE_COMMAND,
@@ -32,6 +34,7 @@ import type {
   BriefedTask,
   DecisionOnRecord,
 } from '@work/domain/value-objects/briefed-task.vo';
+import { PROPOSE_TASK } from '@work/domain/value-objects/built-in-tools';
 import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import { MAX_HANDOVER_ATTACHMENTS } from '@work/domain/value-objects/handover.vo';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
@@ -241,6 +244,24 @@ const workflowsOf = (grants: AppGrants): string | null =>
       ].join('\n\n')
     : null;
 
+export interface ProposingFrom {
+  readonly taskId: TaskId;
+  readonly lines: readonly LineMap[];
+}
+
+const proposingOf = (
+  tools: readonly DeclaredTool[],
+  from: ProposingFrom | null,
+): string | null =>
+  from && tools.some((each) => each.tool.equals(PROPOSE_TASK))
+    ? [
+        '## Proposing tasks',
+        `Your station can propose new tasks for a person to create, with \`spotlight tools call propose-task\`. Read the spotlight-propose skill before you do. The id of this task is \`${from.taskId.value}\`. Name it with \`--blocked-by\` for a task that can only start once this one is completed.`,
+        'These are the lines of the team, with the stations a task can start at:',
+        TeamLines.listed(from.lines),
+      ].join('\n\n')
+    : null;
+
 export const TaskBriefing = {
   brief(input: {
     task: BriefedTask;
@@ -254,6 +275,7 @@ export const TaskBriefing = {
     sandboxEnv: readonly SandboxVariable[];
     drivenByAPerson?: boolean;
     grants: AppGrants;
+    proposingFrom?: ProposingFrom | null;
   }): string {
     const driven = input.drivenByAPerson ?? false;
     const station = input.line.stationAt(input.task.stationId);
@@ -294,6 +316,7 @@ export const TaskBriefing = {
       SpotlightCli.section,
       ConfiguringSpotlight.section,
       toolsOf(input.tools),
+      proposingOf(input.tools, input.proposingFrom ?? null),
       secretsOf(input.boundSecrets),
       environmentOf(input.sandboxEnv),
       listing(input.skills, input.listedIn),

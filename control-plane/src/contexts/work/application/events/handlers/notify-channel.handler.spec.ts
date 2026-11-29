@@ -239,7 +239,7 @@ describe('NotifyChannel', () => {
         chat.startedBy,
         NOW,
         false,
-        ProposalOrigin.of({ chatId: chat.id, position: SECOND }),
+        ProposalOrigin.inChat({ chatId: chat.id, position: SECOND }),
       ),
     );
     await handler.onProposalDismissed(

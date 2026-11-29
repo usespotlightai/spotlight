@@ -31,6 +31,13 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
       'contexts/lines/infrastructure/persistence/drizzle/readers/applied-commits.reader.ts',
     ],
   },
+  attachment_claim: {
+    why: 'Work ledger that holds each stored file to one task or chat, written by the repositories of tasks, chats and task proposals',
+    childOf: 'chat, task',
+    writers: [
+      'contexts/work/infrastructure/persistence/drizzle/attachment-claims.ts',
+    ],
+  },
   chat_record: {
     why: 'Insights ledger of chats, written from chat events',
     writers: [

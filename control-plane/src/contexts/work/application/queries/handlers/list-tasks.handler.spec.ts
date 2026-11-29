@@ -23,6 +23,9 @@ import { TaskSearch } from '@work/domain/value-objects/task-search.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { describe, expect, it, vi } from 'vitest';
 
+const BACKLOG = { color: '#a1a1aa', position: 0, count: 4 };
+const DONE = { color: '#22c55e', position: 3, count: 4 };
+
 const created = new Date('2026-08-27T09:15:00.000Z');
 
 const summaries: TaskSummary[] = [
@@ -46,6 +49,10 @@ const summaries: TaskSummary[] = [
     origin: 'person',
     hold: null,
     runNotStarted: null,
+    blocked: false,
+    blockedBy: [],
+    blocks: [],
+    related: [],
   },
   {
     id: 'task_2',
@@ -67,10 +74,18 @@ const summaries: TaskSummary[] = [
     origin: 'person',
     hold: null,
     runNotStarted: null,
+    blocked: false,
+    blockedBy: [],
+    blocks: [],
+    related: [],
   },
 ];
 
-const asDto = ({ running: _running, ...summary }: TaskSummary) => ({
+const asDto = ({
+  running: _running,
+  blocked: _blocked,
+  ...summary
+}: TaskSummary) => ({
   ...summary,
   handMoves: [],
   createdAt: summary.createdAt.toISOString(),
@@ -180,6 +195,49 @@ describe('ListTasksHandler', () => {
       items: summaries.map(asDto),
       next: null,
     });
+  });
+
+  it('keeps the title of a blocking or blocked task to the people who see its team', async () => {
+    const blocked = {
+      ...summaries[1],
+      blocked: true,
+      blockedBy: [
+        { id: 'task_8', title: 'Ours', teamId: 'team_1', station: BACKLOG },
+        { id: 'task_9', title: 'Theirs', teamId: 'team_2', station: BACKLOG },
+      ],
+      blocks: [
+        { id: 'task_7', title: 'Waiting', teamId: 'team_3', station: BACKLOG },
+      ],
+      related: [
+        { id: 'task_6', title: 'Shipped', teamId: 'team_2', station: DONE },
+      ],
+    } satisfies TaskSummary;
+    const access = partial<WorkAccess>({
+      standingOn: vi.fn(async () =>
+        TeamStanding.of({
+          seesTeam: true,
+          actsOnTeam: true,
+          memberOfTeam: true,
+        }),
+      ),
+      seesTeam: vi.fn(async (teamId: TeamId) => teamId.value === 'team_1'),
+    });
+
+    const page = await handle(
+      reader([...summaries.slice(0, 1), blocked]),
+      access,
+    );
+
+    expect(page?.items[1]?.blockedBy).toEqual([
+      { id: 'task_8', title: 'Ours', teamId: 'team_1', station: BACKLOG },
+      { id: 'task_9', title: null, teamId: 'team_2', station: null },
+    ]);
+    expect(page?.items[1]?.blocks).toEqual([
+      { id: 'task_7', title: null, teamId: 'team_3', station: null },
+    ]);
+    expect(page?.items[1]?.related).toEqual([
+      { id: 'task_6', title: null, teamId: 'team_2', station: null },
+    ]);
   });
 
   it('answers with nothing for a team the caller cannot see', async () => {

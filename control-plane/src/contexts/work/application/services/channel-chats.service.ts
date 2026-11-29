@@ -31,6 +31,7 @@ import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatReply } from '@work/domain/value-objects/chat-reply.vo';
 import { HarnessCatalogue } from '@work/domain/value-objects/harness-catalogue.vo';
+import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 
 export interface ChannelAnswer {
   readonly workspaceId: WorkspaceId;
@@ -193,10 +194,12 @@ export class ChannelChats {
 
       const now = this.clock.now();
 
+      const position = MessagePosition.of(pick.proposal.position.value);
+
       await this.chats.save(
         reply.decision === 'accept'
-          ? chat.accept(pick.proposal.position, speaker, now)
-          : chat.dismiss(pick.proposal.position, speaker, now),
+          ? chat.accept(position, speaker, now)
+          : chat.dismiss(position, speaker, now),
       );
 
       return null;

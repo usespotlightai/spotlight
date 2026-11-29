@@ -68,6 +68,23 @@ export interface TaskDto {
   readonly hold: TaskHoldDto | null;
   readonly runNotStarted: TaskRunNotStartedDto | null;
   readonly handMoves: readonly TaskHandMoveDto[];
+  readonly blockedBy: readonly LinkedTaskDto[];
+  readonly blocks: readonly LinkedTaskDto[];
+  readonly related: readonly LinkedTaskDto[];
+  readonly blockable: boolean;
+}
+
+interface LinkedStationDto {
+  readonly color: string;
+  readonly position: number;
+  readonly count: number;
+}
+
+export interface LinkedTaskDto {
+  readonly id: string;
+  readonly title: string | null;
+  readonly teamId: string;
+  readonly station: LinkedStationDto | null;
 }
 
 interface TaskHandMoveDto {

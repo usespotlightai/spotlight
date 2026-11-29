@@ -1,5 +1,6 @@
 import {
   OPENING_PULL_REQUESTS,
+  PROPOSING_TASKS,
   REVIEWING_PULL_REQUESTS,
 } from '@shared-kernel/domain/built-in-skills';
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
@@ -10,7 +11,7 @@ import { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 type ToolWorksOn = 'task' | 'chat';
 
 export interface BuiltInTool {
-  readonly worksOn: ToolWorksOn;
+  readonly worksOn: readonly ToolWorksOn[];
   readonly skill: SkillKey | null;
   readonly declared: DeclaredTool;
 }
@@ -32,7 +33,7 @@ export const REVIEW = Tool.of('review');
 
 export const BUILT_IN_TOOLS: readonly BuiltInTool[] = [
   {
-    worksOn: 'task',
+    worksOn: ['task'],
     skill: OPENING_PULL_REQUESTS,
     declared: DeclaredTool.of({
       tool: PULL_REQUEST,
@@ -70,7 +71,7 @@ export const BUILT_IN_TOOLS: readonly BuiltInTool[] = [
     }),
   },
   {
-    worksOn: 'task',
+    worksOn: ['task'],
     skill: null,
     declared: DeclaredTool.of({
       tool: CHECKS,
@@ -81,7 +82,7 @@ export const BUILT_IN_TOOLS: readonly BuiltInTool[] = [
     }),
   },
   {
-    worksOn: 'task',
+    worksOn: ['task'],
     skill: REVIEWING_PULL_REQUESTS,
     declared: DeclaredTool.of({
       tool: REVIEW_COMMENT,
@@ -134,7 +135,7 @@ export const BUILT_IN_TOOLS: readonly BuiltInTool[] = [
     }),
   },
   {
-    worksOn: 'task',
+    worksOn: ['task'],
     skill: REVIEWING_PULL_REQUESTS,
     declared: DeclaredTool.of({
       tool: REVIEW,
@@ -162,24 +163,24 @@ export const BUILT_IN_TOOLS: readonly BuiltInTool[] = [
     }),
   },
   {
-    worksOn: 'task',
+    worksOn: ['task', 'chat'],
     skill: null,
     declared: DeclaredTool.of({
       tool: OPEN_TASKS,
       readOnly: true,
       description:
-        'List the other open tasks on the line of this task, with the start of each description and last note.',
+        'List the open tasks, each with its id, the start of its description and its last note. A station run sees the other tasks on the line of its task. A chat sees the tasks on the lines of its team, with the line of each.',
       inputs: [],
     }),
   },
   {
-    worksOn: 'chat',
-    skill: null,
+    worksOn: ['task', 'chat'],
+    skill: PROPOSING_TASKS,
     declared: DeclaredTool.of({
       tool: PROPOSE_TASK,
       readOnly: false,
       description:
-        'Propose a task for the person to create at a station. Nothing is created until they accept it.',
+        'Propose a task for a person to create at a station. Nothing is created until they accept it.',
       inputs: [
         {
           name: 'line',
@@ -226,7 +227,7 @@ export const BUILT_IN_TOOLS: readonly BuiltInTool[] = [
           name: 'attach',
           schema: InputSchema.of({ type: 'array', items: { type: 'string' } }),
           description:
-            'A file attached to this chat that the task needs, by its path. Repeat for each file.',
+            'A file attached to this chat or task that the new task needs, by its path. Repeat for each file.',
           required: false,
           defaulted: false,
           stdin: false,
@@ -240,11 +241,20 @@ export const BUILT_IN_TOOLS: readonly BuiltInTool[] = [
           defaulted: false,
           stdin: false,
         },
+        {
+          name: 'blocked-by',
+          schema: InputSchema.of({ type: 'array', items: { type: 'string' } }),
+          description:
+            'The number of an earlier proposal, the id of this task, or the id of any open task of the team, that must be completed before the new task starts. open-tasks lists the open tasks of this line in a station run, and of the team in a chat. The new task waits in Backlog and starts by itself when each is completed. Repeat for each one.',
+          required: false,
+          defaulted: false,
+          stdin: false,
+        },
       ],
     }),
   },
   {
-    worksOn: 'chat',
+    worksOn: ['chat'],
     skill: null,
     declared: DeclaredTool.of({
       tool: SETUP_PULL_REQUEST,
@@ -280,7 +290,7 @@ export const BUILT_IN_TOOLS: readonly BuiltInTool[] = [
     }),
   },
   {
-    worksOn: 'chat',
+    worksOn: ['chat'],
     skill: null,
     declared: DeclaredTool.of({
       tool: OPEN_PULL_REQUEST,
@@ -357,4 +367,4 @@ export const builtInTool = (tool: Tool): BuiltInTool | null =>
   BUILT_IN_TOOLS.find((each) => each.declared.tool.equals(tool)) ?? null;
 
 const builtInToolsFor = (worksOn: ToolWorksOn): readonly BuiltInTool[] =>
-  BUILT_IN_TOOLS.filter((each) => each.worksOn === worksOn);
+  BUILT_IN_TOOLS.filter((each) => each.worksOn.includes(worksOn));

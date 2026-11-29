@@ -4,6 +4,7 @@ import type {
   AddTaskRequestDto,
   AnswerQuestionRequestDto,
   AssignTaskRequestDto,
+  BlockTaskRequestDto,
   AttachmentResponseDto,
   ChangeStackResponseDto,
   GrantAttachmentUploadRequestDto,
@@ -18,10 +19,15 @@ import { placed } from '@/lib/task';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
 import { pageOf } from '@/mocks/paging';
 import { perWorld, world } from '@/mocks/world';
+import { linkBlocks } from '@/mocks/world/blocking';
 import { notesBetween } from '@/mocks/world/folded-visits';
 import { inboxStore } from '@/mocks/world/inbox-store';
 import { SAM } from '@/mocks/world/people';
 import { runNetworkOf } from '@/mocks/world/run-network';
+import {
+  openProposalsOfRun,
+  taskProposals,
+} from '@/mocks/world/task-proposals';
 import { reviewAnswered } from '@/mocks/world/waiting-for-you';
 import {
   addMessage,
@@ -31,6 +37,7 @@ import {
   findTask,
   latestChangeStackOf,
   locateRun,
+  newTask,
   placeStation,
   readableTask,
   runStationIn,
@@ -216,7 +223,136 @@ const onMessage = (
   seenAgain(located.teamId, located.task.id);
 };
 
+const PROPOSAL = '/teams/:teamId/tasks/:taskId/proposals/:number';
+
+const taskProposalOf = (taskId: string, number: number) =>
+  (taskProposals()[taskId] ?? []).find((each) => each.number === number);
+
+const askedAgain = (taskId: string, runId: string) => {
+  const open = openProposalsOfRun(taskId, runId) > 0;
+
+  for (const entry of inboxStore().entries) {
+    if (
+      entry.kind === 'task' &&
+      entry.inboxRequest?.form === 'task-proposals' &&
+      entry.inboxRequest.about === runId
+    ) {
+      entry.resolved = !open;
+      entry.unread = entry.unread && open;
+    }
+  }
+};
+
+const notYetTask = (taskId: string, blockedBy: readonly number[]) =>
+  blockedBy.find((number) => {
+    const state = taskProposalOf(taskId, number)?.proposal.state;
+
+    return state === 'open' || state === 'accepted';
+  });
+
+const taskProposalHandlers: RequestHandler[] = [
+  api.get('/teams/:teamId/tasks/:taskId/proposals', ({ params, request }) => {
+    const taskId = String(params.taskId);
+    const runId = new URL(request.url).searchParams.get('runId');
+
+    if (!findTask(String(params.teamId), taskId)) {
+      return notFound();
+    }
+
+    return json(
+      (taskProposals()[taskId] ?? []).filter(
+        (each) => !nonEmpty(runId) || each.runId === runId,
+      ),
+    );
+  }),
+
+  api.post(`${PROPOSAL}/acceptance`, ({ params }) => {
+    const teamId = String(params.teamId);
+    const taskId = String(params.taskId);
+    const entry = taskProposalOf(taskId, Number(params.number));
+
+    if (!findTask(teamId, taskId) || !entry) {
+      return notFound();
+    }
+    const { proposal } = entry;
+    if (proposal.state !== 'open') {
+      return problem(409, 'Sorry, that proposal was already decided.');
+    }
+    const waiting = notYetTask(taskId, proposal.blockedBy);
+    if (waiting !== undefined) {
+      return problem(
+        409,
+        `This proposal waits for proposal ${waiting}. Create that task first.`,
+      );
+    }
+
+    const blockers = [
+      ...proposal.blockedBy.flatMap(
+        (number) => taskProposalOf(taskId, number)?.proposal.taskId ?? [],
+      ),
+      ...proposal.blockedByTasks.map((each) => each.taskId),
+    ].filter((id) => findTask(teamId, id)?.finished === false);
+    const created = newTask({
+      id: nextId('task'),
+      stationId: proposal.stationId,
+      title: proposal.title,
+      description: proposal.description,
+      attachments: entry.attachments,
+      blockable: blockers.length > 0,
+      blockedBy: blockers.map((id) => ({
+        id,
+        title: null,
+        teamId,
+        station: null,
+      })),
+    });
+
+    world().tasks[teamId] = [...(world().tasks[teamId] ?? []), created];
+    linkBlocks(teamId);
+    seenAgain(teamId, created.id);
+    proposal.state = 'created';
+    proposal.taskId = created.id;
+    askedAgain(taskId, entry.runId);
+
+    return noContent();
+  }),
+
+  api.post(`${PROPOSAL}/dismissal`, ({ params }) => {
+    const entry = taskProposalOf(String(params.taskId), Number(params.number));
+
+    if (!entry) {
+      return notFound();
+    }
+    if (entry.proposal.state !== 'open') {
+      return problem(409, 'Sorry, that proposal was already decided.');
+    }
+    entry.proposal.state = 'dismissed';
+    askedAgain(String(params.taskId), entry.runId);
+
+    return noContent();
+  }),
+
+  api.delete(`${PROPOSAL}/dismissal`, ({ params }) => {
+    const entry = taskProposalOf(String(params.taskId), Number(params.number));
+
+    if (!entry) {
+      return notFound();
+    }
+    if (
+      entry.proposal.state !== 'dismissed' &&
+      entry.proposal.state !== 'replaced'
+    ) {
+      return problem(409, 'Sorry, only a dismissed proposal can be restored.');
+    }
+    entry.proposal.state = 'open';
+    askedAgain(String(params.taskId), entry.runId);
+
+    return noContent();
+  }),
+];
+
 export const workHandlers: RequestHandler[] = [
+  ...taskProposalHandlers,
   api.post<AddTaskRequestDto>(
     '/teams/:teamId/lines/:lineId/stations/:stationId/tasks',
     async ({ params, request }) => {
@@ -228,29 +364,13 @@ export const workHandlers: RequestHandler[] = [
       }
 
       const body = await request.json();
-      const task: TaskResponseDto = {
+      const task = newTask({
         id: nextId('task'),
         stationId,
-        revision: 0,
         title: body.title,
         description: body.description ?? null,
         attachments: attachmentsOf(body.attachments),
-        createdAt: new Date().toISOString(),
-        progress: null,
-        awaitingReview: null,
-        waitingForYou: false,
-        yourMessage: 'message',
-        finished: false,
-        pullRequests: [],
-        createdBy: SAM,
-        assignee: null,
-        note: null,
-        source: null,
-        origin: 'person',
-        hold: null,
-        runNotStarted: null,
-        handMoves: [],
-      };
+      });
 
       world().tasks[teamId] = [...(world().tasks[teamId] ?? []), task];
       queueRunAt(teamId, task.id, stationId);
@@ -380,6 +500,33 @@ export const workHandlers: RequestHandler[] = [
           : null,
       };
       replaceTask(teamId, assigned);
+      seenAgain(teamId, task.id);
+
+      return json(findTask(teamId, task.id));
+    },
+  ),
+
+  api.put<BlockTaskRequestDto>(
+    '/teams/:teamId/tasks/:taskId/blocked-by',
+    async ({ params, request }) => {
+      const teamId = String(params.teamId);
+      const task = findTask(teamId, String(params.taskId));
+      const { blockedBy } = await request.json();
+      const blockers = blockedBy.map((id) => findTask(teamId, id));
+
+      if (!task || blockers.some((each) => !each)) {
+        return notFound();
+      }
+
+      replaceTask(teamId, {
+        ...task,
+        blockedBy: blockers.flatMap((each) =>
+          each
+            ? [{ id: each.id, title: each.title, teamId, station: null }]
+            : [],
+        ),
+      });
+      linkBlocks(teamId);
       seenAgain(teamId, task.id);
 
       return json(findTask(teamId, task.id));

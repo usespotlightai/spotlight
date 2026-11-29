@@ -13,14 +13,18 @@ type ProposedTaskFactsProps = {
   slug: string;
   teamId: string;
   proposal: Proposal;
+  blockerTitles?: readonly string[];
   attachments: readonly Attachment[];
   titleId: string;
 };
+
+const NAMES = new Intl.ListFormat('en', { type: 'conjunction' });
 
 export function ProposedTaskFacts({
   slug,
   teamId,
   proposal,
+  blockerTitles = [],
   attachments,
   titleId,
 }: ProposedTaskFactsProps) {
@@ -72,6 +76,15 @@ export function ProposedTaskFacts({
           )}
         </dd>
       </FactRow>
+
+      {blockerTitles.length > 0 && (
+        <FactRow>
+          <dt className={FACT_LABEL}>Blocked by</dt>
+          <dd>
+            <p className={FACT_VALUE}>{NAMES.format(blockerTitles)}</p>
+          </dd>
+        </FactRow>
+      )}
 
       {!made && nonEmpty(proposal.description) && (
         <FactRow>

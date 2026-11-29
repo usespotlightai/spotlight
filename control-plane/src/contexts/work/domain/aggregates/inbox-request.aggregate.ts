@@ -9,6 +9,7 @@ import { InboxRequestOpened } from '@work/domain/events/inbox-request-opened.eve
 import { InboxRequestReopened } from '@work/domain/events/inbox-request-reopened.event';
 import { InboxRequestResolved } from '@work/domain/events/inbox-request-resolved.event';
 import type { ConversationStanding } from '@work/domain/services/conversation-audience';
+import { InboxRequestAsks } from '@work/domain/value-objects/inbox-request-asks.vo';
 import {
   INBOX_REQUEST_FORMS,
   type InboxRequestForm,
@@ -40,6 +41,7 @@ export class InboxRequest extends EventRecorder {
     readonly taskId: TaskId,
     readonly form: InboxRequestForm,
     readonly about: InboxRequestSubject,
+    readonly asks: InboxRequestAsks,
     readonly createdAt: Date,
     readonly openedAt: Date,
     readonly reads: readonly InboxRequestRead[],
@@ -56,6 +58,7 @@ export class InboxRequest extends EventRecorder {
     taskId: TaskId;
     form: InboxRequestForm;
     about: InboxRequestSubject;
+    asks?: InboxRequestAsks;
     now: Date;
   }): InboxRequest {
     const created = new InboxRequest(
@@ -64,6 +67,7 @@ export class InboxRequest extends EventRecorder {
       input.taskId,
       input.form,
       input.about,
+      input.asks ?? InboxRequestAsks.ONE,
       input.now,
       input.now,
       [],
@@ -89,6 +93,7 @@ export class InboxRequest extends EventRecorder {
     taskId: TaskId;
     form: InboxRequestForm;
     about: InboxRequestSubject;
+    asks: InboxRequestAsks;
     createdAt: Date;
     openedAt: Date;
     reads: readonly InboxRequestRead[];
@@ -147,6 +152,7 @@ export class InboxRequest extends EventRecorder {
       input.taskId,
       input.form,
       input.about,
+      input.asks,
       input.createdAt,
       input.openedAt,
       input.reads,
@@ -184,6 +190,7 @@ export class InboxRequest extends EventRecorder {
   static requiredAccess(form: InboxRequestForm): InboxRequestAccess {
     switch (form) {
       case 'memories':
+      case 'task-proposals':
         return 'seesTasks';
       case 'alert':
         return 'actsOnTasks';
@@ -266,6 +273,34 @@ export class InboxRequest extends EventRecorder {
     return read;
   }
 
+  // While it is open, the asker can say how many questions are left; an
+  // answered one does not count as new again.
+  stillAsks(asks: InboxRequestAsks): InboxRequest {
+    return !this.open || this.asks.equals(asks) ? this : this.with({ asks });
+  }
+
+  asksAgain(asks: InboxRequestAsks, now: Date): InboxRequest {
+    if (this.open) {
+      return this.stillAsks(asks);
+    }
+
+    if (this.resolvedByAPerson && !asks.exceeds(this.asks)) {
+      return this;
+    }
+
+    return this.reopen(now).stillAsks(asks);
+  }
+
+  settled(now: Date): InboxRequest {
+    if (this.open) {
+      return this.resolve(now);
+    }
+
+    return this.resolvedByAPerson
+      ? this.with({ resolvedByAPerson: false })
+      : this;
+  }
+
   resolve(now: Date, byAPerson = false): InboxRequest {
     if (!this.open) {
       return this;
@@ -298,6 +333,7 @@ export class InboxRequest extends EventRecorder {
       this.taskId,
       this.form,
       this.about,
+      this.asks,
       this.createdAt,
       now,
       [],
@@ -320,6 +356,7 @@ export class InboxRequest extends EventRecorder {
 
   private with(
     change: {
+      asks?: InboxRequestAsks;
       reads?: readonly InboxRequestRead[];
       resolvedAt?: Date;
       resolvedByAPerson?: boolean;
@@ -332,6 +369,7 @@ export class InboxRequest extends EventRecorder {
       this.taskId,
       this.form,
       this.about,
+      change.asks ?? this.asks,
       this.createdAt,
       this.openedAt,
       change.reads ?? this.reads,

@@ -51,6 +51,7 @@ const part = (
   open: true,
   waits: true,
   unread: true,
+  asks: 1,
   unreadSince: ASKED_AT,
   arrivedAt: ASKED_AT,
   interactedAt: ASKED_AT,

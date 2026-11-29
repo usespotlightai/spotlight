@@ -1,9 +1,9 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import { InvalidChatTransitionError } from '@work/domain/exceptions/invalid-chat-transition.error';
+import { InvalidTaskProposalError } from '@work/domain/exceptions/invalid-task-proposal.error';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
-import type { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import type { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
+import type { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
 import type { TaskDescription } from '@work/domain/value-objects/task-description.vo';
 import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 
@@ -17,9 +17,27 @@ export const PROPOSAL_STATES = [
 
 export type ProposalState = (typeof PROPOSAL_STATES)[number];
 
+export const proposalBlocks = (state: ProposalState): boolean =>
+  state !== 'dismissed' && state !== 'replaced';
+
+const distinctTasks = (ids: readonly TaskId[]): readonly TaskId[] =>
+  ids.filter((each, at) => ids.findIndex((other) => other.equals(each)) === at);
+
+const assertEarlier = (
+  position: ProposalPosition,
+  blockedBy: readonly ProposalPosition[],
+): void => {
+  if (blockedBy.some((each) => each.value >= position.value)) {
+    throw new InconsistentStateError(
+      'task proposal',
+      'waits for a proposal that comes after it',
+    );
+  }
+};
+
 export class TaskProposal {
   private constructor(
-    readonly position: MessagePosition,
+    readonly position: ProposalPosition,
     readonly placement: ProposalPlacement,
     readonly title: TaskTitle,
     readonly description: TaskDescription | null,
@@ -27,15 +45,21 @@ export class TaskProposal {
     readonly state: ProposalState,
     readonly taskId: TaskId | null,
     readonly decidedAt: Date | null,
+    readonly blockedBy: readonly ProposalPosition[] = [],
+    readonly blockedByTasks: readonly TaskId[] = [],
   ) {}
 
   static open(input: {
-    position: MessagePosition;
+    position: ProposalPosition;
     placement: ProposalPlacement;
     title: TaskTitle;
     description: TaskDescription | null;
     base: Branch | null;
+    blockedBy?: readonly ProposalPosition[];
+    blockedByTasks?: readonly TaskId[];
   }): TaskProposal {
+    assertEarlier(input.position, input.blockedBy ?? []);
+
     return new TaskProposal(
       input.position,
       input.placement,
@@ -45,11 +69,13 @@ export class TaskProposal {
       'open',
       null,
       null,
+      input.blockedBy ?? [],
+      distinctTasks(input.blockedByTasks ?? []),
     );
   }
 
   static rehydrate(input: {
-    position: MessagePosition;
+    position: ProposalPosition;
     placement: ProposalPlacement;
     title: TaskTitle;
     description: TaskDescription | null;
@@ -57,6 +83,8 @@ export class TaskProposal {
     state: ProposalState;
     taskId: TaskId | null;
     decidedAt: Date | null;
+    blockedBy?: readonly ProposalPosition[];
+    blockedByTasks?: readonly TaskId[];
   }): TaskProposal {
     if ((input.state === 'created') !== (input.taskId !== null)) {
       throw new InconsistentStateError(
@@ -64,6 +92,10 @@ export class TaskProposal {
         `is ${input.state} ${input.taskId ? 'with' : 'without'} a task`,
       );
     }
+
+    const blockedBy = input.blockedBy ?? [];
+
+    assertEarlier(input.position, blockedBy);
 
     return new TaskProposal(
       input.position,
@@ -74,11 +106,21 @@ export class TaskProposal {
       input.state,
       input.taskId,
       input.decidedAt,
+      blockedBy,
+      distinctTasks(input.blockedByTasks ?? []),
     );
   }
 
   get isOpen(): boolean {
     return this.state === 'open';
+  }
+
+  get awaitsTask(): boolean {
+    return this.state === 'accepted';
+  }
+
+  get blocks(): boolean {
+    return proposalBlocks(this.state);
   }
 
   get becameTask(): boolean {
@@ -117,7 +159,7 @@ export class TaskProposal {
 
   restore(): TaskProposal {
     if (this.state !== 'dismissed' && this.state !== 'replaced') {
-      throw new InvalidChatTransitionError(
+      throw new InvalidTaskProposalError(
         `Proposal is ${this.state}. It cannot be restored.`,
       );
     }
@@ -131,7 +173,7 @@ export class TaskProposal {
 
   private require(state: ProposalState, becoming: string): void {
     if (this.state !== state) {
-      throw new InvalidChatTransitionError(
+      throw new InvalidTaskProposalError(
         `Proposal is ${this.state}. It cannot be ${becoming}.`,
       );
     }
@@ -151,6 +193,8 @@ export class TaskProposal {
       part.state,
       part.taskId !== undefined ? part.taskId : this.taskId,
       part.decidedAt,
+      this.blockedBy,
+      this.blockedByTasks,
     );
   }
 }

@@ -113,7 +113,8 @@ describe('BuiltInTools', () => {
     );
 
     expect(tools.resolve(PULL_REQUEST, IN_CHAT)).toBeNull();
-    expect(tools.resolve(PROPOSE_TASK, ON_TASK)).toBeNull();
+    expect(tools.resolve(PULL_REQUEST, ON_TASK)).not.toBeNull();
+    expect(tools.resolve(PROPOSE_TASK, ON_TASK)).not.toBeNull();
     expect(tools.resolve(PROPOSE_TASK, IN_CHAT)).not.toBeNull();
   });
 

@@ -327,7 +327,7 @@ describe('ChannelChats', () => {
 
     expect(saved[0]?.openProposals).toEqual([]);
     expect(saved[0]?.pullEvents().map((each) => each.kind)).toContain(
-      'chat.proposal-accepted',
+      'proposal.accepted',
     );
   });
 

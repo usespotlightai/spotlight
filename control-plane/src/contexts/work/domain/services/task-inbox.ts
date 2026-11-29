@@ -7,11 +7,12 @@ import type { InboxRequestForm } from '@work/domain/value-objects/inbox-request-
 
 // Everything on one task that waits on a person is one inbox item: the
 // station's question or failed run, and each inbox request raised about the
-// task (proposed memories, station alerts).
+// task (proposed memories, proposed tasks, station alerts).
 export const INBOX_PART_KINDS = [
   'question',
   'failure',
   'memories',
+  'proposals',
   'alert',
 ] as const;
 
@@ -24,6 +25,10 @@ export interface InboxPart {
   // answer is open but waits on the run.
   readonly waits: boolean;
   readonly unread: boolean;
+  // How many questions it puts to people: one, or for proposed tasks each
+  // proposal nobody decided on yet. Counts are in questions, so the item's
+  // "N new", its preview and the badge all count what people see.
+  readonly asks: number;
   readonly unreadSince: Date | null;
   readonly arrivedAt: Date;
   readonly interactedAt: Date;
@@ -51,6 +56,7 @@ export interface TaskInboxStanding {
 
 const KIND_OF_REQUEST: Readonly<Record<InboxRequestForm, InboxPartKind>> = {
   memories: 'memories',
+  'task-proposals': 'proposals',
   alert: 'alert',
 };
 
@@ -75,6 +81,9 @@ const latestResolution = (parts: readonly InboxPart[]): Date | null =>
     null,
   );
 
+const questionsIn = (parts: readonly InboxPart[]): number =>
+  parts.reduce((sum, part) => sum + part.asks, 0);
+
 const previewOf = (unread: readonly InboxPart[]): InboxPartPreview | null => {
   const newest =
     newestFirst(unread).find((part) => TaskInbox.blocksTheLine(part.kind)) ??
@@ -83,7 +92,7 @@ const previewOf = (unread: readonly InboxPart[]): InboxPartPreview | null => {
   return newest
     ? {
         kind: newest.kind,
-        count: unread.filter((part) => part.kind === newest.kind).length,
+        count: questionsIn(unread.filter((part) => part.kind === newest.kind)),
       }
     : null;
 };
@@ -146,7 +155,7 @@ export const TaskInbox = {
       unread.length > 0 ? unread : parts.filter((part) => part.waits);
 
     return {
-      unreadCount: unread.length,
+      unreadCount: questionsIn(unread),
       resolved,
       listedAsOpen: !resolved || unread.length > 0,
       latest: previewOf(previewed),

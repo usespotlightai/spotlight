@@ -71,6 +71,34 @@ const tasksOf = (teamId: string): TaskResponseDto[] =>
 
 const runsOf = (taskId: string): TaskRunResponseDto[] => runsOfAnyTask(taskId);
 
+export const newTask = (
+  over: Pick<TaskResponseDto, 'id' | 'stationId' | 'title' | 'description'> &
+    Partial<TaskResponseDto>,
+): TaskResponseDto => ({
+  revision: 0,
+  attachments: [],
+  createdAt: new Date().toISOString(),
+  progress: null,
+  awaitingReview: null,
+  waitingForYou: false,
+  yourMessage: 'message',
+  finished: false,
+  pullRequests: [],
+  createdBy: SAM,
+  assignee: null,
+  note: null,
+  source: null,
+  origin: 'person',
+  hold: null,
+  runNotStarted: null,
+  handMoves: [],
+  blockedBy: [],
+  blocks: [],
+  related: [],
+  blockable: false,
+  ...over,
+});
+
 export const findTask = (
   teamId: string,
   taskId: string,

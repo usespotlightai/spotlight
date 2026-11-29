@@ -2,6 +2,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type {
+  AskedInboxRequest,
   InboxRequestFormName,
   InboxRequestOf,
   InboxRequestsPort,
@@ -9,6 +10,7 @@ import type {
 import { InboxRequest } from '@work/domain/aggregates/inbox-request.aggregate';
 import type { InboxRequestRepository } from '@work/domain/repositories/inbox-request.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { InboxRequestAsks } from '@work/domain/value-objects/inbox-request-asks.vo';
 import type { InboxRequestForm } from '@work/domain/value-objects/inbox-request-form';
 import { InboxRequestId } from '@work/domain/value-objects/inbox-request-id.vo';
 import { InboxRequestSubject } from '@work/domain/value-objects/inbox-request-subject.vo';
@@ -16,6 +18,7 @@ import { InboxRequestSubject } from '@work/domain/value-objects/inbox-request-su
 const FORMS: Readonly<Record<InboxRequestFormName, InboxRequestForm>> = {
   memories: 'memories',
   alert: 'alert',
+  'task-proposals': 'task-proposals',
 };
 
 export class InboxRequests implements InboxRequestsPort {
@@ -57,6 +60,43 @@ export class InboxRequests implements InboxRequestsPort {
           now: this.clock.now(),
         }),
       );
+    });
+  }
+
+  askAgain(input: AskedInboxRequest): Promise<void> {
+    const about = InboxRequestSubject.of(input.about);
+    const asks = InboxRequestAsks.of(input.asks);
+
+    return this.transaction.inTransaction(async () => {
+      const existing = await this.inboxRequests.about(
+        input.taskId,
+        FORMS[input.form],
+        about,
+      );
+
+      if (existing) {
+        await this.changed(
+          existing,
+          existing.asksAgain(asks, this.clock.now()),
+        );
+        return;
+      }
+
+      const task = await this.tasks.find(input.taskId);
+
+      if (task) {
+        await this.inboxRequests.add(
+          InboxRequest.create({
+            id: InboxRequestId.of(this.ids.generate()),
+            workspaceId: task.workspaceId,
+            taskId: task.id,
+            form: FORMS[input.form],
+            about,
+            asks,
+            now: this.clock.now(),
+          }),
+        );
+      }
     });
   }
 
@@ -140,6 +180,18 @@ export class InboxRequests implements InboxRequestsPort {
         );
       }
     });
+  }
+
+  async settle(input: InboxRequestOf): Promise<void> {
+    const existing = await this.inboxRequests.about(
+      input.taskId,
+      FORMS[input.form],
+      InboxRequestSubject.of(input.about),
+    );
+
+    if (existing) {
+      await this.changed(existing, existing.settled(this.clock.now()));
+    }
   }
 
   private async changed(

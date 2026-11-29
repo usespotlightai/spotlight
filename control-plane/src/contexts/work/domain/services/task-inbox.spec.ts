@@ -17,6 +17,7 @@ const part = (
   open: true,
   waits: true,
   unread: true,
+  asks: 1,
   unreadSince: at(minute),
   arrivedAt: at(minute),
   interactedAt: at(minute),
@@ -105,6 +106,19 @@ describe('TaskInbox.standingOf', () => {
     expect(TaskInbox.standingOf([alert, laterAlert])).toMatchObject({
       unreadCount: 2,
       latest: { kind: 'alert', count: 2 },
+    });
+  });
+
+  it('previews a station question before newer task proposals, since proposals do not block the line', () => {
+    expect(TaskInbox.blocksTheLine('proposals')).toBe(false);
+    expect(
+      TaskInbox.standingOf([
+        part('question', 1),
+        part('proposals', 2, { asks: 2 }),
+      ]),
+    ).toMatchObject({
+      unreadCount: 3,
+      latest: { kind: 'question', count: 1 },
     });
   });
 

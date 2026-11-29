@@ -1,10 +1,16 @@
 import { useState } from 'react';
 
 import { AssigneePicker } from '@/components/features/board/task/AssigneePicker';
+import { BlockedBySection } from '@/components/features/board/task/BlockedBySection';
+import { BlocksSection } from '@/components/features/board/task/BlocksSection';
+import { RelatedSection } from '@/components/features/board/task/RelatedSection';
 import { SendBackDialog } from '@/components/features/board/task/SendBackDialog';
 import { StationSelect } from '@/components/features/board/task/StationSelect';
 import { StopRunDialog } from '@/components/features/board/task/StopRunDialog';
-import { TASK_PROPERTIES } from '@/components/features/board/task/TaskLayout';
+import {
+  TASK_PROPERTIES,
+  TASK_PROPERTIES_HEADING,
+} from '@/components/features/board/task/TaskLayout';
 import { TaskPullRequestLink } from '@/components/features/board/task/TaskPullRequestLink';
 import { TaskSourceLink } from '@/components/features/board/task/TaskSourceLink';
 import { TaskChangesLink } from '@/components/features/changes/TaskChangesLink';
@@ -57,9 +63,7 @@ export function TaskProperties({
   return (
     <aside className={TASK_PROPERTIES}>
       <section className="flex flex-col gap-1.5">
-        <h2 className="px-2 font-medium text-muted-foreground text-xs">
-          Properties
-        </h2>
+        <h2 className={TASK_PROPERTIES_HEADING}>Properties</h2>
 
         {line && station && (
           <StationSelect
@@ -67,6 +71,7 @@ export function TaskProperties({
             value={station.id}
             handMoves={task.handMoves}
             held={task.hold}
+            blocked={task.blockedBy.length > 0}
             onChange={(stationId) => {
               const to = line.stations.find((each) => each.id === stationId);
 
@@ -164,6 +169,19 @@ export function TaskProperties({
           />
         ))}
       </section>
+
+      {nonEmpty(teamId) && (
+        <BlockedBySection
+          slug={slug}
+          teamId={teamId}
+          task={task}
+          stations={line?.stations}
+        />
+      )}
+
+      <BlocksSection slug={slug} task={task} />
+
+      <RelatedSection slug={slug} task={task} />
     </aside>
   );
 }

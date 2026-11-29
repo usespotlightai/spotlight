@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import { StationAlertCard } from '@/components/features/inbox/alerts/StationAlertCard';
 import { InboxDetailLayout } from '@/components/features/inbox/InboxDetailLayout';
 import { MemoryThread } from '@/components/features/inbox/memories/MemoryThread';
+import { TaskProposalThread } from '@/components/features/inbox/proposals/TaskProposalThread';
 import type { BreadcrumbSegment } from '@/components/shell/layout/Breadcrumbs';
 import type { InboxItem, InboxPart } from '@/lib/inbox';
 import { SettledPartContext } from '@/lib/settled-part';
@@ -58,6 +59,16 @@ function RequestBody({
             alertId={inboxRequest.about}
           />
         </InboxDetailLayout>
+      );
+    case 'task-proposals':
+      return (
+        <TaskProposalThread
+          slug={slug}
+          teamId={item.teamId}
+          taskId={item.taskId}
+          runId={inboxRequest.about}
+          trail={trail}
+        />
       );
     case null:
       return null;

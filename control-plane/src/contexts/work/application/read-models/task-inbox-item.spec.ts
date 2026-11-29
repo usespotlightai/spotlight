@@ -66,6 +66,7 @@ const piece = (
     open: true,
     waits: overrides.open ?? true,
     unread: true,
+    asks: 1,
     unreadSince: at(minute),
     arrivedAt: at(minute),
     interactedAt: at(minute),

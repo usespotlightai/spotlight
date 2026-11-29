@@ -5,6 +5,7 @@ import type {
   ChatSummaryResponseDto,
   ChatTargetStationResponseDto,
   ChatTraceResponseDto,
+  ProposalResponseDto,
 } from '@/lib/api';
 import {
   type ApprovalStatus,
@@ -22,7 +23,7 @@ export type ChatSummary = ChatSummaryResponseDto;
 
 export type ChatMessage = ChatMessageResponseDto;
 
-export type Proposal = NonNullable<ChatMessage['proposal']>;
+export type Proposal = ProposalResponseDto;
 
 export type ChatPullRequest = NonNullable<ChatMessage['pullRequest']>;
 
@@ -295,6 +296,14 @@ const PROPOSAL_STATUSES: Record<Proposal['state'], ApprovalStatus> = {
   replaced: 'dismissed',
 };
 
+const STILL_OPEN: ReadonlySet<Proposal['state']> = new Set([
+  'open',
+  'accepted',
+]);
+
+export const stillOpen = (proposal: Proposal): boolean =>
+  STILL_OPEN.has(proposal.state);
+
 export const proposalStatusOf = (proposal: Proposal): ApprovalStatus =>
   PROPOSAL_STATUSES[proposal.state];
 
@@ -308,6 +317,18 @@ const PROPOSAL_TITLES: Record<Proposal['state'], string> = {
 
 export const proposalTitleOf = (proposal: Proposal): string =>
   PROPOSAL_TITLES[proposal.state];
+
+export const proposalsWaitedFor = (
+  messages: readonly ChatMessage[],
+  proposal: Proposal,
+): string[] => [
+  ...proposal.blockedBy.flatMap((position) => {
+    const earlier = messages.find((each) => each.position === position);
+
+    return earlier?.proposal ? [earlier.proposal.title] : [];
+  }),
+  ...proposal.blockedByTasks.map((each) => each.title),
+];
 
 export const proposedStationOf = (proposal: Proposal): string | null =>
   nonEmpty(proposal.stationName)

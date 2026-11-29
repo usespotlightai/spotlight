@@ -54,6 +54,8 @@ const CHECKS = Tool.of('checks');
 
 const OPEN_TASKS = Tool.of('open-tasks');
 
+const PROPOSE_TASK = Tool.of('propose-task');
+
 const REVIEW = Tool.of('review');
 
 const REVIEW_COMMENT = Tool.of('review-comment');
@@ -428,6 +430,7 @@ const DELIVERY_STATIONS: readonly StationOpening[] = [
       'Turns the triaged request into a plan someone can build from.',
     prompt: SPEC,
     claims: SPEC_CLAIMS,
+    tools: [OPEN_TASKS, PROPOSE_TASK],
     passesTo: ['implementation'],
     ends: true,
   }),

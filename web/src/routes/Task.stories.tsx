@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { EDITOR_NAMES, type EditorApp } from '@/lib/editor';
 import { world } from '@/mocks/world';
+import { blockedBy, relatedTo } from '@/mocks/world/blocking';
 import { onHoldBy } from '@/mocks/world/holds';
 import { MAYA, SAM } from '@/mocks/world/people';
 import { choice, type PageArgs, pageStory } from '@/stories/application';
@@ -11,11 +12,14 @@ type TaskArgs = {
     | 'task_retries'
     | 'task_postgres'
     | 'task_search'
-    | 'task_latency';
+    | 'task_latency'
+    | 'task_billing'
+    | 'task_retry_after';
   readonly preferred: EditorApp;
   readonly editor: 'closed' | 'menu' | 'setup';
   readonly hold: 'none' | 'taken' | 'yours';
   readonly sendBack: 'none' | 'menu' | 'dialog';
+  readonly blocking: 'none' | 'linked' | 'adding';
 };
 
 const TEAM = 'team_platform';
@@ -32,6 +36,13 @@ const finishedAtReview = (taskId: string) => {
   );
 };
 
+const blockSome = () => {
+  blockedBy(TEAM, 'task_billing', ['task_retries']);
+  blockedBy(TEAM, 'task_tokens', ['task_rate_limits', 'task_retry_after']);
+  relatedTo(TEAM, 'task_billing', ['task_search']);
+  relatedTo(TEAM, 'task_search', ['task_billing']);
+};
+
 const meta = {
   title: 'Team/Lines/Task',
   ...pageStory<TaskArgs>({
@@ -43,6 +54,7 @@ const meta = {
       editor: 'closed',
       hold: 'none',
       sendBack: 'none',
+      blocking: 'none',
     },
     argTypes: {
       task: choice('Task', {
@@ -50,6 +62,8 @@ const meta = {
         task_postgres: 'Waiting for you',
         task_search: 'Completed',
         task_latency: 'From an integration',
+        task_billing: 'In Backlog',
+        task_retry_after: 'Tasks proposed',
       }),
       preferred: choice('Editor chosen last', EDITOR_NAMES),
       editor: choice('Open in an editor', {
@@ -67,8 +81,16 @@ const meta = {
         menu: 'Station menu open',
         dialog: 'Reason asked',
       }),
+      blocking: choice('Blocking', {
+        none: 'Nothing blocks anything',
+        linked: 'Tasks wait for other tasks',
+        adding: 'Add blocker menu open',
+      }),
     },
-    world: ({ preferred, task, hold, sendBack }) => {
+    world: ({ preferred, task, hold, sendBack, blocking }) => {
+      if (blocking !== 'none') {
+        blockSome();
+      }
       try {
         localStorage.setItem('spotlight.editor-app', preferred);
       } catch {}
@@ -82,7 +104,15 @@ const meta = {
         finishedAtReview(task);
       }
     },
-    script: ({ editor, preferred, sendBack }) => {
+    script: ({ editor, preferred, sendBack, blocking }) => {
+      if (blocking === 'adding') {
+        return async (screen, user) => {
+          await user.click(
+            await screen.findByRole('button', { name: 'Add blocker' }),
+          );
+          await screen.findAllByRole('menuitem');
+        };
+      }
       if (sendBack !== 'none') {
         return async (screen, user) => {
           await user.click(
@@ -147,10 +177,26 @@ export const SendBack: StoryObj<typeof meta> = {
   args: { task: 'task_postgres', sendBack: 'dialog' },
 };
 
+export const ProposedTasks: StoryObj<typeof meta> = {
+  args: { task: 'task_retry_after' },
+};
+
 export const Held: StoryObj<typeof meta> = {
   args: { hold: 'taken' },
 };
 
 export const HeldByYou: StoryObj<typeof meta> = {
   args: { hold: 'yours' },
+};
+
+export const Blocked: StoryObj<typeof meta> = {
+  args: { task: 'task_billing', blocking: 'linked' },
+};
+
+export const Blocks: StoryObj<typeof meta> = {
+  args: { task: 'task_retries', blocking: 'linked' },
+};
+
+export const AddBlocker: StoryObj<typeof meta> = {
+  args: { task: 'task_billing', blocking: 'adding' },
 };

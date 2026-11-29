@@ -1,13 +1,16 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
 
+import { TaskRunProposal } from '@/components/features/agent/TaskRunProposal';
 import { MoveMarker } from '@/components/features/runs/MoveMarker';
 import { ReviewMarker } from '@/components/features/runs/ReviewMarker';
 import { RunRow } from '@/components/features/runs/RunRow';
 import { useTaskMoves } from '@/hooks/api/useTaskMoves';
+import { useTaskProposals } from '@/hooks/api/useTaskProposals';
 import { useTaskRuns } from '@/hooks/api/useTaskRuns';
 import type { TaskHoldResponseDto } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
 import { runPath } from '@/lib/run';
+import { type TaskProposal, waitedForIn } from '@/lib/task-proposal';
 
 type TaskActivityProps = {
   slug: string | undefined;
@@ -18,15 +21,15 @@ type TaskActivityProps = {
 
 type Entry = { readonly at: string; readonly rows: ReactNode[] };
 
-const newestFirst = (runsNewestFirst: Entry[], moves: Entry[]): Entry[] => {
-  const left = moves.toSorted(
+const newestFirst = (runsNewestFirst: Entry[], others: Entry[]): Entry[] => {
+  const left = others.toSorted(
     (one, other) => Date.parse(other.at) - Date.parse(one.at),
   );
   const merged: Entry[] = [];
 
   for (const run of runsNewestFirst) {
     const firstAtOrBefore = left.findIndex(
-      (move) => Date.parse(move.at) <= Date.parse(run.at),
+      (other) => Date.parse(other.at) <= Date.parse(run.at),
     );
 
     merged.push(
@@ -46,6 +49,21 @@ export function TaskActivity({
 }: TaskActivityProps) {
   const { data: runs } = useTaskRuns(teamId, taskId);
   const { data: moves } = useTaskMoves(teamId, taskId);
+  const { data: proposals = [] } = useTaskProposals(teamId, taskId);
+  const awaiting = useRef(new Set<number>());
+  const proposalOf = (entry: TaskProposal) =>
+    nonEmpty(slug) && nonEmpty(teamId) ? (
+      <li key={`proposal-${entry.number}`} className="py-1.5">
+        <TaskRunProposal
+          slug={slug}
+          teamId={teamId}
+          taskId={taskId}
+          entry={entry}
+          blockerTitles={waitedForIn(proposals, entry)}
+          awaiting={awaiting}
+        />
+      </li>
+    ) : null;
 
   const entries = newestFirst(
     (runs ?? []).map((run) => ({
@@ -74,10 +92,16 @@ export function TaskActivity({
         />,
       ],
     })),
-    (moves ?? []).map((move) => ({
-      at: move.at,
-      rows: [<MoveMarker key={`move-${move.position}`} move={move} />],
-    })),
+    [
+      ...(moves ?? []).map((move) => ({
+        at: move.at,
+        rows: [<MoveMarker key={`move-${move.position}`} move={move} />],
+      })),
+      ...proposals.map((entry) => ({
+        at: entry.proposedAt,
+        rows: [proposalOf(entry)],
+      })),
+    ],
   );
 
   if (entries.length === 0) {

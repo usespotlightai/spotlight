@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  acceptTaskProposal,
   answerInboxItem,
   approveMemories,
   deleteReviewComment,
   disputeDecision,
+  dismissTaskProposal,
   draftReviewComment,
   editReviewComment,
   listInbox,
   listTaskJournalRuns,
+  listTaskProposals,
   listTaskNotes,
   listTasks,
   markInboxItemRead,
@@ -25,6 +28,7 @@ import {
   resolveInboxItem,
   resolveInboxNotice,
   resolveInboxRequest,
+  restoreTaskProposal,
   submitReview,
 } from '@/lib/api';
 import { type InboxPart, unreadCountOf } from '@/lib/inbox';
@@ -39,6 +43,7 @@ import {
   MEMORIES_REQUEST_ID,
   SETUP_ITEM_ID,
   STALLED_NOTICE_ID,
+  TASK_PROPOSALS_REQUEST_ID,
 } from '@/mocks/world/inbox';
 import { inboxStore } from '@/mocks/world/inbox-store';
 
@@ -61,6 +66,8 @@ const RETRIES = {
   taskId: 'task_retries',
   runId: 'run_retries_2',
 };
+
+const RETRY_AFTER = { teamId: PLATFORM_ID, taskId: 'task_retry_after' };
 
 const POSTGRES_TASK = { teamId: PLATFORM_ID, taskId: 'task_postgres' };
 
@@ -110,6 +117,7 @@ describe('the mock inbox', () => {
         MEMORIES_REQUEST_ID,
         ALERT_REQUEST_ID,
         STALLED_NOTICE_ID,
+        TASK_PROPOSALS_REQUEST_ID,
       ]),
     );
     expect(entries.some((entry) => entry.resolved)).toBe(true);
@@ -550,6 +558,64 @@ describe('the mock inbox', () => {
       'rejected',
     ]);
     expect((await itemIn(DECIDED_MEMORIES_REQUEST_ID))?.resolved).toBe(true);
+  });
+
+  it('counts each open task a run proposed, and resolves its inbox request once the last is decided', async () => {
+    const proposalsPart = async () =>
+      (await itemIn(TASK_PROPOSALS_REQUEST_ID))?.parts.find(
+        (part) => part.form === 'task-proposals',
+      );
+
+    expect(await proposalsPart()).toMatchObject({
+      kind: 'proposals',
+      about: 'run_retry_after_1',
+      asks: 2,
+      open: true,
+    });
+
+    const early = await acceptTaskProposal({
+      path: { ...RETRY_AFTER, number: 2 },
+    });
+    expect(early.response?.status).toBe(409);
+
+    await acceptTaskProposal({
+      path: { ...RETRY_AFTER, number: 1 },
+      throwOnError: true,
+    });
+    await dismissTaskProposal({
+      path: { ...RETRY_AFTER, number: 2 },
+      throwOnError: true,
+    });
+
+    const { data: proposals } = await listTaskProposals({
+      path: RETRY_AFTER,
+      query: { runId: 'run_retry_after_1' },
+      throwOnError: true,
+    });
+    const created = proposals[0]?.proposal.taskId;
+    const { data: tasks } = await listTasks({
+      path: { teamId: PLATFORM_ID },
+      throwOnError: true,
+    });
+
+    expect(proposals.map((each) => each.proposal.state)).toEqual([
+      'created',
+      'dismissed',
+      'dismissed',
+    ]);
+    expect(
+      tasks.items
+        .find((task) => task.id === created)
+        ?.blockedBy.map((each) => each.id),
+    ).toEqual(['task_retry_after']);
+    expect((await proposalsPart())?.open).toBe(false);
+
+    await restoreTaskProposal({
+      path: { ...RETRY_AFTER, number: 3 },
+      throwOnError: true,
+    });
+
+    expect(await proposalsPart()).toMatchObject({ asks: 1, open: true });
   });
 
   it('approves a proposed memory', async () => {

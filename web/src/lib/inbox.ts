@@ -500,6 +500,8 @@ const waitingPreviewOf = (
       );
     case 'alert':
       return plural(count, 'Station alert fired.', 'station alerts fired');
+    case 'proposals':
+      return plural(count, 'A run proposed a task.', 'tasks proposed');
   }
 };
 
@@ -512,6 +514,8 @@ const settledPreviewOf = (item: InboxItem, part: InboxPart): string => {
       return 'Proposed memories decided.';
     case 'alert':
       return 'Station alert resolved.';
+    case 'proposals':
+      return 'Proposed tasks decided.';
   }
 };
 
@@ -546,6 +550,13 @@ export type InboxRequestPart = InboxPart & {
 
 export const requestPartsOf = (item: InboxItem): InboxRequestPart[] =>
   item.parts.filter((part): part is InboxRequestPart => part.form !== null);
+
+export const proposingRunsOf = (item: InboxItem): string[] =>
+  item.parts.flatMap((part) =>
+    part.open && part.form === 'task-proposals' && nonEmpty(part.about)
+      ? [part.about]
+      : [],
+  );
 
 export const conversationClosed = (
   item: InboxItem,

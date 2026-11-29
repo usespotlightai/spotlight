@@ -3302,6 +3302,222 @@
         ]
       }
     },
+    "/teams/{teamId}/tasks/{taskId}/proposals": {
+      "get": {
+        "description": "A station run that may use propose-task proposes tasks for a person to create. Each proposal is numbered on its task from 1.",
+        "operationId": "listTaskProposals",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "runId",
+            "required": false,
+            "in": "query",
+            "description": "Only the proposals of this run",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaskProposalResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such task, or not the viewer's"
+          }
+        },
+        "summary": "The tasks the runs of a task proposed, oldest first",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/teams/{teamId}/tasks/{taskId}/proposals/{number}/acceptance": {
+      "post": {
+        "operationId": "acceptTaskProposal",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The task is being created"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team, nor a workspace admin"
+          },
+          "404": {
+            "description": "No such task for this caller"
+          },
+          "409": {
+            "description": "The proposal is already decided, or an earlier proposal it waits for is not a task yet"
+          }
+        },
+        "summary": "Accept a task a run proposed, so it is created",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/teams/{teamId}/tasks/{taskId}/proposals/{number}/dismissal": {
+      "post": {
+        "operationId": "dismissTaskProposal",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The proposal was dismissed"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team, nor a workspace admin"
+          },
+          "404": {
+            "description": "No such task for this caller"
+          },
+          "409": {
+            "description": "The proposal is already decided"
+          }
+        },
+        "summary": "Turn down a task a run proposed",
+        "tags": [
+          "tasks"
+        ]
+      },
+      "delete": {
+        "operationId": "restoreTaskProposal",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The proposal is open again"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team, nor a workspace admin"
+          },
+          "404": {
+            "description": "No such task for this caller"
+          },
+          "409": {
+            "description": "The proposal is not dismissed or replaced"
+          }
+        },
+        "summary": "Open again a task proposal that was dismissed or replaced",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
     "/teams/{teamId}/tasks/{taskId}/trace": {
       "get": {
         "operationId": "readTaskTrace",
@@ -3547,6 +3763,76 @@
           }
         },
         "summary": "Assign a task to a team member, or clear its assignee",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/teams/{teamId}/tasks/{taskId}/blocked-by": {
+      "put": {
+        "description": "Only a task in Backlog can wait for other tasks. While it waits, it stays in Backlog or is completed. When the last task it waits for is completed, Spotlight moves it to the first station of its line, where its run starts. A task cannot wait for a task that waits for it.",
+        "operationId": "blockTask",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlockTaskRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "blockedBy is not a list of ids"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team, nor a workspace admin"
+          },
+          "404": {
+            "description": "No such task for this caller, or a blocking task on a team the caller does not see"
+          },
+          "409": {
+            "description": "The task has left Backlog, or a blocking task already waits for it"
+          },
+          "422": {
+            "description": "The task would wait for itself"
+          }
+        },
+        "summary": "Set the tasks a task waits for, or clear them",
         "tags": [
           "tasks"
         ]
@@ -10094,6 +10380,7 @@
               "question",
               "failure",
               "memories",
+              "proposals",
               "alert"
             ],
             "example": "question",
@@ -10102,7 +10389,7 @@
           "count": {
             "type": "number",
             "example": 2,
-            "description": "How many unread parts are of that kind"
+            "description": "How many unread questions are of that kind"
           }
         },
         "required": [
@@ -10124,16 +10411,18 @@
               "question",
               "failure",
               "memories",
+              "proposals",
               "alert"
             ],
             "example": "memories",
-            "description": "What waits: question when a station asks, failure when a run failed or was refused and waits for an answer, memories when a run proposed memories, alert when a station alert fired. Only question and failure block the line"
+            "description": "What waits: question when a station asks, failure when a run failed or was refused and waits for an answer, memories when a run proposed memories, proposals when a run proposed tasks, alert when a station alert fired. Only question and failure block the line"
           },
           "form": {
             "type": "string",
             "enum": [
               "memories",
               "alert",
+              "task-proposals",
               null
             ],
             "nullable": true,
@@ -10144,7 +10433,12 @@
             "type": "string",
             "nullable": true,
             "example": "run_1",
-            "description": "What the inbox request is about: for memories, the run that proposed them; for alert, the alert. Null for a conversation"
+            "description": "What the inbox request is about: for memories and task-proposals, the run that proposed them; for alert, the alert. Null for a conversation"
+          },
+          "asks": {
+            "type": "number",
+            "example": 2,
+            "description": "How many questions it puts to the person: one, or for task-proposals each proposed task nobody decided on yet. The unread count and the preview count in questions"
           },
           "at": {
             "type": "string",
@@ -10177,6 +10471,7 @@
           "kind",
           "form",
           "about",
+          "asks",
           "at",
           "open",
           "unread",
@@ -10761,7 +11056,7 @@
           "unreadCount": {
             "type": "number",
             "example": 3,
-            "description": "How many parts of it the person has not seen yet. The inbox badge is the sum of these over the open entries"
+            "description": "How many questions on it the person has not seen yet: one per part, or per open proposed task for task-proposals. The inbox badge is the sum of these over the open entries"
           },
           "latest": {
             "nullable": true,
@@ -11361,7 +11656,7 @@
           "unreadCount": {
             "type": "number",
             "example": 3,
-            "description": "How many parts of it the person has not seen yet. The inbox badge is the sum of these over the open entries"
+            "description": "How many questions on it the person has not seen yet: one per part, or per open proposed task for task-proposals. The inbox badge is the sum of these over the open entries"
           },
           "latest": {
             "nullable": true,
@@ -11882,11 +12177,12 @@
               "out-of-completed",
               "between-work-stations",
               "on-hold",
+              "blocked",
               null
             ],
             "nullable": true,
             "example": "between-work-stations",
-            "description": "Why a person may not move the task to this station: a completed task stays completed, only runs move a task between work stations, or the task is on hold for someone else. Null where the person may move it there."
+            "description": "Why a person may not move the task to this station: a completed task stays completed, only runs move a task between work stations, the task is on hold for someone else, or it waits for the tasks it is blocked by. Null where the person may move it there."
           },
           "skips": {
             "example": [
@@ -11909,6 +12205,67 @@
           "denial",
           "skips",
           "sendsBack"
+        ]
+      },
+      "LinkedStationResponseDto": {
+        "type": "object",
+        "properties": {
+          "color": {
+            "type": "string",
+            "example": "#f59e0b",
+            "description": "The station colour"
+          },
+          "position": {
+            "type": "number",
+            "example": 0,
+            "description": "Where the station is on its line, from 0 at Backlog"
+          },
+          "count": {
+            "type": "number",
+            "example": 5,
+            "description": "How many stations its line has"
+          }
+        },
+        "required": [
+          "color",
+          "position",
+          "count"
+        ]
+      },
+      "LinkedTaskResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13"
+          },
+          "title": {
+            "type": "string",
+            "example": "Web 1/4: add the timeline API",
+            "nullable": true,
+            "description": "Null for a task on a team the caller does not see"
+          },
+          "teamId": {
+            "type": "string",
+            "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+            "description": "The team whose line the task is on"
+          },
+          "station": {
+            "nullable": true,
+            "description": "The station the task is at. Null for a task on a team the caller does not see",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LinkedStationResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "teamId",
+          "station"
         ]
       },
       "TaskResponseDto": {
@@ -12076,6 +12433,32 @@
             "items": {
               "$ref": "#/components/schemas/TaskHandMoveResponseDto"
             }
+          },
+          "blockedBy": {
+            "description": "The open tasks this task waits for. It waits in Backlog until each is completed, then Spotlight moves it to the first station of its line. Empty for a task that waits for nothing",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedTaskResponseDto"
+            }
+          },
+          "blocks": {
+            "description": "The open tasks that wait for this task. Each starts when this task and its other blockers are completed. Empty for a task that blocks nothing",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedTaskResponseDto"
+            }
+          },
+          "related": {
+            "description": "The tasks linked to this task by a blocker that is completed: the completed tasks it waited for, and the tasks that waited for it. Empty for a task with no such link",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedTaskResponseDto"
+            }
+          },
+          "blockable": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether the task can start to wait for other tasks: only a task that has not started can"
           }
         },
         "required": [
@@ -12099,7 +12482,11 @@
           "origin",
           "hold",
           "runNotStarted",
-          "handMoves"
+          "handMoves",
+          "blockedBy",
+          "blocks",
+          "related",
+          "blockable"
         ]
       },
       "TaskPageResponseDto": {
@@ -13096,6 +13483,154 @@
           "why"
         ]
       },
+      "ProposalBlockerResponseDto": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "example": "a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13"
+          },
+          "title": {
+            "type": "string",
+            "example": "API: add priority"
+          }
+        },
+        "required": [
+          "taskId",
+          "title"
+        ]
+      },
+      "ProposalResponseDto": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "example": "7b2c9e14-3a5d-4c8f-b6e1-9d0a2f7c5b43"
+          },
+          "lineName": {
+            "type": "string",
+            "nullable": true,
+            "example": "Default"
+          },
+          "stationId": {
+            "type": "string",
+            "example": "d41f0a2c-8b7e-4f19-9d3a-6c5e2b1a4f80"
+          },
+          "stationName": {
+            "type": "string",
+            "nullable": true,
+            "example": "Implementation"
+          },
+          "stationColor": {
+            "type": "string",
+            "nullable": true,
+            "example": "#edc12b"
+          },
+          "stationPosition": {
+            "type": "number",
+            "nullable": true,
+            "example": 2,
+            "description": "The position of the station on its line, from 0"
+          },
+          "stationCount": {
+            "type": "number",
+            "nullable": true,
+            "example": 5,
+            "description": "How many stations its line has"
+          },
+          "title": {
+            "type": "string",
+            "example": "Back off retries exponentially"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "accepted",
+              "created",
+              "dismissed",
+              "replaced"
+            ],
+            "example": "open"
+          },
+          "taskId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The task it became, once created"
+          },
+          "blockedBy": {
+            "example": [
+              3
+            ],
+            "description": "The earlier proposals it waits for, by the position of their message in a chat or by their number on a task. Each must become a task before this one can",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "blockedByTasks": {
+            "description": "The existing tasks of the team it waits for. It starts when each is completed",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProposalBlockerResponseDto"
+            }
+          }
+        },
+        "required": [
+          "lineId",
+          "lineName",
+          "stationId",
+          "stationName",
+          "stationColor",
+          "stationPosition",
+          "stationCount",
+          "title",
+          "description",
+          "state",
+          "taskId",
+          "blockedBy",
+          "blockedByTasks"
+        ]
+      },
+      "TaskProposalResponseDto": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "number",
+            "example": 2,
+            "description": "Its number on the task, from 1"
+          },
+          "runId": {
+            "type": "string",
+            "example": "3e8b1c27-5d4a-4f90-8c6e-1a2b7d9f0e35",
+            "description": "The run that proposed it"
+          },
+          "proposedAt": {
+            "type": "string",
+            "example": "2026-11-28T09:00:00.000Z"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentResponseDto"
+            }
+          },
+          "proposal": {
+            "$ref": "#/components/schemas/ProposalResponseDto"
+          }
+        },
+        "required": [
+          "number",
+          "runId",
+          "proposedAt",
+          "attachments",
+          "proposal"
+        ]
+      },
       "AddTaskRequestDto": {
         "type": "object",
         "properties": {
@@ -13123,6 +13658,13 @@
             "example": "release/1.x",
             "nullable": true,
             "description": "The branch the task starts from and opens its pull request into. Left out or blank for the default branch of each repository."
+          },
+          "blockedBy": {
+            "description": "Tasks this one waits for, by id. A task that waits for open tasks opens in Backlog and moves to the first station of its line when they are completed.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -13172,6 +13714,24 @@
         },
         "required": [
           "assigneeId"
+        ]
+      },
+      "BlockTaskRequestDto": {
+        "type": "object",
+        "properties": {
+          "blockedBy": {
+            "example": [
+              "a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13"
+            ],
+            "description": "The tasks this task waits for, all of them. An empty list clears them.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "blockedBy"
         ]
       },
       "HoldEnd": {
@@ -13513,83 +14073,6 @@
           "title"
         ]
       },
-      "ChatProposalResponseDto": {
-        "type": "object",
-        "properties": {
-          "lineId": {
-            "type": "string",
-            "example": "7b2c9e14-3a5d-4c8f-b6e1-9d0a2f7c5b43"
-          },
-          "lineName": {
-            "type": "string",
-            "nullable": true,
-            "example": "Default"
-          },
-          "stationId": {
-            "type": "string",
-            "example": "d41f0a2c-8b7e-4f19-9d3a-6c5e2b1a4f80"
-          },
-          "stationName": {
-            "type": "string",
-            "nullable": true,
-            "example": "Implementation"
-          },
-          "stationColor": {
-            "type": "string",
-            "nullable": true,
-            "example": "#edc12b"
-          },
-          "stationPosition": {
-            "type": "number",
-            "nullable": true,
-            "example": 2,
-            "description": "The position of the station on its line, from 0"
-          },
-          "stationCount": {
-            "type": "number",
-            "nullable": true,
-            "example": 5,
-            "description": "How many stations its line has"
-          },
-          "title": {
-            "type": "string",
-            "example": "Back off retries exponentially"
-          },
-          "description": {
-            "type": "string",
-            "nullable": true
-          },
-          "state": {
-            "type": "string",
-            "enum": [
-              "open",
-              "accepted",
-              "created",
-              "dismissed",
-              "replaced"
-            ],
-            "example": "open"
-          },
-          "taskId": {
-            "type": "string",
-            "nullable": true,
-            "description": "The task it became, once created"
-          }
-        },
-        "required": [
-          "lineId",
-          "lineName",
-          "stationId",
-          "stationName",
-          "stationColor",
-          "stationPosition",
-          "stationCount",
-          "title",
-          "description",
-          "state",
-          "taskId"
-        ]
-      },
       "ChatPullRequestResponseDto": {
         "type": "object",
         "properties": {
@@ -13714,7 +14197,7 @@
             "type": "object",
             "allOf": [
               {
-                "$ref": "#/components/schemas/ChatProposalResponseDto"
+                "$ref": "#/components/schemas/ProposalResponseDto"
               }
             ]
           },

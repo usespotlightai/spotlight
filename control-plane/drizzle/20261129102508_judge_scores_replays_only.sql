@@ -17,7 +17,7 @@ CREATE TYPE "public"."search_skip_reason" AS ENUM('no-agent', 'set-too-small', '
 ALTER TABLE "station_search_schedule" ALTER COLUMN "last_skip_reason" SET DATA TYPE "public"."search_skip_reason" USING "last_skip_reason"::"public"."search_skip_reason";--> statement-breakpoint
 ALTER TABLE "inbox_request" ALTER COLUMN "form" SET DATA TYPE text;--> statement-breakpoint
 DROP TYPE "public"."inbox_request_form";--> statement-breakpoint
-CREATE TYPE "public"."inbox_request_form" AS ENUM('memories', 'alert');--> statement-breakpoint
+CREATE TYPE "public"."inbox_request_form" AS ENUM('memories', 'alert', 'task-proposals');--> statement-breakpoint
 ALTER TABLE "inbox_request" ALTER COLUMN "form" SET DATA TYPE "public"."inbox_request_form" USING "form"::"public"."inbox_request_form";--> statement-breakpoint
 ALTER TABLE "change_judging" ALTER COLUMN "reference_run_id" SET NOT NULL;--> statement-breakpoint
 ALTER TABLE "replay_candidate" ALTER COLUMN "claims" SET NOT NULL;--> statement-breakpoint
@@ -29,7 +29,6 @@ ALTER TABLE "side_by_side_judging" ADD COLUMN "reference_stacks" text[] NOT NULL
 CREATE INDEX "assist_session_purpose_status_idx" ON "assist_session" USING btree ("purpose","status");--> statement-breakpoint
 ALTER TABLE "replay" DROP COLUMN "judges";--> statement-breakpoint
 ALTER TABLE "replay_check" DROP COLUMN "judge";--> statement-breakpoint
-ALTER TABLE "inbox_request" DROP COLUMN "asks";--> statement-breakpoint
 ALTER TABLE "inbox_request" DROP COLUMN "asked_of_id";--> statement-breakpoint
 DROP TYPE "public"."judging_failure";--> statement-breakpoint
 DROP TYPE "public"."score_origin";--> statement-breakpoint

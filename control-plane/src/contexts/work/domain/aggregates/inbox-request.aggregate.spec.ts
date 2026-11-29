@@ -7,6 +7,7 @@ import {
   type InboxRequestVisibility,
 } from '@work/domain/aggregates/inbox-request.aggregate';
 import { InvalidInboxRequestError } from '@work/domain/exceptions/invalid-inbox-request.error';
+import { InboxRequestAsks } from '@work/domain/value-objects/inbox-request-asks.vo';
 import { inboxRequestForm } from '@work/domain/value-objects/inbox-request-form';
 import { InboxRequestId } from '@work/domain/value-objects/inbox-request-id.vo';
 import { InboxRequestRead } from '@work/domain/value-objects/inbox-request-read.vo';
@@ -65,6 +66,51 @@ describe('InboxRequest', () => {
     expect(resolved.open).toBe(false);
     expect(resolved.resolvedAt).toEqual(LATER);
     expect(resolved.resolve(NOW)).toBe(resolved);
+  });
+
+  it('counts the questions it still asks while it is open, one to begin with', () => {
+    const asking = created();
+    const fewer = asking
+      .stillAsks(InboxRequestAsks.of(3))
+      .stillAsks(InboxRequestAsks.of(2));
+
+    expect(asking.asks.value).toBe(1);
+    expect(fewer.asks.value).toBe(2);
+    expect(fewer.unreadBy(ADA)).toBe(true);
+
+    const resolved = fewer.resolve(LATER);
+
+    expect(resolved.stillAsks(InboxRequestAsks.of(5))).toBe(resolved);
+  });
+
+  it('asks again: counts while open, reopens what settled, and keeps a person’s resolve until it asks more than it showed', () => {
+    const asking = created().stillAsks(InboxRequestAsks.of(2));
+    const settled = asking.resolve(LATER);
+    const muted = asking.resolve(LATER, true);
+
+    expect(asking.asksAgain(InboxRequestAsks.of(3), LATER).asks.value).toBe(3);
+    expect(settled.asksAgain(InboxRequestAsks.ONE, LATER).open).toBe(true);
+    expect(muted.asksAgain(InboxRequestAsks.of(2), LATER)).toBe(muted);
+
+    const askedMore = muted.asksAgain(InboxRequestAsks.of(3), LATER);
+
+    expect(askedMore.open).toBe(true);
+    expect(askedMore.asks.value).toBe(3);
+  });
+
+  it('rejects asking no question at all', () => {
+    expect(() => InboxRequestAsks.of(0)).toThrow(InvalidInboxRequestError);
+    expect(() => InboxRequestAsks.of(1.5)).toThrow(InvalidInboxRequestError);
+  });
+
+  it('settles: resolves while open, and forgets a person’s resolve once nothing is left to ask', () => {
+    const open = created();
+    const byAPerson = open.resolve(NOW, true);
+
+    expect(open.settled(LATER).open).toBe(false);
+    expect(byAPerson.settled(LATER).resolvedByAPerson).toBe(false);
+    expect(byAPerson.settled(LATER).open).toBe(false);
+    expect(open.settled(LATER).settled(LATER).resolvedByAPerson).toBe(false);
   });
 
   it('remembers whether a person resolved it, until it reopens', () => {
@@ -165,6 +211,7 @@ describe('InboxRequest', () => {
         taskId: TaskId.of('task_1'),
         form: 'memories',
         about: InboxRequestSubject.of('run_1'),
+        asks: InboxRequestAsks.ONE,
         createdAt: NOW,
         openedAt: LATER,
         reads,
@@ -187,6 +234,7 @@ describe('InboxRequest', () => {
           taskId: TaskId.of('task_1'),
           form: 'memories',
           about: InboxRequestSubject.of('run_1'),
+          asks: InboxRequestAsks.ONE,
           createdAt: LATER,
           openedAt: NOW,
           reads: [],
