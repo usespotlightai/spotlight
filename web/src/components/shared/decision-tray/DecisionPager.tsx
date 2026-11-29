@@ -1,6 +1,7 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 
 import { IconAction } from '@/components/shared/IconAction';
+import { RollingNumber } from '@/components/shared/RollingNumber';
 
 type DecisionPagerProps = {
   place: number;
@@ -16,15 +17,18 @@ export function DecisionPager({ place, count, onStep }: DecisionPagerProps) {
         disabled={place === 0}
         onClick={() => onStep(-1)}
       >
-        <ChevronLeft />
+        <ChevronUp />
       </IconAction>
-      {`${place + 1} of ${count}`}
+      <span>
+        <RollingNumber value={place + 1} />
+        {` of ${count}`}
+      </span>
       <IconAction
         label="Next"
         disabled={place === count - 1}
         onClick={() => onStep(1)}
       >
-        <ChevronRight />
+        <ChevronDown />
       </IconAction>
     </span>
   );
