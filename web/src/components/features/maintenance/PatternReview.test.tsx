@@ -7,7 +7,7 @@ import { PatternReview } from '@/components/features/maintenance/PatternReview';
 import type {
   PatternFromCorrectionsResponseDto,
   PatternFromUsageResponseDto,
-  UsageSettlingResponseDto,
+  UsageWaitingFor,
 } from '@/lib/api';
 import type { Correction, Pattern, PatternDetail } from '@/lib/maintenance';
 
@@ -32,6 +32,12 @@ vi.mock('@/hooks/api/useMaintenance', () => ({
   useDecidePattern: () => decide,
 }));
 
+const FILES_TO = {
+  codebase: 'task',
+  station: 'search',
+  process: 'memory',
+} as const;
+
 const pattern = (
   over: Partial<PatternFromCorrectionsResponseDto>,
 ): PatternFromCorrectionsResponseDto => ({
@@ -52,6 +58,7 @@ const pattern = (
   fixingSince: null,
   dismissedUntil: null,
   route: null,
+  filesTo: FILES_TO[over.type ?? 'codebase'],
   historyCheck: null,
   fix: null,
   ...over,
@@ -80,8 +87,10 @@ const usage = (
   fixingSince: null,
   dismissedUntil: null,
   route: null,
+  filesTo: 'search',
   settling: null,
   finding: {
+    proposal: null,
     facts: [
       {
         label: 'Cost per accepted run',
@@ -178,14 +187,12 @@ describe('PatternReview', () => {
       fixingSince: '2026-11-28T10:00:00.000Z',
       route: { kind: 'search', taskId: null, memoryId: null },
     } as const;
-    const settled = (
-      runs: number,
-      waitingFor: UsageSettlingResponseDto['waitingFor'],
-    ) =>
+    const settled = (runs: number, waitingFor: UsageWaitingFor) =>
       showing(
         usage({
           ...fixing,
           settling: {
+            window: 'runs',
             runs,
             needs: 10,
             waitingFor,
@@ -193,11 +200,7 @@ describe('PatternReview', () => {
           },
         }),
       );
-    const says = (
-      runs: number,
-      waitingFor: UsageSettlingResponseDto['waitingFor'],
-      text: string,
-    ) => {
+    const says = (runs: number, waitingFor: UsageWaitingFor, text: string) => {
       const view = settled(runs, waitingFor);
       expect(screen.getByText(text)).toBeInTheDocument();
       view.unmount();
@@ -208,6 +211,80 @@ describe('PatternReview', () => {
     says(3, 'runs', 'Fixed, 3 of 10 runs since the fix');
     says(10, 'another-task', 'Fixed, waiting for runs on another task');
     says(0, 'time', 'Fixed, counting runs from Dec 12');
+  });
+
+  it('shows a hand-off bounce with the change it proposes, and lets the team take it', async () => {
+    showing(
+      usage({
+        key: 'usage:hand-off-bounce:station_build:station_review',
+        summary:
+          'Review sent work from Implementation back on 3 tasks in the last 14 days',
+        type: 'process',
+        detector: 'hand-off-bounce',
+        filesTo: 'team',
+        seen: 4,
+        tasks: 3,
+        finding: {
+          proposal:
+            'Agree on what work from Implementation must have before Review takes it',
+          facts: [{ label: 'Sent back by', value: 'Review' }],
+          examples: [
+            { runId: 'run_review', note: '“The migration is missing.”' },
+          ],
+        },
+      }),
+    );
+
+    expect(screen.getByText('Hand-off bounce in the runs')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Agree on what work from Implementation must have before Review takes it',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: '“The migration is missing.”' }),
+    ).toHaveAttribute('href', '/w/acme/team/team_1/runs/run_review');
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Take it as a team' }),
+    );
+
+    expect(decide.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ decision: 'file' }),
+    );
+  });
+
+  it('says the team took a hand-off bounce and when it settles', () => {
+    const taken = (runs: number) =>
+      showing(
+        usage({
+          type: 'process',
+          detector: 'hand-off-bounce',
+          filesTo: 'team',
+          state: 'fixing',
+          fixingSince: '2026-11-28T10:00:00.000Z',
+          route: { kind: 'team', taskId: null, memoryId: null },
+          settling: {
+            window: 'time',
+            runs,
+            settlesAt: '2026-12-12T10:00:00.000Z',
+          },
+        }),
+      );
+
+    const view = taken(0);
+    expect(
+      screen.getByText('The team took it, settles on Dec 12'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /team took it/ })).toBeNull();
+    view.unmount();
+
+    taken(1);
+    expect(
+      screen.getByText(
+        'The team took it, settles on Dec 12, 1 run sent back since',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('files a codebase pattern as a task', async () => {

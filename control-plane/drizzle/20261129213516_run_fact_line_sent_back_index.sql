@@ -1,0 +1,1 @@
+CREATE INDEX "run_fact_line_sent_back_idx" ON "run_fact" USING btree ("workspace_id","team_id","line_id","deciding_action_at","run_id" collate "C") WHERE "run_fact"."deciding_action" = 'sent-back';

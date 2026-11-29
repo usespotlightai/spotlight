@@ -20,10 +20,19 @@ export const FIXING_PATTERN_ID = 'pattern_retry_after';
 export const USAGE_PATTERN_ID = 'pattern_build_cost';
 
 const UNUSED_SKILL_PATTERN_ID = 'pattern_build_unused_skill';
+export const HAND_OFF_PATTERN_ID = 'pattern_review_bounce';
 
 const BUILD_STATION_ID = 'station_build';
 
+const REVIEW_STATION_ID = 'station_review';
+
 const FIX_TASK_ID = 'task_retry_after';
+
+const FILES_TO = {
+  codebase: 'task',
+  station: 'search',
+  process: 'memory',
+} as const;
 
 export type PatternRecord = {
   pattern: Pattern;
@@ -47,6 +56,7 @@ const pattern = (
   fixingSince: null,
   dismissedUntil: null,
   route: null,
+  filesTo: FILES_TO[over.type],
   historyCheck: null,
   fix: null,
   ...over,
@@ -78,6 +88,7 @@ const usagePattern = (
   fixingSince: null,
   dismissedUntil: null,
   route: null,
+  filesTo: 'search',
   settling: null,
   ...over,
 });
@@ -206,6 +217,7 @@ const seed = (): Record<string, PatternRecord> => ({
       seen: 10,
       tasks: 4,
       finding: {
+        proposal: null,
         facts: [
           {
             label: 'Cost per accepted run',
@@ -251,6 +263,7 @@ const seed = (): Record<string, PatternRecord> => ({
       seen: 34,
       tasks: 9,
       finding: {
+        proposal: null,
         facts: [
           { label: 'Skill', value: 'our-migrations' },
           { label: 'Runs with the skill', value: '34' },
@@ -264,6 +277,48 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_build_retry',
             note: 'Not accepted, did not read our-migrations',
+          },
+        ],
+      },
+    }),
+    corrections: [],
+  },
+  [HAND_OFF_PATTERN_ID]: {
+    pattern: usagePattern({
+      id: HAND_OFF_PATTERN_ID,
+      key: `usage:hand-off-bounce:${BUILD_STATION_ID}:${REVIEW_STATION_ID}`,
+      summary:
+        'Review sent work from Implementation back on 4 tasks in the last 14 days',
+      type: 'process',
+      detector: 'hand-off-bounce',
+      filesTo: 'team',
+      stationId: BUILD_STATION_ID,
+      state: 'surfaced',
+      rank: 4 / 3,
+      seen: 5,
+      tasks: 4,
+      finding: {
+        proposal:
+          'Agree on what work from Implementation must have before Review takes it',
+        facts: [
+          { label: 'Passed on by', value: 'Implementation' },
+          { label: 'Sent back by', value: 'Review' },
+          { label: 'Tasks sent back', value: '4 in the last 14 days' },
+          { label: 'Runs sent back', value: '5' },
+          { label: 'Reasons given', value: '2 of 5' },
+        ],
+        examples: [
+          {
+            runId: 'run_review_migration',
+            note: '“The migration is missing, so the new column never ships.”',
+          },
+          {
+            runId: 'run_review_tests',
+            note: '“No tests for the new endpoint.”',
+          },
+          {
+            runId: 'run_review_billing',
+            note: 'Sent back with no reason given',
           },
         ],
       },

@@ -4,6 +4,7 @@ import {
   costOutlierSettling,
 } from '@maintenance/domain/services/usage-detectors/cost-outlier';
 import { settleScopeOf } from '@maintenance/domain/services/usage-detectors/usage-detection';
+import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
 import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { UsageRun } from '@maintenance/domain/value-objects/usage-run';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -258,7 +259,12 @@ describe('settling a cost outlier after its fix', () => {
   const FIXED = new Date(NOW.getTime() - 24 * HOUR_MS);
 
   const scopeOf = (finding: UsageFinding, now = NOW) =>
-    settleScopeOf({ finding, fixingSince: FIXED, now });
+    settleScopeOf({
+      window: USAGE_DETECTOR_RULES['cost-outlier'].settle,
+      finding,
+      fixingSince: FIXED,
+      now,
+    });
 
   const settled = (afterFix: readonly UsageRun[], scope = scopeOf(outlier())) =>
     costOutlierSettling({

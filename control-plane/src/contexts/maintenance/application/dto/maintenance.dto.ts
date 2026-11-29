@@ -4,9 +4,10 @@ import type { FilingBlock } from '@maintenance/domain/services/filing-block';
 import type { MaintenanceMeasures } from '@maintenance/domain/services/maintenance-measures';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import type { CheckOutcome } from '@maintenance/domain/value-objects/history-check';
+import type { PatternRouteKind } from '@maintenance/domain/value-objects/pattern-route';
 import type { PatternType } from '@maintenance/domain/value-objects/pattern-type';
 import type { UsageDetector } from '@maintenance/domain/value-objects/usage-detector';
-import type { UsageWaitingFor } from '@maintenance/domain/value-objects/usage-settling';
+import type { RunsWaitingFor } from '@maintenance/domain/value-objects/usage-settling';
 
 export interface RateChangeDto {
   readonly before: number | null;
@@ -15,7 +16,7 @@ export interface RateChangeDto {
 }
 
 export interface PatternRouteDto {
-  readonly kind: 'task' | 'search' | 'memory';
+  readonly kind: PatternRouteKind;
   readonly taskId: string | null;
   readonly memoryId: string | null;
 }
@@ -30,6 +31,7 @@ export interface HistoryCheckDto {
 }
 
 export interface UsageFindingDto {
+  readonly proposal: string | null;
   readonly facts: readonly { readonly label: string; readonly value: string }[];
   readonly examples: readonly {
     readonly runId: string;
@@ -54,6 +56,7 @@ interface PatternBaseDto {
   readonly fixingSince: string | null;
   readonly dismissedUntil: string | null;
   readonly route: PatternRouteDto | null;
+  readonly filesTo: PatternRouteKind;
 }
 
 export interface PatternFromCorrectionsDto extends PatternBaseDto {
@@ -62,12 +65,21 @@ export interface PatternFromCorrectionsDto extends PatternBaseDto {
   readonly fix: RateChangeDto | null;
 }
 
-export interface UsageSettlingDto {
+export interface UsageSettlingByRunsDto {
+  readonly window: 'runs';
   readonly runs: number;
   readonly needs: number;
-  readonly waitingFor: UsageWaitingFor;
+  readonly waitingFor: RunsWaitingFor;
   readonly everyRunCountsAt: string;
 }
+
+export interface UsageSettlingByTimeDto {
+  readonly window: 'time';
+  readonly runs: number;
+  readonly settlesAt: string;
+}
+
+export type UsageSettlingDto = UsageSettlingByRunsDto | UsageSettlingByTimeDto;
 
 export interface PatternFromUsageDto extends PatternBaseDto {
   readonly source: 'usage';

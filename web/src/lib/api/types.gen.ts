@@ -4949,7 +4949,7 @@ export type PatternType = 'codebase' | 'station' | 'process';
 
 export type PatternState = 'watching' | 'surfaced' | 'filed' | 'fixing' | 'resolved' | 'dismissed';
 
-export type PatternRouteKind = 'task' | 'search' | 'memory';
+export type PatternRouteKind = 'task' | 'search' | 'memory' | 'team';
 
 export type PatternRouteResponseDto = {
   kind: PatternRouteKind;
@@ -5017,7 +5017,14 @@ export type PatternFromCorrectionsResponseDto = {
   surfacedAt: string | null;
   fixingSince: string | null;
   dismissedUntil: string | null;
+  /**
+   * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
+   */
   route: PatternRouteResponseDto | null;
+  /**
+   * Where filing it sends the fix
+   */
+  filesTo: PatternRouteKind;
   /**
    * People corrected the agents for the same thing
    */
@@ -5070,35 +5077,16 @@ export type PatternFromCorrectionsDetailResponseDto = {
   corrections: Array<CorrectionResponseDto>;
 };
 
-export type UsageDetector = 'cost-outlier' | 'unused-skill';
-
-export type UsageFactResponseDto = {
-  label: string;
-  value: string;
-};
-
-export type UsageExampleResponseDto = {
-  runId: string;
-  note: string;
-};
-
-export type UsageFindingResponseDto = {
-  /**
-   * What the runs show: the measure against its baseline, the token split, model and effort
-   */
-  facts: Array<UsageFactResponseDto>;
-  /**
-   * The runs that show it most
-   */
-  examples: Array<UsageExampleResponseDto>;
-};
-
 /**
  * What it waits for: runs-on-new-config while only runs on a station config other than the one it was found on count, runs once every run since the fix counts, another-task while its runs come from one task, time while the finding names no station config and no run counts before everyRunCountsAt
  */
 export type UsageWaitingFor = 'runs-on-new-config' | 'runs' | 'another-task' | 'time';
 
-export type UsageSettlingResponseDto = {
+export type UsageSettlingByRunsResponseDto = {
+  /**
+   * It settles on a number of runs after the fix
+   */
+  window: 'runs';
   /**
    * The priced runs since the fix that count towards settling
    */
@@ -5115,6 +5103,48 @@ export type UsageSettlingResponseDto = {
    * From when every run since the fix counts, on any config
    */
   everyRunCountsAt: string;
+};
+
+export type UsageSettlingByTimeResponseDto = {
+  /**
+   * It settles when a set time after the fix passes under its threshold
+   */
+  window: 'time';
+  /**
+   * The runs since the fix that count against it
+   */
+  runs: number;
+  /**
+   * When it settles if it stays under its threshold until then
+   */
+  settlesAt: string;
+};
+
+export type UsageDetector = 'cost-outlier' | 'unused-skill' | 'hand-off-bounce';
+
+export type UsageFactResponseDto = {
+  label: string;
+  value: string;
+};
+
+export type UsageExampleResponseDto = {
+  runId: string;
+  note: string;
+};
+
+export type UsageFindingResponseDto = {
+  /**
+   * The change it proposes to the team, when it goes to the team
+   */
+  proposal: string | null;
+  /**
+   * What the runs show: the measure against its baseline, the token split, model and effort
+   */
+  facts: Array<UsageFactResponseDto>;
+  /**
+   * The runs that show it most
+   */
+  examples: Array<UsageExampleResponseDto>;
 };
 
 export type PatternFromUsageResponseDto = {
@@ -5148,7 +5178,14 @@ export type PatternFromUsageResponseDto = {
   surfacedAt: string | null;
   fixingSince: string | null;
   dismissedUntil: string | null;
+  /**
+   * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
+   */
   route: PatternRouteResponseDto | null;
+  /**
+   * Where filing it sends the fix
+   */
+  filesTo: PatternRouteKind;
   /**
    * A detector found it in the runs
    */
@@ -5162,7 +5199,7 @@ export type PatternFromUsageResponseDto = {
   /**
    * How far the fix is from settling. Null when it is not fixing
    */
-  settling: UsageSettlingResponseDto | null;
+  settling: UsageSettlingByRunsResponseDto | UsageSettlingByTimeResponseDto | null;
 };
 
 export type PatternFromUsageDetailResponseDto = {

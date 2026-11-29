@@ -27,15 +27,19 @@ import {
 } from '@maintenance/domain/services/filing-block';
 import {
   everyRunCountsAt,
+  settlesAt,
   USAGE_DETECTOR_RULES,
+  type UsageSettleWindow,
 } from '@maintenance/domain/value-objects/usage-detector';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null;
 
 const findingOf = (finding: UsageFinding): UsageFindingDto => ({
+  proposal: finding.proposal,
   facts: finding.facts.map((each) => ({ ...each })),
   examples: finding.examples.map((each) => ({
     runId: each.runId.value,
@@ -50,17 +54,37 @@ const settlingOf = (
   const { settling } = evidence;
   const since = pattern.fixingSince;
 
-  return settling && since
-    ? {
-        runs: settling.runs,
-        needs: USAGE_DETECTOR_RULES[evidence.detector].settleRuns,
-        waitingFor: settling.waitingFor,
-        everyRunCountsAt: everyRunCountsAt(
-          evidence.detector,
-          since,
-        ).toISOString(),
-      }
-    : null;
+  if (!settling || !since) {
+    return null;
+  }
+
+  const window: UsageSettleWindow =
+    USAGE_DETECTOR_RULES[evidence.detector].settle;
+
+  if (window.kind === 'time') {
+    return {
+      window: 'time',
+      runs: settling.runs,
+      settlesAt: settlesAt(window, since).toISOString(),
+    };
+  }
+
+  const { waitingFor } = settling;
+
+  if (waitingFor === 'window-end') {
+    throw new InconsistentStateError(
+      'pattern',
+      'waits for a time window to end while it settles on runs',
+    );
+  }
+
+  return {
+    window: 'runs',
+    runs: settling.runs,
+    needs: window.runs,
+    waitingFor,
+    everyRunCountsAt: everyRunCountsAt(window, since).toISOString(),
+  };
 };
 
 const sum = (values: readonly number[]): number =>
@@ -257,6 +281,7 @@ export class PatternViews {
             memoryId: route.kind === 'memory' ? route.memoryId : null,
           }
         : null,
+      filesTo: pattern.filesTo,
     };
   }
 

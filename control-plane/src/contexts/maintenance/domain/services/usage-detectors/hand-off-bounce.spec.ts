@@ -1,0 +1,501 @@
+import {
+  type HandOffFindings,
+  handOffBounceFindings,
+  handOffBounceSettling,
+  handOffBounces,
+  handOffReadWindow,
+} from '@maintenance/domain/services/usage-detectors/hand-off-bounce';
+import type {
+  HandOffRun,
+  SendBackReason,
+} from '@maintenance/domain/value-objects/hand-off-run';
+import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+
+const NOW = new Date('2026-11-29T12:00:00.000Z');
+
+const HOUR_MS = 60 * 60 * 1000;
+
+const DAY_MS = 24 * HOUR_MS;
+
+const BUILD = { id: StationId.of('station_build'), name: 'Implementation' };
+
+const REVIEW = { id: StationId.of('station_review'), name: 'Review' };
+
+const DOCS = { id: StationId.of('station_docs'), name: 'Docs' };
+
+const COMPLETED = StationId.of('station_completed');
+
+const STATIONS = [BUILD, REVIEW, DOCS];
+
+const PAIR = { from: BUILD, to: REVIEW };
+
+let made = 0;
+
+const runAt = (
+  task: string,
+  station: StationId,
+  at: number,
+  change: Partial<HandOffRun> = {},
+): HandOffRun => {
+  made += 1;
+  return {
+    runId: RunId.of(`run_${String(made).padStart(4, '0')}`),
+    taskId: TaskId.of(task),
+    stationId: station,
+    beganAt: new Date(at),
+    passed: null,
+    sentBackAt: null,
+    ...change,
+  };
+};
+
+const bounceOn = (
+  task: string,
+  at: number,
+  next: StationId = BUILD.id,
+): HandOffRun[] => [
+  runAt(task, BUILD.id, at, {
+    passed: { to: REVIEW.id, at: new Date(at + HOUR_MS) },
+  }),
+  runAt(task, REVIEW.id, at + 2 * HOUR_MS, {
+    sentBackAt: new Date(at + 3 * HOUR_MS),
+  }),
+  runAt(task, next, at + 4 * HOUR_MS),
+];
+
+const hoursAgo = (hours: number): number => NOW.getTime() - hours * HOUR_MS;
+
+const bouncesOn = (tasks: number, at = hoursAgo(48)): HandOffRun[] =>
+  Array.from({ length: tasks }, (_, index) =>
+    bounceOn(`task_${index}`, at - index * HOUR_MS),
+  ).flat();
+
+const reasonsOf = (runs: readonly HandOffRun[], text: string) =>
+  runs
+    .filter((each) => each.sentBackAt !== null)
+    .map((each): SendBackReason => ({ runId: each.runId, text }));
+
+const findingsOf = (result: HandOffFindings) => {
+  if (result.kind !== 'measured') {
+    throw new Error('measured nothing');
+  }
+
+  return result.findings;
+};
+
+const found = (
+  runs: readonly HandOffRun[],
+  reasons: readonly SendBackReason[] = [],
+  now = NOW,
+) =>
+  findingsOf(
+    handOffBounceFindings({
+      stations: STATIONS,
+      read: { kind: 'read', runs },
+      reasons,
+      now,
+    }),
+  );
+
+describe('a hand-off bounce', () => {
+  it('is a hand-off from one station to the next, sent back, with the next run back at the first', () => {
+    const runs = bounceOn('task_1', hoursAgo(10));
+
+    expect(handOffBounces(runs)).toEqual([
+      {
+        from: BUILD.id,
+        to: REVIEW.id,
+        taskId: TaskId.of('task_1'),
+        runId: runs[1].runId,
+        passedAt: runs[0].passed?.at,
+        sentBackAt: runs[1].sentBackAt,
+      },
+    ]);
+  });
+
+  it('is not a send-back that runs the same station again', () => {
+    expect(handOffBounces(bounceOn('task_1', hoursAgo(10), REVIEW.id))).toEqual(
+      [],
+    );
+  });
+
+  it('is not a send-back that moves the work to a third station', () => {
+    expect(handOffBounces(bounceOn('task_1', hoursAgo(10), DOCS.id))).toEqual(
+      [],
+    );
+  });
+
+  it('is not a send-back with no run after it yet', () => {
+    expect(
+      handOffBounces(bounceOn('task_1', hoursAgo(10)).slice(0, 2)),
+    ).toEqual([]);
+  });
+
+  it('is not a send-back of work that another station handed on', () => {
+    const at = hoursAgo(10);
+    const runs = [
+      runAt('task_1', BUILD.id, at, {
+        passed: { to: REVIEW.id, at: new Date(at + HOUR_MS) },
+      }),
+      runAt('task_1', DOCS.id, at + 2 * HOUR_MS),
+      runAt('task_1', REVIEW.id, at + 3 * HOUR_MS, {
+        sentBackAt: new Date(at + 4 * HOUR_MS),
+      }),
+      runAt('task_1', BUILD.id, at + 5 * HOUR_MS),
+    ];
+
+    expect(handOffBounces(runs)).toEqual([]);
+  });
+
+  it('counts each hand-off of one task that comes back', () => {
+    const runs = [
+      ...bounceOn('task_1', hoursAgo(20)),
+      ...bounceOn('task_1', hoursAgo(10)),
+    ];
+
+    expect(handOffBounces(runs)).toHaveLength(2);
+  });
+
+  it('is a reopen to the first station of work the next station had not decided on', () => {
+    const at = hoursAgo(10);
+    const runs = [
+      runAt('task_1', BUILD.id, at, {
+        passed: { to: REVIEW.id, at: new Date(at + HOUR_MS) },
+      }),
+      runAt('task_1', REVIEW.id, at + 2 * HOUR_MS, {
+        sentBackAt: new Date(at + 5 * HOUR_MS),
+      }),
+      runAt('task_1', BUILD.id, at + 6 * HOUR_MS),
+    ];
+
+    expect(handOffBounces(runs)).toHaveLength(1);
+  });
+
+  it('is not a reopen to the first station after the next station passed the work on', () => {
+    const at = hoursAgo(10);
+    const runs = [
+      runAt('task_1', BUILD.id, at, {
+        passed: { to: REVIEW.id, at: new Date(at + HOUR_MS) },
+      }),
+      runAt('task_1', REVIEW.id, at + 2 * HOUR_MS, {
+        passed: { to: COMPLETED, at: new Date(at + 3 * HOUR_MS) },
+      }),
+      runAt('task_1', BUILD.id, at + 6 * HOUR_MS),
+    ];
+
+    expect(handOffBounces(runs)).toEqual([]);
+  });
+
+  it('reads the runs in start order, whatever order they come in', () => {
+    const runs = bounceOn('task_1', hoursAgo(10));
+
+    expect(handOffBounces([...runs].reverse())).toHaveLength(1);
+  });
+});
+
+describe('finding hand-off bounces', () => {
+  it('finds a pair that bounces on 3 tasks within 14 days', () => {
+    const runs = bouncesOn(3);
+    const [finding] = found(runs, reasonsOf(runs, 'The tests do not pass.'));
+
+    expect(finding).toMatchObject({
+      detector: 'hand-off-bounce',
+      key: 'usage:hand-off-bounce:station_build:station_review',
+      stationId: BUILD.id,
+      subject: 'station_review',
+      summary:
+        'Review sent work from Implementation back on 3 tasks in the last 14 days',
+      proposal:
+        'Agree on what work from Implementation must have before Review takes it',
+      measure: {
+        value: 3,
+        threshold: 3,
+        unit: 'tasks sent back',
+        currency: null,
+      },
+      runs: 3,
+      tasks: 3,
+      agentFingerprint: null,
+    });
+    expect(finding.facts).toEqual([
+      { label: 'Passed on by', value: 'Implementation' },
+      { label: 'Sent back by', value: 'Review' },
+      { label: 'Tasks sent back', value: '3 in the last 14 days' },
+      { label: 'Runs sent back', value: '3' },
+      { label: 'Reasons given', value: '3 of 3' },
+    ]);
+    expect(finding.examples.map((each) => each.note)).toEqual([
+      '“The tests do not pass.”',
+      '“The tests do not pass.”',
+      '“The tests do not pass.”',
+    ]);
+  });
+
+  it('is the process type the rule gives, with an evidence minimum of 3 tasks', () => {
+    expect(USAGE_DETECTOR_RULES['hand-off-bounce']).toMatchObject({
+      type: 'process',
+      evidence: { tasks: 3 },
+      settle: { kind: 'time', withinMs: 14 * DAY_MS },
+    });
+  });
+
+  it('finds nothing on 2 tasks, however often they bounce', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.integer({ min: 0, max: 1 }), {
+          minLength: 1,
+          maxLength: 12,
+        }),
+        (tasks) => {
+          const runs = tasks.flatMap((task, index) =>
+            bounceOn(`task_${task}`, hoursAgo(200 - index * 10)),
+          );
+
+          expect(found(runs)).toEqual([]);
+        },
+      ),
+    );
+  });
+
+  it('counts tasks, not runs, against the threshold', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 3, max: 8 }),
+        fc.integer({ min: 1, max: 3 }),
+        (tasks, times) => {
+          const runs = Array.from({ length: times }, (_, round) =>
+            bouncesOn(tasks, hoursAgo(300 - round * 20)),
+          ).flat();
+          const [finding] = found(runs);
+
+          expect(finding.tasks).toBe(tasks);
+          expect(finding.measure.value).toBe(tasks);
+          expect(finding.runs).toBe(tasks * times);
+        },
+      ),
+    );
+  });
+
+  it('counts only send-backs within the last 14 days', () => {
+    const old = bouncesOn(2, hoursAgo(15 * 24));
+    const recent = bounceOn('task_9', hoursAgo(24));
+
+    expect(found([...old, ...recent])).toEqual([]);
+  });
+
+  it('keeps each direction of a pair apart', () => {
+    const at = hoursAgo(48);
+    const back = (task: string) => [
+      runAt(task, REVIEW.id, at, {
+        passed: { to: BUILD.id, at: new Date(at + HOUR_MS) },
+      }),
+      runAt(task, BUILD.id, at + 2 * HOUR_MS, {
+        sentBackAt: new Date(at + 3 * HOUR_MS),
+      }),
+      runAt(task, REVIEW.id, at + 4 * HOUR_MS),
+    ];
+    const runs = [
+      ...bouncesOn(3),
+      ...back('task_a'),
+      ...back('task_b'),
+      ...back('task_c'),
+    ];
+
+    expect(found(runs).map((each) => each.key)).toEqual([
+      'usage:hand-off-bounce:station_build:station_review',
+      'usage:hand-off-bounce:station_review:station_build',
+    ]);
+  });
+
+  it('finds nothing for a station that is no longer on the line', () => {
+    expect(
+      handOffBounceFindings({
+        stations: [BUILD],
+        read: { kind: 'read', runs: bouncesOn(3) },
+        reasons: [],
+        now: NOW,
+      }),
+    ).toEqual({ kind: 'measured', findings: [] });
+  });
+
+  it('measures nothing on a read that was cut short', () => {
+    expect(
+      handOffBounceFindings({
+        stations: STATIONS,
+        read: { kind: 'cut' },
+        reasons: [],
+        now: NOW,
+      }),
+    ).toEqual({ kind: 'unmeasured' });
+  });
+
+  it('reads the last 14 days, and back to the earliest fix it settles', () => {
+    expect(handOffReadWindow({ now: NOW, fixingSince: [] })).toEqual({
+      from: new Date(NOW.getTime() - 14 * DAY_MS),
+      until: NOW,
+    });
+    expect(
+      handOffReadWindow({
+        now: NOW,
+        fixingSince: [
+          new Date(NOW.getTime() - 20 * DAY_MS),
+          new Date(NOW.getTime() - DAY_MS),
+        ],
+      }).from,
+    ).toEqual(new Date(NOW.getTime() - 20 * DAY_MS));
+  });
+
+  it('quotes at most 3 reasons, cut short, and shows the bounces with a reason first', () => {
+    const runs = bouncesOn(5);
+    const sent = runs.filter((each) => each.sentBackAt !== null);
+    const long = `${'The migration is missing and the tests do not run '.repeat(5)}end`;
+    const [finding] = found(runs, [{ runId: sent[4].runId, text: long }]);
+
+    expect(finding.examples).toHaveLength(3);
+    expect(finding.examples[0].runId).toEqual(sent[4].runId);
+    expect(finding.examples[0].note.length).toBeLessThanOrEqual(163);
+    expect(finding.examples[0].note).toMatch(/^“The migration.*…”$/);
+    expect(finding.examples[1].note).toBe('Sent back with no reason given');
+    expect(finding.facts).toContainEqual({
+      label: 'Reasons given',
+      value: '1 of 5',
+    });
+  });
+
+  it('quotes only the reason given for the run that was sent back', () => {
+    const runs = bouncesOn(3);
+    const [finding] = found(runs, [
+      { runId: runs[0].runId, text: 'Not a send-back' },
+    ]);
+
+    expect(finding.examples.map((each) => each.note)).not.toContain(
+      '“Not a send-back”',
+    );
+  });
+
+  it('gives the same finding for the same runs', () => {
+    const runs = bouncesOn(4);
+
+    expect(found(runs)[0].equals(found([...runs].reverse())[0])).toBe(true);
+  });
+});
+
+describe('settling a hand-off bounce', () => {
+  const fixingSince = new Date(hoursAgo(5 * 24));
+
+  const afterFix = (tasks: number, at = fixingSince.getTime() + DAY_MS) =>
+    Array.from({ length: tasks }, (_, index) =>
+      bounceOn(`fix_${index}`, at + index * HOUR_MS),
+    ).flat();
+
+  const progress = { runs: 1, waitingFor: 'window-end' } as const;
+
+  const settling = (runs: readonly HandOffRun[], now = NOW) =>
+    handOffBounceSettling({
+      pair: PAIR,
+      read: { kind: 'read', runs },
+      reasons: [],
+      progress,
+      fixingSince,
+      now,
+    });
+
+  const settlingCut = (now: Date) =>
+    handOffBounceSettling({
+      pair: PAIR,
+      read: { kind: 'cut' },
+      reasons: [],
+      progress,
+      fixingSince,
+      now,
+    });
+
+  it('settles 14 days after the fix', () => {
+    const end = fixingSince.getTime() + 14 * DAY_MS;
+
+    expect(settling(afterFix(0), new Date(end - 1)).kind).toBe('waiting');
+    expect(settling(afterFix(0), new Date(end))).toEqual({ kind: 'under' });
+  });
+
+  it('keeps waiting where it was on a read cut short before the window ends', () => {
+    expect(settlingCut(NOW)).toEqual({ kind: 'waiting', progress });
+  });
+
+  it('cannot compare on a read cut short once the window ends', () => {
+    expect(settlingCut(new Date(fixingSince.getTime() + 14 * DAY_MS))).toEqual({
+      kind: 'incomparable',
+    });
+  });
+
+  it('waits for the window to end while the pair bounces on fewer than 3 tasks', () => {
+    expect(settling(afterFix(2))).toEqual({
+      kind: 'waiting',
+      progress: { runs: 2, waitingFor: 'window-end' },
+    });
+  });
+
+  it('resolves once the window ends under 3 tasks, and never waits past it', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 2 }),
+        fc.integer({ min: 14 * 24, max: 400 * 24 }),
+        (tasks, hours) => {
+          expect(
+            settling(
+              afterFix(tasks),
+              new Date(fixingSince.getTime() + hours * HOUR_MS),
+            ),
+          ).toEqual({ kind: 'under' });
+        },
+      ),
+    );
+  });
+
+  it('opens again on 3 tasks after the fix, with a finding of those bounces only', () => {
+    const before = bouncesOn(3, fixingSince.getTime() - 10 * HOUR_MS);
+    const result = settling([...before, ...afterFix(3)]);
+
+    expect(result).toMatchObject({
+      kind: 'over',
+      finding: {
+        tasks: 3,
+        summary:
+          'Review sent work from Implementation back on 3 tasks since the fix',
+      },
+    });
+    expect(
+      result.kind === 'over' ? result.finding.from.getTime() : null,
+    ).toBeGreaterThan(fixingSince.getTime());
+  });
+
+  it('does not count a hand-off made before the fix that comes back after it', () => {
+    const at = fixingSince.getTime() - 2 * HOUR_MS;
+    const runs = [0, 1, 2].flatMap((index) => [
+      runAt(`late_${index}`, BUILD.id, at, {
+        passed: { to: REVIEW.id, at: new Date(at + HOUR_MS) },
+      }),
+      runAt(`late_${index}`, REVIEW.id, at + 3 * HOUR_MS, {
+        sentBackAt: new Date(at + 4 * HOUR_MS),
+      }),
+      runAt(`late_${index}`, BUILD.id, at + 5 * HOUR_MS),
+    ]);
+
+    expect(settling(runs)).toEqual({
+      kind: 'waiting',
+      progress: { runs: 0, waitingFor: 'window-end' },
+    });
+  });
+
+  it('does not count bounces after the window ends', () => {
+    const late = afterFix(3, fixingSince.getTime() + 15 * DAY_MS);
+
+    expect(
+      settling(late, new Date(fixingSince.getTime() + 16 * DAY_MS)),
+    ).toEqual({ kind: 'under' });
+  });
+});

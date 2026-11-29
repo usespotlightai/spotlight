@@ -10,7 +10,6 @@ import type {
   PatternFromUsageResponseDto,
   UsageDetector,
   UsageFindingResponseDto,
-  UsageSettlingResponseDto,
 } from '@/lib/api';
 import { formatDate } from '@/lib/date-format';
 import type { NestedHeading } from '@/lib/nested-table';
@@ -30,7 +29,7 @@ export type Correction = CorrectionResponseDto;
 
 export type UsageFinding = UsageFindingResponseDto;
 
-type UsageSettling = UsageSettlingResponseDto;
+type UsageSettling = NonNullable<PatternFromUsageResponseDto['settling']>;
 
 export type PatternDecision = 'file' | 'dismiss';
 
@@ -61,6 +60,7 @@ export const seenOf = (pattern: Pattern): string =>
 const DETECTORS: Record<UsageDetector, string> = {
   'cost-outlier': 'Cost outlier',
   'unused-skill': 'Unused skill',
+  'hand-off-bounce': 'Hand-off bounce',
 };
 
 export const foundByOf = (pattern: Pattern): string =>
@@ -80,26 +80,39 @@ const STATES: Record<Pattern['state'], string> = {
 const dayOf = (at: string): string =>
   formatDate(new Date(at), { month: 'short', day: 'numeric' });
 
-const settlingOf = (settling: UsageSettling): string => {
-  const counted = `${settling.runs} of ${settling.needs}`;
+const fixedOf = (pattern: Pattern): string =>
+  pattern.route?.kind === 'team' ? 'The team took it' : 'Fixed';
+
+const settlingOf = (pattern: Pattern, settling: UsageSettling): string => {
+  const fixed = fixedOf(pattern);
+
+  if (settling.window === 'time') {
+    const settles = `${fixed}, settles on ${dayOf(settling.settlesAt)}`;
+
+    return settling.runs === 0
+      ? settles
+      : `${settles}, ${counted(settling.runs, 'run', 'runs')} sent back since`;
+  }
+
+  const runs = `${settling.runs} of ${settling.needs}`;
 
   switch (settling.waitingFor) {
     case 'runs-on-new-config':
       return settling.runs === 0
-        ? 'Fixed, waiting for runs on a new config'
-        : `Fixed, ${counted} runs on the new config`;
+        ? `${fixed}, waiting for runs on a new config`
+        : `${fixed}, ${runs} runs on the new config`;
     case 'runs':
-      return `Fixed, ${counted} runs since the fix`;
+      return `${fixed}, ${runs} runs since the fix`;
     case 'another-task':
-      return 'Fixed, waiting for runs on another task';
+      return `${fixed}, waiting for runs on another task`;
     case 'time':
-      return `Fixed, counting runs from ${dayOf(settling.everyRunCountsAt)}`;
+      return `${fixed}, counting runs from ${dayOf(settling.everyRunCountsAt)}`;
   }
 };
 
 export const stateOf = (pattern: Pattern): string =>
   pattern.source === 'usage' && pattern.settling
-    ? settlingOf(pattern.settling)
+    ? settlingOf(pattern, pattern.settling)
     : STATES[pattern.state];
 
 export const fixesOf = (pattern: Pattern): string =>
@@ -115,14 +128,15 @@ const CAUSES: Record<Pattern['type'], string> = {
 
 export const causeOf = (pattern: Pattern): string => CAUSES[pattern.type];
 
-const FILE_LABELS: Record<Pattern['type'], string> = {
-  codebase: 'File a task',
-  station: 'Search the station',
-  process: 'Propose a memory',
+const FILE_LABELS: Record<Pattern['filesTo'], string> = {
+  task: 'File a task',
+  search: 'Search the station',
+  memory: 'Propose a memory',
+  team: 'Take it as a team',
 };
 
 export const fileLabelOf = (pattern: Pattern): string =>
-  FILE_LABELS[pattern.type];
+  FILE_LABELS[pattern.filesTo];
 
 export const waitsForTeam = (pattern: Pattern): boolean =>
   pattern.state === 'surfaced';
@@ -228,7 +242,7 @@ export const filingBlockOf = (detail: PatternDetail): string | null =>
   detail.filingBlock === null ? null : FILING_BLOCKS[detail.filingBlock];
 
 export const PATTERNS_NOTE =
-  'Mistakes that people keep correcting, stations whose runs cost far more than their own baseline, and skills that no run reads. Open a pattern to file a fix or dismiss it.';
+  'Mistakes that people keep correcting, stations whose runs cost far more than their own baseline, skills that no run reads, and work that one station keeps sending back to another. Open a pattern to file a fix or dismiss it.';
 
 export const PATTERN_HEADINGS: readonly NestedHeading[] = [
   { label: 'Pattern', indent: 'edge', size: 'minmax(16rem,3fr)' },

@@ -13,7 +13,8 @@ import type {
   PatternRouteDto,
   RateChangeDto,
   UsageFindingDto,
-  UsageSettlingDto,
+  UsageSettlingByRunsDto,
+  UsageSettlingByTimeDto,
 } from '@maintenance/application/dto/maintenance.dto';
 import { ESTIMATED_SESSION_USD } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
 import { PATTERN_STATES } from '@maintenance/domain/aggregates/pattern.aggregate';
@@ -27,9 +28,10 @@ import {
   CHECK_OUTCOMES,
   type CheckTally,
 } from '@maintenance/domain/value-objects/history-check';
+import { PATTERN_ROUTE_KINDS } from '@maintenance/domain/value-objects/pattern-route';
 import { PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
 import { USAGE_DETECTORS } from '@maintenance/domain/value-objects/usage-detector';
-import { USAGE_WAITING_FOR } from '@maintenance/domain/value-objects/usage-settling';
+import { RUNS_WAITING_FOR } from '@maintenance/domain/value-objects/usage-settling';
 import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
 
 export class CorrectionRateChangeResponseDto {
@@ -65,7 +67,7 @@ export class CorrectionRateChangeResponseDto {
 
 class PatternRouteResponseDto {
   @ApiProperty({
-    enum: ['task', 'search', 'memory'],
+    enum: PATTERN_ROUTE_KINDS,
     enumName: 'PatternRouteKind',
   })
   readonly kind: PatternRouteDto['kind'];
@@ -140,6 +142,15 @@ export class UsageExampleResponseDto {
 
 export class UsageFindingResponseDto {
   @ApiProperty({
+    type: String,
+    nullable: true,
+    example:
+      'Agree on what work from Implementation must have before Review takes it',
+    description: 'The change it proposes to the team, when it goes to the team',
+  })
+  readonly proposal: string | null;
+
+  @ApiProperty({
     type: UsageFactResponseDto,
     isArray: true,
     description:
@@ -155,6 +166,7 @@ export class UsageFindingResponseDto {
   readonly examples: UsageExampleResponseDto[];
 
   constructor(finding: UsageFindingDto) {
+    this.proposal = finding.proposal;
     this.facts = finding.facts.map((each) => new UsageFactResponseDto(each));
     this.examples = finding.examples.map(
       (each) => new UsageExampleResponseDto(each),
@@ -222,8 +234,20 @@ class PatternBaseResponseDto {
   @ApiProperty({ type: String, nullable: true })
   readonly dismissedUntil: string | null;
 
-  @ApiProperty({ type: PatternRouteResponseDto, nullable: true })
+  @ApiProperty({
+    type: PatternRouteResponseDto,
+    nullable: true,
+    description:
+      'Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox',
+  })
   readonly route: PatternRouteResponseDto | null;
+
+  @ApiProperty({
+    enum: PATTERN_ROUTE_KINDS,
+    enumName: 'PatternRouteKind',
+    description: 'Where filing it sends the fix',
+  })
+  readonly filesTo: PatternDto['filesTo'];
 
   constructor(pattern: PatternDto) {
     this.id = pattern.id;
@@ -244,6 +268,7 @@ class PatternBaseResponseDto {
     this.route = pattern.route
       ? new PatternRouteResponseDto(pattern.route)
       : null;
+    this.filesTo = pattern.filesTo;
   }
 }
 
@@ -276,7 +301,13 @@ class PatternFromCorrectionsResponseDto extends PatternBaseResponseDto {
   }
 }
 
-class UsageSettlingResponseDto {
+class UsageSettlingByRunsResponseDto {
+  @ApiProperty({
+    enum: ['runs'],
+    description: 'It settles on a number of runs after the fix',
+  })
+  readonly window = 'runs' as const;
+
   @ApiProperty({
     example: 3,
     description: 'The priced runs since the fix that count towards settling',
@@ -290,12 +321,12 @@ class UsageSettlingResponseDto {
   readonly needs: number;
 
   @ApiProperty({
-    enum: USAGE_WAITING_FOR,
+    enum: RUNS_WAITING_FOR,
     enumName: 'UsageWaitingFor',
     description:
       'What it waits for: runs-on-new-config while only runs on a station config other than the one it was found on count, runs once every run since the fix counts, another-task while its runs come from one task, time while the finding names no station config and no run counts before everyRunCountsAt',
   })
-  readonly waitingFor: UsageSettlingDto['waitingFor'];
+  readonly waitingFor: UsageSettlingByRunsDto['waitingFor'];
 
   @ApiProperty({
     example: '2026-12-12T10:00:00.000Z',
@@ -303,7 +334,7 @@ class UsageSettlingResponseDto {
   })
   readonly everyRunCountsAt: string;
 
-  constructor(settling: UsageSettlingDto) {
+  constructor(settling: UsageSettlingByRunsDto) {
     this.runs = settling.runs;
     this.needs = settling.needs;
     this.waitingFor = settling.waitingFor;
@@ -311,6 +342,49 @@ class UsageSettlingResponseDto {
   }
 }
 
+class UsageSettlingByTimeResponseDto {
+  @ApiProperty({
+    enum: ['time'],
+    description:
+      'It settles when a set time after the fix passes under its threshold',
+  })
+  readonly window = 'time' as const;
+
+  @ApiProperty({
+    example: 1,
+    description: 'The runs since the fix that count against it',
+  })
+  readonly runs: number;
+
+  @ApiProperty({
+    example: '2026-12-12T10:00:00.000Z',
+    description: 'When it settles if it stays under its threshold until then',
+  })
+  readonly settlesAt: string;
+
+  constructor(settling: UsageSettlingByTimeDto) {
+    this.runs = settling.runs;
+    this.settlesAt = settling.settlesAt;
+  }
+}
+
+type UsageSettlingResponseDto =
+  | UsageSettlingByRunsResponseDto
+  | UsageSettlingByTimeResponseDto;
+
+const settlingToResponse = (
+  settling: PatternFromUsageDto['settling'],
+): UsageSettlingResponseDto | null => {
+  if (!settling) {
+    return null;
+  }
+
+  return settling.window === 'runs'
+    ? new UsageSettlingByRunsResponseDto(settling)
+    : new UsageSettlingByTimeResponseDto(settling);
+};
+
+@ApiExtraModels(UsageSettlingByRunsResponseDto, UsageSettlingByTimeResponseDto)
 class PatternFromUsageResponseDto extends PatternBaseResponseDto {
   @ApiProperty({
     enum: ['usage'],
@@ -331,7 +405,10 @@ class PatternFromUsageResponseDto extends PatternBaseResponseDto {
   readonly finding: UsageFindingResponseDto;
 
   @ApiProperty({
-    type: UsageSettlingResponseDto,
+    oneOf: [
+      { $ref: getSchemaPath(UsageSettlingByRunsResponseDto) },
+      { $ref: getSchemaPath(UsageSettlingByTimeResponseDto) },
+    ],
     nullable: true,
     description: 'How far the fix is from settling. Null when it is not fixing',
   })
@@ -342,9 +419,7 @@ class PatternFromUsageResponseDto extends PatternBaseResponseDto {
     this.detector = pattern.detector;
     this.stationId = pattern.stationId;
     this.finding = new UsageFindingResponseDto(pattern.finding);
-    this.settling = pattern.settling
-      ? new UsageSettlingResponseDto(pattern.settling)
-      : null;
+    this.settling = settlingToResponse(pattern.settling);
   }
 }
 

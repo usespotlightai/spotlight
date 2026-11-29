@@ -341,6 +341,15 @@ export const runFact = pgTable(
       )
       .where(sql`${table.ranAConfig}`),
     index('run_fact_task_idx').on(table.taskId),
+    index('run_fact_line_sent_back_idx')
+      .on(
+        table.workspaceId,
+        table.teamId,
+        table.lineId,
+        table.decidingActionAt,
+        sql`${table.runId} collate "C"`,
+      )
+      .where(sql`${table.decidingAction} = 'sent-back'`),
   ],
 );
 

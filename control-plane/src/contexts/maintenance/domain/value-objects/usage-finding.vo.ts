@@ -32,7 +32,7 @@ export interface UsageExample {
 }
 
 interface UsageFindingAbout {
-  readonly kind: UsageSubject;
+  readonly kind: Exclude<UsageSubject, 'none'>;
   readonly name: string;
 }
 
@@ -41,6 +41,7 @@ export interface UsageFindingParts {
   readonly stationId: StationId;
   readonly subject: string | null;
   readonly summary: string;
+  readonly proposal: string | null;
   readonly measure: UsageMeasure;
   readonly runs: number;
   readonly tasks: number;
@@ -51,7 +52,7 @@ export interface UsageFindingParts {
   readonly examples: readonly UsageExample[];
 }
 
-const usageKeyOf = (
+export const usageKeyOf = (
   detector: UsageDetector,
   stationId: StationId,
   subject: string | null,
@@ -59,6 +60,20 @@ const usageKeyOf = (
   subject === null
     ? `usage:${detector}:${stationId.value}`
     : `usage:${detector}:${stationId.value}:${subject}`;
+
+const namedOrNone = (text: string | null): boolean =>
+  text === null || nonEmpty(text.trim());
+
+const subjectFits = (parts: UsageFindingParts): boolean => {
+  switch (USAGE_DETECTOR_RULES[parts.detector].subject) {
+    case 'none':
+      return parts.subject === null;
+    case 'skill':
+      return parts.subject !== null;
+    case 'station':
+      return parts.subject !== null && parts.subject !== parts.stationId.value;
+  }
+};
 
 const counted = (count: number): boolean =>
   Number.isSafeInteger(count) && count >= 0;
@@ -88,6 +103,7 @@ export class UsageFinding implements UsageFindingParts {
     readonly stationId: StationId,
     readonly subject: string | null,
     readonly summary: string,
+    readonly proposal: string | null,
     readonly measure: UsageMeasure,
     readonly runs: number,
     readonly tasks: number,
@@ -105,13 +121,15 @@ export class UsageFinding implements UsageFindingParts {
       throw new InvalidPatternError('finding says what it found');
     }
 
-    if (
-      (parts.subject === null) !==
-        (USAGE_DETECTOR_RULES[parts.detector].subject === null) ||
-      (parts.subject !== null && !nonEmpty(parts.subject.trim()))
-    ) {
+    if (!namedOrNone(parts.subject) || !namedOrNone(parts.proposal)) {
       throw new InvalidPatternError(
-        'finding names a subject, such as a skill, exactly when its detector finds one',
+        'finding names its subject and its proposed change, or none at all',
+      );
+    }
+
+    if (!subjectFits(parts)) {
+      throw new InvalidPatternError(
+        'finding names a subject, such as a skill or a station, exactly when its detector finds one, and never its own station',
       );
     }
 
@@ -171,6 +189,7 @@ export class UsageFinding implements UsageFindingParts {
       parts.stationId,
       parts.subject,
       parts.summary,
+      parts.proposal,
       { ...measure },
       parts.runs,
       parts.tasks,
@@ -201,7 +220,7 @@ export class UsageFinding implements UsageFindingParts {
   get about(): UsageFindingAbout | null {
     const kind = USAGE_DETECTOR_RULES[this.detector].subject;
 
-    return kind === null || this.subject === null
+    return kind === 'none' || this.subject === null
       ? null
       : { kind, name: this.subject };
   }
@@ -220,6 +239,7 @@ export class UsageFinding implements UsageFindingParts {
           stationId: this.stationId,
           subject: this.subject,
           summary: this.summary,
+          proposal: this.proposal,
           measure: this.measure,
           runs: this.runs,
           tasks: this.tasks,
@@ -235,6 +255,7 @@ export class UsageFinding implements UsageFindingParts {
     return (
       this.key === other.key &&
       this.summary === other.summary &&
+      this.proposal === other.proposal &&
       this.measure.value === other.measure.value &&
       this.measure.threshold === other.measure.threshold &&
       this.measure.unit === other.measure.unit &&

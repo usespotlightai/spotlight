@@ -4,6 +4,7 @@ import { patternPath } from '@/lib/maintenance';
 import { DELIVERY_ID, PLATFORM_ID, SLUG } from '@/mocks/world';
 import {
   FIXING_PATTERN_ID,
+  HAND_OFF_PATTERN_ID,
   PATTERN_ID,
   USAGE_PATTERN_ID,
 } from '@/mocks/world/patterns';
@@ -31,4 +32,9 @@ export const Fixing: StoryObj<typeof meta> = {
 export const FromUsage: StoryObj<typeof meta> = {
   name: 'From usage',
   args: { patternId: USAGE_PATTERN_ID },
+};
+
+export const HandOffBounce: StoryObj<typeof meta> = {
+  name: 'Hand-off bounce',
+  args: { patternId: HAND_OFF_PATTERN_ID },
 };

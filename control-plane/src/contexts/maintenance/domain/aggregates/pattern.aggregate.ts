@@ -8,7 +8,10 @@ import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-patt
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
-import type { PatternRoute } from '@maintenance/domain/value-objects/pattern-route';
+import type {
+  PatternRoute,
+  PatternRouteKind,
+} from '@maintenance/domain/value-objects/pattern-route';
 import type { PatternSource } from '@maintenance/domain/value-objects/pattern-source';
 import type { PatternType } from '@maintenance/domain/value-objects/pattern-type';
 import {
@@ -196,12 +199,41 @@ const ensureConsistentEvidence = (fields: PatternFields): void => {
   if (evidence.settling && !counted(evidence.settling.runs)) {
     throw inconsistent('counts a negative or broken number of runs settling');
   }
+
+  if (
+    evidence.settling &&
+    (evidence.settling.waitingFor === 'window-end') !==
+      (USAGE_DETECTOR_RULES[evidence.detector].settle.kind === 'time')
+  ) {
+    throw inconsistent('waits for what its settle window does not give');
+  }
 };
 
-const startedSettling = (finding: UsageFinding): UsageSettlingProgress => ({
-  runs: 0,
-  waitingFor: finding.agentFingerprint === null ? 'time' : 'runs-on-new-config',
-});
+const startedSettling = (finding: UsageFinding): UsageSettlingProgress => {
+  if (USAGE_DETECTOR_RULES[finding.detector].settle.kind === 'time') {
+    return { runs: 0, waitingFor: 'window-end' };
+  }
+
+  return {
+    runs: 0,
+    waitingFor:
+      finding.agentFingerprint === null ? 'time' : 'runs-on-new-config',
+  };
+};
+
+const routeKindOf = (
+  type: PatternType,
+  source: PatternSource,
+): PatternRouteKind => {
+  switch (type) {
+    case 'codebase':
+      return 'task';
+    case 'station':
+      return 'search';
+    case 'process':
+      return source === 'usage' ? 'team' : 'memory';
+  }
+};
 
 const sameProgress = (
   a: UsageSettlingProgress | null,
@@ -339,6 +371,16 @@ export class Pattern extends EventRecorder {
       throw inconsistent('is filed without its task');
     }
 
+    if (
+      fields.route !== null &&
+      (fields.route.kind === 'team') !==
+        (routeKindOf(fields.type, fields.evidence.source) === 'team')
+    ) {
+      throw inconsistent(
+        'went to the team without being a usage pattern about how the team works, or the other way round',
+      );
+    }
+
     return new Pattern(fields);
   }
 
@@ -436,6 +478,10 @@ export class Pattern extends EventRecorder {
     return evidence.source === 'corrections'
       ? new Date(Math.max(...evidence.members.map((each) => each.at.getTime())))
       : evidence.finding.to;
+  }
+
+  get filesTo(): PatternRouteKind {
+    return routeKindOf(this.s.type, this.s.evidence.source);
   }
 
   get fixedIn(): TaskId | null {
@@ -646,6 +692,12 @@ export class Pattern extends EventRecorder {
 
   filed(route: PatternRoute, now: Date): Pattern {
     this.ensureFileable(now);
+
+    if ((route.kind === 'team') !== (this.filesTo === 'team')) {
+      throw new InvalidPatternError(
+        'goes to the team only when the runs show how the team works',
+      );
+    }
 
     return this.settledFiled(route, now);
   }
@@ -916,6 +968,7 @@ export class Pattern extends EventRecorder {
           detector: evidence.detector,
           runs: tally.seen,
           tasks: tally.tasks,
+          proposal: evidence.finding.proposal,
         };
   }
 

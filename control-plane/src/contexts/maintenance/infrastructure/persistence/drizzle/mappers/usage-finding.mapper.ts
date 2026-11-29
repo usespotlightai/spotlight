@@ -1,0 +1,131 @@
+import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
+import type { UsageDetector } from '@maintenance/domain/value-objects/usage-detector';
+import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
+import type { UsageFindingColumn } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { InvalidIdentifierError } from '@shared-kernel/domain/exceptions/invalid-identifier.error';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+
+type Fields = Readonly<Record<string, unknown>>;
+
+const isFields = (value: unknown): value is Fields =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isText = (value: unknown): value is string => typeof value === 'string';
+
+const isTextOrNone = (value: unknown): value is string | null =>
+  value === null || isText(value);
+
+const isNumber = (value: unknown): value is number => typeof value === 'number';
+
+const isInstant = (value: unknown): value is string =>
+  isText(value) && !Number.isNaN(Date.parse(value));
+
+const isListOf = <T>(
+  value: unknown,
+  each: (item: unknown) => item is T,
+): value is readonly T[] => Array.isArray(value) && value.every(each);
+
+const isMeasure = (value: unknown): value is UsageFindingColumn['measure'] =>
+  isFields(value) &&
+  isNumber(value.value) &&
+  isNumber(value.threshold) &&
+  isText(value.unit) &&
+  isTextOrNone(value.currency);
+
+const isFact = (value: unknown): value is UsageFindingColumn['facts'][number] =>
+  isFields(value) && isText(value.label) && isText(value.value);
+
+const isExample = (
+  value: unknown,
+): value is UsageFindingColumn['examples'][number] =>
+  isFields(value) &&
+  isText(value.runId) &&
+  isText(value.taskId) &&
+  isText(value.note);
+
+const isFindingColumn = (value: unknown): value is UsageFindingColumn =>
+  isFields(value) &&
+  'subject' in value &&
+  isTextOrNone(value.subject) &&
+  'proposal' in value &&
+  isTextOrNone(value.proposal) &&
+  isMeasure(value.measure) &&
+  isNumber(value.runs) &&
+  isNumber(value.tasks) &&
+  isInstant(value.from) &&
+  isInstant(value.to) &&
+  'agentFingerprint' in value &&
+  isTextOrNone(value.agentFingerprint) &&
+  isListOf(value.facts, isFact) &&
+  isListOf(value.examples, isExample);
+
+const inconsistent = (reason: string): InconsistentStateError =>
+  new InconsistentStateError('pattern', reason);
+
+export interface StoredFinding {
+  readonly detector: UsageDetector;
+  readonly stationId: string;
+  readonly summary: string;
+  readonly finding: unknown;
+}
+
+export const findingOfColumn = (stored: StoredFinding): UsageFinding => {
+  const { finding } = stored;
+
+  if (!isFindingColumn(finding)) {
+    throw inconsistent('keeps a usage finding of a broken shape');
+  }
+
+  try {
+    return UsageFinding.of({
+      detector: stored.detector,
+      stationId: StationId.of(stored.stationId),
+      subject: finding.subject,
+      summary: stored.summary,
+      proposal: finding.proposal,
+      measure: finding.measure,
+      runs: finding.runs,
+      tasks: finding.tasks,
+      from: new Date(finding.from),
+      to: new Date(finding.to),
+      agentFingerprint: finding.agentFingerprint,
+      facts: finding.facts,
+      examples: finding.examples.map((each) => ({
+        runId: RunId.of(each.runId),
+        taskId: TaskId.of(each.taskId),
+        note: each.note,
+      })),
+    });
+  } catch (error) {
+    if (
+      error instanceof InvalidPatternError ||
+      error instanceof InvalidIdentifierError
+    ) {
+      throw inconsistent(
+        `keeps a usage finding that breaks a rule: ${error.message}`,
+      );
+    }
+
+    throw error;
+  }
+};
+
+export const findingColumnOf = (finding: UsageFinding): UsageFindingColumn => ({
+  subject: finding.subject,
+  proposal: finding.proposal,
+  measure: { ...finding.measure },
+  runs: finding.runs,
+  tasks: finding.tasks,
+  from: finding.from.toISOString(),
+  to: finding.to.toISOString(),
+  agentFingerprint: finding.agentFingerprint,
+  facts: finding.facts.map((each) => ({ ...each })),
+  examples: finding.examples.map((each) => ({
+    runId: each.runId.value,
+    taskId: each.taskId.value,
+    note: each.note,
+  })),
+});
