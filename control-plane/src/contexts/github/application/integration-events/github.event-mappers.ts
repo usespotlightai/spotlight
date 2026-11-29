@@ -5,6 +5,7 @@ import type { PullRequestPushed } from '@github/domain/events/pull-request-pushe
 import type { PullRequestReopened } from '@github/domain/events/pull-request-reopened.event';
 import type { PullRequestUpdated } from '@github/domain/events/pull-request-updated.event';
 import type { ReviewCommentReceived } from '@github/domain/events/review-comment-received.event';
+import type { ReviewSubmitted } from '@github/domain/events/review-submitted.event';
 import type { WorkspaceConnected } from '@github/domain/events/workspace-connected.event';
 import {
   PULL_REQUEST_CLOSED,
@@ -34,6 +35,10 @@ import {
   REVIEW_COMMENT_RECEIVED,
   type ReviewCommentReceivedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/review-comment-received.integration-event';
+import {
+  REVIEW_SUBMITTED,
+  type ReviewSubmittedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/review-submitted.integration-event';
 import {
   WORKSPACE_CONNECTED,
   type WorkspaceConnectedIntegrationEvent,
@@ -77,6 +82,25 @@ export const GITHUB_EVENT_MAPPERS = [
       byBot: comment.byBot,
       outside: comment.outside,
       writtenAt: comment.writtenAt?.toISOString() ?? null,
+    }),
+  ),
+  mapping<ReviewSubmitted>(
+    'pull-request.review-submitted',
+    ({
+      workspaceId,
+      pullRequest,
+      review,
+    }): ReviewSubmittedIntegrationEvent => ({
+      kind: REVIEW_SUBMITTED,
+      workspaceId: workspaceId.value,
+      pullRequest: pullRequest.value,
+      reviewId: review.id,
+      state: review.state,
+      body: review.body,
+      login: review.login,
+      byBot: review.byBot,
+      outside: review.outside,
+      submittedAt: review.submittedAt?.toISOString() ?? null,
     }),
   ),
   mapping<PullRequestClosed>(

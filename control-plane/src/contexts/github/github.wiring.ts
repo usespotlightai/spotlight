@@ -31,6 +31,10 @@ import {
   REPOSITORY_ACCESS,
   RepositoryAccessPort,
 } from '@github/application/ports/repository-access.port';
+import {
+  REPOSITORY_COLLABORATORS,
+  type RepositoryCollaboratorsPort,
+} from '@github/application/ports/repository-collaborators.port';
 import { REPOSITORY_CONTENTS } from '@github/application/ports/repository-contents.port';
 import { REPOSITORY_GIT } from '@github/application/ports/repository-git.port';
 import {
@@ -79,6 +83,7 @@ import { GitHubPullRequestReactions } from '@github/infrastructure/github/github
 import { GitHubPullRequestReviews } from '@github/infrastructure/github/github-pull-request-reviews';
 import { GitHubPullRequests } from '@github/infrastructure/github/github-pull-requests';
 import { GitHubReachableInstallations } from '@github/infrastructure/github/github-reachable-installations';
+import { GitHubRepositoryCollaborators } from '@github/infrastructure/github/github-repository-collaborators';
 import { GitHubRepositoryContents } from '@github/infrastructure/github/github-repository-contents';
 import { GitHubRepositorySettings } from '@github/infrastructure/github/github-repository-settings';
 import { GitHubReviewComments } from '@github/infrastructure/github/github-review-comments';
@@ -317,6 +322,7 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
       CHECK_RUNS,
       RepositoryVisibilities,
       PullRequestMergeability,
+      REPOSITORY_COLLABORATORS,
     ],
     useFactory: (
       parser: WebhookParserPort,
@@ -327,6 +333,7 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
       checkRuns: CheckRunsPort,
       visibilities: RepositoryVisibilities,
       mergeability: PullRequestMergeability,
+      collaborators: RepositoryCollaboratorsPort,
     ) =>
       new GitHubWebhooks(
         parser,
@@ -337,6 +344,7 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
         checkRuns,
         visibilities,
         mergeability,
+        collaborators,
       ),
   },
 
@@ -414,6 +422,13 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
     inject: [REPOSITORY_ACCESS],
     useFactory: (access: RepositoryAccessPort) =>
       new GitHubRepositorySettings(access),
+  },
+
+  {
+    provide: REPOSITORY_COLLABORATORS,
+    inject: [REPOSITORY_ACCESS],
+    useFactory: (access: RepositoryAccessPort) =>
+      new GitHubRepositoryCollaborators(access),
   },
 
   {

@@ -261,6 +261,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       TASK_GROUPINGS,
       ID_GENERATOR,
       TRANSACTION,
+      LOGGER,
     ],
     useFactory: (
       work: WorkPort,
@@ -270,6 +271,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       groupings: TaskGroupingRepository,
       ids: IdGeneratorPort,
       transaction: TransactionPort,
+      logger: LoggerPort,
     ) =>
       new RecordCorrections(
         work,
@@ -279,6 +281,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         groupings,
         ids,
         transaction,
+        logger,
       ),
   },
   {

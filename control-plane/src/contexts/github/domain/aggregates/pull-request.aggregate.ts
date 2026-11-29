@@ -14,6 +14,10 @@ import {
   type CommentPlace,
   ReviewCommentReceived,
 } from '@github/domain/events/review-comment-received.event';
+import {
+  type ReviewSaid,
+  ReviewSubmitted,
+} from '@github/domain/events/review-submitted.event';
 import { pastRetention } from '@github/domain/services/pull-request-retention';
 import {
   type RevertTarget,
@@ -452,15 +456,32 @@ export class PullRequest extends EventRecorder {
     return updated;
   }
 
-  recordReview(review: PullRequestReview): PullRequest {
+  recordReview(
+    review: PullRequestReview,
+    said: ReviewSaid | null = null,
+  ): PullRequest {
     if (this.props.reviews.some((each) => each.id === review.id)) {
       return this;
     }
 
-    return this.withEvent({
+    const recorded = this.withEvent({
       ...this.props,
       reviews: [...this.props.reviews, review],
     });
+
+    return said && nonEmpty(said.body.trim())
+      ? recorded.noticed(
+          new ReviewSubmitted(this.workspaceId, this.url, {
+            id: review.id,
+            state: review.state,
+            body: said.body,
+            login: review.login,
+            byBot: review.byBot,
+            outside: said.outside,
+            submittedAt: review.at,
+          }),
+        )
+      : recorded;
   }
 
   closedBy(closing: PullRequestClosing): PullRequest {
