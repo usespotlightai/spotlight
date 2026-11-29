@@ -56,9 +56,7 @@ export function TaskSkeleton({
 
           <div className={TASK_PROPERTIES}>
             <section className="flex flex-col gap-1.5">
-              <h2 className={TASK_PROPERTIES_HEADING}>
-                Properties
-              </h2>
+              <h2 className={TASK_PROPERTIES_HEADING}>Properties</h2>
 
               <PropertySkeleton lead={<StationIconSkeleton />} width="w-24" />
 

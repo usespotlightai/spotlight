@@ -722,9 +722,12 @@ describe('a proposal that waits for others', () => {
 
   it('names the existing tasks it waits for after the earlier proposals', () => {
     const first = proposed(1, 'Web 1/4');
-    const second = proposed(2, 'Web 2/4', [1], [
-      { taskId: 'task_api', title: 'API: add priority' },
-    ]);
+    const second = proposed(
+      2,
+      'Web 2/4',
+      [1],
+      [{ taskId: 'task_api', title: 'API: add priority' }],
+    );
 
     expect(
       second.proposal &&

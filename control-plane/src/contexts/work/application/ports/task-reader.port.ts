@@ -32,7 +32,7 @@ export interface TaskHoldSummary {
   readonly chatId: string | null;
 }
 
-export interface LinkedStationSummary {
+interface LinkedStationSummary {
   readonly color: string;
   readonly position: number;
   readonly count: number;

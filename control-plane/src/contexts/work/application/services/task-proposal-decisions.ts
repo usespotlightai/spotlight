@@ -18,7 +18,7 @@ export interface TaskProposalDecision {
   readonly userId: string;
 }
 
-export interface Decided {
+interface Decided {
   readonly by: UserId;
   readonly at: Date;
 }

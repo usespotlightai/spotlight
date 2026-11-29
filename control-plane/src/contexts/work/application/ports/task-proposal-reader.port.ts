@@ -4,7 +4,7 @@ import type { ProposalView } from '@work/application/ports/proposal-view';
 
 export const TASK_PROPOSAL_READER = Symbol('TASK_PROPOSAL_READER');
 
-export interface TaskProposalAttachmentView {
+interface TaskProposalAttachmentView {
   readonly id: string;
   readonly name: string;
   readonly contentType: string;

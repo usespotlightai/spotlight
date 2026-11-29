@@ -69,7 +69,7 @@ export interface TaskDto {
   readonly blockable: boolean;
 }
 
-export interface LinkedStationDto {
+interface LinkedStationDto {
   readonly color: string;
   readonly position: number;
   readonly count: number;

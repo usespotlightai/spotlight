@@ -1,4 +1,4 @@
-export interface ProposalBlockerView {
+interface ProposalBlockerView {
   readonly taskId: string;
   readonly title: string;
 }
