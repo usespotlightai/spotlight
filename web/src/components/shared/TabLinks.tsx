@@ -17,31 +17,20 @@ type TabLinksProps<T extends string> = {
   label: string;
   tabs: readonly TabLink<T>[];
   current: T;
-  variant?: 'pills' | 'underline';
   className?: string;
   onIntent?: (id: T) => void;
 };
 
-const LOOKS = {
-  pills: {
-    tab: 'flex h-7 shrink-0 items-center rounded-full border border-border bg-card px-2.5 font-medium text-[0.8rem] shadow-xs outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50',
-    current: 'bg-muted',
-  },
-  underline: {
-    tab: 'flex h-9 shrink-0 items-center px-2 text-muted-foreground text-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
-    current: 'text-foreground',
-  },
-} as const;
+const TAB =
+  'flex h-9 shrink-0 items-center px-2 text-muted-foreground text-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset';
 
 export function TabLinks<T extends string>({
   label,
   tabs,
   current,
-  variant = 'pills',
   className,
   onIntent,
 }: TabLinksProps<T>) {
-  const look = LOOKS[variant];
   const nav = useRef<HTMLElement>(null);
   const indicator = useTabIndicator(nav, current);
   const fade = useTabStrip(nav, current);
@@ -61,12 +50,12 @@ export function TabLinks<T extends string>({
           key={tab.id}
           tab={tab}
           current={tab.id === current}
-          className={cn(look.tab, tab.id === current && look.current)}
+          className={cn(TAB, tab.id === current && 'text-foreground')}
           onIntent={onIntent && tab.id !== current ? onIntent : undefined}
         />
       ))}
 
-      {variant === 'underline' && indicator && (
+      {indicator && (
         <TabUnderline left={indicator.left} width={indicator.width} />
       )}
     </nav>

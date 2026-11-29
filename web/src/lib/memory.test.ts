@@ -2,15 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
 import {
-  appliesTo,
-  authorOf,
   filterOf,
   memoryCounts,
-  memoryFilesOf,
   memoryPath,
   narrowed,
   type ProposedMemory,
   paramsOf,
+  scopeOf,
   placeTreeOf,
   proposalStateOf,
   proposalTitleOf,
@@ -43,19 +41,10 @@ const memory = (over: Partial<ProposedMemory> = {}): ProposedMemory => ({
   ...over,
 });
 
-describe('appliesTo and memoryFilesOf', () => {
-  it('says where a memory applies, and the files it is about', () => {
-    expect(appliesTo(memory())).toBe('The whole team');
-    expect(memoryFilesOf(memory())).toBeNull();
-
-    const scoped = memory({
-      scope: 'station',
-      repository: 'acme/api',
-      paths: ['src/uploads.ts'],
-    });
-    expect(appliesTo(scoped)).toBe('This station');
-    expect(memoryFilesOf(scoped)).toBe('src/uploads.ts in acme/api');
-    expect(memoryFilesOf(memory({ repository: 'acme/api' }))).toBe('acme/api');
+describe('scopeOf', () => {
+  it('says where a memory applies', () => {
+    expect(scopeOf(memory())).toBe('the whole team');
+    expect(scopeOf(memory({ scope: 'station' }))).toBe('this station');
   });
 });
 
@@ -63,16 +52,16 @@ describe('proposedSummary', () => {
   it('counts what the agent proposed, and what still waits', () => {
     expect(
       proposedSummary([memory(), memory({ id: 'memory_2' })], 'Claude Code'),
-    ).toBe('Claude Code proposed 2 memories · 2 to review');
+    ).toBe('Claude Code proposed 2 memories, 2 to review');
     expect(proposedSummary([memory({ state: 'approved' })])).toBe(
-      'The agent proposed 1 memory · all decided',
+      'The agent proposed 1 memory, all decided',
     );
   });
 });
 
 describe('proposalTitleOf', () => {
-  it('says it waits, then who decided it and how', () => {
-    expect(proposalTitleOf(memory())).toBe('Waiting for your approval');
+  it('asks while it waits, then says how it was decided, without naming who', () => {
+    expect(proposalTitleOf(memory())).toBe('Remember this?');
     expect(
       proposalTitleOf(
         memory({
@@ -80,7 +69,7 @@ describe('proposalTitleOf', () => {
           decision: { by: 'user_1', name: 'Maya Chen', at: '2026-09-27' },
         }),
       ),
-    ).toBe('Memory rejected by Maya Chen');
+    ).toBe('Dismissed');
     expect(
       proposalTitleOf(
         memory({
@@ -96,6 +85,18 @@ describe('proposalTitleOf', () => {
           decision: { by: 'user_1', name: 'Maya Chen', at: '2026-09-27' },
         }),
       ),
+    ).toBe('No longer applies');
+  });
+
+  it('asks to retire a memory, and names it once retired', () => {
+    const retires = { memoryId: 'memory_9', handle: 'M-9', reason: 'Wrong.' };
+
+    expect(proposalTitleOf(memory({ retires }))).toBe('Retire M-9?');
+    expect(proposalTitleOf(memory({ retires, state: 'approved' }))).toBe(
+      'Retired M-9',
+    );
+    expect(
+      proposalTitleOf(memory({ retires, inactiveMemories: ['M-9'] })),
     ).toBe('No longer applies');
   });
 });
@@ -248,25 +249,6 @@ describe('placeTreeOf', () => {
         },
       ],
     });
-  });
-});
-
-describe('authorOf', () => {
-  it('names the teammate who wrote the note, and names another tool as the author of a note from it', () => {
-    expect(
-      authorOf({
-        position: 1,
-        by: 'person',
-        author: { id: 'user_1', name: 'Maya Chen', image: null },
-        text: 'A.',
-      }),
-    ).toBe('Maya Chen');
-    expect(
-      authorOf({ position: 1, by: 'person', author: null, text: 'A.' }),
-    ).toBe('A teammate');
-    expect(
-      authorOf({ position: 2, by: 'world', author: null, text: 'B.' }),
-    ).toBe('Another tool');
   });
 });
 

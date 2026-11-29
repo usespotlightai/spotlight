@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import { FilterMenu } from '@/components/shared/filter/FilterMenu';
 import { FilterRow } from '@/components/shared/filter/FilterRow';
 import { ChoiceSelect } from '@/components/shared/form/ChoiceSelect';
-import { Pill } from '@/components/shared/Pill';
+import { Tag } from '@/components/shared/Tag';
 import { formatDay } from '@/lib/date-format';
 import {
   formatAuthor,
@@ -57,7 +57,7 @@ export function PullRequestFilters({
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {others.map((key) => (
-        <Pill key={key} className="h-6 text-xs text-foreground">
+        <Tag key={key} className="text-foreground">
           <span className="text-muted-foreground">
             {pullRequestFilterLabel(key)}
           </span>
@@ -72,7 +72,7 @@ export function PullRequestFilters({
           >
             <X aria-hidden className="size-3" />
           </button>
-        </Pill>
+        </Tag>
       ))}
 
       <FilterMenu

@@ -2,10 +2,8 @@ import { Wrench } from 'lucide-react';
 
 import { EmptyFrame } from '@/components/shared/EmptyFrame';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { TrailLink } from '@/components/shell/layout/TrailLink';
-import { buttonVariants } from '@/components/ui/button-variants';
+import { ButtonLink } from '@/components/ui/button-link';
 import { teamSettingsPath } from '@/lib/settings';
-import { cn } from '@/lib/utils';
 
 type NoToolsUsedProps = {
   slug: string;
@@ -19,15 +17,12 @@ export function NoToolsUsed({ slug, teamId }: NoToolsUsedProps) {
         icon={Wrench}
         title="No skills or MCP servers used in this period"
         action={
-          <TrailLink
+          <ButtonLink
             to={teamSettingsPath(slug, teamId, 'skills')}
-            className={cn(
-              buttonVariants({ variant: 'outline', size: 'sm' }),
-              'rounded-full bg-card shadow-none',
-            )}
+            variant="outline"
           >
             See the team’s skills
-          </TrailLink>
+          </ButtonLink>
         }
       >
         Skill reads and MCP server calls show here once a station enables skills

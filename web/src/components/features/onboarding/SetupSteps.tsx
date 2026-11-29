@@ -1,14 +1,10 @@
 import { Check, ChevronDown } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 
 import { ConfigFolderForm } from '@/components/features/onboarding/ConfigFolderForm';
 import { InstallGitHubLink } from '@/components/features/onboarding/InstallGitHubLink';
 import { MissingAppPermissions } from '@/components/features/onboarding/MissingAppPermissions';
-import {
-  SETUP_CONTROL,
-  setupLinkClass,
-} from '@/components/features/onboarding/setup-control';
 import {
   SetupAbout,
   type SetupAboutProps,
@@ -17,6 +13,7 @@ import { SetupStepsSkeleton } from '@/components/features/onboarding/SetupStepsS
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { DisabledReasonTooltip } from '@/components/shared/DisabledReasonTooltip';
 import { Button } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button-link';
 import { useGitHub } from '@/hooks/api/useGitHub';
 import { useOnboarding } from '@/hooks/api/useOnboarding';
 import type {
@@ -176,22 +173,17 @@ export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
 
     if (nonEmpty(chat?.pullRequest)) {
       return (
-        <a
-          href={chat.pullRequest}
-          target="_blank"
-          rel="noreferrer"
-          className={setupLinkClass}
-        >
+        <ButtonLink href={chat.pullRequest} variant="outline">
           Open pull request
-        </a>
+        </ButtonLink>
       );
     }
 
     if (nonEmpty(chat?.id)) {
       return (
-        <Link to={chatPath(slug, teamId, chat.id)} className={setupLinkClass}>
+        <ButtonLink to={chatPath(slug, teamId, chat.id)} variant="outline">
           Open setup chat
-        </Link>
+        </ButtonLink>
       );
     }
 
@@ -229,12 +221,7 @@ export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
     return (
       <DisabledReasonTooltip reason={SETUP_REFUSALS[refusal]}>
         {(describedBy) => (
-          <Button
-            size="sm"
-            disabled
-            aria-describedby={describedBy}
-            className={SETUP_CONTROL}
-          >
+          <Button disabled aria-describedby={describedBy}>
             Continue in chat
           </Button>
         )}
@@ -244,13 +231,7 @@ export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
 
   const goAndDoIt = (step: SetupStepResponseDto): ReactNode => {
     if (step.key === 'github') {
-      return (
-        <InstallGitHubLink
-          slug={slug}
-          teamId={teamId}
-          className={SETUP_CONTROL}
-        />
-      );
+      return <InstallGitHubLink slug={slug} teamId={teamId} />;
     }
 
     if (step.key === 'configuration') {
@@ -258,9 +239,9 @@ export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
     }
 
     return (
-      <Link to={runnersPath(slug)} className={setupLinkClass}>
+      <ButtonLink to={runnersPath(slug)} variant="outline">
         Go to runners
-      </Link>
+      </ButtonLink>
     );
   };
 

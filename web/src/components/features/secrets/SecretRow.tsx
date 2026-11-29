@@ -2,11 +2,11 @@ import { LockKeyhole, TriangleAlert } from 'lucide-react';
 import type { ComponentProps } from 'react';
 
 import { SettingsRow } from '@/components/features/settings/SettingsRow';
-import { PillButton } from '@/components/shared/PillButton';
 import { RowIcon } from '@/components/shared/RowIcon';
 import { WarningTooltip } from '@/components/shared/WarningTooltip';
 import { WithTooltip } from '@/components/shared/WithTooltip';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
+import { Button } from '@/components/ui/button';
 import { nonEmpty } from '@/lib/non-empty';
 import { runnersPath } from '@/lib/runner';
 import {
@@ -59,20 +59,22 @@ function Unreached({ slug, secret, note }: UnreachedProps) {
   );
 }
 
-type SetValueButtonProps = ComponentProps<typeof PillButton> & {
+type SetValueButtonProps = ComponentProps<typeof Button> & {
   secret: WorkspaceSecret;
   onSetValue: () => void;
 };
 
 function SetValueButton({ secret, onSetValue, ...props }: SetValueButtonProps) {
   return (
-    <PillButton
+    <Button
+      variant="outline"
+      size="sm"
       {...props}
       aria-label={`${setValueLabel(secret)} of ${secret.name}`}
       onClick={onSetValue}
     >
       {setValueLabel(secret)}
-    </PillButton>
+    </Button>
   );
 }
 

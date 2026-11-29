@@ -3,8 +3,8 @@ import { CircleArrowRight, CircleSlash, type LucideIcon } from 'lucide-react';
 import { StationIcon } from '@/components/features/board/column/StationIcon';
 import { OnHoldPill } from '@/components/features/hold/OnHoldPill';
 import { RunPendingMarker } from '@/components/features/runs/RunPendingMarker';
-import { Pill } from '@/components/shared/Pill';
 import { ProgressState } from '@/components/shared/ProgressState';
+import { Tag } from '@/components/shared/Tag';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useMenuActions } from '@/hooks/useMenuActions';
 import { useOpenIntent } from '@/hooks/useOpenIntent';
@@ -127,8 +127,8 @@ function EndedPill({ run }: { run: Run }) {
   }
 
   return (
-    <Pill lead={<Icon className="size-3.5 shrink-0" aria-hidden />}>
+    <Tag lead={<Icon className="size-3.5 shrink-0" aria-hidden />}>
       {status}
-    </Pill>
+    </Tag>
   );
 }

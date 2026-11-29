@@ -1,0 +1,49 @@
+import { MemoryDecision } from '@/components/features/inbox/memories/MemoryDecision';
+import { useMemoryReviews } from '@/hooks/api/useMemoryReview';
+import type { DockedDecision } from '@/lib/decision-tray';
+import { memoryDecisionId, undecided } from '@/lib/memory';
+
+type DockedMemoriesOf = {
+  slug: string;
+  teamId: string;
+  taskId: string;
+  runIds: readonly string[];
+  runTitle: string;
+};
+
+export function useDockedMemories({
+  slug,
+  teamId,
+  taskId,
+  runIds,
+  runTitle,
+}: DockedMemoriesOf): DockedDecision[] {
+  const reviews = useMemoryReviews(teamId, taskId, runIds);
+
+  return runIds.flatMap((runId, run) =>
+    (reviews[run]?.data?.memories ?? []).flatMap(
+      (memory, at): DockedDecision[] =>
+        undecided(memory)
+          ? [
+              {
+                id: memoryDecisionId(memory),
+                kind: 'Memory proposal',
+                label: `Memory ${at + 1}`,
+                group: 'Memories proposed',
+                content: (
+                  <MemoryDecision
+                    slug={slug}
+                    teamId={teamId}
+                    taskId={taskId}
+                    runId={runId}
+                    runTitle={runTitle}
+                    memory={memory}
+                    position={at + 1}
+                  />
+                ),
+              },
+            ]
+          : [],
+    ),
+  );
+}

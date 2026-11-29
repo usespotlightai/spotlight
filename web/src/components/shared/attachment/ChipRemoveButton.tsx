@@ -21,8 +21,8 @@ export function ChipRemoveButton({ label, onRemove }: ChipRemoveButtonProps) {
           <Button
             type="button"
             variant="ghost"
-            size="icon-xs"
-            className="-mr-1 rounded-full text-muted-foreground"
+            size="icon-sm"
+            className="-mr-1 text-muted-foreground"
             onClick={onRemove}
             aria-label={label}
           />

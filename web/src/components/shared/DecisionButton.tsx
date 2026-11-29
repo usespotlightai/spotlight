@@ -1,23 +1,20 @@
-import { type ComponentProps, use } from 'react';
+import type { ComponentProps } from 'react';
 
-import { PillButton } from '@/components/shared/PillButton';
-import { DockedContext } from '@/lib/decision-tray';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 export function DecisionButton({
   className,
   variant = 'outline',
   ...props
-}: ComponentProps<typeof PillButton>) {
-  const docked = use(DockedContext) !== null;
-  const quiet = docked && variant === 'outline';
+}: ComponentProps<typeof Button>) {
+  const quiet = variant === 'outline';
 
   return (
-    <PillButton
+    <Button
       variant={quiet ? 'ghost' : variant}
       className={cn(
-        'h-7 min-w-18 px-3 text-sm pointer-coarse:h-9',
-        docked ? 'rounded-full' : 'rounded-md shadow-xs',
+        'min-w-18',
         quiet && 'text-muted-foreground hover:text-foreground',
         className,
       )}

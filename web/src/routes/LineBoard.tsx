@@ -8,8 +8,8 @@ import { NotFound } from '@/components/features/board/NotFound';
 import { AddTaskDialog } from '@/components/features/board/task/AddTaskDialog';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { PageNotice } from '@/components/shared/PageNotice';
+import { SegmentedTabs } from '@/components/shared/SegmentedTabs';
 import { TrailSkeleton } from '@/components/shared/skeleton/TrailSkeleton';
-import { ViewPills } from '@/components/shared/ViewPills';
 import { Breadcrumbs } from '@/components/shell/layout/Breadcrumbs';
 import { PageHeader } from '@/components/shell/layout/PageHeader';
 import { useLines } from '@/hooks/api/useLines';
@@ -96,7 +96,7 @@ export function LineBoard() {
         }
       />
 
-      <ViewPills
+      <SegmentedTabs
         views={BOARD_VIEWS}
         current={view}
         onChange={(next) => {

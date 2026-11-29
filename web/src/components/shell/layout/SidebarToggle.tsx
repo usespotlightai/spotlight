@@ -44,7 +44,7 @@ export function SidebarToggle({
     <Button
       ref={ref}
       variant="ghost"
-      size="icon-sm"
+      size="icon-md"
       aria-label={label}
       aria-expanded={!collapsed}
       aria-controls={controls}

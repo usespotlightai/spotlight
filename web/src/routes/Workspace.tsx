@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link, useMatch, useParams } from 'react-router';
+import { useMatch, useParams } from 'react-router';
 
 import { SettingUpWorkspace } from '@/components/features/onboarding/SettingUpWorkspace';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
@@ -13,7 +13,7 @@ import { AppTabStrip } from '@/components/shell/tabs/AppTabStrip';
 import { SplitDropZones } from '@/components/shell/tabs/SplitDropZones';
 import { TabDrag } from '@/components/shell/tabs/TabDrag';
 import { TabPane } from '@/components/shell/tabs/TabPane';
-import { buttonVariants } from '@/components/ui/button-variants';
+import { ButtonLink } from '@/components/ui/button-link';
 import { useSettingUp } from '@/hooks/api/useSettingUp';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
 import { useAppTabs } from '@/hooks/useAppTabs';
@@ -29,7 +29,6 @@ import { useWorkspaceOverlays } from '@/hooks/useWorkspaceOverlays';
 import type { SplitSide } from '@/lib/app-tabs';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
-import { cn } from '@/lib/utils';
 import { WORKSPACE_URL_PREFIX } from '@/lib/workspace';
 
 type WorkspaceProps = {
@@ -129,15 +128,9 @@ export function Workspace({ pages }: WorkspaceProps) {
           No workspace exists at {WORKSPACE_URL_PREFIX}
           {slug}, or you’re not a member of it.
         </p>
-        <Link
-          to="/workspaces/new"
-          className={cn(
-            buttonVariants({ variant: 'outline' }),
-            'rounded-full bg-white',
-          )}
-        >
+        <ButtonLink to="/workspaces/new" variant="outline">
           Create a workspace
-        </Link>
+        </ButtonLink>
       </main>
     );
   }

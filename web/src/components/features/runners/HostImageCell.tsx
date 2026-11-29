@@ -1,9 +1,8 @@
 import { useRef } from 'react';
 
-import { COMPACT_PILL } from '@/components/features/runners/columns';
 import { ImagePill } from '@/components/features/runners/ImagePill';
 import { UnavailableImagesPill } from '@/components/features/runners/UnavailableImagesPill';
-import { Pill } from '@/components/shared/Pill';
+import { Tag } from '@/components/shared/Tag';
 import { useOverflows } from '@/hooks/useOverflows';
 import type { HostImageResponseDto } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
@@ -51,9 +50,7 @@ export function HostImageCell({
         />
       )}
 
-      {others.length > 0 && (
-        <Pill className={COMPACT_PILL}>+{others.length}</Pill>
-      )}
+      {others.length > 0 && <Tag size="compact">+{others.length}</Tag>}
 
       {unavailable.length > 0 && (
         <UnavailableImagesPill unavailable={unavailable} className="shrink-0">

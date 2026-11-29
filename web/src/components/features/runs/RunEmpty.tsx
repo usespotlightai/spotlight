@@ -1,9 +1,7 @@
-import { TrailLink } from '@/components/shell/layout/TrailLink';
-import { buttonVariants } from '@/components/ui/button-variants';
+import { ButtonLink } from '@/components/ui/button-link';
 import { nonEmpty } from '@/lib/non-empty';
 import { idleNoteOf, type TeamRun } from '@/lib/run';
 import { taskPath } from '@/lib/task';
-import { cn } from '@/lib/utils';
 
 type RunEmptyProps = {
   slug: string;
@@ -17,15 +15,9 @@ export function RunEmpty({ slug, teamId, run }: RunEmptyProps) {
       <p className="text-muted-foreground text-sm">{idleNoteOf(run)}</p>
 
       {nonEmpty(run.taskId) && (
-        <TrailLink
-          to={taskPath(slug, teamId, run.taskId)}
-          className={cn(
-            buttonVariants({ variant: 'outline', size: 'sm' }),
-            'rounded-full bg-card shadow-none',
-          )}
-        >
+        <ButtonLink to={taskPath(slug, teamId, run.taskId)} variant="outline">
           Open the task
-        </TrailLink>
+        </ButtonLink>
       )}
     </div>
   );

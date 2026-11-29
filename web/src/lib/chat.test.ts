@@ -8,7 +8,6 @@ import {
   decidedIn,
   momentsOf,
   pullRequestNameOf,
-  pullRequestStationOf,
   pullRequestTitleOf,
   phaseOf,
   promptHandedOver,
@@ -332,13 +331,9 @@ describe('a pull request the agent opened', () => {
   });
 
   it('says where its task stands', () => {
-    expect(pullRequestTitleOf(PULL_REQUEST)).toBe('On hold for this chat');
+    expect(pullRequestTitleOf(PULL_REQUEST)).toBe('Hand this to the line?');
     expect(pullRequestTitleOf({ ...PULL_REQUEST, state: 'line' })).toBe(
       'Handed to the line',
-    );
-    expect(pullRequestStationOf(PULL_REQUEST)).toBe('Default › Code review');
-    expect(pullRequestStationOf({ ...PULL_REQUEST, stationName: null })).toBe(
-      null,
     );
   });
 

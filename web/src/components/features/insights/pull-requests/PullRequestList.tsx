@@ -76,8 +76,6 @@ export function PullRequestList({
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
-                  className="rounded-full bg-card"
                   onClick={() => onView({ ...view, filter: {}, page: 1 })}
                 >
                   Show every pull request

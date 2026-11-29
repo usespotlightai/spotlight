@@ -98,14 +98,23 @@ describe('ChatProposal', () => {
     showing();
 
     expect(screen.getByText('Back off exponentially')).toBeInTheDocument();
-    expect(screen.getByText('Default › Backlog')).toBeInTheDocument();
-    expect(screen.getByText('Waiting for your approval')).toBeInTheDocument();
+    expect(screen.getByText('Backlog')).toHaveAttribute('data-slot', 'mention');
+    expect(screen.getByText('Default')).toHaveAttribute('data-slot', 'mention');
+    expect(
+      screen.getByText(
+        (_, element) =>
+          element?.tagName === 'P' &&
+          /^Back off exponentially starts at Backlog in Default\b/.test(
+            element.textContent,
+          ),
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Create this task?')).toBeInTheDocument();
   });
 
   it('shows the files the task will be given', () => {
     render(proposing(OPEN, [MOCKUP]));
 
-    expect(screen.getByText('Files')).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'View mockup.png' }),
     ).toBeInTheDocument();
@@ -114,14 +123,16 @@ describe('ChatProposal', () => {
   it('names the proposals the task waits for', () => {
     render(proposing({ ...OPEN, blockedBy: [1] }, [], ['Web 1/4']));
 
-    expect(screen.getByText('Blocked by')).toBeInTheDocument();
-    expect(screen.getByText('Web 1/4')).toBeInTheDocument();
+    expect(screen.getByText('Web 1/4')).toHaveAttribute('data-slot', 'mention');
+    expect(screen.getByText(/, after\s*\.$/)).toBeInTheDocument();
   });
 
   it('shows no files where the proposal has none', () => {
     showing();
 
-    expect(screen.queryByText('Files')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /^View / }),
+    ).not.toBeInTheDocument();
   });
 
   it('creates the proposed task on request', async () => {
@@ -268,7 +279,9 @@ describe('ChatProposal', () => {
   it('cannot create a task at a station that is gone', () => {
     showing({ ...OPEN, lineName: null, stationName: null });
 
-    expect(screen.getByText('Station deleted')).toBeInTheDocument();
+    expect(
+      screen.getByText(/at a station that was deleted/),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create task' })).toBeDisabled();
   });
 

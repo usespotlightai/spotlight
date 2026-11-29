@@ -155,7 +155,7 @@ export function ChatInput({
               onAttach={message.attach}
               disabled={locked}
               icon={<Plus className="size-4" />}
-              className="size-7 rounded-full border border-border text-muted-foreground"
+              className="text-muted-foreground"
             />
           </ChatInputArea>
 

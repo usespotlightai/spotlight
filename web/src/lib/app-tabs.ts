@@ -314,6 +314,14 @@ export const tabPathOf = (
     : null;
 };
 
+export const TAB_LINKS_ATTRIBUTE = 'data-links-open-tabs-outside';
+
+export const tabLinksOutside = (
+  path: string,
+): Record<typeof TAB_LINKS_ATTRIBUTE, string> => ({
+  [TAB_LINKS_ATTRIBUTE]: path,
+});
+
 export type WorkspaceLink = { readonly href: string; readonly path: string };
 
 const LINK_ATTRIBUTE = 'data-link';

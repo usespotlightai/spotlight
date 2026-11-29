@@ -84,12 +84,11 @@ export function MemberConfirmDialog({
         )}
 
         <DialogFooter>
-          <DialogClose render={<Button variant="outline" size="sm" />}>
+          <DialogClose render={<Button variant="outline" />}>
             Cancel
           </DialogClose>
           <Button
             variant={wording?.destructive ? 'destructive' : 'default'}
-            size="sm"
             disabled={!change || pending}
             onClick={onConfirm}
           >

@@ -38,7 +38,7 @@ export function EnterUserCode() {
         type="submit"
         size="lg"
         disabled={code === ''}
-        className="self-center rounded-full px-6"
+        className="self-center"
       >
         Continue
       </Button>

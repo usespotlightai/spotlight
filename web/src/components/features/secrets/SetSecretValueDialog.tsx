@@ -100,10 +100,10 @@ export function SetSecretValueDialog({
           </div>
 
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" size="sm" />}>
+            <DialogClose render={<Button variant="outline" />}>
               Cancel
             </DialogClose>
-            <Button type="submit" size="sm" disabled={!sendable}>
+            <Button type="submit" disabled={!sendable}>
               {busy ? 'Saving…' : 'Save value'}
             </Button>
           </DialogFooter>

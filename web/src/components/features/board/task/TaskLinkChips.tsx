@@ -1,6 +1,6 @@
 import { BlockedMark } from '@/components/features/board/task/BlockedMark';
 import { BlockingMark } from '@/components/features/board/task/BlockingMark';
-import { Pill } from '@/components/shared/Pill';
+import { Tag } from '@/components/shared/Tag';
 import { WithTooltip } from '@/components/shared/WithTooltip';
 import { blockedByNote, blocksNote, type Task } from '@/lib/task';
 
@@ -17,9 +17,7 @@ export function TaskLinkChips({ task }: TaskLinkChipsProps) {
       {blocked && (
         <WithTooltip tooltip={blocked} named="Blocked">
           <span role="img" aria-label="Blocked" className="flex shrink-0">
-            <Pill lead={<BlockedMark />} className="tabular-nums">
-              {task.blockedBy.length}
-            </Pill>
+            <Tag lead={<BlockedMark />}>{task.blockedBy.length}</Tag>
           </span>
         </WithTooltip>
       )}
@@ -27,9 +25,7 @@ export function TaskLinkChips({ task }: TaskLinkChipsProps) {
       {blocking && (
         <WithTooltip tooltip={blocking} named="Blocking">
           <span role="img" aria-label="Blocking" className="flex shrink-0">
-            <Pill lead={<BlockingMark />} className="tabular-nums">
-              {task.blocks.length}
-            </Pill>
+            <Tag lead={<BlockingMark />}>{task.blocks.length}</Tag>
           </span>
         </WithTooltip>
       )}

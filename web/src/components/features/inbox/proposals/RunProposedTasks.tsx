@@ -1,5 +1,5 @@
 import { ListPlus } from 'lucide-react';
-import { type RefObject, use, useRef, useState } from 'react';
+import { type RefObject, useRef, useState } from 'react';
 
 import { TaskRunProposal } from '@/components/features/agent/TaskRunProposal';
 import { RunProposedTasksSkeleton } from '@/components/features/inbox/proposals/RunProposedTasksSkeleton';
@@ -8,7 +8,6 @@ import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { Dockable } from '@/components/shared/decision-tray/Dockable';
 import { DisclosureToggle } from '@/components/shared/DisclosureToggle';
 import { useTaskProposals } from '@/hooks/api/useTaskProposals';
-import { DecisionTrayContext, dockedRuns } from '@/lib/decision-tray';
 import { failed, loading } from '@/lib/query';
 import {
   ofRun,
@@ -37,10 +36,6 @@ export function RunProposedTasks({
   const query = useTaskProposals(teamId, taskId);
   const all = query.data ?? [];
   const proposals = ofRun(all, runId);
-  const runs = dockedRuns(
-    use(DecisionTrayContext),
-    proposals.map(taskProposalDecisionId),
-  );
 
   if (loading(query)) {
     return <RunProposedTasksSkeleton />;
@@ -70,27 +65,20 @@ export function RunProposedTasks({
 
       <Collapsible open={open} appear={false}>
         <ul className="flex flex-col gap-3 pt-3">
-          {proposals.map((entry) => {
-            const id = taskProposalDecisionId(entry);
-            const run = runs.get(id);
-
-            return (
-              run !== 0 && (
-                <li key={entry.number}>
-                  <Dockable id={id} run={run}>
-                    <TaskRunProposal
-                      slug={slug}
-                      teamId={teamId}
-                      taskId={taskId}
-                      entry={entry}
-                      blockerTitles={waitedForIn(all, entry)}
-                      awaiting={awaiting ?? own}
-                    />
-                  </Dockable>
-                </li>
-              )
-            );
-          })}
+          {proposals.map((entry) => (
+            <li key={entry.number}>
+              <Dockable id={taskProposalDecisionId(entry)}>
+                <TaskRunProposal
+                  slug={slug}
+                  teamId={teamId}
+                  taskId={taskId}
+                  entry={entry}
+                  blockerTitles={waitedForIn(all, entry)}
+                  awaiting={awaiting ?? own}
+                />
+              </Dockable>
+            </li>
+          ))}
         </ul>
       </Collapsible>
     </div>

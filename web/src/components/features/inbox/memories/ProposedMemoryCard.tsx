@@ -19,6 +19,7 @@ import {
   proposalStatusOf,
   proposalTitleOf,
   undecided,
+  type SourceRun,
 } from '@/lib/memory';
 import { NOT_DECIDED, SettledPartContext } from '@/lib/settled-part';
 import { cn } from '@/lib/utils';
@@ -26,6 +27,7 @@ import { cn } from '@/lib/utils';
 type ProposedMemoryCardProps = {
   memory: ProposedMemory;
   position: number;
+  run: SourceRun;
   pending: boolean;
   onApprove: (body?: string) => void;
   onReject: () => void;
@@ -58,6 +60,7 @@ function ProposedMemoryTitle({
 export function ProposedMemoryCard({
   memory,
   position,
+  run,
   pending,
   onApprove,
   onReject,
@@ -88,7 +91,6 @@ export function ProposedMemoryCard({
       )}
     >
       <DecisionHeader
-        className={cn(folded && 'mb-0')}
         title={<ProposedMemoryTitle memory={memory} folded={folded} />}
         trailing={
           !editing && (
@@ -97,7 +99,11 @@ export function ProposedMemoryCard({
                 copy={{ text: memory.body, label: `Copy memory ${position}` }}
                 editLabel={`Edit memory ${position}`}
                 pending={pending}
-                onEdit={memory.editable ? () => setEditing(true) : undefined}
+                onEdit={
+                  memory.editable && approvable(memory)
+                    ? () => setEditing(true)
+                    : undefined
+                }
                 restoreLabel={`Restore memory ${position}`}
                 onRestore={
                   rejected
@@ -122,9 +128,10 @@ export function ProposedMemoryCard({
       />
 
       <Collapsible open={!folded} appear={false}>
-        <div className="pt-1.5">
+        <div className="pt-2">
           <ProposedMemoryFacts
             memory={memory}
+            run={run}
             editing={editing}
             pending={pending}
             body={body}
@@ -137,13 +144,17 @@ export function ProposedMemoryCard({
       <RetirementLapsedNote inactive={lapsedRetirementsOf(memory)} />
 
       <Collapsible open={open} appear={false}>
-        <div className="pt-3">
+        <div className="pt-2">
           <ProposedMemoryControls
             position={position}
             pending={pending}
             editing={editing}
             ready={ready}
             bodyId={bodyId}
+            approvalShown={
+              memory.state !== 'lapsed' &&
+              lapsedRetirementsOf(memory).length === 0
+            }
             onApprove={
               approvable(memory)
                 ? () => {

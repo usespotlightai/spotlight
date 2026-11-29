@@ -1,7 +1,7 @@
 import { RunnerList } from '@/components/features/runners/RunnerList';
 import { RunnerListSkeleton } from '@/components/features/runners/RunnerListSkeleton';
 import { Notice } from '@/components/shared/Notice';
-import { ViewPills } from '@/components/shared/ViewPills';
+import { SegmentedTabs } from '@/components/shared/SegmentedTabs';
 import {
   type Host,
   hostInFilter,
@@ -41,7 +41,11 @@ export function FilteredRunners({
 
   return (
     <>
-      <ViewPills views={RUNNER_FILTERS} current={filter} onChange={onFilter} />
+      <SegmentedTabs
+        views={RUNNER_FILTERS}
+        current={filter}
+        onChange={onFilter}
+      />
 
       {loading ? (
         <RunnerListSkeleton />

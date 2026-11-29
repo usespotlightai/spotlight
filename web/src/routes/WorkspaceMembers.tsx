@@ -9,7 +9,7 @@ import { SuspendedMembers } from '@/components/features/members/SuspendedMembers
 import { SettingsPage } from '@/components/features/settings/SettingsPage';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
-import { SectionButton } from '@/components/shared/SectionButton';
+import { Button } from '@/components/ui/button';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
 import { useWorkspaceInvites } from '@/hooks/api/useWorkspaceInvites';
 import { useWorkspaceMembers } from '@/hooks/api/useWorkspaceMembers';
@@ -60,9 +60,13 @@ export function WorkspaceMembers() {
   const actions = (
     <span className="flex items-center gap-2">
       <MembersFilterMenu />
-      <SectionButton onClick={() => setInviting(true)} disabled={!admin}>
+      <Button
+        variant="outline"
+        onClick={() => setInviting(true)}
+        disabled={!admin}
+      >
         Invite people
-      </SectionButton>
+      </Button>
     </span>
   );
 

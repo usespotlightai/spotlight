@@ -81,6 +81,18 @@ const APPROVAL = {
   askedOf: null,
 };
 
+const trayNamed = (name: string): HTMLElement => {
+  const tray = screen
+    .getAllByRole('region', { name })
+    .find((each) => each.dataset.slot === 'decision-tray');
+
+  if (!tray) {
+    throw new Error(`no decision tray named ${name}`);
+  }
+
+  return tray;
+};
+
 const CLOSING: AfterRun = {
   runId: 'run_1',
   content: <p>How the run went</p>,
@@ -199,7 +211,7 @@ describe('Conversation', () => {
     expect(onDecide).toHaveBeenCalledWith({ approve: true, body: '', ask: 0 });
   });
 
-  it('docks only the newest ask, and says why an older approval waits on nothing', async () => {
+  it('docks only the newest ask, and titles an older approval as no longer applying', async () => {
     const onDecide = vi.fn();
     showing(
       [
@@ -218,10 +230,10 @@ describe('Conversation', () => {
       screen.queryByRole('button', { name: 'Approve linear.comment' }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText('The run asked for something newer since.'),
+      screen.getByRole('heading', { name: 'No longer applies' }),
     ).toBeVisible();
 
-    const tray = screen.getByRole('region', { name: 'Approval' });
+    const tray = trayNamed('github.merge');
     await userEvent.click(
       within(tray).getByRole('button', { name: 'Approve github.merge' }),
     );
@@ -229,18 +241,40 @@ describe('Conversation', () => {
     expect(onDecide).toHaveBeenCalledWith({ approve: true, body: '', ask: 2 });
   });
 
-  it('docks an open approval above the text bar, with a pill where it was asked', () => {
+  it('docks an open approval above the text bar, with a pill named by its tool where it was asked', () => {
     showing([{ ...note(0, AT), form: 'approval', approval: APPROVAL }], {
       pending: false,
       onDecide: vi.fn(),
     });
 
-    const tray = screen.getByRole('region', { name: 'Approval' });
+    const tray = trayNamed('linear.comment');
     expect(tray).toHaveAttribute('data-slot', 'decision-tray');
     expect(
       within(tray).getByRole('button', { name: 'Approve linear.comment' }),
     ).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Show Approval' })).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Waiting for you linear.comment' }),
+    ).toBeVisible();
+  });
+
+  it('names a docked approval by its intent as a question, where the agent gave one', () => {
+    showing(
+      [
+        {
+          ...note(0, AT),
+          form: 'approval',
+          approval: { ...APPROVAL, intent: 'post the fix on ENG-12' },
+        },
+      ],
+      { pending: false, onDecide: vi.fn() },
+    );
+
+    expect(trayNamed('Post the fix on ENG-12?')).toBeVisible();
+    expect(
+      screen.getByRole('button', {
+        name: 'Waiting for you Post the fix on ENG-12?',
+      }),
+    ).toBeVisible();
   });
 
   it('says nothing more on a decided approval once the run asks again', () => {
@@ -258,7 +292,10 @@ describe('Conversation', () => {
     );
 
     expect(
-      screen.queryByText('The run asked for something newer since.'),
+      screen.getByRole('heading', { name: 'Request approved' }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('heading', { name: 'No longer applies' }),
     ).not.toBeInTheDocument();
   });
 
@@ -282,15 +319,24 @@ describe('Conversation', () => {
     );
 
     expect(
-      screen.queryByRole('button', { name: 'Show Connect Linear' }),
+      screen.queryByRole('button', { name: 'Waiting for you Connect Linear' }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Connect' }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText('The run asked for something newer since.'),
+      screen.getByRole('heading', { name: 'No longer applies' }),
     ).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Show Approval' })).toBeVisible();
+    expect(
+      screen.getByText(
+        (_, element) =>
+          element?.tagName === 'P' &&
+          element.textContent === 'The run asked you to connect Linear.',
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Waiting for you linear.comment' }),
+    ).toBeVisible();
   });
 
   it('keeps a decided approval in the thread', () => {

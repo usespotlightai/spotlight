@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -48,7 +48,7 @@ describe('RunChanges', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('boxes the files changed and opens a diff in the side panel', async () => {
+  it('boxes the files changed and opens a diff in the side panel, which a second click closes', async () => {
     render(
       <WithRunSidePanel>
         <RunChanges
@@ -79,5 +79,14 @@ describe('RunChanges', () => {
     expect(
       screen.getByRole('button', { name: 'Close diff' }),
     ).toBeInTheDocument();
+
+    await userEvent.click(file);
+
+    expect(file).toHaveAttribute('aria-pressed', 'false');
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: 'Close diff' }),
+      ).not.toBeInTheDocument(),
+    );
   });
 });

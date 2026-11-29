@@ -12,8 +12,7 @@ import {
   Breadcrumbs,
 } from '@/components/shell/layout/Breadcrumbs';
 import { PageHeader } from '@/components/shell/layout/PageHeader';
-import { TrailLink } from '@/components/shell/layout/TrailLink';
-import { buttonVariants } from '@/components/ui/button-variants';
+import { ButtonLink } from '@/components/ui/button-link';
 import { useTask } from '@/hooks/api/useTasks';
 import { useTaskTrace } from '@/hooks/api/useTaskTrace';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
@@ -22,7 +21,6 @@ import { failed, loading } from '@/lib/query';
 import { taskPath } from '@/lib/task';
 import { teamPath } from '@/lib/team';
 import { TrailContext, useTrail } from '@/lib/trail';
-import { cn } from '@/lib/utils';
 
 export function TaskTrace() {
   const { slug, teamId, taskId } = useParams();
@@ -84,15 +82,9 @@ export function TaskTrace() {
             icon={Activity}
             title="No runs yet"
             action={
-              <TrailLink
-                to={taskPath(slug, teamId, taskId)}
-                className={cn(
-                  buttonVariants({ variant: 'outline', size: 'sm' }),
-                  'rounded-full bg-card shadow-none',
-                )}
-              >
+              <ButtonLink to={taskPath(slug, teamId, taskId)} variant="outline">
                 Open the task
-              </TrailLink>
+              </ButtonLink>
             }
           >
             The trace fills in after a station works this task.

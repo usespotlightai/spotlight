@@ -1,4 +1,4 @@
-import { ViewPills } from '@/components/shared/ViewPills';
+import { SegmentedTabs } from '@/components/shared/SegmentedTabs';
 import type { ChangeStack } from '@/lib/change-stack';
 import { repositoryOf } from '@/lib/stack-repository';
 
@@ -20,7 +20,7 @@ export function StackRepositoryPills({
   }
 
   return (
-    <ViewPills
+    <SegmentedTabs
       views={stacks.map((each) => ({
         id: repositoryOf(each),
         label: repositoryOf(each),

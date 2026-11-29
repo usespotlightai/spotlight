@@ -45,6 +45,10 @@ const meta = {
     <ProposedMemoryCard
       memory={memory}
       position={1}
+      run={{
+        path: '/w/acme/team/team_platform/runs/run_1',
+        title: 'Add retries to the billing webhook',
+      }}
       pending={false}
       onApprove={() => undefined}
       onReject={() => undefined}

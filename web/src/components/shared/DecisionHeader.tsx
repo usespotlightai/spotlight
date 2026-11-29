@@ -16,7 +16,7 @@ export function DecisionHeader({
   return (
     <div
       className={cn(
-        'mb-1.5 flex min-h-6 items-center justify-between gap-2',
+        'flex min-h-6 items-center justify-between gap-2',
         className,
       )}
     >

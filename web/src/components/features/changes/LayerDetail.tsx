@@ -115,7 +115,7 @@ export function LayerDetail({ stack, located, onPick }: LayerDetailProps) {
             <Button
               variant="ghost"
               size="sm"
-              className="h-7 text-muted-foreground text-xs"
+              className="text-muted-foreground"
               onClick={() =>
                 setCollapsedPaths(
                   new Set(
@@ -148,9 +148,8 @@ export function LayerDetail({ stack, located, onPick }: LayerDetailProps) {
         {previous !== undefined ? (
           <Button
             variant="outline"
-            size="sm"
             title={previous.layer.title}
-            className="min-w-0 max-w-1/2 rounded-full bg-card"
+            className="min-w-0 max-w-1/2"
             onClick={() => onPick(previous.layer.id)}
           >
             <ArrowLeft aria-hidden />
@@ -163,9 +162,8 @@ export function LayerDetail({ stack, located, onPick }: LayerDetailProps) {
         {next !== undefined && (
           <Button
             variant="outline"
-            size="sm"
             title={next.layer.title}
-            className="min-w-0 max-w-1/2 rounded-full bg-card"
+            className="min-w-0 max-w-1/2"
             onClick={() => onPick(next.layer.id)}
           >
             <span className="truncate">{next.layer.title}</span>

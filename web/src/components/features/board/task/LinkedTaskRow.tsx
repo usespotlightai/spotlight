@@ -53,7 +53,7 @@ export function LinkedTaskRow({ slug, linked, onRemove }: LinkedTaskRowProps) {
       {removable && (
         <Button
           variant="ghost"
-          size="icon-xs"
+          size="icon-sm"
           aria-label={`Remove blocker ${title}`}
           onClick={onRemove}
           className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover/linked:opacity-100 pointer-coarse:opacity-100"

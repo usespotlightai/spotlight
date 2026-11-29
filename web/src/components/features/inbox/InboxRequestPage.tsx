@@ -47,6 +47,7 @@ function RequestBody({
           teamId={item.teamId}
           taskId={item.taskId}
           runId={inboxRequest.about}
+          runTitle={item.title}
           trail={trail}
         />
       );

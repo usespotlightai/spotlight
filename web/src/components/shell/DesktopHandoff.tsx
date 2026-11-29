@@ -23,12 +23,10 @@ export function DesktopHandoff({ children }: { children: ReactNode }) {
         </p>
       </div>
       <div className="flex gap-2">
-        <Button variant="outline" size="sm" onClick={() => openInDesktop(link)}>
+        <Button variant="outline" onClick={() => openInDesktop(link)}>
           Open the app again
         </Button>
-        <Button size="sm" onClick={stayHere}>
-          Open here instead
-        </Button>
+        <Button onClick={stayHere}>Open here instead</Button>
       </div>
     </main>
   );

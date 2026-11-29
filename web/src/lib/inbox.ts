@@ -155,7 +155,7 @@ export interface ThreadInput {
   readonly agent: string;
 }
 
-export const ANOTHER_TOOL = 'Another tool';
+const ANOTHER_TOOL = 'Another tool';
 
 const authorOf = (note: Note): string => {
   if (note.voice === 'person') {
@@ -551,12 +551,16 @@ export type InboxRequestPart = InboxPart & {
 export const requestPartsOf = (item: InboxItem): InboxRequestPart[] =>
   item.parts.filter((part): part is InboxRequestPart => part.form !== null);
 
-export const proposingRunsOf = (item: InboxItem): string[] =>
+const openRunsOf = (item: InboxItem, form: InboxPart['form']): string[] =>
   item.parts.flatMap((part) =>
-    part.open && part.form === 'task-proposals' && nonEmpty(part.about)
-      ? [part.about]
-      : [],
+    part.open && part.form === form && nonEmpty(part.about) ? [part.about] : [],
   );
+
+export const proposingRunsOf = (item: InboxItem): string[] =>
+  openRunsOf(item, 'task-proposals');
+
+export const rememberingRunsOf = (item: InboxItem): string[] =>
+  openRunsOf(item, 'memories');
 
 export const conversationClosed = (
   item: InboxItem,

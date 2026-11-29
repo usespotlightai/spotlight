@@ -1,8 +1,10 @@
 import { ApprovalCard } from '@/components/features/inbox/conversation/approval/ApprovalCard';
 import { ConnectionCard } from '@/components/features/inbox/conversation/connection/ConnectionCard';
 import type { Deciding } from '@/components/features/inbox/conversation/Conversation';
+import { titleOf } from '@/lib/approval';
 import type { DockedDecision } from '@/lib/decision-tray';
 import type { Note } from '@/lib/inbox';
+import { nonEmpty } from '@/lib/non-empty';
 
 export const approvalDecisionId = (note: Note): string =>
   `approval:${note.position}`;
@@ -33,7 +35,7 @@ export const noteDecisions = (
         {
           id: approvalDecisionId(note),
           kind: 'Approval',
-          label: 'Approval',
+          label: nonEmpty(approval.intent) ? titleOf(approval) : approval.name,
           group: 'Approvals',
           content: (
             <ApprovalCard

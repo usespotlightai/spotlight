@@ -9,19 +9,19 @@ type View<T extends string> = {
   readonly label: string;
 };
 
-type ViewPillsProps<T extends string> = {
+type SegmentedTabsProps<T extends string> = {
   views: readonly View<T>[];
   current: T;
   onChange: (view: T) => void;
   className?: string;
 };
 
-export function ViewPills<T extends string>({
+export function SegmentedTabs<T extends string>({
   views,
   current,
   onChange,
   className,
-}: ViewPillsProps<T>) {
+}: SegmentedTabsProps<T>) {
   const strip = useRef<HTMLDivElement>(null);
   const fade = useTabStrip(strip, current);
 
@@ -38,13 +38,9 @@ export function ViewPills<T extends string>({
         <Button
           key={view.id}
           variant="outline"
-          size="sm"
           onClick={() => onChange(view.id)}
           aria-current={view.id === current ? 'page' : undefined}
-          className={cn(
-            'shrink-0 rounded-full bg-card shadow-xs',
-            view.id === current && 'bg-muted',
-          )}
+          className="shrink-0"
         >
           {view.label}
         </Button>

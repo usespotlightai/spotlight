@@ -24,12 +24,7 @@ export function TraceSelectionBar({
         {count} selected
       </span>
 
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={onDiscuss}
-        className="rounded-full bg-card shadow-none"
-      >
+      <Button variant="outline" onClick={onDiscuss}>
         <MousePointer2 className="size-3.5 text-muted-foreground" aria-hidden />
         Discuss with the agent
       </Button>

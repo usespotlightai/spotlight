@@ -1,8 +1,8 @@
 import { RotateCw, UserPlus } from 'lucide-react';
 
 import { PersonAvatar } from '@/components/shared/avatar/PersonAvatar';
-import { SectionButton } from '@/components/shared/SectionButton';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
+import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,7 +34,7 @@ export function AddTeamMember({ slug, teamId, onInvite }: AddTeamMemberProps) {
     <DropdownMenu>
       <DropdownMenuTrigger
         disabled={!nonEmpty(teamId) || add.isPending}
-        render={<SectionButton />}
+        render={<Button variant="outline" />}
       >
         {add.isPending ? 'Adding…' : 'Add a member'}
       </DropdownMenuTrigger>

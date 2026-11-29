@@ -84,10 +84,10 @@ export function AddEmailDialog({ open, onOpenChange }: AddEmailDialogProps) {
           </div>
 
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" size="sm" />}>
+            <DialogClose render={<Button variant="outline" />}>
               Cancel
             </DialogClose>
-            <Button type="submit" size="sm" disabled={!written || busy}>
+            <Button type="submit" disabled={!written || busy}>
               {busy ? 'Sending…' : 'Send verification link'}
             </Button>
           </DialogFooter>

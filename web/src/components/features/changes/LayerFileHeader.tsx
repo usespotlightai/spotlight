@@ -77,9 +77,9 @@ export function LayerFileHeader({
               render={
                 <Button
                   variant="ghost"
-                  size="icon-xs"
+                  size="icon-sm"
                   aria-label="Comment on this file"
-                  className="relative text-muted-foreground pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+                  className="relative text-muted-foreground"
                   onClick={onComment}
                 />
               }

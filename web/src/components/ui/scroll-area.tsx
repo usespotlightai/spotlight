@@ -15,6 +15,7 @@ type ScrollAreaProps = Omit<ScrollAreaPrimitive.Root.Props, 'onScroll'> & {
   viewportRef?: Ref<HTMLDivElement>;
   viewportClassName?: string;
   contentClassName?: string;
+  scrollbarClassName?: string;
   onScroll?: UIEventHandler<HTMLDivElement>;
 };
 
@@ -31,6 +32,7 @@ function ScrollArea({
   viewportRef,
   viewportClassName,
   contentClassName,
+  scrollbarClassName,
   onScroll,
   children,
   ...props
@@ -60,7 +62,11 @@ function ScrollArea({
         </ScrollAreaPrimitive.Content>
       </ScrollAreaPrimitive.Viewport>
       {scrollbar !== 'hidden' && orientation !== 'horizontal' && (
-        <ScrollBar orientation="vertical" shown={scrollbar} />
+        <ScrollBar
+          orientation="vertical"
+          shown={scrollbar}
+          className={scrollbarClassName}
+        />
       )}
       {scrollbar !== 'hidden' && orientation !== 'vertical' && (
         <ScrollBar orientation="horizontal" shown={scrollbar} />

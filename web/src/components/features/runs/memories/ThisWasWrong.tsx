@@ -1,5 +1,9 @@
-import { PillButton } from '@/components/shared/PillButton';
+import { Button } from '@/components/ui/button';
 
 export function ThisWasWrong({ onClick }: { onClick: () => void }) {
-  return <PillButton onClick={onClick}>This was wrong</PillButton>;
+  return (
+    <Button variant="outline" size="sm" onClick={onClick}>
+      This was wrong
+    </Button>
+  );
 }

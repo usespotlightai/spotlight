@@ -1,6 +1,5 @@
 import { CorrectionPatternReview } from '@/components/features/maintenance/CorrectionPatternReview';
-import { ExternalPillLink } from '@/components/shared/ExternalPillLink';
-import { PillLink } from '@/components/shared/PillLink';
+import { ButtonLink } from '@/components/ui/button-link';
 import {
   type InboxNotice,
   NOTICE_POINTS_LABEL,
@@ -62,9 +61,9 @@ export function NoticeCard({ slug, notice }: NoticeCardProps) {
           teamId={patternTeamId}
           patternId={patternId}
         >
-          <PillLink to={noticeLinkPath(slug, notice)}>
+          <ButtonLink to={noticeLinkPath(slug, notice)}>
             {notice.linkLabel}
-          </PillLink>
+          </ButtonLink>
         </CorrectionPatternReview>
       ) : (
         <NoticeLinks slug={slug} notice={notice} />
@@ -77,16 +76,16 @@ function NoticeLinks({ slug, notice }: NoticeCardProps) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       {notice.externalLink && (
-        <ExternalPillLink variant="default" href={notice.externalLink.url}>
+        <ButtonLink variant="default" href={notice.externalLink.url}>
           {notice.externalLink.label}
-        </ExternalPillLink>
+        </ButtonLink>
       )}
-      <PillLink
+      <ButtonLink
         variant={notice.externalLink ? 'outline' : 'default'}
         to={noticeLinkPath(slug, notice)}
       >
         {notice.linkLabel}
-      </PillLink>
+      </ButtonLink>
     </div>
   );
 }

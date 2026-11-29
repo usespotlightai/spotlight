@@ -95,7 +95,6 @@ function StageFlows({ stage, total, flows, currency }: StageFlowsProps) {
       {flows.length > SHOWN && (
         <Button
           variant="ghost"
-          size="sm"
           className="-ml-2.5 self-start text-muted-foreground"
           onClick={() => setAll((open) => !open)}
         >

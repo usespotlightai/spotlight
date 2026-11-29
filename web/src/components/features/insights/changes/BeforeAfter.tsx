@@ -4,7 +4,7 @@ import { ConfigPlan } from '@/components/features/insights/changes/ConfigPlan';
 import { TallyComparison } from '@/components/features/insights/TallyComparison';
 import { ImproveStationLink } from '@/components/features/stations/ImproveStationLink';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
-import { PillLink } from '@/components/shared/PillLink';
+import { ButtonLink } from '@/components/ui/button-link';
 import { useInsightsChanges } from '@/hooks/api/useInsightsChanges';
 import { configPlan } from '@/lib/config-plan';
 import {
@@ -59,11 +59,12 @@ export function BeforeAfter({
           This change is outside the period.
         </p>
         {named && (
-          <PillLink
+          <ButtonLink
+            variant="outline"
             to={stationPath(slug, teamId, named.lineId, named.stationId)}
           >
             Open the station
-          </PillLink>
+          </ButtonLink>
         )}
       </div>
     );
@@ -100,11 +101,12 @@ export function BeforeAfter({
       </section>
 
       <div className="flex flex-wrap gap-2">
-        <PillLink
+        <ButtonLink
+          variant="outline"
           to={stationPath(slug, teamId, marker.lineId, marker.stationId)}
         >
           Open the station
-        </PillLink>
+        </ButtonLink>
         {named && (
           <ImproveStationLink
             slug={slug}

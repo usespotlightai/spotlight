@@ -21,6 +21,7 @@ import { OPEN_DROP, RESOLVED_DROP, useInboxDrag } from '@/hooks/useInboxDrag';
 import { useListKeys } from '@/hooks/useListKeys';
 import { usePaneWidth } from '@/hooks/usePaneWidth';
 import { useTimedFlag } from '@/hooks/useTimedFlag';
+import { tabLinksOutside } from '@/lib/app-tabs';
 import { entryKey, inboxPath } from '@/lib/inbox';
 import { DISCLOSURE_MS } from '@/lib/motion';
 import { nonEmpty } from '@/lib/non-empty';
@@ -105,6 +106,7 @@ export function Inbox() {
     <TrailContext value={[{ label: 'Inbox', to: inboxPath(slug) }]}>
       <FileDropZone className="flex min-h-0 flex-1 flex-col rounded-lg">
         <div
+          {...tabLinksOutside(inboxPath(slug))}
           className={cn(
             'flex min-h-0 flex-1',
             listResizing && 'cursor-col-resize select-none',

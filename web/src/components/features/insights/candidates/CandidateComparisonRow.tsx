@@ -3,7 +3,6 @@ import { CandidateCost } from '@/components/features/insights/candidates/Candida
 import { GainTrack } from '@/components/features/insights/candidates/GainTrack';
 import { ReplayStateIcon } from '@/components/features/insights/candidates/ReplayStateIcon';
 import { ConfigPlan } from '@/components/features/insights/changes/ConfigPlan';
-import { ExternalPillLink } from '@/components/shared/ExternalPillLink';
 import { ClampedCell } from '@/components/shared/nested-table/ClampedCell';
 import { ExpandingRow } from '@/components/shared/nested-table/ExpandingRow';
 import { ExpandToggle } from '@/components/shared/nested-table/ExpandToggle';
@@ -14,6 +13,7 @@ import {
 } from '@/components/shared/nested-table/nested-rows';
 import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { RowDetail } from '@/components/shared/nested-table/RowDetail';
+import { ButtonLink } from '@/components/ui/button-link';
 import { configPlan, hasTextDiff } from '@/lib/config-plan';
 import { formatCount } from '@/lib/insights';
 import {
@@ -106,12 +106,14 @@ export function CandidateComparisonRow({
           <NestedCell heading="Runs">{formatCount(shown.runs)}</NestedCell>
 
           {nonEmpty(link) ? (
-            <ExternalPillLink
+            <ButtonLink
+              variant="outline"
+              size="sm"
               href={link}
               className="-my-0.5 justify-self-start whitespace-nowrap @4xl:justify-self-end @lg:group-data-compact/nested:justify-self-end"
             >
               Pull request
-            </ExternalPillLink>
+            </ButtonLink>
           ) : (
             <span className="hidden @4xl:block @lg:group-data-compact/nested:block" />
           )}

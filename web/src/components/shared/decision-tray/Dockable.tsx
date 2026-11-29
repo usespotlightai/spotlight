@@ -1,15 +1,16 @@
 import { ChevronRight } from 'lucide-react';
 import { type ReactNode, use } from 'react';
 
+import { DecisionStatusIcon } from '@/components/shared/DecisionStatusIcon';
+import { WAITING_FOR_YOU } from '@/lib/approval-status';
 import { DecisionTrayContext, dockedIn } from '@/lib/decision-tray';
 
 type DockableProps = {
   id: string;
-  run?: number;
   children: ReactNode;
 };
 
-export function Dockable({ id, run = 1, children }: DockableProps) {
+export function Dockable({ id, children }: DockableProps) {
   const tray = use(DecisionTrayContext);
   const docked = dockedIn(tray, id);
 
@@ -17,20 +18,28 @@ export function Dockable({ id, run = 1, children }: DockableProps) {
     return children;
   }
 
-  const label = run > 1 ? docked.group : docked.label;
+  const shown = tray.open && tray.shown?.id === id;
 
   return (
-    <div data-decision className="flex">
-      <button
-        type="button"
-        data-slot="docked-link"
-        aria-label={`Show ${label}`}
-        className="flex max-w-full items-center gap-1 self-start rounded text-left text-muted-foreground text-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={() => tray.show(id)}
-      >
-        <span className="truncate">{label}</span>
-        <ChevronRight aria-hidden className="size-3.5 shrink-0" />
-      </button>
-    </div>
+    <button
+      type="button"
+      data-decision
+      data-slot="docked-link"
+      aria-expanded={shown}
+      className="group/docked flex min-h-10 w-full min-w-0 items-center gap-2 rounded-xl border-[0.5px] border-border bg-card px-3 py-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      onClick={() => (shown ? tray.collapse() : tray.show(id))}
+    >
+      <DecisionStatusIcon status="pending" />
+      <span className="shrink-0 font-medium text-foreground">
+        {WAITING_FOR_YOU}
+      </span>{' '}
+      <span className="min-w-0 truncate text-muted-foreground">
+        {docked.label}
+      </span>
+      <ChevronRight
+        aria-hidden
+        className="ml-auto size-4 shrink-0 text-muted-foreground transition-[color,rotate] duration-200 group-hover/docked:text-foreground group-aria-expanded/docked:rotate-90 motion-reduce:transition-none"
+      />
+    </button>
   );
 }

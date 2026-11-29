@@ -1,12 +1,14 @@
 import { useRef } from 'react';
-import { Link } from 'react-router';
 
 import { DecisionButton } from '@/components/shared/DecisionButton';
 import { DecisionCard } from '@/components/shared/DecisionCard';
 import { DecisionControls } from '@/components/shared/DecisionControls';
 import { DecisionHeader } from '@/components/shared/DecisionHeader';
 import { DecisionTitle } from '@/components/shared/DecisionTitle';
-import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
+import { FACT_VALUE } from '@/components/shared/FactRow';
+import { Mention } from '@/components/shared/Mention';
+import { Sentence } from '@/components/shared/Sentence';
+import { VALUE_BLOCK } from '@/components/shared/value-block';
 import { useFocusAfterDecision } from '@/hooks/useFocusAfterDecision';
 import { KIND_LABELS, kindOf, memoryPath } from '@/lib/memory';
 import {
@@ -45,11 +47,7 @@ export function UpkeepProposalCard({
     <DecisionCard
       ref={card}
       data-slot="upkeep-proposal"
-      className={cn(
-        proposal.state !== 'pending' &&
-          proposal.state !== 'approved' &&
-          'opacity-70',
-      )}
+      className={cn(changeStatusOf(proposal) === 'dismissed' && 'opacity-70')}
     >
       <DecisionHeader
         title={
@@ -59,46 +57,34 @@ export function UpkeepProposalCard({
         }
       />
 
-      <dl>
-        <FactRow>
-          <dt className={FACT_LABEL}>Found</dt>
-          <dd className={FACT_VALUE}>{findingOf(proposal)}</dd>
-        </FactRow>
-        <FactRow>
-          <dt className={FACT_LABEL}>Reason</dt>
-          <dd id={reasonId} className={FACT_VALUE}>
-            {proposal.reason}
-          </dd>
-        </FactRow>
-        {proposal.memories.map((memory) => (
-          <FactRow key={memory.id}>
-            <dt className={FACT_LABEL}>
-              <Link
-                to={memoryPath(slug, teamId, memory.id)}
-                className="underline-offset-2 hover:underline"
-              >
-                {memory.handle}
-              </Link>
-            </dt>
-            <dd className={FACT_VALUE}>
-              <span className="text-muted-foreground">
-                {KIND_LABELS[kindOf(memory.kind)]}
-                {memory.status === 'retired' ? ', retired' : ''}
-              </span>
-              <span className="block">{memory.body}</span>
-            </dd>
-          </FactRow>
-        ))}
-        {nonEmpty(proposal.body) && (
-          <FactRow>
-            <dt className={FACT_LABEL}>Merged</dt>
-            <dd className={FACT_VALUE}>{proposal.body}</dd>
-          </FactRow>
-        )}
-      </dl>
+      <Sentence>Spotlight found that {findingOf(proposal)}.</Sentence>
+
+      <p id={reasonId} className={FACT_VALUE}>
+        {proposal.reason}
+      </p>
+
+      {proposal.memories.map((memory) => (
+        <div key={memory.id} className="flex flex-col gap-1">
+          <p className="text-muted-foreground text-xs leading-5">
+            <Mention to={memoryPath(slug, teamId, memory.id)}>
+              {memory.handle}
+            </Mention>{' '}
+            {KIND_LABELS[kindOf(memory.kind)]}
+            {memory.status === 'retired' ? ', retired' : ''}
+          </p>
+          <p className={VALUE_BLOCK}>{memory.body}</p>
+        </div>
+      ))}
+
+      {nonEmpty(proposal.body) && (
+        <div className="flex flex-col gap-1">
+          <p className="text-muted-foreground text-xs leading-5">Merged</p>
+          <p className={VALUE_BLOCK}>{proposal.body}</p>
+        </div>
+      )}
 
       {open && lapsed.length > 0 && (
-        <p className="pt-2 text-muted-foreground text-sm">
+        <p className="text-muted-foreground text-sm leading-6">
           {`${lapsed.join(' and ')} ${lapsed.length === 1 ? 'was' : 'were'} retired after the sweep, so this change no longer applies.`}
         </p>
       )}
@@ -111,26 +97,28 @@ export function UpkeepProposalCard({
               decided();
               onDecide('rejected');
             }}
-            aria-label={`Keep ${what}`}
+            aria-label={`Dismiss the change to ${what}`}
             aria-describedby={reasonId}
           >
-            Keep
+            Dismiss
           </DecisionButton>
-          <DecisionButton
-            variant="default"
-            data-focus-next
-            disabled={pending || lapsed.length > 0}
-            onClick={() => {
-              decided();
-              onDecide('approved');
-            }}
-            aria-label={
-              proposal.change === 'merge' ? `Merge ${what}` : `Retire ${what}`
-            }
-            aria-describedby={reasonId}
-          >
-            {proposal.change === 'merge' ? 'Merge' : 'Retire'}
-          </DecisionButton>
+          {lapsed.length === 0 && (
+            <DecisionButton
+              variant="default"
+              data-focus-next
+              disabled={pending}
+              onClick={() => {
+                decided();
+                onDecide('approved');
+              }}
+              aria-label={
+                proposal.change === 'merge' ? `Merge ${what}` : `Retire ${what}`
+              }
+              aria-describedby={reasonId}
+            >
+              {proposal.change === 'merge' ? 'Merge' : 'Retire'}
+            </DecisionButton>
+          )}
         </DecisionControls>
       )}
     </DecisionCard>

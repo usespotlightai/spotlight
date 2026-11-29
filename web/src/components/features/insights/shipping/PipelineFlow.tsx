@@ -85,7 +85,7 @@ export function PipelineFlow({ flow }: { flow: Flow }) {
             <Button
               type="button"
               variant="outline"
-              size="xs"
+              size="sm"
               aria-pressed={playing}
               onClick={() => setPlaying((was) => !was)}
             >

@@ -1,4 +1,4 @@
-import { PillButton } from '@/components/shared/PillButton';
+import { Button } from '@/components/ui/button';
 import { useRestoreTeamMemory } from '@/hooks/api/useRestoreTeamMemory';
 
 type RestoreMemoryButtonProps = {
@@ -20,14 +20,13 @@ export function RestoreMemoryButton({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <PillButton
-        size="regular"
-        className="pointer-coarse:h-9"
+      <Button
+        variant="outline"
         disabled={restore.isPending}
         onClick={() => restore.mutate({ teamId, memoryId })}
       >
         Restore
-      </PillButton>
+      </Button>
     </div>
   );
 }

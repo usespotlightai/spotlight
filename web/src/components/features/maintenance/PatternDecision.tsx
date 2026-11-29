@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { DisabledReasonTooltip } from '@/components/shared/DisabledReasonTooltip';
-import { PillButton } from '@/components/shared/PillButton';
+import { Button } from '@/components/ui/button';
 import {
   type CorrectionPattern,
   fileLabelOf,
@@ -36,19 +36,23 @@ export function PatternDecision({
         <>
           <DisabledReasonTooltip reason={blocked}>
             {(describedBy) => (
-              <PillButton
+              <Button
                 variant="default"
                 disabled={pending || blocked !== null}
                 aria-describedby={describedBy}
                 onClick={() => onDecide('file')}
               >
                 {fileLabelOf(pattern)}
-              </PillButton>
+              </Button>
             )}
           </DisabledReasonTooltip>
-          <PillButton disabled={pending} onClick={() => onDecide('dismiss')}>
+          <Button
+            variant="outline"
+            disabled={pending}
+            onClick={() => onDecide('dismiss')}
+          >
             Dismiss
-          </PillButton>
+          </Button>
         </>
       )}
       {children}

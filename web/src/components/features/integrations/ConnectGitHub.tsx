@@ -1,6 +1,8 @@
 import { ChevronDown } from 'lucide-react';
 import { useId } from 'react';
 
+import { Button } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button-link';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,14 +19,14 @@ import { cn } from '@/lib/utils';
 type ConnectGitHubProps = {
   slug: string;
   installUrl: string;
-  className: string;
+  size?: 'sm' | 'md';
   align?: 'start' | 'end';
 };
 
 export function ConnectGitHub({
   slug,
   installUrl,
-  className,
+  size = 'md',
   align = 'start',
 }: ConnectGitHubProps) {
   const installations = useGitHubInstallations(slug);
@@ -34,9 +36,14 @@ export function ConnectGitHub({
 
   if (found.length === 0) {
     return (
-      <a href={installUrl} data-need="github" className={className}>
+      <ButtonLink
+        href={installUrl}
+        target="_self"
+        data-need="github"
+        size={size}
+      >
         Install on GitHub
-      </a>
+      </ButtonLink>
     );
   }
 
@@ -45,7 +52,7 @@ export function ConnectGitHub({
       <DropdownMenuTrigger
         data-need="github"
         disabled={connect.isPending}
-        className={cn(className, 'gap-1')}
+        render={<Button size={size} />}
       >
         Connect GitHub
         <ChevronDown className="size-3.5" aria-hidden />

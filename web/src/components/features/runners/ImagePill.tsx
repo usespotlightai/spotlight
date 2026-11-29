@@ -1,5 +1,4 @@
-import { COMPACT_PILL } from '@/components/features/runners/columns';
-import { Pill } from '@/components/shared/Pill';
+import { Tag } from '@/components/shared/Tag';
 import { imageShortName } from '@/lib/runner';
 
 type ImagePillProps = {
@@ -9,11 +8,12 @@ type ImagePillProps = {
 
 export function ImagePill({ image, title }: ImagePillProps) {
   return (
-    <Pill
+    <Tag
       title={title}
-      className={`${COMPACT_PILL} min-w-20 shrink-[100] text-foreground`}
+      size="compact"
+      className="min-w-20 shrink-[100] text-foreground"
     >
       <span className="truncate">{imageShortName(image)}</span>
-    </Pill>
+    </Tag>
   );
 }
