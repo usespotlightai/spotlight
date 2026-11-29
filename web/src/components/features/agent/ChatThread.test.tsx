@@ -169,7 +169,9 @@ describe('ChatThread', () => {
       within(tray).getByRole('button', { name: 'Hand to the line' }),
     ).toBeVisible();
     expect(
-      screen.getByRole('button', { name: 'Show Show video icons' }),
+      screen.getByRole('button', {
+        name: 'Waiting for you Show video icons',
+      }),
     ).toBeInTheDocument();
   });
 

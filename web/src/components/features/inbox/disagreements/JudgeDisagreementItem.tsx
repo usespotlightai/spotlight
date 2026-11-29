@@ -6,7 +6,7 @@ import { Dockable } from '@/components/shared/decision-tray/Dockable';
 import { useMembers } from '@/hooks/api/useMembers';
 import { useRunScores } from '@/hooks/api/useRunScores';
 import { useMe } from '@/hooks/useMe';
-import { DecisionTrayContext, dockedRuns } from '@/lib/decision-tray';
+import { DecisionTrayContext, dockedIn } from '@/lib/decision-tray';
 import {
   answererOf,
   claimDecisionId,
@@ -35,10 +35,7 @@ export function JudgeDisagreementItem({
   const members = useMembers(teamId).data;
 
   const disputed = disputedClaimsOf(disagreement);
-  const runs = dockedRuns(
-    use(DecisionTrayContext),
-    disputed.map((each) => claimDecisionId(each.index)),
-  );
+  const tray = use(DecisionTrayContext);
   const shown =
     claim === undefined
       ? disputed
@@ -46,7 +43,9 @@ export function JudgeDisagreementItem({
   const allDocked =
     claim === undefined &&
     disputed.length > 0 &&
-    disputed.every((each) => runs.has(claimDecisionId(each.index)));
+    disputed.every(
+      (each) => dockedIn(tray, claimDecisionId(each.index)) !== null,
+    );
 
   return (
     <div data-slot="judge-disagreement-item" className="flex flex-col gap-2">
@@ -63,7 +62,6 @@ export function JudgeDisagreementItem({
         <ul aria-label={DISPUTED_CLAIMS_LABEL} className="flex flex-col gap-3">
           {shown.map((each) => {
             const id = claimDecisionId(each.index);
-            const run = runs.get(id);
             const card = (
               <DisputedClaimCard
                 slug={slug}
@@ -77,13 +75,9 @@ export function JudgeDisagreementItem({
             );
 
             return claim === undefined ? (
-              run !== 0 && (
-                <li key={each.index}>
-                  <Dockable id={id} run={run}>
-                    {card}
-                  </Dockable>
-                </li>
-              )
+              <li key={each.index}>
+                <Dockable id={id}>{card}</Dockable>
+              </li>
             ) : (
               <li key={each.index}>{card}</li>
             );

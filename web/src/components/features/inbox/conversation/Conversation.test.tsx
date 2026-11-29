@@ -221,7 +221,9 @@ describe('Conversation', () => {
       screen.getByText('The run asked for something newer since.'),
     ).toBeVisible();
 
-    const tray = screen.getByRole('region', { name: 'Approval' });
+    const tray = screen.getByRole('region', {
+      name: 'Approval',
+    });
     await userEvent.click(
       within(tray).getByRole('button', { name: 'Approve github.merge' }),
     );
@@ -235,12 +237,16 @@ describe('Conversation', () => {
       onDecide: vi.fn(),
     });
 
-    const tray = screen.getByRole('region', { name: 'Approval' });
+    const tray = screen.getByRole('region', {
+      name: 'Approval',
+    });
     expect(tray).toHaveAttribute('data-slot', 'decision-tray');
     expect(
       within(tray).getByRole('button', { name: 'Approve linear.comment' }),
     ).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Show Approval' })).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Waiting for you Approval' }),
+    ).toBeVisible();
   });
 
   it('says nothing more on a decided approval once the run asks again', () => {
@@ -282,7 +288,7 @@ describe('Conversation', () => {
     );
 
     expect(
-      screen.queryByRole('button', { name: 'Show Connect Linear' }),
+      screen.queryByRole('button', { name: 'Waiting for you Connect Linear' }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Connect' }),
@@ -290,7 +296,9 @@ describe('Conversation', () => {
     expect(
       screen.getByText('The run asked for something newer since.'),
     ).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Show Approval' })).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Waiting for you Approval' }),
+    ).toBeVisible();
   });
 
   it('keeps a decided approval in the thread', () => {

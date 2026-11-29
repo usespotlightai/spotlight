@@ -34,11 +34,7 @@ import {
   stillOpen,
   turnsOf,
 } from '@/lib/chat';
-import {
-  DecisionTrayContext,
-  type DockedDecision,
-  dockedRuns,
-} from '@/lib/decision-tray';
+import { DecisionTrayContext, type DockedDecision } from '@/lib/decision-tray';
 import {
   type JournalledRun,
   type RunJournal,
@@ -162,10 +158,6 @@ export function ChatThread({
               const last = at === turns.length - 1;
               const progress = last ? chat.progress : null;
               const working = last ? lingering : null;
-              const runs = dockedRuns(
-                tray,
-                turn.moments.map((moment) => moment.key),
-              );
 
               return (
                 <Turn
@@ -201,56 +193,48 @@ export function ChatThread({
                 >
                   {(turn.moments.length > 0 || working) && (
                     <ol className="mt-6 flex flex-col gap-6">
-                      {turn.moments.map((moment, place) =>
-                        runs.get(moment.key) === 0 ? null : (
-                          <li
-                            key={moment.key}
-                            className={cn(
-                              !opened.keys.has(moment.key) && ARRIVING,
-                              moment.kind === 'proposed' &&
-                                turn.moments[place - 1]?.kind === 'proposed' &&
-                                '-mt-3',
-                            )}
-                          >
-                            {moment.kind === 'proposed' && (
-                              <Dockable
-                                id={moment.key}
-                                run={runs.get(moment.key)}
-                              >
-                                {proposalOf(moment)}
-                              </Dockable>
-                            )}
+                      {turn.moments.map((moment, place) => (
+                        <li
+                          key={moment.key}
+                          className={cn(
+                            !opened.keys.has(moment.key) && ARRIVING,
+                            moment.kind === 'proposed' &&
+                              turn.moments[place - 1]?.kind === 'proposed' &&
+                              '-mt-3',
+                          )}
+                        >
+                          {moment.kind === 'proposed' && (
+                            <Dockable id={moment.key}>
+                              {proposalOf(moment)}
+                            </Dockable>
+                          )}
 
-                            {moment.kind === 'opened' && (
-                              <Dockable
-                                id={moment.key}
-                                run={runs.get(moment.key)}
-                              >
-                                {pullRequestOf(moment)}
-                              </Dockable>
-                            )}
+                          {moment.kind === 'opened' && (
+                            <Dockable id={moment.key}>
+                              {pullRequestOf(moment)}
+                            </Dockable>
+                          )}
 
-                            {moment.kind === 'answered' && (
-                              <AgentText text={moment.text} />
-                            )}
+                          {moment.kind === 'answered' && (
+                            <AgentText text={moment.text} />
+                          )}
 
-                            {moment.kind === 'pending' && (
-                              <StepsWorkPending count={moment.count} />
-                            )}
+                          {moment.kind === 'pending' && (
+                            <StepsWorkPending count={moment.count} />
+                          )}
 
-                            {moment.kind === 'worked' && (
-                              <StepsWork
-                                steps={moment.steps}
-                                live={
-                                  last &&
-                                  chat.progress === 'in-progress' &&
-                                  moment === lastWorked
-                                }
-                              />
-                            )}
-                          </li>
-                        ),
-                      )}
+                          {moment.kind === 'worked' && (
+                            <StepsWork
+                              steps={moment.steps}
+                              live={
+                                last &&
+                                chat.progress === 'in-progress' &&
+                                moment === lastWorked
+                              }
+                            />
+                          )}
+                        </li>
+                      ))}
 
                       {working && (
                         <li className="-mt-6">

@@ -8,11 +8,7 @@ import { DecisionActions } from '@/components/shared/DecisionActions';
 import { DecisionButton } from '@/components/shared/DecisionButton';
 import { DecisionControls } from '@/components/shared/DecisionControls';
 import { useDecisionTray } from '@/hooks/useDecisionTray';
-import {
-  DecisionTrayContext,
-  type DockedDecision,
-  dockedRuns,
-} from '@/lib/decision-tray';
+import { DecisionTrayContext, type DockedDecision } from '@/lib/decision-tray';
 import { htmlElement } from '@/test/elements';
 
 const decision = (id: string, label: string): DockedDecision => ({
@@ -79,25 +75,18 @@ function Docking({
   );
 }
 
-function Grouping({ decisions }: { decisions: readonly DockedDecision[] }) {
+function Thread({ decisions }: { decisions: readonly DockedDecision[] }) {
   const tray = useDecisionTray('task-1', decisions);
   const ids = ['first', 'second', 'between', 'third'];
-  const runs = dockedRuns(tray, ids);
 
   return (
     <DecisionTrayContext value={tray}>
       <ol aria-label="Thread">
-        {ids.map(
-          (id) =>
-            runs.get(id) !== 0 && (
-              <li key={id}>
-                <Dockable
-                  id={id}
-                  run={runs.get(id)}
-                >{`In the thread: ${id}`}</Dockable>
-              </li>
-            ),
-        )}
+        {ids.map((id) => (
+          <li key={id}>
+            <Dockable id={id}>{`In the thread: ${id}`}</Dockable>
+          </li>
+        ))}
       </ol>
       <DecisionTray tray={tray} />
     </DecisionTrayContext>
@@ -125,7 +114,7 @@ describe('DecisionTray', () => {
     expect(trayShows('Decide approval')).toBeVisible();
     expect(
       within(screen.getByRole('list', { name: 'Thread' })).getByRole('button', {
-        name: 'Show Approval',
+        name: 'Waiting for you Approval',
       }),
     ).toBeVisible();
     expect(screen.getByText('In the thread: setup')).toBeVisible();
@@ -253,49 +242,61 @@ describe('DecisionTray', () => {
     expect(screen.getByRole('textbox', { name: 'Reply' })).toBeVisible();
   });
 
-  it('groups decisions next to each other into one thread link, which opens the first of them', async () => {
+  it('keeps one row in the thread for each docked decision, and a row opens its decision', async () => {
     const user = userEvent.setup();
     render(
-      <Grouping decisions={[task('first'), task('second'), task('third')]} />,
+      <Thread decisions={[task('first'), task('second'), task('third')]} />,
     );
     const thread = screen.getByRole('list', { name: 'Thread' });
 
-    expect(
-      within(thread)
-        .getAllByRole('listitem')
-        .map((item) => item.textContent),
-    ).toEqual(['Tasks proposed', 'In the thread: between', 'Task third']);
+    const rows = within(thread).getAllByRole('button');
+    expect(rows).toHaveLength(3);
+    for (const [at, name] of ['first', 'second', 'third'].entries()) {
+      expect(rows[at]).toHaveAccessibleName(`Waiting for you Task ${name}`);
+    }
+    expect(within(thread).getByText('In the thread: between')).toBeVisible();
 
     await user.click(
-      within(thread).getByRole('button', { name: 'Show Task third' }),
+      within(thread).getByRole('button', {
+        name: 'Waiting for you Task third',
+      }),
     );
+
     expect(trayShows('Decide third')).toBeVisible();
-
-    await user.click(
-      within(thread).getByRole('button', { name: 'Show Tasks proposed' }),
-    );
-    expect(trayShows('Decide first')).toBeVisible();
+    expect(
+      within(thread).getByRole('button', {
+        name: 'Waiting for you Task third',
+      }),
+    ).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      within(thread).getByRole('button', {
+        name: 'Waiting for you Task first',
+      }),
+    ).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('starts a new thread link where the type of decision changes', () => {
-    render(
-      <Grouping
-        decisions={[task('first'), decision('second', 'Hold'), task('third')]}
-      />,
+  it('collapses the decision when its row is clicked while it is shown', async () => {
+    const user = userEvent.setup();
+    render(<Thread decisions={[task('first'), task('second')]} />);
+    const row = within(screen.getByRole('list', { name: 'Thread' })).getByRole(
+      'button',
+      { name: 'Waiting for you Task first' },
     );
-    const thread = screen.getByRole('list', { name: 'Thread' });
 
-    expect(
-      within(thread)
-        .getAllByRole('listitem')
-        .map((item) => item.textContent),
-    ).toEqual(['Task first', 'Hold', 'In the thread: between', 'Task third']);
+    await user.click(row);
+
+    expect(tray()).not.toBeVisible();
+    expect(row).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(row);
+
+    expect(trayShows('Decide first')).toBeVisible();
   });
 
   it('collapses decisions of one type into one pill, which opens the one shown', async () => {
     const user = userEvent.setup();
     render(
-      <Grouping decisions={[task('first'), task('second'), task('third')]} />,
+      <Thread decisions={[task('first'), task('second'), task('third')]} />,
     );
     await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(screen.getByRole('button', { name: 'Collapse' }));
