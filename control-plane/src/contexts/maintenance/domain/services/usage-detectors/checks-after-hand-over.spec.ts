@@ -6,7 +6,10 @@ import {
   checksReadSince,
   checksTasksToName,
 } from '@maintenance/domain/services/usage-detectors/checks-after-hand-over';
-import type { FailedCheck } from '@maintenance/domain/value-objects/failed-check';
+import type {
+  ChecksRead,
+  FailedCheck,
+} from '@maintenance/domain/value-objects/failed-check';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -62,13 +65,32 @@ const onTasks = (
 ): FailedCheck[] =>
   tasks.map((task, index) => failed(task, hoursAgo(index), change));
 
+const read = (failures: readonly FailedCheck[]): ChecksRead => ({
+  kind: 'read',
+  failures,
+});
+
+const measured = (
+  detected: ReturnType<typeof checksAfterHandOverFindings>,
+): readonly UsageFinding[] => {
+  if (detected.kind === 'unmeasured') {
+    throw new Error('the checks were not measured');
+  }
+
+  return detected.findings;
+};
+
 const findings = (failures: readonly FailedCheck[], now = NOW) =>
-  checksAfterHandOverFindings({
-    station: STATION,
-    failures,
-    names: NAMES,
-    now,
-  });
+  measured(
+    checksAfterHandOverFindings({
+      station: STATION,
+      read: read(failures),
+      names: NAMES,
+      now,
+    }),
+  );
+
+const WAITING = { runs: 0, tasks: 0, waitingFor: 'window-end' } as const;
 
 const foundOn = (failures: readonly FailedCheck[]): UsageFinding => {
   const found = findings(failures);
@@ -78,16 +100,17 @@ const foundOn = (failures: readonly FailedCheck[]): UsageFinding => {
 };
 
 const settling = (input: {
-  failures: readonly FailedCheck[];
+  failures: readonly FailedCheck[] | 'cut';
   finding: UsageFinding;
   fixingSince?: Date;
   now: Date;
 }) =>
   checksAfterHandOverSettling({
     station: STATION,
-    failures: input.failures,
+    read: input.failures === 'cut' ? { kind: 'cut' } : read(input.failures),
     names: NAMES,
     finding: input.finding,
+    progress: WAITING,
     fixingSince: input.fixingSince ?? NOW,
     now: input.now,
   });
@@ -143,12 +166,14 @@ describe('the checks after hand-over detector', () => {
   it('names at most 10 tasks and counts the rest', () => {
     const tasks = Array.from({ length: 12 }, (_, index) => `task_${index}`);
     const names = new Map(tasks.map((each) => [each, `Name ${each}`]));
-    const [finding] = checksAfterHandOverFindings({
-      station: STATION,
-      failures: onTasks(tasks),
-      names,
-      now: NOW,
-    });
+    const [finding] = measured(
+      checksAfterHandOverFindings({
+        station: STATION,
+        read: read(onTasks(tasks)),
+        names,
+        now: NOW,
+      }),
+    );
 
     expect(finding.namedTasks).toHaveLength(10);
     expect(tasksFact(finding)).toMatch(/and 2 more$/);
@@ -167,14 +192,28 @@ describe('the checks after hand-over detector', () => {
   it('asks for names only of the tasks a finding or settling would name', () => {
     expect(
       checksTasksToName({
-        failures: [
+        read: read([
           ...onTasks(['task_a', 'task_b', 'task_c']),
           ...onTasks(['task_d'], { command: 'npm run lint' }),
-        ],
+        ]),
         now: NOW,
         settling: [],
       }).sort(),
     ).toEqual(['task_a', 'task_b', 'task_c']);
+  });
+
+  it('measures nothing and names no task when the read was cut at its cap', () => {
+    expect(
+      checksAfterHandOverFindings({
+        station: STATION,
+        read: { kind: 'cut' },
+        names: NAMES,
+        now: NOW,
+      }),
+    ).toEqual({ kind: 'unmeasured' });
+    expect(
+      checksTasksToName({ read: { kind: 'cut' }, now: NOW, settling: [] }),
+    ).toEqual([]);
   });
 
   it('reads back to the oldest fix it settles, or 14 days', () => {
@@ -314,6 +353,16 @@ describe('settling a check that failed after hand-over', () => {
     ).toEqual({
       kind: 'waiting',
       progress: { runs: 0, tasks: 0, waitingFor: 'window-end' },
+    });
+  });
+
+  it('keeps waiting on a cut read, and cannot compare once its 14 days passed', () => {
+    expect(settling({ failures: 'cut', finding, now: daysAfter(5) })).toEqual({
+      kind: 'waiting',
+      progress: WAITING,
+    });
+    expect(settling({ failures: 'cut', finding, now: daysAfter(14) })).toEqual({
+      kind: 'incomparable',
     });
   });
 

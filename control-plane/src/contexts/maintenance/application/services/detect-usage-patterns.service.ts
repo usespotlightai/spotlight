@@ -377,11 +377,19 @@ export class DetectUsagePatterns implements PendingJobsPort {
 
       return pattern.state === 'fixing' &&
         evidence.source === 'usage' &&
+        evidence.settling &&
         fixingSince
-        ? [{ pattern, finding: evidence.finding, fixingSince }]
+        ? [
+            {
+              pattern,
+              finding: evidence.finding,
+              progress: evidence.settling,
+              fixingSince,
+            },
+          ]
         : [];
     });
-    const failures = await this.checks.failedBetween(place, {
+    const read = await this.checks.failedBetween(place, {
       after: checksReadSince(
         now,
         fixing.map((each) => each.fixingSince),
@@ -391,7 +399,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
     });
     const names = await this.work.taskNames(
       checksTasksToName({
-        failures,
+        read,
         now,
         settling: fixing.map((each) => ({
           subject: each.finding.subject,
@@ -400,16 +408,17 @@ export class DetectUsagePatterns implements PendingJobsPort {
       }).map((each) => TaskId.of(each)),
     );
 
-    for (const { pattern, finding, fixingSince } of fixing) {
+    for (const { pattern, finding, progress, fixingSince } of fixing) {
       await this.reported(() =>
         this.savedWhenChanged(
           pattern,
           pattern.settledBy(
             checksAfterHandOverSettling({
               station,
-              failures,
+              read,
               names,
               finding,
+              progress,
               fixingSince,
               now,
             }),
@@ -419,10 +428,21 @@ export class DetectUsagePatterns implements PendingJobsPort {
       );
     }
 
+    const detected = checksAfterHandOverFindings({
+      station,
+      read,
+      names,
+      now,
+    });
+
+    if (detected.kind === 'unmeasured') {
+      return;
+    }
+
     await this.measuredAndAdded({
       line,
       known,
-      findings: checksAfterHandOverFindings({ station, failures, names, now }),
+      findings: detected.findings,
       now,
     });
   }

@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  HANDED_OVER_CHECKS,
+  type HandedOverChecksPort,
+} from '@maintenance/application/ports/handed-over-checks.port';
+import {
   LINES,
   type LinesPort,
   type MaintainedLine,
@@ -477,4 +481,39 @@ describe('maintenance from checks that fail after hand-over', () => {
     await detection.sweep();
     expect((await linePattern()).state).toBe('resolved');
   }, 120_000);
+
+  it('reads the failures of a station as cut once the window holds more runs, or one check more failures, than it reads', async () => {
+    const checks = app.get<HandedOverChecksPort>(HANDED_OVER_CHECKS);
+    const place = {
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      stationId: StationId.of(stationId),
+    };
+    const window = { after: new Date(0), until: clock.now(), outputTail: 200 };
+    const all = await checks.failedBetween(place, {
+      ...window,
+      runs: 100,
+      perCheck: 100,
+    });
+
+    expect(all.kind).toBe('read');
+    const failures = all.kind === 'read' ? all.failures : [];
+    expect(failures.map((each) => each.taskId.value).sort()).toEqual([
+      'task_a',
+      'task_b',
+      'task_e',
+      'task_f',
+      'task_g',
+    ]);
+    expect(
+      await checks.failedBetween(place, { ...window, runs: 9, perCheck: 100 }),
+    ).toEqual({ kind: 'cut' });
+    expect(
+      await checks.failedBetween(place, { ...window, runs: 100, perCheck: 4 }),
+    ).toEqual({ kind: 'cut' });
+    expect(
+      (await checks.failedBetween(place, { ...window, runs: 10, perCheck: 5 }))
+        .kind,
+    ).toBe('read');
+  });
 });

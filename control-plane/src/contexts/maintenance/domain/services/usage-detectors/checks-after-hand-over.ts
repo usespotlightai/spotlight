@@ -1,5 +1,8 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
-import type { FailedCheck } from '@maintenance/domain/value-objects/failed-check';
+import type {
+  ChecksRead,
+  FailedCheck,
+} from '@maintenance/domain/value-objects/failed-check';
 import {
   settlesAt,
   USAGE_DETECTOR_RULES,
@@ -11,8 +14,13 @@ import {
   UsageFinding,
 } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { UsageStation } from '@maintenance/domain/value-objects/usage-run';
+import type { UsageSettlingProgress } from '@maintenance/domain/value-objects/usage-settling';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+type ChecksFindings =
+  | { readonly kind: 'measured'; readonly findings: readonly UsageFinding[] }
+  | { readonly kind: 'unmeasured' };
 
 const DETECTOR = 'checks-after-hand-over';
 
@@ -239,14 +247,19 @@ export const checksReadSince = (
   );
 
 export const checksTasksToName = (input: {
-  failures: readonly FailedCheck[];
+  read: ChecksRead;
   now: Date;
   settling: readonly SettleInput[];
 }): string[] => {
+  if (input.read.kind === 'cut') {
+    return [];
+  }
+
+  const { failures } = input.read;
   const groups = [
-    ...foundGroups(input.failures, input.now),
+    ...foundGroups(failures, input.now),
     ...input.settling
-      .map((each) => afterFixOf(input.failures, each))
+      .map((each) => afterFixOf(failures, each))
       .filter(meetsEvidence),
   ];
 
@@ -263,28 +276,43 @@ export const checksTasksToName = (input: {
 
 export const checksAfterHandOverFindings = (input: {
   station: UsageStation;
-  failures: readonly FailedCheck[];
+  read: ChecksRead;
   names: ReadonlyMap<string, string>;
   now: Date;
-}): UsageFinding[] =>
-  foundGroups(input.failures, input.now).map((failures) =>
-    findingOf({
-      station: input.station,
-      failures,
-      names: input.names,
-      afterFix: false,
-    }),
-  );
+}): ChecksFindings =>
+  input.read.kind === 'cut'
+    ? { kind: 'unmeasured' }
+    : {
+        kind: 'measured',
+        findings: foundGroups(input.read.failures, input.now).map((failures) =>
+          findingOf({
+            station: input.station,
+            failures,
+            names: input.names,
+            afterFix: false,
+          }),
+        ),
+      };
 
 export const checksAfterHandOverSettling = (input: {
   station: UsageStation;
-  failures: readonly FailedCheck[];
+  read: ChecksRead;
   names: ReadonlyMap<string, string>;
   finding: UsageFinding;
+  progress: UsageSettlingProgress;
   fixingSince: Date;
   now: Date;
 }): UsageSettling => {
-  const counted = afterFixOf(input.failures, {
+  const over =
+    input.now.getTime() >= settlesAt(RULE.settle, input.fixingSince).getTime();
+
+  if (input.read.kind === 'cut') {
+    return over
+      ? { kind: 'incomparable' }
+      : { kind: 'waiting', progress: input.progress };
+  }
+
+  const counted = afterFixOf(input.read.failures, {
     subject: input.finding.subject,
     fixingSince: input.fixingSince,
   });
@@ -301,9 +329,7 @@ export const checksAfterHandOverSettling = (input: {
     };
   }
 
-  if (
-    input.now.getTime() >= settlesAt(RULE.settle, input.fixingSince).getTime()
-  ) {
+  if (over) {
     return { kind: 'under' };
   }
 

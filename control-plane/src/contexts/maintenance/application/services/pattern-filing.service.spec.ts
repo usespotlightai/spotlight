@@ -165,19 +165,28 @@ let made = 0;
 
 const checksPattern = (command = 'npm test'): Pattern => {
   made += 1;
-  const [finding] = checksAfterHandOverFindings({
+  const detected = checksAfterHandOverFindings({
     station: BUILD,
-    failures: ['task_a', 'task_b', 'task_c'].map((task, index) => ({
-      runId: RunId.of(`run_${made}_${index}`),
-      taskId: TaskId.of(task),
-      beganAt: new Date(NOW.getTime() - (3 - index) * 60_000),
-      repository: 'acme/api',
-      command,
-      output: `FAIL on ${task}`,
-    })),
+    read: {
+      kind: 'read',
+      failures: ['task_a', 'task_b', 'task_c'].map((task, index) => ({
+        runId: RunId.of(`run_${made}_${index}`),
+        taskId: TaskId.of(task),
+        beganAt: new Date(NOW.getTime() - (3 - index) * 60_000),
+        repository: 'acme/api',
+        command,
+        output: `FAIL on ${task}`,
+      })),
+    },
     names: new Map(),
     now: NOW,
   });
+
+  if (detected.kind === 'unmeasured') {
+    throw new Error('the checks were not measured');
+  }
+
+  const [finding] = detected.findings;
 
   return Pattern.ofFinding({
     id: PatternId.of(`pattern_${made}`),

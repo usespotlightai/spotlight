@@ -141,6 +141,7 @@ const detection = (input: {
   handOffsCut?: 'sent-back' | 'task-runs';
   corrections?: readonly Correction[];
   failed?: Readonly<Record<string, readonly FailedCheck[]>>;
+  checksCut?: boolean;
   checkReads?: Pick<FailedChecksRead, 'after' | 'until'>[];
   line?: MaintainedLine;
   reported?: unknown[];
@@ -208,11 +209,16 @@ const detection = (input: {
   const checks: HandedOverChecksPort = {
     failedBetween: async (place, read) => {
       input.checkReads?.push({ after: read.after, until: read.until });
-      return (input.failed?.[place.stationId.value] ?? []).filter(
-        (each) =>
-          each.beganAt.getTime() > read.after.getTime() &&
-          each.beganAt.getTime() <= read.until.getTime(),
-      );
+      return input.checksCut === true
+        ? { kind: 'cut' }
+        : {
+            kind: 'read',
+            failures: (input.failed?.[place.stationId.value] ?? []).filter(
+              (each) =>
+                each.beganAt.getTime() > read.after.getTime() &&
+                each.beganAt.getTime() <= read.until.getTime(),
+            ),
+          };
     },
   };
   const work = partial<WorkPort>({
@@ -1037,6 +1043,53 @@ describe('detecting checks that fail after hand-over', () => {
       label: 'Tasks',
       value: 'Title of task_a, Title of task_b, Title of task_c',
     });
+  });
+
+  it('adds and measures nothing on a read cut at its cap, and a fixed pattern waits, then cannot be compared', async () => {
+    const patterns = new Patterns();
+    await detection({
+      patterns,
+      runs: {},
+      failed: { station_build: three() },
+      checksCut: true,
+    }).sweep();
+    expect(checkPatterns(patterns)).toEqual([]);
+
+    await detection({
+      patterns,
+      runs: {},
+      failed: { station_build: three() },
+    }).sweep();
+    const [found] = checkPatterns(patterns);
+    await detection({
+      patterns,
+      runs: {},
+      checksCut: true,
+    }).sweep();
+    expect(patterns.stored.get(found.key)).toBe(found);
+
+    patterns.stored.set(
+      found.key,
+      found
+        .filed({ kind: 'task', taskId: TaskId.of('task_fix') }, NOW)
+        .merged(NOW),
+    );
+    const fixing = patterns.stored.get(found.key);
+    await detection({
+      patterns,
+      runs: {},
+      checksCut: true,
+      now: new Date(NOW.getTime() + 5 * DAY_MS),
+    }).sweep();
+    expect(patterns.stored.get(found.key)).toBe(fixing);
+
+    await detection({
+      patterns,
+      runs: {},
+      checksCut: true,
+      now: new Date(NOW.getTime() + 14 * DAY_MS),
+    }).sweep();
+    expect(patterns.stored.has(found.key)).toBe(false);
   });
 
   it('changes nothing when it sweeps the same failures again', async () => {

@@ -9,3 +9,7 @@ export interface FailedCheck {
   readonly command: string;
   readonly output: string;
 }
+
+export type ChecksRead =
+  | { readonly kind: 'read'; readonly failures: readonly FailedCheck[] }
+  | { readonly kind: 'cut' };
