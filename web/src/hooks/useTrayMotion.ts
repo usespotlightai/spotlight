@@ -246,9 +246,20 @@ export function useTrayMotion(
         return;
       }
 
+      const row = pills.current;
+      const uncover = () => {
+        row?.style.removeProperty('visibility');
+        pill.style.removeProperty('visibility');
+      };
+
       morphing.current = true;
-      play(card.current, pill, true, () => flushSync(collapse))
-        .catch(() => {})
+      row?.style.setProperty('visibility', 'visible');
+      pill.style.setProperty('visibility', 'hidden');
+      play(card.current, pill, true, () => {
+        flushSync(collapse);
+        uncover();
+      })
+        .catch(uncover)
         .finally(() => {
           morphing.current = false;
         });
