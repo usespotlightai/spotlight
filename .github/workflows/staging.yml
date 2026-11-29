@@ -7,8 +7,8 @@ name: staging
 #
 # When desktop/ changed since the last canary app, this also builds, signs and
 # notarizes the macOS app and puts it on the canary prerelease, next to the
-# staging binaries. A canary app updates itself from there. The
-# desktop-canary tag marks the commit of the canary app.
+# staging binaries. A canary app updates itself from there. The canary
+# version ends in g<commit>, the commit of the canary app.
 
 on:
   push:
@@ -81,15 +81,23 @@ jobs:
           persist-credentials: false
 
       - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if ! git fetch --quiet origin refs/tags/desktop-canary:refs/tags/desktop-canary; then
-            echo "No canary app yet."
+          version=$(gh release download canary --repo "$GITHUB_REPOSITORY" -p canary-mac.yml -O - 2>/dev/null \
+            | sed -n 's/^version: *//p')
+          commit=$(sed -n 's/.*\.g\([0-9a-f]\{12,40\}\)$/\1/p' <<< "$version")
+          if [ -z "$commit" ]; then
+            echo "No canary app with a commit in its version (${version:-none})."
             echo "changed=true" >> "${GITHUB_OUTPUT}"
-          elif git diff --quiet desktop-canary "${GITHUB_SHA}" -- desktop .github/actions/build-desktop-app; then
-            echo "desktop/ is the same as in the canary app ($(git rev-parse --short desktop-canary))."
+          elif ! git rev-parse --quiet --verify "${commit}^{commit}" >/dev/null; then
+            echo "The canary app commit ${commit} is not in the history."
+            echo "changed=true" >> "${GITHUB_OUTPUT}"
+          elif git diff --quiet "$commit" "${GITHUB_SHA}" -- desktop .github/actions/build-desktop-app; then
+            echo "desktop/ is the same as in the canary app ${version}."
             echo "changed=false" >> "${GITHUB_OUTPUT}"
           else
-            git diff --stat desktop-canary "${GITHUB_SHA}" -- desktop .github/actions/build-desktop-app
+            git diff --stat "$commit" "${GITHUB_SHA}" -- desktop .github/actions/build-desktop-app
             echo "changed=true" >> "${GITHUB_OUTPUT}"
           fi
 
@@ -109,7 +117,7 @@ jobs:
         id: version
         run: |
           base=$(jq -r '."."' .release-please-manifest.json)
-          echo "version=${base}-canary.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" >> "${GITHUB_OUTPUT}"
+          echo "version=${base}-canary.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}.g${GITHUB_SHA:0:12}" >> "${GITHUB_OUTPUT}"
 
       - uses: ./.github/actions/build-desktop-app
         with:
@@ -144,19 +152,6 @@ jobs:
             | while read -r asset; do
                 gh release delete-asset canary "$asset" --repo "$GITHUB_REPOSITORY" --yes
               done
-
-      - name: Mark the commit of the canary app
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/desktop-canary" >/dev/null 2>&1; then
-            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/desktop-canary" \
-              -f sha="$GITHUB_SHA" -F force=true >/dev/null
-          else
-            gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
-              -f ref=refs/tags/desktop-canary -f sha="$GITHUB_SHA" >/dev/null
-          fi
 
           {
             echo "### Spotlight for macOS ${VERSION}"
