@@ -176,6 +176,20 @@
       "when": 1795983495009,
       "tag": "20261129201815_pattern_notice_subjects",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795985024461,
+      "tag": "20261129204344_unused_skill_usage_detector",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795986069705,
+      "tag": "20261129210109_usage_finding_subject",
+      "breakpoints": true
     }
   ]
 }

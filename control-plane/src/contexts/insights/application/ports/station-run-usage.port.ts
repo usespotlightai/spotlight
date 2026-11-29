@@ -22,6 +22,8 @@ export interface StationRunUsage {
   readonly model: string | null;
   readonly effort: string | null;
   readonly agentFingerprint: string | null;
+  readonly skills: readonly string[];
+  readonly skillsRead: readonly string[] | null;
 }
 
 export interface StationRunsPlace {
@@ -30,12 +32,16 @@ export interface StationRunsPlace {
   readonly stationId: string;
 }
 
+export type StationRunsKept = 'priced' | 'reads-known';
+
 export interface LatestRunsRead {
   readonly count: number;
+  readonly kept: StationRunsKept;
 }
 
 export interface RunsAfterRead {
   readonly count: number;
+  readonly kept: StationRunsKept;
   readonly after: Date;
   readonly otherThan: string | null;
 }

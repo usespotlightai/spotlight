@@ -1,4 +1,7 @@
-import type { UsageRun } from '@maintenance/domain/value-objects/usage-run';
+import type {
+  UsageRun,
+  UsageRunsKept,
+} from '@maintenance/domain/value-objects/usage-run';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -11,8 +14,14 @@ export interface UsageRunsPlace {
   readonly stationId: StationId;
 }
 
+export interface LatestRunsRead {
+  readonly count: number;
+  readonly kept: UsageRunsKept;
+}
+
 export interface RunsAfterRead {
   readonly count: number;
+  readonly kept: UsageRunsKept;
   readonly after: Date;
   readonly otherThan: string | null;
 }
@@ -20,7 +29,10 @@ export interface RunsAfterRead {
 export interface UsageRunsPort {
   readonly baselineRuns: number;
 
-  latest(place: UsageRunsPlace, count: number): Promise<readonly UsageRun[]>;
+  latest(
+    place: UsageRunsPlace,
+    read: LatestRunsRead,
+  ): Promise<readonly UsageRun[]>;
 
   firstAfter(
     place: UsageRunsPlace,

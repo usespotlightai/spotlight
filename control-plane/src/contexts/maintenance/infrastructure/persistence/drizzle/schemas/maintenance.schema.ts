@@ -44,6 +44,7 @@ export interface CheckedCorrectionColumn {
 }
 
 export interface UsageFindingColumn {
+  readonly subject: string | null;
   readonly measure: {
     readonly value: number;
     readonly threshold: number;

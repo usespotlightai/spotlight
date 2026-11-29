@@ -10,6 +10,7 @@ import type { NoticesPort } from '@work/application/ports/notices.port';
 
 const DETECTOR_NAMES: Readonly<Record<UsageDetector, string>> = {
   'cost-outlier': 'Cost outlier',
+  'unused-skill': 'Unused skill',
 };
 
 const subjectOf = (patternId: PatternId): string =>

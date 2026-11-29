@@ -546,6 +546,15 @@ export class Pattern extends EventRecorder {
     }
   }
 
+  removedFromStation(now: Date): Pattern {
+    this.usageEvidence('is removed from its station only when found in usage');
+
+    return this.s.state === 'watching' ||
+      (this.s.state === 'surfaced' && this.filingBlock(now) !== 'search-asked')
+      ? this.withdrawn()
+      : this;
+  }
+
   settledBy(settling: UsageSettling, now: Date): Pattern {
     const evidence = this.usageEvidence(
       'settles by its measure only from usage',

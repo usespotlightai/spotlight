@@ -19,6 +19,8 @@ export const FIXING_PATTERN_ID = 'pattern_retry_after';
 
 export const USAGE_PATTERN_ID = 'pattern_build_cost';
 
+const UNUSED_SKILL_PATTERN_ID = 'pattern_build_unused_skill';
+
 const BUILD_STATION_ID = 'station_build';
 
 const FIX_TASK_ID = 'task_retry_after';
@@ -230,6 +232,38 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_build_docs',
             note: '$0.97, accepted',
+          },
+        ],
+      },
+    }),
+    corrections: [],
+  },
+  [UNUSED_SKILL_PATTERN_ID]: {
+    pattern: usagePattern({
+      id: UNUSED_SKILL_PATTERN_ID,
+      key: `usage:unused-skill:${BUILD_STATION_ID}:our-migrations`,
+      detector: 'unused-skill',
+      summary:
+        'Implementation had the skill our-migrations on 34 runs in a row, and none of them read it',
+      stationId: BUILD_STATION_ID,
+      state: 'surfaced',
+      rank: 34 / 30,
+      seen: 34,
+      tasks: 9,
+      finding: {
+        facts: [
+          { label: 'Skill', value: 'our-migrations' },
+          { label: 'Runs with the skill', value: '34' },
+          { label: 'Runs that read it', value: '0 of 34' },
+        ],
+        examples: [
+          {
+            runId: 'run_build_costly',
+            note: 'Accepted, did not read our-migrations',
+          },
+          {
+            runId: 'run_build_retry',
+            note: 'Not accepted, did not read our-migrations',
           },
         ],
       },

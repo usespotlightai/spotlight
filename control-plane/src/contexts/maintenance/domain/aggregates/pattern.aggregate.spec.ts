@@ -457,6 +457,7 @@ const findingOf = (change: Partial<UsageFindingParts> = {}): UsageFinding =>
   UsageFinding.of({
     detector: 'cost-outlier',
     stationId: STATION,
+    subject: null,
     summary:
       'Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
     measure: {
@@ -759,6 +760,49 @@ describe('a pattern from usage', () => {
     expect(() =>
       UsageFinding.found(parts({ facts: facts.slice(0, 12) })),
     ).not.toThrow();
+  });
+
+  it('keys an unused skill by its station and skill, and holds it to 30 runs on 2 tasks', () => {
+    const skill = (runs: number, tasks: number) =>
+      findingOf({
+        detector: 'unused-skill',
+        subject: 'our-migrations',
+        summary:
+          'Implementation had the skill our-migrations on 30 runs in a row, and none of them read it',
+        measure: {
+          value: 30,
+          threshold: 30,
+          unit: 'runs with the skill and no read of it',
+          currency: null,
+        },
+        runs,
+        tasks,
+      });
+
+    expect(found(skill(30, 2))).toMatchObject({
+      key: 'usage:unused-skill:station_build:our-migrations',
+      type: 'station',
+      state: 'surfaced',
+    });
+    expect(() => found(skill(30, 1))).toThrow(InvalidPatternError);
+    expect(() => found(skill(29, 2))).toThrow(InvalidPatternError);
+  });
+
+  it('is withdrawn when what it is about is removed from its station, unless it is fixed or a station search for it is being asked for', () => {
+    const withdrawnFrom = (pattern: Pattern, now = NOW) =>
+      pattern.removedFromStation(now).isWithdrawn;
+    const claimed = found().claimedForSearch(NOW);
+
+    expect(withdrawnFrom(found())).toBe(true);
+    expect(withdrawnFrom(found(findingOf(), false))).toBe(true);
+    expect(withdrawnFrom(claimed)).toBe(false);
+    expect(
+      withdrawnFrom(claimed, new Date(NOW.getTime() + SEARCH_CLAIM_MS)),
+    ).toBe(true);
+    expect(withdrawnFrom(searched())).toBe(false);
+    expect(withdrawnFrom(searched().settledBy({ kind: 'under' }, at(1)))).toBe(
+      false,
+    );
   });
 
   it('opens again only on a finding after its fix that meets the evidence minimum', () => {

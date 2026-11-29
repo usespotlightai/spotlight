@@ -13,25 +13,32 @@ import {
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import {
-  COST_OUTLIER_SETTLE_READ,
-  costOutlierFinding,
-  costOutlierRunsToRead,
-  costOutlierSettleScope,
-  costOutlierSettling,
   type SettleScope,
-} from '@maintenance/domain/services/usage-detectors/cost-outlier';
+  settleScopeOf,
+  type UsageDetection,
+} from '@maintenance/domain/services/usage-detectors/usage-detection';
+import { USAGE_DETECTIONS } from '@maintenance/domain/services/usage-detectors/usage-detections';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import {
-  type UsageFinding,
-  usageKeyOf,
-} from '@maintenance/domain/value-objects/usage-finding.vo';
-import type { UsageStation } from '@maintenance/domain/value-objects/usage-run';
+  USAGE_DETECTORS,
+  type UsageDetector,
+} from '@maintenance/domain/value-objects/usage-detector';
+import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
+import type {
+  UsageRun,
+  UsageStation,
+} from '@maintenance/domain/value-objects/usage-run';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 
 const SWEEP_EVERY_MS = 6 * 60 * 60 * 1000;
+
+interface DetectedPattern {
+  readonly pattern: Pattern;
+  readonly detector: UsageDetector;
+}
 
 export class DetectUsagePatterns implements PendingJobsPort {
   readonly name = 'Usage pattern detection';
@@ -76,7 +83,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
   }
 
   private async sweptLine(line: MaintainedLine): Promise<void> {
-    const known = new Map<string, Pattern>();
+    const known = new Map<string, readonly DetectedPattern[]>();
 
     for (const pattern of await this.patterns.ofLine(line.id)) {
       const { evidence } = pattern;
@@ -86,73 +93,128 @@ export class DetectUsagePatterns implements PendingJobsPort {
       }
 
       if (line.stations.some((each) => each.id.equals(evidence.stationId))) {
-        known.set(pattern.key, pattern);
+        known.set(evidence.stationId.value, [
+          ...(known.get(evidence.stationId.value) ?? []),
+          { pattern, detector: evidence.detector },
+        ]);
       } else {
         await this.reported(() => this.patterns.save(pattern.withdrawn()));
       }
     }
 
     for (const station of line.stations) {
-      await this.reported(() =>
-        this.swept(
-          line,
-          station,
-          known.get(usageKeyOf('cost-outlier', station.id)) ?? null,
-        ),
-      );
+      const ofStation = known.get(station.id.value) ?? [];
+
+      for (const detector of USAGE_DETECTORS) {
+        await this.reported(() =>
+          this.swept({
+            line,
+            station,
+            detection: USAGE_DETECTIONS[detector],
+            known: ofStation.flatMap((each) =>
+              each.detector === detector ? [each.pattern] : [],
+            ),
+          }),
+        );
+      }
     }
   }
 
-  private async swept(
-    line: MaintainedLine,
-    station: UsageStation,
-    known: Pattern | null,
-  ): Promise<void> {
+  private async swept(input: {
+    line: MaintainedLine;
+    station: UsageStation;
+    detection: UsageDetection;
+    known: readonly Pattern[];
+  }): Promise<void> {
+    const { line, station, detection, known } = input;
     const place = {
       workspaceId: line.workspaceId,
       teamId: line.teamId,
       stationId: station.id,
     };
+    const fixing = known.filter((each) => each.state === 'fixing');
 
-    if (known?.state === 'fixing') {
-      await this.settled(known, station, place);
-      return;
+    for (const pattern of fixing) {
+      await this.reported(() =>
+        this.settled({ pattern, station, place, detection }),
+      );
     }
 
+    const watched = new Map(
+      known
+        .filter((each) => each.state !== 'fixing')
+        .map((each) => [each.key, each]),
+    );
+    const settling = new Set(fixing.map((each) => each.key));
     const now = this.clock.now();
     const baselineRuns = this.runs.baselineRuns;
-    const finding = costOutlierFinding({
-      station,
-      runs: await this.runs.latest(place, costOutlierRunsToRead(baselineRuns)),
-      baselineRuns,
-      now,
+    const runs = await this.runs.latest(place, {
+      count: detection.read.latest(baselineRuns),
+      kept: detection.read.kept,
     });
 
-    if (known) {
-      await this.savedWhenChanged(
-        known,
-        known.measured(finding, now, line.enabled),
+    for (const finding of detection.findings({
+      station,
+      runs,
+      baselineRuns,
+      now,
+    })) {
+      if (settling.has(finding.key)) {
+        continue;
+      }
+
+      const pattern = watched.get(finding.key);
+      watched.delete(finding.key);
+
+      await this.reported(() =>
+        pattern
+          ? this.savedWhenChanged(
+              pattern,
+              pattern.measured(finding, now, line.enabled),
+            )
+          : this.patterns.add(
+              Pattern.ofFinding({
+                ...this.placeOf(line),
+                finding,
+                now,
+                surfaces: line.enabled,
+              }),
+            ),
       );
-      return;
     }
 
-    if (finding) {
-      await this.patterns.add(
-        Pattern.ofFinding({
-          ...this.placeOf(line),
-          finding,
-          now,
-          surfaces: line.enabled,
-        }),
+    for (const pattern of watched.values()) {
+      await this.reported(() =>
+        this.savedWhenChanged(
+          pattern,
+          this.unfound(pattern, detection, runs, now, line.enabled),
+        ),
       );
     }
   }
 
-  private async settled(
+  private unfound(
     pattern: Pattern,
-    station: UsageStation,
-    place: UsageRunsPlace,
-  ): Promise<void> {
+    detection: UsageDetection,
+    runs: readonly UsageRun[],
+    now: Date,
+    surfaces: boolean,
+  ): Pattern {
+    const { evidence } = pattern;
+
+    return evidence.source === 'usage' &&
+      detection.removed({ finding: evidence.finding, runs })
+      ? pattern.removedFromStation(now)
+      : pattern.measured(null, now, surfaces);
+  }
+
+  private async settled(input: {
+    pattern: Pattern;
+    station: UsageStation;
+    place: UsageRunsPlace;
+    detection: UsageDetection;
+  }): Promise<void> {
+    const { pattern, station, place, detection } = input;
     const { evidence, fixingSince } = pattern;
 
     if (evidence.source !== 'usage' || !fixingSince) {
@@ -160,20 +222,21 @@ export class DetectUsagePatterns implements PendingJobsPort {
     }
 
     const now = this.clock.now();
-    const scope = costOutlierSettleScope({
+    const scope = settleScopeOf({
       finding: evidence.finding,
       fixingSince,
       now,
     });
     const settling = scope
       ? await this.settlingAfter({
+          detection,
           place,
           station,
           finding: evidence.finding,
           fixingSince,
           scope,
         })
-      : costOutlierSettling({
+      : detection.settling({
           station,
           afterFix: [],
           finding: evidence.finding,
@@ -184,21 +247,24 @@ export class DetectUsagePatterns implements PendingJobsPort {
   }
 
   private async settlingAfter(input: {
+    detection: UsageDetection;
     place: UsageRunsPlace;
     station: UsageStation;
     finding: UsageFinding;
     fixingSince: Date;
     scope: SettleScope;
   }): Promise<UsageSettling> {
-    let count = COST_OUTLIER_SETTLE_READ.runs;
+    const read = input.detection.read;
+    let count = read.settle.runs;
 
     for (;;) {
       const afterFix = await this.runs.firstAfter(input.place, {
         count,
+        kept: read.kept,
         after: input.fixingSince,
         otherThan: input.scope.otherThan,
       });
-      const settling = costOutlierSettling({
+      const settling = input.detection.settling({
         station: input.station,
         afterFix,
         finding: input.finding,
@@ -206,15 +272,14 @@ export class DetectUsagePatterns implements PendingJobsPort {
       });
 
       if (
-        count >= COST_OUTLIER_SETTLE_READ.cap ||
-        afterFix.length < count ||
         settling.kind !== 'waiting' ||
-        settling.progress.waitingFor !== 'another-task'
+        afterFix.length < count ||
+        count >= read.settle.cap
       ) {
         return settling;
       }
 
-      count = COST_OUTLIER_SETTLE_READ.cap;
+      count = read.settle.cap;
     }
   }
 

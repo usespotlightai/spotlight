@@ -1,0 +1,1 @@
+ALTER TYPE "public"."usage_detector" ADD VALUE 'unused-skill';

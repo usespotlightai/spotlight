@@ -5070,7 +5070,7 @@ export type PatternFromCorrectionsDetailResponseDto = {
   corrections: Array<CorrectionResponseDto>;
 };
 
-export type UsageDetector = 'cost-outlier';
+export type UsageDetector = 'cost-outlier' | 'unused-skill';
 
 export type UsageFactResponseDto = {
   label: string;

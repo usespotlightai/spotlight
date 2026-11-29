@@ -4,6 +4,7 @@ import type {
   StationRunUsagePort,
 } from '@insights/application/ports/station-run-usage.port';
 import type {
+  LatestRunsRead,
   RunsAfterRead,
   UsageRunsPlace,
   UsageRunsPort,
@@ -28,6 +29,8 @@ const usageRunOf = (run: StationRunUsage): UsageRun => ({
   model: run.model,
   effort: run.effort,
   agentFingerprint: run.agentFingerprint,
+  skills: run.skills,
+  skillsRead: run.skillsRead,
 });
 
 export class UsageRuns implements UsageRunsPort {
@@ -39,9 +42,9 @@ export class UsageRuns implements UsageRunsPort {
 
   async latest(
     place: UsageRunsPlace,
-    count: number,
+    read: LatestRunsRead,
   ): Promise<readonly UsageRun[]> {
-    return (await this.runs.latest(placeOf(place), { count })).map(usageRunOf);
+    return (await this.runs.latest(placeOf(place), read)).map(usageRunOf);
   }
 
   async firstAfter(

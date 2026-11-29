@@ -36601,7 +36601,8 @@
       "UsageDetector": {
         "type": "string",
         "enum": [
-          "cost-outlier"
+          "cost-outlier",
+          "unused-skill"
         ]
       },
       "UsageFactResponseDto": {
