@@ -214,7 +214,7 @@ export function Conversation({
         onScroll={watched}
         sidePanel={sidePanel}
         footer={
-          <ComposerFooter floating>
+          <ComposerFooter>
             <DecisionTray tray={tray} alongside={pills}>
               {footer}
             </DecisionTray>
