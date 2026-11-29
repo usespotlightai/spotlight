@@ -65,7 +65,7 @@ func sampleHistory() protocol.History {
 	newer.Skills = []protocol.ConfigSkill{{Key: "tdd", Hash: "2222222222222222"}, {Key: "review", Hash: "3333"}}
 	newer.Tools = nil
 	newer.Memories = true
-	newer.Judge = &protocol.ConfigJudge{RubricHash: "cccc", Sample: 0.2, MinAgreement: 0.6}
+	newer.Judge = &protocol.ConfigJudge{RubricHash: "cccc"}
 	newer.Profile = &protocol.ConfigProfile{Key: "fast", Settings: json.RawMessage(`{"b":[1,{"c":true}],"a":null}`)}
 
 	return protocol.History{

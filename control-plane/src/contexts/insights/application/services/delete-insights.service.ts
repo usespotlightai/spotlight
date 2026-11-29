@@ -1,13 +1,10 @@
 import type { ChatsPort } from '@insights/application/ports/chats.port';
 import type { DeletionsPort } from '@insights/application/ports/deletions.port';
-import type { ClaimsRevisionRepository } from '@insights/domain/repositories/claims-revision.repository';
-import type { ClaimsSourceRepository } from '@insights/domain/repositories/claims-source.repository';
-import type { JudgeDisagreementRepository } from '@insights/domain/repositories/judge-disagreement.repository';
-import type { JudgingRepository } from '@insights/domain/repositories/judging.repository';
+import type { ConfigChangeOutcomeCommentRepository } from '@insights/domain/repositories/config-change-outcome-comment.repository';
+import type { ConfigChangeOutcomeRepository } from '@insights/domain/repositories/config-change-outcome.repository';
 import type { PullRequestRecordRepository } from '@insights/domain/repositories/pull-request-record.repository';
 import type { RunRecordRepository } from '@insights/domain/repositories/run-record.repository';
 import type { ScopedRemoval } from '@insights/domain/repositories/scoped-removal';
-import type { ScoreRepository } from '@insights/domain/repositories/score.repository';
 import type { StationAlertStateRepository } from '@insights/domain/repositories/station-alert-state.repository';
 import type { TaskActionsRepository } from '@insights/domain/repositories/task-actions.repository';
 import type { TaskChangeShapeRepository } from '@insights/domain/repositories/task-change-shape.repository';
@@ -23,17 +20,14 @@ interface ScopedLedger {
 
 export interface InsightsRepositories {
   readonly records: RunRecordRepository;
-  readonly judgings: JudgingRepository;
-  readonly scores: ScoreRepository;
   readonly taskActions: TaskActionsRepository;
   readonly failures: TaskFailuresRepository;
   readonly shapes: TaskChangeShapeRepository;
   readonly pullRequests: PullRequestRecordRepository;
   readonly alertStates: StationAlertStateRepository;
   readonly chats: ChatsPort;
-  readonly disagreements: JudgeDisagreementRepository;
-  readonly revisions: ClaimsRevisionRepository;
-  readonly sources: ClaimsSourceRepository;
+  readonly outcomes: ConfigChangeOutcomeRepository;
+  readonly outcomeComments: ConfigChangeOutcomeCommentRepository;
 }
 
 export class DeleteInsights {
@@ -49,24 +43,6 @@ export class DeleteInsights {
       this.repositories.records,
       () => null,
       (record) => record.delete(),
-    );
-  }
-
-  judgings(scope: DeletionScope): Promise<void> {
-    return this.erase(
-      scope,
-      this.repositories.judgings,
-      () => null,
-      (judging) => judging.delete(),
-    );
-  }
-
-  scores(scope: DeletionScope): Promise<void> {
-    return this.erase(
-      scope,
-      this.repositories.scores,
-      () => null,
-      (score) => score.delete(),
     );
   }
 
@@ -116,30 +92,18 @@ export class DeleteInsights {
     );
   }
 
-  judgeDisagreements(scope: DeletionScope): Promise<void> {
-    return this.erase(
+  async configChangeOutcomes(scope: DeletionScope): Promise<void> {
+    await this.erase(
       scope,
-      this.repositories.disagreements,
+      this.repositories.outcomes,
       () => null,
-      (disagreement) => disagreement.delete(),
+      (outcome) => outcome.delete(),
     );
-  }
-
-  claimsRevisions(scope: DeletionScope): Promise<void> {
-    return this.erase(
+    await this.erase(
       scope,
-      this.repositories.revisions,
+      this.repositories.outcomeComments,
       () => null,
-      (revision) => revision.delete(),
-    );
-  }
-
-  claimsSources(scope: DeletionScope): Promise<void> {
-    return this.erase(
-      scope,
-      this.repositories.sources,
-      () => null,
-      (source) => source.delete(),
+      (comment) => comment.delete(),
     );
   }
 

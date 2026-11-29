@@ -16,7 +16,7 @@ export class StopSupersededChecks {
 
   async started(event: ReplayCheckStarted): Promise<void> {
     const check = await this.checks.find(event.checkId);
-    const pullRequest = check?.reference.pullRequest ?? null;
+    const pullRequest = check?.ref.pullRequest ?? null;
 
     if (!check || pullRequest === null) {
       return;

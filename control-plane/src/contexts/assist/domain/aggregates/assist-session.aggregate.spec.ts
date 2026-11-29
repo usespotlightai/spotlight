@@ -27,7 +27,7 @@ const order = () =>
   AssistSession.order({
     id: AssistSessionId.of('assist_1'),
     workspaceId: WorkspaceId.of('ws_1'),
-    purpose: AssistPurpose.of('insights.judge'),
+    purpose: AssistPurpose.of('replays.change-judge'),
     key: AssistSessionKey.of('judging:run_1:1'),
     basedOn: RunId.of('run_1'),
     run: RunId.of('run_2'),
@@ -153,13 +153,18 @@ describe('AssistSession', () => {
       expect(running.runEnded(false, at(9)).state).toEqual({
         status: 'failed',
         reason: 'no-result',
+        usage: null,
       });
     });
 
     it('fails when its run fails before it submits', () => {
       const ended = running.runEnded(true, at(9));
 
-      expect(ended.state).toEqual({ status: 'failed', reason: 'run-failed' });
+      expect(ended.state).toEqual({
+        status: 'failed',
+        reason: 'run-failed',
+        usage: null,
+      });
       expect(ended.settledAt).toEqual(at(9));
     });
 
@@ -167,6 +172,7 @@ describe('AssistSession', () => {
       expect(ordered.failed('base-run-elsewhere', at(1)).state).toEqual({
         status: 'failed',
         reason: 'base-run-elsewhere',
+        usage: null,
       });
     });
 
@@ -182,7 +188,26 @@ describe('AssistSession', () => {
     it('keeps the first reason it failed for', () => {
       const failed = ordered.failed('no-harness', at(1)).runEnded(true, at(9));
 
-      expect(failed.state).toEqual({ status: 'failed', reason: 'no-harness' });
+      expect(failed.state).toEqual({
+        status: 'failed',
+        reason: 'no-harness',
+        usage: null,
+      });
+    });
+
+    it('reports the usage of a failed run with its failure', () => {
+      const call = {
+        inputTokens: 10,
+        outputTokens: 5,
+        cost: { amount: 0.02, currency: 'USD' },
+      };
+      const failed = running.usageRecorded(call).runEnded(true, at(9));
+
+      expect(failed.state).toEqual({
+        status: 'failed',
+        reason: 'run-failed',
+        usage: call,
+      });
     });
 
     it('notes only the first end of its run', () => {
@@ -221,7 +246,7 @@ describe('AssistSession', () => {
 
       expect(event).toMatchObject({
         workspaceId: WorkspaceId.of('ws_1'),
-        purpose: AssistPurpose.of('insights.judge'),
+        purpose: AssistPurpose.of('replays.change-judge'),
         key: AssistSessionKey.of('judging:run_1:1'),
         outcome: 'failed',
       });

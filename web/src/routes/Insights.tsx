@@ -26,7 +26,7 @@ export function Insights() {
               <TracesFilters teamId={teamId} />
             </div>
           )}
-          <InsightsPeriodPicker />
+          {view.tab !== 'patterns' && <InsightsPeriodPicker />}
         </div>
       }
       bordered={false}

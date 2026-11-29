@@ -18,7 +18,7 @@ func TestConfigYAMLWritesEveryField(t *testing.T) {
 		Tools:        nil,
 		Decisions:    false,
 		Memories:     true,
-		Judge:        &protocol.ConfigJudge{RubricHash: "beef", Sample: 0.2, MinAgreement: 1},
+		Judge:        &protocol.ConfigJudge{RubricHash: "beef"},
 	})
 	if err != nil {
 		t.Fatalf("yaml: %v", err)
@@ -48,8 +48,6 @@ decisions: false
 memories: true
 judge:
   rubricHash: "beef"
-  sample: 0.2
-  minAgreement: 1
 prompt: |2
   Do it.
 `

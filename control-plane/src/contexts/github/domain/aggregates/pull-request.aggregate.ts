@@ -64,6 +64,7 @@ type LineCommentDetails = {
   readonly url: string;
   readonly path: string;
   readonly body: string;
+  readonly outside: boolean;
   readonly writtenAt: Date | null;
 } & CommentPlace;
 
@@ -576,6 +577,7 @@ export class PullRequest extends EventRecorder {
         id: comment.id,
         inReplyToId: comment.inReplyToId,
         login: comment.login,
+        byBot: comment.byBot,
         ...comment.details,
       }),
     );

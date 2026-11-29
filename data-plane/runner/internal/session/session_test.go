@@ -63,6 +63,7 @@ type journal struct {
 	delivered              [][]string
 	submitted              []json.RawMessage
 	decided                []protocol.ProposedDecision
+	checked                []protocol.MaintenanceCheck
 }
 
 type remembered struct {
@@ -211,6 +212,19 @@ func (j *journal) ProposeDecisions(
 	defer j.mu.Unlock()
 	j.decided = append(j.decided, decisions...)
 	return json.RawMessage(`{"recorded":1}`), nil
+}
+
+func (j *journal) MaintenanceCorrections(context.Context, string) (json.RawMessage, error) {
+	return json.RawMessage(`{"patternId":"p1","setups":{},"corrections":[]}`), nil
+}
+
+func (j *journal) RecordMaintenanceCheck(
+	_ context.Context, _ string, check protocol.MaintenanceCheck,
+) (json.RawMessage, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.checked = append(j.checked, check)
+	return json.Marshal(protocol.MaintenanceCheckAnswer{})
 }
 
 func (j *journal) MemoryFiles(context.Context, string) ([]protocol.MemoryFile, error) {

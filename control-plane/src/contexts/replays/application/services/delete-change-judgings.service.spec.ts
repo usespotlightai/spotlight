@@ -17,7 +17,8 @@ const requested = (run: string) =>
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TEAM,
     criteria: JudgeCriteria.of({ claims: ['It retries.'] }),
-    reference: null,
+    reference: RunId.of('run_accepted'),
+    referenceStacks: ['cs_1'],
     now: NOW,
   });
 

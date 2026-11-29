@@ -25,6 +25,7 @@ import {
   type LineDefinitionAlert,
   type LineDefinitionJudge,
   type LineDefinitionReaction,
+  type LineDefinitionMaintenance,
   type LineDefinitionReplayCheck,
   type LineDefinitionRepository,
   type LineDefinitionReviews,
@@ -397,8 +398,6 @@ const line = (
           terraformAttributeOf('passThreshold'),
           set.passThreshold === ALL_CLAIMS ? undefined : set.passThreshold,
         ),
-        attribute('sample', set.sample),
-        attribute(terraformAttributeOf('minAgreement'), set.minAgreement),
       ],
     );
 
@@ -561,6 +560,18 @@ const line = (
       ],
     );
 
+  const maintenance = (policy: LineDefinitionMaintenance): HclBlock =>
+    block(
+      'maintenance',
+      [],
+      [
+        attribute('enabled', policy.enabled),
+        ...present('station', policy.station),
+        attribute('max_open', policy.maxOpen),
+        attribute('file', policy.file),
+      ],
+    );
+
   const search = (policy: LineDefinitionSearch): HclBlock =>
     block(
       'search',
@@ -610,6 +621,7 @@ const line = (
       ...(definition.reviews ? [reviews(definition.reviews)] : []),
       ...(definition.replayCheck ? [replayCheck(definition.replayCheck)] : []),
       ...(definition.search ? [search(definition.search)] : []),
+      ...(definition.maintenance ? [maintenance(definition.maintenance)] : []),
       ...(definition.source ? [source(definition.source)] : []),
     ],
     { files },

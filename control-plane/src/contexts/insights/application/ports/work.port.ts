@@ -1,6 +1,5 @@
 import type { UnfinishedRun } from '@insights/domain/services/unfinished-runs';
 import type { ConfigFingerprint } from '@insights/domain/value-objects/config-fingerprint.vo';
-import type { RubricVersion } from '@insights/domain/value-objects/rubric-version.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -18,6 +17,7 @@ export interface EndedRun {
   readonly stationId: StationId;
   readonly taskId: TaskId;
   readonly fingerprint: ConfigFingerprint | null;
+  readonly agentFingerprint: ConfigFingerprint | null;
   readonly runNumber: number;
   readonly harness: string;
   readonly model: string | null;
@@ -79,11 +79,6 @@ export interface StationConfigView {
   readonly tools: readonly string[];
   readonly decisions: boolean;
   readonly memories: boolean;
-  readonly judge?: {
-    readonly rubricVersion: RubricVersion;
-    readonly sample: number;
-    readonly minAgreement: number;
-  };
 }
 
 export interface ConfigInOrder {

@@ -10,29 +10,17 @@ export const CONFIG_LAYOUT =
 export const CONFIG_MAIN = 'flex min-w-0 flex-col gap-10';
 
 type StationConfigProps = {
-  slug: string;
   teamId: string;
   line: LineResponseDto;
   station: StationResponseDto;
 };
 
-export function StationConfig({
-  slug,
-  teamId,
-  line,
-  station,
-}: StationConfigProps) {
+export function StationConfig({ teamId, line, station }: StationConfigProps) {
   return (
     <section aria-label="Config" className={CONFIG_LAYOUT}>
       <div className={CONFIG_MAIN}>
         <PromptSection stationId={station.id} prompt={station.agentPrompt} />
-        <JudgeSection
-          slug={slug}
-          teamId={teamId}
-          lineId={line.id}
-          stationId={station.id}
-          judge={station.judge}
-        />
+        <JudgeSection station={station} />
         {station.alerts.length > 0 && (
           <AlertsSection
             alerts={station.alerts}

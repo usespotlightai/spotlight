@@ -6,11 +6,12 @@ import type {
   ReplayedSetResponseDto,
   ReplayedStationResponseDto,
 } from '@/lib/api';
+import { formatDay } from '@/lib/date-format';
 import { spentIn } from '@/lib/inbox';
 import { formatCount } from '@/lib/insights';
-import { formatDay, formatPercent } from '@/lib/judge';
 import { type NestedHeading, SPREAD } from '@/lib/nested-table';
 import { nonEmpty } from '@/lib/non-empty';
+import { formatPercent } from '@/lib/percent';
 import { formatHeldOutRuns } from '@/lib/replay-words';
 import type { TooltipNote } from '@/lib/tooltip-note';
 

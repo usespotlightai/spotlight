@@ -64,6 +64,8 @@ func run(args []string, in io.Reader, out io.Writer) error {
 		return submitCmd(args[1:], in, out)
 	case "tools":
 		return toolsCmd(args[1:], in, out)
+	case "maintenance":
+		return maintenanceCmd(args[1:], out)
 	default:
 		return fmt.Errorf("no command %q", args[0])
 	}
@@ -247,13 +249,27 @@ func post(url, token string, body []byte) (string, error) {
 	return postWith(client, url, token, body)
 }
 
+func get(url, token string) (string, error) {
+	request, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return "", err
+	}
+
+	return send(client, request, token)
+}
+
 func postWith(client *http.Client, url, token string, body []byte) (string, error) {
 	request, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
 		return "", err
 	}
-	request.Header.Set("Authorization", "Bearer "+token)
 	request.Header.Set("Content-Type", "application/json")
+
+	return send(client, request, token)
+}
+
+func send(client *http.Client, request *http.Request, token string) (string, error) {
+	request.Header.Set("Authorization", "Bearer "+token)
 
 	response, err := client.Do(request)
 	if err != nil {

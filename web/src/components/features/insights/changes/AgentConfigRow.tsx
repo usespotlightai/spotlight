@@ -11,22 +11,17 @@ import {
   type AgentConfigOutcome,
   formatAgentConfigWithin,
   formatOutcome,
+  OUTCOME_MEASURES,
   type OutcomeMeasure,
-  shownMeasures,
 } from '@/lib/insights-changes';
 import { cn } from '@/lib/utils';
 
 type AgentConfigRowProps = {
   agentConfig: AgentConfigOutcome;
   measure: OutcomeMeasure;
-  judged: boolean;
 };
 
-export function AgentConfigRow({
-  agentConfig,
-  measure,
-  judged,
-}: AgentConfigRowProps) {
+export function AgentConfigRow({ agentConfig, measure }: AgentConfigRowProps) {
   return (
     <li
       data-slot="agent-config-row"
@@ -57,7 +52,7 @@ export function AgentConfigRow({
           ? '–'
           : spentIn(agentConfig.costPerRun, agentConfig.currency)}
       </NestedCell>
-      {shownMeasures(judged).map((each) => (
+      {OUTCOME_MEASURES.map((each) => (
         <NestedCell
           key={each.id}
           heading={each.label}

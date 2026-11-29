@@ -291,6 +291,7 @@ export class Task extends EventRecorder {
     rank: TaskRank;
     createdBy?: UserId | null;
     receivedFrom?: Happening | null;
+    filedByMaintenance?: boolean;
     proposedIn?: ProposalOrigin | null;
     branch?: Branch | null;
     base?: RequestedBase | null;
@@ -337,9 +338,11 @@ export class Task extends EventRecorder {
       input.now,
       station.id,
       createdBy,
-      receivedFrom
-        ? TaskOrigin.receivedFrom(receivedFrom)
-        : TaskOrigin.person(),
+      input.filedByMaintenance === true
+        ? TaskOrigin.maintenance()
+        : receivedFrom
+          ? TaskOrigin.receivedFrom(receivedFrom)
+          : TaskOrigin.person(),
       null,
       [],
       null,

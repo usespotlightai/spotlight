@@ -60,6 +60,7 @@ const noticeIn = (app: INestApplication, team: Team, subject: string) =>
     teamId: team.teamId,
     addressee: team.owner,
     form: 'advice',
+    autoResolve: false,
     subject,
     link: 'insights',
     linkLabel: 'Open Insights',

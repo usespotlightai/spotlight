@@ -1,0 +1,44 @@
+import type {
+  SessionFailed,
+  SessionWaiting,
+  SettledSession,
+} from '@replays/application/ports/session-outcomes';
+import type { Verdict } from '@replays/domain/services/grounded-verdict';
+import type {
+  JudgedHunk,
+  JudgedStep,
+  ReferenceChange,
+} from '@replays/domain/services/judge-evidence';
+import type { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
+
+export const CHANGE_JUDGE_SESSIONS = Symbol('REPLAYS_CHANGE_JUDGE_SESSIONS');
+
+export interface ChangeJudgeRequest {
+  readonly workspaceId: string;
+  readonly round: ChangeJudgingRound;
+  readonly claims: readonly string[];
+  readonly title: string;
+  readonly description: string | null;
+  readonly steps: readonly JudgedStep[];
+  readonly stepsLeftOut: number;
+  readonly hunks: readonly JudgedHunk[];
+  readonly hunksLeftOut: number;
+  readonly reference: ReferenceChange;
+  readonly guidanceRequested: boolean;
+  readonly blockedTools: readonly string[];
+}
+
+export interface ChangeJudgeAnswer {
+  readonly status: 'judged';
+  readonly verdict: Verdict;
+  readonly guidance: string | null;
+  readonly model: string;
+}
+
+export interface ChangeJudgeSessionsPort {
+  judge(
+    request: ChangeJudgeRequest,
+  ): Promise<ChangeJudgeAnswer | SessionFailed | SessionWaiting>;
+
+  roundOf(session: SettledSession): ChangeJudgingRound | null;
+}

@@ -8,12 +8,7 @@ import { TaskInbox } from '@work/domain/services/task-inbox';
 
 export type PartItem = Omit<
   InboxItemSummary,
-  | 'conversationId'
-  | 'unreadCount'
-  | 'latest'
-  | 'quiet'
-  | 'parts'
-  | 'firstUnread'
+  'conversationId' | 'unreadCount' | 'latest' | 'parts' | 'firstUnread'
 >;
 
 export interface Piece {
@@ -102,7 +97,6 @@ export const groupOf = (
       conversationId: conversation ? anchor.id : null,
       unreadCount: standing.unreadCount,
       latest: standing.latest,
-      quiet: standing.quiet,
       parts: [...parts]
         .sort((one, other) => +one.arrivedAt - +other.arrivedAt)
         .map((part) => ({

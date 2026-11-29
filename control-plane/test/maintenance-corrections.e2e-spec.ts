@@ -1,0 +1,737 @@
+import { randomUUID } from 'node:crypto';
+
+import {
+  CORRECTION_GROUPER,
+  type CorrectionGrouperPort,
+} from '@maintenance/application/ports/correction-grouper.port';
+import {
+  LINES,
+  type LinesPort,
+  type MaintainedLine,
+} from '@maintenance/application/ports/lines.port';
+import {
+  ROUTES,
+  type RoutesPort,
+  type SearchRoute,
+} from '@maintenance/application/ports/routes.port';
+import {
+  type CorrectedTask,
+  type FiledMaintenanceTask,
+  type PersonNote,
+  WORK,
+  type WorkPort,
+} from '@maintenance/application/ports/work.port';
+import { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
+import { FollowThrough } from '@maintenance/application/services/follow-through.service';
+import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
+import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import {
+  ESTIMATED_SESSION_USD,
+  MONTHLY_GROUPING_CAP_USD,
+  reported,
+} from '@maintenance/domain/aggregates/grouping-spend.aggregate';
+import {
+  CORRECTIONS,
+  type CorrectionRepository,
+} from '@maintenance/domain/repositories/correction.repository';
+import { patternClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import type { INestApplication } from '@nestjs/common';
+import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
+import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import {
+  MAX_JOB_ATTEMPTS,
+  MAX_WAIT_MS,
+} from '@shared-kernel/domain/value-objects/pending-job.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { openApp, served, TEST_USER_HEADER } from './support/app';
+import { bodyOf } from './support/body';
+import { eventually } from './support/eventually';
+import * as schema from './support/schema';
+import { insertStations, projectStations } from './support/stations';
+import { type CreatedTeam, createTeam } from './support/team';
+
+const AT = new Date(Date.now() - 60 * 60 * 1000);
+
+const PULL_REQUEST = 'https://github.com/acme/api/pull/41';
+
+const OTHER_PULL_REQUEST = 'https://github.com/acme/api/pull/42';
+
+const never = (): never => {
+  throw new Error('the fix task is gone');
+};
+
+interface PatternBody {
+  readonly id: string;
+  readonly state: string;
+  readonly corrections: number;
+  readonly tasks: number;
+  readonly route: {
+    readonly kind: string;
+    readonly taskId: string | null;
+  } | null;
+}
+
+interface LineBody {
+  readonly enabled: boolean;
+  readonly open: number;
+  readonly maxOpen: number;
+  readonly measures: { readonly filed: number; readonly merged: number };
+  readonly patterns: readonly PatternBody[];
+}
+
+interface DetailBody {
+  readonly pattern: PatternBody;
+  readonly corrections: readonly { readonly text: string | null }[];
+}
+
+class FakeWork implements WorkPort {
+  readonly tasks = new Map<string, CorrectedTask>();
+  readonly notes = new Map<string, PersonNote>();
+  readonly filed: FiledMaintenanceTask[] = [];
+  readonly filedIds: TaskId[] = [];
+  readonly noted: { taskId: string; text: string }[] = [];
+  readonly pullRequests = new Map<string, TaskId>();
+  stationId = StationId.of('none');
+  lineId = LineId.of('none');
+
+  async task(taskId: TaskId): Promise<CorrectedTask | null> {
+    return this.tasks.get(taskId.value) ?? null;
+  }
+
+  async taskWithPullRequest(
+    _workspaceId: unknown,
+    pullRequest: string,
+  ): Promise<TaskId | null> {
+    return this.pullRequests.get(pullRequest) ?? null;
+  }
+
+  async message(taskId: TaskId, position: number): Promise<PersonNote | null> {
+    return this.notes.get(`${taskId.value}:${position}`) ?? null;
+  }
+
+  async personNoteAt(): Promise<PersonNote | null> {
+    return null;
+  }
+
+  async agentRunBefore(taskId: TaskId) {
+    return this.tasks.has(taskId.value)
+      ? {
+          runId: RunId.of(`run-of-${taskId.value}`),
+          lineId: this.lineId,
+          stationId: this.stationId,
+        }
+      : null;
+  }
+
+  async pushedHead(): Promise<string | null> {
+    return null;
+  }
+
+  async file(task: FiledMaintenanceTask): Promise<TaskId> {
+    const id = TaskId.of(randomUUID());
+    this.filed.push(task);
+    this.filedIds.push(id);
+    return id;
+  }
+
+  async note(taskId: TaskId, text: string): Promise<void> {
+    this.noted.push({ taskId: taskId.value, text });
+  }
+}
+
+class FakeLines implements LinesPort {
+  maintained: MaintainedLine | null = null;
+
+  async line(lineId: LineId): Promise<MaintainedLine | null> {
+    return this.maintained?.id.value === lineId.value ? this.maintained : null;
+  }
+}
+
+const ordered = new Set<string>();
+
+let behaviour: 'groups' | 'waits' | 'fails' | 'throws' = 'groups';
+
+let classifiedAs = 'missing-null-check';
+
+let classifiedType: 'codebase' | 'station' = 'codebase';
+
+const searches: SearchRoute[] = [];
+
+const routes: RoutesPort = {
+  search: async (route) => {
+    searches.push(route);
+    return { outcome: 'requested' };
+  },
+  remember: async () => randomUUID(),
+};
+
+const grouper: CorrectionGrouperPort = {
+  group: async (request) => {
+    ordered.add(`${request.taskId.value}:${request.round}`);
+    if (behaviour === 'throws') {
+      throw new Error('the assist session could not be read');
+    }
+    if (behaviour === 'fails') {
+      return {
+        status: 'failed',
+        reason: 'run-failed',
+        charge: reported({ amount: 0.02, currency: 'USD' }),
+      };
+    }
+    return behaviour === 'waits' ? { status: 'waiting' } : answered(request);
+  },
+  roundOf: () => null,
+};
+
+const answered = (
+  request: Parameters<CorrectionGrouperPort['group']>[0],
+): Awaited<ReturnType<CorrectionGrouperPort['group']>> => ({
+  status: 'grouped',
+  classifications: new Map(
+    request.corrections.map((each) => [
+      each.id,
+      patternClassification({
+        key: classifiedAs,
+        summary: 'Agents forget the null check on optional settings',
+        type: classifiedType,
+      }),
+    ]),
+  ),
+  charge: reported({ amount: 0.01, currency: 'USD' }),
+});
+
+let app: INestApplication;
+let db: DrizzleDatabase;
+let team: CreatedTeam;
+let work: FakeWork;
+let lines: FakeLines;
+let recording: RecordCorrections;
+let grouping: GroupCorrections;
+let corrections: CorrectionRepository;
+let lineId: string;
+
+const correctedTask = (): TaskId => {
+  const id = TaskId.of(randomUUID());
+  work.tasks.set(id.value, {
+    id,
+    workspaceId: team.workspaceId,
+    teamId: team.teamId,
+    lineId: work.lineId,
+    title: 'Read the timeout from settings',
+    pullRequests: [],
+  });
+  return id;
+};
+
+const said = async (
+  taskId: TaskId,
+  position: number,
+  author: string,
+  text: string,
+  at = AT,
+): Promise<void> => {
+  work.notes.set(`${taskId.value}:${position}`, {
+    position,
+    voice: 'person',
+    author: UserId.of(author),
+    text,
+    at,
+  });
+  await recording.noted(taskId, position, 'message');
+};
+
+const grouped = async (...tasks: readonly TaskId[]): Promise<void> => {
+  for (const each of tasks) {
+    await recording.decided(each);
+  }
+  for (let pass = 0; pass <= tasks.length; pass += 1) {
+    await grouping.processDue();
+    await grouping.idle();
+  }
+};
+
+const spendOfTeam = async () => {
+  const spend = firstOf(
+    await db
+      .select()
+      .from(schema.groupingSpend)
+      .where(eq(schema.groupingSpend.teamId, team.teamId.value)),
+  );
+
+  if (!spend) {
+    throw new Error('the team has no grouping spend');
+  }
+
+  return spend;
+};
+
+const sessionOf = (taskId: TaskId): string => `${taskId.value}:1`;
+
+const reservedWaiting = async (taskId: TaskId): Promise<void> => {
+  behaviour = 'waits';
+  await said(taskId, 1, team.owner.value, 'Null check the host');
+  await grouped(taskId);
+  expect((await spendOfTeam()).reserved).toContain(sessionOf(taskId));
+};
+
+const dueAgain = async (
+  taskId: TaskId,
+  change: { waitingSince?: Date; jobAttempts?: number } = {},
+): Promise<void> => {
+  await db
+    .update(schema.taskGrouping)
+    .set({ ...change, jobDueAt: new Date(Date.now() - 1_000) })
+    .where(eq(schema.taskGrouping.taskId, taskId.value));
+  await grouping.processDue();
+  await grouping.idle();
+};
+
+const linePatterns = async (): Promise<LineBody> =>
+  bodyOf<LineBody>(
+    await served(app)
+      .get(
+        `/api/teams/${team.teamId.value}/lines/${lineId}/maintenance/patterns`,
+      )
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(200),
+  );
+
+beforeAll(async () => {
+  work = new FakeWork();
+  lines = new FakeLines();
+  app = await openApp((module) =>
+    module
+      .overrideProvider(WORK)
+      .useValue(work)
+      .overrideProvider(LINES)
+      .useValue(lines)
+      .overrideProvider(CORRECTION_GROUPER)
+      .useValue(grouper)
+      .overrideProvider(ROUTES)
+      .useValue(routes),
+  );
+  db = app.get(DRIZZLE);
+  team = await createTeam(
+    db,
+    app.get(DrizzleTaskRepository),
+    `maintenance-${randomUUID().slice(0, 8)}`,
+  );
+  lineId = team.line.id.value;
+  const buildId = randomUUID();
+  const completed = await db
+    .update(schema.station)
+    .set({ position: 2 })
+    .where(
+      and(
+        eq(schema.station.lineId, lineId),
+        eq(schema.station.kind, 'completed'),
+      ),
+    )
+    .returning({ id: schema.station.id });
+  await insertStations(db, {
+    id: buildId,
+    workspaceId: team.workspaceId.value,
+    lineId,
+    key: 'build',
+    name: 'Build',
+    position: 1,
+    kind: 'work',
+  });
+  await projectStations(
+    db,
+    completed.map((each) => each.id),
+  );
+  work.lineId = LineId.of(lineId);
+  work.stationId = StationId.of(buildId);
+  const build = { id: work.stationId, name: 'Build' };
+  lines.maintained = {
+    id: work.lineId,
+    workspaceId: team.workspaceId,
+    teamId: team.teamId,
+    name: 'Default',
+    repositories: ['acme/api'],
+    enabled: true,
+    files: false,
+    maxOpen: 2,
+    needsStation: false,
+    station: build,
+    stations: [build],
+  };
+  recording = app.get(RecordCorrections);
+  grouping = app.get(GroupCorrections);
+  corrections = app.get(CORRECTIONS);
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+describe('maintenance from corrections', () => {
+  it('leaves out what a person outside the workspace said', async () => {
+    const taskId = correctedTask();
+
+    await said(taskId, 1, randomUUID(), 'Use the settings helper');
+    await said(taskId, 2, team.owner.value, 'Use the settings helper');
+
+    const kept = await corrections.ofTask(taskId);
+    expect(kept.map((each) => each.notePosition)).toEqual([2]);
+  });
+
+  it('surfaces a repeated correction, files it as a task and follows it through', async () => {
+    const first = correctedTask();
+    const second = correctedTask();
+    await said(first, 1, team.owner.value, 'Check the timeout for null first');
+    await said(first, 2, team.owner.value, 'The retries can be null too');
+    await said(second, 1, team.owner.value, 'Null check the optional port');
+
+    await grouped(first, second);
+
+    const surfaced = (await linePatterns()).patterns.find(
+      (each) => each.state === 'surfaced',
+    );
+    expect(surfaced).toMatchObject({ corrections: 3, tasks: 2 });
+    if (!surfaced) {
+      throw new Error('the pattern did not surface');
+    }
+    const notice = await eventually(async () =>
+      (
+        await db
+          .select()
+          .from(schema.notice)
+          .where(
+            and(
+              eq(schema.notice.teamId, team.teamId.value),
+              eq(schema.notice.form, 'pattern'),
+              isNull(schema.notice.resolvedAt),
+            ),
+          )
+      ).find(Boolean),
+    );
+    expect(notice.link).toBe(`lines/${lineId}/patterns/${surfaced.id}`);
+
+    const filed = bodyOf<DetailBody>(
+      await served(app)
+        .post(
+          `/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}/file`,
+        )
+        .set(TEST_USER_HEADER, team.owner.value)
+        .expect(200),
+    );
+    const fixTask = itemAt(work.filedIds, work.filedIds.length - 1);
+    expect(filed.pattern.state).toBe('filed');
+    expect(filed.pattern.route?.taskId).toBe(fixTask?.value);
+    expect(itemAt(work.filed, work.filed.length - 1)?.description).toContain(
+      'Check the timeout for null first',
+    );
+    expect((await linePatterns()).open).toBe(1);
+    await eventually(async () =>
+      (
+        await db
+          .select()
+          .from(schema.notice)
+          .where(
+            and(
+              eq(schema.notice.id, notice.id),
+              isNotNull(schema.notice.resolvedAt),
+            ),
+          )
+      ).find(Boolean),
+    );
+
+    if (!fixTask) {
+      throw new Error('no maintenance task was filed');
+    }
+    work.pullRequests.set(PULL_REQUEST, fixTask);
+    work.pullRequests.set(OTHER_PULL_REQUEST, fixTask);
+    work.tasks.set(fixTask.value, {
+      id: fixTask,
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      lineId: work.lineId,
+      title: 'Stop a repeated correction',
+      pullRequests: [
+        { url: PULL_REQUEST, merged: false, closed: false },
+        { url: OTHER_PULL_REQUEST, merged: false, closed: false },
+      ],
+    });
+    await app.get(FollowThrough).closed({
+      workspaceId: team.workspaceId,
+      pullRequest: PULL_REQUEST,
+      merged: true,
+    });
+    expect(
+      (await linePatterns()).patterns.find((each) => each.id === surfaced.id)
+        ?.state,
+    ).toBe('filed');
+    work.tasks.set(fixTask.value, {
+      ...(work.tasks.get(fixTask.value) ?? never()),
+      pullRequests: [
+        { url: PULL_REQUEST, merged: true, closed: true },
+        { url: OTHER_PULL_REQUEST, merged: false, closed: false },
+      ],
+    });
+    await app.get(FollowThrough).closed({
+      workspaceId: team.workspaceId,
+      pullRequest: OTHER_PULL_REQUEST,
+      merged: false,
+    });
+    const fixing = (await linePatterns()).patterns.find(
+      (each) => each.id === surfaced.id,
+    );
+    expect(fixing?.state).toBe('fixing');
+    expect((await linePatterns()).measures).toMatchObject({
+      filed: 1,
+      merged: 1,
+    });
+
+    const again = correctedTask();
+    await said(
+      again,
+      1,
+      team.owner.value,
+      'Still no null check here',
+      new Date(),
+    );
+    await grouped(again);
+
+    const reopened = (await linePatterns()).patterns.find(
+      (each) => each.id === surfaced.id,
+    );
+    expect(reopened?.state).toBe('surfaced');
+    await eventually(async () =>
+      work.noted.find((each) => each.taskId === fixTask.value),
+    );
+  });
+
+  it('refuses to file a pattern for someone outside the team', async () => {
+    const { patterns } = await linePatterns();
+
+    await served(app)
+      .post(
+        `/api/teams/${team.teamId.value}/maintenance/patterns/${patterns[0]?.id}/file`,
+      )
+      .set(TEST_USER_HEADER, randomUUID())
+      .expect(404);
+  });
+
+  it('forgets a deleted task in its patterns and removes a pattern left with no corrections', async () => {
+    const only = correctedTask();
+    await said(only, 1, team.owner.value, 'Close the file handle');
+    await said(only, 2, team.owner.value, 'Close the socket too');
+    classifiedAs = 'unclosed-handle';
+    await grouped(only);
+    classifiedAs = 'missing-null-check';
+    const before = (await linePatterns()).patterns.map((each) => each.id);
+    const onlyPattern = (
+      await db
+        .select()
+        .from(schema.patternMember)
+        .where(eq(schema.patternMember.taskId, only.value))
+    ).map((each) => each.patternId);
+    expect(onlyPattern).toHaveLength(2);
+
+    await app.get(EraseMaintenance).taskDeleted(only);
+
+    expect(
+      await db
+        .select()
+        .from(schema.patternMember)
+        .where(eq(schema.patternMember.taskId, only.value)),
+    ).toEqual([]);
+    const after = (await linePatterns()).patterns.map((each) => each.id);
+    expect(after).toEqual(before.filter((id) => !onlyPattern.includes(id)));
+    expect(
+      await db
+        .select()
+        .from(schema.correctionPattern)
+        .where(inArray(schema.correctionPattern.id, onlyPattern)),
+    ).toEqual([]);
+  });
+
+  it('settles a failed session at the cost it reported', async () => {
+    const taskId = correctedTask();
+    const before = await spendOfTeam();
+    behaviour = 'fails';
+
+    await said(taskId, 1, team.owner.value, 'Null check the user');
+    await grouped(taskId);
+    behaviour = 'groups';
+
+    const after = await spendOfTeam();
+    expect(after.reserved).not.toContain(sessionOf(taskId));
+    expect(after.spentUsd - before.spentUsd).toBeCloseTo(0.02, 9);
+    expect(after.estimated).toBe(before.estimated);
+    expect(after.unpriced).toBe(before.unpriced);
+  });
+
+  it('settles a session that waited too long at the estimate', async () => {
+    const taskId = correctedTask();
+    await reservedWaiting(taskId);
+    const before = await spendOfTeam();
+
+    await dueAgain(taskId, {
+      waitingSince: new Date(Date.now() - MAX_WAIT_MS - 60_000),
+    });
+    behaviour = 'groups';
+
+    const after = await spendOfTeam();
+    expect(after.reserved).not.toContain(sessionOf(taskId));
+    expect(after.estimated).toBe(before.estimated + 1);
+    expect(after.spentUsd - before.spentUsd).toBeCloseTo(
+      ESTIMATED_SESSION_USD,
+      9,
+    );
+  });
+
+  it('settles the session of a dead-lettered grouping at the estimate', async () => {
+    const taskId = correctedTask();
+    await reservedWaiting(taskId);
+    const before = await spendOfTeam();
+
+    await dueAgain(taskId, { jobAttempts: MAX_JOB_ATTEMPTS });
+    behaviour = 'groups';
+
+    const after = await spendOfTeam();
+    expect(after.reserved).not.toContain(sessionOf(taskId));
+    expect(after.estimated).toBe(before.estimated + 1);
+  });
+
+  it('settles the session of a grouping that ran out of retries at the estimate', async () => {
+    const taskId = correctedTask();
+    await reservedWaiting(taskId);
+    const before = await spendOfTeam();
+    behaviour = 'throws';
+
+    for (let attempt = 0; attempt <= MAX_JOB_ATTEMPTS; attempt += 1) {
+      await dueAgain(taskId);
+    }
+    behaviour = 'groups';
+
+    const stopped = firstOf(
+      await db
+        .select()
+        .from(schema.taskGrouping)
+        .where(eq(schema.taskGrouping.taskId, taskId.value)),
+    );
+    expect(stopped?.pending).toBe(false);
+    const after = await spendOfTeam();
+    expect(after.reserved).not.toContain(sessionOf(taskId));
+    expect(after.estimated).toBe(before.estimated + 1);
+  });
+
+  it('settles the session of a deleted task at the estimate', async () => {
+    const taskId = correctedTask();
+    await reservedWaiting(taskId);
+    behaviour = 'groups';
+    const before = await spendOfTeam();
+
+    await app.get(EraseMaintenance).taskDeleted(taskId);
+
+    const after = await spendOfTeam();
+    expect(after.reserved).not.toContain(sessionOf(taskId));
+    expect(after.estimated).toBe(before.estimated + 1);
+  });
+
+  it('asks for one station search when two people file the same pattern at once', async () => {
+    classifiedAs = 'skips-the-station-checklist';
+    classifiedType = 'station';
+    const first = correctedTask();
+    const second = correctedTask();
+    await said(first, 1, team.owner.value, 'Run the checklist first');
+    await said(first, 2, team.owner.value, 'The checklist again');
+    await said(second, 1, team.owner.value, 'You skipped the checklist');
+    await grouped(first, second);
+    classifiedAs = 'missing-null-check';
+    classifiedType = 'codebase';
+    const pattern = (await linePatterns()).patterns.find(
+      (each) => each.state === 'surfaced' && each.corrections === 3,
+    );
+    if (!pattern) {
+      throw new Error('the station pattern did not surface');
+    }
+    searches.length = 0;
+    const filing = app.get(PatternFiling);
+    const id = PatternId.of(pattern.id);
+
+    const filed = await Promise.allSettled([
+      filing.file(id, team.owner),
+      filing.file(id, team.owner),
+    ]);
+
+    expect(filed.map((each) => each.status).sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ]);
+    expect(searches).toHaveLength(1);
+  });
+
+  it('erases the maintenance of a deleted line and resolves its pattern notices', async () => {
+    const openPatternNotices = () =>
+      db
+        .select()
+        .from(schema.notice)
+        .where(
+          and(
+            eq(schema.notice.teamId, team.teamId.value),
+            eq(schema.notice.form, 'pattern'),
+            isNull(schema.notice.resolvedAt),
+          ),
+        );
+    classifiedAs = 'unvalidated-input';
+    const first = correctedTask();
+    const second = correctedTask();
+    await said(first, 1, team.owner.value, 'Validate the port first');
+    await said(first, 2, team.owner.value, 'Validate the host too');
+    await said(second, 1, team.owner.value, 'Validate the timeout');
+    await grouped(first, second);
+    classifiedAs = 'missing-null-check';
+    await eventually(async () => (await openPatternNotices()).length > 0);
+    const waiting = correctedTask();
+    await reservedWaiting(waiting);
+    behaviour = 'groups';
+
+    await app.get(EraseMaintenance).lineDeleted(work.lineId);
+
+    for (const table of [
+      schema.correction,
+      schema.correctionPattern,
+      schema.taskGrouping,
+    ]) {
+      expect(
+        await db.select().from(table).where(eq(table.lineId, lineId)),
+      ).toEqual([]);
+    }
+    expect((await spendOfTeam()).reserved).not.toContain(sessionOf(waiting));
+    await eventually(async () => (await openPatternNotices()).length === 0);
+  });
+
+  it('reserves each grouping session before it orders it and stops at the monthly cap', async () => {
+    behaviour = 'waits';
+    ordered.clear();
+    const burst = Array.from({ length: 30 }, () => correctedTask());
+    for (const each of burst) {
+      await said(each, 1, team.owner.value, 'Null check the port');
+    }
+
+    await grouped(...burst);
+    behaviour = 'groups';
+
+    const spend = await spendOfTeam();
+    expect(spend.reserved.length).toBe(ordered.size);
+    expect(ordered.size).toBeLessThan(burst.length);
+    expect(
+      spend.spentUsd + spend.reserved.length * ESTIMATED_SESSION_USD,
+    ).toBeLessThan(MONTHLY_GROUPING_CAP_USD + ESTIMATED_SESSION_USD);
+  });
+});

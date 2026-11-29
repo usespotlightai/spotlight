@@ -94,7 +94,6 @@ type MadeRun = {
   readonly teamId: string;
   readonly at: number;
   readonly size: RunSize;
-  readonly judge: number | null;
   readonly skillsEnabled: readonly string[];
   readonly skillsUsed: readonly string[];
   readonly calls: readonly ServerCalls[];
@@ -298,10 +297,6 @@ const makeRun = (
   const amount = chance(draw, 0.02)
     ? null
     : cents(version.costPerRun * (0.55 + draw() * 0.9));
-  const judged =
-    profile.judged && ended && chance(draw, 0.2)
-      ? Math.min(1, Math.max(0, version.judge + (draw() - 0.5) * 0.4))
-      : null;
   const run: MadeRun = {
     runId: id,
     taskId: task.id,
@@ -347,7 +342,6 @@ const makeRun = (
     teamId: task.teamId,
     at: endedAt,
     size: weighted(draw, SIZES[profile.stationId] ?? SMALL_ONLY),
-    judge: judged === null ? null : Math.round(judged * 100) / 100,
     skillsEnabled: version.skills,
     skillsUsed: skillsUsedOf(draw, profile, version.skills),
     calls: callsOf(draw, profile),
@@ -863,7 +857,6 @@ const worldRuns = (
         teamId,
         at: endedAt,
         size: profile.checks ? 'medium' : 'small',
-        judge: null,
         skillsEnabled: version.skills,
         skillsUsed: skillsUsedOf(draw, profile, version.skills),
         calls: callsOf(draw, profile),
@@ -978,7 +971,6 @@ const namedRunOf = (
     teamId: PLATFORM_ID,
     at: endedAt,
     size: 'medium',
-    judge: past.judge ?? null,
     skillsEnabled: version.skills,
     skillsUsed: skillsUsedOf(draw, profile, version.skills),
     calls: [],

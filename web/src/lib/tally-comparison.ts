@@ -16,8 +16,6 @@ export type ComparedRow = {
   readonly one: string;
   readonly other: string;
   readonly delta: ShownDelta | null;
-  readonly tooltip?: string;
-  readonly to?: string;
 };
 
 const TONES: Record<MeasureVerdict['verdict'], ShownDelta['tone']> = {

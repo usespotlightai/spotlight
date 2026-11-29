@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 const SESSIONS: NamedSessionRow[] = [
   {
     id: 'session_1',
-    purpose: 'insights.judge',
+    purpose: 'replays.change-judge',
     key: 'judging:run_task:1:1',
     basedOnRun: 'run_task',
   },
@@ -59,7 +59,7 @@ const labelling = () => {
   const asked: unknown[] = [];
 
   labels.register({
-    context: 'insights',
+    context: 'replays',
     labelOf: (session) => {
       asked.push(session);
       return {
@@ -95,7 +95,7 @@ describe('AssistSessionLabels', () => {
     });
     expect(asked).toEqual([
       {
-        purpose: 'insights.judge',
+        purpose: 'replays.change-judge',
         key: 'judging:run_task:1:1',
         basedOn: {
           runId: 'run_task',

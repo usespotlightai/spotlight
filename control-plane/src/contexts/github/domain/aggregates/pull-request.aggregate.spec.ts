@@ -725,6 +725,7 @@ describe('PullRequest', () => {
       path: 'src/a.ts',
       subject: 'file' as const,
       body: 'Why not a constant?',
+      outside: false,
       writtenAt: at(1),
     };
 
@@ -799,6 +800,16 @@ describe('PullRequest', () => {
       expect(again.recordReview(review(1, 'approved', 1))).toBe(again);
     });
 
+    it('says when a bot wrote the review comment it received', () => {
+      const said = opened()
+        .recordComment(comment(2, 'created', { byBot: true, details: DETAILS }))
+        .pullEvents();
+
+      expect(said[said.length - 1]).toMatchObject({
+        comment: { id: 2, login: 'coderabbitai[bot]', byBot: true },
+      });
+    });
+
     it('says a review comment was received, once for its creation and again for each edit', () => {
       const created = opened().recordComment(
         comment(1, 'created', { details: DETAILS }),
@@ -811,6 +822,7 @@ describe('PullRequest', () => {
           id: 1,
           inReplyToId: null,
           login: 'grace',
+          byBot: false,
           ...DETAILS,
         }),
       );

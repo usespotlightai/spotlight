@@ -14,7 +14,7 @@ import {
   IMPLEMENTATION_VERSIONS,
 } from '@/mocks/world/station-history';
 
-export const IMPLEMENTATION_ID = 'station_implementation';
+const IMPLEMENTATION_ID = 'station_implementation';
 const REVIEW_ID = 'station_review';
 
 const REVIEW_BEFORE_COMMENTS =
@@ -28,7 +28,6 @@ export type Version = {
   readonly sentBack: number;
   readonly failed: number;
   readonly checksFailed: number;
-  readonly judge: number;
   readonly skills: readonly string[];
   readonly changes: readonly InsightsConfigChangeResponseDto[];
 };
@@ -50,7 +49,6 @@ export type Profile = {
   readonly model: string;
   readonly runningMs: number;
   readonly checks: boolean;
-  readonly judged: boolean;
   readonly cacheReads: number;
   readonly failures: readonly string[];
   readonly uses: readonly (readonly [skill: string, share: number])[];
@@ -67,7 +65,6 @@ const steady = (
   sentBack: 0.1,
   failed: 0.03,
   checksFailed: 0,
-  judge: 0,
   skills: [],
   changes: [],
   ...over,
@@ -118,7 +115,6 @@ const BEFORE_EFFORT: Behaviour = {
   sentBack: 0.12,
   failed: 0.06,
   checksFailed: 0.16,
-  judge: 0.6,
   skills: [],
 };
 
@@ -128,10 +124,9 @@ const IMPLEMENTATION_BEHAVIOUR: Record<string, Behaviour> = {
   [FINGERPRINTS.effort]: {
     effort: 'high',
     costPerRun: 2.41,
-    sentBack: 0.38,
+    sentBack: 0.42,
     failed: 0.05,
     checksFailed: 0.11,
-    judge: 0.56,
     skills: ['grafana-dashboards'],
   },
   [FINGERPRINTS.tests]: {
@@ -140,7 +135,6 @@ const IMPLEMENTATION_BEHAVIOUR: Record<string, Behaviour> = {
     sentBack: 0.12,
     failed: 0.04,
     checksFailed: 0.07,
-    judge: 0.74,
     skills: ['grafana-dashboards'],
   },
 };
@@ -189,7 +183,6 @@ export const PROFILES: readonly Profile[] = [
     model: 'haiku',
     runningMs: 95_000,
     checks: false,
-    judged: false,
     cacheReads: 0.9,
     failures: [TURNS],
     uses: [],
@@ -209,7 +202,6 @@ export const PROFILES: readonly Profile[] = [
     model: 'opus',
     runningMs: 240_000,
     checks: false,
-    judged: false,
     cacheReads: 1.7,
     failures: [TURNS, LOST],
     uses: [['release-notes', 0.04]],
@@ -229,7 +221,6 @@ export const PROFILES: readonly Profile[] = [
     model: 'sonnet',
     runningMs: 780_000,
     checks: true,
-    judged: true,
     cacheReads: 2.6,
     failures: [CHECKS, CHECKS, TURNS],
     uses: [
@@ -247,7 +238,6 @@ export const PROFILES: readonly Profile[] = [
     model: 'gpt-5',
     runningMs: 310_000,
     checks: false,
-    judged: false,
     cacheReads: 1.2,
     failures: [LOST],
     uses: [['our-migrations', 0.05]],
@@ -267,7 +257,6 @@ export const PROFILES: readonly Profile[] = [
         sentBack: 0.2,
         failed: 0.02,
         checksFailed: 0,
-        judge: 0,
         skills: [],
         changes: [
           {
@@ -289,7 +278,6 @@ export const PROFILES: readonly Profile[] = [
     model: 'sonnet',
     runningMs: 420_000,
     checks: false,
-    judged: false,
     cacheReads: 2.1,
     failures: [TURNS, LOST],
     uses: [['grafana-dashboards', 0.72]],
@@ -315,7 +303,6 @@ export const PROFILES: readonly Profile[] = [
     model: 'sonnet',
     runningMs: 260_000,
     checks: false,
-    judged: false,
     cacheReads: 1.4,
     failures: [LOST],
     uses: [],
@@ -335,7 +322,6 @@ export const PROFILES: readonly Profile[] = [
     model: 'opus',
     runningMs: 300_000,
     checks: false,
-    judged: false,
     cacheReads: 1.5,
     failures: [TURNS],
     uses: [['experiment-briefs', 0.55]],
@@ -355,7 +341,6 @@ export const PROFILES: readonly Profile[] = [
     model: 'sonnet',
     runningMs: 900_000,
     checks: true,
-    judged: false,
     cacheReads: 2.3,
     failures: [CHECKS, TURNS],
     uses: [],

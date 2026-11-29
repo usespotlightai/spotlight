@@ -18,6 +18,8 @@ export type ReceivedComment = {
   readonly body: string;
   readonly inReplyToId: number | null;
   readonly login: string | null;
+  readonly byBot: boolean;
+  readonly outside: boolean;
   readonly writtenAt: Date | null;
 } & CommentPlace;
 

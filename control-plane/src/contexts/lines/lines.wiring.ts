@@ -25,6 +25,7 @@ import { ClearDefaultAssignees } from '@lines/application/events/handlers/clear-
 import { DeleteTeamLines } from '@lines/application/events/handlers/delete-team-lines.handler';
 import { SeedLines } from '@lines/application/events/handlers/seed-lines.handler';
 import { linesEventMappers } from '@lines/application/integration-events/lines.event-mappers';
+import { APPLIED_COMMITS } from '@lines/application/ports/applied-commits.port';
 import {
   type ContentHashPort,
   LINES_CONTENT_HASH,
@@ -73,6 +74,7 @@ import { PublishedLines } from '@lines/application/services/published-lines.serv
 import { LINES_PAYLOAD_TYPES } from '@lines/infrastructure/events/lines-payload-types';
 import { LineDefinitionRendering } from '@lines/infrastructure/lines/line-definition-rendering';
 import { LineCompiler } from '@lines/infrastructure/lines/line.compile';
+import { DrizzleAppliedCommits } from '@lines/infrastructure/persistence/drizzle/readers/applied-commits.reader';
 import { DrizzleEnabledAtStations } from '@lines/infrastructure/persistence/drizzle/readers/enabled-at-stations.reader';
 import { DrizzleLineDependents } from '@lines/infrastructure/persistence/drizzle/readers/line-dependents.reader';
 import { DrizzleLineImages } from '@lines/infrastructure/persistence/drizzle/readers/line-images.reader';
@@ -80,16 +82,22 @@ import { DrizzleLineResources } from '@lines/infrastructure/persistence/drizzle/
 import { DrizzleLineReader } from '@lines/infrastructure/persistence/drizzle/readers/line.reader';
 import { DrizzlePublishedLineViews } from '@lines/infrastructure/persistence/drizzle/readers/published-line-views.reader';
 import { DrizzleLineRepository } from '@lines/infrastructure/persistence/drizzle/repositories/line.repository';
+import { linesProjections } from '@lines/presentation/events/lines.projections';
 import { linesSubscribers } from '@lines/presentation/events/lines.subscribers';
 import { LineResourceController } from '@lines/presentation/http/controllers/line-resource.controller';
 import { LineController } from '@lines/presentation/http/controllers/line.controller';
 import type { Provider, Type } from '@nestjs/common';
 import { bindCommandHandler } from '@platform/cqrs/bind-command-handler';
 import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
+import { EventProjections } from '@platform/events/event-projections';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import { IntegrationEventMappers } from '@platform/events/integration-event-mappers';
 import { PayloadTypes } from '@platform/events/payload-types';
 import { Sha256ContentHash } from '@platform/hashing/sha256-content-hash';
+import {
+  CLOCK,
+  type ClockPort,
+} from '@shared-kernel/application/ports/clock.port';
 import {
   ID_GENERATOR,
   type IdGeneratorPort,
@@ -108,6 +116,8 @@ const LINES_DEPENDENTS = Symbol('LINES_DEPENDENTS');
 
 const LINES_EVENTS = Symbol('LINES_EVENTS');
 
+const LINES_PROJECTIONS = Symbol('LINES_PROJECTIONS');
+
 export const LINES_CONTROLLERS: readonly Type[] = [
   LineController,
   LineResourceController,
@@ -115,6 +125,20 @@ export const LINES_CONTROLLERS: readonly Type[] = [
 
 export const LINES_PROVIDERS: readonly Provider[] = [
   DrizzleLineRepository,
+  DrizzleAppliedCommits,
+  { provide: APPLIED_COMMITS, useExisting: DrizzleAppliedCommits },
+  {
+    provide: LINES_PROJECTIONS,
+    inject: [EventProjections, DrizzleAppliedCommits, CLOCK],
+    useFactory: (
+      projections: EventProjections,
+      ledger: DrizzleAppliedCommits,
+      clock: ClockPort,
+    ) => {
+      projections.register(linesProjections(ledger, clock));
+      return true;
+    },
+  },
   DrizzleLineDependents,
   { provide: ENABLED_AT_STATIONS, useClass: DrizzleEnabledAtStations },
   { provide: LINE_READER, useClass: DrizzleLineReader },
@@ -207,6 +231,7 @@ export const LINES_PROVIDERS: readonly Provider[] = [
       SEEDING_HARNESS,
       LINES_CONTENT_HASH,
       MEMBER_LOOKUP,
+      DrizzleAppliedCommits,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -220,6 +245,7 @@ export const LINES_PROVIDERS: readonly Provider[] = [
       seedingHarness: SeedingHarnessPort,
       hash: ContentHashPort,
       directory: MemberLookupPort,
+      ledger: DrizzleAppliedCommits,
     ) => {
       types.register('lines', LINES_PAYLOAD_TYPES);
       mappers.register(linesEventMappers(hash));
@@ -228,6 +254,7 @@ export const LINES_PROVIDERS: readonly Provider[] = [
           seeding: new SeedLines(lines, ids, seedingHarness.harness),
           deleting: new DeleteTeamLines(lines, applying, transaction, logger),
           clearing: new ClearDefaultAssignees(lines, directory, logger),
+          ledger,
         }),
       );
       return true;

@@ -1,3 +1,4 @@
+import { PULL_REQUEST_CHANGES } from '@change-review/application/ports/pull-request-changes.port';
 import { RUN_CHANGE_CHECKS } from '@change-review/application/ports/run-change-checks.port';
 import { TRIAL_RECHECKS } from '@change-review/application/ports/trial-rechecks.port';
 import {
@@ -35,7 +36,12 @@ const BINDINGS = contextBindings([
   ],
   controllers: [...CHANGE_REVIEW_CONTROLLERS],
   providers: [...CHANGE_REVIEW_PROVIDERS, ...BINDINGS.exposed],
-  exports: [RUN_CHANGE_CHECKS, TRIAL_RECHECKS, ...BINDINGS.exposedTokens],
+  exports: [
+    RUN_CHANGE_CHECKS,
+    TRIAL_RECHECKS,
+    PULL_REQUEST_CHANGES,
+    ...BINDINGS.exposedTokens,
+  ],
 })
 export class ChangeReviewModule {}
 

@@ -1,21 +1,16 @@
-import { delay, type RequestHandler } from 'msw';
+import type { RequestHandler } from 'msw';
 
 import type {
   AnswerInboxItemRequestDto,
-  AnswerDisagreementClaimRequestDto,
-  AnswerJudgeDisagreementRequestDto,
   ApproveMemoriesRequestDto,
   CodeReviewResponseDto,
   DisputeDecisionRequestDto,
   DraftReviewCommentRequestDto,
   EditReviewCommentRequestDto,
-  JudgeDisagreementResponseDto,
   MemoryReviewResponseDto,
   ProposedMemoryResponseDto,
   SubmitReviewRequestDto,
 } from '@/lib/api';
-import type { RunScores } from '@/lib/judge';
-import { MAX_NOTE } from '@/lib/judge-disagreement';
 import { nonEmpty } from '@/lib/non-empty';
 import { entryOf } from '@/mocks/entry';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
@@ -29,7 +24,6 @@ import {
 } from '@/mocks/world/inbox';
 import { groupOfItem, listed } from '@/mocks/world/inbox-groups';
 import { landingsOf, noDecisions } from '@/mocks/world/inbox-reviews';
-import { pastScoresOf } from '@/mocks/world/inbox-scores';
 import { inboxStore, nextId } from '@/mocks/world/inbox-store';
 import {
   historyRunOf,
@@ -94,15 +88,11 @@ const taskOfAnyRun = (runId: string) =>
     ? historyRunOf(runId)?.taskId
     : undefined);
 
-const resolveInboxRequests = (
-  form: 'memories' | 'judge-disagreement',
-  about: string,
-  resolved = true,
-) => {
+const resolveMemoryRequests = (about: string, resolved = true) => {
   for (const entry of inboxStore().entries) {
     if (
       entry.kind === 'task' &&
-      entry.inboxRequest?.form === form &&
+      entry.inboxRequest?.form === 'memories' &&
       entry.inboxRequest.about === about
     ) {
       entry.resolved = resolved;
@@ -467,254 +457,6 @@ const alertHandlers = [
   }),
 ];
 
-const scoresFor = (runId: string): RunScores | undefined => {
-  const store = inboxStore();
-  const found = entryOf(store.scores, runId);
-  if (found) {
-    return found;
-  }
-  const run = historyRunOf(runId);
-  if (!run || isCoreTask(run.taskId)) {
-    return undefined;
-  }
-  store.scores[runId] = pastScoresOf(run);
-
-  return store.scores[runId];
-};
-
-const scoreHandlers = [
-  api.get('/teams/:teamId/runs/:runId/scores', async ({ params }) => {
-    if (inboxStore().scoresWait) {
-      await delay('infinite');
-    }
-
-    const scores = scoresFor(param(params, 'runId'));
-
-    return scores ? json(scores) : notFound();
-  }),
-];
-
-const disagreementOf = (
-  params: Params,
-): JudgeDisagreementResponseDto | undefined => {
-  const disagreement = entryOf(
-    inboxStore().disagreements,
-    param(params, 'disagreementId'),
-  );
-
-  return disagreement &&
-    teamOfAnyTask(disagreement.taskId) === param(params, 'teamId')
-    ? disagreement
-    : undefined;
-};
-
-const disagreementNotFound = (params: Params) =>
-  problem(
-    404,
-    `Judge disagreement ${param(params, 'disagreementId')} not found.`,
-  );
-
-const WHOLE_NUMBER = /^-?\d+$/;
-
-const NOTE_TOO_LONG = `A judge disagreement note must be at most ${MAX_NOTE} characters.`;
-
-const noteTooLong = (note: string | null): boolean =>
-  (note?.trim().length ?? 0) > MAX_NOTE;
-
-const trimmedOrNull = (note: string | null): string | null => {
-  const trimmed = note?.trim() ?? '';
-
-  return trimmed === '' ? null : trimmed;
-};
-
-type ClaimAnswer = AnswerDisagreementClaimRequestDto['answer'];
-
-type ClaimAnswerBody = Omit<AnswerDisagreementClaimRequestDto, 'answer'> & {
-  answer: string;
-};
-
-const CLAIM_ANSWERS: readonly ClaimAnswer[] = ['judge-right', 'claim-wrong'];
-
-const claimAnswerOf = (raw: string): ClaimAnswer | undefined =>
-  CLAIM_ANSWERS.find((each) => each === raw);
-
-const notMetRefusalOf = (
-  disagreement: JudgeDisagreementResponseDto,
-  { shouldHaveFailed, note }: AnswerJudgeDisagreementRequestDto,
-): string | null => {
-  if (disagreement.direction !== 'judge-passed') {
-    return 'A judge disagreement takes what was not met only where the judge passed the run.';
-  }
-  if (
-    shouldHaveFailed !== null &&
-    shouldHaveFailed >= disagreement.claims.length
-  ) {
-    return 'A judge disagreement must name a claim of the judge that looked at the run.';
-  }
-  if (noteTooLong(note)) {
-    return NOTE_TOO_LONG;
-  }
-  if (
-    shouldHaveFailed !== null &&
-    !(Number.isInteger(shouldHaveFailed) && shouldHaveFailed >= 0)
-  ) {
-    return 'A judge disagreement must name the claim that should have failed by its place, from 0.';
-  }
-  if (shouldHaveFailed === null && (note?.trim() ?? '') === '') {
-    return 'A judge disagreement where the judge passed the run and no claim covers it, must say what was wrong.';
-  }
-
-  return null;
-};
-
-const refusedAnswer = (
-  disagreement: JudgeDisagreementResponseDto,
-): Response | null => {
-  if (nonEmpty(disagreement.withdrawnAt)) {
-    return problem(
-      409,
-      `Judge disagreement ${disagreement.id} is withdrawn. The judge and people agree now, the claims changed, or the run no longer has people’s verdict.`,
-    );
-  }
-  if (nonEmpty(disagreement.askedOf) && disagreement.askedOf !== SAM.id) {
-    return problem(
-      403,
-      `Judge disagreement ${disagreement.id} asks another person. Only that person can answer it.`,
-    );
-  }
-
-  return null;
-};
-
-const answeredWhole = (disagreement: JudgeDisagreementResponseDto): void => {
-  disagreement.state = 'answered';
-  resolveInboxRequests('judge-disagreement', disagreement.id);
-};
-
-const disagreementHandlers = [
-  api.get(
-    '/teams/:teamId/judge-disagreements/:disagreementId',
-    ({ params }) => {
-      const disagreement = disagreementOf(params);
-
-      return disagreement ? json(disagreement) : disagreementNotFound(params);
-    },
-  ),
-
-  api.post<AnswerJudgeDisagreementRequestDto>(
-    '/teams/:teamId/judge-disagreements/:disagreementId/answer',
-    async ({ params, request }) => {
-      const disagreement = disagreementOf(params);
-
-      if (!disagreement) {
-        return disagreementNotFound(params);
-      }
-
-      const refused = refusedAnswer(disagreement);
-
-      if (refused) {
-        return refused;
-      }
-      if (disagreement.notMet) {
-        return problem(
-          409,
-          `Judge disagreement ${disagreement.id} already has an answer.`,
-        );
-      }
-
-      const answer = await request.json();
-
-      const notMetRefusal = notMetRefusalOf(disagreement, answer);
-
-      if (notMetRefusal !== null) {
-        return problem(422, notMetRefusal);
-      }
-
-      disagreement.notMet = {
-        claim: answer.shouldHaveFailed,
-        note: trimmedOrNull(answer.note),
-        answeredBy: SAM.id,
-        answeredAt: now(),
-      };
-      answeredWhole(disagreement);
-
-      return json(disagreement);
-    },
-  ),
-
-  api.post<ClaimAnswerBody>(
-    '/teams/:teamId/judge-disagreements/:disagreementId/claims/:claim/answer',
-    async ({ params, request }) => {
-      const raw = param(params, 'claim');
-
-      if (!WHOLE_NUMBER.test(raw)) {
-        return problem(400, 'Validation failed (numeric string is expected)');
-      }
-
-      const claim = Number(raw);
-
-      const disagreement = disagreementOf(params);
-
-      if (!disagreement) {
-        return disagreementNotFound(params);
-      }
-
-      const answer = await request.json();
-
-      const given = claimAnswerOf(answer.answer);
-
-      if (given === undefined) {
-        return problem(
-          422,
-          'A judge disagreement must answer a claim with judge-right or claim-wrong.',
-        );
-      }
-
-      const refused = refusedAnswer(disagreement);
-
-      if (refused) {
-        return refused;
-      }
-      if (!disagreement.disputedClaims.includes(claim)) {
-        return problem(
-          422,
-          `Claim ${claim + 1} is not in dispute in judge disagreement ${disagreement.id}. Answer only a claim the judge and people read differently.`,
-        );
-      }
-      if (disagreement.answers.some((each) => each.claim === claim)) {
-        return problem(
-          409,
-          `Claim ${claim + 1} of judge disagreement ${disagreement.id} already has an answer.`,
-        );
-      }
-      if (noteTooLong(answer.note)) {
-        return problem(422, NOTE_TOO_LONG);
-      }
-
-      disagreement.answers = [
-        ...disagreement.answers,
-        {
-          claim,
-          answer: given,
-          note: trimmedOrNull(answer.note),
-          answeredBy: SAM.id,
-          answeredAt: now(),
-        },
-      ].toSorted((one, other) => one.claim - other.claim);
-
-      if (
-        disagreement.disputedClaims.every((each) =>
-          disagreement.answers.some((given) => given.claim === each),
-        )
-      ) {
-        answeredWhole(disagreement);
-      }
-
-      return json(disagreement);
-    },
-  ),
-];
-
 const codeReviewOf = (taskId: string): CodeReviewResponseDto | undefined => {
   const store = inboxStore();
   const found = entryOf(store.codeReviews, taskId);
@@ -952,7 +694,7 @@ const decide = (
   memory.decision = { by: SAM.id, name: SAM.name, at: now() };
 
   if (review.memories.every((each) => each.state !== 'proposed')) {
-    resolveInboxRequests('memories', review.runId);
+    resolveMemoryRequests(review.runId);
   }
 };
 
@@ -1045,7 +787,7 @@ const memoryHandlers = [
     }
     memory.state = 'proposed';
     memory.decision = null;
-    resolveInboxRequests('memories', review.runId, false);
+    resolveMemoryRequests(review.runId, false);
 
     return json(review);
   }),
@@ -1054,8 +796,6 @@ const memoryHandlers = [
 export const inboxHandlers: RequestHandler[] = [
   ...conversationHandlers,
   ...alertHandlers,
-  ...scoreHandlers,
-  ...disagreementHandlers,
   ...reviewHandlers,
   ...decisionHandlers,
   ...memoryHandlers,

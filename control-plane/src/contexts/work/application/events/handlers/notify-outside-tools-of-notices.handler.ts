@@ -7,6 +7,7 @@ import type { NoticeForm } from '@work/domain/value-objects/notice-form';
 const FORMS: Readonly<Record<NoticeForm, NoticeFormName>> = {
   ended: 'ended',
   advice: 'advice',
+  pattern: 'pattern',
 };
 
 export class NotifyOutsideToolsOfNotices {

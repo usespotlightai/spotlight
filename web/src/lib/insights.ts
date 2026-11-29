@@ -40,10 +40,10 @@ import {
   type PullRequestFilterKey,
   pullRequestFilterOf,
 } from '@/lib/insights-pull-requests';
-import { formatPercent } from '@/lib/judge';
 import { type NestedHeading, SPREAD } from '@/lib/nested-table';
 import { nonEmpty } from '@/lib/non-empty';
 import { isKeyOf, isOneOf, keysOf } from '@/lib/one-of';
+import { formatPercent } from '@/lib/percent';
 import { RANGES, type Range, rangeOf } from '@/lib/range';
 import { teamSectionPath } from '@/lib/team';
 import { fitToWidth } from '@/lib/textFit';
@@ -140,6 +140,7 @@ export const INSIGHTS_TABS = [
   { id: 'productivity', label: 'Productivity' },
   { id: 'stations', label: 'Stations' },
   { id: 'tools', label: 'Tools and skills' },
+  { id: 'patterns', label: 'Patterns' },
   { id: 'traces', label: 'Traces' },
 ] as const;
 
@@ -225,6 +226,7 @@ const filterKeysOf = (tab: InsightsTab): readonly (keyof InsightsFilter)[] => {
     case 'people':
     case 'cost':
     case 'tools':
+    case 'patterns':
     default:
       return [];
   }
@@ -280,6 +282,7 @@ const filterOf = (
     case 'people':
     case 'cost':
     case 'tools':
+    case 'patterns':
     default:
       return {};
   }

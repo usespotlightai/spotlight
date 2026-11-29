@@ -2,9 +2,12 @@ import type { RefObject } from 'react';
 
 import { StationAlertCard } from '@/components/features/inbox/alerts/StationAlertCard';
 import { ProposedMemories } from '@/components/features/inbox/memories/ProposedMemories';
-import { JudgeQuestionPart } from '@/components/features/inbox/parts/JudgeQuestionPart';
 import { RunProposedTasks } from '@/components/features/inbox/proposals/RunProposedTasks';
-import { type InboxItem, type InboxPart, requestPartsOf } from '@/lib/inbox';
+import {
+  type InboxItem,
+  type InboxRequestPart,
+  requestPartsOf,
+} from '@/lib/inbox';
 import { SettledPartContext } from '@/lib/settled-part';
 import { cn } from '@/lib/utils';
 
@@ -19,13 +22,12 @@ const scrolledTo = (node: HTMLElement | null): void => {
   node?.scrollIntoView({ block: 'start' });
 };
 
-const HEADED_BY_SUMMARY: ReadonlySet<InboxPart['form']> = new Set([
+const HEADED_BY_SUMMARY: ReadonlySet<InboxRequestPart['form']> = new Set([
   'memories',
   'task-proposals',
 ]);
 
-const PART_TITLES: Record<NonNullable<InboxPart['form']>, string> = {
-  'judge-disagreement': 'Judge question',
+const PART_TITLES: Record<InboxRequestPart['form'], string> = {
   memories: 'Proposed memories',
   alert: 'Station alert',
   'task-proposals': 'Proposed tasks',
@@ -39,20 +41,12 @@ function PartBody({
 }: {
   slug: string;
   item: InboxItem;
-  part: InboxPart;
+  part: InboxRequestPart;
   awaiting?: RefObject<Set<number>>;
 }) {
   const about = part.about ?? '';
 
   switch (part.form) {
-    case 'judge-disagreement':
-      return (
-        <JudgeQuestionPart
-          slug={slug}
-          teamId={item.teamId}
-          disagreementId={about}
-        />
-      );
     case 'memories':
       return (
         <ProposedMemories
@@ -77,8 +71,6 @@ function PartBody({
           awaiting={awaiting}
         />
       );
-    case null:
-      return null;
   }
 }
 
@@ -104,15 +96,13 @@ export function InboxTaskParts({
             key={part.id}
             ref={part.id === openAt ? scrolledTo : undefined}
             data-part={part.id}
-            aria-label={PART_TITLES[part.form ?? 'judge-disagreement']}
+            aria-label={PART_TITLES[part.form]}
             className={cn('flex flex-col gap-2', !part.open && 'opacity-80')}
           >
             {(titled || part.unread || !part.open) && (
               <p className="flex items-center gap-2 text-muted-foreground text-xs">
                 {titled && (
-                  <span className="font-medium">
-                    {PART_TITLES[part.form ?? 'judge-disagreement']}
-                  </span>
+                  <span className="font-medium">{PART_TITLES[part.form]}</span>
                 )}
                 {part.unread && (
                   <span className="font-medium text-primary">New</span>

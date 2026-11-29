@@ -268,6 +268,7 @@ export class DrizzleTaskReader implements TaskReaderPort {
         assignee: nonEmpty(assigneeId) ? person(assigneeId) : null,
         note: notes.get(rest.id) ?? null,
         source: TaskOrigin.decode(openedFrom).integration?.value ?? null,
+        origin: TaskOrigin.decode(openedFrom).kind,
         hold: holdOf(hold, person),
         runNotStarted:
           nonEmpty(notStartedHarness) &&

@@ -35,6 +35,7 @@ const endedRun = (runId: string, change: Partial<EndedRun> = {}): EndedRun => ({
   stationId: StationId.of('station_1'),
   taskId: TaskId.of('task_1'),
   fingerprint: FIRST_CONFIG,
+  agentFingerprint: FIRST_CONFIG,
   runNumber: 1,
   ...SET_UP,
   endedAt: at(10),

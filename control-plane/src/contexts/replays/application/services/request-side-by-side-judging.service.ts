@@ -1,6 +1,7 @@
 import { SideBySideJudging } from '@replays/domain/aggregates/side-by-side-judging.aggregate';
 import { SideBySideJudgingVersionConflictError } from '@replays/domain/exceptions/side-by-side-judging-version-conflict.error';
 import type { SideBySideJudgingRepository } from '@replays/domain/repositories/side-by-side-judging.repository';
+import type { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
@@ -14,7 +15,7 @@ export interface SideBySideJudgingRequest {
   readonly workspaceId: WorkspaceId;
   readonly teamId: TeamId;
   readonly criteria: JudgeCriteria;
-  readonly reference: RunId;
+  readonly reference: AcceptedReference;
 }
 
 export type SideBySideJudgingAnswer = 'requested';
@@ -29,18 +30,21 @@ export class RequestSideBySideJudging {
   async request(
     request: SideBySideJudgingRequest,
   ): Promise<SideBySideJudgingAnswer> {
-    const judging = SideBySideJudging.requested({
-      runId: request.run,
-      otherRunId: request.other,
-      workspaceId: request.workspaceId,
-      teamId: request.teamId,
-      criteria: request.criteria,
-      reference: request.reference,
-      now: this.clock.now(),
-    });
-
     try {
-      await this.transaction.inTransaction(() => this.judgings.add(judging));
+      await this.transaction.inTransaction(() =>
+        this.judgings.add(
+          SideBySideJudging.requested({
+            runId: request.run,
+            otherRunId: request.other,
+            workspaceId: request.workspaceId,
+            teamId: request.teamId,
+            criteria: request.criteria,
+            reference: request.reference.run,
+            referenceStacks: request.reference.stacks,
+            now: this.clock.now(),
+          }),
+        ),
+      );
     } catch (error) {
       if (!(error instanceof SideBySideJudgingVersionConflictError)) {
         throw error;

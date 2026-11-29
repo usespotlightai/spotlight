@@ -11,6 +11,8 @@ export type ReviewCommentReceivedIntegrationEvent = {
   readonly body: string;
   readonly inReplyToId: number | null;
   readonly login: string | null;
+  readonly byBot: boolean;
+  readonly outside: boolean;
   readonly writtenAt: string | null;
 } & (
   | { readonly subject: 'file' }

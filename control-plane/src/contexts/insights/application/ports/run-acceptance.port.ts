@@ -8,7 +8,7 @@ export type RunDisposition =
 export const RUN_ACCEPTANCE = Symbol('RUN_ACCEPTANCE');
 
 export interface RunAcceptancePort {
-  acceptedAfter(runId: string): Promise<boolean>;
+  acceptedRuns(runIds: readonly string[]): Promise<ReadonlyMap<string, string>>;
 
   dispositions(
     runIds: readonly string[],

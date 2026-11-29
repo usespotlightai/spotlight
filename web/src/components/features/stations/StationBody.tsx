@@ -1,11 +1,6 @@
-import {
-  ACTIVITY_LAYOUT,
-  StationActivity,
-} from '@/components/features/stations/activity/StationActivity';
+import { StationActivity } from '@/components/features/stations/activity/StationActivity';
 import { StationConfig } from '@/components/features/stations/config/StationConfig';
-import { JudgeAgreement } from '@/components/features/stations/judge/JudgeAgreement';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
-import { NO_JUDGE } from '@/lib/judge';
 import type { StationTab } from '@/lib/station';
 
 const ENDS = {
@@ -38,25 +33,8 @@ export function StationBody({
     );
   }
 
-  if (tab === 'judge') {
-    return (
-      <div className={ACTIVITY_LAYOUT}>
-        {station.judge ? (
-          <JudgeAgreement
-            slug={slug}
-            teamId={teamId}
-            lineId={line.id}
-            stationId={station.id}
-          />
-        ) : (
-          <p className="text-muted-foreground text-sm">{NO_JUDGE}</p>
-        )}
-      </div>
-    );
-  }
-
   return tab === 'config' ? (
-    <StationConfig slug={slug} teamId={teamId} line={line} station={station} />
+    <StationConfig teamId={teamId} line={line} station={station} />
   ) : (
     <StationActivity
       slug={slug}

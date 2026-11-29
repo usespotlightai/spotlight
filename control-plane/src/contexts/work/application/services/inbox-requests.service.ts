@@ -1,8 +1,6 @@
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
-import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type {
   AskedInboxRequest,
   InboxRequestFormName,
@@ -20,7 +18,6 @@ import { InboxRequestSubject } from '@work/domain/value-objects/inbox-request-su
 const FORMS: Readonly<Record<InboxRequestFormName, InboxRequestForm>> = {
   memories: 'memories',
   alert: 'alert',
-  'judge-disagreement': 'judge-disagreement',
   'task-proposals': 'task-proposals',
 };
 
@@ -33,44 +30,23 @@ export class InboxRequests implements InboxRequestsPort {
     private readonly clock: ClockPort,
   ) {}
 
-  create(input: AskedInboxRequest): Promise<void> {
-    return this.asked(input, (existing, asks) => existing.stillAsks(asks));
-  }
-
-  askAgain(input: AskedInboxRequest): Promise<void> {
-    return this.asked(input, (existing, asks) =>
-      existing.asksAgain(asks, this.clock.now()),
-    );
-  }
-
-  private asked(
-    input: AskedInboxRequest,
-    change: (existing: InboxRequest, asks: InboxRequestAsks) => InboxRequest,
-  ): Promise<void> {
+  create(input: InboxRequestOf): Promise<void> {
     const inboxRequest = {
       ...input,
       about: InboxRequestSubject.of(input.about),
-      asks:
-        input.asks === undefined
-          ? InboxRequestAsks.ONE
-          : InboxRequestAsks.of(input.asks),
     };
 
     return this.transaction.inTransaction(async () => {
-      const existing = await this.inboxRequests.about(
-        inboxRequest.taskId,
-        FORMS[inboxRequest.form],
-        inboxRequest.about,
-      );
-
-      if (existing) {
-        await this.changed(existing, change(existing, inboxRequest.asks));
-        return;
-      }
-
       const task = await this.tasks.find(inboxRequest.taskId);
 
-      if (!task) {
+      if (
+        !task ||
+        (await this.inboxRequests.about(
+          inboxRequest.taskId,
+          FORMS[inboxRequest.form],
+          inboxRequest.about,
+        ))
+      ) {
         return;
       }
 
@@ -81,11 +57,46 @@ export class InboxRequests implements InboxRequestsPort {
           taskId: task.id,
           form: FORMS[inboxRequest.form],
           about: inboxRequest.about,
-          asks: inboxRequest.asks,
-          askedOf: nonEmpty(input.askedOf) ? UserId.of(input.askedOf) : null,
           now: this.clock.now(),
         }),
       );
+    });
+  }
+
+  askAgain(input: AskedInboxRequest): Promise<void> {
+    const about = InboxRequestSubject.of(input.about);
+    const asks = InboxRequestAsks.of(input.asks);
+
+    return this.transaction.inTransaction(async () => {
+      const existing = await this.inboxRequests.about(
+        input.taskId,
+        FORMS[input.form],
+        about,
+      );
+
+      if (existing) {
+        await this.changed(
+          existing,
+          existing.asksAgain(asks, this.clock.now()),
+        );
+        return;
+      }
+
+      const task = await this.tasks.find(input.taskId);
+
+      if (task) {
+        await this.inboxRequests.add(
+          InboxRequest.create({
+            id: InboxRequestId.of(this.ids.generate()),
+            workspaceId: task.workspaceId,
+            taskId: task.id,
+            form: FORMS[input.form],
+            about,
+            asks,
+            now: this.clock.now(),
+          }),
+        );
+      }
     });
   }
 
@@ -117,7 +128,6 @@ export class InboxRequests implements InboxRequestsPort {
             taskId: task.id,
             form: FORMS[inboxRequest.form],
             about: inboxRequest.about,
-            askedOf: null,
             now: this.clock.now(),
           }),
         );
@@ -135,7 +145,7 @@ export class InboxRequests implements InboxRequestsPort {
     return existing?.id.value ?? null;
   }
 
-  resolve(input: AskedInboxRequest): Promise<void> {
+  resolve(input: InboxRequestOf): Promise<void> {
     const inboxRequest = {
       ...input,
       about: InboxRequestSubject.of(input.about),
@@ -165,7 +175,6 @@ export class InboxRequests implements InboxRequestsPort {
             taskId: task.id,
             form: FORMS[inboxRequest.form],
             about: inboxRequest.about,
-            askedOf: nonEmpty(input.askedOf) ? UserId.of(input.askedOf) : null,
             now,
           }).resolve(now),
         );

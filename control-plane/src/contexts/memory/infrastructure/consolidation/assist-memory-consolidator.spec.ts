@@ -132,6 +132,7 @@ describe('consolidating memories in an assist session', () => {
       await consolidating({
         status: 'failed',
         reason: 'no-harness',
+        usage: null,
       }).consolidator.consolidate(REQUEST),
     ).toEqual({ status: 'failed', reason: 'no-harness' });
     expect(
@@ -154,7 +155,9 @@ describe('consolidating memories in an assist session', () => {
         .roundOf({ purpose: 'memory.consolidate', key })
         ?.equals(ROUND),
     ).toBe(true);
-    expect(consolidator.roundOf({ purpose: 'insights.judge', key })).toBeNull();
+    expect(
+      consolidator.roundOf({ purpose: 'replays.change-judge', key }),
+    ).toBeNull();
     expect(
       consolidator.roundOf({ purpose: 'memory.consolidate', key: 'garbled' }),
     ).toBeNull();

@@ -14,10 +14,16 @@ import {
   searchProblem,
   stationsProblem,
 } from '@lines/domain/services/line-layout';
+import {
+  type LineMaintenance,
+  lineMaintenanceOf,
+  maintenanceProblem,
+} from '@lines/domain/services/maintenance-station';
 import type { ConfigSource } from '@lines/domain/value-objects/config-source.vo';
 import type { DefaultAssignee } from '@lines/domain/value-objects/default-assignee.vo';
 import { LineRepositories } from '@lines/domain/value-objects/line-repositories.vo';
 import type { LineRepositoryConfig } from '@lines/domain/value-objects/line-repository-config.vo';
+import type { MaintenancePolicy } from '@lines/domain/value-objects/maintenance-policy.vo';
 import { Reaction } from '@lines/domain/value-objects/reaction.vo';
 import type { ReplayCheckPolicy } from '@lines/domain/value-objects/replay-check-policy.vo';
 import {
@@ -61,6 +67,7 @@ export interface LineLayout {
   readonly replayCheck?: ReplayCheckPolicy | null;
   readonly search?: LineSearchPolicy | null;
   readonly source?: ConfigSource | null;
+  readonly maintenance?: MaintenancePolicy | null;
 }
 
 interface LineIdentity {
@@ -87,6 +94,7 @@ export class Line extends EventRecorder {
     readonly replayCheck: ReplayCheckPolicy | null,
     readonly search: LineSearchPolicy | null,
     readonly source: ConfigSource | null,
+    readonly maintenance: MaintenancePolicy | null,
     readonly version: number,
     readonly isDeleted = false,
   ) {
@@ -226,6 +234,15 @@ export class Line extends EventRecorder {
       throw new InvalidStationSearchError(searching.reason);
     }
 
+    const maintaining = maintenanceProblem(
+      stations,
+      layout.maintenance ?? null,
+    );
+
+    if (maintaining) {
+      throw maintaining;
+    }
+
     if (layout.reviews && !reviewsOn(layout.role ?? null)) {
       throw new InvalidReviewPolicyError(
         `belongs only on a line with role ${LineRole.REVIEW.value}`,
@@ -249,6 +266,7 @@ export class Line extends EventRecorder {
       layout.replayCheck ?? null,
       layout.search ?? null,
       layout.source ?? null,
+      layout.maintenance ?? null,
       version,
     );
   }
@@ -351,6 +369,7 @@ export class Line extends EventRecorder {
       this.replayCheck,
       this.search,
       this.source,
+      this.maintenance,
       this.version,
       true,
     );
@@ -404,6 +423,8 @@ export class Line extends EventRecorder {
           part.replayCheck !== undefined ? part.replayCheck : this.replayCheck,
         search: part.search !== undefined ? part.search : this.search,
         source: part.source !== undefined ? part.source : this.source,
+        maintenance:
+          part.maintenance !== undefined ? part.maintenance : this.maintenance,
       },
       this.version,
     );
@@ -415,6 +436,10 @@ export class Line extends EventRecorder {
 
   get searchPolicy(): LineSearchPolicy {
     return this.search ?? LineSearchPolicy.DEFAULT;
+  }
+
+  get maintenanceInEffect(): LineMaintenance {
+    return lineMaintenanceOf(this.stations, this.maintenance);
   }
 
   private laidOutSince(previous: Line | null): readonly LaidOutStation[] {
@@ -431,7 +456,7 @@ export class Line extends EventRecorder {
         judge: each.judge,
         claimsChanged:
           each.judge !== null &&
-          (before === null || !each.judge.sameClaimsAs(before)),
+          (before === null || !each.judge.equals(before)),
       };
     });
   }

@@ -1,15 +1,9 @@
 import type { PeriodDto } from '@insights/application/dto/insights.dto';
-import type { StationJudgeCalibrationDto } from '@insights/application/dto/judge-calibration.dto';
 import type { ConfigPart } from '@insights/application/ports/work.port';
-import type {
-  AgentConfigOutcome,
-  JudgeOmittedReason,
-} from '@insights/domain/services/agent-config-comparison';
+import type { AgentConfigOutcome } from '@insights/domain/services/agent-config-comparison';
 import type { MeasureVerdict } from '@insights/domain/services/change-verdict';
-import type { JudgeRate } from '@insights/domain/services/judge-rates';
 import type { SizeBound } from '@insights/domain/services/run-size';
 import type { RunTally } from '@insights/domain/services/run-tally';
-import type { Delta } from '@insights/domain/value-objects/delta.vo';
 
 export interface ChangeMarkerDto {
   readonly lineId: string;
@@ -21,16 +15,12 @@ export interface ChangeMarkerDto {
   readonly before: RunTally;
   readonly after: RunTally;
   readonly verdicts: readonly MeasureVerdict[];
-  readonly judgeBefore: JudgeRate | null;
-  readonly judgeAfter: JudgeRate | null;
-  readonly judgeChange: Delta | null;
   readonly changes: readonly ConfigPart[];
 }
 
 export interface InsightsChangesDto {
   readonly period: PeriodDto;
   readonly markers: readonly ChangeMarkerDto[];
-  readonly judges: readonly StationJudgeCalibrationDto[];
 }
 
 export type AgentConfigOutcomeDto = AgentConfigOutcome;
@@ -43,6 +33,4 @@ export interface InsightsAgentConfigsDto {
   readonly minRuns: number;
   readonly currency: string | null;
   readonly agentConfigs: readonly AgentConfigOutcomeDto[];
-  readonly judgeOmitted: JudgeOmittedReason | null;
-  readonly judges: readonly StationJudgeCalibrationDto[];
 }

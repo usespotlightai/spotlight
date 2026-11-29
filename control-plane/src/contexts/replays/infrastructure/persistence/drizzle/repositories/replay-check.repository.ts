@@ -6,7 +6,6 @@ import {
   violates,
 } from '@platform/persistence/drizzle/violations';
 import { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
-import { InvalidReplayCheckError } from '@replays/domain/exceptions/invalid-replay-check.error';
 import { ReplayCheckAttemptTakenError } from '@replays/domain/exceptions/replay-check-attempt-taken.error';
 import { ReplayCheckVersionConflictError } from '@replays/domain/exceptions/replay-check-version-conflict.error';
 import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
@@ -16,11 +15,7 @@ import {
 } from '@replays/domain/services/live-scoring';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
-import {
-  JudgeCalibration,
-  type JudgeCalibrationFields,
-} from '@replays/domain/value-objects/judge-calibration';
-import { PlannedReference } from '@replays/domain/value-objects/planned-reference.vo';
+import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
@@ -49,17 +44,6 @@ import { and, asc, eq, type SQL } from 'drizzle-orm';
 const ATTEMPT_OF_CHANGE = 'replay_check_attempt_idx';
 
 type CheckRow = typeof replayCheck.$inferSelect;
-
-const judgeOf = (fields: JudgeCalibrationFields): JudgeCalibration => {
-  try {
-    return JudgeCalibration.of(fields);
-  } catch (error) {
-    if (error instanceof InvalidReplayCheckError) {
-      throw new InconsistentStateError('replay check', error.message);
-    }
-    throw error;
-  }
-};
 
 const scoringFieldOf = (raw: string): ScoringField => {
   const field = SCORING_FIELDS.find((each) => each === raw);
@@ -107,7 +91,7 @@ const toCheck = (row: CheckRow): ReplayCheck =>
     candidateId: CandidateId.of(row.candidateId),
     replayId: row.replayId === null ? null : ReplayId.of(row.replayId),
     reused: row.reused === null ? null : reusedOf(row.reused),
-    reference: PlannedReference.of({
+    ref: PlannedRef.of({
       commit: row.referenceCommit,
       pullRequest: row.referencePullRequest,
     }),
@@ -130,7 +114,6 @@ const toCheck = (row: CheckRow): ReplayCheck =>
     repeats: row.repeats,
     scoringPinnedToLive: row.scoringPinnedToLive.map(scoringFieldOf),
     baseline: row.baseline,
-    judge: row.judge && judgeOf(row.judge),
     createdAt: row.createdAt,
     version: row.version,
   });
@@ -211,8 +194,8 @@ export class DrizzleReplayCheckRepository implements ReplayCheckRepository {
           candidateId: added.candidateId.value,
           replayId: added.replayId?.value ?? null,
           reused: added.reused && reusedRowOf(added.reused),
-          referenceCommit: added.reference.commit,
-          referencePullRequest: added.reference.pullRequest,
+          referenceCommit: added.ref.commit,
+          referencePullRequest: added.ref.pullRequest,
           liveFingerprint: added.liveFingerprint.value,
           candidateFingerprint: added.candidateFingerprint.value,
           liveBehaviour: added.liveHashes.behaviour,
@@ -227,7 +210,6 @@ export class DrizzleReplayCheckRepository implements ReplayCheckRepository {
           repeats: added.repeats,
           scoringPinnedToLive: [...added.scoringPinnedToLive],
           baseline: added.baseline,
-          judge: added.judge?.toFields() ?? null,
           createdAt: added.createdAt,
           version: added.version,
         })

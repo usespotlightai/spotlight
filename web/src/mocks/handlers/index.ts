@@ -3,6 +3,7 @@ import { avatarHandlers } from '@/mocks/handlers/avatars';
 import { emailsHandlers } from '@/mocks/handlers/emails';
 import { inboxHandlers } from '@/mocks/handlers/inbox';
 import { insightsHandlers } from '@/mocks/handlers/insights';
+import { maintenanceHandlers } from '@/mocks/handlers/maintenance';
 import { membersHandlers } from '@/mocks/handlers/members';
 import { notificationsHandlers } from '@/mocks/handlers/notifications';
 import { settingsHandlers } from '@/mocks/handlers/settings';
@@ -19,6 +20,7 @@ export const handlers = [
   ...stationHandlers,
   ...insightsHandlers,
   ...teamHandlers,
+  ...maintenanceHandlers,
   ...settingsHandlers,
   ...avatarHandlers,
   ...membersHandlers,

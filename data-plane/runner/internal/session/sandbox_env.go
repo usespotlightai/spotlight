@@ -235,6 +235,13 @@ func (r redactingJournal) Remember(
 	return r.Journal.Remember(ctx, runID, remembered)
 }
 
+func (r redactingJournal) RecordMaintenanceCheck(
+	ctx context.Context, runID string, check protocol.MaintenanceCheck,
+) (json.RawMessage, error) {
+	check.Command = r.redactor.Text(check.Command)
+	return r.Journal.RecordMaintenanceCheck(ctx, runID, check)
+}
+
 func (r redactingJournal) UseTool(ctx context.Context, runID, name string, input json.RawMessage) (json.RawMessage, error) {
 	return r.Journal.UseTool(ctx, runID, name, redactedJSON(r.redactor, input))
 }

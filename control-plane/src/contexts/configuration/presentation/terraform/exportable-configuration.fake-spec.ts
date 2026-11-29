@@ -47,8 +47,6 @@ const DELIVERY: LineDefinition = {
       memories: false,
       judge: {
         claims: ['It changes only what the task requests.'],
-        sample: 0.2,
-        minAgreement: 0.6,
       },
       alerts: [
         { measure: 'sent_back_rate', risesBy: 0.2, over: 20 },

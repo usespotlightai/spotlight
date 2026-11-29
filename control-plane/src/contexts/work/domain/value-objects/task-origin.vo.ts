@@ -6,8 +6,19 @@ const PERSON = 'person';
 
 const INTEGRATION = 'integration:';
 
+const MAINTENANCE = 'spotlight:maintenance';
+
+export const TASK_ORIGIN_KINDS = [
+  'person',
+  'integration',
+  'maintenance',
+] as const;
+
+export type TaskOriginKind = (typeof TASK_ORIGIN_KINDS)[number];
+
 type Origin =
   | { readonly kind: 'person' }
+  | { readonly kind: 'maintenance' }
   | { readonly kind: 'integration'; readonly integration: IntegrationName };
 
 export class TaskOrigin {
@@ -15,6 +26,10 @@ export class TaskOrigin {
 
   static person(): TaskOrigin {
     return new TaskOrigin({ kind: 'person' });
+  }
+
+  static maintenance(): TaskOrigin {
+    return new TaskOrigin({ kind: 'maintenance' });
   }
 
   static receivedFrom(happening: Happening): TaskOrigin {
@@ -29,10 +44,14 @@ export class TaskOrigin {
       return TaskOrigin.person();
     }
 
+    if (encoded === MAINTENANCE) {
+      return TaskOrigin.maintenance();
+    }
+
     if (!encoded.startsWith(INTEGRATION)) {
       throw new InconsistentStateError(
         'task origin',
-        `is neither a person nor an integration: "${encoded}"`,
+        `is neither a person, maintenance nor an integration: "${encoded}"`,
       );
     }
 
@@ -43,9 +62,18 @@ export class TaskOrigin {
   }
 
   get encoded(): string {
-    return this.origin.kind === 'integration'
-      ? `${INTEGRATION}${this.origin.integration.value}`
-      : PERSON;
+    switch (this.origin.kind) {
+      case 'integration':
+        return `${INTEGRATION}${this.origin.integration.value}`;
+      case 'maintenance':
+        return MAINTENANCE;
+      case 'person':
+        return PERSON;
+    }
+  }
+
+  get kind(): TaskOriginKind {
+    return this.origin.kind;
   }
 
   get integration(): IntegrationName | null {

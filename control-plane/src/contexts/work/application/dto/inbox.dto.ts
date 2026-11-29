@@ -177,7 +177,6 @@ export interface InboxItemDto {
   readonly conversationId: string | null;
   readonly unreadCount: number;
   readonly latest: InboxPartPreviewDto | null;
-  readonly quiet: boolean;
   readonly parts: readonly InboxPartDto[];
   readonly firstUnread: InboxFirstUnreadDto | null;
 }

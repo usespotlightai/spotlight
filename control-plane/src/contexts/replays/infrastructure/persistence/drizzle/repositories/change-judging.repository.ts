@@ -7,6 +7,7 @@ import {
   isJudgingAttempt,
   type JudgingAttempt,
 } from '@replays/domain/value-objects/judging-attempt';
+import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
 import { changeJudging } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import {
   DOMAIN_EVENT_DISPATCHER,
@@ -14,9 +15,7 @@ import {
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
-import { JudgingFailure } from '@shared-kernel/domain/value-objects/judging-failure.vo';
 import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -59,9 +58,8 @@ const toChangeJudging = (row: Row): ChangeJudging =>
       claims: row.claims,
       passThreshold: row.passThreshold,
     }),
-    reference: nonEmpty(row.referenceRunId)
-      ? RunId.of(row.referenceRunId)
-      : null,
+    reference: RunId.of(row.referenceRunId),
+    referenceStacks: row.referenceStacks,
     queuedAt: row.queuedAt,
     job: row.pending
       ? PendingJob.rehydrate({
@@ -111,7 +109,8 @@ export class DrizzleChangeJudgingRepository implements ChangeJudgingRepository {
           teamId: added.teamId.value,
           claims: [...added.criteria.claims],
           passThreshold: added.criteria.passThreshold,
-          referenceRunId: added.reference?.value ?? null,
+          referenceRunId: added.reference.value,
+          referenceStacks: [...added.referenceStacks],
           queuedAt: added.queuedAt,
           version: added.version,
           ...columnsOf(added),

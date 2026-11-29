@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -15,6 +17,10 @@ import { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
 import type { DispatchRepository } from '@work/domain/repositories/dispatch.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { runOrderOf } from '@work/domain/value-objects/dispatch-order.fake-spec';
+import {
+  StationConfig,
+  type StationConfigParts,
+} from '@work/domain/value-objects/station-config.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -51,12 +57,61 @@ const NO_DISPATCHES: DispatchRepository = {
   find: async () => null,
 };
 
+const HASH = {
+  sha256: (text: string) => createHash('sha256').update(text).digest('hex'),
+};
+
 const readingOnly = (found: EndedRunRow): StationRunReaderPort =>
   partial<StationRunReaderPort>({
     endedRun: async () => found,
   });
 
+const JUDGED_CONFIG: StationConfigParts = {
+  prompt: 'Fix the bug',
+  harness: 'codex',
+  model: 'gpt-5',
+  effort: null,
+  profile: null,
+  image: null,
+  repositories: [{ name: 'acme/api', setup: null }],
+  skills: [],
+  tools: [],
+  decisions: false,
+  memories: false,
+  judge: { rubricHash: 'f'.repeat(64) },
+};
+
 describe('StationRuns.ended', () => {
+  it('names the config without its judge by an agent fingerprint, so claims alone do not change it', async () => {
+    const ended = (config: StationConfigParts) =>
+      new StationRuns(
+        readingOnly(row({ fingerprint: 'a'.repeat(64), config })),
+        NO_DISPATCHES,
+        HASH,
+      ).ended('run_1');
+    const { judge: _judge, ...unjudged } = JUDGED_CONFIG;
+
+    const judged = await ended(JUDGED_CONFIG);
+    const reclaimed = await ended({
+      ...JUDGED_CONFIG,
+      judge: { rubricHash: 'e'.repeat(64) },
+    });
+    const reprompted = await ended({ ...JUDGED_CONFIG, prompt: 'Fix it' });
+
+    expect(judged?.agentFingerprint).toMatch(/^[0-9a-f]{64}$/);
+    expect(reclaimed?.agentFingerprint).toBe(judged?.agentFingerprint);
+    expect(reprompted?.agentFingerprint).not.toBe(judged?.agentFingerprint);
+    expect(StationConfig.agentFingerprintOf(unjudged, HASH.sha256)).toBe(
+      StationConfig.of(unjudged, HASH.sha256).fingerprint,
+    );
+  });
+
+  it('gives no agent fingerprint to a run without a config', async () => {
+    const stations = new StationRuns(readingOnly(row()), NO_DISPATCHES, HASH);
+
+    expect((await stations.ended('run_1'))?.agentFingerprint).toBeNull();
+  });
+
   it('names the harness, model, effort, profile, repositories and skills the run was configured with', async () => {
     const stations = new StationRuns(
       readingOnly(
@@ -84,6 +139,7 @@ describe('StationRuns.ended', () => {
         }),
       ),
       NO_DISPATCHES,
+      HASH,
     );
 
     expect(await stations.ended('run_1')).toEqual({
@@ -94,6 +150,7 @@ describe('StationRuns.ended', () => {
       stationId: 'station_1',
       taskId: 'task_1',
       fingerprint: null,
+      agentFingerprint: null,
       runNumber: 2,
       harness: 'codex',
       model: 'gpt-5',
@@ -110,7 +167,7 @@ describe('StationRuns.ended', () => {
   });
 
   it('falls back on the harness the run ran on when it recorded no config', async () => {
-    const stations = new StationRuns(readingOnly(row()), NO_DISPATCHES);
+    const stations = new StationRuns(readingOnly(row()), NO_DISPATCHES, HASH);
 
     expect(await stations.ended('run_1')).toMatchObject({
       harness: 'claude-code',
@@ -146,6 +203,7 @@ describe('StationRuns.ended', () => {
         }),
       ),
       NO_DISPATCHES,
+      HASH,
     );
 
     expect(
@@ -199,6 +257,7 @@ describe('StationRuns.unfinished', () => {
         ],
       }),
       NO_DISPATCHES,
+      HASH,
     );
 
     expect(
@@ -251,6 +310,7 @@ describe('StationRuns.traced', () => {
         }),
       }),
       NO_DISPATCHES,
+      HASH,
     );
 
     const traced = await stations.traced({
@@ -303,6 +363,7 @@ describe('StationRuns.taskRunOf', () => {
         stationId: StationId.of('station_1'),
         driver: 'line' as const,
       }),
+      HASH,
     );
 
     expect(await stations.taskRunOf('run_1')).toEqual({
@@ -317,8 +378,9 @@ describe('StationRuns.taskRunOf', () => {
     const chat = new StationRuns(
       readingOnly(row()),
       dispatched({ kind: 'chat', chatId: ChatId.of('chat_1') }),
+      HASH,
     );
-    const unordered = new StationRuns(readingOnly(row()), NO_DISPATCHES);
+    const unordered = new StationRuns(readingOnly(row()), NO_DISPATCHES, HASH);
 
     expect(await chat.taskRunOf('run_1')).toBeNull();
     expect(await unordered.taskRunOf('run_1')).toBeNull();

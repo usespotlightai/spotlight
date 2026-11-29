@@ -29,7 +29,5 @@ export interface EvidencedRun {
 }
 
 export interface RunEvidencePort {
-  hasTask(runId: string): Promise<boolean>;
-
   of(runId: string): Promise<EvidencedRun | null>;
 }

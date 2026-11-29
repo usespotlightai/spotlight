@@ -9,9 +9,9 @@ import { ChartTip } from '@/components/shared/chart/ChartTip';
 import { ResponsiveChart } from '@/components/shared/chart/ResponsiveChart';
 import { type TipPlacement, useCursorTooltip } from '@/hooks/useCursorTooltip';
 import { costTick } from '@/lib/chart';
+import { formatDay } from '@/lib/date-format';
 import { spentIn } from '@/lib/inbox';
 import { type DayOutput, OUTPUT_NOTE, type StationNames } from '@/lib/insights';
-import { formatDay } from '@/lib/judge';
 import { nonEmpty } from '@/lib/non-empty';
 
 export const OUTPUT_CHART_HEIGHT = 200;

@@ -87,8 +87,6 @@ const LINE_RESOURCE = `resource "spotlight_line" "core_delivery" {
       claims = [
         "It changes only what the task requests.",
       ]
-      sample        = 0.2
-      min_agreement = 0.6
     }
 
     alert {
@@ -347,8 +345,6 @@ describe('workspaceTerraform', () => {
                             'It touches only what the task names.',
                           ],
                           passThreshold: 0.5,
-                          sample: 0.2,
-                          minAgreement: 0.6,
                         },
                       }
                     : station,
@@ -362,7 +358,7 @@ describe('workspaceTerraform', () => {
     const main = mainOf(claimsOnly);
 
     expect(main).toMatch(
-      /judge \{\n\s+claims = \[\n\s+"It adds a test\.",\n\s+"It touches only what the task names\.",\n\s+\]\n\s+pass_threshold = 0\.5\n\s+sample\s+= 0\.2\n\s+min_agreement\s+= 0\.6\n\s+\}/,
+      /judge \{\n\s+claims = \[\n\s+"It adds a test\.",\n\s+"It touches only what the task names\.",\n\s+\]\n\s+pass_threshold = 0\.5\n\s+\}/,
     );
     expect(
       workspaceTerraform(claimsOnly).some((each) =>

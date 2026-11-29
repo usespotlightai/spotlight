@@ -15,6 +15,10 @@ export type AssistState =
       /** The harness and model the session ran, such as `claude-code/claude-sonnet-4-5`, or the harness alone. */
       readonly model: string;
     }
-  | { readonly status: 'failed'; readonly reason: AssistFailureReason };
+  | {
+      readonly status: 'failed';
+      readonly reason: AssistFailureReason;
+      readonly usage: ModelCall | null;
+    };
 
 export type AssistOutcome = Exclude<AssistState['status'], 'waiting'>;

@@ -55,28 +55,6 @@ export const seededTask = (taskId: string): TaskResponseDto => {
   return found;
 };
 
-export const taskOfSeededRun = (runId: string): string => {
-  const found = Object.entries(RUNS).find(([, runs]) =>
-    runs.some((run) => run.id === runId),
-  );
-
-  if (!found) {
-    throw new Error(`The mock world has no run ${runId}`);
-  }
-
-  return found[0];
-};
-
-export const stationOfRun = (runId: string): string => {
-  const station = seededRun(runId).station;
-
-  if (!station) {
-    throw new Error(`The mock world has no station for run ${runId}`);
-  }
-
-  return station.id;
-};
-
 export const runEnded = (runId: string): string => seededRun(runId).updatedAt;
 
 export const minutesAfter = (at: string, minutes: number): string =>

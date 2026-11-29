@@ -11,6 +11,7 @@ import { SecretsModule } from '@secrets/secrets.module';
 import { CHAT_RUNS } from '@work/application/ports/chat-runs.port';
 import { CHAT_TOOL_EXTENSIONS } from '@work/application/ports/chat-tool-extensions.port';
 import { CONNECTION_ASKS } from '@work/application/ports/connection-asks.port';
+import { FILED_TASKS } from '@work/application/ports/filed-tasks.port';
 import { HAPPENING_REACTIONS } from '@work/application/ports/happening-reactions.port';
 import { INBOX_REQUESTS } from '@work/application/ports/inbox-requests.port';
 import { MEMBER_INBOXES } from '@work/application/ports/member-inboxes.port';
@@ -21,7 +22,9 @@ import { STATION_CONFIG_CANDIDATES } from '@work/application/ports/station-confi
 import { STATION_HISTORY } from '@work/application/ports/station-history.port';
 import { STATION_RUNS } from '@work/application/ports/station-runs.port';
 import { STATION_TRIALS } from '@work/application/ports/station-trials.port';
+import { TASK_HISTORY } from '@work/application/ports/task-history.port';
 import { TASK_LINKS } from '@work/application/ports/task-links.port';
+import { TASK_MESSAGES } from '@work/application/ports/task-messages.port';
 import { TASK_NOTES_FROM_HOOKS } from '@work/application/ports/task-notes-from-hooks.port';
 import { TASK_VIEWS } from '@work/application/ports/task-views.port';
 import { TRACE_SCOPES } from '@work/application/ports/trace-scopes.port';
@@ -68,6 +71,9 @@ const BINDINGS = contextBindings([STATION_DELETION_GUARD]);
     NOTE_FILES,
     CONNECTION_ASKS,
     TASK_LINKS,
+    TASK_HISTORY,
+    FILED_TASKS,
+    TASK_MESSAGES,
     ...BINDINGS.exposedTokens,
   ],
 })

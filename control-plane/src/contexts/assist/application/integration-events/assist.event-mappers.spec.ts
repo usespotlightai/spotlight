@@ -18,7 +18,7 @@ const published = (events: readonly DomainEvent[]) =>
 const ordered = AssistSession.order({
   id: AssistSessionId.of('assist_1'),
   workspaceId: WorkspaceId.of('ws_1'),
-  purpose: AssistPurpose.of('insights.judge'),
+  purpose: AssistPurpose.of('replays.change-judge'),
   key: AssistSessionKey.of('judging:run_1:1'),
   basedOn: RunId.of('run_1'),
   run: RunId.of('run_2'),
@@ -40,7 +40,7 @@ describe('ASSIST_EVENT_MAPPERS', () => {
       {
         kind: 'assist.session-settled.v1',
         workspaceId: 'ws_1',
-        purpose: 'insights.judge',
+        purpose: 'replays.change-judge',
         key: 'judging:run_1:1',
         outcome: 'failed',
       },

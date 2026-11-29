@@ -6,7 +6,7 @@ export type { AssistState } from '@assist/domain/value-objects/assist-state.vo';
 
 export const ASSIST_SESSIONS = Symbol('ASSIST_SESSIONS');
 
-/** What the session is for, named by the context that orders it: `<context>.<name>`, such as `insights.judge`. */
+/** What the session is for, named by the context that orders it: `<context>.<name>`, such as `replays.change-judge`. */
 type PurposeName = string;
 
 export interface AssistOrder {

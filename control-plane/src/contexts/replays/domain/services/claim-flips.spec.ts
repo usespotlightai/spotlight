@@ -10,7 +10,7 @@ const verdictOf = (claimResults: readonly boolean[], claims = CLAIMS) =>
     claims,
     passThreshold: 1,
     model: 'judge/model',
-    referenced: false,
+    reference: true,
     reasons: [],
     guidance: null,
   });

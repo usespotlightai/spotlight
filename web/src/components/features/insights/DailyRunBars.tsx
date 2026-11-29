@@ -1,5 +1,5 @@
+import { formatDay } from '@/lib/date-format';
 import type { TrendPoint } from '@/lib/insights';
-import { formatDay } from '@/lib/judge';
 
 const WIDTH = 120;
 const HEIGHT = 16;

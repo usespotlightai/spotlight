@@ -9,7 +9,7 @@ import (
 const AssistFolder = ".spotlight/assist"
 
 type AssistSpec struct {
-	// Purpose names what the session is for, as the control plane ordered it, e.g. insights.judge.
+	// Purpose names what the session is for, as the control plane ordered it, e.g. replays.change-judge.
 	Purpose string            `json:"purpose"`
 	Files   map[string]string `json:"files"`
 }

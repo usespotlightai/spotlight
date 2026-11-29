@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -79,7 +79,6 @@ const item = (over: Record<string, unknown> = {}) =>
     runId: null,
     conversationId: 'task_1:0',
     latest: null,
-    quiet: false,
     parts: [],
     firstUnread: null,
     unread: false,
@@ -412,26 +411,6 @@ describe('Inbox', () => {
       expect(
         screen.getByRole('link', { name: /Why do retries pile up/ }),
       ).toBeInTheDocument();
-    });
-
-    it('mutes a task while only judge questions on it are new', () => {
-      waiting.mockReturnValue([
-        item({
-          id: 'task_1',
-          unread: true,
-          unreadCount: 3,
-          quiet: true,
-          latest: { kind: 'judge-question', count: 3 },
-        }),
-      ]);
-      renderAt('/w/acme/inbox');
-
-      const row = screen.getByRole('link', { name: /Fix the queue/ });
-
-      expect(row).toHaveTextContent('3 judge questions');
-      expect(within(row).getByTitle('Fix the queue')).toHaveClass(
-        'text-muted-foreground',
-      );
     });
 
     it('counts a failure that keeps happening', () => {

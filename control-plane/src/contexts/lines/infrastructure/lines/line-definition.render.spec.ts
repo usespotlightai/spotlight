@@ -282,8 +282,6 @@ describe('renderLine', () => {
         judge: {
           claims: ['It keeps the change small.'],
           passThreshold: 1,
-          sample: 0.2,
-          minAgreement: 0.6,
         },
         alerts: [
           { measure: 'sent_back_rate', risesBy: 0.2, over: 20 },
@@ -297,8 +295,6 @@ describe('renderLine', () => {
     expect(definition.stations[1]?.judge).toEqual({
       claims: ['It keeps the change small.'],
       passThreshold: 1,
-      sample: 0.2,
-      minAgreement: 0.6,
     });
     expect(definition.stations[1]?.alerts).toEqual([
       { measure: 'sent_back_rate', risesBy: 0.2, over: 20 },
@@ -317,16 +313,12 @@ describe('renderLine', () => {
           judge: {
             claims: ['It adds a test.'],
             passThreshold: 0.5,
-            sample: 0.2,
-            minAgreement: 0.6,
           },
         }),
       ).stations[1]?.judge,
     ).toEqual({
       claims: ['It adds a test.'],
       passThreshold: 0.5,
-      sample: 0.2,
-      minAgreement: 0.6,
     });
   });
 

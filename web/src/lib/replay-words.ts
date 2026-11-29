@@ -3,7 +3,7 @@ import type {
   ReplayedCandidateResponseDto,
   ReplaySetHealthResponseDto,
 } from '@/lib/api';
-import { formatPercent } from '@/lib/judge';
+import { formatPercent } from '@/lib/percent';
 import type { TooltipNote } from '@/lib/tooltip-note';
 
 export type ReplayState = NonNullable<

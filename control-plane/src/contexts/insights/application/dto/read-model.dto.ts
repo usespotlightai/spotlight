@@ -1,14 +1,8 @@
-import type { KappaReading } from '@insights/domain/services/agreement-reading';
 import type { MeasureVerdict } from '@insights/domain/services/change-verdict';
 import type {
   RunFailureSummary,
   TaskFailureSummary,
 } from '@insights/domain/services/failure-summaries';
-import type {
-  Coverage,
-  TrendPoint,
-} from '@insights/domain/services/judge-agreement';
-import type { JudgeRate } from '@insights/domain/services/judge-rates';
 import type { ByPercentile } from '@insights/domain/services/measures';
 import type { SizeBound } from '@insights/domain/services/run-size';
 import type {
@@ -25,12 +19,6 @@ import type {
   SkillAtStation,
   SkillWeek,
 } from '@insights/domain/services/tool-insights';
-
-export type KappaReadingDto = KappaReading;
-
-export type CoverageDto = Coverage;
-
-export type TrendPointDto = TrendPoint;
 
 export type RunTallyDto = RunTally;
 
@@ -55,8 +43,6 @@ export type TaskFailureSummaryDto = TaskFailureSummary;
 export type MeasureVerdictDto = MeasureVerdict;
 
 export type ByPercentileDto<T> = ByPercentile<T>;
-
-export type JudgeRateDto = JudgeRate;
 
 export type SizeBoundDto = SizeBound;
 

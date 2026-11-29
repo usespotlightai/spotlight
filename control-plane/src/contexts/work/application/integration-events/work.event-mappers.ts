@@ -67,6 +67,10 @@ import {
   type TaskMovedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-moved.integration-event';
 import {
+  TASK_NOTED,
+  type TaskNotedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-noted.integration-event';
+import {
   TASK_OPENED,
   type TaskOpenedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-opened.integration-event';
@@ -106,6 +110,7 @@ import type { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import type { TaskFailed } from '@work/domain/events/task-failed.event';
 import type { TaskHeld } from '@work/domain/events/task-held.event';
 import type { TaskMoved } from '@work/domain/events/task-moved.event';
+import type { TaskNoted } from '@work/domain/events/task-noted.event';
 import type { TaskOpened } from '@work/domain/events/task-opened.event';
 import type { TaskPassed } from '@work/domain/events/task-passed.event';
 import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
@@ -261,6 +266,13 @@ export const WORK_EVENT_MAPPERS = [
       server: event.tool?.server ?? null,
     }),
   ),
+  mapping<TaskNoted>('task.noted', (event): TaskNotedIntegrationEvent => ({
+    kind: TASK_NOTED,
+    taskId: event.taskId.value,
+    workspaceId: event.workspaceId.value,
+    position: event.position.value,
+    noteKind: event.noteKind,
+  })),
   mapping<TaskHeld>('task.held', (event): TaskHeldIntegrationEvent => ({
     kind: TASK_HELD,
     taskId: event.taskId.value,

@@ -4,9 +4,9 @@ import type { RunsPort as AssistRunsPort } from '@assist/application/ports/runs.
 import { AssistSessionLabels } from '@assist/application/services/assist-session-labels.service';
 import { DrizzleAssistSessionReader } from '@assist/infrastructure/persistence/drizzle/readers/assist-session.reader';
 import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-access.port';
-import { InsightsSessionLabels } from '@insights/infrastructure/acl/assist-session-labels';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { ReplaysRunLabels } from '@replays/application/services/replays-run-labels.service';
+import { ReplaysSessionLabels } from '@replays/infrastructure/acl/assist-session-labels';
 import type { RunFactsPort } from '@runs/application/ports/run-facts.port';
 import type { RunJournalsPort } from '@runs/application/ports/run-journals.port';
 import { TEAM_HIDDEN_TITLE } from '@runs/application/rendering/run-title.text';
@@ -292,7 +292,7 @@ describe('the titles of tasks and chats', () => {
 describe('the assist sessions found by their ids', () => {
   it('reads the purpose, key and base run of each session found', async () => {
     const session = aSession({
-      purpose: 'insights.judge',
+      purpose: 'replays.change-judge',
       key: 'judge-key',
       basedOnRunId: randomUUID(),
       runId: randomUUID(),
@@ -305,7 +305,7 @@ describe('the assist sessions found by their ids', () => {
     ).resolves.toEqual([
       {
         id: session.id,
-        purpose: 'insights.judge',
+        purpose: 'replays.change-judge',
         key: 'judge-key',
         basedOnRun: session.basedOnRunId,
       },
@@ -325,7 +325,7 @@ describe('the titles of the runs on the Runners page, for viewers on different t
     });
     const sessionLabels = new AssistSessionLabels(sessions, workRuns);
 
-    sessionLabels.register(new InsightsSessionLabels());
+    sessionLabels.register(new ReplaysSessionLabels());
     labels.register(new WorkRunLabels(workTitles));
     labels.register(sessionLabels);
     labels.register(new ReplaysRunLabels());
@@ -438,19 +438,19 @@ describe('the titles of the runs on the Runners page, for viewers on different t
     await db.insert(schema.assistSession).values([
       aSession({
         id: judgeSession,
-        purpose: 'insights.judge',
+        purpose: 'replays.change-judge',
         basedOnRunId: taskRun.id,
         runId: judgeRun.id,
       }),
       aSession({
         id: replayJudgeSession,
-        purpose: 'insights.judge',
+        purpose: 'replays.change-judge',
         basedOnRunId: replayRun.id,
         runId: replayJudgeRun.id,
       }),
       aSession({
         id: strayJudgeSession,
-        purpose: 'insights.judge',
+        purpose: 'replays.change-judge',
         basedOnRunId: otherWorkspaceRun.id,
         runId: strayJudgeRun.id,
       }),

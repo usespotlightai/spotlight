@@ -1,10 +1,6 @@
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 
-export type StationJudgeField =
-  | 'claims'
-  | 'passThreshold'
-  | 'sample'
-  | 'minAgreement';
+export type StationJudgeField = 'claims' | 'passThreshold';
 
 export class InvalidStationJudgeError extends DomainError {
   readonly kind = 'invalid' as const;

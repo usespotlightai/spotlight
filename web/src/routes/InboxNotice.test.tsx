@@ -27,6 +27,12 @@ vi.mock('@/hooks/api/useInbox', () => ({
   }),
 }));
 
+vi.mock('@/components/features/maintenance/CorrectionPatternReview', () => ({
+  CorrectionPatternReview: ({ patternId }: { patternId: string }) => (
+    <div data-testid="pattern-review">{patternId}</div>
+  ),
+}));
+
 vi.mock('@/hooks/api/useWorkspace', () => ({
   useWorkspace: () => ({
     data: { teams: [{ id: 'team_1', name: 'Platform' }] },
@@ -149,6 +155,28 @@ describe('InboxNotice', () => {
     expect(first).toHaveAttribute('target', '_blank');
     expect(first).toHaveAttribute('rel', 'noopener noreferrer');
     expect(second).toHaveAccessibleName('Open the station');
+  });
+
+  it('lets the team file or dismiss the pattern a pattern notice is about, in the inbox', () => {
+    waiting.mockReturnValue([
+      notice({ form: 'pattern', link: 'lines/line_1/patterns/pattern_1' }),
+    ]);
+    renderNotice();
+
+    expect(screen.getByTestId('pattern-review')).toHaveTextContent('pattern_1');
+  });
+
+  it('offers no pattern review on a notice about the whole workspace, since a pattern belongs to a team', () => {
+    waiting.mockReturnValue([
+      notice({
+        form: 'pattern',
+        link: 'lines/line_1/patterns/pattern_1',
+        teamId: null,
+      }),
+    ]);
+    renderNotice();
+
+    expect(screen.queryByTestId('pattern-review')).toBeNull();
   });
 
   describe('resolving it on leaving', () => {

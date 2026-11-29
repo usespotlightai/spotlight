@@ -14,7 +14,6 @@ import { HostAllowList } from '@shared-kernel/domain/value-objects/host-allow-li
 import { IdempotencyKey } from '@shared-kernel/domain/value-objects/idempotency-key.vo';
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
-import { JudgingFailure } from '@shared-kernel/domain/value-objects/judging-failure.vo';
 import { LatencyHistogram } from '@shared-kernel/domain/value-objects/latency-histogram.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
@@ -119,5 +118,4 @@ export const SHARED_KERNEL_PAYLOAD_TYPES = [
   StationName,
   Tool,
   JudgeCriteria,
-  JudgingFailure,
 ] as const;

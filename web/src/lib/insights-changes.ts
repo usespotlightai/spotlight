@@ -4,27 +4,17 @@ import type {
   HarnessResponseDto,
   InsightsAgentConfigsResponseDto,
   InsightsChangesResponseDto,
-  JudgeRateResponseDto,
   SizeBoundResponseDto,
-  StationJudgeCalibrationResponseDto,
 } from '@/lib/api';
-import {
-  formatHarness,
-  formatModel,
-  formatShare,
-  shownDeltaOf,
-} from '@/lib/insights';
+import { formatHarness, formatModel, formatShare } from '@/lib/insights';
 import { type NestedHeading, SPREAD } from '@/lib/nested-table';
 import { nonEmpty } from '@/lib/non-empty';
-import type { ComparedRow } from '@/lib/tally-comparison';
 
 export type InsightsChanges = InsightsChangesResponseDto;
 export type ChangeMarker = ChangeMarkerResponseDto;
 export type InsightsAgentConfigs = InsightsAgentConfigsResponseDto;
 export type AgentConfigOutcome = AgentConfigOutcomeResponseDto;
-export type StationJudgeCalibration = StationJudgeCalibrationResponseDto;
 export type SizeBound = SizeBoundResponseDto;
-type JudgeRate = JudgeRateResponseDto;
 export type RunSize = SizeBound['size'];
 
 export type AgentConfigsNarrowed = {
@@ -64,7 +54,6 @@ export const OUTCOME_MEASURES: readonly {
   { id: 'passed', label: 'Passed on', lowerIsBetter: false },
   { id: 'checks_passed', label: 'Checks passed', lowerIsBetter: false },
   { id: 'merged', label: 'Merged', lowerIsBetter: false },
-  { id: 'judge', label: 'Judge pass rate', lowerIsBetter: false },
 ];
 
 export const DEFAULT_OUTCOME: OutcomeMeasure = 'accepted';
@@ -146,18 +135,11 @@ export const harnessGroupsOf = (
   }));
 };
 
-export const shownMeasures = (
-  judged: boolean,
-): (typeof OUTCOME_MEASURES)[number][] =>
-  OUTCOME_MEASURES.filter((each) => each.id !== 'judge' || judged);
-
-export const agentConfigHeadings = (
-  judged: boolean,
-): readonly NestedHeading[] => [
+export const AGENT_CONFIG_HEADINGS: readonly NestedHeading[] = [
   { label: 'Agent config', indent: 'outer', size: 'minmax(12rem,2fr)' },
   { label: 'Runs', numeric: true, size: SPREAD },
   { label: 'Cost per run', numeric: true, size: SPREAD },
-  ...shownMeasures(judged).map((each) => ({
+  ...OUTCOME_MEASURES.map((each) => ({
     label: each.label,
     numeric: true,
     size: SPREAD,
@@ -235,24 +217,6 @@ export const frontierOf = (
 
 export const formatOutcome = (value: number | null): string =>
   formatShare(value);
-
-const judgeCount = (rate: JudgeRate | null): number => rate?.judged ?? 0;
-
-export const changesJudgeCriteria = (marker: ChangeMarker): boolean =>
-  marker.changes.some(
-    (each) =>
-      each.part === 'judge' && (each.name === null || each.name === 'claims'),
-  );
-
-export const judgeRow = (marker: ChangeMarker, to: string): ComparedRow => ({
-  id: 'judge',
-  label: 'Judge pass rate',
-  one: formatShare(marker.judgeBefore?.mean ?? null),
-  other: formatShare(marker.judgeAfter?.mean ?? null),
-  delta: shownDeltaOf(marker.judgeChange),
-  tooltip: `The share of judged runs that the judge passed. Judged runs: ${judgeCount(marker.judgeBefore)} before, ${judgeCount(marker.judgeAfter)} after. Opens the judge’s agreement with people.`,
-  to,
-});
 
 export const CHANGE_HEADINGS: readonly NestedHeading[] = [
   { label: 'First run', indent: 'edge' },

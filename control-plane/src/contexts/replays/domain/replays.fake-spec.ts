@@ -8,6 +8,7 @@ import {
 } from '@replays/domain/aggregates/replay-set.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { Search } from '@replays/domain/aggregates/search.aggregate';
+import { referenced } from '@replays/domain/value-objects/accepted-reference.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
@@ -23,7 +24,7 @@ import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { MeteredUse } from '@replays/domain/value-objects/metered-use.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
-import { PlannedReference } from '@replays/domain/value-objects/planned-reference.vo';
+import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import type { RunResult } from '@replays/domain/value-objects/replay-ending';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -100,7 +101,7 @@ const versionOf = (text: string): string => {
 
 export const UNSCORED = CandidateScoring.of({
   checksChanges: false,
-  judge: null,
+  judge: JudgeCriteria.of({ claims: [] }),
   rubricVersion: null,
 });
 
@@ -131,8 +132,6 @@ export const candidateOf = (
             judge: {
               claims: [...judge.claims],
               passThreshold: judge.passThreshold,
-              sample: 0.1,
-              minAgreement: 0.6,
             },
           }
         : {}),
@@ -142,7 +141,7 @@ export const candidateOf = (
     hashes: kind === 'live' ? LIVE_HASHES : HASHES,
     scoring: CandidateScoring.of({
       checksChanges: check !== null,
-      judge,
+      judge: judge ?? JudgeCriteria.of({ claims: [] }),
       rubricVersion: judge
         ? RubricVersion.of(
             versionOf(
@@ -191,7 +190,7 @@ export const aSet = (count = 0, id = 'set_1'): ReplaySet => {
   return count === 0
     ? kept
     : kept.refresh(
-        {
+        referenced({
           add: Array.from({ length: count }, (_, at) => ({
             runId: RunId.of(`original_${at}`),
             taskId: TaskId.of(`task_${at}`),
@@ -201,7 +200,7 @@ export const aSet = (count = 0, id = 'set_1'): ReplaySet => {
             endedAt: NOW,
           })),
           remove: [],
-        },
+        }),
         NOW,
         SetUsers.none(),
       );
@@ -219,7 +218,7 @@ export const aCheck = (setId = ReplaySetId.of('set_1')): ReplayCheck =>
     reused: null,
     setEntries: ENTRIES,
     attempt: 1,
-    reference: PlannedReference.of({ pullRequest: 42 }),
+    ref: PlannedRef.of({ pullRequest: 42 }),
     liveFingerprint: LIVE_FINGERPRINT,
     candidateFingerprint: FINGERPRINT,
     liveHashes: LIVE_HASHES,
@@ -232,7 +231,6 @@ export const aCheck = (setId = ReplaySetId.of('set_1')): ReplayCheck =>
     }),
     repeats: 1,
     scoringPinnedToLive: ['diffs', 'check'],
-    judge: null,
     createdAt: NOW,
     by: BY,
   });
@@ -359,7 +357,8 @@ export const ranToEnd = (
     .confirm(run, FINGERPRINT, NOW)
     .recordRunEnd(run, endOf(result))
     .recordReview(run, ChangeChecks.of([]), null, later(60_000))
-    .measure(run, measuresOf(cost), later(61_000));
+    .measure(run, measuresOf(cost), later(61_000))
+    .recordVerdict(run, REFERENCE_MET, later(62_000));
 
 export const sha256 = (text: string): string =>
   createHash('sha256').update(text, 'utf8').digest('hex');
@@ -489,11 +488,23 @@ export const replayFor = (
   return started;
 };
 
+export const REFERENCE_MET = JudgeVerdict.of({
+  reference: true,
+  claimResults: [],
+  claims: [],
+  passThreshold: 1,
+  model: 'judge/model',
+  reasons: [],
+  guidance: null,
+});
+
 export const replayedAs = (
   replay: Replay,
   outcomeOf: (original: string, repeat: number) => RunResult,
   cost: number | null = 1,
   currency = 'USD',
+  verdictOf: (original: string, repeat: number) => JudgeVerdict = () =>
+    REFERENCE_MET,
 ): Replay => {
   const reserved = replay.reserving(slots(replay.entries.length), runIds());
 
@@ -504,7 +515,12 @@ export const replayedAs = (
       .confirm(run, FINGERPRINT, NOW)
       .recordRunEnd(run, endOf(outcomeOf(entry.original.value, entry.repeat)))
       .recordReview(run, PASSED, null, later(60_000))
-      .measure(run, measuresOf(cost, 60_000, 10, currency), later(61_000));
+      .measure(run, measuresOf(cost, 60_000, 10, currency), later(61_000))
+      .recordVerdict(
+        run,
+        verdictOf(entry.original.value, entry.repeat),
+        later(62_000),
+      );
   }, reserved);
 };
 
@@ -523,7 +539,7 @@ export const CONCLUDING_VERDICT = JudgeVerdict.of({
   claims: ['It drains the queue.', 'It keeps the order.'],
   passThreshold: 1,
   model: 'judge/model',
-  referenced: true,
+  reference: true,
   reasons: [],
   guidance: null,
 });

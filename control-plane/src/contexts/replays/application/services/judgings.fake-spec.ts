@@ -27,7 +27,7 @@ import type { SideBySideJudgingRound } from '@replays/domain/value-objects/side-
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import type { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
-import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -118,6 +118,7 @@ export class InMemoryChangeJudgings implements ChangeJudgingRepository {
         teamId: judging.teamId,
         criteria: judging.criteria,
         reference: judging.reference,
+        referenceStacks: judging.referenceStacks,
         queuedAt: judging.queuedAt,
         job: judging.job,
         judgedAt: judging.judgedAt,
@@ -194,6 +195,7 @@ export class InMemorySideBySideJudgings implements SideBySideJudgingRepository {
         teamId: judging.teamId,
         criteria: judging.criteria,
         reference: judging.reference,
+        referenceStacks: judging.referenceStacks,
         order: judging.order,
         queuedAt: judging.queuedAt,
         job: judging.job,
@@ -249,7 +251,8 @@ export const judgedOnce = async (
     workspaceId: input.workspaceId,
     teamId: input.teamId,
     criteria: input.criteria,
-    reference: null,
+    reference: RunId.of('run_accepted'),
+    referenceStacks: [],
     now: NOW,
   })
     .leaseJob(NOW)
@@ -259,7 +262,7 @@ export const judgedOnce = async (
         claimResults: input.criteria.claims.map(() => true),
         reasons: [],
         guidance: null,
-        referenced: false,
+        reference: true,
         model: 'judge/model',
       },
       NOW,

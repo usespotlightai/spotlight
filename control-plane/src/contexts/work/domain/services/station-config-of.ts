@@ -90,8 +90,6 @@ export const stationConfigOf = (
         ? {
             judge: {
               rubricHash: station.judge.rubricVersion,
-              sample: station.judge.sample,
-              minAgreement: station.judge.minAgreement,
             },
           }
         : {}),

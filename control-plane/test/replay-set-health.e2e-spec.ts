@@ -5,11 +5,6 @@ import {
   type ChangeStackGeneratorPort,
 } from '@change-review/application/ports/change-stack-generator.port';
 import { WorkChangeStacks } from '@change-review/application/services/work-change-stacks.service';
-import {
-  JUDGE,
-  type JudgePort,
-  type JudgeRequest,
-} from '@insights/application/ports/judge.port';
 import { RunRecord } from '@insights/domain/aggregates/run-record.aggregate';
 import { PersonAction } from '@insights/domain/value-objects/person-action.vo';
 import { RunAgentConfig } from '@insights/domain/value-objects/run-agent-config.vo';
@@ -22,6 +17,11 @@ import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { SystemClock } from '@platform/time/system-clock';
 import type { SetHealthDto } from '@replays/application/dto/replays.dto';
+import {
+  CHANGE_JUDGE_SESSIONS,
+  type ChangeJudgeRequest,
+  type ChangeJudgeSessionsPort,
+} from '@replays/application/ports/change-judge-sessions.port';
 import { healthView } from '@replays/application/queries/views/replay-views';
 import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
@@ -65,6 +65,7 @@ import { bodyOf } from './support/body';
 import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
 import { changing } from './support/harness-events';
+import { scoredVerdict } from './support/judges';
 import { keptSet } from './support/kept-sets';
 import { replayOf } from './support/replays';
 import { aDispatch, requestedByTask } from './support/runs';
@@ -145,9 +146,9 @@ const judgedRuns = new Map<string, number>();
 
 let judgeFlipsLeft = 4;
 
-const judge: JudgePort = {
+const judge: ChangeJudgeSessionsPort = {
   roundOf: () => null,
-  judge: async (request: JudgeRequest) => {
+  judge: async (request: ChangeJudgeRequest) => {
     const scoredStep = request.steps.find((each) => SCORED.test(each.text));
     const run = MARKED.exec(scoredStep?.text ?? '')?.[1] ?? '';
     const times = (judgedRuns.get(run) ?? 0) + 1;
@@ -163,19 +164,15 @@ const judge: JudgePort = {
       status: 'judged' as const,
       model: 'stub/judge',
       guidance: null,
-      verdict: {
-        claims: CLAIMS.map((_, index) => ({
-          index,
-          met: index < value - 1,
-          reasons: [
-            {
-              text: `It drains the queue as a ${value}.`,
-              steps: scoredStep ? [scoredStep.index] : [],
-              hunks: request.hunks.slice(0, 1).map((each) => each.id),
-            },
-          ],
-        })),
-      },
+      verdict: scoredVerdict(
+        value,
+        CLAIMS,
+        `It drains the queue as a ${value}.`,
+        {
+          steps: scoredStep ? [scoredStep.index] : [],
+          hunks: request.hunks.slice(0, 1).map((each) => each.id),
+        },
+      ),
     };
   },
 };
@@ -304,6 +301,7 @@ const anOriginal = async (): Promise<Original> => {
             taskId: TaskId.of(taskId),
           }),
           fingerprint: null,
+          agentFingerprint: null,
           agentConfig: RunAgentConfig.of({
             harness: 'claude-code',
             model: null,
@@ -606,7 +604,7 @@ beforeAll(async () => {
       .useValue(attachmentStore)
       .overrideProvider(CHANGE_STACK_GENERATOR)
       .useValue(generator)
-      .overrideProvider(JUDGE)
+      .overrideProvider(CHANGE_JUDGE_SESSIONS)
       .useValue(judge),
   );
   db = app.get(DRIZZLE);
@@ -654,8 +652,6 @@ beforeAll(async () => {
       judge: {
         claims: CLAIMS,
         passThreshold: 1,
-        sample: 0.1,
-        minAgreement: 0.6,
       },
     },
     {

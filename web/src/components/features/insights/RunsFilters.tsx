@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { ChoiceSelect } from '@/components/shared/form/ChoiceSelect';
 import { Tag } from '@/components/shared/Tag';
 import type { LineResponseDto } from '@/lib/api';
+import { formatDay } from '@/lib/date-format';
 import {
   filterLabel,
   formatFilterValue,
@@ -14,7 +15,6 @@ import {
   type RunFilterKey,
   type StationNames,
 } from '@/lib/insights';
-import { formatDay } from '@/lib/judge';
 import { formatEnding } from '@/lib/station-insights';
 
 const PICKED: readonly RunFilterKey[] = ['stationId', 'outcome'];

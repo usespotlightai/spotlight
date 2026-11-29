@@ -212,16 +212,3 @@ describe('a run fact’s human label', () => {
     expect(labelled({ record: actedOn('answered') })).toBeNull();
   });
 });
-
-describe('HumanLabel.agreesWith', () => {
-  it('says whether the judge gave the verdict people gave', () => {
-    const accepted = labelled({ record: actedOn('accepted') });
-    const sentBack = labelled({ record: actedOn('sent-back') });
-
-    expect(accepted?.agreesWith({ passes: true })).toBe(true);
-    expect(sentBack?.agreesWith({ passes: true })).toBe(false);
-    expect(HumanLabel.of(MERGED_LAST_RUN)?.agreesWith({ passes: false })).toBe(
-      false,
-    );
-  });
-});

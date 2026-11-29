@@ -1,5 +1,6 @@
 import type { InsightsPort } from '@replays/application/ports/insights.port';
 import type { TrialableRunsPort } from '@replays/application/ports/trialable-runs.port';
+import type { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
 import type { SetUsage } from '@replays/application/services/set-usage.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { ReplaySetInUseError } from '@replays/domain/exceptions/replay-set-in-use.error';
@@ -30,6 +31,7 @@ export class RefreshReplaySets implements PendingJobsPort {
     private readonly usage: SetUsage,
     private readonly trialableRuns: TrialableRunsPort,
     private readonly insights: InsightsPort,
+    private readonly accepted: AcceptedChanges,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
@@ -89,10 +91,11 @@ export class RefreshReplaySets implements PendingJobsPort {
       seen.station.stationId,
       REPLAY_SET_PICKED_FROM,
     );
-    const outcomes = await this.insights.originalOutcomes([
-      ...seen.runs,
-      ...recent.map((each) => each.runId),
-    ]);
+    const runs = [...seen.runs, ...recent.map((each) => each.runId)];
+    const originals = {
+      outcomes: await this.insights.originalOutcomes(runs),
+      references: await this.accepted.referencesOf(runs),
+    };
     const taskCaused = tasksWithTaskCause(
       await this.searches.ofStation(seen.station.stationId),
     );
@@ -113,7 +116,7 @@ export class RefreshReplaySets implements PendingJobsPort {
 
         await this.sets.save(
           set.refresh(
-            refreshOf(set, recent, outcomes, at, taskCaused),
+            refreshOf(set, recent, originals, at, taskCaused),
             at,
             await this.usage.of(set.id),
           ),

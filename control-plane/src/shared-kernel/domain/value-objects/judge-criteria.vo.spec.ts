@@ -3,40 +3,36 @@ import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteri
 import { describe, expect, it } from 'vitest';
 
 describe('JudgeCriteria', () => {
-  it('trims its claims and passes only when every claim is met by default', () => {
+  it('trims its claims and asks every claim to be met by default', () => {
     const criteria = JudgeCriteria.of({
       claims: [' It retries. ', 'It logs.'],
     });
 
     expect(criteria.claims).toEqual(['It retries.', 'It logs.']);
     expect(criteria.passThreshold).toBe(1);
-    expect(criteria.passes([true, true])).toBe(true);
-    expect(criteria.passes([true, false])).toBe(false);
   });
 
-  it('passes once the share of met claims reaches its threshold', () => {
-    const criteria = JudgeCriteria.of({
-      claims: ['A.', 'B.', 'C.'],
-      passThreshold: 2 / 3,
-    });
+  it('keeps no claims when a station adds none to the reference question', () => {
+    const criteria = JudgeCriteria.of({ claims: [] });
 
-    expect(criteria.passes([true, true, false])).toBe(true);
-    expect(criteria.passes([true, false, false])).toBe(false);
+    expect(criteria.claims).toEqual([]);
+    expect(criteria.passThreshold).toBe(1);
   });
 
-  it('never passes claim results for another number of claims', () => {
-    expect(JudgeCriteria.of({ claims: ['A.'] }).passes([true, true])).toBe(
-      false,
-    );
+  it('keeps a pass threshold set with claims', () => {
+    expect(
+      JudgeCriteria.of({ claims: ['A.', 'B.', 'C.'], passThreshold: 2 / 3 })
+        .passThreshold,
+    ).toBe(2 / 3);
   });
 
   it.each([
-    [{ claims: [] }],
     [{ claims: ['  '] }],
     [{ claims: ['x'.repeat(501)] }],
     [{ claims: Array.from({ length: 21 }, () => 'A claim.') }],
     [{ claims: ['A claim.'], passThreshold: 1.2 }],
     [{ claims: ['A claim.'], passThreshold: 0 }],
+    [{ claims: [], passThreshold: 0.5 }],
   ])('rejects a judge it cannot judge by', (input) => {
     expect(() => JudgeCriteria.of(input)).toThrow(InvalidJudgeCriteriaError);
     expect(JudgeCriteria.readable(input)).toBeNull();

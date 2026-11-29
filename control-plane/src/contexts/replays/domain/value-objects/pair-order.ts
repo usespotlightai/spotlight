@@ -4,6 +4,20 @@ export const PAIR_ORDERS = ['run-first', 'other-first'] as const;
 
 export type PairOrder = (typeof PAIR_ORDERS)[number];
 
+export const PAIR_LABELS = ['A', 'B', 'tie'] as const;
+
+export type PairLabel = (typeof PAIR_LABELS)[number];
+
+export type PairWinner = 'run' | 'other' | 'tie';
+
+export const winnerOf = (order: PairOrder, label: PairLabel): PairWinner => {
+  if (label === 'tie') {
+    return 'tie';
+  }
+
+  return (label === 'A') === (order === 'run-first') ? 'run' : 'other';
+};
+
 const OFFSET = 0x811c9dc5;
 
 const PRIME = 0x01000193;

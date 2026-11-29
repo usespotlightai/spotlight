@@ -5,7 +5,6 @@ import { changeStackKeys } from '@/hooks/api/useRunChangeStacks';
 import { journalKeys } from '@/hooks/api/useRunJournals';
 import { runMemoryKeys } from '@/hooks/api/useRunMemories';
 import { runNotesKeys } from '@/hooks/api/useRunNotes';
-import { runScoreKeys } from '@/hooks/api/useRunScores';
 import { useRunStream } from '@/hooks/api/useRunStream';
 import { teamRunKeys } from '@/hooks/api/useTeamRuns';
 import { nonEmpty } from '@/lib/non-empty';
@@ -78,11 +77,6 @@ export function useRunRefresh({
       void queryClient.invalidateQueries({
         queryKey: teamRunKeys.forTeam(teamId),
       });
-      if (watchedId === runId) {
-        void queryClient.invalidateQueries({
-          queryKey: runScoreKeys.forRun(runId),
-        });
-      }
     }
     previous.current = { id: watchedId, state: watchedState };
   }, [watchedId, watchedState, bump, queryClient, runId, taskId, teamId]);

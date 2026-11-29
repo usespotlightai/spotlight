@@ -109,6 +109,7 @@ export class WorkSideBySideJudgings implements PendingJobsPort {
       workspaceId: judging.workspaceId.value,
       round: judging.round,
       reference: judging.reference,
+      referenceStacks: judging.referenceStacks,
       criteria: judging.criteria,
       orders: judging.orders,
     });

@@ -35,6 +35,16 @@ describe('TaskOrigin', () => {
     expect(integration.equals(TaskOrigin.person())).toBe(false);
   });
 
+  it('stores a task that maintenance filed as spotlight:maintenance', () => {
+    const origin = TaskOrigin.maintenance();
+
+    expect(origin.encoded).toBe('spotlight:maintenance');
+    expect(origin.kind).toBe('maintenance');
+    expect(origin.integration).toBeNull();
+    expect(TaskOrigin.decode(origin.encoded).equals(origin)).toBe(true);
+    expect(origin.equals(TaskOrigin.person())).toBe(false);
+  });
+
   it('refuses a stored origin that is neither a person nor an integration', () => {
     expect(() => TaskOrigin.decode('github')).toThrow(InconsistentStateError);
     expect(() => TaskOrigin.decode('integration:Slack!')).toThrow(

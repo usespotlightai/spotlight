@@ -1,4 +1,4 @@
-export const LABEL_SOURCES = [
+const LABEL_SOURCES = [
   'accepted',
   'sent-back',
   'merged',

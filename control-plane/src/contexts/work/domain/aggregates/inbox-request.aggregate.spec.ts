@@ -36,16 +36,13 @@ const SEES = TeamStanding.of({
 });
 const OUTSIDE = TeamStanding.outside();
 
-const created = (
-  change: { form?: string; about?: string; askedOf?: UserId } = {},
-) =>
+const created = (change: { form?: string; about?: string } = {}) =>
   InboxRequest.create({
     id: InboxRequestId.of('request_1'),
     workspaceId: WorkspaceId.of('ws_1'),
     taskId: TaskId.of('task_1'),
     form: inboxRequestForm(change.form ?? 'memories'),
     about: InboxRequestSubject.of(change.about ?? ' run_1 '),
-    askedOf: change.askedOf ?? null,
     now: NOW,
   });
 
@@ -215,7 +212,6 @@ describe('InboxRequest', () => {
         form: 'memories',
         about: InboxRequestSubject.of('run_1'),
         asks: InboxRequestAsks.ONE,
-        askedOf: null,
         createdAt: NOW,
         openedAt: LATER,
         reads,
@@ -239,7 +235,6 @@ describe('InboxRequest', () => {
           form: 'memories',
           about: InboxRequestSubject.of('run_1'),
           asks: InboxRequestAsks.ONE,
-          askedOf: null,
           createdAt: LATER,
           openedAt: NOW,
           reads: [],
@@ -269,7 +264,6 @@ describe('InboxRequest', () => {
         form: 'memories',
         viewer: BEA,
         assignee: null,
-        askedOf: null,
         team,
         ...change,
       });
@@ -295,35 +289,18 @@ describe('InboxRequest', () => {
       ).toBe(false);
     });
 
-    it('is only the person it asks, while that person sees the team', () => {
-      const asked = { form: 'judge-disagreement', askedOf: ADA } as const;
-
-      expect(attending({ ...asked, viewer: ADA, assignee: BEA })).toBe(true);
-      expect(attending({ ...asked, viewer: BEA, assignee: BEA })).toBe(false);
-      expect(attending({ ...asked, viewer: BEA })).toBe(false);
-      expect(attending({ ...asked, viewer: ADA }, OUTSIDE)).toBe(false);
-    });
-
     it('needs only the access its form requires', () => {
       expect(InboxRequest.requiredAccess('memories')).toBe('seesTasks');
       expect(InboxRequest.requiredAccess('alert')).toBe('actsOnTasks');
-      expect(InboxRequest.requiredAccess('judge-disagreement')).toBe(
-        'seesTasks',
-      );
     });
   });
 
   describe('how it reaches a person', () => {
-    const seen = (
-      assignee: UserId | null,
-      team: TeamStanding,
-      askedOf: UserId | null = null,
-    ) =>
+    const seen = (assignee: UserId | null, team: TeamStanding) =>
       InboxRequest.standingOf({
         form: 'memories',
         viewer: ADA,
         assignee,
-        askedOf,
         team,
       });
 
@@ -349,7 +326,6 @@ describe('InboxRequest', () => {
           form: 'alert',
           viewer: ADA,
           assignee: null,
-          askedOf: null,
           team,
         });
 
@@ -360,12 +336,6 @@ describe('InboxRequest', () => {
 
     it('reaches nobody else as the assignee or the team', () => {
       expect(seen(BEA, MEMBER)).toBeNull();
-    });
-
-    it('reaches only the person it asks, as the assignee', () => {
-      expect(seen(BEA, MEMBER, ADA)).toBe('assignee');
-      expect(seen(ADA, MEMBER, BEA)).toBeNull();
-      expect(seen(null, MEMBER, BEA)).toBeNull();
     });
   });
 

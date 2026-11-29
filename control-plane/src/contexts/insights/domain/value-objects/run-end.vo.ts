@@ -13,6 +13,7 @@ export class RunEnd {
   private constructor(
     readonly location: RunLocation,
     readonly fingerprint: ConfigFingerprint | null,
+    readonly agentFingerprint: ConfigFingerprint | null,
     readonly agentConfig: RunAgentConfig,
     readonly queuedAt: Date | null,
     readonly startedAt: Date | null,
@@ -27,6 +28,7 @@ export class RunEnd {
   static of(input: {
     location: RunLocation;
     fingerprint: string | null;
+    agentFingerprint: string | null;
     agentConfig: RunAgentConfig;
     queuedAt: Date | null;
     startedAt: Date | null;
@@ -53,6 +55,11 @@ export class RunEnd {
         'must spend a whole number of milliseconds queued and running',
       );
     }
+    if (input.agentFingerprint !== null && input.fingerprint === null) {
+      throw new InvalidOutcomeError(
+        'names an agent fingerprint only for a run with a config',
+      );
+    }
     if (input.startedAt === null && input.runningMs > 0) {
       throw new InvalidOutcomeError('cannot run without starting');
     }
@@ -60,6 +67,7 @@ export class RunEnd {
     return new RunEnd(
       input.location,
       ConfigFingerprint.optional(input.fingerprint),
+      ConfigFingerprint.optional(input.agentFingerprint),
       input.agentConfig,
       input.queuedAt,
       input.startedAt,

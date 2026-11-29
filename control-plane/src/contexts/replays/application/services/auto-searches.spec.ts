@@ -8,6 +8,7 @@ import {
   liveFrom,
   QUIET,
   refreshingFor,
+  withAcceptedChanges,
   snapshotsFor,
   stepsFor,
   TRANSACTION,
@@ -18,7 +19,6 @@ import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-reques
 import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
-import { StationSearchSkipped } from '@replays/domain/events/station-search-skipped.event';
 import {
   aSearch,
   aSet,
@@ -30,7 +30,6 @@ import {
   searchRunIds,
   sha256,
   STATION,
-  UNSCORED,
 } from '@replays/domain/replays.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
@@ -44,6 +43,7 @@ import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -51,7 +51,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 const CHECKED = CandidateScoring.of({
   checksChanges: true,
-  judge: null,
+  judge: JudgeCriteria.of({ claims: [] }),
   rubricVersion: null,
 });
 
@@ -95,7 +95,6 @@ const auto = () =>
         memory.replayRepository,
         memory.candidateRepository,
       ),
-      suppliers.calibrations,
       suppliers.dispatch,
       { sha256 },
       IDS,
@@ -145,9 +144,6 @@ const stopAll = async () => {
   }
 };
 
-const skips = () =>
-  memory.events.filter((each) => each instanceof StationSearchSkipped);
-
 beforeEach(async () => {
   memory = new InMemoryReplays();
   memory.startsPlannedReplays = true;
@@ -173,7 +169,7 @@ beforeEach(async () => {
 
   const set = aSet(10);
 
-  await memory.setRepository.add(set);
+  await memory.setRepository.add(withAcceptedChanges(suppliers.insights, set));
   await memory.scheduleRepository.add(
     StationSearchSchedule.create({
       station: STATION,
@@ -274,30 +270,19 @@ describe('AutoSearches', () => {
     expect(schedule().lastSkip).toBeNull();
   });
 
-  it('skips a station whose set cannot score, at no cost, and says why once', async () => {
-    scoring = UNSCORED;
-
-    await auto().processDue();
-    now = new Date(NOW.getTime() + DAY);
-    await auto().processDue();
-
-    expect(searches()).toEqual([]);
-    expect(memory.candidates.size).toBe(0);
-    expect(memory.replays.size).toBe(0);
-    expect(schedule().lastSkip).toEqual({ reason: 'no-scoring', at: NOW });
-    expect(schedule().checkAfter).toEqual(new Date(now.getTime() + DAY));
-    expect(skips()).toHaveLength(1);
-  });
-
   it('skips a set with too few tasks, and a station with no agent', async () => {
     memory.sets.clear();
-    await memory.setRepository.add(aSet(4));
+    await memory.setRepository.add(
+      withAcceptedChanges(suppliers.insights, aSet(4)),
+    );
     await auto().processDue();
 
     expect(schedule().lastSkip?.reason).toBe('set-too-small');
 
     memory.sets.clear();
-    await memory.setRepository.add(aSet(10));
+    await memory.setRepository.add(
+      withAcceptedChanges(suppliers.insights, aSet(10)),
+    );
     suppliers.dispatch.invalidAgent = {
       field: 'harness',
       reason: 'is unknown',
@@ -430,7 +415,10 @@ describe('AutoSearches', () => {
       suppliers.configs.live = live;
       return live();
     };
-    scoring = UNSCORED;
+    suppliers.dispatch.invalidAgent = {
+      field: 'harness',
+      reason: 'is unknown',
+    };
 
     await auto().processDue();
 

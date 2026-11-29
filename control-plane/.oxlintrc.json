@@ -291,7 +291,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'identity' may depend on no other context. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -326,7 +327,8 @@
                   "@runs/**",
                   "@secrets/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'github' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -370,7 +372,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'secrets' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -414,7 +417,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'catalog' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -457,7 +461,8 @@
                   "@secrets/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'lines' may depend on identity, catalog. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -502,7 +507,8 @@
                   "@replays/**",
                   "@integrations/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'runs' may depend on identity, secrets, runners, lines. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -557,7 +563,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'runners' may depend on identity, secrets. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -599,7 +606,8 @@
                   "@replays/**",
                   "@integrations/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'work' may depend on identity, github, secrets, catalog, lines, runners, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -660,7 +668,8 @@
                   "@replays/**",
                   "@integrations/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'configuration' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -725,7 +734,8 @@
                   "@insights/**",
                   "@replays/**",
                   "@integrations/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'notifications' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -790,7 +800,8 @@
                   "@insights/**",
                   "@replays/**",
                   "@integrations/**",
-                  "@notifications/**"
+                  "@notifications/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'assist' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -854,7 +865,8 @@
                   "@memory/**",
                   "@insights/**",
                   "@replays/**",
-                  "@notifications/**"
+                  "@notifications/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'change-review' may depend on identity, github, secrets, catalog, lines, runners, work, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -921,7 +933,8 @@
                   "@change-review/**",
                   "@insights/**",
                   "@replays/**",
-                  "@notifications/**"
+                  "@notifications/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -980,9 +993,11 @@
                   "@integrations/**",
                   "@change-review/**",
                   "@replays/**",
-                  "@notifications/**"
+                  "@notifications/**",
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
-                "message": "Context boundary: 'insights' may depend on identity, github, secrets, catalog, lines, work, configuration, memory, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'insights' may depend on identity, github, secrets, catalog, lines, work, configuration, memory, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -1018,8 +1033,6 @@
                   "!@lines/application/ports/**",
                   "!@lines/application/contracts/**",
                   "!@lines/lines.module",
-                  "@assist/**",
-                  "!@assist/application/ports/**",
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
@@ -1049,9 +1062,9 @@
                   "@integrations/**",
                   "@memory/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@maintenance/**"
                 ],
-                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -1091,10 +1104,77 @@
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
                   "!@runs/runs.module",
+                  "@assist/**",
+                  "!@assist/application/ports/**",
+                  "!@assist/application/contracts/**",
+                  "!@assist/assist.module",
                   "@configuration/**",
                   "!@configuration/application/ports/**",
                   "!@configuration/application/contracts/**",
                   "!@configuration/configuration.module"
+                ],
+                "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
+              },
+              {
+                "group": ["@/**", "../**"],
+                "message": "Import other code through its alias ('@work/…', '@platform/…'): '@/…' and relative parent paths bypass every boundary rule."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/contexts/maintenance/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@secrets/**",
+                  "@catalog/**",
+                  "@github/**",
+                  "@runners/**",
+                  "@runs/**",
+                  "@configuration/**",
+                  "@change-review/**",
+                  "@integrations/**",
+                  "@notifications/**"
+                ],
+                "message": "Context boundary: 'maintenance' may depend on identity, lines, work, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+              },
+              {
+                "group": [
+                  "@identity/**",
+                  "!@identity/application/ports/**",
+                  "!@identity/application/contracts/**",
+                  "!@identity/identity.module",
+                  "@lines/**",
+                  "!@lines/application/ports/**",
+                  "!@lines/application/contracts/**",
+                  "!@lines/lines.module",
+                  "@work/**",
+                  "!@work/application/ports/**",
+                  "!@work/application/contracts/**",
+                  "!@work/work.module",
+                  "@memory/**",
+                  "!@memory/application/ports/**",
+                  "!@memory/application/contracts/**",
+                  "!@memory/memory.module",
+                  "@insights/**",
+                  "!@insights/application/ports/**",
+                  "!@insights/application/contracts/**",
+                  "!@insights/insights.module",
+                  "@replays/**",
+                  "!@replays/application/ports/**",
+                  "!@replays/application/contracts/**",
+                  "!@replays/replays.module",
+                  "@assist/**",
+                  "!@assist/application/ports/**",
+                  "!@assist/application/contracts/**",
+                  "!@assist/assist.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -1122,7 +1202,8 @@
                   "@insights/**",
                   "@replays/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'integrations' may depend on identity, github, secrets, catalog, lines, work, configuration, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -1529,6 +1610,29 @@
       }
     },
     {
+      "files": ["src/contexts/maintenance/domain/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**",
+                  "!@maintenance/domain/**",
+                  "!@shared-kernel/domain/**",
+                  "!./**",
+                  "!vitest",
+                  "!fast-check"
+                ],
+                "message": "The domain layer contains the model: 'maintenance' imports its own domain and the shared kernel's domain, and nothing else — no framework, no persistence, no other layer, no other context."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["src/contexts/integrations/domain/**"],
       "rules": {
         "no-restricted-imports": [
@@ -1574,7 +1678,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'identity' may depend on no other context. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -1618,7 +1723,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'identity' may depend on no other context. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -1657,7 +1763,8 @@
                   "@runs/**",
                   "@secrets/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'github' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -1709,7 +1816,8 @@
                   "@runs/**",
                   "@secrets/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'github' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -1757,7 +1865,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'secrets' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -1809,7 +1918,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'secrets' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -1857,7 +1967,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'catalog' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -1909,7 +2020,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'catalog' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -1956,7 +2068,8 @@
                   "@secrets/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'lines' may depend on identity, catalog. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2009,7 +2122,8 @@
                   "@replays/**",
                   "@integrations/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'runs' may depend on identity, secrets, runners, lines. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2072,7 +2186,8 @@
                   "@secrets/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'lines' may depend on identity, catalog. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2121,7 +2236,8 @@
                   "@replays/**",
                   "@integrations/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'runs' may depend on identity, secrets, runners, lines. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2180,7 +2296,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'runners' may depend on identity, secrets. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2235,7 +2352,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'runners' may depend on identity, secrets. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2281,7 +2399,8 @@
                   "@replays/**",
                   "@integrations/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'work' may depend on identity, github, secrets, catalog, lines, runners, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2351,7 +2470,8 @@
                   "@replays/**",
                   "@integrations/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'work' may depend on identity, github, secrets, catalog, lines, runners, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2416,7 +2536,8 @@
                   "@replays/**",
                   "@integrations/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'configuration' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2489,7 +2610,8 @@
                   "@insights/**",
                   "@replays/**",
                   "@integrations/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'notifications' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2562,7 +2684,8 @@
                   "@insights/**",
                   "@replays/**",
                   "@integrations/**",
-                  "@notifications/**"
+                  "@notifications/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'assist' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2635,7 +2758,8 @@
                   "@replays/**",
                   "@integrations/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'configuration' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2704,7 +2828,8 @@
                   "@insights/**",
                   "@replays/**",
                   "@integrations/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'notifications' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2773,7 +2898,8 @@
                   "@insights/**",
                   "@replays/**",
                   "@integrations/**",
-                  "@notifications/**"
+                  "@notifications/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'assist' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2842,7 +2968,8 @@
                   "@memory/**",
                   "@insights/**",
                   "@replays/**",
-                  "@notifications/**"
+                  "@notifications/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'change-review' may depend on identity, github, secrets, catalog, lines, work, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2913,7 +3040,8 @@
                   "@memory/**",
                   "@insights/**",
                   "@replays/**",
-                  "@notifications/**"
+                  "@notifications/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'change-review' may depend on identity, github, secrets, catalog, lines, work, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -2980,7 +3108,8 @@
                   "@change-review/**",
                   "@insights/**",
                   "@replays/**",
-                  "@notifications/**"
+                  "@notifications/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -3049,7 +3178,8 @@
                   "@change-review/**",
                   "@insights/**",
                   "@replays/**",
-                  "@notifications/**"
+                  "@notifications/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -3112,9 +3242,11 @@
                   "@integrations/**",
                   "@change-review/**",
                   "@replays/**",
-                  "@notifications/**"
+                  "@notifications/**",
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
-                "message": "Context boundary: 'insights' may depend on identity, github, secrets, catalog, lines, work, configuration, memory, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'insights' may depend on identity, github, secrets, catalog, lines, work, configuration, memory, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3150,8 +3282,6 @@
                   "!@lines/application/ports/**",
                   "!@lines/application/contracts/**",
                   "!@lines/lines.module",
-                  "@assist/**",
-                  "!@assist/application/ports/**",
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
@@ -3189,9 +3319,11 @@
                   "@integrations/**",
                   "@change-review/**",
                   "@replays/**",
-                  "@notifications/**"
+                  "@notifications/**",
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
-                "message": "Context boundary: 'insights' may depend on identity, github, secrets, catalog, lines, work, configuration, memory, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'insights' may depend on identity, github, secrets, catalog, lines, work, configuration, memory, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3227,8 +3359,6 @@
                   "!@lines/application/ports/**",
                   "!@lines/application/contracts/**",
                   "!@lines/lines.module",
-                  "@assist/**",
-                  "!@assist/application/ports/**",
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
@@ -3262,9 +3392,9 @@
                   "@integrations/**",
                   "@memory/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@maintenance/**"
                 ],
-                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3304,6 +3434,10 @@
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
                   "!@runs/runs.module",
+                  "@assist/**",
+                  "!@assist/application/ports/**",
+                  "!@assist/application/contracts/**",
+                  "!@assist/assist.module",
                   "@configuration/**",
                   "!@configuration/application/ports/**",
                   "!@configuration/application/contracts/**",
@@ -3313,6 +3447,77 @@
               },
               {
                 "group": ["@replays/infrastructure/**"],
+                "message": "The dependency rule: domain, application and presentation depend on ports, never on an adapter. Bind the adapter in the context's wiring."
+              },
+              {
+                "group": ["@platform/**"],
+                "message": "The application layer depends on ports, never on platform plumbing: declare the port here and bind a platform adapter in the context wiring."
+              },
+              {
+                "group": ["@/**", "../**"],
+                "message": "Import other code through its alias ('@work/…', '@platform/…'): '@/…' and relative parent paths bypass every boundary rule."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/contexts/maintenance/application/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@secrets/**",
+                  "@catalog/**",
+                  "@github/**",
+                  "@runners/**",
+                  "@runs/**",
+                  "@configuration/**",
+                  "@change-review/**",
+                  "@integrations/**",
+                  "@notifications/**"
+                ],
+                "message": "Context boundary: 'maintenance' may depend on identity, lines, work, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+              },
+              {
+                "group": [
+                  "@identity/**",
+                  "!@identity/application/ports/**",
+                  "!@identity/application/contracts/**",
+                  "!@identity/identity.module",
+                  "@lines/**",
+                  "!@lines/application/ports/**",
+                  "!@lines/application/contracts/**",
+                  "!@lines/lines.module",
+                  "@work/**",
+                  "!@work/application/ports/**",
+                  "!@work/application/contracts/**",
+                  "!@work/work.module",
+                  "@memory/**",
+                  "!@memory/application/ports/**",
+                  "!@memory/application/contracts/**",
+                  "!@memory/memory.module",
+                  "@insights/**",
+                  "!@insights/application/ports/**",
+                  "!@insights/application/contracts/**",
+                  "!@insights/insights.module",
+                  "@replays/**",
+                  "!@replays/application/ports/**",
+                  "!@replays/application/contracts/**",
+                  "!@replays/replays.module",
+                  "@assist/**",
+                  "!@assist/application/ports/**",
+                  "!@assist/application/contracts/**",
+                  "!@assist/assist.module"
+                ],
+                "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
+              },
+              {
+                "group": ["@maintenance/infrastructure/**"],
                 "message": "The dependency rule: domain, application and presentation depend on ports, never on an adapter. Bind the adapter in the context's wiring."
               },
               {
@@ -3341,9 +3546,9 @@
                   "@integrations/**",
                   "@memory/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@maintenance/**"
                 ],
-                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3383,6 +3588,10 @@
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
                   "!@runs/runs.module",
+                  "@assist/**",
+                  "!@assist/application/ports/**",
+                  "!@assist/application/contracts/**",
+                  "!@assist/assist.module",
                   "@configuration/**",
                   "!@configuration/application/ports/**",
                   "!@configuration/application/contracts/**",
@@ -3392,6 +3601,73 @@
               },
               {
                 "group": ["@replays/infrastructure/**"],
+                "message": "The dependency rule: domain, application and presentation depend on ports, never on an adapter. Bind the adapter in the context's wiring."
+              },
+              {
+                "group": ["@/**", "../**"],
+                "message": "Import other code through its alias ('@work/…', '@platform/…'): '@/…' and relative parent paths bypass every boundary rule."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/contexts/maintenance/presentation/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@secrets/**",
+                  "@catalog/**",
+                  "@github/**",
+                  "@runners/**",
+                  "@runs/**",
+                  "@configuration/**",
+                  "@change-review/**",
+                  "@integrations/**",
+                  "@notifications/**"
+                ],
+                "message": "Context boundary: 'maintenance' may depend on identity, lines, work, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+              },
+              {
+                "group": [
+                  "@identity/**",
+                  "!@identity/application/ports/**",
+                  "!@identity/application/contracts/**",
+                  "!@identity/identity.module",
+                  "@lines/**",
+                  "!@lines/application/ports/**",
+                  "!@lines/application/contracts/**",
+                  "!@lines/lines.module",
+                  "@work/**",
+                  "!@work/application/ports/**",
+                  "!@work/application/contracts/**",
+                  "!@work/work.module",
+                  "@memory/**",
+                  "!@memory/application/ports/**",
+                  "!@memory/application/contracts/**",
+                  "!@memory/memory.module",
+                  "@insights/**",
+                  "!@insights/application/ports/**",
+                  "!@insights/application/contracts/**",
+                  "!@insights/insights.module",
+                  "@replays/**",
+                  "!@replays/application/ports/**",
+                  "!@replays/application/contracts/**",
+                  "!@replays/replays.module",
+                  "@assist/**",
+                  "!@assist/application/ports/**",
+                  "!@assist/application/contracts/**",
+                  "!@assist/assist.module"
+                ],
+                "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
+              },
+              {
+                "group": ["@maintenance/infrastructure/**"],
                 "message": "The dependency rule: domain, application and presentation depend on ports, never on an adapter. Bind the adapter in the context's wiring."
               },
               {
@@ -3418,7 +3694,8 @@
                   "@insights/**",
                   "@replays/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'integrations' may depend on identity, github, secrets, catalog, lines, work, configuration, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -3491,7 +3768,8 @@
                   "@insights/**",
                   "@replays/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'integrations' may depend on identity, github, secrets, catalog, lines, work, configuration, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -3572,7 +3850,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'identity' may depend on no other context. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -3611,7 +3890,8 @@
                   "@runs/**",
                   "@secrets/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'github' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -3661,7 +3941,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'secrets' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -3711,7 +3992,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'catalog' may depend on identity. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -3760,7 +4042,8 @@
                   "@secrets/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'lines' may depend on identity, catalog. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -3813,7 +4096,8 @@
                   "@replays/**",
                   "@integrations/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'runs' may depend on identity, secrets, runners, lines. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -3880,7 +4164,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'runners' may depend on identity, secrets. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -3930,7 +4215,8 @@
                   "@replays/**",
                   "@integrations/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'work' may depend on identity, github, secrets, catalog, lines, runners, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -4009,7 +4295,8 @@
                   "@replays/**",
                   "@integrations/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'configuration' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -4094,7 +4381,8 @@
                   "@insights/**",
                   "@replays/**",
                   "@integrations/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'notifications' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -4179,7 +4467,8 @@
                   "@insights/**",
                   "@replays/**",
                   "@integrations/**",
-                  "@notifications/**"
+                  "@notifications/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'assist' may depend on identity, github, secrets, catalog, lines, runners, work, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -4263,7 +4552,8 @@
                   "@memory/**",
                   "@insights/**",
                   "@replays/**",
-                  "@notifications/**"
+                  "@notifications/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'change-review' may depend on identity, github, secrets, catalog, lines, runners, work, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -4350,7 +4640,8 @@
                   "@change-review/**",
                   "@insights/**",
                   "@replays/**",
-                  "@notifications/**"
+                  "@notifications/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -4427,9 +4718,11 @@
                   "@integrations/**",
                   "@change-review/**",
                   "@replays/**",
-                  "@notifications/**"
+                  "@notifications/**",
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
-                "message": "Context boundary: 'insights' may depend on identity, github, secrets, catalog, lines, work, configuration, memory, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'insights' may depend on identity, github, secrets, catalog, lines, work, configuration, memory, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -4481,8 +4774,6 @@
                   "!@lines/application/dto/**",
                   "!@lines/application/errors/**",
                   "!@lines/lines.module",
-                  "@assist/**",
-                  "!@assist/application/ports/**",
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
@@ -4518,9 +4809,9 @@
                   "@integrations/**",
                   "@memory/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@maintenance/**"
                 ],
-                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -4577,7 +4868,94 @@
                   "!@runs/application/contracts/**",
                   "!@runs/application/dto/**",
                   "!@runs/application/errors/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@assist/**",
+                  "!@assist/application/ports/**",
+                  "!@assist/application/contracts/**",
+                  "!@assist/application/dto/**",
+                  "!@assist/application/errors/**",
+                  "!@assist/assist.module"
+                ],
+                "message": "Context encapsulation: adapters may translate another context's dto and errors, but domain, infrastructure internals, presentation, services and wiring stay private."
+              },
+              {
+                "group": ["@/**", "../**"],
+                "message": "Import other code through its alias ('@work/…', '@platform/…'): '@/…' and relative parent paths bypass every boundary rule."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/contexts/maintenance/infrastructure/**",
+        "src/contexts/maintenance/**/*.spec.ts",
+        "src/contexts/maintenance/**/*.fake-spec.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@secrets/**",
+                  "@catalog/**",
+                  "@github/**",
+                  "@runners/**",
+                  "@runs/**",
+                  "@configuration/**",
+                  "@change-review/**",
+                  "@integrations/**",
+                  "@notifications/**"
+                ],
+                "message": "Context boundary: 'maintenance' may depend on identity, lines, work, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+              },
+              {
+                "group": [
+                  "@identity/**",
+                  "!@identity/application/ports/**",
+                  "!@identity/application/contracts/**",
+                  "!@identity/application/dto/**",
+                  "!@identity/application/errors/**",
+                  "!@identity/identity.module",
+                  "@lines/**",
+                  "!@lines/application/ports/**",
+                  "!@lines/application/contracts/**",
+                  "!@lines/application/dto/**",
+                  "!@lines/application/errors/**",
+                  "!@lines/lines.module",
+                  "@work/**",
+                  "!@work/application/ports/**",
+                  "!@work/application/contracts/**",
+                  "!@work/application/dto/**",
+                  "!@work/application/errors/**",
+                  "!@work/work.module",
+                  "@memory/**",
+                  "!@memory/application/ports/**",
+                  "!@memory/application/contracts/**",
+                  "!@memory/application/dto/**",
+                  "!@memory/application/errors/**",
+                  "!@memory/memory.module",
+                  "@insights/**",
+                  "!@insights/application/ports/**",
+                  "!@insights/application/contracts/**",
+                  "!@insights/application/dto/**",
+                  "!@insights/application/errors/**",
+                  "!@insights/insights.module",
+                  "@replays/**",
+                  "!@replays/application/ports/**",
+                  "!@replays/application/contracts/**",
+                  "!@replays/application/dto/**",
+                  "!@replays/application/errors/**",
+                  "!@replays/replays.module",
+                  "@assist/**",
+                  "!@assist/application/ports/**",
+                  "!@assist/application/contracts/**",
+                  "!@assist/application/dto/**",
+                  "!@assist/application/errors/**",
+                  "!@assist/assist.module"
                 ],
                 "message": "Context encapsulation: adapters may translate another context's dto and errors, but domain, infrastructure internals, presentation, services and wiring stay private."
               },
@@ -4609,7 +4987,8 @@
                   "@insights/**",
                   "@replays/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: 'integrations' may depend on identity, github, secrets, catalog, lines, work, configuration, runs. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
@@ -5187,6 +5566,40 @@
     },
     {
       "files": [
+        "src/contexts/maintenance/domain/**/*.spec.ts",
+        "src/contexts/maintenance/domain/**/*.fake-spec.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**",
+                  "!@maintenance/domain/**",
+                  "!@shared-kernel/**",
+                  "!@maintenance/application/ports/**",
+                  "!@maintenance/testing/**",
+                  "!@maintenance/*.fake-spec",
+                  "!./**",
+                  "!node:*",
+                  "!vitest",
+                  "!fast-check"
+                ],
+                "message": "A domain spec tests the model: 'maintenance' specs import its domain, the shared kernel, its ports and its test fakes, and nothing else."
+              },
+              {
+                "group": ["@/**", "../**"],
+                "message": "Import other code through its alias ('@work/…', '@platform/…'): '@/…' and relative parent paths bypass every boundary rule."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "src/contexts/integrations/domain/**/*.spec.ts",
         "src/contexts/integrations/domain/**/*.fake-spec.ts"
       ],
@@ -5242,7 +5655,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: at this edge 'identity' may depend on no other context."
               },
@@ -5281,7 +5695,8 @@
                   "@runs/**",
                   "@secrets/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: at this edge 'github' may depend on identity."
               },
@@ -5329,7 +5744,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: at this edge 'secrets' may depend on identity."
               },
@@ -5377,7 +5793,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: at this edge 'catalog' may depend on identity."
               },
@@ -5424,7 +5841,8 @@
                   "@secrets/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: at this edge 'lines' may depend on identity, catalog."
               },
@@ -5473,7 +5891,8 @@
                   "@replays/**",
                   "@integrations/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: at this edge 'runs' may depend on identity, secrets, runners, lines."
               },
@@ -5532,7 +5951,8 @@
                   "@lines/**",
                   "@runs/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: at this edge 'runners' may depend on identity, secrets."
               },
@@ -5578,7 +5998,8 @@
                   "@replays/**",
                   "@integrations/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: at this edge 'work' may depend on identity, github, secrets, catalog, lines, runners, runs."
               },
@@ -5643,7 +6064,8 @@
                   "@replays/**",
                   "@integrations/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: at this edge 'configuration' may depend on identity, github, secrets, catalog, lines, runners, work, runs."
               },
@@ -5712,7 +6134,8 @@
                   "@insights/**",
                   "@replays/**",
                   "@integrations/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: at this edge 'notifications' may depend on identity, github, secrets, catalog, lines, runners, work, runs."
               },
@@ -5781,7 +6204,8 @@
                   "@insights/**",
                   "@replays/**",
                   "@integrations/**",
-                  "@notifications/**"
+                  "@notifications/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: at this edge 'assist' may depend on identity, github, secrets, catalog, lines, runners, work, runs."
               },
@@ -5851,7 +6275,8 @@
                   "@insights/**",
                   "@replays/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: at this edge 'change-review' may depend on identity, github, secrets, catalog, lines, work, runs."
               },
@@ -5917,7 +6342,8 @@
                   "@insights/**",
                   "@replays/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: at this edge 'memory' may depend on identity, github, secrets, catalog, lines, work, runs."
               },
@@ -5981,7 +6407,8 @@
                   "@change-review/**",
                   "@replays/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: at this edge 'insights' may depend on identity, github, secrets, catalog, lines, work, configuration, memory, runs."
               },
@@ -6053,7 +6480,8 @@
                   "@integrations/**",
                   "@memory/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: at this edge 'replays' may depend on identity, github, secrets, catalog, lines, work, change-review, insights, runs."
               },
@@ -6112,6 +6540,51 @@
       }
     },
     {
+      "files": ["src/contexts/maintenance/presentation/events/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@identity/**",
+                  "@secrets/**",
+                  "@catalog/**",
+                  "@github/**",
+                  "@runners/**",
+                  "@lines/**",
+                  "@runs/**",
+                  "@work/**",
+                  "@configuration/**",
+                  "@change-review/**",
+                  "@memory/**",
+                  "@insights/**",
+                  "@replays/**",
+                  "@integrations/**",
+                  "@notifications/**",
+                  "@assist/**"
+                ],
+                "message": "Context boundary: at this edge 'maintenance' may depend on no other context."
+              },
+              {
+                "group": [],
+                "message": "Context encapsulation: subscribers may read another context's ports and contracts. Its dto, errors, domain and internals stay private."
+              },
+              {
+                "group": ["@maintenance/infrastructure/**"],
+                "message": "The dependency rule: domain, application and presentation depend on ports, never on an adapter. Bind the adapter in the context's wiring."
+              },
+              {
+                "group": ["@/**", "../**"],
+                "message": "Import other code through its alias ('@work/…', '@platform/…'): '@/…' and relative parent paths bypass every boundary rule."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["src/contexts/integrations/presentation/events/**"],
       "rules": {
         "no-restricted-imports": [
@@ -6126,7 +6599,8 @@
                   "@insights/**",
                   "@replays/**",
                   "@notifications/**",
-                  "@assist/**"
+                  "@assist/**",
+                  "@maintenance/**"
                 ],
                 "message": "Context boundary: at this edge 'integrations' may depend on identity, github, secrets, catalog, lines, work, configuration, runs."
               },

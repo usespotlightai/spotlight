@@ -39,7 +39,7 @@ const acceptanceOf = async (
   );
 
   return {
-    acceptedAfter: await acceptance.acceptedAfter('run_1'),
+    accepted: (await acceptance.acceptedRuns(['run_1'])).get('run_1') ?? null,
     disposition: (await acceptance.dispositions(['run_1'])).get('run_1'),
   };
 };
@@ -54,7 +54,7 @@ describe('RunAcceptance', () => {
     'counts a run that %s and a person accepted as accepted',
     async (ending) => {
       expect(await acceptanceOf(accepted(ending))).toEqual({
-        acceptedAfter: true,
+        accepted: 'run_1',
         disposition: 'accepted',
       });
     },
@@ -62,21 +62,21 @@ describe('RunAcceptance', () => {
 
   it('never counts a run that failed as accepted, though a person accepted it', async () => {
     expect(await acceptanceOf(accepted('failed'))).toEqual({
-      acceptedAfter: false,
+      accepted: null,
       disposition: 'failed',
     });
   });
 
   it('counts a completed run whose task’s pull request merged as accepted, as its resolution does', async () => {
     expect(await acceptanceOf(endedRecord('run_1'), { merged: true })).toEqual({
-      acceptedAfter: true,
+      accepted: 'run_1',
       disposition: 'accepted',
     });
   });
 
   it('never counts a run whose task’s pull request closed without a merge as accepted', async () => {
     expect(await acceptanceOf(endedRecord('run_1'), { merged: false })).toEqual(
-      { acceptedAfter: false, disposition: 'other' },
+      { accepted: null, disposition: 'other' },
     );
   });
 
@@ -93,6 +93,31 @@ describe('RunAcceptance', () => {
             ),
           ),
       ),
-    ).toEqual({ acceptedAfter: true, disposition: 'accepted' });
+    ).toEqual({ accepted: 'run_1', disposition: 'accepted' });
+  });
+
+  it('names the latest accepted run of the same task at the same station as a run’s accepted change', async () => {
+    const records = new RunRecordsInMemory();
+    await records.add(endedRecord('run_1'));
+    await records.add(
+      endedRecord('run_2', {
+        endedAt: new Date('2026-09-30T12:00:00.000Z'),
+      }).recordAction(PersonAction.of('accepted', AT, ACTOR)),
+    );
+    await records.add(
+      endedRecord('run_3', {
+        stationId: 'station_review',
+        endedAt: new Date('2026-09-30T13:00:00.000Z'),
+      }).recordAction(PersonAction.of('accepted', AT, ACTOR)),
+    );
+    const acceptance = new RunAcceptance(new StationFactsInMemory(records));
+
+    expect(await acceptance.acceptedRuns(['run_1', 'run_2'])).toEqual(
+      new Map([
+        ['run_1', 'run_2'],
+        ['run_2', 'run_2'],
+      ]),
+    );
+    expect(await acceptance.acceptedRuns([])).toEqual(new Map());
   });
 });

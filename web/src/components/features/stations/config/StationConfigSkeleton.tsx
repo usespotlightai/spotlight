@@ -1,5 +1,6 @@
 import { AuthoredText } from '@/components/features/stations/config/AuthoredText';
 import { ImprovementProperties } from '@/components/features/stations/config/ImprovementProperties';
+import { JudgeSection } from '@/components/features/stations/config/JudgeSection';
 import { LineProperties } from '@/components/features/stations/config/LineProperties';
 import { PromptSection } from '@/components/features/stations/config/PromptSection';
 import { PROPERTY_GRID } from '@/components/features/stations/config/PropertyList';
@@ -86,26 +87,18 @@ export function StationConfigSkeleton({
             </AuthoredText>
           </TabSection>
         )}
-        <TabSection title="Judge">
-          <dl className={PROPERTY_GRID}>
-            <dt className="text-muted-foreground">Judged</dt>
-            <dd>
-              <SkeletonLine className="w-24" />
-            </dd>
-            <dt className="text-muted-foreground">Passes when</dt>
-            <dd>
-              <SkeletonLine className="w-28" />
-            </dd>
-            <dt className="text-muted-foreground">Agreement</dt>
-            <dd>
-              <SkeletonLine className="w-24" />
-            </dd>
-            <dt className="text-muted-foreground">Minimum agreement</dt>
-            <dd>
-              <SkeletonLine className="w-10" />
-            </dd>
-          </dl>
-        </TabSection>
+        {station ? (
+          <JudgeSection station={station} />
+        ) : (
+          <TabSection title="Judge">
+            <dl className={PROPERTY_GRID}>
+              <dt className="text-muted-foreground">Asks</dt>
+              <dd>
+                <SkeletonLine className="w-64" />
+              </dd>
+            </dl>
+          </TabSection>
+        )}
       </div>
 
       <div className={PROPERTIES_LAYOUT}>

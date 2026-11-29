@@ -11,6 +11,7 @@ export interface EndedStationRun {
   readonly stationId: string;
   readonly taskId: string;
   readonly fingerprint: string | null;
+  readonly agentFingerprint: string | null;
   readonly runNumber: number;
   readonly harness: string;
   readonly model: string | null;

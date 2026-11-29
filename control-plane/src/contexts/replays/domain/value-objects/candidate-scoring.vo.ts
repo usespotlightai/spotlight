@@ -5,18 +5,18 @@ import type { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-cr
 export class CandidateScoring {
   private constructor(
     readonly checksChanges: boolean,
-    readonly judge: JudgeCriteria | null,
+    readonly judge: JudgeCriteria,
     readonly rubricVersion: RubricVersion | null,
   ) {}
 
   static of(input: {
     checksChanges: boolean;
-    judge: JudgeCriteria | null;
+    judge: JudgeCriteria;
     rubricVersion: RubricVersion | null;
   }): CandidateScoring {
-    if ((input.judge === null) !== (input.rubricVersion === null)) {
+    if ((input.judge.claims.length === 0) !== (input.rubricVersion === null)) {
       throw new InvalidCandidateError(
-        'rubric version must be set only when the scoring has a judge',
+        'rubric version must be set only when the judge has claims',
       );
     }
 
@@ -27,16 +27,10 @@ export class CandidateScoring {
     );
   }
 
-  get judges(): boolean {
-    return this.judge !== null;
-  }
-
   equals(other: CandidateScoring): boolean {
     return (
       this.checksChanges === other.checksChanges &&
-      (this.judge === null
-        ? other.judge === null
-        : other.judge !== null && this.judge.equals(other.judge)) &&
+      this.judge.equals(other.judge) &&
       this.rubricVersion === other.rubricVersion
     );
   }

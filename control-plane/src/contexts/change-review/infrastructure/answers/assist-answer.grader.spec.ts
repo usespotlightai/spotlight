@@ -115,9 +115,11 @@ describe('AssistAnswerGrader', () => {
 
   it('reports a session that failed, and one whose result is not a grade', async () => {
     expect(
-      await grading({ status: 'failed', reason: 'run-failed' }).grader.grade(
-        REQUEST,
-      ),
+      await grading({
+        status: 'failed',
+        reason: 'run-failed',
+        usage: null,
+      }).grader.grade(REQUEST),
     ).toEqual({ status: 'failed', failure: SessionFailure.of('run-failed') });
     expect(
       await grading({

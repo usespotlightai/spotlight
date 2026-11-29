@@ -66,6 +66,7 @@ export const TaskHttpMapper = {
           )
         : null,
       dto.source,
+      dto.origin,
       dto.hold
         ? new TaskHoldResponseDto(
             new TaskPersonResponseDto(

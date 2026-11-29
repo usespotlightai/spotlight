@@ -4,59 +4,14 @@ import type {
   InsightsAgentConfigsDto,
   InsightsChangesDto,
 } from '@insights/application/dto/insights-changes.dto';
-import type { StationJudgeCalibrationDto } from '@insights/application/dto/judge-calibration.dto';
-import type {
-  JudgeRateDto,
-  SizeBoundDto,
-} from '@insights/application/dto/read-model.dto';
-import {
-  JUDGE_OMITTED_REASONS,
-  OUTCOME_MEASURES,
-} from '@insights/domain/services/agent-config-comparison';
+import type { SizeBoundDto } from '@insights/application/dto/read-model.dto';
+import { OUTCOME_MEASURES } from '@insights/domain/services/agent-config-comparison';
 import { RUN_SIZES } from '@insights/domain/services/run-size';
-import {
-  DeltaResponseDto,
-  deltaResponseOf,
-  InsightsPeriodResponseDto,
-} from '@insights/presentation/http/dto/insights-common.response.dto';
+import { InsightsPeriodResponseDto } from '@insights/presentation/http/dto/insights-common.response.dto';
 import { MeasureVerdictResponseDto } from '@insights/presentation/http/dto/measure-verdict.response.dto';
 import { InsightsConfigChangeResponseDto } from '@insights/presentation/http/dto/station-config.response.dto';
 import { RunTallyResponseDto } from '@insights/presentation/http/dto/station-insights.response.dto';
-import { JudgeCalibrationResponseDto } from '@insights/presentation/http/dto/station-judge.response.dto';
 import { ApiProperty } from '@nestjs/swagger';
-
-export class StationJudgeCalibrationResponseDto extends JudgeCalibrationResponseDto {
-  @ApiProperty({ example: 'b0c7e1f4-1a2b-4c3d-9e8f-7a6b5c4d3e2f' })
-  readonly lineId: string;
-
-  @ApiProperty({ example: 'd41f0a2c-8b7e-4f19-9d3a-6c5e2b1a4f80' })
-  readonly stationId: string;
-
-  constructor(calibration: StationJudgeCalibrationDto) {
-    super(calibration);
-    this.lineId = calibration.lineId;
-    this.stationId = calibration.stationId;
-  }
-}
-
-export class JudgeRateResponseDto {
-  @ApiProperty({
-    nullable: true,
-    type: Number,
-    example: 0.8,
-    description:
-      'The share of judged runs the judge passed, from 0 to 1; none where it judged none of the runs',
-  })
-  readonly mean: number | null;
-
-  @ApiProperty({ example: 6, description: 'Runs the judge checked' })
-  readonly judged: number;
-
-  constructor(rate: JudgeRateDto) {
-    this.mean = rate.mean;
-    this.judged = rate.judged;
-  }
-}
 
 export class ChangeMarkerResponseDto {
   @ApiProperty({ example: 'b0c7e1f4-1a2b-4c3d-9e8f-7a6b5c4d3e2f' })
@@ -107,30 +62,6 @@ export class ChangeMarkerResponseDto {
   readonly verdicts: readonly MeasureVerdictResponseDto[];
 
   @ApiProperty({
-    type: JudgeRateResponseDto,
-    nullable: true,
-    description:
-      'The judge’s verdicts on the runs before, only where the station’s judge is qualified',
-  })
-  readonly judgeBefore: JudgeRateResponseDto | null;
-
-  @ApiProperty({
-    type: JudgeRateResponseDto,
-    nullable: true,
-    description:
-      'The judge’s verdicts on the runs after, only where the station’s judge is qualified',
-  })
-  readonly judgeAfter: JudgeRateResponseDto | null;
-
-  @ApiProperty({
-    type: DeltaResponseDto,
-    nullable: true,
-    description:
-      'The judge’s pass rate after against before, in points; none where either side went unjudged',
-  })
-  readonly judgeChange: DeltaResponseDto | null;
-
-  @ApiProperty({
     type: InsightsConfigChangeResponseDto,
     isArray: true,
     description: 'How the new config differs from the one before it',
@@ -149,13 +80,6 @@ export class ChangeMarkerResponseDto {
     this.verdicts = marker.verdicts.map(
       (each) => new MeasureVerdictResponseDto(each),
     );
-    this.judgeBefore = marker.judgeBefore
-      ? new JudgeRateResponseDto(marker.judgeBefore)
-      : null;
-    this.judgeChange = deltaResponseOf(marker.judgeChange);
-    this.judgeAfter = marker.judgeAfter
-      ? new JudgeRateResponseDto(marker.judgeAfter)
-      : null;
     this.changes = marker.changes.map(
       (each) => new InsightsConfigChangeResponseDto(each),
     );
@@ -174,21 +98,10 @@ export class InsightsChangesResponseDto {
   })
   readonly markers: readonly ChangeMarkerResponseDto[];
 
-  @ApiProperty({
-    type: StationJudgeCalibrationResponseDto,
-    isArray: true,
-    description:
-      'The calibration of each changed station’s judge, where it has one',
-  })
-  readonly judges: readonly StationJudgeCalibrationResponseDto[];
-
   constructor(changes: InsightsChangesDto) {
     this.period = new InsightsPeriodResponseDto(changes.period);
     this.markers = changes.markers.map(
       (each) => new ChangeMarkerResponseDto(each),
-    );
-    this.judges = changes.judges.map(
-      (each) => new StationJudgeCalibrationResponseDto(each),
     );
   }
 }
@@ -267,22 +180,12 @@ export class AgentConfigOutcomesResponseDto {
   })
   readonly merged: number | null;
 
-  @ApiProperty({
-    nullable: true,
-    type: Number,
-    example: 0.75,
-    description:
-      'The share of runs the judge passed, from 0 to 1, over runs at stations whose judge is qualified',
-  })
-  readonly judge: number | null;
-
   constructor(outcomes: AgentConfigOutcomeDto['outcomes']) {
     this.accepted = outcomes.accepted;
     this.sent_back = outcomes.sent_back;
     this.passed = outcomes.passed;
     this.checks_passed = outcomes.checks_passed;
     this.merged = outcomes.merged;
-    this.judge = outcomes.judge;
   }
 }
 
@@ -324,14 +227,6 @@ export class AgentConfigOutcomeResponseDto {
   readonly outcomes: AgentConfigOutcomesResponseDto;
 
   @ApiProperty({
-    type: JudgeRateResponseDto,
-    nullable: true,
-    description:
-      'The judge’s verdicts on this agent config’s runs; none unless the comparison is narrowed to one station',
-  })
-  readonly judge: JudgeRateResponseDto | null;
-
-  @ApiProperty({
     enum: OUTCOME_MEASURES,
     isArray: true,
     description:
@@ -349,9 +244,6 @@ export class AgentConfigOutcomeResponseDto {
     this.currency = agentConfig.currency;
     this.priced = agentConfig.priced;
     this.outcomes = new AgentConfigOutcomesResponseDto(agentConfig.outcomes);
-    this.judge = agentConfig.judge
-      ? new JudgeRateResponseDto(agentConfig.judge)
-      : null;
     this.frontier = [...agentConfig.frontier];
   }
 }
@@ -406,22 +298,6 @@ export class InsightsAgentConfigsResponseDto {
   })
   readonly agentConfigs: readonly AgentConfigOutcomeResponseDto[];
 
-  @ApiProperty({
-    enum: [...JUDGE_OMITTED_REASONS, null],
-    nullable: true,
-    description:
-      'Why no judge verdicts are compared: no_station where the comparison spans stations, whose judges each check runs against their own claims',
-  })
-  readonly judgeOmitted: string | null;
-
-  @ApiProperty({
-    type: StationJudgeCalibrationResponseDto,
-    isArray: true,
-    description:
-      'The calibration of the station’s judge, where one station is picked and it has a judge',
-  })
-  readonly judges: readonly StationJudgeCalibrationResponseDto[];
-
   constructor(agentConfigs: InsightsAgentConfigsDto) {
     this.period = new InsightsPeriodResponseDto(agentConfigs.period);
     this.stationId = agentConfigs.stationId;
@@ -433,10 +309,6 @@ export class InsightsAgentConfigsResponseDto {
     this.currency = agentConfigs.currency;
     this.agentConfigs = agentConfigs.agentConfigs.map(
       (each) => new AgentConfigOutcomeResponseDto(each),
-    );
-    this.judgeOmitted = agentConfigs.judgeOmitted;
-    this.judges = agentConfigs.judges.map(
-      (each) => new StationJudgeCalibrationResponseDto(each),
     );
   }
 }

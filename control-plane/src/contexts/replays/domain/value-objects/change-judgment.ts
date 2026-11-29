@@ -1,12 +1,12 @@
 import type { CitedReason } from '@replays/domain/value-objects/judge-verdict.vo';
-import type { JudgingFailureCode } from '@shared-kernel/domain/value-objects/judging-failure.vo';
+import type { JudgingFailureCode } from '@replays/domain/value-objects/judging-failure.vo';
 
 export interface JudgedChange {
   readonly judged: true;
+  readonly reference: boolean;
   readonly claimResults: readonly boolean[];
   readonly reasons: readonly CitedReason[];
   readonly guidance: string | null;
-  readonly referenced: boolean;
   readonly model: string;
 }
 

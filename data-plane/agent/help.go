@@ -203,6 +203,38 @@ var submitHelp = help.Command{
 	Docs: docs + "#spotlight-submit",
 }
 
+var maintenanceHelp = help.Command{
+	Path:    "maintenance",
+	Group:   true,
+	Summary: "Work on a maintenance task: a task that fixes the cause of a repeated correction.",
+	Usage:   []string{"spotlight maintenance <command> [flags]"},
+	Examples: []help.Example{
+		{Command: "spotlight maintenance check -- npx oxlint src"},
+	},
+	Docs: docs + "#spotlight-maintenance",
+}
+
+var maintenanceCheckHelp = help.Command{
+	Path:    "maintenance check",
+	Summary: "Prove that your new check catches the corrected mistakes, and record the result.",
+	Usage:   []string{"spotlight maintenance check [--overlay <path>]... [--base <ref>] -- <command>..."},
+	Flags: []help.Flag{
+		{Name: "overlay", Value: "<path>", Usage: "A file or folder of the new check to copy onto the old code. Repeat for more than one. Default: the files this branch changed, except the files the corrections name."},
+		{Name: "base", Value: "<ref>", Usage: "Where this branch began. Default: the merge base with origin/HEAD, else origin/main, else origin/master."},
+	},
+	Examples: []help.Example{
+		{Command: "spotlight maintenance check -- npx oxlint src"},
+		{Comment: "Copy only the new rule onto the old code", Command: "spotlight maintenance check --overlay oxlint/no-swallowed-errors.js -- npx oxlint src"},
+	},
+	Notes: []string{
+		"For each correction, it checks out the code before and after the person's fix, runs the repository's setup, and runs the command with and without your files.",
+		"caught: the command fails on the old code at the corrected paths. too-wide: it fails on the fixed code too. missed: it fails on neither.",
+		"Failures that the old check reports already do not count.",
+		"It prints a summary in Markdown. Put it in the pull request.",
+	},
+	Docs: docs + "#spotlight-maintenance-check",
+}
+
 var toolsHelp = help.Command{
 	Path:    "tools",
 	Summary: "List, find, read and call the tools of this run.",
@@ -255,4 +287,5 @@ var toolsCallHelp = help.Command{
 var Commands = []help.Command{
 	handoverHelp, replyHelp, traceHelp, historyHelp, recallHelp, rememberHelp, forgetHelp, hookHelp,
 	candidateHelp, causeHelp, decideHelp, submitHelp, toolsHelp, toolsSearchHelp, toolsDescribeHelp, toolsCallHelp,
+	maintenanceHelp, maintenanceCheckHelp,
 }

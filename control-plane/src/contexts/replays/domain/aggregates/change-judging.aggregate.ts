@@ -5,11 +5,11 @@ import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging
 import type { ChangeJudgment } from '@replays/domain/value-objects/change-judgment';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import type { JudgingAttempt } from '@replays/domain/value-objects/judging-attempt';
+import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { HasPendingJob } from '@shared-kernel/domain/has-pending-job';
 import type { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
-import { JudgingFailure } from '@shared-kernel/domain/value-objects/judging-failure.vo';
 import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -21,7 +21,8 @@ interface State {
   readonly workspaceId: WorkspaceId;
   readonly teamId: TeamId;
   readonly criteria: JudgeCriteria;
-  readonly reference: RunId | null;
+  readonly reference: RunId;
+  readonly referenceStacks: readonly string[];
   readonly queuedAt: Date;
   readonly job: PendingJob | null;
   readonly judgedAt: Date | null;
@@ -45,10 +46,11 @@ export class ChangeJudging
     workspaceId: WorkspaceId;
     teamId: TeamId;
     criteria: JudgeCriteria;
-    reference: RunId | null;
+    reference: RunId;
+    referenceStacks: readonly string[];
     now: Date;
   }): ChangeJudging {
-    if (input.reference?.equals(input.runId)) {
+    if (input.reference.equals(input.runId)) {
       throw new InvalidJudgingError('must compare a change with another run’s');
     }
 
@@ -59,6 +61,7 @@ export class ChangeJudging
       teamId: input.teamId,
       criteria: input.criteria,
       reference: input.reference,
+      referenceStacks: input.referenceStacks,
       queuedAt: input.now,
       job: PendingJob.fresh(),
       judgedAt: null,
@@ -102,8 +105,12 @@ export class ChangeJudging
     return this.state.criteria;
   }
 
-  get reference(): RunId | null {
+  get reference(): RunId {
     return this.state.reference;
+  }
+
+  get referenceStacks(): readonly string[] {
+    return this.state.referenceStacks;
   }
 
   get queuedAt(): Date {
@@ -235,11 +242,11 @@ export class ChangeJudging
 
     const { criteria } = this.state;
     const verdict = JudgeVerdict.of({
+      reference: judgment.reference,
       claimResults: judgment.claimResults,
       claims: criteria.claims,
       passThreshold: criteria.passThreshold,
       model: judgment.model,
-      referenced: judgment.referenced,
       reasons: judgment.reasons,
       guidance: this.guidanceRequested ? judgment.guidance : null,
     });

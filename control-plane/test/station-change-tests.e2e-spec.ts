@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
+import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { fieldOf } from '@platform/json/field-of';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
 import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
@@ -200,6 +203,33 @@ const proposalReplayOf = async (searchId: string) =>
 
     return iteration?.proposals[0]?.replay.replayId ?? null;
   }, WITHIN);
+
+const surfacedStationPattern = async (
+  stationId: string,
+): Promise<PatternId> => {
+  const id = randomUUID();
+
+  await db.insert(schema.correctionPattern).values({
+    id,
+    workspaceId: team.workspaceId.value,
+    teamId: team.teamId.value,
+    lineId: DELIVERY,
+    key: `station-${id}`,
+    summary: 'Agents polish out of order',
+    type: 'station',
+    state: 'surfaced',
+    surfacedAt: new Date(),
+  });
+  await db.insert(schema.patternMember).values({
+    patternId: id,
+    correctionId: randomUUID(),
+    taskId: randomUUID(),
+    stationId,
+    at: new Date(),
+  });
+
+  return PatternId.of(id);
+};
 
 const freshRequests = async (stationId: string): Promise<void> => {
   await db
@@ -463,6 +493,46 @@ describe('the improve-station chat testing its change', () => {
       reason:
         'A search of the station is running and takes no more candidates.',
     });
+
+    await turnedOff(last.id);
+  }, 300_000);
+
+  it('files a station pattern to the search already running at the station, and keeps it waiting once that search takes no more', async () => {
+    await freshRequests(POLISH);
+
+    const running = await startSearch({ iterations: 2, ceiling: 60 }, POLISH);
+    const joining = await surfacedStationPattern(POLISH);
+    const filed = await app.get(PatternFiling).file(joining, team.owner);
+
+    expect(filed.state).toBe('fixing');
+    expect(filed.route).toEqual({ kind: 'search' });
+    expect((await searchRow(running.id))?.requests).toEqual([
+      expect.objectContaining({
+        name: `correction-pattern-${joining.value}`,
+      }),
+    ]);
+
+    await turnedOff(running.id);
+
+    const last = await startSearch({ iterations: 1, ceiling: 60 }, POLISH);
+
+    await drained(() => ({ score: 2, cost: 0.1 }));
+    expect(await replayEnded(last.seedReplayId)).toBe('finished');
+    await leasedSearchRun(last.id, 1);
+
+    const waiting = await surfacedStationPattern(POLISH);
+
+    await expect(
+      app.get(PatternFiling).file(waiting, team.owner),
+    ).rejects.toThrow(PatternNotRoutableError);
+    expect(
+      firstOf(
+        await db
+          .select()
+          .from(schema.correctionPattern)
+          .where(eq(schema.correctionPattern.id, waiting.value)),
+      ),
+    ).toMatchObject({ state: 'surfaced', searchClaimedAt: null });
 
     await turnedOff(last.id);
   }, 300_000);

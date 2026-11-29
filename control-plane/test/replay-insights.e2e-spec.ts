@@ -1,13 +1,17 @@
 import { randomUUID } from 'node:crypto';
 
-import { JUDGE, type JudgePort } from '@insights/application/ports/judge.port';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import {
+  CHANGE_JUDGE_SESSIONS,
+  type ChangeJudgeSessionsPort,
+} from '@replays/application/ports/change-judge-sessions.port';
+import {
   REPLAYED_CANDIDATES_READER,
   type ReplayedCandidatesReaderPort,
 } from '@replays/application/ports/replayed-candidates-reader.port';
+import { SIDE_BY_SIDE_JUDGE_SESSIONS } from '@replays/application/ports/side-by-side-judge-sessions.port';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
 import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
 import { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
@@ -33,12 +37,14 @@ import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/
 import { and, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { acceptedByAPerson, journaledChange } from './support/accepted-runs';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { type SearchPolicyTerms, searchStarted } from './support/auto-searches';
 import { bodyOf } from './support/body';
 import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
 import { posted, said, spent } from './support/harness-events';
+import { scoredVerdict, tiedPairJudge } from './support/judges';
 import { keptSet } from './support/kept-sets';
 import { writtenStation } from './support/replays';
 import { aDispatch, requestedByTask } from './support/runs';
@@ -83,7 +89,7 @@ const archiveStore: WorkingCopyArchiveStorePort = {
   remove: async () => {},
 };
 
-const judge: JudgePort = {
+const judge: ChangeJudgeSessionsPort = {
   roundOf: () => null,
   judge: async (request) => {
     const scoredStep = request.steps.find((each) => SCORED.test(each.text));
@@ -93,19 +99,15 @@ const judge: JudgePort = {
       status: 'judged' as const,
       model: 'stub/judge',
       guidance: null,
-      verdict: {
-        claims: CLAIMS.map((_, index) => ({
-          index,
-          met: index < value - 1,
-          reasons: [
-            {
-              text: `It drains the queue as a ${value}.`,
-              steps: scoredStep ? [scoredStep.index] : [],
-              hunks: [],
-            },
-          ],
-        })),
-      },
+      verdict: scoredVerdict(
+        value,
+        CLAIMS,
+        `It drains the queue as a ${value}.`,
+        {
+          steps: scoredStep ? [scoredStep.index] : [],
+          hunks: [],
+        },
+      ),
     };
   },
 };
@@ -217,6 +219,19 @@ const anOriginal = async (stationId = BUILD): Promise<Original> => {
     grantedAt: at,
     completedAt: at,
   });
+  await journaledChange(db, runId);
+  await acceptedByAPerson(
+    app,
+    {
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      lineId: DELIVERY,
+      stationId,
+      taskId,
+      runId,
+    },
+    at,
+  );
 
   return { taskId, runId };
 };
@@ -383,6 +398,33 @@ const unsettledReplayEntries = async () =>
 
 const SETTLE_PAUSE_MS = 200;
 
+interface ClaimedSearchRun {
+  readonly searchId: string;
+  readonly iteration: string | null;
+  readonly claimed: Claimed;
+}
+
+const claimedSearchRuns: ClaimedSearchRun[] = [];
+
+const searchRunOf = async (
+  claimed: Claimed,
+): Promise<ClaimedSearchRun | null> => {
+  const row = firstOf(
+    await db
+      .select({
+        kind: schema.run.requesterKind,
+        id: schema.run.requesterId,
+        token: schema.run.requesterToken,
+      })
+      .from(schema.run)
+      .where(eq(schema.run.id, claimed.runId)),
+  );
+
+  return row?.kind === 'search'
+    ? { searchId: row.id, iteration: row.token, claimed }
+    : null;
+};
+
 const drained = async (plan: Plan): Promise<void> => {
   await eventually(replaysStarted, WITHIN);
 
@@ -409,7 +451,14 @@ const drained = async (plan: Plan): Promise<void> => {
     const entry = await entryOf(assignment.runId);
 
     if (!entry) {
-      throw new Error(`claimed ${assignment.runId}, which is no replay run`);
+      const searchRun = await searchRunOf(assignment);
+
+      if (!searchRun) {
+        throw new Error(`claimed ${assignment.runId}, which is no replay run`);
+      }
+
+      claimedSearchRuns.push(searchRun);
+      continue;
     }
 
     const { score, cost } = plan(entry.replayId);
@@ -433,6 +482,15 @@ const leasedSearchRun = async (
   searchId: string,
   iteration: number,
 ): Promise<Claimed> => {
+  const taken = claimedSearchRuns.findIndex(
+    (each) =>
+      each.searchId === searchId && each.iteration === String(iteration),
+  );
+
+  if (taken !== -1) {
+    return present(claimedSearchRuns.splice(taken, 1)[0]).claimed;
+  }
+
   await eventually(async () => {
     await app.get(AdvanceSearches).processDue();
     const runs = await searchRunsOf(searchId);
@@ -505,8 +563,10 @@ beforeAll(async () => {
       .useValue(archiveStore)
       .overrideProvider(ATTACHMENT_STORE)
       .useValue(attachmentStore)
-      .overrideProvider(JUDGE)
-      .useValue(judge),
+      .overrideProvider(CHANGE_JUDGE_SESSIONS)
+      .useValue(judge)
+      .overrideProvider(SIDE_BY_SIDE_JUDGE_SESSIONS)
+      .useValue(tiedPairJudge),
   );
   db = app.get(DRIZZLE);
   team = await createTeam(
@@ -529,8 +589,6 @@ beforeAll(async () => {
   const judged = {
     claims: CLAIMS,
     passThreshold: 1,
-    sample: 0.1,
-    minAgreement: 0.6,
   };
   await insertStations(db, [
     {

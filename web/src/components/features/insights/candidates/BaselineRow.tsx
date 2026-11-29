@@ -10,7 +10,7 @@ import {
   type CandidatesSet,
   formatCostPerRun,
 } from '@/lib/insights-candidates';
-import { formatPercent } from '@/lib/judge';
+import { formatPercent } from '@/lib/percent';
 import { cn } from '@/lib/utils';
 
 type BaselineRowProps = {

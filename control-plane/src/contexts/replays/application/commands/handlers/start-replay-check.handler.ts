@@ -13,7 +13,6 @@ import type {
   PlannedHooksPort,
 } from '@replays/application/ports/planned-hooks.port';
 import type { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
-import type { JudgeCalibrations } from '@replays/application/services/judge-calibrations.service';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import type { SearchReplaysToReuse } from '@replays/application/services/search-replays-to-reuse.service';
@@ -42,13 +41,12 @@ import {
 } from '@replays/domain/services/live-scoring';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
-import type { JudgeCalibration } from '@replays/domain/value-objects/judge-calibration';
 import {
   type Dependency,
   PlannedChanges,
 } from '@replays/domain/value-objects/planned-changes.vo';
 import { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
-import { PlannedReference } from '@replays/domain/value-objects/planned-reference.vo';
+import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
@@ -127,11 +125,6 @@ interface CheckedHooks {
   readonly readings: readonly PlannedHookReading[];
 }
 
-interface ReuseFacts {
-  readonly reused: ReusedReplays | null;
-  readonly judge: JudgeCalibration | null;
-}
-
 type Validated = Extract<ValidatedCandidate, { ok: true }>;
 
 interface Prepared {
@@ -156,7 +149,7 @@ type Unprepared =
 interface Planned {
   readonly station: unknown;
   readonly line: PlannedLine | null;
-  readonly reference: PlannedReference;
+  readonly ref: PlannedRef;
   readonly repeats: number;
   readonly changed: PlannedChanges;
 }
@@ -182,7 +175,6 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
-    private readonly calibrations: Pick<JudgeCalibrations, 'liveAt'>,
     private readonly dependencies: DependencyFactsPort,
     private readonly plannedHooks: PlannedHooksPort,
   ) {}
@@ -211,7 +203,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
           command.change.line === undefined || command.change.line === null
             ? null
             : PlannedLine.of(command.change.line),
-        reference: PlannedReference.of(command.change.reference),
+        ref: PlannedRef.of(command.change.reference),
         repeats: command.repeats,
         changed: PlannedChanges.of(command.change.changed),
       };
@@ -226,8 +218,8 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
           station: command.change.station,
           line: planned.line?.value ?? null,
           reference: {
-            commit: planned.reference.commit,
-            pullRequest: planned.reference.pullRequest,
+            commit: planned.ref.commit,
+            pullRequest: planned.ref.pullRequest,
           },
           repeats: planned.repeats,
           changed: planned.changed.value,
@@ -274,11 +266,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       live: prepared.validated.liveHashes,
       repeats: planned.repeats,
     });
-    const judge = await this.calibrations.liveAt(gated.set);
-    const reusable = await this.reusable(gated, prepared, planned, {
-      reused,
-      judge,
-    });
+    const reusable = await this.reusable(gated, prepared, planned, reused);
     const candidate = reusable
       ? null
       : this.candidateOf(gated, prepared, planned);
@@ -294,11 +282,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
             return reusable?.value ?? '';
           }
 
-          return this.started(gated, prepared, planned, {
-            candidate,
-            by,
-            judge,
-          });
+          return this.started(gated, prepared, planned, { candidate, by });
         }),
       );
       const started =
@@ -479,7 +463,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     gated: Gated,
     { validated }: Prepared,
     planned: Planned,
-    { reused, judge }: ReuseFacts,
+    reused: ReusedReplays | null,
   ): Promise<ReplayCheckId | null> {
     const { set, threshold } = gated;
     const setEntries = set.digestOfEntries((text) => this.hash.sha256(text));
@@ -497,9 +481,8 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
           threshold,
           planned.repeats,
           evaluation.result,
-          planned.reference,
+          planned.ref,
           reused,
-          judge,
         )
       ) {
         return each.id;
@@ -523,7 +506,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       hashes: validated.hashes,
       scoring: validated.scoring,
       changedFrom: validated.changedFrom,
-      reference: planned.reference,
+      ref: planned.ref,
       line: planned.line,
       hooks,
       at: this.clock.now(),
@@ -537,7 +520,6 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     made: {
       readonly candidate: Candidate;
       readonly by: ChangeActor;
-      readonly judge: JudgeCalibration | null;
     },
   ): Promise<string> {
     const set = await this.sets.locked(gated.set.id);
@@ -566,7 +548,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
         live: validated.liveHashes,
         repeats: planned.repeats,
       }),
-      reference: planned.reference,
+      ref: planned.ref,
       liveFingerprint: validated.changedFrom.from,
       candidateFingerprint: validated.fingerprint,
       liveHashes: validated.liveHashes,
@@ -574,7 +556,6 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       threshold: gated.threshold,
       repeats: planned.repeats,
       scoringPinnedToLive: scored.scoringPinnedToLive,
-      judge: made.judge,
       createdAt: this.clock.now(),
       by: made.by,
     });

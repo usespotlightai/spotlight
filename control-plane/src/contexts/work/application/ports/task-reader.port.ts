@@ -5,6 +5,7 @@ import type { PageRequest } from '@work/application/dto/page.dto';
 import type { AttachmentSummary } from '@work/application/ports/attachment-reader.port';
 import type { OpenAsk } from '@work/domain/services/conversation-audience';
 import type { Progress } from '@work/domain/value-objects/progress';
+import type { TaskOriginKind } from '@work/domain/value-objects/task-origin.vo';
 import type { TaskSearch } from '@work/domain/value-objects/task-search.vo';
 
 export interface TaskNoteSummary {
@@ -62,6 +63,7 @@ export interface TaskSummary {
   readonly createdBy: TaskPersonSummary | null;
   readonly assignee: TaskPersonSummary | null;
   readonly source: string | null;
+  readonly origin: TaskOriginKind;
   readonly hold: TaskHoldSummary | null;
   readonly runNotStarted: TaskRunNotStartedSummary | null;
   readonly blocked: boolean;

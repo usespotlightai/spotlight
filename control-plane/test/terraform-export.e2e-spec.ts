@@ -67,7 +67,7 @@ const DELIVERY = {
           profile: 'careful',
           skills: ['grafana'],
           tools: ['linear.comment'],
-          judge: { claims: CLAIMS, sample: 0.2, minAgreement: 0.6 },
+          judge: { claims: CLAIMS },
           alerts: [
             { measure: 'sent_back_rate', risesBy: 0.2, over: 20 },
             { measure: 'cost_per_run', above: 5, over: 10 },
@@ -478,7 +478,7 @@ describe('a workspace exported as Terraform (e2e)', () => {
     const main = moduleOf(await exported());
 
     expect(main).toContain(
-      `    judge {\n      claims = [\n        "The change touches only what the task requests.",\n      ]\n      sample        = 0.2\n      min_agreement = 0.6\n    }\n\n    alert {\n      measure  = "sent_back_rate"\n      rises_by = 0.2\n      over     = 20\n    }\n\n    alert {\n      measure = "cost_per_run"\n      above   = 5\n      over    = 10\n    }\n\n    alert {\n      measure  = "accepted_rate"\n      falls_by = 0.1\n      over     = 20\n    }\n\n    alert {\n      measure = "merged_rate"\n      below   = 0.4\n      over    = 20\n    }\n  }\n`,
+      `    judge {\n      claims = [\n        "The change touches only what the task requests.",\n      ]\n    }\n\n    alert {\n      measure  = "sent_back_rate"\n      rises_by = 0.2\n      over     = 20\n    }\n\n    alert {\n      measure = "cost_per_run"\n      above   = 5\n      over    = 10\n    }\n\n    alert {\n      measure  = "accepted_rate"\n      falls_by = 0.1\n      over     = 20\n    }\n\n    alert {\n      measure = "merged_rate"\n      below   = 0.4\n      over    = 20\n    }\n  }\n`,
     );
   });
 

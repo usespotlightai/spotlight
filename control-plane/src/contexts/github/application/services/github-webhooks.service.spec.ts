@@ -37,6 +37,7 @@ const COMMENT = {
   body: 'Why not a constant?',
   inReplyToId: 200,
   login: 'octocat',
+  outside: false,
   byBot: false,
   writtenAt: new Date('2026-09-16T09:00:00Z'),
 };
@@ -632,6 +633,7 @@ describe('GitHubWebhooks', () => {
             line: 12,
             startLine: 9,
             body: COMMENT.body,
+            outside: false,
             writtenAt: COMMENT.writtenAt,
           },
         },

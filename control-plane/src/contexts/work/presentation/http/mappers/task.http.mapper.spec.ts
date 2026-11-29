@@ -26,6 +26,7 @@ const dto: TaskDto = {
     body: 'The run did not finish after 3 attempts.',
   },
   source: 'linear',
+  origin: 'integration',
   hold: null,
   runNotStarted: null,
   handMoves: [

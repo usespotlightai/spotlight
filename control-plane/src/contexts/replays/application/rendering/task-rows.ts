@@ -33,7 +33,6 @@ const REASONS: Readonly<Record<EntryReasonCode, string>> = {
   judged: 'Judge passed it',
   'judge-failed': 'Judge failed it',
   unjudged: 'Judge could not judge it',
-  'nothing-judges': 'The station has no check or judge',
 };
 
 const UNREPLAYABLE: Readonly<Record<UnreplayableReason, string>> = {
@@ -85,7 +84,7 @@ export const CHECK_SKIPS: Readonly<Record<CheckSkip, string>> = {
 
 const UNJUDGED: Readonly<Record<Unjudged, string>> = {
   unavailable: 'no judge model was available',
-  'unreadable-rubric': 'the claims of the judge could not be read',
+  'no-reference': 'the task has no accepted change to compare with',
   'no-evidence': 'there was nothing to judge',
   'request-failed': 'the judge request failed',
   'insufficient-credits': 'the judge model account has no credits',
@@ -135,7 +134,6 @@ const detailOf = (reason: EntryReason): string | null => {
     case 'no-change':
     case 'no-change-stack':
     case 'change-unknown':
-    case 'nothing-judges':
     case 'run-stopped':
       return detail;
   }

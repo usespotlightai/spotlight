@@ -87,6 +87,7 @@ const ended = (
         taskId: TaskId.of(taskId),
       }),
       fingerprint: 'a'.repeat(64),
+      agentFingerprint: 'a'.repeat(64),
       agentConfig: RunAgentConfig.of({
         harness: 'claude-code',
         model: 'opus',
@@ -665,6 +666,7 @@ describe('run facts', () => {
           ...present(ended('run_2', 'task_2').end),
           location: present(ended('run_2', 'task_2').end).location,
           fingerprint: 'a'.repeat(64),
+          agentFingerprint: 'a'.repeat(64),
           agentConfig: present(ended('run_2', 'task_2').end).agentConfig,
           startedAt: null,
           queuedMs: 0,
@@ -902,6 +904,7 @@ describe('run facts', () => {
           ...present(ended(runId, taskId).end),
           location: present(ended(runId, taskId).end).location,
           fingerprint: 'a'.repeat(64),
+          agentFingerprint: 'a'.repeat(64),
           agentConfig: present(ended(runId, taskId).end).agentConfig,
           queuedMs: 15 * 60_000,
           runningMs: 10 * 60_000,

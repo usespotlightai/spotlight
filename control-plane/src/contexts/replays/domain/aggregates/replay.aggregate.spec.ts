@@ -32,10 +32,12 @@ import {
   NOW,
   JUDGE,
   ranToEnd,
+  REFERENCE_MET,
   runIds,
   STATION,
   slots,
 } from '@replays/domain/replays.fake-spec';
+import { referenced } from '@replays/domain/value-objects/accepted-reference.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import { EntryMeasures } from '@replays/domain/value-objects/entry-measures.vo';
@@ -80,7 +82,6 @@ const stateOf = (replay: Replay): Parameters<typeof Replay.rehydrate>[0] => ({
   candidateId: replay.candidateId,
   liveCandidate: replay.liveCandidate,
   baseline: replay.baseline,
-  judges: replay.judges,
   checked: replay.checked,
   rubricVersion: replay.rubricVersion,
   scoringHash: replay.scoringHash,
@@ -245,7 +246,7 @@ describe('Replay', () => {
         station: elsewhere,
         at: NOW,
       }).refresh(
-        {
+        referenced({
           add: [
             {
               runId: RunId.of('original_0'),
@@ -257,7 +258,7 @@ describe('Replay', () => {
             },
           ],
           remove: [],
-        },
+        }),
         NOW,
         SetUsers.none(),
       );
@@ -751,7 +752,7 @@ describe('Replay', () => {
       ).toEqual([]);
     });
 
-    it('finishes a checked replay whose usage is unknown, saying the change is unknown rather than none, and counting one unpriced run', () => {
+    it('finishes a checked replay whose usage is unknown once it is judged, saying the change is unknown rather than none, and counting one unpriced run', () => {
       const replay = reserved(
         aReplay({
           count: 1,
@@ -785,12 +786,17 @@ describe('Replay', () => {
           NOW,
         );
 
-      expect(replay.current).toBe('finished');
-      expect(replay.entries[0]?.reasons.map((each) => each.code)).toEqual([
+      expect(replay.current).toBe('running');
+
+      const judged = replay.recordVerdict(run(0), REFERENCE_MET, NOW);
+
+      expect(judged.current).toBe('finished');
+      expect(judged.entries[0]?.reasons.map((each) => each.code)).toEqual([
         'change-unknown',
+        'judged',
       ]);
-      expect(replay.entries[0]?.pairableFor(replay.scoring)).toBe(false);
-      expect(replay.unpricedRuns).toBe(1);
+      expect(judged.entries[0]?.pairableFor(judged.scoring)).toBe(false);
+      expect(judged.unpricedRuns).toBe(1);
     });
 
     it('tells a run that asked a person, or was stopped, from one that failed', () => {
@@ -884,20 +890,59 @@ describe('Replay', () => {
       ]);
       expect(replay.reserving(slots(2), runIds())).toBe(replay);
       expect(replay.pullEvents()).toEqual([
+        new ReplayJudgingRequested(
+          replay.id,
+          replay.workspaceId,
+          replay.candidateId,
+          run(0),
+          RunId.of('original_0'),
+        ),
+        new ReplayCeilingReached(replay.id, replay.workspaceId, [run(1)]),
+        new ReplayEnded(replay.id, replay.workspaceId, null, 'ceiling-reached'),
         new ReplayEntryConcluded(
           replay.id,
           replay.workspaceId,
           replay.setId,
           run(0),
         ),
-        new ReplayCeilingReached(replay.id, replay.workspaceId, [run(1)]),
-        new ReplayEnded(replay.id, replay.workspaceId, null, 'ceiling-reached'),
       ]);
       expect(replay.isInProgress).toBe(true);
 
       replay = ranToEnd(replay, run(1), 'completed', 1);
       expect(replay.current).toBe('ceiling-reached');
       expect(replay.isInProgress).toBe(false);
+    });
+  });
+
+  describe('reaching its ceiling with nothing left to run', () => {
+    const passed = ChangeChecks.of([
+      {
+        repository: 'api',
+        state: 'passed',
+        skip: null,
+        failedAt: [],
+        spent: ModelSpent.of([], 0),
+      },
+    ]);
+
+    it('finishes once the verdict of its last run comes, though that run spent the whole ceiling', () => {
+      const judging = reserved(aReplay({ count: 1, ceiling: 1 }), 1)
+        .confirm(run(0), FINGERPRINT, NOW)
+        .recordRunEnd(run(0), endOf('completed'))
+        .recordReview(run(0), passed, null, later(60_000))
+        .measure(run(0), measuresOf(1), later(61_000));
+
+      expect(judging.current).toBe('running');
+      expect(judging.entries[0]?.judging?.pending).toBe(true);
+
+      const judged = judging.recordVerdict(
+        run(0),
+        REFERENCE_MET,
+        later(62_000),
+      );
+
+      expect(judged.current).toBe('finished');
+      expect(judged.entries[0]?.succeeded).toBe(true);
     });
   });
 
@@ -1034,7 +1079,9 @@ describe('Replay', () => {
 
       expect(replay.current).toBe('running');
       expect(
-        replay.recordReview(run(0), passed, null, later(63_000)).current,
+        replay
+          .recordReview(run(0), passed, null, later(63_000))
+          .recordVerdict(run(0), REFERENCE_MET, later(64_000)).current,
       ).toBe('finished');
     });
 
@@ -1078,7 +1125,7 @@ describe('Replay', () => {
           claims: ['It drains.'],
           passThreshold: 1,
           model: 'judge/model',
-          referenced: true,
+          reference: true,
           reasons: [],
           guidance: null,
         }),
@@ -1114,18 +1161,16 @@ describe('Replay', () => {
         }),
         1,
       );
-      const replay = done(checking).recordReview(
-        run(0),
-        ChangeChecks.of([]),
-        null,
-        later(62_000),
-      );
+      const replay = done(checking)
+        .recordReview(run(0), ChangeChecks.of([]), null, later(62_000))
+        .recordVerdict(run(0), REFERENCE_MET, later(63_000));
 
       expect(checking.checked).toBe(true);
       expect(replay.current).toBe('finished');
       expect(replay.entries[0]?.succeeded).toBeNull();
       expect(replay.entries[0]?.reasons.map((each) => each.code)).toEqual([
         'no-change-stack',
+        'judged',
       ]);
     });
 
@@ -1166,7 +1211,7 @@ describe('Replay', () => {
             claims: ['It drains.'],
             passThreshold: 1,
             model: 'judge/model',
-            referenced: false,
+            reference: true,
             reasons: [],
             guidance: null,
           }),
@@ -1378,7 +1423,7 @@ describe('Replay', () => {
         claims: ['It drains.'],
         passThreshold: 1,
         model: 'judge/model',
-        referenced: false,
+        reference: true,
         reasons: [],
         guidance: null,
       });

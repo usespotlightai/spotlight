@@ -518,7 +518,7 @@
             "bearer": []
           }
         ],
-        "summary": "Every station config change in the period, with how the station’s runs went before and after it, and the judge’s verdicts where its judge is qualified",
+        "summary": "Every station config change in the period, with how the station’s runs went before and after it",
         "tags": [
           "insights"
         ]
@@ -1306,6 +1306,65 @@
           }
         ],
         "summary": "Every task with a run in the range, as one trace each, with the runs that match the filter",
+        "tags": [
+          "insights"
+        ]
+      }
+    },
+    "/teams/{teamId}/insights/config-change-outcomes": {
+      "get": {
+        "operationId": "readConfigChangeOutcomes",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "period",
+            "required": false,
+            "in": "query",
+            "description": "How many whole UTC days, up to and including today, to look at; 30d by default",
+            "schema": {
+              "enum": [
+                "7d",
+                "30d",
+                "90d"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsConfigChangeOutcomesResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token"
+          },
+          "404": {
+            "description": "No such team for this caller"
+          },
+          "422": {
+            "description": "No such period"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The outcome of each station config change in the period: collecting until 10 runs after it have a person's verdict, then better, worse or no clear difference for each measure",
         "tags": [
           "insights"
         ]
@@ -4503,26 +4562,6 @@
           "change"
         ]
       },
-      "JudgeRateResponseDto": {
-        "type": "object",
-        "properties": {
-          "mean": {
-            "type": "number",
-            "nullable": true,
-            "example": 0.8,
-            "description": "The share of judged runs the judge passed, from 0 to 1; none where it judged none of the runs"
-          },
-          "judged": {
-            "type": "number",
-            "example": 6,
-            "description": "Runs the judge checked"
-          }
-        },
-        "required": [
-          "mean",
-          "judged"
-        ]
-      },
       "ChangeMarkerResponseDto": {
         "type": "object",
         "properties": {
@@ -4577,36 +4616,6 @@
               "$ref": "#/components/schemas/MeasureVerdictResponseDto"
             }
           },
-          "judgeBefore": {
-            "nullable": true,
-            "description": "The judge’s verdicts on the runs before, only where the station’s judge is qualified",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/JudgeRateResponseDto"
-              }
-            ]
-          },
-          "judgeAfter": {
-            "nullable": true,
-            "description": "The judge’s verdicts on the runs after, only where the station’s judge is qualified",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/JudgeRateResponseDto"
-              }
-            ]
-          },
-          "judgeChange": {
-            "nullable": true,
-            "description": "The judge’s pass rate after against before, in points; none where either side went unjudged",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DeltaResponseDto"
-              }
-            ]
-          },
           "changes": {
             "description": "How the new config differs from the one before it",
             "type": "array",
@@ -4625,91 +4634,7 @@
           "before",
           "after",
           "verdicts",
-          "judgeBefore",
-          "judgeAfter",
-          "judgeChange",
           "changes"
-        ]
-      },
-      "StationJudgeCalibrationResponseDto": {
-        "type": "object",
-        "properties": {
-          "qualified": {
-            "type": "boolean",
-            "description": "Whether the judge agrees with people often enough for its verdicts to count"
-          },
-          "agreement": {
-            "type": "number",
-            "nullable": true,
-            "example": 0.71,
-            "description": "Cohen’s kappa of the judge’s pass or fail against people’s, on the current claims"
-          },
-          "reading": {
-            "type": "string",
-            "enum": [
-              "almost-perfect",
-              "substantial",
-              "moderate",
-              "fair",
-              "slight",
-              "chance",
-              null
-            ],
-            "nullable": true,
-            "description": "How strong the kappa is: almost perfect from 0.81, substantial from 0.61, moderate from 0.41, fair from 0.21, slight from 0.01, no better than chance at 0 and below; none without a kappa"
-          },
-          "pairs": {
-            "type": "number",
-            "example": 24,
-            "description": "Runs of the current claims with both a judge verdict and people’s"
-          },
-          "minPairs": {
-            "type": "number",
-            "example": 10,
-            "description": "Runs with both a judge verdict and people’s that agreement needs before it counts"
-          },
-          "minAgreement": {
-            "type": "number",
-            "nullable": true,
-            "example": 0.6
-          },
-          "hiddenReason": {
-            "type": "string",
-            "enum": [
-              "no-judge",
-              "unreadable-rubric",
-              "too-few-pairs",
-              "no-agreement",
-              "below-min-agreement",
-              null
-            ],
-            "nullable": true,
-            "description": "Why the judge’s verdicts are hidden, where they are"
-          },
-          "failing": {
-            "type": "boolean",
-            "description": "Whether the judge’s verdicts are hidden for a reason other than too few runs with both verdicts"
-          },
-          "lineId": {
-            "type": "string",
-            "example": "b0c7e1f4-1a2b-4c3d-9e8f-7a6b5c4d3e2f"
-          },
-          "stationId": {
-            "type": "string",
-            "example": "d41f0a2c-8b7e-4f19-9d3a-6c5e2b1a4f80"
-          }
-        },
-        "required": [
-          "qualified",
-          "agreement",
-          "reading",
-          "pairs",
-          "minPairs",
-          "minAgreement",
-          "hiddenReason",
-          "failing",
-          "lineId",
-          "stationId"
         ]
       },
       "InsightsChangesResponseDto": {
@@ -4724,19 +4649,11 @@
             "items": {
               "$ref": "#/components/schemas/ChangeMarkerResponseDto"
             }
-          },
-          "judges": {
-            "description": "The calibration of each changed station’s judge, where it has one",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StationJudgeCalibrationResponseDto"
-            }
           }
         },
         "required": [
           "period",
-          "markers",
-          "judges"
+          "markers"
         ]
       },
       "SizeBoundResponseDto": {
@@ -4801,12 +4718,6 @@
             "nullable": true,
             "example": 0.5,
             "description": "Of the runs’ tasks whose pull requests are no longer open, the share whose pull requests all merged"
-          },
-          "judge": {
-            "type": "number",
-            "nullable": true,
-            "example": 0.75,
-            "description": "The share of runs the judge passed, from 0 to 1, over runs at stations whose judge is qualified"
           }
         },
         "required": [
@@ -4814,8 +4725,7 @@
           "sent_back",
           "passed",
           "checks_passed",
-          "merged",
-          "judge"
+          "merged"
         ]
       },
       "AgentConfigOutcomeResponseDto": {
@@ -4861,16 +4771,6 @@
           "outcomes": {
             "$ref": "#/components/schemas/AgentConfigOutcomesResponseDto"
           },
-          "judge": {
-            "nullable": true,
-            "description": "The judge’s verdicts on this agent config’s runs; none unless the comparison is narrowed to one station",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/JudgeRateResponseDto"
-              }
-            ]
-          },
           "frontier": {
             "type": "array",
             "description": "The outcomes this agent config sits on the cost frontier for: no other agent config with enough runs did as well or better for less",
@@ -4881,8 +4781,7 @@
                 "sent_back",
                 "passed",
                 "checks_passed",
-                "merged",
-                "judge"
+                "merged"
               ]
             }
           }
@@ -4897,7 +4796,6 @@
           "currency",
           "priced",
           "outcomes",
-          "judge",
           "frontier"
         ]
       },
@@ -4947,22 +4845,6 @@
             "items": {
               "$ref": "#/components/schemas/AgentConfigOutcomeResponseDto"
             }
-          },
-          "judgeOmitted": {
-            "type": "string",
-            "enum": [
-              "no_station",
-              null
-            ],
-            "nullable": true,
-            "description": "Why no judge verdicts are compared: no_station where the comparison spans stations, whose judges each check runs against their own claims"
-          },
-          "judges": {
-            "description": "The calibration of the station’s judge, where one station is picked and it has a judge",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StationJudgeCalibrationResponseDto"
-            }
           }
         },
         "required": [
@@ -4972,9 +4854,7 @@
           "sizes",
           "minRuns",
           "currency",
-          "agentConfigs",
-          "judgeOmitted",
-          "judges"
+          "agentConfigs"
         ]
       },
       "CutMemoryResponseDto": {
@@ -7140,6 +7020,206 @@
           "people"
         ]
       },
+      "ChangeDifferenceResponseDto": {
+        "type": "object",
+        "properties": {
+          "estimate": {
+            "type": "number",
+            "example": 0.4,
+            "description": "The measure after the change less the measure before it"
+          },
+          "low": {
+            "type": "number",
+            "example": 0.1,
+            "description": "The low end of the 95% bootstrap interval of the difference"
+          },
+          "high": {
+            "type": "number",
+            "example": 0.7,
+            "description": "The high end of the 95% bootstrap interval of the difference"
+          }
+        },
+        "required": [
+          "estimate",
+          "low",
+          "high"
+        ]
+      },
+      "ChangeMeasureOutcomeResponseDto": {
+        "type": "object",
+        "properties": {
+          "measure": {
+            "type": "string",
+            "enum": [
+              "follow-ups-per-run",
+              "sent-back-or-held-rate",
+              "cost-per-accepted-run"
+            ],
+            "description": "Person messages on the task per run between the run end and the decision on it, the share of runs sent back or held as wrong, or the cost per accepted run. Lower is better for each"
+          },
+          "before": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.4,
+            "description": "The measure over the runs before the change; none where no run counts for it"
+          },
+          "after": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.8,
+            "description": "The measure over the runs after the change; none where no run counts for it"
+          },
+          "difference": {
+            "nullable": true,
+            "description": "The difference with its interval; none below 10 counted runs on either side, or where the costs are in different currencies",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChangeDifferenceResponseDto"
+              }
+            ]
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "better",
+              "worse",
+              "no-clear-difference",
+              null
+            ],
+            "nullable": true,
+            "description": "Better or worse where the whole interval is below or above zero, otherwise no clear difference. None where the measure was not compared: no difference, or an outcome a newer change superseded"
+          },
+          "currency": {
+            "type": "string",
+            "nullable": true,
+            "example": "USD",
+            "description": "The currency of a cost; none for the other measures"
+          },
+          "runsBefore": {
+            "type": "number",
+            "example": 30,
+            "description": "Runs before the change that count for the measure, at most the last 30"
+          },
+          "runsAfter": {
+            "type": "number",
+            "example": 10,
+            "description": "Runs after the change that count for the measure"
+          },
+          "likeWithLike": {
+            "type": "boolean",
+            "description": "Whether runs of each size are compared with runs of the same size. Otherwise runs of all sizes are compared together"
+          }
+        },
+        "required": [
+          "measure",
+          "before",
+          "after",
+          "difference",
+          "verdict",
+          "currency",
+          "runsBefore",
+          "runsAfter",
+          "likeWithLike"
+        ]
+      },
+      "ConfigChangeOutcomeResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "f2c1d1a0-8e1b-4a55-9a0e-3f1b7c2d4e5f"
+          },
+          "lineId": {
+            "type": "string",
+            "example": "line_1"
+          },
+          "stationId": {
+            "type": "string",
+            "example": "station_1"
+          },
+          "runId": {
+            "type": "string",
+            "example": "run_1",
+            "description": "The first run on the config after the change"
+          },
+          "tookEffectAt": {
+            "type": "string",
+            "example": "2026-11-10T12:00:00.000Z",
+            "description": "When the first run on the config after the change began"
+          },
+          "pullRequest": {
+            "type": "string",
+            "nullable": true,
+            "example": "https://github.com/acme/config/pull/7",
+            "description": "The config pull request that proposed the config after the change; none where Spotlight did not propose it"
+          },
+          "window": {
+            "type": "string",
+            "enum": [
+              "collecting",
+              "closed",
+              "superseded"
+            ],
+            "description": "Collecting until the first 10 runs after the change have a person's verdict, then closed with one verdict for each measure. Superseded when a newer config change took effect first: the measures cover the runs before it, with no verdict"
+          },
+          "collected": {
+            "type": "number",
+            "example": 4,
+            "description": "Runs after the change with a person's verdict, up to the window"
+          },
+          "windowRuns": {
+            "type": "number",
+            "example": 10,
+            "description": "Runs the window closes at"
+          },
+          "closedAt": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-11-14T09:30:00.000Z",
+            "description": "When the window closed or a newer change superseded it; none while it collects"
+          },
+          "measures": {
+            "description": "One outcome for each measure once the window is closed or superseded; none while it collects",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeMeasureOutcomeResponseDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "lineId",
+          "stationId",
+          "runId",
+          "tookEffectAt",
+          "pullRequest",
+          "window",
+          "collected",
+          "windowRuns",
+          "closedAt",
+          "measures"
+        ]
+      },
+      "InsightsConfigChangeOutcomesResponseDto": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/InsightsPeriodResponseDto"
+          },
+          "outcomes": {
+            "description": "The outcome of each station config change that took effect in the period, newest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigChangeOutcomeResponseDto"
+            }
+          }
+        },
+        "required": [
+          "period",
+          "outcomes"
+        ]
+      },
       "PlannedIntegrationRequestDto": {
         "type": "object",
         "properties": {
@@ -7250,7 +7330,7 @@
           }
         }
       },
-      "PlannedReferenceRequestDto": {
+      "PlannedRefRequestDto": {
         "type": "object",
         "properties": {
           "commit": {
@@ -7315,7 +7395,7 @@
             ]
           },
           "reference": {
-            "$ref": "#/components/schemas/PlannedReferenceRequestDto"
+            "$ref": "#/components/schemas/PlannedRefRequestDto"
           },
           "repeats": {
             "type": "number",
@@ -7331,7 +7411,7 @@
           "station"
         ]
       },
-      "ReplayCheckReferenceResponseDto": {
+      "ReplayCheckRefResponseDto": {
         "type": "object",
         "properties": {
           "commit": {
@@ -7431,49 +7511,6 @@
           "significance",
           "minGain",
           "tasks"
-        ]
-      },
-      "ReplayCheckJudgeResponseDto": {
-        "type": "object",
-        "properties": {
-          "state": {
-            "type": "string",
-            "enum": [
-              "qualified",
-              "unmeasured",
-              "failing"
-            ],
-            "description": "qualified when the verdicts of the live judge agree with the verdicts of people well enough; unmeasured while too few runs have both verdicts, or while people give every such run the same verdict; failing when they do not agree well enough, or the claims of the judge cannot be read"
-          },
-          "agreement": {
-            "type": "number",
-            "nullable": true,
-            "example": 0.72,
-            "description": "Cohen’s kappa of the verdicts of the judge against the verdicts of people"
-          },
-          "pairs": {
-            "type": "number",
-            "example": 12,
-            "description": "How many runs have both a verdict from the judge and from people"
-          },
-          "minPairs": {
-            "type": "number",
-            "example": 10,
-            "description": "How many such runs Spotlight needs before it measures the agreement"
-          },
-          "minAgreement": {
-            "type": "number",
-            "nullable": true,
-            "example": 0.6,
-            "description": "The minimum agreement the station sets in `min_agreement`"
-          }
-        },
-        "required": [
-          "state",
-          "agreement",
-          "pairs",
-          "minPairs",
-          "minAgreement"
         ]
       },
       "RateIntervalResponseDto": {
@@ -7821,7 +7858,7 @@
             "description": "Counts the checks of the same change against the same live config, from 1; a new attempt starts when an earlier one cannot be reused"
           },
           "reference": {
-            "$ref": "#/components/schemas/ReplayCheckReferenceResponseDto"
+            "$ref": "#/components/schemas/ReplayCheckRefResponseDto"
           },
           "liveFingerprint": {
             "type": "string"
@@ -7868,7 +7905,7 @@
               "failed",
               "undecided"
             ],
-            "description": "failed as soon as more tasks regressed than the threshold allows, or when the check uses the live judge and its verdicts do not agree with the verdicts of people well enough; running while either replay runs; undecided when the replay stopped or reached its ceiling, the baseline did not finish, or fewer than half the tasks were scored on both sides; passed otherwise"
+            "description": "failed as soon as more tasks regressed than the threshold allows; running while either replay runs; undecided when the replay stopped or reached its ceiling, the baseline did not finish, or fewer than half the tasks were scored on both sides; passed otherwise"
           },
           "undecidedBecause": {
             "type": "string",
@@ -7887,21 +7924,10 @@
             "type": "string",
             "enum": [
               "too-many-regressions",
-              "judge-disagrees-with-people",
               null
             ],
             "nullable": true,
             "description": "Why the check failed; none unless it failed"
-          },
-          "judge": {
-            "nullable": true,
-            "description": "How the verdicts of the live judge agree with the verdicts of people; none where the check is not scored by a judge",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ReplayCheckJudgeResponseDto"
-              }
-            ]
           },
           "taskCount": {
             "type": "number",
@@ -7965,7 +7991,6 @@
           "result",
           "undecidedBecause",
           "failedBecause",
-          "judge",
           "taskCount",
           "compared",
           "candidate",
@@ -8476,7 +8501,7 @@
             "type": "string",
             "nullable": true,
             "example": null,
-            "description": "Which one of the part changed: the repository, skill or tool, or the judge’s claims, sample or minimum agreement"
+            "description": "Which one of the part changed: the repository, skill or tool, or the judge’s claims"
           },
           "kind": {
             "type": "string",

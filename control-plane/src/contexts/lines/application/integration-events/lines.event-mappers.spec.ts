@@ -56,8 +56,6 @@ const LAID_OUT: readonly LaidOutStation[] = [
 
 const JUDGE = StationJudge.of({
   claims: ['Tests pass'],
-  sample: 1,
-  minAgreement: 0.8,
 });
 
 const committed = ConfigurationChange.updated(

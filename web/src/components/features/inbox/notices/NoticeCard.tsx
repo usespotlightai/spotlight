@@ -1,3 +1,4 @@
+import { CorrectionPatternReview } from '@/components/features/maintenance/CorrectionPatternReview';
 import { ButtonLink } from '@/components/ui/button-link';
 import {
   type InboxNotice,
@@ -5,6 +6,7 @@ import {
   noticeLinkPath,
   openedAt,
 } from '@/lib/inbox';
+import { patternIdOfLink } from '@/lib/maintenance';
 
 type NoticeCardProps = {
   slug: string;
@@ -12,6 +14,10 @@ type NoticeCardProps = {
 };
 
 export function NoticeCard({ slug, notice }: NoticeCardProps) {
+  const patternId =
+    notice.form === 'pattern' ? patternIdOfLink(notice.link) : null;
+  const patternTeamId = patternId === null ? null : notice.teamId;
+
   return (
     <article
       data-slot="notice"
@@ -49,19 +55,37 @@ export function NoticeCard({ slug, notice }: NoticeCardProps) {
         </section>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        {notice.externalLink && (
-          <ButtonLink variant="default" href={notice.externalLink.url}>
-            {notice.externalLink.label}
-          </ButtonLink>
-        )}
-        <ButtonLink
-          variant={notice.externalLink ? 'outline' : 'default'}
-          to={noticeLinkPath(slug, notice)}
+      {patternId !== null && patternTeamId !== null ? (
+        <CorrectionPatternReview
+          slug={slug}
+          teamId={patternTeamId}
+          patternId={patternId}
         >
-          {notice.linkLabel}
-        </ButtonLink>
-      </div>
+          <ButtonLink to={noticeLinkPath(slug, notice)}>
+            {notice.linkLabel}
+          </ButtonLink>
+        </CorrectionPatternReview>
+      ) : (
+        <NoticeLinks slug={slug} notice={notice} />
+      )}
     </article>
+  );
+}
+
+function NoticeLinks({ slug, notice }: NoticeCardProps) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {notice.externalLink && (
+        <ButtonLink variant="default" href={notice.externalLink.url}>
+          {notice.externalLink.label}
+        </ButtonLink>
+      )}
+      <ButtonLink
+        variant={notice.externalLink ? 'outline' : 'default'}
+        to={noticeLinkPath(slug, notice)}
+      >
+        {notice.linkLabel}
+      </ButtonLink>
+    </div>
   );
 }

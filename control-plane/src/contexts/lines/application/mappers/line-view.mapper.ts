@@ -6,7 +6,20 @@ import type {
 import type { ContentHashPort } from '@lines/application/ports/content-hash.port';
 import type { Line } from '@lines/domain/aggregates/line.aggregate';
 import type { Station } from '@lines/domain/entities/station.entity';
+import type { LineMaintenance } from '@lines/domain/services/maintenance-station';
 import type { SearchPolicy } from '@lines/domain/value-objects/search-policy.vo';
+
+const maintenanceViewOf = ({
+  policy,
+  station,
+  needsStation,
+}: LineMaintenance) => ({
+  enabled: policy.enabled,
+  station: station?.value ?? null,
+  maxOpen: policy.maxOpen,
+  file: policy.file,
+  needsStation,
+});
 
 const searchOf = (policy: SearchPolicy | null): SearchPolicyView | null =>
   policy && {
@@ -54,8 +67,6 @@ const stationOf = (
     claims: [...station.judge.claims],
     passThreshold: station.judge.passThreshold,
     rubricVersion: station.judge.rubricVersion((text) => hash.sha256(text)),
-    sample: station.judge.sample,
-    minAgreement: station.judge.minAgreement,
   },
   alerts: station.alerts.map((each) => ({
     measure: each.measure,
@@ -103,6 +114,7 @@ export const LineViewMapper = {
         currency: line.replayCheck.currency,
         minGain: line.replayCheck.minGain,
       },
+      maintenance: maintenanceViewOf(line.maintenanceInEffect),
       source: line.source && {
         repository: line.source.repository.value,
         path: line.source.path,

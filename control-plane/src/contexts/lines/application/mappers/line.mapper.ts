@@ -11,6 +11,7 @@ import type {
   LineSearchPolicy,
   SearchPolicy,
 } from '@lines/domain/value-objects/search-policy.vo';
+import { REFERENCE_QUESTION } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 
 export const LineMapper = {
@@ -55,6 +56,7 @@ export const LineMapper = {
       judge: summary.judge
         ? { ...summary.judge, claims: [...summary.judge.claims] }
         : null,
+      referenceQuestion: summary.kind === 'work' ? REFERENCE_QUESTION : null,
       alerts: summary.alerts.map((each) => ({ ...each })),
       search: summary.search && {
         ...summary.search,

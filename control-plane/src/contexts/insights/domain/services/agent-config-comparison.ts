@@ -1,13 +1,7 @@
 import { type GroupCounts } from '@insights/domain/services/change-verdict';
-import {
-  type JudgeRate,
-  judgeRateFrom,
-  type RubricRates,
-} from '@insights/domain/services/judge-rates';
 import { rateOf } from '@insights/domain/services/measures';
 import { paretoFrontier } from '@insights/domain/services/pareto';
 import { type RunTally, tallyOf } from '@insights/domain/services/run-tally';
-import type { StationLocation } from '@insights/domain/services/station-ranking';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 export const OUTCOME_MEASURES = [
@@ -16,7 +10,6 @@ export const OUTCOME_MEASURES = [
   'passed',
   'checks_passed',
   'merged',
-  'judge',
 ] as const;
 
 type OutcomeMeasure = (typeof OUTCOME_MEASURES)[number];
@@ -24,14 +17,6 @@ type OutcomeMeasure = (typeof OUTCOME_MEASURES)[number];
 const LOWER_IS_BETTER: ReadonlySet<OutcomeMeasure> = new Set(['sent_back']);
 
 export const MIN_AGENT_CONFIG_RUNS = 3;
-
-export const JUDGE_OMITTED_REASONS = ['no_station'] as const;
-
-export type JudgeOmittedReason = (typeof JUDGE_OMITTED_REASONS)[number];
-
-export const judgeOmittedFor = (
-  stationId: string | null,
-): JudgeOmittedReason | null => (stationId === null ? 'no_station' : null);
 
 interface AgentConfig {
   readonly harness: string;
@@ -46,7 +31,6 @@ export interface AgentConfigOutcome extends AgentConfig {
   readonly currency: string | null;
   readonly priced: boolean;
   readonly outcomes: Readonly<Record<OutcomeMeasure, number | null>>;
-  readonly judge: JudgeRate | null;
   readonly frontier: readonly OutcomeMeasure[];
 }
 
@@ -66,18 +50,15 @@ const keyOf = (agentConfig: AgentConfig): string =>
 export interface AgentConfigCounts extends AgentConfig {
   readonly counts: GroupCounts;
   readonly withHumanActionOrPass: number;
-  readonly rubrics: readonly RubricRates[];
 }
 
 export interface AgentConfigComparisonCounts {
-  readonly stations: readonly StationLocation[];
   readonly agentConfigs: readonly AgentConfigCounts[];
 }
 
 const outcomesOf = (
   tally: RunTally,
   { counts, withHumanActionOrPass }: AgentConfigCounts,
-  judge: JudgeRate | null,
 ): Record<OutcomeMeasure, number | null> => ({
   accepted: rateOf(tally.resolutions.accepted, counts.measured.notOther),
   sent_back: rateOf(tally.resolutions.sentBack, counts.measured.notOther),
@@ -87,7 +68,6 @@ const outcomesOf = (
     tally.checksPassed + tally.checksFailed,
   ),
   merged: rateOf(tally.merged, counts.measured.finishedTasks),
-  judge: judge?.mean ?? null,
 });
 
 const mostUsed = (currencies: readonly string[]): string | null => {
@@ -104,19 +84,11 @@ const mostUsed = (currencies: readonly string[]): string | null => {
   );
 };
 
-export type AgentConfigJudging =
-  | { readonly omitted: true }
-  | { readonly omitted: false; readonly qualified: string | null };
-
 export const agentConfigsFrom = (
   agentConfigs: readonly AgentConfigCounts[],
-  judging: AgentConfigJudging,
 ): AgentConfigComparison => {
   const measured = agentConfigs.map((each) => {
     const tally = tallyOf(each.counts.tally);
-    const judge = judging.omitted
-      ? null
-      : judgeRateFrom(each.rubrics, judging.qualified);
     const agentConfig: AgentConfig = {
       harness: each.harness,
       model: each.model,
@@ -132,8 +104,7 @@ export const agentConfigsFrom = (
         ? rateOf(tally.cost.amount, tally.runs - tally.unpriced)
         : null,
       currency: tally.cost?.currency ?? null,
-      judge,
-      outcomes: outcomesOf(tally, each, judge),
+      outcomes: outcomesOf(tally, each),
     };
   });
 
@@ -171,7 +142,6 @@ export const agentConfigsFrom = (
         currency: each.currency,
         priced: each.costPerRun !== null && each.currency === currency,
         outcomes: each.outcomes,
-        judge: each.judge,
         frontier: OUTCOME_MEASURES.filter(
           (measure) => frontiers.get(measure)?.has(each.key) === true,
         ),

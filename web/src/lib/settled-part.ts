@@ -5,6 +5,4 @@ import { createContext } from 'react';
 // form stays, so it can still be answered.
 export const SettledPartContext = createContext(false);
 
-export const NOT_ANSWERED = 'Not answered';
-
 export const NOT_DECIDED = 'Not decided';

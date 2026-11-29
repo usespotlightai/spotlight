@@ -151,7 +151,6 @@ export interface InboxItemSummary {
   readonly conversationId: string | null;
   readonly unreadCount: number;
   readonly latest: InboxPartPreview | null;
-  readonly quiet: boolean;
   readonly parts: readonly InboxPartSummary[];
   readonly firstUnread: InboxFirstUnread | null;
 }

@@ -50,6 +50,8 @@ type Journal interface {
 	RecordCause(ctx context.Context, runID string, record protocol.CauseRecord) (json.RawMessage, error)
 	SubmitAssistResult(ctx context.Context, runID string, result json.RawMessage) (json.RawMessage, error)
 	ProposeDecisions(ctx context.Context, runID string, decisions []protocol.ProposedDecision) (json.RawMessage, error)
+	MaintenanceCorrections(ctx context.Context, runID string) (json.RawMessage, error)
+	RecordMaintenanceCheck(ctx context.Context, runID string, check protocol.MaintenanceCheck) (json.RawMessage, error)
 	MemoryFiles(ctx context.Context, runID string) ([]protocol.MemoryFile, error)
 	Messages(ctx context.Context, runID string) ([]protocol.Message, error)
 	AckMessages(ctx context.Context, runID string, upTo int) error
@@ -418,6 +420,32 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		journal.flush(ctx)
 		return opts.Journal.ProposeDecisions(ctx, run.ID, []protocol.ProposedDecision{decision})
 	})
+
+	channel.Maintenance(
+		func(ctx context.Context) (json.RawMessage, error) {
+			switch {
+			case searches(run):
+				return nil, notAllowedInSearch("get the corrections of a maintenance task")
+			case assists(run):
+				return nil, notAllowedInAssist("get the corrections of a maintenance task")
+			}
+
+			return opts.Journal.MaintenanceCorrections(ctx, run.ID)
+		},
+		func(ctx context.Context, check protocol.MaintenanceCheck) (json.RawMessage, error) {
+			switch {
+			case replays(run):
+				return nil, notAllowedInReplay("record a maintenance check")
+			case searches(run):
+				return nil, notAllowedInSearch("record a maintenance check")
+			case assists(run):
+				return nil, notAllowedInAssist("record a maintenance check")
+			}
+
+			journal.flush(ctx)
+			return opts.Journal.RecordMaintenanceCheck(ctx, run.ID, check)
+		},
+	)
 
 	telemetry, err := otel.Serve(func(span json.RawMessage) {
 		journal.append(protocol.Event{Type: protocol.EventSpan, Data: span})

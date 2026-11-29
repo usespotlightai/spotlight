@@ -2,7 +2,7 @@ import { InvalidAssistSessionError } from '@assist/domain/exceptions/invalid-ass
 
 const PURPOSE = /^[a-z][a-z-]*\.[a-z][a-z-]*$/;
 
-/** What a session is for, named by the context that orders it: `<context>.<name>`, such as `insights.judge`. */
+/** What a session is for, named by the context that orders it: `<context>.<name>`, such as `replays.change-judge`. */
 export class AssistPurpose {
   private readonly kind = 'assist-purpose';
 

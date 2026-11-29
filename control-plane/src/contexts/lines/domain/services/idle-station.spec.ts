@@ -12,8 +12,6 @@ import { describe, expect, it } from 'vitest';
 
 const JUDGE = StationJudge.of({
   claims: ['It changes only what the task asks for.'],
-  sample: 0.2,
-  minAgreement: 0.6,
 });
 
 const backlogWith = (over: Partial<Parameters<typeof Station.of>[0]>) =>

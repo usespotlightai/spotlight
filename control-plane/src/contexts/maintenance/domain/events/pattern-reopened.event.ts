@@ -1,0 +1,15 @@
+import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+
+export class PatternReopened implements DomainEvent {
+  readonly kind = 'correction-pattern.reopened';
+
+  constructor(
+    readonly patternId: PatternId,
+    readonly teamId: TeamId,
+    readonly fixedIn: TaskId | null,
+    readonly summary: string,
+  ) {}
+}

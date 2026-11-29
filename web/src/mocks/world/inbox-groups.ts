@@ -1,6 +1,5 @@
 import type { InboxItemViewResponseDto } from '@/lib/api';
 import type { InboxPart } from '@/lib/inbox';
-import { cardStateOf } from '@/lib/judge-disagreement';
 import {
   type InboxConversation,
   type InboxEntry,
@@ -8,7 +7,6 @@ import {
   shownConversation,
   type ShownConversation,
 } from '@/mocks/world/inbox';
-import { inboxStore } from '@/mocks/world/inbox-store';
 import { openProposalsOfRun } from '@/mocks/world/task-proposals';
 
 // What the control plane does in TaskInbox, played back for the mock: all
@@ -17,7 +15,6 @@ import { openProposalsOfRun } from '@/mocks/world/task-proposals';
 type Kind = InboxPart['kind'];
 
 const KIND_OF_FORM: Record<NonNullable<InboxPart['form']>, Kind> = {
-  'judge-disagreement': 'judge-question',
   memories: 'memories',
   alert: 'alert',
   'task-proposals': 'proposals',
@@ -34,28 +31,12 @@ const kindOf = (entry: InboxConversation): Kind => {
   return entry.failure ? 'failure' : 'question';
 };
 
-// As the control plane counts: a judge disagreement asks each disputed
-// claim nobody answered yet, a task proposal request each open proposal,
-// everything else one question.
-const asksOf = (entry: InboxConversation): number => {
-  if (entry.inboxRequest?.form === 'task-proposals') {
-    return Math.max(
-      1,
-      openProposalsOfRun(entry.taskId, entry.inboxRequest.about),
-    );
-  }
-  const disagreement =
-    entry.inboxRequest?.form === 'judge-disagreement'
-      ? inboxStore().disagreements[entry.inboxRequest.about]
-      : undefined;
-  const open = disagreement
-    ? disagreement.disputedClaims.filter(
-        (claim) => cardStateOf(disagreement, claim) === 'open',
-      ).length
-    : 0;
-
-  return Math.max(1, open);
-};
+// As the control plane counts: a task proposal request asks each open
+// proposal, everything else one question.
+const asksOf = (entry: InboxConversation): number =>
+  entry.inboxRequest?.form === 'task-proposals'
+    ? Math.max(1, openProposalsOfRun(entry.taskId, entry.inboxRequest.about))
+    : 1;
 
 const questionsIn = (entries: readonly InboxConversation[]): number =>
   entries.reduce((sum, each) => sum + asksOf(each), 0);
@@ -171,9 +152,6 @@ const groupOf = (entries: readonly InboxConversation[]): ShownGroup | null => {
     reopenable: resolved && parts.some((each) => each.reopenable),
     conversationId: conversation ? anchor.id : null,
     latest: latestOf(previewed),
-    quiet:
-      previewed.length > 0 &&
-      previewed.every((each) => kindOf(each) === 'judge-question'),
     parts: [...parts]
       .sort((one, other) => Date.parse(one.askedAt) - Date.parse(other.askedAt))
       .map(partOf),

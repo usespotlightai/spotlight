@@ -42,7 +42,6 @@ import {
   BY,
   candidateOf,
   HASHES,
-  JUDGE,
   LIVE_FINGERPRINT,
   LIVE_HASHES,
   NOW,
@@ -55,16 +54,15 @@ import {
   slots,
   STATION,
 } from '@replays/domain/replays.fake-spec';
+import { referenced } from '@replays/domain/value-objects/accepted-reference.fake-spec';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
 import type { DependencyFacts } from '@replays/domain/value-objects/dependency-facts';
-import { JudgeCalibration } from '@replays/domain/value-objects/judge-calibration';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { PlannedChangesInput } from '@replays/domain/value-objects/planned-changes.vo';
 import { PlannedHookDocument } from '@replays/domain/value-objects/planned-hook-document.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { ReplayedCandidate } from '@replays/domain/value-objects/replayed-candidate.vo';
-import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import { ScoringHash } from '@replays/domain/value-objects/scoring-hash.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
@@ -79,6 +77,7 @@ import { canonicalJson } from '@shared-kernel/domain/canonical-json';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
+import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -93,23 +92,8 @@ const PLANNED_HASHES = StationHashes.of({
 
 const CHECKED = CandidateScoring.of({
   checksChanges: true,
-  judge: null,
+  judge: JudgeCriteria.of({ claims: [] }),
   rubricVersion: null,
-});
-
-const calibrationIn = (state: 'qualified' | 'unmeasured' | 'failing') =>
-  JudgeCalibration.of({
-    state,
-    agreement: state === 'unmeasured' ? null : 0.3,
-    pairs: 12,
-    minPairs: 10,
-    minAgreement: 0.6,
-  });
-
-const JUDGED = CandidateScoring.of({
-  checksChanges: true,
-  judge: JUDGE,
-  rubricVersion: RubricVersion.of('e'.repeat(64)),
 });
 
 const FRESH: IdempotentCreatesPort = {
@@ -267,7 +251,6 @@ const start = async (
     clock,
     TRANSACTION,
     QUIET,
-    suppliers.calibrations,
     factsOf,
     plannedHooksOf,
   ).execute(
@@ -482,7 +465,7 @@ describe('StartReplayCheckHandler', () => {
     memory.sets.set(
       set.id.value,
       set.refresh(
-        {
+        referenced({
           add: [
             {
               runId: RunId.of('original_9'),
@@ -494,7 +477,7 @@ describe('StartReplayCheckHandler', () => {
             },
           ],
           remove: [],
-        },
+        }),
         NOW,
         SetUsers.none(),
       ),
@@ -553,7 +536,6 @@ describe('StartReplayCheckHandler', () => {
         isLive: true,
         isOracle: false,
         basedOn: old.basedOn,
-        judges: false,
         checksChanges: true,
         rubricVersion: null,
         scoringHash: ScoringHash.of('9'.repeat(64)),
@@ -1071,71 +1053,6 @@ describe('ReadReplayCheckHandler', () => {
       expect.anything(),
     ]);
     expect(await read(id)).not.toHaveProperty('replayUrl');
-  });
-
-  const judgedLive = () => {
-    const live = suppliers.configs.live.bind(suppliers.configs);
-
-    suppliers.configs.live = async (...args) => {
-      const read = await live(...args);
-      return read && { ...read, scoring: JUDGED };
-    };
-  };
-
-  it('fails a check scored by a live judge that disagrees with people, and says why', async () => {
-    keptAtStation();
-    judgedLive();
-    suppliers.insights.calibration = calibrationIn('failing');
-    const id = idOf(await start());
-
-    expect(await read(id)).toMatchObject({
-      result: 'failed',
-      undecidedBecause: null,
-      failedBecause: 'judge-disagrees-with-people',
-      judge: calibrationIn('failing'),
-    });
-    expect(checkOf(id).replayId).toBeNull();
-    expect(memory.replays.size).toBe(0);
-  });
-
-  it('keeps the calibration the judge had when the check started', async () => {
-    keptAtStation();
-    judgedLive();
-    suppliers.insights.calibration = calibrationIn('failing');
-    const failed = idOf(await start());
-    suppliers.insights.calibration = calibrationIn('qualified');
-
-    expect(await read(failed)).toMatchObject({
-      result: 'failed',
-      failedBecause: 'judge-disagrees-with-people',
-      judge: calibrationIn('failing'),
-    });
-  });
-
-  it('carries an unmeasured calibration without failing the check', async () => {
-    keptAtStation();
-    judgedLive();
-    suppliers.insights.calibration = calibrationIn('unmeasured');
-    const id = idOf(await start());
-    suppliers.insights.calibration = calibrationIn('failing');
-
-    expect(await read(id)).toMatchObject({
-      result: 'running',
-      failedBecause: null,
-      judge: calibrationIn('unmeasured'),
-    });
-  });
-
-  it('reads no calibration where no judge scores the live config', async () => {
-    keptAtStation();
-    suppliers.insights.calibration = calibrationIn('failing');
-    const id = idOf(await start());
-
-    expect(await read(id)).toMatchObject({
-      result: 'running',
-      failedBecause: null,
-      judge: null,
-    });
   });
 
   it('finds no check for one off the team', async () => {

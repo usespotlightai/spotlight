@@ -1,7 +1,7 @@
 import { InvalidInboxRequestError } from '@work/domain/exceptions/invalid-inbox-request.error';
 
 // How many questions an inbox request still puts to people, such as the
-// disputed claims of a judge disagreement that nobody answered yet.
+// tasks a run proposed that nobody decided on yet.
 export class InboxRequestAsks {
   private constructor(readonly value: number) {}
 

@@ -44,16 +44,16 @@ describe('configPlan', () => {
     });
   });
 
-  it('gathers judge settings into a block, leaving numbers bare', () => {
+  it('gathers judge settings into a block', () => {
     const [judge] = configPlan([
-      change({ part: 'judge', name: 'sample', was: '0.1', now: '0.2' }),
+      change({ part: 'judge', name: 'claims', was: null, now: null }),
     ]);
 
     expect(judge).toMatchObject({
       kind: 'group',
       name: 'judge',
       list: false,
-      leaves: [{ name: 'sample', was: '0.1', now: '0.2' }],
+      leaves: [{ name: 'claims' }],
     });
   });
 

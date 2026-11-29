@@ -1,21 +1,22 @@
 import type { StationRunOutcomeResponseDto } from '@/lib/api';
-import type { LabelSource } from '@/lib/judge';
 import {
   type HistoryRun,
   isLastCompletedVisit,
 } from '@/mocks/world/insights-history';
 
-const ACTION_LABELS: readonly LabelSource[] = [
+type RunLabel = 'accepted' | 'sent-back' | 'merged' | 'held-as-wrong';
+
+const ACTION_LABELS: readonly RunLabel[] = [
   'accepted',
   'sent-back',
   'held-as-wrong',
 ];
 
-const PASSING_LABELS: readonly LabelSource[] = ['accepted', 'merged'];
+const PASSING_LABELS: readonly RunLabel[] = ['accepted', 'merged'];
 
 const WORK_ENDINGS: readonly string[] = ['completed', 'stopped'];
 
-export const actionLabelOf = (run: HistoryRun): LabelSource | null => {
+export const actionLabelOf = (run: HistoryRun): RunLabel | null => {
   const label =
     ACTION_LABELS.find((each) => each === run.humanAction?.kind) ?? null;
 
@@ -24,15 +25,15 @@ export const actionLabelOf = (run: HistoryRun): LabelSource | null => {
     : label;
 };
 
-const mergeLabelOf = (run: HistoryRun): LabelSource | null =>
+const mergeLabelOf = (run: HistoryRun): RunLabel | null =>
   run.pullRequestState === 'merged' && isLastCompletedVisit(run)
     ? 'merged'
     : null;
 
-export const labelOf = (run: HistoryRun): LabelSource | null =>
+const labelOf = (run: HistoryRun): RunLabel | null =>
   actionLabelOf(run) ?? mergeLabelOf(run);
 
-export const labelPasses = (label: LabelSource): boolean =>
+export const labelPasses = (label: RunLabel): boolean =>
   PASSING_LABELS.includes(label);
 
 type Resolution = StationRunOutcomeResponseDto['resolution'];

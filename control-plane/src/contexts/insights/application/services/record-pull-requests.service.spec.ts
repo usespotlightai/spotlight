@@ -7,18 +7,16 @@ import { FactRecorder } from '@insights/application/services/fact-recorder.servi
 import { PurgeExpiredTombstones } from '@insights/application/services/purge-expired-tombstones.service';
 import { RecordChangeShape } from '@insights/application/services/record-change-shape.service';
 import { RecordPullRequests } from '@insights/application/services/record-pull-requests.service';
+import {
+  ConfigChangeOutcomeCommentsInMemory,
+  ConfigChangeOutcomesInMemory,
+} from '@insights/config-change-outcomes.fake-spec';
 import { PullRequestRecord } from '@insights/domain/aggregates/pull-request-record.aggregate';
 import { DeletionScope } from '@insights/domain/value-objects/deletion-scope.vo';
 import {
   TaskFailuresInMemory,
   TaskActionsInMemory,
 } from '@insights/insights.fake-spec';
-import {
-  ClaimsRevisionsInMemory,
-  ClaimsSourcesInMemory,
-  JudgeDisagreementsInMemory,
-} from '@insights/judge-repair.fake-spec';
-import { JudgingsInMemory, ScoresInMemory } from '@insights/judging.fake-spec';
 import {
   observedOf,
   PullRequestRecordsInMemory,
@@ -44,17 +42,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const repositoriesInMemory = () => ({
   records: new RunRecordsInMemory(),
-  judgings: new JudgingsInMemory(),
-  scores: new ScoresInMemory(),
   taskActions: new TaskActionsInMemory(),
   failures: new TaskFailuresInMemory(),
   shapes: new TaskChangeShapesInMemory(),
   pullRequests: new PullRequestRecordsInMemory(),
   alertStates: new StationAlertStatesInMemory(),
   chats: chatsInMemory(),
-  disagreements: new JudgeDisagreementsInMemory(),
-  revisions: new ClaimsRevisionsInMemory(),
-  sources: new ClaimsSourcesInMemory(),
+  outcomes: new ConfigChangeOutcomesInMemory(),
+  outcomeComments: new ConfigChangeOutcomeCommentsInMemory(),
   deletions: deletionsInMemory(),
 });
 

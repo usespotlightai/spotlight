@@ -6,13 +6,13 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { useBeforeAfterPanel } from '@/lib/before-after-panel';
+import { formatDay } from '@/lib/date-format';
 import {
   type DayOutput,
   formatStation,
   type StationNames,
 } from '@/lib/insights';
 import { changeKey } from '@/lib/insights-changes';
-import { formatDay } from '@/lib/judge';
 import { stationPath } from '@/lib/station';
 
 type ConfigMarkersProps = {

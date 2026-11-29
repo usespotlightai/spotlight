@@ -4,11 +4,13 @@ import { ReplaySetEntriesChanged } from '@replays/domain/events/replay-set-entri
 import { ReplaySetStationGone } from '@replays/domain/events/replay-set-station-gone.event';
 import { ReplaySetEntryElsewhereError } from '@replays/domain/exceptions/replay-set-entry-elsewhere.error';
 import { ReplaySetEntryTakenError } from '@replays/domain/exceptions/replay-set-entry-taken.error';
+import { ReplaySetEntryUnreferencedError } from '@replays/domain/exceptions/replay-set-entry-unreferenced.error';
 import { ReplaySetFullError } from '@replays/domain/exceptions/replay-set-full.error';
 import { ReplaySetInUseError } from '@replays/domain/exceptions/replay-set-in-use.error';
 import { ReplaySetStationGoneError } from '@replays/domain/exceptions/replay-set-station-gone.error';
 import { UnknownReplaySetEntryError } from '@replays/domain/exceptions/unknown-replay-set-entry.error';
 import { UnreplayableEntryError } from '@replays/domain/exceptions/unreplayable-entry.error';
+import type { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SetEntriesDigest } from '@replays/domain/value-objects/set-entries-digest.vo';
@@ -52,6 +54,7 @@ export interface ReplaySetRefresh {
 export interface ReplaySetChanges {
   readonly add: readonly Replayable[];
   readonly remove: readonly RunId[];
+  readonly references: ReadonlyMap<string, AcceptedReference>;
 }
 
 interface State {
@@ -203,6 +206,10 @@ export class ReplaySet extends EventRecorder {
     });
   }
 
+  referenceOf(run: RunId): AcceptedReference | undefined {
+    return this.state.entries.find((each) => each.runId.equals(run))?.reference;
+  }
+
   includes(run: RunId): boolean {
     return this.state.entries.some((each) => each.runId.equals(run));
   }
@@ -251,7 +258,14 @@ export class ReplaySet extends EventRecorder {
     const entries = [...kept];
 
     for (const replayable of changes.add) {
-      entries.push(this.entryOf(replayable, entries, at));
+      entries.push(
+        this.entryOf(
+          replayable,
+          changes.references.get(replayable.runId.value),
+          entries,
+          at,
+        ),
+      );
     }
 
     const added = entries.slice(kept.length);
@@ -290,6 +304,7 @@ export class ReplaySet extends EventRecorder {
 
   private entryOf(
     replayable: Replayable,
+    reference: AcceptedReference | undefined,
     entries: readonly ReplaySetEntry[],
     at: Date,
   ): ReplaySetEntry {
@@ -309,6 +324,10 @@ export class ReplaySet extends EventRecorder {
 
     const task = replayable.taskId;
 
+    if (!reference) {
+      throw new ReplaySetEntryUnreferencedError(run.value);
+    }
+
     if (
       entries.some((each) => each.runId.equals(run) || each.taskId.equals(task))
     ) {
@@ -320,6 +339,7 @@ export class ReplaySet extends EventRecorder {
       taskId: task,
       endedAt: replayable.endedAt,
       addedAt: at,
+      reference,
     });
   }
 

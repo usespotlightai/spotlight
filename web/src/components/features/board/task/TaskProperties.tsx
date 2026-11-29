@@ -15,6 +15,7 @@ import { TaskPullRequestLink } from '@/components/features/board/task/TaskPullRe
 import { TaskSourceLink } from '@/components/features/board/task/TaskSourceLink';
 import { TaskChangesLink } from '@/components/features/changes/TaskChangesLink';
 import { OpenInEditorRow } from '@/components/features/editor/OpenInEditorRow';
+import { TaskMaintenanceLink } from '@/components/features/maintenance/TaskMaintenanceLink';
 import { TaskTraceLink } from '@/components/features/trace/TaskTraceLink';
 import { useMoveTask } from '@/hooks/api/useMoveTask';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
@@ -126,6 +127,14 @@ export function TaskProperties({
             slug={linked.slug}
             teamId={linked.teamId}
             source={task.source}
+          />
+        )}
+
+        {linked && task.origin === 'maintenance' && (
+          <TaskMaintenanceLink
+            slug={linked.slug}
+            teamId={linked.teamId}
+            taskId={task.id}
           />
         )}
 

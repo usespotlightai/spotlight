@@ -37,6 +37,7 @@ import {
   liveBlock,
   noticesSince,
   openSearchFlow,
+  oraclesForgotten,
   originalsOf,
   owner,
   proposing,
@@ -342,8 +343,14 @@ describe('a search for a better station config', () => {
       hypothesis: 'One too many.',
       station: { ...block, prompt: 'Build it twice.' },
     }).expect(409);
-    expect(await originalsOf(strong.replayId)).toEqual(searchedRuns);
-    expect(await originalsOf(weak.replayId)).toEqual(searchedRuns);
+    for (const replayId of [strong.replayId, weak.replayId]) {
+      expect(
+        await eventually(async () => {
+          const originals = await originalsOf(replayId);
+          return originals.length === searchedRuns.length && originals;
+        }, WITHIN),
+      ).toEqual(searchedRuns);
+    }
 
     await endedSearchRun(agent);
     await eventually(
@@ -508,6 +515,7 @@ describe('a search for a better station config', () => {
 
   it('ends when its seed spends past its ceiling, and when its search policy is turned off in the line or at the station alone', async () => {
     await createSet(fiveTasks);
+    await oraclesForgotten();
     const capped = await startSearch({
       iterations: 1,
       ceiling: 1,

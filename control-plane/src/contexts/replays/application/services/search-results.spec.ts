@@ -203,7 +203,7 @@ const verdictOf = (passes: boolean) =>
     claims: [...JUDGE.claims],
     passThreshold: 1,
     model: 'judge/model',
-    referenced: true,
+    reference: true,
     reasons: [],
     guidance: null,
   });
@@ -594,19 +594,17 @@ describe('NoticeSearchResults', () => {
     expect(advised.map((each) => each.about)).toEqual(
       [
         'no-agent',
-        'no-scoring',
         'ceiling-too-low',
         'noisy',
         'judge-unstable',
-        'judge-disagrees-with-people',
         'flaky-checks',
       ].map((reason) => `${reason} ${NOW.toISOString()}`),
     );
-    expect(advised[1]).toMatchObject({
+    expect(advised[0]).toMatchObject({
       headline: 'Spotlight cannot search the Build station',
       points: [
-        'The station has no judge and no check. Spotlight cannot score a config without one of them.',
-        'Please add a judge or a check to the station in the Terraform of the line.',
+        'No runner can start the harness of the search agent.',
+        'Please set a harness for the station, or an agent in its search policy.',
       ],
     });
   });

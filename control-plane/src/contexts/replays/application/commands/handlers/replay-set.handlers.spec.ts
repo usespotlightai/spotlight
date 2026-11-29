@@ -1,6 +1,7 @@
 import { KeepReplaySets } from '@replays/application/services/keep-replay-sets.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import {
+  acceptedChangesFor,
   CLOCK,
   FakeInsights,
   FakeSuppliers,
@@ -59,7 +60,7 @@ const _errorOf = async (call: Promise<unknown>) =>
     },
   );
 
-const recent = (run: string, task = `task_of_${run}`) => ({
+const unaccepted = (run: string, task = `task_of_${run}`) => ({
   runId: RunId.of(run),
   taskId: TaskId.of(task),
   stationId: STATION.stationId,
@@ -70,6 +71,12 @@ const recent = (run: string, task = `task_of_${run}`) => ({
   endedAt: NOW,
   origin: null,
 });
+
+const recent = (run: string, task = `task_of_${run}`) => {
+  insights.acceptedLater.set(run, `accepted_${run}`);
+
+  return unaccepted(run, task);
+};
 
 const keeping = (people = peopleWho(true)) =>
   new KeepReplaySets(
@@ -88,6 +95,7 @@ const refreshing = () =>
     usageFor(memory, checks),
     suppliers.trialableRuns,
     insights,
+    acceptedChangesFor(insights),
     CLOCK,
     TRANSACTION,
     QUIET,
@@ -242,6 +250,15 @@ describe('RefreshReplaySets', () => {
     ]);
   });
 
+  it('leaves out a recent run whose task has no accepted change to compare with', async () => {
+    await memory.setRepository.add(unrefreshed());
+    suppliers.trialableRuns.recent = [unaccepted('run_2'), recent('run_1')];
+
+    await refreshing().processDue();
+
+    expect(runsOfSet()).toEqual(['run_1']);
+  });
+
   it('leaves a full set refreshed in the last 7 days, and refreshes an older one', async () => {
     suppliers.trialableRuns.recent = [recent('run_1')];
     await memory.setRepository.add(
@@ -290,6 +307,7 @@ describe('RefreshReplaySets', () => {
       usageFor(memory, checks),
       suppliers.trialableRuns,
       insights,
+      acceptedChangesFor(insights),
       CLOCK,
       TRANSACTION,
       QUIET,

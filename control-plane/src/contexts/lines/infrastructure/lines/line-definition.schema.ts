@@ -35,8 +35,6 @@ const identifier = (make: (raw: string) => unknown, refused?: string) =>
 const judgeSchema = z.object({
   claims: z.array(z.string()),
   passThreshold: z.number().optional(),
-  sample: z.number(),
-  minAgreement: z.number(),
 });
 
 const alertSchema = z.object({
@@ -148,6 +146,13 @@ const lineSearchSchema = z.object({
   requestsPerDay: z.number().optional(),
 });
 
+const maintenanceSchema = z.object({
+  enabled: z.boolean().optional(),
+  station: z.string().optional(),
+  maxOpen: z.number().optional(),
+  file: z.string().optional(),
+});
+
 const sourceSchema = z.object({
   repository: z.string(),
   path: z.string(),
@@ -175,6 +180,7 @@ export const lineSchema = z.object({
   runners: z.array(z.string()).optional(),
   warmSandboxes: z.number().optional(),
   defaultAssignee: z.string().optional(),
+  maintenance: maintenanceSchema.optional(),
 });
 
 export type LineFields = z.output<typeof lineSchema>;

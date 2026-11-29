@@ -1,0 +1,220 @@
+import type { JudgedRun } from '@replays/application/ports/judged-runs.port';
+import {
+  SESSION_WAITING,
+  type SessionFailed,
+  type SessionWaiting,
+} from '@replays/application/ports/session-outcomes';
+import type { SideBySideJudgeRequest } from '@replays/application/ports/side-by-side-judge-sessions.port';
+import { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
+import { PairJudge } from '@replays/application/services/pair-judge.service';
+import { FakeInsights } from '@replays/application/services/replays.fake-spec';
+import type { PairVerdict } from '@replays/domain/services/grounded-pair';
+import type { PairJudgment } from '@replays/domain/value-objects/pair-judgment';
+import type { PairOrder } from '@replays/domain/value-objects/pair-order';
+import { SideBySideJudgingRound } from '@replays/domain/value-objects/side-by-side-judging-round.vo';
+import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { describe, expect, it } from 'vitest';
+
+const ORDERS: readonly PairOrder[] = ['other-first', 'run-first'];
+
+const evidenceOf = (line: string): JudgedRun => ({
+  title: 'Drain the queue',
+  description: null,
+  steps: [],
+  hunks: [
+    {
+      id: 'api/q.ts#1',
+      path: 'api/q.ts',
+      header: '@@ -1 +1 @@',
+      lines: [line],
+    },
+  ],
+  blockedTools: [],
+});
+
+const ROUND = SideBySideJudgingRound.of({
+  runId: RunId.of('replay_1'),
+  otherRunId: RunId.of('replay_2'),
+  attempt: 1,
+});
+
+const judging = async (
+  answer: (
+    request: SideBySideJudgeRequest,
+  ) => PairVerdict | SessionFailed | SessionWaiting,
+  evidence: Record<string, JudgedRun> = {
+    replay_1: evidenceOf('+drainFast()'),
+    replay_2: evidenceOf('+drain()'),
+    original_1: evidenceOf('+drainInOrder()'),
+  },
+  pinned: readonly string[] = [],
+) => {
+  const requests: SideBySideJudgeRequest[] = [];
+  const judgedRuns = {
+    of: async (runId: RunId) => evidence[runId.value] ?? null,
+  };
+  const judgments = new PairJudge(
+    judgedRuns,
+    new AcceptedChanges(
+      judgedRuns,
+      { referenceStacks: async () => [], hunksOf: async () => null },
+      new FakeInsights(),
+    ),
+    {
+      judgePair: async (request) => {
+        requests.push(request);
+        const verdict = answer(request);
+
+        return 'status' in verdict
+          ? verdict
+          : { status: 'judged', model: 'some/model', verdict };
+      },
+      roundOf: () => ROUND,
+    },
+  );
+  const judgment = await judgments.judge({
+    workspaceId: 'workspace_1',
+    round: ROUND,
+    reference: RunId.of('original_1'),
+    referenceStacks: pinned,
+    criteria: JudgeCriteria.of({
+      claims: ['It drains.', 'It keeps the order.', 'It logs.'],
+    }),
+    orders: ORDERS,
+  });
+
+  return {
+    requests,
+    answered: judgment,
+    get judgment() {
+      return settled(judgment);
+    },
+  };
+};
+
+const fastSide = (request: SideBySideJudgeRequest): 'A' | 'B' =>
+  request.a.hunks.some((each) => each.lines.includes('+drainFast()'))
+    ? 'A'
+    : 'B';
+
+const settled = (answer: PairJudgment | SessionWaiting): PairJudgment => {
+  if ('status' in answer) {
+    throw new Error('expected a settled judgment');
+  }
+
+  return answer;
+};
+
+describe('PairJudge', () => {
+  it('shows the judge both changes labelled A and B beside the accepted one, in the orders asked, and names the winner by its run', async () => {
+    const { requests, judgment } = await judging((request) => ({
+      preferred: fastSide(request),
+      reasons: [
+        { text: 'It drains fast.', hunks: [`${fastSide(request)}:api/q.ts#1`] },
+      ],
+    }));
+
+    expect(requests.map(fastSide)).toEqual(['B', 'A']);
+    expect(requests[0]?.reference.hunks[0]?.lines).toEqual(['+drainInOrder()']);
+    expect(requests[0]?.claims).toHaveLength(3);
+    expect(judgment.judged && judgment.passes).toEqual([
+      {
+        ownShownFirst: false,
+        outcome: 'win',
+        reasons: [
+          { text: 'It drains fast.', ownHunks: ['api/q.ts#1'], theirHunks: [] },
+        ],
+      },
+      {
+        ownShownFirst: true,
+        outcome: 'win',
+        reasons: [
+          { text: 'It drains fast.', ownHunks: ['api/q.ts#1'], theirHunks: [] },
+        ],
+      },
+    ]);
+  });
+
+  it('asks for one judging session per order, each a pass of the order’s round', async () => {
+    const { requests } = await judging((request) => ({
+      preferred: fastSide(request),
+      reasons: [],
+    }));
+
+    expect(requests.map((each) => [each.round, each.pass])).toEqual([
+      [ROUND, 'other-first'],
+      [ROUND, 'run-first'],
+    ]);
+  });
+
+  it('orders both sessions before it waits for the one still running', async () => {
+    const asked: string[] = [];
+
+    const { answered } = await judging((request) => {
+      asked.push(request.pass);
+      return request.pass === 'run-first'
+        ? SESSION_WAITING
+        : { preferred: fastSide(request), reasons: [] };
+    });
+
+    expect(answered).toEqual(SESSION_WAITING);
+    expect(asked).toHaveLength(2);
+  });
+
+  it('fails with no reference once the stacks it pinned are erased, asking nobody', async () => {
+    const { requests, judgment } = await judging(
+      () => ({ preferred: 'tie', reasons: [] }),
+      undefined,
+      ['cs_erased'],
+    );
+
+    expect(requests).toEqual([]);
+    expect(judgment).toMatchObject({ judged: false, failure: 'no-reference' });
+  });
+
+  it('fails with no accepted change to set beside them, asking nobody', async () => {
+    const { requests, judgment } = await judging(
+      () => ({ preferred: 'tie', reasons: [] }),
+      {
+        replay_1: evidenceOf('+drainFast()'),
+        replay_2: evidenceOf('+drain()'),
+      },
+    );
+
+    expect(requests).toEqual([]);
+    expect(judgment).toMatchObject({ judged: false, failure: 'no-reference' });
+  });
+
+  it('says a pass that rests on nothing shown, or gives no reason, after asking both ways', async () => {
+    const { requests, judgment } = await judging(() => ({
+      preferred: 'A',
+      reasons: [{ text: 'It drains.', hunks: ['A:elsewhere.ts#9'] }],
+    }));
+
+    expect(requests).toHaveLength(2);
+    expect(judgment).toMatchObject({ judged: false, failure: 'ungrounded' });
+  });
+
+  it('fails the way a failed pass session failed, once no pass waits', async () => {
+    const { judgment } = await judging((request) => {
+      if (request.pass === 'run-first') {
+        return { status: 'failed', failure: 'request-failed' };
+      }
+      return {
+        preferred: fastSide(request),
+        reasons: [
+          {
+            text: 'It drains fast.',
+            hunks: [`${fastSide(request)}:api/q.ts#1`],
+          },
+        ],
+      };
+    });
+
+    expect(judgment).toMatchObject({
+      judged: false,
+      failure: 'request-failed',
+    });
+  });
+});

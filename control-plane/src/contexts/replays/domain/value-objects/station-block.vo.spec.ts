@@ -5,7 +5,7 @@ const LIVE = StationBlock.of({
   key: 'code-review',
   name: 'Code Review',
   color: '#56b98d',
-  judge: { claims: ['It builds.'], sample: 0.2 },
+  judge: { claims: ['It builds.'], passThreshold: 1 },
   effort: 'high',
 });
 
@@ -18,9 +18,9 @@ describe('StationBlock.overlaidWith', () => {
   });
 
   it('replaces a written field as a whole', () => {
-    expect(LIVE.overlaidWith({ judge: { sample: 0.5 } }).judge).toEqual({
-      sample: 0.5,
-    });
+    expect(
+      LIVE.overlaidWith({ judge: { claims: ['It ships.'] } }).judge,
+    ).toEqual({ claims: ['It ships.'] });
   });
 
   it('removes a field the overlay sets to null', () => {

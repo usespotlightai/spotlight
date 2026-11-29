@@ -33,24 +33,9 @@ export class StationJudgeResponseDto {
   })
   readonly passThreshold: number;
 
-  @ApiProperty({
-    example: 0.2,
-    description: 'The share of runs judged, from 0 to 1',
-  })
-  readonly sample: number;
-
-  @ApiProperty({
-    example: 0.6,
-    description:
-      'How often the judge must agree with people, from 0 to 1, before its verdicts show on runs.',
-  })
-  readonly minAgreement: number;
-
   constructor(judge: StationJudgeSummary) {
     this.claims = [...judge.claims];
     this.passThreshold = judge.passThreshold;
-    this.sample = judge.sample;
-    this.minAgreement = judge.minAgreement;
   }
 }
 
@@ -346,6 +331,15 @@ export class StationResponseDto {
   readonly judge: StationJudgeResponseDto | null;
 
   @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Does the candidate’s change do what the accepted change did?',
+    description:
+      'The question the judge asks of every replay of the station, before its claims. Null for a backlog or the completed station.',
+  })
+  readonly referenceQuestion: string | null;
+
+  @ApiProperty({
     type: StationAlertResponseDto,
     isArray: true,
     description:
@@ -404,6 +398,7 @@ export class StationResponseDto {
     effort: string | null,
     agentPrompt: string | null,
     judge: StationJudgeSummary | null,
+    referenceQuestion: string | null,
     alerts: readonly StationAlertSummary[],
     search: SearchPolicySummary | null,
     kind: string,
@@ -422,6 +417,7 @@ export class StationResponseDto {
     this.effort = effort;
     this.agentPrompt = agentPrompt;
     this.judge = judge ? new StationJudgeResponseDto(judge) : null;
+    this.referenceQuestion = referenceQuestion;
     this.alerts = alerts.map((each) => new StationAlertResponseDto(each));
     this.search = search ? new StationSearchResponseDto(search) : null;
     this.kind = kind;

@@ -187,7 +187,7 @@ export class AssistSession extends EventRecorder {
 
     switch (progress.status) {
       case 'failed':
-        return progress;
+        return { status: 'failed', reason: progress.reason, usage };
       case 'submitted':
         return runEndedAt !== null || usage !== null
           ? {

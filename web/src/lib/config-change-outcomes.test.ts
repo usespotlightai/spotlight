@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  type ChangeMeasureOutcome,
+  type ConfigChangeOutcome,
+  type ConfigChangeOutcomes,
+  formatMeasureValue,
+  measureNote,
+  outcomeOfChange,
+  shownVerdictOf,
+  verdictLabel,
+  windowLabel,
+} from '@/lib/config-change-outcomes';
+
+const measure = (
+  shape: Partial<ChangeMeasureOutcome> & Pick<ChangeMeasureOutcome, 'measure'>,
+): ChangeMeasureOutcome => ({
+  before: 0.2,
+  after: 0.6,
+  difference: { estimate: 0.4, low: 0.1, high: 0.7 },
+  verdict: 'worse',
+  currency: null,
+  runsBefore: 30,
+  runsAfter: 10,
+  likeWithLike: true,
+  ...shape,
+});
+
+const outcome: ConfigChangeOutcome = {
+  id: 'outcome-1',
+  lineId: 'line-1',
+  stationId: 'station-1',
+  runId: 'run-1',
+  tookEffectAt: '2026-11-10T12:00:00.000Z',
+  pullRequest: null,
+  window: 'collecting',
+  collected: 4,
+  windowRuns: 10,
+  closedAt: null,
+  measures: [],
+};
+
+describe('config change outcomes', () => {
+  it('finds the outcome of a change by its station and first run', () => {
+    const outcomes: ConfigChangeOutcomes = {
+      period: {
+        name: '30d',
+        from: '2026-10-30T00:00:00.000Z',
+        to: '2026-11-29T00:00:00.000Z',
+        previousFrom: '2026-09-30T00:00:00.000Z',
+        previousTo: '2026-10-30T00:00:00.000Z',
+        days: [],
+      },
+      outcomes: [outcome],
+    };
+
+    expect(
+      outcomeOfChange(outcomes, { stationId: 'station-1', runId: 'run-1' }),
+    ).toBe(outcome);
+    expect(
+      outcomeOfChange(outcomes, { stationId: 'station-1', runId: 'run-2' }),
+    ).toBeNull();
+  });
+
+  it('says how many runs of the window it has', () => {
+    expect(windowLabel(outcome)).toBe('4 of 10 runs');
+  });
+
+  it('names each verdict', () => {
+    expect(verdictLabel('no-clear-difference')).toBe('No clear difference');
+  });
+
+  it('says a measure with no verdict was not compared, and one with no clear difference was', () => {
+    expect(
+      shownVerdictOf(
+        measure({
+          measure: 'cost-per-accepted-run',
+          difference: null,
+          verdict: null,
+        }),
+      ),
+    ).toEqual({ verdict: 'not-compared', label: 'Not compared' });
+    expect(
+      shownVerdictOf(
+        measure({
+          measure: 'follow-ups-per-run',
+          difference: { estimate: 0.1, low: -0.2, high: 0.4 },
+          verdict: 'no-clear-difference',
+        }),
+      ),
+    ).toEqual({ verdict: 'no-clear-difference', label: 'No clear difference' });
+  });
+
+  it('formats each measure in its own unit', () => {
+    expect(
+      formatMeasureValue(measure({ measure: 'follow-ups-per-run' }), 1.25),
+    ).toBe('1.25');
+    expect(
+      formatMeasureValue(measure({ measure: 'sent-back-or-held-rate' }), 0.6),
+    ).toBe('60%');
+    expect(
+      formatMeasureValue(
+        measure({ measure: 'cost-per-accepted-run', currency: 'USD' }),
+        1.5,
+      ),
+    ).toBe('$1.50');
+    expect(
+      formatMeasureValue(measure({ measure: 'follow-ups-per-run' }), null),
+    ).toBe('–');
+  });
+
+  it('gives the interval and the runs compared, or why it compared nothing', () => {
+    expect(
+      measureNote(measure({ measure: 'sent-back-or-held-rate' }), 10),
+    ).toBe(
+      'Difference: +10% to +70%, 95% interval. 30 runs before and 10 after the change. Runs are compared by size.',
+    );
+    expect(
+      measureNote(
+        measure({
+          measure: 'follow-ups-per-run',
+          difference: null,
+          runsBefore: 6,
+          likeWithLike: false,
+        }),
+        10,
+      ),
+    ).toBe(
+      'Not compared. 6 runs before and 10 after the change. A comparison needs 10 runs on each side, and costs in one currency.',
+    );
+  });
+});

@@ -5,16 +5,6 @@ import {
   type ChangeStackGeneratorPort,
 } from '@change-review/application/ports/change-stack-generator.port';
 import { WorkChangeStacks } from '@change-review/application/services/work-change-stacks.service';
-import {
-  JUDGE,
-  type JudgePort,
-  type JudgeRequest,
-} from '@insights/application/ports/judge.port';
-import {
-  SIDE_BY_SIDE_JUDGE,
-  type SideBySideJudgePort,
-  type SideBySideJudgeRequest,
-} from '@insights/application/ports/side-by-side-judge.port';
 import { RunRecord } from '@insights/domain/aggregates/run-record.aggregate';
 import { PersonAction } from '@insights/domain/value-objects/person-action.vo';
 import { RunAgentConfig } from '@insights/domain/value-objects/run-agent-config.vo';
@@ -26,6 +16,16 @@ import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.clie
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { SystemClock } from '@platform/time/system-clock';
+import {
+  CHANGE_JUDGE_SESSIONS,
+  type ChangeJudgeRequest,
+  type ChangeJudgeSessionsPort,
+} from '@replays/application/ports/change-judge-sessions.port';
+import {
+  SIDE_BY_SIDE_JUDGE_SESSIONS,
+  type SideBySideJudgeRequest,
+  type SideBySideJudgeSessionsPort,
+} from '@replays/application/ports/side-by-side-judge-sessions.port';
 import { DeleteSideBySideJudgings } from '@replays/application/services/delete-side-by-side-judgings.service';
 import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
 import { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
@@ -148,9 +148,9 @@ const generator: ChangeStackGeneratorPort = {
   }),
 };
 
-const requests: JudgeRequest[] = [];
+const requests: ChangeJudgeRequest[] = [];
 
-const judge: JudgePort = {
+const judge: ChangeJudgeSessionsPort = {
   roundOf: () => null,
   judge: async (request) => {
     requests.push(request);
@@ -164,6 +164,10 @@ const judge: JudgePort = {
       model: 'stub/judge',
       guidance: null,
       verdict: {
+        reference: {
+          met: true,
+          reasons: [{ text: 'It drains the queue.', steps: [], hunks: cited }],
+        },
         claims: request.claims.map((claim, index) => ({
           index,
           met: index === 0 || !fast,
@@ -176,7 +180,7 @@ const judge: JudgePort = {
 
 const pairRequests: SideBySideJudgeRequest[] = [];
 
-const pairJudge: SideBySideJudgePort = {
+const pairJudge: SideBySideJudgeSessionsPort = {
   roundOf: () => null,
   judgePair: async (request) => {
     pairRequests.push(request);
@@ -331,6 +335,7 @@ const anOriginal = async (title: string): Promise<Original> => {
             taskId: TaskId.of(taskId),
           }),
           fingerprint: null,
+          agentFingerprint: null,
           agentConfig: RunAgentConfig.of({
             harness: 'claude-code',
             model: null,
@@ -447,9 +452,9 @@ beforeAll(async () => {
       .useValue(attachmentStore)
       .overrideProvider(CHANGE_STACK_GENERATOR)
       .useValue(generator)
-      .overrideProvider(JUDGE)
+      .overrideProvider(CHANGE_JUDGE_SESSIONS)
       .useValue(judge)
-      .overrideProvider(SIDE_BY_SIDE_JUDGE)
+      .overrideProvider(SIDE_BY_SIDE_JUDGE_SESSIONS)
       .useValue(pairJudge),
   );
   db = app.get(DRIZZLE);
@@ -496,8 +501,6 @@ beforeAll(async () => {
       judge: {
         claims: [...CLAIMS],
         passThreshold: 0.5,
-        sample: 0.1,
-        minAgreement: 0.6,
       },
     },
     {
@@ -721,21 +724,27 @@ describe('a replay at a station whose judge goes by claims', () => {
       );
 
       expect(mine?.verdict).toMatchObject({
-        value: 0.5,
+        reference: true,
         claimResults: [true, false],
         passThreshold: 0.5,
-        passes: true,
         claims: [...CLAIMS],
       });
-      expect(mine?.verdict?.reasons.map((each) => each.claim)).toEqual([0, 1]);
+      expect(mine?.verdict?.value).toBeCloseTo(2 / 3);
+      expect(mine?.verdict?.passes).toBe(true);
+      expect(mine?.verdict?.reasons.map((each) => each.claim)).toEqual([
+        null,
+        0,
+        1,
+      ]);
       expect(mine?.verdict?.reasons[0]?.hunks.length).toBeGreaterThan(0);
       expect(
         mine?.pairing?.verdict?.passes.map((each) => each.ownShownFirst).sort(),
       ).toEqual([false, true]);
       expect(theirs?.verdict).toMatchObject({
+        reference: true,
         claimResults: [true, true],
-        passes: true,
       });
+      expect(theirs?.verdict?.passes).toBe(true);
       expect(mine?.pairing?.verdict?.outcome).toBe(row.pair);
       expect(mine?.pairing?.otherRunId.value).toBe(theirs?.run?.value);
       expect(theirs?.pairing).toBeNull();

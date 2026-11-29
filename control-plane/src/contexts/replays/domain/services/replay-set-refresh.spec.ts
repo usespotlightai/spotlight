@@ -13,6 +13,7 @@ import {
   refreshOf,
   UNFILLED_SET_REFRESH_EVERY_MS,
 } from '@replays/domain/services/replay-set-refresh';
+import { acceptedOf } from '@replays/domain/value-objects/accepted-reference.fake-spec';
 import { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
@@ -44,6 +45,7 @@ const entry = (run: string, endedAt: Date, task = `task_of_${run}`) =>
     taskId: TaskId.of(task),
     endedAt,
     addedAt: endedAt,
+    reference: acceptedOf(RunId.of(run)),
   });
 
 const setOf = (
@@ -67,6 +69,29 @@ const outcomesOf = (
 
 const NO_OUTCOMES = outcomesOf({});
 
+const refreshing = (
+  set: ReplaySet,
+  runs: readonly Replayable[],
+  outcomes: ReadonlyMap<string, OriginalOutcome>,
+  at: Date,
+  taskCaused?: ReadonlySet<string>,
+  unreferenced: readonly string[] = [],
+) =>
+  refreshOf(
+    set,
+    runs,
+    {
+      outcomes,
+      references: new Map(
+        [...runs.map((each) => each.runId), ...set.runs]
+          .filter((run) => !unreferenced.includes(run.value))
+          .map((run) => [run.value, acceptedOf(run)]),
+      ),
+    },
+    at,
+    taskCaused,
+  );
+
 const added = (changes: ReturnType<typeof refreshOf>) =>
   changes.add.map((each) => each.runId.value);
 
@@ -78,7 +103,7 @@ const runsNamed = (prefix: string, count: number) =>
 
 describe('refreshOf', () => {
   it('fills an empty set with the newest run of each task', () => {
-    const changes = refreshOf(
+    const changes = refreshing(
       setOf(),
       [
         recent('run_3', 'task_a'),
@@ -94,7 +119,7 @@ describe('refreshOf', () => {
   });
 
   it('evens out how the runs of the set turned out, accepted ones first', () => {
-    const changes = refreshOf(
+    const changes = refreshing(
       setOf([entry('failed_0', NOW), entry('failed_1', NOW)]),
       [
         recent('failed_2'),
@@ -121,8 +146,34 @@ describe('refreshOf', () => {
     ]);
   });
 
+  it('takes only runs whose task has an accepted change, lets go of kept ones without, and evens out the rest', () => {
+    const changes = refreshing(
+      setOf([entry('kept_failed', NOW), entry('kept_unaccepted', daysAgo(1))]),
+      [
+        recent('unaccepted'),
+        recent('failed_1'),
+        recent('sent_1'),
+        recent('accepted_1'),
+      ],
+      outcomesOf({
+        kept_failed: 'failed',
+        kept_unaccepted: 'accepted',
+        unaccepted: 'accepted',
+        failed_1: 'failed',
+        sent_1: 'sent-back',
+        accepted_1: 'accepted',
+      }),
+      NOW,
+      undefined,
+      ['kept_unaccepted', 'unaccepted'],
+    );
+
+    expect(removed(changes)).toEqual(['kept_unaccepted']);
+    expect(added(changes)).toEqual(['accepted_1', 'sent_1', 'failed_1']);
+  });
+
   it('skips runs that cannot be replayed, worked no task or worked elsewhere', () => {
-    const changes = refreshOf(
+    const changes = refreshing(
       setOf(),
       [
         {
@@ -142,7 +193,7 @@ describe('refreshOf', () => {
   });
 
   it('lets go of a run whose task a reflection blamed, and never takes that task back', () => {
-    const changes = refreshOf(
+    const changes = refreshing(
       setOf([
         entry('run_1', NOW, 'task_blamed'),
         entry('run_2', NOW, 'task_kept'),
@@ -158,7 +209,7 @@ describe('refreshOf', () => {
   });
 
   it('never takes a task the set covers', () => {
-    const changes = refreshOf(
+    const changes = refreshing(
       setOf([entry('run_1', NOW, 'task_kept')]),
       [recent('run_2', 'task_kept'), recent('run_4', 'task_new')],
       NO_OUTCOMES,
@@ -169,7 +220,7 @@ describe('refreshOf', () => {
   });
 
   it(`lets go of runs that ended more than ${KEPT_RUN_MAX_AGE_MS / DAY_MS} days ago, oldest first`, () => {
-    const changes = refreshOf(
+    const changes = refreshing(
       setOf([
         entry('young', daysAgo(10)),
         entry('old', daysAgo(91)),
@@ -188,7 +239,7 @@ describe('refreshOf', () => {
   it('never takes a run that ended too long ago, so a retired run never comes back', () => {
     const set = setOf([entry('old', daysAgo(100), 'task_a')]);
     const old = recent('old', 'task_a', daysAgo(100));
-    const changes = refreshOf(
+    const changes = refreshing(
       set,
       [old, recent('ancient', 'task_b', daysAgo(95))],
       NO_OUTCOMES,
@@ -200,7 +251,7 @@ describe('refreshOf', () => {
     expect(added(changes)).toEqual([]);
     expect(
       added(
-        refreshOf(
+        refreshing(
           refreshed,
           [old],
           NO_OUTCOMES,
@@ -211,7 +262,7 @@ describe('refreshOf', () => {
   });
 
   it('takes a newer run of the task of a run it lets go', () => {
-    const changes = refreshOf(
+    const changes = refreshing(
       setOf([entry('old', daysAgo(100), 'task_a')]),
       [recent('newer', 'task_a'), recent('old', 'task_a', daysAgo(100))],
       NO_OUTCOMES,
@@ -223,7 +274,7 @@ describe('refreshOf', () => {
   });
 
   it(`fills up to ${REPLAY_SET_SIZE} runs`, () => {
-    const changes = refreshOf(
+    const changes = refreshing(
       setOf(runsNamed('kept', 25).map((run) => entry(run, NOW))),
       runsNamed('recent', 10).map((run) => recent(run)),
       NO_OUTCOMES,
@@ -235,30 +286,30 @@ describe('refreshOf', () => {
   });
 
   it('adds nothing to a full set', () => {
-    const changes = refreshOf(
+    const changes = refreshing(
       setOf(runsNamed('kept', REPLAY_SET_SIZE).map((run) => entry(run, NOW))),
       [recent('recent_0')],
       NO_OUTCOMES,
       NOW,
     );
 
-    expect(changes).toEqual({ add: [], remove: [] });
+    expect(changes).toMatchObject({ add: [], remove: [] });
   });
 
   it('changes nothing when no run is new', () => {
-    const changes = refreshOf(
+    const changes = refreshing(
       setOf([entry('run_1', NOW)]),
       [recent('run_1')],
       NO_OUTCOMES,
       NOW,
     );
 
-    expect(changes).toEqual({ add: [], remove: [] });
+    expect(changes).toMatchObject({ add: [], remove: [] });
   });
 
   it('gives changes the set takes', () => {
     const set = setOf([entry('old', daysAgo(100)), entry('kept', daysAgo(1))]);
-    const changes = refreshOf(
+    const changes = refreshing(
       set,
       [recent('new_1'), recent('new_2'), recent('kept')],
       NO_OUTCOMES,

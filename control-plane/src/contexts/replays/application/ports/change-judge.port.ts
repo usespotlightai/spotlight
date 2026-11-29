@@ -13,14 +13,13 @@ export interface ChangeJudgeOrder {
   readonly workspaceId: string;
   readonly round: ChangeJudgingRound;
   readonly criteria: JudgeCriteria;
-  readonly reference: RunId | null;
+  readonly reference: RunId;
+  readonly referenceStacks: readonly string[];
   readonly guidanceRequested: boolean;
 }
 
 export interface ChangeJudgePort {
-  /** Answers waiting while a judging session has not submitted its verdict. */
   judge(order: ChangeJudgeOrder): Promise<ChangeJudgment | SessionWaiting>;
 
-  /** The round a settled session judged, or null when it judged no change for replays. */
   roundOf(session: SettledSession): ChangeJudgingRound | null;
 }

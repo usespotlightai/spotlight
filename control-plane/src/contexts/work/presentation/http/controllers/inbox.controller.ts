@@ -135,7 +135,6 @@ const taskItemFields = (
   unread: item.unread,
   unreadCount: item.unreadCount,
   latest: item.latest && new InboxPartPreviewResponseDto(item.latest),
-  quiet: item.quiet,
   conversationId: item.conversationId,
   parts: item.parts.map((part) => new InboxPartResponseDto(part)),
   firstUnread:

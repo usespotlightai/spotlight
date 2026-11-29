@@ -16,7 +16,7 @@ import { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import { aReplay, candidateOf, later } from '@replays/domain/replays.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { PlannedHookDocument } from '@replays/domain/value-objects/planned-hook-document.vo';
-import { PlannedReference } from '@replays/domain/value-objects/planned-reference.vo';
+import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
 import { SkippedHook } from '@replays/domain/value-objects/skipped-hook.vo';
@@ -92,7 +92,7 @@ describe('ReplayRunStartGate', () => {
       scoring: live.scoring,
       at: later(0),
       changedFrom: StationChanges.none(live.fingerprint),
-      reference: PlannedReference.of({ pullRequest: 7 }),
+      ref: PlannedRef.of({ pullRequest: 7 }),
       line: null,
       hooks,
     });

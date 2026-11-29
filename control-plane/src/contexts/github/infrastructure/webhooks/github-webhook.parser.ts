@@ -17,6 +17,7 @@ import type {
   PullRequestSnapshot,
 } from '@github/domain/aggregates/pull-request.aggregate';
 import { ignoredAsBot } from '@github/domain/services/pull-request-activity-policy';
+import { AuthorAssociation } from '@github/domain/value-objects/author-association.vo';
 import { mergeOf } from '@github/domain/value-objects/pull-request-merge.vo';
 import {
   closedAtOf,
@@ -98,6 +99,7 @@ interface Pull extends DetailsPayload {
 }
 
 interface CommentPayload {
+  readonly author_association?: unknown;
   readonly node_id?: unknown;
   readonly body?: unknown;
   readonly user?: { readonly type?: unknown; readonly login?: unknown };
@@ -405,6 +407,8 @@ const reviewComment = (payload: Payload): WebhookEvent[] => {
               : comment.body,
         inReplyToId: at(comment.in_reply_to_id),
         login: text(comment.user?.login),
+        outside: AuthorAssociation.of(text(comment.author_association))
+          .isOutside,
         byBot: comment.user?.type === 'Bot',
         writtenAt: writtenAt(comment.created_at),
       },

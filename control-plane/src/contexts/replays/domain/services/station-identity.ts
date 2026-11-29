@@ -50,6 +50,6 @@ export const candidateScoringOf = (
 ): CandidateScoring =>
   CandidateScoring.of({
     checksChanges: facts.diffs && facts.check !== null,
-    judge: facts.judge && JudgeCriteria.of(facts.judge),
+    judge: JudgeCriteria.of(facts.judge ?? { claims: [] }),
     rubricVersion: RubricVersion.optional(facts.rubricHash),
   });

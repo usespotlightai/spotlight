@@ -205,12 +205,12 @@ describe('inbox requests and notices sent to integrations', () => {
 
     await tasks.notifyRequest(finished(), {
       id: 'request_1',
-      form: 'judge-disagreement',
+      form: 'memories',
     });
 
     expect(sent(run)).toEqual([{ channel: 'C0DELIVERY' }]);
     expect(bodyOf(run).request).toEqual({
-      form: 'judge-disagreement',
+      form: 'memories',
       link: 'https://app.example/w/acme/inbox/request_1',
     });
     expect(valueAt(bodyOf(run), 'task', 'title')).toBe('Drain the queue');
@@ -232,7 +232,7 @@ describe('inbox requests and notices sent to integrations', () => {
 
     const marks = await tasks.notifyRequest(finished(), {
       id: 'request_1',
-      form: 'judge-disagreement',
+      form: 'memories',
     });
 
     expect(marks).toEqual([{ kind: 'slack.request', value: '1700.2' }]);
@@ -243,7 +243,7 @@ describe('inbox requests and notices sent to integrations', () => {
 
     await tasks.notifyRequest(finished(), {
       id: 'request_1',
-      form: 'judge-disagreement',
+      form: 'memories',
     });
 
     expect(bodyOf(run)).not.toHaveProperty('ask');
@@ -272,7 +272,7 @@ describe('inbox requests and notices sent to integrations', () => {
 
     await tasks.notifyRequest(finished(), {
       id: 'request_1',
-      form: 'judge-disagreement',
+      form: 'memories',
     });
     await notices.notify(raised());
 
@@ -303,7 +303,7 @@ describe('inbox requests and notices sent to integrations', () => {
 
     await tasks.notifyRequest(finished(), {
       id: 'request_1',
-      form: 'judge-disagreement',
+      form: 'memories',
     });
     await notices.notify(raised());
 

@@ -13,6 +13,7 @@ import { insightsPeopleQuery } from '@/hooks/api/useInsightsPeople';
 import { insightsStationsQuery } from '@/hooks/api/useInsightsStations';
 import { insightsToolsQuery } from '@/hooks/api/useInsightsTools';
 import { insightsTracesQuery } from '@/hooks/api/useInsightsTraces';
+import { linesQuery } from '@/hooks/api/useLines';
 import type { InsightsPeriod, InsightsTab } from '@/lib/insights';
 import { nonEmpty } from '@/lib/non-empty';
 
@@ -46,6 +47,8 @@ const queryOf = (
       return warm(insightsStationsQuery(teamId, period));
     case 'tools':
       return warm(insightsToolsQuery(teamId, period));
+    case 'patterns':
+      return warm(linesQuery(teamId));
     case 'traces':
       return warm(insightsTracesQuery(teamId, period, {}));
   }

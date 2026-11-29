@@ -71,8 +71,6 @@ func configYAML(fingerprint string, config protocol.StationConfig) (string, erro
 	} else {
 		out.WriteString("judge:\n")
 		fmt.Fprintf(&out, "  rubricHash: %s\n", quoted(config.Judge.RubricHash))
-		fmt.Fprintf(&out, "  sample: %s\n", number(config.Judge.Sample))
-		fmt.Fprintf(&out, "  minAgreement: %s\n", number(config.Judge.MinAgreement))
 	}
 
 	out.WriteString("prompt:")
@@ -151,10 +149,6 @@ func yamlScalar(value any) string {
 	default:
 		return quoted(fmt.Sprint(typed))
 	}
-}
-
-func number(value float64) string {
-	return strconv.FormatFloat(value, 'f', -1, 64)
 }
 
 func quoted(text string) string {

@@ -61,7 +61,7 @@ const REVIEW = Tool.of('review');
 const REVIEW_COMMENT = Tool.of('review-comment');
 
 const judgeOf = (claims: readonly string[]): StationJudge =>
-  StationJudge.of({ claims, sample: 0.2, minAgreement: 0.6 });
+  StationJudge.of({ claims });
 
 const opening = (input: {
   key: string;

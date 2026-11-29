@@ -4,13 +4,13 @@ import { BeforeAfter } from '@/components/features/insights/changes/BeforeAfter'
 import { type PaneConfig, SidePane } from '@/components/shared/SidePane';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { PANEL_SLOT } from '@/lib/before-after-panel';
+import { formatDay } from '@/lib/date-format';
 import {
   formatStation,
   type InsightsPeriod,
   type StationNames,
 } from '@/lib/insights';
 import type { ChangeAt } from '@/lib/insights-changes';
-import { formatDay } from '@/lib/judge';
 import { nonEmpty } from '@/lib/non-empty';
 
 const BEFORE_AFTER_PANE: PaneConfig = {

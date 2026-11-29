@@ -61,12 +61,12 @@ const piece = (
   const part: InboxPartSummary = {
     id,
     kind,
-    form: kind === 'judge-question' ? 'judge-disagreement' : null,
-    about: kind === 'judge-question' ? `disagreement_${id}` : null,
-    asks: 1,
+    form: kind === 'alert' ? 'alert' : null,
+    about: kind === 'alert' ? `alert_${id}` : null,
     open: true,
     waits: overrides.open ?? true,
     unread: true,
+    asks: 1,
     unreadSince: at(minute),
     arrivedAt: at(minute),
     interactedAt: at(minute),
@@ -91,10 +91,10 @@ const piece = (
 };
 
 const question = piece('task_1:2', 'question', 4);
-const judged = [
-  piece('request_1', 'judge-question', 1),
-  piece('request_2', 'judge-question', 2),
-  piece('request_3', 'judge-question', 3),
+const alerts = [
+  piece('request_1', 'alert', 1),
+  piece('request_2', 'alert', 2),
+  piece('request_3', 'alert', 3),
 ];
 
 const answered = (each: Piece, minute: number): Piece =>
@@ -109,9 +109,9 @@ const answered = (each: Piece, minute: number): Piece =>
   });
 
 describe('groupOf', () => {
-  it('makes one item of three judge questions and a question on one task, counting four', () => {
+  it('makes one item of three station alerts and a question on one task, counting four', () => {
     expect(
-      groupOf({ pieces: [...judged, question], run: null, newestAt: null })
+      groupOf({ pieces: [...alerts, question], run: null, newestAt: null })
         ?.item,
     ).toMatchObject({
       id: 'task_1',
@@ -123,14 +123,13 @@ describe('groupOf', () => {
       conversationId: 'task_1:2',
       answerable: true,
       latest: { kind: 'question', count: 1 },
-      quiet: false,
     });
   });
 
   it('lists every part, oldest first', () => {
     expect(
       groupOf({
-        pieces: [question, ...judged],
+        pieces: [question, ...alerts],
         run: null,
         newestAt: null,
       })?.item.parts.map((each) => each.id),
@@ -140,7 +139,7 @@ describe('groupOf', () => {
   it('opens at the oldest part not seen yet', () => {
     expect(
       groupOf({
-        pieces: [question, ...judged.slice(1)],
+        pieces: [question, ...alerts.slice(1)],
         run: null,
         newestAt: null,
       })?.item.firstUnread,
@@ -151,8 +150,8 @@ describe('groupOf', () => {
     ).toEqual({ partId: 'task_1:2', position: 4 });
   });
 
-  it('lowers the count as judge questions are answered, and resolves once the last one is', () => {
-    const [one, two, three] = judged;
+  it('lowers the count as station alerts are resolved, and resolves once the last one is', () => {
+    const [one, two, three] = alerts;
     const step = (pieces: Piece[]) =>
       groupOf({ pieces, run: null, newestAt: null });
 
@@ -178,9 +177,9 @@ describe('groupOf', () => {
   });
 
   it('opens again on something new and takes its arrival as the time to sort by', () => {
-    const done = judged.map((each, place) => answered(each, 10 + place));
+    const done = alerts.map((each, place) => answered(each, 10 + place));
     const reopened = groupOf({
-      pieces: [...done, piece('request_4', 'judge-question', 30)],
+      pieces: [...done, piece('request_4', 'alert', 30)],
       run: null,
       newestAt: null,
     });
@@ -189,15 +188,6 @@ describe('groupOf', () => {
       listedAsOpen: true,
       arrivedAt: at(30),
       item: { unreadCount: 1, resolved: false, askedAt: at(30) },
-    });
-  });
-
-  it('is quiet while only judge questions are unread', () => {
-    expect(
-      groupOf({ pieces: judged, run: null, newestAt: null })?.item,
-    ).toMatchObject({
-      quiet: true,
-      latest: { kind: 'judge-question', count: 3 },
     });
   });
 
@@ -226,7 +216,7 @@ describe('groupOf', () => {
 
     expect(
       groupOf({
-        pieces: judged.map((each) => answered(each, 9)),
+        pieces: alerts.map((each) => answered(each, 9)),
         run,
         newestAt: null,
       })?.item,
@@ -268,7 +258,7 @@ describe('groupOf', () => {
 
     expect(
       groupOf({
-        pieces: judged.map((each) => answered(each, 9)),
+        pieces: alerts.map((each) => answered(each, 9)),
         run,
         newestAt: null,
       })?.item,
@@ -348,7 +338,7 @@ describe('groupOf', () => {
 
     expect(
       groupOf({
-        pieces: [older, question, ...judged.slice(2)],
+        pieces: [older, question, ...alerts.slice(2)],
         run: null,
         newestAt: null,
       })?.item.firstUnread,
@@ -357,7 +347,7 @@ describe('groupOf', () => {
 
   it('says which parts resolving and reopening the item act on', () => {
     const blocked = piece('task_1:2', 'question', 4, { resolvable: false });
-    const [one, two] = judged;
+    const [one, two] = alerts;
 
     expect(
       groupOf({
