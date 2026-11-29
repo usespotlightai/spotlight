@@ -1,6 +1,9 @@
 import { TaskPullRequestStateIcon } from '@/components/features/board/task/TaskPullRequestStateIcon';
 import { pullRequestOf } from '@/lib/pull-request-link';
-import type { PullRequestState } from '@/lib/pull-request-state';
+import {
+  type PullRequestState,
+  pullRequestStateName,
+} from '@/lib/pull-request-state';
 
 type TaskPullRequestLinkProps = {
   href: string;
@@ -13,6 +16,8 @@ export function TaskPullRequestLink({
   named,
   state,
 }: TaskPullRequestLinkProps) {
+  const stateName = pullRequestStateName(state);
+
   return (
     <a
       href={href}
@@ -27,6 +32,9 @@ export function TaskPullRequestLink({
         {named
           ? `Pull request in ${pullRequestOf(href).repository}`
           : 'Pull request'}
+        {stateName && (
+          <span className="sr-only">, {stateName.toLowerCase()}</span>
+        )}
       </span>
     </a>
   );

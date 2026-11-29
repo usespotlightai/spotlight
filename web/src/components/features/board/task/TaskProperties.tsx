@@ -21,6 +21,7 @@ import { useMoveTask } from '@/hooks/api/useMoveTask';
 import { useTaskPullRequests } from '@/hooks/api/useTaskPullRequests';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
+import { pullRequestStateAt } from '@/lib/pull-request-state';
 import { stopsRun, type Task } from '@/lib/task';
 
 type TaskPropertiesProps = {
@@ -37,7 +38,10 @@ export function TaskProperties({
   line,
 }: TaskPropertiesProps) {
   const moveTask = useMoveTask();
-  const { data: pullRequests = [] } = useTaskPullRequests(teamId, task.id);
+  const { data: pullRequests = [] } = useTaskPullRequests(
+    teamId,
+    task.pullRequests.length > 0 ? task.id : null,
+  );
   const [stopping, setStopping] = useState<string | null>(null);
   const station = line?.stations.find((each) => each.id === task.stationId);
   const stoppingAt = line?.stations.find((each) => each.id === stopping);
@@ -168,9 +172,7 @@ export function TaskProperties({
             key={href}
             href={href}
             named={task.pullRequests.length > 1}
-            state={
-              pullRequests.find((each) => each.url === href)?.state ?? null
-            }
+            state={pullRequestStateAt(pullRequests, href)}
           />
         ))}
       </section>

@@ -23,12 +23,11 @@ describe('TaskPullRequestLink', () => {
     ).toHaveAttribute('href', DOCS);
   });
 
-  it('shows the state of the pull request', () => {
+  it('names the state of the pull request', () => {
     render(<TaskPullRequestLink href={DOCS} named={false} state="merged" />);
 
-    expect(screen.getByRole('link', { name: 'Pull request' })).toHaveAttribute(
-      'data-state',
-      'merged',
-    );
+    expect(
+      screen.getByRole('link', { name: 'Pull request, merged' }),
+    ).toHaveAttribute('href', DOCS);
   });
 });
