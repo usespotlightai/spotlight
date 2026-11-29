@@ -35,7 +35,7 @@ describe('githubMarkdown', () => {
 
     expect(markdown).not.toMatch(/<\/?[a-z]/);
     expect(markdown).toContain(
-      'Bumps [@babel/core](https://github.com/babel/babel) from 7.29.7 to 8.0.10.',
+      'Bumps [@babel/core](https://github.com/babel/babel) from 7.29.7 to 8.0.10.\n\n**Release notes**',
     );
     expect(markdown).toContain('**Release notes**');
     expect(markdown).toContain('## v8.0.10 (2026-10-29)');
@@ -74,9 +74,9 @@ describe('githubMarkdown', () => {
     );
   });
 
-  it('keeps single line breaks, as GitHub shows them', () => {
+  it('leaves the line breaks of markdown beside the HTML as written', () => {
     expect(githubMarkdown('<p>Done</p>\n\nline one\nline two')).toBe(
-      'Done\n\nline one  \nline two',
+      'Done\n\nline one\nline two',
     );
   });
 
@@ -86,6 +86,43 @@ describe('githubMarkdown', () => {
         '<p>Fix</p>\n\nUse `<br />` here.\n\n```html\n<p>kept</p>\n```',
       ),
     ).toBe('Fix\n\nUse `<br />` here.\n\n```html\n<p>kept</p>\n```');
+  });
+
+  it('keeps the markdown beside the HTML exactly as written', () => {
+    const written = [
+      '1. Run *this* and **_that_**.',
+      '2. Keep snake_case, 3 * 4 and # signs.',
+      '',
+      '- [ ] todo',
+      '- [x] done',
+      '',
+      '```sh',
+      'npm ci',
+      '',
+      'npm test',
+      '```',
+    ].join('\n');
+
+    expect(
+      githubMarkdown(
+        `<details><summary>Notes</summary></details>\n\n${written}`,
+      ),
+    ).toBe(`**Notes**\n\n${written}`);
+  });
+
+  it('unquotes a one-line blockquote that holds a list item or a heading', () => {
+    expect(githubMarkdown('<blockquote><ul><li>a</li></ul></blockquote>')).toBe(
+      '- a',
+    );
+    expect(githubMarkdown('<blockquote><h2>h</h2></blockquote>')).toBe('## h');
+  });
+
+  it('writes a task list in HTML with one space after the box', () => {
+    expect(
+      githubMarkdown(
+        '<ul><li><input type="checkbox" disabled> todo</li><li><input type="checkbox" checked disabled> done</li></ul>',
+      ),
+    ).toBe('- [ ] todo\n- [x] done');
   });
 
   it('turns an HTML table into a markdown table', () => {

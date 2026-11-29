@@ -1,4 +1,4 @@
-import { marked } from 'marked';
+import { marked, type Token } from 'marked';
 import TurndownService from 'turndown';
 import { gfm } from 'turndown-plugin-gfm';
 
@@ -6,6 +6,8 @@ const HTML =
   /<!--|<\/?(a|b|blockquote|br|code|del|details|div|em|h[1-6]|hr|i|img|kbd|li|ol|p|picture|pre|s|source|strong|sub|summary|sup|table|tbody|td|th|thead|tr|ul)(\s[^>]*)?\/?>/i;
 
 const NESTED = '    ';
+
+const BLOCK_START = /^(#{1,6}\s|[-*+]\s|\d+\.\s)/;
 
 const turndown = new TurndownService({
   headingStyle: 'atx',
@@ -27,10 +29,18 @@ const turndown = new TurndownService({
     replacement: (content) => {
       const quoted = content.trim();
 
-      return quoted.includes('\n')
+      return quoted.includes('\n') || BLOCK_START.test(quoted)
         ? `\n\n${quoted}\n\n`
         : `\n\n> ${quoted}\n\n`;
     },
+  })
+  .addRule('taskListItem', {
+    filter: (node) =>
+      node.nodeName === 'INPUT' &&
+      node.getAttribute('type') === 'checkbox' &&
+      node.parentElement?.nodeName === 'LI',
+    replacement: (_content, node) =>
+      node.hasAttribute('checked') ? '[x]' : '[ ]',
   })
   .addRule('listItem', {
     filter: 'li',
@@ -49,9 +59,23 @@ const turndown = new TurndownService({
     },
   });
 
+const converted = (markdown: string): string =>
+  turndown.turndown(
+    marked.parse(markdown, { async: false, breaks: true, gfm: true }),
+  );
+
+const TRAILING_NEWLINES = /\n+$/;
+
+const shown = (block: Token): string =>
+  block.type !== 'code' && HTML.test(block.raw)
+    ? converted(block.raw)
+    : block.raw.replace(TRAILING_NEWLINES, '');
+
 export const githubMarkdown = (text: string): string =>
   HTML.test(text)
-    ? turndown.turndown(
-        marked.parse(text, { async: false, breaks: true, gfm: true }),
-      )
+    ? marked
+        .lexer(text, { gfm: true })
+        .map(shown)
+        .filter((markdown) => markdown.trim() !== '')
+        .join('\n\n')
     : text;
