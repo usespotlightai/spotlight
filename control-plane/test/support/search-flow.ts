@@ -588,7 +588,31 @@ interface Claimed {
   readonly runId: string;
 }
 
+const reportedIn = async (): Promise<void> => {
+  await http()
+    .put(`/api/hosts/${HOST}`)
+    .set('Authorization', `Bearer ${POOL_TOKEN}`)
+    .send({
+      bootId: 'boot_1',
+      name: 'search-box',
+      release: '0.1.0',
+      containerRuntime: 'docker',
+      capacity: 64,
+      running: [],
+      images: [
+        {
+          image: IMAGE,
+          isDefault: true,
+          harnesses: [{ id: 'claude-code', models: [] }],
+        },
+      ],
+    })
+    .expect(200);
+};
+
 export const claimed = async (): Promise<Claimed | null> => {
+  await reportedIn();
+
   const answer = await http()
     .post('/api/hosts/claim')
     .set('Authorization', `Bearer ${POOL_TOKEN}`)
@@ -1039,25 +1063,7 @@ export const openSearchFlow = (): void => {
       .set('Idempotency-Key', randomUUID())
       .send({ key: 'hosts', labels: ['linux'], token: POOL_TOKEN })
       .expect(201);
-    await http()
-      .put(`/api/hosts/${HOST}`)
-      .set('Authorization', `Bearer ${POOL_TOKEN}`)
-      .send({
-        bootId: 'boot_1',
-        name: 'search-box',
-        release: '0.1.0',
-        containerRuntime: 'docker',
-        capacity: 64,
-        running: [],
-        images: [
-          {
-            image: IMAGE,
-            isDefault: true,
-            harnesses: [{ id: 'claude-code', models: [] }],
-          },
-        ],
-      })
-      .expect(200);
+    await reportedIn();
 
     tenTasks = [];
     for (let each = 0; each < 10; each += 1) {
