@@ -48,7 +48,7 @@ describe('LinePatterns', () => {
     ).toHaveTextContent('Line setting required: maintenance.station');
   });
 
-  it('lists each pattern as a row that opens its page, and leaves the decision to that page', () => {
+  it('lists each pattern as a row that opens it beside the table, and leaves the decision to the panel', () => {
     const line = lineMaintenanceOf(DELIVERY_ID, []);
     showing({
       ...line,
@@ -84,7 +84,7 @@ describe('LinePatterns', () => {
       }),
     ).toHaveAttribute(
       'href',
-      `/w/acme/team/team_1/lines/${DELIVERY_ID}/patterns/pattern_1`,
+      '/w/acme/team/team_1/insights?tab=patterns&pattern=pattern_1',
     );
     expect(within(list).getByText('Waiting for the team')).toBeInTheDocument();
     expect(within(list).getByText('Corrections')).toBeInTheDocument();

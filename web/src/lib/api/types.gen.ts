@@ -3492,7 +3492,7 @@ export type InboxNoticeResponseDto = {
    */
   points: Array<string>;
   /**
-   * Where to look, as a path within its team, or within the workspace for a notice about the whole workspace
+   * Where to look, as a path with an optional query within its team, or within the workspace for a notice about the whole workspace
    */
   link: string;
   /**
