@@ -63,6 +63,7 @@ export function useDecisionSlide(
     box.style.overflow = 'hidden';
 
     const moves = [
+      // react-doctor-disable-next-line react-doctor/no-layout-property-animation
       box.animate({ height: [`${before}px`, `${after}px`] }, SLIDE),
       leaving.animate(
         {
