@@ -13,6 +13,7 @@ import type { MemoryRetirementApproved } from '@memory/domain/events/memory-reti
 import type { MemoryReviewReopened } from '@memory/domain/events/memory-review-reopened.event';
 import type { MemoryReviewRequested } from '@memory/domain/events/memory-review-requested.event';
 import type { MemoryReviewResolved } from '@memory/domain/events/memory-review-resolved.event';
+import type { MemoryUpkeepProposed } from '@memory/domain/events/memory-upkeep-proposed.event';
 import type { MemoryUpkeepSettled } from '@memory/domain/events/memory-upkeep-settled.event';
 import type { MemoryUpkeepSwept } from '@memory/domain/events/memory-upkeep-swept.event';
 import type { UpkeepProposalApproved } from '@memory/domain/events/upkeep-proposal-approved.event';
@@ -93,10 +94,10 @@ export const memorySubscribers = (
     [TASK_DELETED],
     (event) => checking.onTaskDeleted(TaskId.of(event.taskId)),
   ),
-  subscribing<MemoryUpkeepSwept>(
+  subscribing<MemoryUpkeepSwept | MemoryUpkeepProposed>(
     'memory.notify-upkeep',
-    ['memory-upkeep.swept'],
-    (event) => upkeep.onSwept(event),
+    ['memory-upkeep.swept', 'memory-upkeep.proposed'],
+    (event) => upkeep.onOpened(event),
   ),
   subscribing<MemoryUpkeepSettled>(
     'memory.settle-upkeep-notice',

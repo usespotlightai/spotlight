@@ -26,6 +26,7 @@ const FINDINGS: Record<UpkeepProposal['finding'], string> = {
   'repository-gone': 'the team no longer works in its repository',
   unused: 'no run used it in 90 days',
   wrong: 'another memory says otherwise',
+  'no-effect': 'runs with it end no better than runs without it',
   overlap: 'these memories say the same thing',
 };
 
@@ -66,6 +67,7 @@ export const changeTitleOf = (proposal: UpkeepProposal): string => {
     case 'rejected':
       return DISMISSED;
     case 'approved':
+    case 'applied':
       return `${PAST[proposal.change]} ${named}`;
   }
 };
@@ -73,6 +75,7 @@ export const changeTitleOf = (proposal: UpkeepProposal): string => {
 const STATUSES: Record<UpkeepProposal['state'], ApprovalStatus> = {
   pending: 'pending',
   approved: 'approved',
+  applied: 'approved',
   rejected: 'dismissed',
   lapsed: 'dismissed',
 };

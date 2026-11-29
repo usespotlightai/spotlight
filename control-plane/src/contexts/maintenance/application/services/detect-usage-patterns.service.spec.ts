@@ -11,8 +11,10 @@ import type {
   LinesPort,
   MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
+import type { UsageMemoriesPort } from '@maintenance/application/ports/usage-memories.port';
 import type {
   LatestRunsRead,
+  RunsAfterRead,
   UsageRunsPlace,
   UsageRunsPort,
 } from '@maintenance/application/ports/usage-runs.port';
@@ -27,6 +29,8 @@ import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo
 import type { FailedCheck } from '@maintenance/domain/value-objects/failed-check';
 import type { HandOffRun } from '@maintenance/domain/value-objects/hand-off-run';
 import type {
+  MemoryReview,
+  UsageMemory,
   UsageRun,
   UsageRunsKept,
 } from '@maintenance/domain/value-objects/usage-run';
@@ -37,6 +41,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -82,6 +87,7 @@ const run = (
     agentFingerprint,
     skills: [],
     skillsRead: [],
+    memories: { briefed: [], duringRun: [] },
   };
 };
 
@@ -146,6 +152,10 @@ const detection = (input: {
   line?: MaintainedLine;
   reported?: unknown[];
   reads?: [UsageRunsPlace, LatestRunsRead][];
+  afterReads?: RunsAfterRead[];
+  memories?: readonly UsageMemory[];
+  review?: MemoryReview | null;
+  reviewed?: string[];
   now?: Date;
 }) => {
   const now = input.now ?? NOW;
@@ -158,8 +168,9 @@ const detection = (input: {
         .filter(KEPT[read.kept])
         .slice(-read.count);
     },
-    firstAfter: async (_place, read) =>
-      (input.afterFix ?? [])
+    firstAfter: async (_place, read) => {
+      input.afterReads?.push(read);
+      return (input.afterFix ?? [])
         .filter(
           (each) =>
             KEPT[read.kept](each) &&
@@ -168,7 +179,18 @@ const detection = (input: {
               (each.agentFingerprint !== null &&
                 each.agentFingerprint !== read.otherThan)),
         )
-        .slice(0, read.count),
+        .slice(0, read.count);
+    },
+  };
+  const memories: UsageMemoriesPort = {
+    ofTeam: async (team, ids) =>
+      (input.memories ?? []).filter(
+        (each) => team.teamId.equals(line.teamId) && ids.includes(each.id),
+      ),
+    reviewOf: async (_team, memoryId) => {
+      input.reviewed?.push(memoryId);
+      return input.review ?? null;
+    },
   };
   const lines: LinesPort = {
     line: async () => line,
@@ -231,6 +253,7 @@ const detection = (input: {
     runs,
     handOffs,
     checks,
+    memories,
     corrections,
     work,
     lines,
@@ -290,9 +313,11 @@ describe('detecting usage patterns', () => {
       ['ws_1', 'team_1', 'station_build', 'any', 1],
       ['ws_1', 'team_1', 'station_build', 'priced', 40],
       ['ws_1', 'team_1', 'station_build', 'reads-known', 60],
+      ['ws_1', 'team_1', 'station_build', 'any', 60],
       ['ws_1', 'team_1', 'station_review', 'any', 1],
       ['ws_1', 'team_1', 'station_review', 'priced', 40],
       ['ws_1', 'team_1', 'station_review', 'reads-known', 60],
+      ['ws_1', 'team_1', 'station_review', 'any', 60],
     ]);
   });
 
@@ -1180,5 +1205,215 @@ describe('detecting checks that fail after hand-over', () => {
     expect(reopened?.summary).toBe(
       'Implementation hands over work that fails npm test in acme/api, on 3 tasks since the fix',
     );
+  });
+});
+
+const MEMORY: UsageMemory = {
+  id: 'memory_pnpm',
+  handle: 'M-12',
+  body: 'Use pnpm, not npm.',
+  active: true,
+  activeSince: new Date(NOW.getTime() - 1000 * HOUR_MS),
+};
+
+const MEMORY_KEY = 'usage:ineffective-memory:station_build:memory_pnpm';
+
+const withMemory = (
+  each: UsageRun,
+  accepted: boolean,
+  reached: boolean,
+): UsageRun => ({
+  ...each,
+  cost: null,
+  accepted,
+  memories: { briefed: reached ? [MEMORY.id] : [], duringRun: [] },
+});
+
+const memoryRuns = (input: {
+  withIt: number;
+  acceptedWith: number;
+  without: number;
+  acceptedWithout: number;
+  hoursAgo?: (index: number) => number;
+}): UsageRun[] => {
+  const hoursAgo = input.hoursAgo ?? ((index: number) => 100 - index);
+
+  return [
+    ...Array.from({ length: input.withIt }, (_, index) =>
+      withMemory(run(0.3, hoursAgo(index)), index < input.acceptedWith, true),
+    ),
+    ...Array.from({ length: input.without }, (_, index) =>
+      withMemory(
+        run(0.3, hoursAgo(input.withIt + index)),
+        index < input.acceptedWithout,
+        false,
+      ),
+    ),
+  ];
+};
+
+const NO_BETTER = {
+  withIt: 20,
+  acceptedWith: 4,
+  without: 40,
+  acceptedWithout: 30,
+};
+
+const BETTER = {
+  withIt: 20,
+  acceptedWith: 18,
+  without: 40,
+  acceptedWithout: 20,
+};
+
+const memoryPatternAt = async (
+  patterns: Patterns,
+  runs = memoryRuns(NO_BETTER),
+): Promise<Pattern> => {
+  await detection({
+    patterns,
+    runs: { station_build: runs },
+    memories: [MEMORY],
+  }).sweep();
+  const found = patterns.stored.get(MEMORY_KEY);
+
+  if (!found) {
+    throw new Error('no memory pattern');
+  }
+
+  return found;
+};
+
+describe('detecting memories with no effect', () => {
+  it('adds a pattern about a memory that, at best, helps its runs by less than 10 points', async () => {
+    const patterns = new Patterns();
+    const pattern = await memoryPatternAt(patterns);
+
+    expect(pattern).toMatchObject({ type: 'memory', state: 'surfaced' });
+    expect([...patterns.stored.keys()]).toEqual([MEMORY_KEY]);
+  });
+
+  it('adds none for a memory that is retired, gone or helps', async () => {
+    for (const [memories, described] of [
+      [[{ ...MEMORY, active: false }], NO_BETTER],
+      [[], NO_BETTER],
+      [[MEMORY], BETTER],
+    ] as const) {
+      const patterns = new Patterns();
+
+      await detection({
+        patterns,
+        runs: { station_build: memoryRuns(described) },
+        memories,
+      }).sweep();
+
+      expect(patterns.stored.size).toBe(0);
+    }
+  });
+
+  it('changes nothing when it sweeps the same runs again', async () => {
+    const patterns = new Patterns();
+    const runs = memoryRuns(NO_BETTER);
+    await memoryPatternAt(patterns, runs);
+
+    await detection({
+      patterns,
+      runs: { station_build: runs },
+      memories: [MEMORY],
+    }).sweep();
+
+    expect(patterns.saved).toEqual([]);
+  });
+
+  const fixingAt = async (
+    patterns: Patterns,
+    input: {
+      memory: UsageMemory;
+      review: MemoryReview | null;
+      afterReads?: RunsAfterRead[];
+      reviewed?: string[];
+    },
+  ): Promise<Pattern | undefined> => {
+    const known = await memoryPatternAt(patterns);
+    patterns.stored.set(
+      known.key,
+      known.filed(
+        { kind: 'memory-change', memoryId: MEMORY.id, upkeepId: 'upkeep_1' },
+        NOW,
+      ),
+    );
+
+    await detection({
+      patterns,
+      runs: { station_build: memoryRuns(NO_BETTER) },
+      afterFix: memoryRuns(NO_BETTER),
+      memories: [input.memory],
+      review: input.review,
+      afterReads: input.afterReads,
+      reviewed: input.reviewed,
+      now: new Date(NOW.getTime() + 40 * 24 * HOUR_MS),
+    }).sweep();
+
+    return patterns.stored.get(known.key);
+  };
+
+  it('waits for the team while the change is open, with no time limit, and reads no run after the fix', async () => {
+    for (const state of ['pending', 'approved'] as const) {
+      const afterReads: RunsAfterRead[] = [];
+      const reviewed: string[] = [];
+      const patterns = new Patterns();
+      const pattern = await fixingAt(patterns, {
+        memory: MEMORY,
+        review: { state },
+        afterReads,
+        reviewed,
+      });
+
+      expect(pattern?.state).toBe('fixing');
+      expect(progressOf(pattern)).toBeNull();
+      expect(afterReads).toEqual([]);
+      expect(reviewed).toEqual([MEMORY.id]);
+      expect(patterns.saved).toEqual([]);
+    }
+  });
+
+  it('resolves once the memory is retired, without asking for its review', async () => {
+    const reviewed: string[] = [];
+    const pattern = await fixingAt(new Patterns(), {
+      memory: { ...MEMORY, active: false },
+      review: { state: 'pending' },
+      reviewed,
+    });
+
+    expect(pattern?.state).toBe('resolved');
+    expect(reviewed).toEqual([]);
+  });
+
+  it('resolves once the team applied the change', async () => {
+    const pattern = await fixingAt(new Patterns(), {
+      memory: MEMORY,
+      review: { state: 'applied' },
+    });
+
+    expect(pattern?.state).toBe('resolved');
+  });
+
+  it('is dismissed by the person who kept the memory, until the memory review holds it', async () => {
+    const heldUntil = new Date(NOW.getTime() + 90 * 24 * HOUR_MS);
+    const pattern = await fixingAt(new Patterns(), {
+      memory: MEMORY,
+      review: {
+        state: 'rejected',
+        decidedAt: NOW,
+        decidedBy: UserId.of('user_maya'),
+        heldUntil,
+      },
+    });
+
+    expect(pattern).toMatchObject({
+      state: 'dismissed',
+      dismissal: { by: UserId.of('user_maya'), until: heldUntil },
+      history: { dismissed: 1, closed: 0 },
+    });
   });
 });

@@ -43,6 +43,7 @@ const findingOf = (finding: UsageFinding): UsageFindingDto => ({
   facts: finding.shownFacts.map((each) => ({ ...each })),
   examples: finding.examples.map((each) => ({
     runId: each.runId.value,
+    beganAt: each.beganAt.toISOString(),
     note: each.note,
   })),
 });
@@ -60,6 +61,13 @@ const settlingOf = (
 
   const window: UsageSettleWindow =
     USAGE_DETECTOR_RULES[evidence.detector].settle;
+
+  if (window.kind === 'review') {
+    throw new InconsistentStateError(
+      'pattern',
+      'counts runs settling while it settles by a review',
+    );
+  }
 
   if (window.kind === 'time') {
     if (settling.tasks === null) {
@@ -286,7 +294,11 @@ export class PatternViews {
         ? {
             kind: route.kind,
             taskId: route.kind === 'task' ? route.taskId.value : null,
-            memoryId: route.kind === 'memory' ? route.memoryId : null,
+            memoryId:
+              route.kind === 'memory' || route.kind === 'memory-change'
+                ? route.memoryId
+                : null,
+            upkeepId: route.kind === 'memory-change' ? route.upkeepId : null,
           }
         : null,
       filesTo: pattern.filesTo,

@@ -4,6 +4,7 @@ import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
 import {
   causeOf,
   fixOf,
+  fixPathOf,
   foundByOf,
   historyCheckOf,
   type Pattern,
@@ -11,7 +12,6 @@ import {
   stateOf,
 } from '@/lib/maintenance';
 import { nonEmpty } from '@/lib/non-empty';
-import { taskPath } from '@/lib/task';
 
 type PatternFactsProps = {
   slug: string;
@@ -20,7 +20,7 @@ type PatternFactsProps = {
 };
 
 export function PatternFacts({ slug, teamId, pattern }: PatternFactsProps) {
-  const fixedIn = pattern.route?.taskId ?? null;
+  const fixedIn = fixPathOf(slug, teamId, pattern);
   const fix = fixOf(pattern);
   const historyCheck = historyCheckOf(pattern);
 
@@ -32,10 +32,7 @@ export function PatternFacts({ slug, teamId, pattern }: PatternFactsProps) {
           {fixedIn === null ? (
             stateOf(pattern)
           ) : (
-            <Link
-              to={taskPath(slug, teamId, fixedIn)}
-              className="underline-offset-2 hover:underline"
-            >
+            <Link to={fixedIn} className="underline-offset-2 hover:underline">
               {stateOf(pattern)}
             </Link>
           )}

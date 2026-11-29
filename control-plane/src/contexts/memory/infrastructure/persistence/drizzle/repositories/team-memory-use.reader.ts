@@ -1,6 +1,7 @@
 import type {
   DescribedMemory,
   MemoryUseWindow,
+  TeamMemoryStanding,
   TeamMemoryUse,
   TeamMemoryUsePort,
 } from '@memory/application/ports/team-memory-use.port';
@@ -41,6 +42,41 @@ export class DrizzleTeamMemoryUse implements TeamMemoryUsePort {
       memoryId: row.memoryId,
       handle: MemoryHandle.of(row.handle).value,
       body: row.body,
+    }));
+  }
+
+  async standing(
+    workspaceId: string,
+    teamId: string,
+    memories: readonly string[],
+  ): Promise<readonly TeamMemoryStanding[]> {
+    if (memories.length === 0) {
+      return [];
+    }
+
+    const rows = await this.context.db
+      .select({
+        memoryId: memory.id,
+        handle: memory.handle,
+        body: memory.body,
+        status: memory.status,
+        approvedAt: memory.approvedAt,
+      })
+      .from(memory)
+      .where(
+        and(
+          eq(memory.workspaceId, workspaceId),
+          eq(memory.teamId, teamId),
+          inArray(memory.id, [...memories]),
+        ),
+      );
+
+    return rows.map((row) => ({
+      memoryId: row.memoryId,
+      handle: MemoryHandle.of(row.handle).value,
+      body: row.body,
+      active: row.status === 'active',
+      activeSince: row.approvedAt,
     }));
   }
 

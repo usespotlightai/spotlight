@@ -13,7 +13,11 @@ import type {
   PatternRouteKind,
 } from '@maintenance/domain/value-objects/pattern-route';
 import type { PatternSource } from '@maintenance/domain/value-objects/pattern-source';
-import type { PatternType } from '@maintenance/domain/value-objects/pattern-type';
+import {
+  type CorrectionPatternType,
+  isCorrectionPatternType,
+  type PatternType,
+} from '@maintenance/domain/value-objects/pattern-type';
 import {
   USAGE_DETECTOR_RULES,
   type UsageDetector,
@@ -22,6 +26,7 @@ import type { UsageFinding } from '@maintenance/domain/value-objects/usage-findi
 import type { UsageSettlingProgress } from '@maintenance/domain/value-objects/usage-settling';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -117,6 +122,8 @@ export type UsageSettling =
   | { readonly kind: 'waiting'; readonly progress: UsageSettlingProgress }
   | { readonly kind: 'under' }
   | { readonly kind: 'over'; readonly finding: UsageFinding }
+  | { readonly kind: 'reviewing' }
+  | { readonly kind: 'kept'; readonly by: UserId; readonly until: Date }
   | { readonly kind: 'incomparable' };
 
 interface PatternFields {
@@ -159,6 +166,30 @@ const counted = (count: number): boolean =>
 const inconsistent = (reason: string): InconsistentStateError =>
   new InconsistentStateError('pattern', reason);
 
+const SETTLED_BY_REVIEW: Readonly<
+  Record<UsageSettling['kind'], boolean | null>
+> = {
+  waiting: false,
+  over: false,
+  reviewing: true,
+  kept: true,
+  under: null,
+  incomparable: null,
+};
+
+const settlesByReview = (detector: UsageDetector): boolean =>
+  USAGE_DETECTOR_RULES[detector].settle.kind === 'review';
+
+const ROUTES_OF_ONE_TYPE = [
+  'team',
+  'memory-change',
+] as const satisfies readonly PatternRouteKind[];
+
+const routeFits = (route: PatternRoute, filesTo: PatternRouteKind): boolean =>
+  ROUTES_OF_ONE_TYPE.every(
+    (kind) => (route.kind === kind) === (filesTo === kind),
+  );
+
 const ensureMeetsItsRule = (finding: UsageFinding): void => {
   const { evidence } = USAGE_DETECTOR_RULES[finding.detector];
 
@@ -177,10 +208,24 @@ const ensureConsistentEvidence = (fields: PatternFields): void => {
       throw inconsistent('comes from corrections and has none');
     }
 
+    if (!isCorrectionPatternType(fields.type)) {
+      throw inconsistent(
+        `comes from corrections and is about ${fields.type}, which only the runs show`,
+      );
+    }
+
     return;
   }
 
   const { finding } = evidence;
+
+  const rule = USAGE_DETECTOR_RULES[evidence.detector];
+
+  if (fields.type !== rule.type) {
+    throw inconsistent(
+      `is about ${fields.type}, and its detector finds patterns about ${rule.type}`,
+    );
+  }
 
   if (!finding.stationId.equals(evidence.stationId)) {
     throw inconsistent('has a finding of another station');
@@ -190,9 +235,12 @@ const ensureConsistentEvidence = (fields: PatternFields): void => {
     throw inconsistent('has a key or summary its finding does not give');
   }
 
-  if ((fields.state === 'fixing') !== (evidence.settling !== null)) {
+  if (
+    (fields.state === 'fixing' && rule.settle.kind !== 'review') !==
+    (evidence.settling !== null)
+  ) {
     throw inconsistent(
-      'settles by its measure without being fixed, or the other way round',
+      'counts runs settling without being fixed or while it settles by a review, or the other way round',
     );
   }
 
@@ -200,7 +248,7 @@ const ensureConsistentEvidence = (fields: PatternFields): void => {
     throw inconsistent('counts a negative or broken number of runs settling');
   }
 
-  const byTime = USAGE_DETECTOR_RULES[evidence.detector].settle.kind === 'time';
+  const byTime = rule.settle.kind === 'time';
 
   if (
     evidence.settling &&
@@ -249,6 +297,8 @@ const routeKindOf = (
       return 'search';
     case 'process':
       return source === 'usage' ? 'team' : 'memory';
+    case 'memory':
+      return 'memory-change';
   }
 };
 
@@ -265,7 +315,7 @@ const settlingKept = (fields: PatternFields): PatternEvidence => {
     return evidence;
   }
 
-  if (fields.state !== 'fixing') {
+  if (fields.state !== 'fixing' || settlesByReview(evidence.detector)) {
     return evidence.settling === null
       ? evidence
       : { ...evidence, settling: null };
@@ -288,7 +338,7 @@ export class Pattern extends EventRecorder {
     input: PatternPlace & {
       key: string;
       summary: string;
-      type: PatternType;
+      type: CorrectionPatternType;
       member: PatternMember;
       surfaces: boolean;
     },
@@ -389,13 +439,16 @@ export class Pattern extends EventRecorder {
       throw inconsistent('is filed without its task');
     }
 
+    if (fields.state === 'fixing' && fields.route === null) {
+      throw inconsistent('is being fixed without saying where');
+    }
+
     if (
       fields.route !== null &&
-      (fields.route.kind === 'team') !==
-        (routeKindOf(fields.type, fields.evidence.source) === 'team')
+      !routeFits(fields.route, routeKindOf(fields.type, fields.evidence.source))
     ) {
       throw inconsistent(
-        'went to the team without being a usage pattern about how the team works, or the other way round',
+        'went to the team or to a memory change without being a usage pattern about how the team works or about a memory, or the other way round',
       );
     }
 
@@ -630,7 +683,17 @@ export class Pattern extends EventRecorder {
       );
     }
 
+    const byReview = SETTLED_BY_REVIEW[settling.kind];
+
+    if (byReview !== null && byReview !== settlesByReview(evidence.detector)) {
+      throw new InvalidPatternError(
+        `settles by ${USAGE_DETECTOR_RULES[evidence.detector].settle.kind}, and is ${settling.kind} only when it settles ${byReview ? 'by a review' : 'over runs or time'}`,
+      );
+    }
+
     switch (settling.kind) {
+      case 'reviewing':
+        return this;
       case 'waiting': {
         if (sameProgress(evidence.settling, settling.progress)) {
           return this;
@@ -644,6 +707,8 @@ export class Pattern extends EventRecorder {
         return this.with({ state: 'resolved' });
       case 'incomparable':
         return this.withdrawn();
+      case 'kept':
+        return this.dismissedAt(settling.by, now, settling.until);
       case 'over':
         ensureMeetsItsRule(settling.finding);
 
@@ -713,14 +778,30 @@ export class Pattern extends EventRecorder {
 
   filed(route: PatternRoute, now: Date): Pattern {
     this.ensureFileable(now);
+    this.ensureRouteFits(route);
 
-    if ((route.kind === 'team') !== (this.filesTo === 'team')) {
+    return this.settledFiled(route, now);
+  }
+
+  private ensureRouteFits(route: PatternRoute): void {
+    if (!routeFits(route, this.filesTo)) {
       throw new InvalidPatternError(
-        'goes to the team only when the runs show how the team works',
+        'goes to the team only when the runs show how the team works, and to a memory change only when it is about a memory',
       );
     }
 
-    return this.settledFiled(route, now);
+    const { evidence } = this.s;
+
+    if (
+      route.kind === 'memory-change' &&
+      (evidence.source !== 'usage' ||
+        route.memoryId !== evidence.finding.subject ||
+        !nonEmpty(route.upkeepId.trim()))
+    ) {
+      throw new InvalidPatternError(
+        'about a memory goes to a change of that same memory',
+      );
+    }
   }
 
   private holdsClaim(claimedAt: Date): boolean {
@@ -908,7 +989,8 @@ export class Pattern extends EventRecorder {
 
     return (
       dismissal !== null &&
-      ((finding.from.getTime() > dismissal.at.getTime() &&
+      ((!settlesByReview(finding.detector) &&
+        finding.from.getTime() > dismissal.at.getTime() &&
         finding.measure.value >= finding.measure.threshold * COMEBACK_TIMES) ||
         now.getTime() >= dismissal.until.getTime())
     );
@@ -920,7 +1002,11 @@ export class Pattern extends EventRecorder {
     return since === null || member.at.getTime() > since.getTime();
   }
 
-  private dismissedAt(by: UserId | null, now: Date): Pattern {
+  private dismissedAt(
+    by: UserId | null,
+    now: Date,
+    until = new Date(now.getTime() + DISMISSED_FOR_MS),
+  ): Pattern {
     const history =
       by === null
         ? { ...this.s.history, closed: this.s.history.closed + 1 }
@@ -930,11 +1016,7 @@ export class Pattern extends EventRecorder {
       state: 'dismissed',
       route: null,
       fixingSince: null,
-      dismissal: {
-        by,
-        at: now,
-        until: new Date(now.getTime() + DISMISSED_FOR_MS),
-      },
+      dismissal: { by, at: now, until },
     });
     dismissed.record(new PatternSettled(this.s.id, this.s.teamId, 'dismissed'));
     return dismissed;

@@ -477,12 +477,14 @@ const findingOf = (change: Partial<UsageFindingParts> = {}): UsageFinding =>
       {
         runId: RunId.of('run_1'),
         taskId: TaskId.of('task_1'),
+        beganAt: at(-1),
         note: '$2.10, accepted',
         output: null,
       },
       {
         runId: RunId.of('run_2'),
         taskId: TaskId.of('task_2'),
+        beganAt: at(-1),
         note: '$1.90, accepted',
         output: null,
       },
@@ -749,6 +751,7 @@ describe('a pattern from usage', () => {
     const examples = Array.from({ length: 4 }, (_, index) => ({
       runId: RunId.of(`run_${index}`),
       taskId: TaskId.of(`task_${index}`),
+      beganAt: at(-1),
       note: '$2.10, accepted',
       output: null,
     }));
@@ -979,8 +982,8 @@ describe('a pattern from usage', () => {
     expect(() =>
       Pattern.rehydrate({ ...fields, key: 'usage:cost-outlier:other' }),
     ).toThrow(InconsistentStateError);
-    expect(Pattern.rehydrate({ ...fields, type: 'codebase' }).type).toBe(
-      'codebase',
+    expect(() => Pattern.rehydrate({ ...fields, type: 'codebase' })).toThrow(
+      InconsistentStateError,
     );
     expect(() =>
       Pattern.rehydrate({
@@ -1033,6 +1036,7 @@ const bounceOf = (change: Partial<UsageFindingParts> = {}): UsageFinding =>
       {
         runId: RunId.of('run_9'),
         taskId: TaskId.of('task_9'),
+        beganAt: at(-1),
         note: '“The tests do not pass.”',
         output: null,
       },
@@ -1224,12 +1228,14 @@ const checksFindingOf = (
       {
         runId: RunId.of('run_3'),
         taskId: TaskId.of('task_3'),
+        beganAt: at(-1),
         note: 'Failed after hand-over on Nov 28',
         output: 'FAIL src/settings.spec.ts',
       },
       {
         runId: RunId.of('run_2'),
         taskId: TaskId.of('task_2'),
+        beganAt: at(-1),
         note: 'Failed after hand-over on Nov 27',
         output: null,
       },
@@ -1341,6 +1347,7 @@ describe('a pattern from checks that fail after hand-over', () => {
           {
             runId: RunId.of('run_3'),
             taskId: TaskId.of('task_3'),
+            beganAt: at(-1),
             note: 'Failed after hand-over on Nov 28',
             output: '  ',
           },
@@ -1418,5 +1425,219 @@ describe('a pattern from checks that fail after hand-over', () => {
         true,
       ).state,
     ).toBe('surfaced');
+  });
+});
+
+const MEMORY_ID = 'memory_pnpm';
+
+const memoryFinding = (change: Partial<UsageFindingParts> = {}) =>
+  findingOf({
+    detector: 'ineffective-memory',
+    subject: MEMORY_ID,
+    summary: 'M-12 does not help runs at Implementation',
+    measure: { value: 14, threshold: 10, unit: 'runs reached', currency: null },
+    runs: 14,
+    tasks: 4,
+    agentFingerprint: null,
+    ...change,
+  });
+
+describe('a pattern about a memory', () => {
+  it('is keyed by its detector, station and memory, and is about a memory', () => {
+    const pattern = found(memoryFinding());
+
+    expect(pattern.key).toBe(
+      'usage:ineffective-memory:station_build:memory_pnpm',
+    );
+    expect(pattern.type).toBe('memory');
+    expect(pattern.rank(NOW)).toBeCloseTo(1.4);
+  });
+
+  it('is found only on 10 runs of 2 tasks', () => {
+    expect(() =>
+      found(memoryFinding({ runs: 9, measure: memoryFinding().measure })),
+    ).toThrow(InvalidPatternError);
+    expect(() => found(memoryFinding({ tasks: 1 }))).toThrow(
+      InvalidPatternError,
+    );
+  });
+
+  it('names its memory, and a finding of a detector without subjects names none', () => {
+    expect(() => memoryFinding({ subject: null })).toThrow(InvalidPatternError);
+    expect(() => memoryFinding({ subject: ' ' })).toThrow(InvalidPatternError);
+    expect(() => findingOf({ subject: MEMORY_ID })).toThrow(
+      InvalidPatternError,
+    );
+  });
+
+  const CHANGE = {
+    kind: 'memory-change',
+    memoryId: MEMORY_ID,
+    upkeepId: 'upkeep_1',
+  } as const;
+  const PERSON = UserId.of('user_maya');
+  const filedNow = () => found(memoryFinding()).filed(CHANGE, NOW);
+
+  it('is filed only to a change of its own memory, and then waits for its review without counting runs', () => {
+    const pattern = found(memoryFinding());
+
+    expect(() => pattern.filed({ kind: 'search' }, NOW)).toThrow(
+      InvalidPatternError,
+    );
+    expect(() =>
+      pattern.filed({ kind: 'memory', memoryId: MEMORY_ID }, NOW),
+    ).toThrow(InvalidPatternError);
+    expect(() =>
+      pattern.filed({ ...CHANGE, memoryId: 'memory_other' }, NOW),
+    ).toThrow(InvalidPatternError);
+    expect(() => pattern.filed({ ...CHANGE, upkeepId: ' ' }, NOW)).toThrow(
+      InvalidPatternError,
+    );
+    expect(() => pattern.claimedForSearch(NOW)).toThrow(InvalidPatternError);
+    expect(() => surfaced().filed(CHANGE, NOW)).toThrow(InvalidPatternError);
+
+    const filed = filedNow();
+
+    expect(filed).toMatchObject({
+      state: 'fixing',
+      fixingSince: NOW,
+      route: CHANGE,
+    });
+    expect(settlingIn(filed)).toBeNull();
+    expect(filed.settledBy({ kind: 'reviewing' }, at(400))).toBe(filed);
+  });
+
+  it('settles only by its review, never by runs', () => {
+    const filed = filedNow();
+
+    expect(() =>
+      filed.settledBy(
+        {
+          kind: 'waiting',
+          progress: { runs: 0, tasks: null, waitingFor: 'runs' },
+        },
+        at(1),
+      ),
+    ).toThrow(InvalidPatternError);
+    expect(() =>
+      filed.settledBy({ kind: 'over', finding: memoryFinding() }, at(1)),
+    ).toThrow(InvalidPatternError);
+
+    const costly = found().filed({ kind: 'search' }, NOW);
+
+    expect(() => costly.settledBy({ kind: 'reviewing' }, at(1))).toThrow(
+      InvalidPatternError,
+    );
+    expect(() =>
+      costly.settledBy({ kind: 'kept', by: PERSON, until: at(90) }, at(1)),
+    ).toThrow(InvalidPatternError);
+  });
+
+  it('is dismissed by the person who kept the memory, until the memory review holds it', () => {
+    const filed = filedNow();
+    filed.pullEvents();
+    const kept = filed.settledBy(
+      { kind: 'kept', by: PERSON, until: at(95) },
+      at(5),
+    );
+
+    expect(kept).toMatchObject({
+      state: 'dismissed',
+      route: null,
+      fixingSince: null,
+      dismissal: { by: PERSON, at: at(5), until: at(95) },
+      history: { filed: 1, closed: 0, dismissed: 1 },
+    });
+    expect(settlingIn(kept)).toBeNull();
+    expect(kept.pullEvents()).toMatchObject([
+      { kind: 'pattern.settled', state: 'dismissed' },
+    ]);
+  });
+
+  it('comes back only once the memory review stops holding it, however often its memory reaches the runs', () => {
+    const kept = filedNow().settledBy(
+      { kind: 'kept', by: PERSON, until: at(95) },
+      at(5),
+    );
+    const often = memoryFinding({
+      from: at(6),
+      to: at(94),
+      runs: 60,
+      measure: {
+        value: 60,
+        threshold: 10,
+        unit: 'runs reached',
+        currency: null,
+      },
+    });
+
+    expect(kept.measured(often, at(94), true).state).toBe('dismissed');
+    expect(kept.measured(memoryFinding(), at(95), true).state).toBe('surfaced');
+  });
+
+  it('comes back only after its dismissal when a person dismissed it, however often its memory reaches the runs', () => {
+    const dismissed = found(memoryFinding()).dismissed(PERSON, NOW);
+    const often = memoryFinding({
+      from: at(1),
+      to: at(2),
+      runs: 60,
+      measure: {
+        value: 60,
+        threshold: 10,
+        unit: 'runs reached',
+        currency: null,
+      },
+    });
+
+    expect(dismissed.measured(often, at(2), true).state).toBe('dismissed');
+    expect(
+      dismissed.measured(often, at(DISMISSED_FOR_MS / DAY_MS), true).state,
+    ).toBe('surfaced');
+  });
+
+  it('resolves once its memory change is applied or the memory is gone', () => {
+    expect(filedNow().settledBy({ kind: 'under' }, at(1)).state).toBe(
+      'resolved',
+    );
+  });
+
+  it('is fixed by a memory change only when it is about a memory', () => {
+    const filed = fieldsOf(filedNow());
+    const { evidence } = filed;
+
+    if (evidence.source !== 'usage') {
+      throw new Error('the pattern does not come from usage');
+    }
+
+    expect(Pattern.rehydrate(filed).route).toEqual(CHANGE);
+    expect(() => Pattern.rehydrate({ ...filed, route: null })).toThrow(
+      InconsistentStateError,
+    );
+    expect(() =>
+      Pattern.rehydrate({
+        ...fieldsOf(found().filed({ kind: 'search' }, NOW)),
+        route: CHANGE,
+      }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Pattern.rehydrate({
+        ...filed,
+        evidence: {
+          ...evidence,
+          settling: { runs: 0, tasks: null, waitingFor: 'runs' },
+        },
+      }),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('is never about a memory when it comes from corrections, and its type follows its detector', () => {
+    const fields = fieldsOf(found(memoryFinding()));
+
+    expect(() => Pattern.rehydrate({ ...fields, type: 'station' })).toThrow(
+      InconsistentStateError,
+    );
+    expect(() =>
+      Pattern.rehydrate({ ...fieldsOf(surfaced()), type: 'memory' }),
+    ).toThrow(InconsistentStateError);
   });
 });

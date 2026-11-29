@@ -31,6 +31,7 @@ const usageRunOf = (run: StationRunUsage): UsageRun => ({
   agentFingerprint: run.agentFingerprint,
   skills: run.skills,
   skillsRead: run.skillsRead,
+  memories: run.memories,
 });
 
 export class UsageRuns implements UsageRunsPort {

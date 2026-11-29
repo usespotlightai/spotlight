@@ -74,6 +74,7 @@ import {
   REPOSITORY_PATHS,
   type RepositoryPathsPort,
 } from '@memory/application/ports/repository-paths.port';
+import { RETIREMENT_PROPOSALS } from '@memory/application/ports/retirement-proposals.port';
 import {
   REVIEWS,
   type ReviewsPort,
@@ -118,6 +119,7 @@ import { ProposedMemories } from '@memory/application/services/proposed-memories
 import { RecalledMemoryViews } from '@memory/application/services/recalled-memory-views.service';
 import { RecordMemoryUses } from '@memory/application/services/record-memory-uses.service';
 import { RecordRunMemoryUses } from '@memory/application/services/record-run-memory-uses.service';
+import { RetirementProposals } from '@memory/application/services/retirement-proposals.service';
 import { RunProposing } from '@memory/application/services/run-proposing.service';
 import { RunnerMemoryLoader } from '@memory/application/services/runner-memory-loader.service';
 import { TeamMemoryLoader } from '@memory/application/services/team-memory-loader.service';
@@ -560,6 +562,17 @@ export const MEMORY_PROVIDERS: readonly Provider[] = [
   },
   { provide: MEMORY_USES, useClass: DrizzleMemoryUses },
   { provide: TEAM_MEMORY_USE, useClass: DrizzleTeamMemoryUse },
+  {
+    provide: RETIREMENT_PROPOSALS,
+    inject: [MEMORIES, MEMORY_UPKEEPS, TRANSACTION, ID_GENERATOR, CLOCK],
+    useFactory: (
+      memories: MemoryRepository,
+      upkeeps: MemoryUpkeepRepository,
+      transaction: TransactionPort,
+      ids: IdGeneratorPort,
+      clock: ClockPort,
+    ) => new RetirementProposals(memories, upkeeps, transaction, ids, clock),
+  },
   {
     provide: PROPOSED_MEMORIES,
     inject: [MEMORY_PROPOSAL_SETS, TRANSACTION, ID_GENERATOR, CLOCK],

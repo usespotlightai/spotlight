@@ -29,11 +29,26 @@ export interface MemoryRoute {
   readonly summary: string;
 }
 
-export type SearchOutcome =
-  | { readonly outcome: 'requested' }
-  | { readonly outcome: 'refused'; readonly reason: string };
+export interface RetirementRoute {
+  readonly workspaceId: WorkspaceId;
+  readonly teamId: TeamId;
+  readonly memoryId: string;
+  readonly reason: string;
+}
+
+interface Refused {
+  readonly outcome: 'refused';
+  readonly reason: string;
+}
+
+export type RouteOutcome = { readonly outcome: 'requested' } | Refused;
+
+export type RetirementOutcome =
+  | { readonly outcome: 'proposed'; readonly upkeepId: string }
+  | Refused;
 
 export interface RoutesPort {
-  search(route: SearchRoute): Promise<SearchOutcome>;
+  search(route: SearchRoute): Promise<RouteOutcome>;
   remember(route: MemoryRoute): Promise<string>;
+  retire(route: RetirementRoute): Promise<RetirementOutcome>;
 }

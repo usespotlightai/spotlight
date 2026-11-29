@@ -12,6 +12,11 @@ interface StationRunTokens {
   readonly cacheWrite: number | null;
 }
 
+interface StationRunMemories {
+  readonly briefed: readonly string[];
+  readonly duringRun: readonly string[];
+}
+
 export interface StationRunUsage {
   readonly runId: string;
   readonly taskId: string;
@@ -24,6 +29,7 @@ export interface StationRunUsage {
   readonly agentFingerprint: string | null;
   readonly skills: readonly string[];
   readonly skillsRead: readonly string[] | null;
+  readonly memories: StationRunMemories;
 }
 
 export interface StationRunsPlace {

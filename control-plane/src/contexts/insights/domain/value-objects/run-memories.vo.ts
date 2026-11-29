@@ -94,6 +94,10 @@ export class RunMemories {
     return this.byVia.delivered;
   }
 
+  get duringRun(): readonly MemoryReference[] {
+    return inOrder(LOOKED_UP.flatMap((via) => this.byVia[via]));
+  }
+
   get cutThenRead(): readonly MemoryReference[] {
     return this.byVia.cut.filter((memory) =>
       LOOKED_UP.some((via) => this.byVia[via].includes(memory)),

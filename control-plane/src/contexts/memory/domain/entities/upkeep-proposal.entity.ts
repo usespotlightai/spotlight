@@ -14,7 +14,7 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 const MAX_UPKEEP_REASON = 500;
 
 const FINDINGS_OF: Record<UpkeepChange, readonly UpkeepFinding[]> = {
-  retire: ['path-gone', 'repository-gone', 'unused', 'wrong'],
+  retire: ['path-gone', 'repository-gone', 'unused', 'wrong', 'no-effect'],
   merge: ['overlap'],
 };
 
@@ -164,15 +164,23 @@ export class UpkeepProposal {
     return new UpkeepProposal({ ...this.s, state: 'rejected', decision });
   }
 
+  applied(): UpkeepProposal {
+    return this.settledApproval('applied');
+  }
+
   lapse(): UpkeepProposal {
+    return this.settledApproval('lapsed');
+  }
+
+  private settledApproval(state: 'applied' | 'lapsed'): UpkeepProposal {
     if (this.s.state !== 'approved') {
       throw new InconsistentStateError(
         'memory upkeep proposal',
-        `lapses only once approved, and is ${this.s.state}`,
+        `is ${state} only once approved, and is ${this.s.state}`,
       );
     }
 
-    return new UpkeepProposal({ ...this.s, state: 'lapsed' });
+    return new UpkeepProposal({ ...this.s, state });
   }
 
   private assertPending(): void {

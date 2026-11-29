@@ -74,6 +74,10 @@ import {
   type RunCountsPort,
 } from '@maintenance/application/ports/run-counts.port';
 import {
+  USAGE_MEMORIES,
+  type UsageMemoriesPort,
+} from '@maintenance/application/ports/usage-memories.port';
+import {
   USAGE_RUNS,
   type UsageRunsPort,
 } from '@maintenance/application/ports/usage-runs.port';
@@ -120,6 +124,7 @@ import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.
 import { People } from '@maintenance/infrastructure/acl/people.adapter';
 import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
 import { RunCounts } from '@maintenance/infrastructure/acl/run-counts.adapter';
+import { UsageMemories } from '@maintenance/infrastructure/acl/usage-memories.adapter';
 import { UsageRuns } from '@maintenance/infrastructure/acl/usage-runs.adapter';
 import { Work } from '@maintenance/infrastructure/acl/work.adapter';
 import { MAINTENANCE_PAYLOAD_TYPES } from '@maintenance/infrastructure/events/maintenance-payload-types';
@@ -135,6 +140,14 @@ import {
   PROPOSED_MEMORIES,
   type ProposedMemoriesPort,
 } from '@memory/application/ports/proposed-memories.port';
+import {
+  RETIREMENT_PROPOSALS,
+  type RetirementProposalsPort,
+} from '@memory/application/ports/retirement-proposals.port';
+import {
+  TEAM_MEMORY_USE,
+  type TeamMemoryUsePort,
+} from '@memory/application/ports/team-memory-use.port';
 import type { Provider, Type } from '@nestjs/common';
 import { bindCommandHandler } from '@platform/cqrs/bind-command-handler';
 import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
@@ -229,11 +242,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: ROUTES,
-    inject: [STATION_SEARCH_REQUESTS, PROPOSED_MEMORIES],
+    inject: [STATION_SEARCH_REQUESTS, PROPOSED_MEMORIES, RETIREMENT_PROPOSALS],
     useFactory: (
       searches: StationSearchRequestsPort,
       memories: ProposedMemoriesPort,
-    ) => new Routes(searches, memories),
+      retirements: RetirementProposalsPort,
+    ) => new Routes(searches, memories, retirements),
   },
   {
     provide: RUN_COUNTS,
@@ -255,6 +269,14 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     inject: [STATION_WINDOW_RUNS, RUN_CHECK_FAILURES],
     useFactory: (runs: StationWindowRunsPort, checks: RunCheckFailuresPort) =>
       new HandedOverChecks(runs, checks),
+  },
+  {
+    provide: USAGE_MEMORIES,
+    inject: [TEAM_MEMORY_USE, RETIREMENT_PROPOSALS],
+    useFactory: (
+      memories: TeamMemoryUsePort,
+      retirements: RetirementProposalsPort,
+    ) => new UsageMemories(memories, retirements),
   },
   {
     provide: CORRECTION_GROUPER,
@@ -415,6 +437,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       USAGE_RUNS,
       HAND_OFFS,
       HANDED_OVER_CHECKS,
+      USAGE_MEMORIES,
       CORRECTIONS,
       WORK,
       LINES,
@@ -427,6 +450,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       runs: UsageRunsPort,
       handOffs: HandOffsPort,
       checks: HandedOverChecksPort,
+      memories: UsageMemoriesPort,
       corrections: CorrectionRepository,
       work: WorkPort,
       lines: LinesPort,
@@ -439,6 +463,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         runs,
         handOffs,
         checks,
+        memories,
         corrections,
         work,
         lines,

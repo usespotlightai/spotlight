@@ -4,6 +4,7 @@ import type { Pattern } from '@/lib/maintenance';
 import { daysAgo, hoursAgo } from '@/mocks/clock';
 import { entryOf } from '@/mocks/entry';
 import { api, json, notFound, problem } from '@/mocks/http';
+import { UPKEEP_ID } from '@/mocks/world/memory-upkeeps';
 import {
   patternRecords,
   lineMaintenanceOf,
@@ -13,13 +14,16 @@ import {
 const detailOf = (record: Parameters<typeof patternDetailOf>[0]) =>
   patternDetailOf(record, Object.values(patternRecords()));
 
+const MEMORY_UNDER_REVIEW = 'memory_billing';
+
 const filed = (pattern: Pattern): Pattern => {
   const state: Pattern['state'] =
     pattern.filesTo === 'task' ? 'filed' : 'fixing';
   const route = {
     kind: pattern.filesTo,
     taskId: pattern.filesTo === 'task' ? 'task_billing' : null,
-    memoryId: null,
+    memoryId: pattern.filesTo === 'memory-change' ? MEMORY_UNDER_REVIEW : null,
+    upkeepId: pattern.filesTo === 'memory-change' ? UPKEEP_ID : null,
   };
 
   if (pattern.source === 'corrections') {
@@ -32,16 +36,18 @@ const filed = (pattern: Pattern): Pattern => {
     route,
     fixingSince: hoursAgo(0),
     settling:
-      pattern.filesTo === 'team' ||
-      pattern.detector === 'checks-after-hand-over'
-        ? { window: 'time', runs: 0, tasks: 0, settlesAt: daysAgo(-14) }
-        : {
-            window: 'runs',
-            runs: 0,
-            needs: 10,
-            waitingFor: 'runs-on-new-config',
-            everyRunCountsAt: daysAgo(-14),
-          },
+      pattern.filesTo === 'memory-change'
+        ? null
+        : pattern.filesTo === 'team' ||
+            pattern.detector === 'checks-after-hand-over'
+          ? { window: 'time', runs: 0, tasks: 0, settlesAt: daysAgo(-14) }
+          : {
+              window: 'runs',
+              runs: 0,
+              needs: 10,
+              waitingFor: 'runs-on-new-config',
+              everyRunCountsAt: daysAgo(-14),
+            },
   };
 };
 

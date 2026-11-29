@@ -1,10 +1,13 @@
 import type {
   MemoryRoute,
+  RetirementOutcome,
+  RetirementRoute,
   RoutesPort,
-  SearchOutcome,
+  RouteOutcome,
   SearchRoute,
 } from '@maintenance/application/ports/routes.port';
 import type { ProposedMemoriesPort } from '@memory/application/ports/proposed-memories.port';
+import type { RetirementProposalsPort } from '@memory/application/ports/retirement-proposals.port';
 import type { StationSearchRequestsPort } from '@replays/application/ports/station-search-requests.port';
 
 const candidateNameOf = (route: SearchRoute): string =>
@@ -17,9 +20,10 @@ export class Routes implements RoutesPort {
   constructor(
     private readonly searches: StationSearchRequestsPort,
     private readonly memories: ProposedMemoriesPort,
+    private readonly retirements: RetirementProposalsPort,
   ) {}
 
-  async search(route: SearchRoute): Promise<SearchOutcome> {
+  async search(route: SearchRoute): Promise<RouteOutcome> {
     const outcome = await this.searches.request({
       workspaceId: route.workspaceId.value,
       teamId: route.teamId.value,
@@ -44,6 +48,15 @@ export class Routes implements RoutesPort {
       runId: route.runId.value,
       notes: route.notes,
       body: route.summary,
+    });
+  }
+
+  retire(route: RetirementRoute): Promise<RetirementOutcome> {
+    return this.retirements.propose({
+      workspaceId: route.workspaceId.value,
+      teamId: route.teamId.value,
+      memoryId: route.memoryId,
+      reason: route.reason,
     });
   }
 }

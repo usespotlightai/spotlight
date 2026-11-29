@@ -1,0 +1,423 @@
+import { randomUUID } from 'node:crypto';
+
+import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
+import type { INestApplication } from '@nestjs/common';
+import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
+import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { firstOf } from '@shared-kernel/domain/item-at';
+import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { and, eq, sql } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { openApp, served, TEST_USER_HEADER } from './support/app';
+import { bodyOf } from './support/body';
+import { eventually } from './support/eventually';
+import * as schema from './support/schema';
+import { insertStations } from './support/stations';
+import { type CreatedTeam, createTeam } from './support/team';
+
+const HOUR_MS = 60 * 60 * 1000;
+
+interface PatternBody {
+  readonly id: string;
+  readonly key: string;
+  readonly source: string;
+  readonly detector: string | null;
+  readonly type: string;
+  readonly state: string;
+  readonly summary: string;
+  readonly seen: number;
+  readonly tasks: number;
+  readonly route: {
+    readonly kind: string;
+    readonly memoryId: string | null;
+    readonly upkeepId: string | null;
+  } | null;
+  readonly finding: {
+    readonly facts: readonly {
+      readonly label: string;
+      readonly value: string;
+    }[];
+    readonly examples: readonly {
+      readonly runId: string;
+      readonly beganAt: string;
+      readonly note: string;
+    }[];
+  } | null;
+  readonly settling: {
+    readonly runs: number;
+    readonly waitingFor: string;
+  } | null;
+  readonly dismissedUntil: string | null;
+}
+
+interface LineBody {
+  readonly patterns: readonly PatternBody[];
+}
+
+interface DetailBody {
+  readonly pattern: PatternBody;
+}
+
+let app: INestApplication;
+let db: DrizzleDatabase;
+let team: CreatedTeam;
+let detection: DetectUsagePatterns;
+let lineId: string;
+let stationId: string;
+let memoryId: string;
+let keptId: string;
+
+const ranAt = async (input: {
+  beganAt: Date;
+  taskId: string;
+  accepted: boolean;
+  briefed: boolean;
+}): Promise<void> => {
+  const endedAt = new Date(input.beganAt.getTime() + 10 * 60 * 1000);
+
+  await db.insert(schema.runFact).values({
+    runId: `run_${randomUUID()}`,
+    workspaceId: team.workspaceId.value,
+    teamId: team.teamId.value,
+    lineId,
+    stationId,
+    taskId: input.taskId,
+    harness: 'claude-code',
+    model: 'claude-sonnet-4-5',
+    effort: 'medium',
+    repositories: ['acme/api'],
+    skills: [],
+    fingerprint: 'a'.repeat(64),
+    agentFingerprint: 'a'.repeat(64),
+    startedAt: input.beganAt,
+    endedAt,
+    beganAt: input.beganAt,
+    queuedMs: 0,
+    runningMs: 10 * 60 * 1000,
+    endedAs: 'completed',
+    ending: 'completed',
+    resolution: 'other',
+    ran: true,
+    ranAConfig: false,
+    runNumber: 1,
+    asked: false,
+    decidingAction: input.accepted ? 'accepted' : 'sent-back',
+    decidingActionAt: endedAt,
+    decidingActionBy: team.owner.value,
+    usageRecorded: false,
+    steps: 40,
+    errors: 0,
+    changedLines: 12,
+    dismissals: [],
+    memories: {
+      briefed: input.briefed ? [memoryId, keptId] : [],
+      cut: [],
+      read: [],
+      recalled: [],
+      delivered: [],
+      cutThenRead: [],
+      used: input.briefed,
+    },
+  });
+};
+
+const ran = async (input: {
+  withIt: number;
+  acceptedWith: number;
+  without: number;
+  acceptedWithout: number;
+  at: (index: number) => Date;
+}): Promise<void> => {
+  for (let index = 0; index < input.withIt + input.without; index += 1) {
+    const briefed = index < input.withIt;
+    const position = briefed ? index : index - input.withIt;
+
+    await ranAt({
+      beganAt: input.at(index),
+      taskId: `task_${index % 4}`,
+      briefed,
+      accepted:
+        position < (briefed ? input.acceptedWith : input.acceptedWithout),
+    });
+  }
+};
+
+const memoryPattern = async (about: string): Promise<PatternBody> => {
+  const line = bodyOf<LineBody>(
+    await served(app)
+      .get(
+        `/api/teams/${team.teamId.value}/lines/${lineId}/maintenance/patterns`,
+      )
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(200),
+  );
+  const found = line.patterns.find(
+    (each) =>
+      each.detector === 'ineffective-memory' && each.key.endsWith(about),
+  );
+
+  if (!found) {
+    throw new Error(`no pattern about ${about} on the line`);
+  }
+
+  return found;
+};
+
+const filedNow = async (patternId: string): Promise<DetailBody> =>
+  bodyOf<DetailBody>(
+    await served(app)
+      .post(
+        `/api/teams/${team.teamId.value}/maintenance/patterns/${patternId}/file`,
+      )
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(200),
+  );
+
+const proposalOf = async (about: string) => {
+  const found = (
+    await db
+      .select()
+      .from(schema.memoryUpkeepProposal)
+      .innerJoin(
+        schema.memoryUpkeep,
+        eq(schema.memoryUpkeep.id, schema.memoryUpkeepProposal.upkeepId),
+      )
+      .where(eq(schema.memoryUpkeep.teamId, team.teamId.value))
+  ).find((each) => each.memory_upkeep_proposal.memoryIds.includes(about));
+
+  if (!found) {
+    throw new Error(`no proposal to retire ${about}`);
+  }
+
+  return found;
+};
+
+const decided = async (about: string, verb: 'approve' | 'reject') => {
+  const proposal = await proposalOf(about);
+
+  await served(app)
+    .post(
+      `/api/teams/${team.teamId.value}/memory-upkeep/${proposal.memory_upkeep.id}/proposals/${proposal.memory_upkeep_proposal.id}/${verb}`,
+    )
+    .set(TEST_USER_HEADER, team.owner.value)
+    .expect(200);
+};
+
+const versionOf = async (patternId: string): Promise<number | undefined> =>
+  firstOf(
+    await db
+      .select({ version: schema.pattern.version })
+      .from(schema.pattern)
+      .where(eq(schema.pattern.id, patternId)),
+  )?.version;
+
+beforeAll(async () => {
+  app = await openApp();
+  detection = app.get(DetectUsagePatterns);
+  db = app.get(DRIZZLE);
+  team = await createTeam(
+    db,
+    app.get(DrizzleTaskRepository),
+    `memory-${randomUUID().slice(0, 8)}`,
+  );
+  lineId = team.line.id.value;
+  stationId = randomUUID();
+  await db
+    .update(schema.station)
+    .set({ position: 2 })
+    .where(
+      and(
+        eq(schema.station.lineId, lineId),
+        eq(schema.station.kind, 'completed'),
+      ),
+    );
+  await insertStations(db, {
+    id: stationId,
+    workspaceId: team.workspaceId.value,
+    lineId,
+    key: 'build',
+    name: 'Implementation',
+    position: 1,
+    kind: 'work',
+  });
+  memoryId = randomUUID();
+  keptId = randomUUID();
+  for (const [id, body] of [
+    [
+      memoryId,
+      'Use pnpm, not npm, in the web folder.\nThe lockfile is pnpm-lock.yaml.',
+    ],
+    [keptId, 'Name branches after the task.'],
+  ]) {
+    await db.insert(schema.memory).values({
+      id,
+      handle: sql`nextval('memory_handle_seq')`,
+      workspaceId: team.workspaceId.value,
+      kind: 'preference',
+      body,
+      teamId: team.teamId.value,
+      paths: [],
+      source: 'person',
+      approvedById: team.owner.value,
+      approvedAt: new Date(Date.now() - 400 * HOUR_MS),
+    });
+  }
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+const upkeepNotice = async (upkeepId: string) =>
+  firstOf(
+    await db
+      .select()
+      .from(schema.notice)
+      .where(
+        and(
+          eq(schema.notice.teamId, team.teamId.value),
+          eq(schema.notice.subject, `memory-upkeep ${upkeepId}`),
+        ),
+      ),
+  );
+
+describe('maintenance of a memory with no effect', () => {
+  it('surfaces a memory that does not help, proposes retiring it to the team and follows the team’s decision', async () => {
+    const now = Date.now();
+    await ran({
+      withIt: 20,
+      acceptedWith: 4,
+      without: 40,
+      acceptedWithout: 30,
+      at: (index) => new Date(now - (100 - index) * HOUR_MS),
+    });
+
+    await detection.sweep();
+
+    const surfaced = await memoryPattern(memoryId);
+    expect(surfaced).toMatchObject({
+      source: 'usage',
+      type: 'memory',
+      state: 'surfaced',
+      seen: 20,
+      tasks: 4,
+      settling: null,
+    });
+    expect(surfaced.summary).toMatch(
+      /^M-\d+ does not help runs at Implementation$/,
+    );
+    expect(surfaced.finding?.facts).toEqual(
+      expect.arrayContaining([
+        { label: 'Accepted with it', value: '4 of 20 runs (20%)' },
+        {
+          label: 'Accepted without it',
+          value: '30 of 40 runs since it was approved (75%)',
+        },
+        { label: 'At best', value: '28 points lower, with 95% confidence' },
+      ]),
+    );
+    expect(surfaced.finding?.examples).toHaveLength(3);
+    expect(
+      surfaced.finding?.examples.every(
+        (each) => Date.parse(each.beganAt) < now,
+      ),
+    ).toBe(true);
+
+    const version = await versionOf(surfaced.id);
+    await detection.sweep();
+    expect(await versionOf(surfaced.id)).toBe(version);
+
+    const kept = await memoryPattern(keptId);
+
+    for (const [pattern, about] of [
+      [surfaced, memoryId],
+      [kept, keptId],
+    ] as const) {
+      const filed = (await filedNow(pattern.id)).pattern;
+      const proposal = await proposalOf(about);
+
+      expect(filed).toMatchObject({
+        state: 'fixing',
+        route: {
+          kind: 'memory-change',
+          memoryId: about,
+          upkeepId: proposal.memory_upkeep.id,
+        },
+        settling: null,
+      });
+      await eventually(() => upkeepNotice(proposal.memory_upkeep.id));
+    }
+
+    const proposal = await proposalOf(memoryId);
+    expect(proposal.memory_upkeep_proposal).toMatchObject({
+      change: 'retire',
+      finding: 'no-effect',
+      memoryIds: [memoryId],
+      state: 'pending',
+    });
+    expect(proposal.memory_upkeep_proposal.reason).toMatch(
+      /^M-\d+ does not help runs at Implementation\. Briefed: In 20 of the last 60 runs\. Read during the run: In 0 of the last 60 runs\.$/,
+    );
+
+    await ran({
+      withIt: 20,
+      acceptedWith: 0,
+      without: 10,
+      acceptedWithout: 10,
+      at: (index) => new Date(now + (index + 1) * 60_000),
+    });
+    await detection.sweep();
+    expect(await memoryPattern(memoryId)).toMatchObject({
+      state: 'fixing',
+      settling: null,
+    });
+    const waiting = await versionOf(surfaced.id);
+    await detection.sweep();
+    expect(await versionOf(surfaced.id)).toBe(waiting);
+
+    await decided(memoryId, 'approve');
+    await eventually(async () =>
+      (await proposalOf(memoryId)).memory_upkeep_proposal.state === 'applied'
+        ? true
+        : undefined,
+    );
+    expect(
+      firstOf(
+        await db
+          .select({ status: schema.memory.status })
+          .from(schema.memory)
+          .where(eq(schema.memory.id, memoryId)),
+      )?.status,
+    ).toBe('retired');
+    await decided(keptId, 'reject');
+    const rejected = (await proposalOf(keptId)).memory_upkeep_proposal;
+
+    await detection.sweep();
+    expect((await memoryPattern(memoryId)).state).toBe('resolved');
+
+    const dismissed = await memoryPattern(keptId);
+    expect(dismissed).toMatchObject({ state: 'dismissed', route: null });
+    expect(Date.parse(dismissed.dismissedUntil ?? '')).toBe(
+      (rejected.decidedAt?.getTime() ?? 0) + 90 * 24 * HOUR_MS,
+    );
+    expect(
+      firstOf(
+        await db
+          .select({
+            by: schema.pattern.dismissedBy,
+            dismissed: schema.pattern.dismissedCount,
+            closed: schema.pattern.closedCount,
+          })
+          .from(schema.pattern)
+          .where(eq(schema.pattern.id, dismissed.id)),
+      ),
+    ).toEqual({ by: team.owner.value, dismissed: 1, closed: 0 });
+
+    await detection.sweep();
+    expect((await memoryPattern(keptId)).state).toBe('dismissed');
+    const again = await versionOf(dismissed.id);
+    await detection.sweep();
+    expect(await versionOf(dismissed.id)).toBe(again);
+  }, 120_000);
+});

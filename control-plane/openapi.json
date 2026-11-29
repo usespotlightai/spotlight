@@ -36201,7 +36201,8 @@
         "enum": [
           "codebase",
           "station",
-          "process"
+          "process",
+          "memory"
         ]
       },
       "PatternState": {
@@ -36221,13 +36222,16 @@
           "task",
           "search",
           "memory",
-          "team"
-        ]
+          "team",
+          "memory-change"
+        ],
+        "description": "task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about"
       },
       "PatternRouteResponseDto": {
         "type": "object",
         "properties": {
           "kind": {
+            "description": "task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about",
             "allOf": [
               {
                 "$ref": "#/components/schemas/PatternRouteKind"
@@ -36243,12 +36247,19 @@
             "type": "string",
             "nullable": true,
             "example": "memory_1"
+          },
+          "upkeepId": {
+            "type": "string",
+            "nullable": true,
+            "example": "upkeep_1",
+            "description": "The memory review the change waits in"
           }
         },
         "required": [
           "kind",
           "taskId",
-          "memoryId"
+          "memoryId",
+          "upkeepId"
         ]
       },
       "HistoryCheckResponseDto": {
@@ -36700,7 +36711,8 @@
           "cost-outlier",
           "unused-skill",
           "hand-off-bounce",
-          "checks-after-hand-over"
+          "checks-after-hand-over",
+          "ineffective-memory"
         ]
       },
       "UsageFactResponseDto": {
@@ -36727,6 +36739,10 @@
             "type": "string",
             "example": "run_1"
           },
+          "beganAt": {
+            "type": "string",
+            "example": "2026-11-20T10:00:00.000Z"
+          },
           "note": {
             "type": "string",
             "example": "$2.10, accepted"
@@ -36734,6 +36750,7 @@
         },
         "required": [
           "runId",
+          "beganAt",
           "note"
         ]
       },
@@ -36891,7 +36908,7 @@
               }
             ],
             "nullable": true,
-            "description": "How far the fix is from settling. Null when it is not fixing"
+            "description": "How far the fix is from settling. Null when it is not fixing, or when it settles by a memory review instead"
           }
         },
         "required": [
@@ -38757,6 +38774,7 @@
               "repository-gone",
               "unused",
               "wrong",
+              "no-effect",
               "overlap"
             ],
             "description": "Which check found it"
@@ -38770,6 +38788,7 @@
             "enum": [
               "pending",
               "approved",
+              "applied",
               "rejected",
               "lapsed"
             ]
