@@ -44,9 +44,9 @@ import { USAGE_DETECTIONS } from '@maintenance/domain/services/usage-detectors/u
 import type { SendBackReason } from '@maintenance/domain/value-objects/hand-off-run';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import {
-  isStationUsageDetector,
-  STATION_USAGE_DETECTORS,
-  type StationUsageDetector,
+  isUsageRunsDetector,
+  USAGE_RUNS_DETECTORS,
+  type UsageRunsDetector,
   USAGE_DETECTOR_RULES,
 } from '@maintenance/domain/value-objects/usage-detector';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
@@ -65,7 +65,7 @@ const SWEEP_EVERY_MS = 6 * 60 * 60 * 1000;
 
 interface DetectedPattern {
   readonly pattern: Pattern;
-  readonly detector: StationUsageDetector;
+  readonly detector: UsageRunsDetector;
 }
 
 const handOffPairOf = (
@@ -158,7 +158,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
         } else {
           await this.reported(() => this.patterns.save(pattern.withdrawn()));
         }
-      } else if (!isStationUsageDetector(detector)) {
+      } else if (!isUsageRunsDetector(detector)) {
         if (handOffPairOf(line, pattern)) {
           handOffs.push(pattern);
         } else {
@@ -220,8 +220,23 @@ export class DetectUsagePatterns implements PendingJobsPort {
       return;
     }
 
+    await this.measuredAndAdded({
+      line,
+      known,
+      findings: detected.findings,
+      now,
+    });
+  }
+
+  private async measuredAndAdded(input: {
+    line: MaintainedLine;
+    known: readonly Pattern[];
+    findings: readonly UsageFinding[];
+    now: Date;
+  }): Promise<void> {
+    const { line, known, now } = input;
     const findings = new Map(
-      detected.findings.map((each) => [each.key, each] as const),
+      input.findings.map((each) => [each.key, each] as const),
     );
 
     for (const pattern of known) {
@@ -404,37 +419,12 @@ export class DetectUsagePatterns implements PendingJobsPort {
       );
     }
 
-    const findings = checksAfterHandOverFindings({
-      station,
-      failures,
-      names,
+    await this.measuredAndAdded({
+      line,
+      known,
+      findings: checksAfterHandOverFindings({ station, failures, names, now }),
       now,
     });
-    const keys = new Set(known.map((each) => each.key));
-
-    for (const pattern of known.filter((each) => each.state !== 'fixing')) {
-      const finding = findings.find((each) => each.key === pattern.key) ?? null;
-
-      await this.reported(() =>
-        this.savedWhenChanged(
-          pattern,
-          pattern.measured(finding, now, line.enabled),
-        ),
-      );
-    }
-
-    for (const finding of findings.filter((each) => !keys.has(each.key))) {
-      await this.reported(() =>
-        this.patterns.add(
-          Pattern.ofFinding({
-            ...this.placeOf(line),
-            finding,
-            now,
-            surfaces: line.enabled,
-          }),
-        ),
-      );
-    }
   }
 
   private async sweptStation(
@@ -452,7 +442,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
       0,
     );
 
-    for (const detector of STATION_USAGE_DETECTORS) {
+    for (const detector of USAGE_RUNS_DETECTORS) {
       await this.reported(() =>
         this.swept({
           line,
@@ -473,7 +463,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
     station: UsageStation;
     place: UsageRunsPlace;
     newest: UsageRun | undefined;
-    detector: StationUsageDetector;
+    detector: UsageRunsDetector;
     known: readonly Pattern[];
   }): Promise<void> {
     const { line, station, place, newest, detector, known } = input;
@@ -569,7 +559,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
     pattern: Pattern;
     station: UsageStation;
     place: UsageRunsPlace;
-    detector: StationUsageDetector;
+    detector: UsageRunsDetector;
   }): Promise<void> {
     const { pattern, station, place, detector } = input;
     const detection = USAGE_DETECTIONS[detector];
