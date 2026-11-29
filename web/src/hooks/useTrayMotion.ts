@@ -159,6 +159,14 @@ const play = (
   return morph.finished;
 };
 
+const lightUp = (pill: HTMLElement) => {
+  for (const part of pill.querySelectorAll(
+    ':scope > :not([data-pill-label])',
+  )) {
+    part.animate({ opacity: [0, 1] }, { duration: 100, easing: 'ease-out' });
+  }
+};
+
 const coverOf = (card: HTMLElement | null): number =>
   Math.max(0, -(card?.offsetTop ?? 0));
 
@@ -186,15 +194,25 @@ export function useTrayMotion(
     const pill = currentPill();
     opened.current = open;
 
-    if (collapsed && pill && canAnimate(pill)) {
-      for (const part of pill.querySelectorAll(
-        ':scope > :not([data-pill-label])',
-      )) {
-        part.animate(
-          { opacity: [0, 1] },
-          { duration: 100, easing: 'ease-out' },
-        );
-      }
+    if (collapsed && pill && !morphing.current && canAnimate(card.current)) {
+      const shut = card.current;
+      shut.hidden = false;
+      pill.style.setProperty('visibility', 'hidden');
+      morphing.current = true;
+      play(shut, pill, true)
+        .catch(() => {})
+        .finally(() => {
+          shut.hidden = true;
+          for (const done of shut.getAnimations({ subtree: true })) {
+            done.cancel();
+          }
+          pill.style.removeProperty('visibility');
+          morphing.current = false;
+          measure(coverOf(shut));
+          lightUp(pill);
+        });
+    } else if (collapsed && pill && canAnimate(pill)) {
+      lightUp(pill);
     }
 
     if (expanding && pill && canAnimate(card.current)) {
@@ -246,9 +264,20 @@ export function useTrayMotion(
         return;
       }
 
+      const row = pills.current;
+      const uncover = () => {
+        row?.style.removeProperty('visibility');
+        pill.style.removeProperty('visibility');
+      };
+
       morphing.current = true;
-      play(card.current, pill, true, () => flushSync(collapse))
-        .catch(() => {})
+      row?.style.setProperty('visibility', 'visible');
+      pill.style.setProperty('visibility', 'hidden');
+      play(card.current, pill, true, () => {
+        flushSync(collapse);
+        uncover();
+      })
+        .catch(uncover)
         .finally(() => {
           morphing.current = false;
         });

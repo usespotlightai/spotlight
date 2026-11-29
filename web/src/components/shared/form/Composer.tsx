@@ -81,11 +81,11 @@ export function Composer({
       <div className="flex items-center justify-end gap-2">
         {aside}
         {onCancel && (
-          <Button type="button" variant="ghost" size="xs" onClick={onCancel}>
+          <Button type="button" variant="ghost" onClick={onCancel}>
             Cancel
           </Button>
         )}
-        <Button type="submit" size="xs" disabled={!ready}>
+        <Button type="submit" disabled={!ready}>
           {submitLabel}
         </Button>
       </div>

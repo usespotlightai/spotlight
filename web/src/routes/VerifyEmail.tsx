@@ -1,29 +1,22 @@
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 
 import { AuthScreen } from '@/components/shell/auth/AuthScreen';
 import { AuthTitle } from '@/components/shell/auth/AuthTitle';
 import { SignInToContinue } from '@/components/shell/auth/SignInToContinue';
-import { buttonVariants } from '@/components/ui/button-variants';
+import { ButtonLink } from '@/components/ui/button-link';
 import { useSession } from '@/hooks/api/useSession';
 import { useVerifyOnSignIn } from '@/hooks/useVerifyOnSignIn';
 import { verifyEmailPath } from '@/lib/emails';
 import { messageOf } from '@/lib/error';
 import { nonEmpty } from '@/lib/non-empty';
-import { cn } from '@/lib/utils';
 
 const WIDTH = 'w-80';
 
 function OpenSpotlight() {
   return (
-    <Link
-      to="/"
-      className={cn(
-        buttonVariants({ size: 'lg' }),
-        'self-center rounded-full px-6',
-      )}
-    >
+    <ButtonLink to="/" size="lg" className="self-center">
       Open Spotlight
-    </Link>
+    </ButtonLink>
   );
 }
 

@@ -36,7 +36,6 @@ export function ShowMore({ list, what, skeleton, className }: ShowMoreProps) {
   return (
     <Button
       variant="ghost"
-      size="sm"
       className={cn('self-center text-muted-foreground', className)}
       disabled={list.more.loading}
       onClick={list.more.load}

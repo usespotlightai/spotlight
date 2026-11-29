@@ -83,20 +83,22 @@ export function InboxNote({
       {worked.length > 0 && <InboxWork journals={worked} />}
 
       {approval ? (
-        <Dockable id={approvalDecisionId(note)}>
-          <ApprovalCard
-            approval={approval}
-            viewerId={session?.user.id ?? null}
-            pending={deciding?.pending ?? false}
-            outdated={outdated}
-            onDecide={
-              deciding
-                ? (answer) =>
-                    deciding.onDecide({ ...answer, ask: note.position })
-                : undefined
-            }
-          />
-        </Dockable>
+        <div className="mt-1.5">
+          <Dockable id={approvalDecisionId(note)}>
+            <ApprovalCard
+              approval={approval}
+              viewerId={session?.user.id ?? null}
+              pending={deciding?.pending ?? false}
+              outdated={outdated}
+              onDecide={
+                deciding
+                  ? (answer) =>
+                      deciding.onDecide({ ...answer, ask: note.position })
+                  : undefined
+              }
+            />
+          </Dockable>
+        </div>
       ) : shows ? (
         <SetupSteps
           teamId={teamId}
@@ -118,14 +120,16 @@ export function InboxNote({
       )}
 
       {connection && (
-        <Dockable id={connectionDecisionId(note)}>
-          <ConnectionCard
-            connection={connection}
-            teamId={teamId}
-            viewer={session?.user.id ?? null}
-            outdated={outdated}
-          />
-        </Dockable>
+        <div className="mt-1.5">
+          <Dockable id={connectionDecisionId(note)}>
+            <ConnectionCard
+              connection={connection}
+              teamId={teamId}
+              viewer={session?.user.id ?? null}
+              outdated={outdated}
+            />
+          </Dockable>
+        </div>
       )}
 
       <AttachmentTiles attachments={note.attachments} />

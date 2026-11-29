@@ -26,8 +26,6 @@ export function CouldNotLoad({
       <Button
         type="button"
         variant="outline"
-        size="sm"
-        className="rounded-full bg-card"
         onClick={onRetry}
         disabled={retrying}
       >

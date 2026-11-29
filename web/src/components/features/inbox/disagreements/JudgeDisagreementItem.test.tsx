@@ -50,19 +50,6 @@ vi.mock('@/hooks/api/useAnswerDisagreementClaim', () => ({
   }),
 }));
 
-vi.mock('@/hooks/useMe', () => ({
-  useMe: () => ({ id: 'user_sam', name: 'Sam Rivera', image: null }),
-}));
-
-vi.mock('@/hooks/api/useMembers', () => ({
-  useMembers: () => ({
-    data: [
-      { id: 'user_sam', name: 'Sam Rivera', image: null },
-      { id: 'user_priya', name: 'Priya Raman', image: null },
-    ],
-  }),
-}));
-
 const ANSWERED_AT = '2026-11-14T10:00:00.000Z';
 
 const showing = (disagreement: JudgeDisagreement) =>
@@ -91,7 +78,15 @@ const expectTitles = (expected: readonly string[]) => {
   });
 };
 
-const fact = () => document.querySelector('[data-slot="disagreement-fact"]');
+const PURPOSE = 'Your answer helps Spotlight rewrite the claims.';
+
+const sentencesIn = (container: HTMLElement): string[] =>
+  [...container.querySelectorAll('p')].map((each) => each.textContent);
+
+const claimSentence = (claim: number) => sentencesIn(card(claim))[0];
+
+const pickerCard = () =>
+  screen.getByRole('region', { name: 'Disagreement with the judge' });
 
 const send = (claim: number) =>
   within(card(claim)).getByRole('button', { name: 'Send answer' });
@@ -118,20 +113,21 @@ beforeEach(() => {
 });
 
 describe('JudgeDisagreementItem', () => {
-  it('shows the sentence once, then one card per claim in dispute, each waiting for your answer with its own trace icon', () => {
+  it('shows one card per claim in dispute, each asking whether the judge was right in its own sentence, with its own trace icon', () => {
     showing(failedDisagreementOf());
 
-    expect(fact()).toHaveTextContent(
-      'You accepted this run. The judge failed it. Your answer helps Spotlight rewrite the claims.',
-    );
-    expect(
-      document.querySelectorAll('[data-slot="disagreement-fact"]'),
-    ).toHaveLength(1);
     expect(
       screen.getByRole('list', { name: 'Claims in dispute' }),
     ).toBeInTheDocument();
-    expectTitles(['Waiting for your answer', 'Waiting for your answer']);
+    expectTitles(['Was the judge right?', 'Was the judge right?']);
+    expect(claimSentence(1)).toBe(
+      'You accepted this run. The judge marked 1. Retries stop on a 410 Gone as Not met.',
+    );
+    expect(claimSentence(3)).toBe(
+      'You accepted this run. The judge marked 3. The queue is drained as Not met.',
+    );
     for (const each of cards()) {
+      expect(sentencesIn(each)).toContain(PURPOSE);
       expect(
         within(each).getByRole('link', { name: 'Open the trace' }),
       ).toHaveAttribute('href', expect.stringContaining('task_1'));
@@ -141,7 +137,7 @@ describe('JudgeDisagreementItem', () => {
   it('says you held the run as wrong that the judge passed', () => {
     showing(passedDisagreementOf({ labelFrom: 'held-as-wrong' }));
 
-    expect(fact()).toHaveTextContent(
+    expect(sentencesIn(pickerCard())[0]).toBe(
       'You held this run as wrong. The judge passed it.',
     );
   });
@@ -263,7 +259,7 @@ describe('JudgeDisagreementItem', () => {
       </MemoryRouter>,
     );
 
-    expectTitles(['Answered by you', 'Not answered']);
+    expectTitles(['Answer sent', 'Not answered']);
     expect(
       within(cards()[1] ?? document.body).getByRole('button', {
         name: 'Send answer',
@@ -280,23 +276,21 @@ describe('JudgeDisagreementItem', () => {
       }),
     );
 
-    expectTitles(['Answered by you', 'Waiting for your answer']);
-    expect(card(1)).toHaveTextContent('Nov 14');
+    expectTitles(['Answer sent', 'Was the judge right?']);
+    expect(card(1)).not.toHaveTextContent('Nov 14');
     expect(
-      within(card(1)).getByText('Answer', { selector: 'dt' })
-        .nextElementSibling,
+      card(1).querySelector('[data-slot="claim-answer"]'),
     ).toHaveTextContent('The judge is right');
-    expect(
-      within(card(1)).getByText('Why', { selector: 'dt' }).nextElementSibling,
-    ).toHaveTextContent('The 410 retry is the bug.');
+    expect(card(1).querySelector('[data-slot="claim-note"]')).toHaveTextContent(
+      'The 410 retry is the bug.',
+    );
     expect(within(card(1)).queryByRole('radio')).toBeNull();
     expect(within(card(3)).getAllByRole('radio')).toHaveLength(2);
-    expect(fact()).toHaveTextContent(
-      'Your answer helps Spotlight rewrite the claims.',
-    );
+    expect(sentencesIn(card(1))).not.toContain(PURPOSE);
+    expect(sentencesIn(card(3))).toContain(PURPOSE);
   });
 
-  it('names each answerer on a team item, and drops why it asks once nothing waits for you', () => {
+  it('names no answerer on a team item, and drops why it asks once nothing waits for you', () => {
     showing(
       failedDisagreementOf({
         askedOf: null,
@@ -314,11 +308,13 @@ describe('JudgeDisagreementItem', () => {
       }),
     );
 
-    expectTitles(['Answered by you', 'Answered by Priya Raman']);
-    expect(fact()).toHaveTextContent(
-      /^The pull request was merged\. The judge failed the run\.$/,
+    expectTitles(['Answer sent', 'Answer sent']);
+    expect(screen.queryByText(/Priya Raman/)).toBeNull();
+    expect(claimSentence(1)).toBe(
+      'The pull request was merged. The judge marked 1. Retries stop on a 410 Gone as Not met.',
     );
-    expect(within(card(1)).queryByText('Why', { selector: 'dt' })).toBeNull();
+    expect(screen.queryByText(PURPOSE)).toBeNull();
+    expect(within(card(1)).queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull();
   });
 
@@ -332,16 +328,14 @@ describe('JudgeDisagreementItem', () => {
       }),
     );
 
-    expectTitles(['Withdrawn', 'Withdrawn']);
-    expect(fact()).toHaveTextContent(
-      'You accepted this run. The judge failed it. The station’s judge changed after this run.',
+    expectTitles(['No longer applies', 'No longer applies']);
+    expect(claimSentence(3)).toBe(
+      'You accepted this run. The judge marked 3. The queue is drained as Not met. The station’s judge changed after this run.',
     );
     expect(
-      within(card(1)).getByText('Answer', { selector: 'dt' }),
+      card(1).querySelector('[data-slot="claim-answer"]'),
     ).toBeInTheDocument();
-    expect(
-      within(card(3)).queryByText('Answer', { selector: 'dt' }),
-    ).toBeNull();
+    expect(card(3).querySelector('[data-slot="claim-answer"]')).toBeNull();
     expect(screen.queryByRole('radio')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull();
   });
@@ -362,8 +356,8 @@ describe('JudgeDisagreementItem', () => {
         }),
       );
 
-      expect(fact()).toHaveTextContent(
-        `The pull request was merged. The judge failed the run. ${why}`,
+      expect(claimSentence(1)).toBe(
+        `The pull request was merged. The judge marked 1. Retries stop on a 410 Gone as Not met. ${why}`,
       );
       expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull();
     },
@@ -373,20 +367,19 @@ describe('JudgeDisagreementItem', () => {
     showing(failedDisagreementOf());
 
     for (const each of cards()) {
-      expect(
-        within(each)
-          .getByText('Judge', { selector: 'dt' })
-          .nextElementSibling?.querySelector('[data-slot="claim-mark"]'),
-      ).toHaveTextContent('Not met');
+      expect(each.querySelector('[data-slot="claim-mark"]')).toHaveTextContent(
+        'Not met',
+      );
     }
   });
 
   it('says the pull request was merged, and offers to send each card’s answer', () => {
     showing(failedDisagreementOf({ askedOf: null, labelFrom: 'merged' }));
 
-    expect(fact()).toHaveTextContent(
-      /^The pull request was merged\. The judge failed the run\. Your answer helps Spotlight rewrite the claims\.$/,
+    expect(claimSentence(1)).toBe(
+      'The pull request was merged. The judge marked 1. Retries stop on a 410 Gone as Not met.',
     );
+    expect(sentencesIn(card(1))).toContain(PURPOSE);
     expect(send(1)).toBeInTheDocument();
     expect(send(3)).toBeInTheDocument();
   });
@@ -398,11 +391,6 @@ describe('JudgeDisagreementItem', () => {
     expect(cards()).toHaveLength(2);
     for (const each of cards()) {
       expect(each.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(2);
-      expect(
-        within(each)
-          .getByText('Judge', { selector: 'dt' })
-          .nextElementSibling?.querySelectorAll('[data-slot="skeleton"]'),
-      ).toHaveLength(2);
       expect(within(each).getAllByRole('radio')).toHaveLength(2);
     }
   });
@@ -415,14 +403,17 @@ describe('JudgeDisagreementItem', () => {
       showing(passedDisagreementOf());
 
       expect(
-        screen.getByRole('region', { name: 'Disagreement with the judge' }),
+        within(pickerCard()).getByRole('heading', {
+          name: 'Which claim did the run miss?',
+        }),
       ).toBeInTheDocument();
       expect(
         screen.queryByRole('list', { name: 'Claims in dispute' }),
       ).toBeNull();
-      expect(fact()).toHaveTextContent(
-        'You sent this run back. The judge passed it. Your answer helps Spotlight rewrite the claims.',
-      );
+      expect(sentencesIn(pickerCard())).toEqual([
+        'You sent this run back. The judge passed it.',
+        PURPOSE,
+      ]);
       expect(pickerSend()).toBeDisabled();
       expect(pickerSend()).toHaveAccessibleDescription('Pick a claim to send');
 
@@ -434,7 +425,7 @@ describe('JudgeDisagreementItem', () => {
 
       await userEvent.click(options[1]);
       await userEvent.type(
-        screen.getByRole('textbox', { name: 'What was wrong' }),
+        screen.getByRole('textbox', { name: 'What the run did wrong' }),
         'It retried jobs that can never succeed.',
       );
       await userEvent.click(pickerSend());
@@ -456,7 +447,9 @@ describe('JudgeDisagreementItem', () => {
       await userEvent.click(
         screen.getByRole('radio', { name: 'No claim covers it' }),
       );
-      const note = screen.getByRole('textbox', { name: 'What was wrong' });
+      const note = screen.getByRole('textbox', {
+        name: 'What the run did wrong',
+      });
       expect(note).toHaveAttribute(
         'placeholder',
         'Tell Spotlight what the run did wrong',
@@ -490,8 +483,9 @@ describe('JudgeDisagreementItem', () => {
       );
 
       expect(
-        screen.getByRole('heading', { name: 'Answered by you' }),
+        screen.getByRole('heading', { name: 'Answer sent' }),
       ).toBeInTheDocument();
+      expect(screen.queryByText(PURPOSE)).toBeNull();
       expect(
         document.querySelector('[data-slot="not-met-answer"]'),
       ).toHaveTextContent('No claim covers it');
@@ -510,10 +504,20 @@ describe('JudgeDisagreementItem', () => {
       );
 
       expect(
-        screen.getByText('Claims', { selector: 'dt' }).nextElementSibling,
-      ).toHaveTextContent(
-        '1. Retries stop on a 410 Gone2. Every other failure is retried later3. The queue is drained',
+        screen.getByRole('heading', { name: 'No longer applies' }),
+      ).toBeInTheDocument();
+      expect(sentencesIn(pickerCard())[0]).toBe(
+        'You sent this run back. The judge passed it. The station’s judge changed after this run.',
       );
+      expect(
+        within(screen.getByRole('list', { name: 'Claims' }))
+          .getAllByRole('listitem')
+          .map((each) => each.textContent),
+      ).toEqual([
+        '1. Retries stop on a 410 Gone',
+        '2. Every other failure is retried later',
+        '3. The queue is drained',
+      ]);
       expect(screen.queryByRole('radio')).toBeNull();
     });
 
@@ -535,8 +539,8 @@ describe('JudgeDisagreementItem', () => {
       expect(
         document.querySelector('[data-slot="not-met-answer"]'),
       ).toHaveTextContent('2. Every other failure is retried later');
-      expect(fact()).toHaveTextContent(
-        'The station’s judge changed after this run.',
+      expect(sentencesIn(pickerCard())[0]).toBe(
+        'You sent this run back. The judge passed it. The station’s judge changed after this run.',
       );
       expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull();
     });

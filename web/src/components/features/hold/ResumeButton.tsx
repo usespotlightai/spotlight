@@ -11,9 +11,7 @@ import {
 export function ResumeButton({ onClick }: { onClick: () => void }) {
   return (
     <Tooltip>
-      <TooltipTrigger
-        render={<Button variant="ghost" size="sm" onClick={onClick} />}
-      >
+      <TooltipTrigger render={<Button variant="ghost" onClick={onClick} />}>
         <Play className="size-3.5" aria-hidden />
         Resume
       </TooltipTrigger>

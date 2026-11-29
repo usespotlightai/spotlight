@@ -6,7 +6,7 @@ import { useRunSidePanel } from '@/lib/run-side-panel';
 import { cn } from '@/lib/utils';
 
 export function RunChangeFile({ file }: { file: FileChange }) {
-  const { selected, open } = useRunSidePanel();
+  const { selected, open, close } = useRunSidePanel();
   const { added, removed } = useMemo(() => tallyFile(file), [file]);
 
   const active = selected?.path === file.path;
@@ -15,14 +15,14 @@ export function RunChangeFile({ file }: { file: FileChange }) {
     <li>
       <button
         type="button"
-        onClick={() => open(file)}
+        onClick={() => (active ? close() : open(file))}
         aria-pressed={active}
         className={cn(
           'flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs leading-6 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70',
           active && 'bg-accent',
         )}
       >
-        <span className="min-w-0 flex-1 truncate text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate text-foreground">
           {fileName(file.path)}
         </span>
 

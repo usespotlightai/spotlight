@@ -19,15 +19,19 @@ import {
   claimCardLabel,
   claimCardTitleOf,
   type ClaimDraft,
+  DISAGREEMENT_PURPOSE,
   type DisagreementClaim,
   EMPTY_CLAIM_DRAFT,
   type JudgeDisagreement,
+  peopleFactOf,
   reasonsOf,
   SEND_ANSWER,
   WHY,
+  withdrawnBecauseOf,
 } from '@/lib/judge-disagreement';
 import { NOT_ANSWERED, SettledPartContext } from '@/lib/settled-part';
 import { taskTracePath } from '@/lib/task';
+import { cn } from '@/lib/utils';
 
 type DisputedClaimCardProps = {
   slug: string;
@@ -36,7 +40,6 @@ type DisputedClaimCardProps = {
   claim: DisagreementClaim;
   scores: RunScores | undefined;
   loading: boolean;
-  answererOf: (answeredBy: string) => string | null;
 };
 
 export function DisputedClaimCard({
@@ -46,7 +49,6 @@ export function DisputedClaimCard({
   claim,
   scores,
   loading,
-  answererOf,
 }: DisputedClaimCardProps) {
   const send = useAnswerDisagreementClaim();
   const [draft, setDraft] = useState<ClaimDraft>(EMPTY_CLAIM_DRAFT);
@@ -66,6 +68,8 @@ export function DisputedClaimCard({
       claim={claim}
       reasons={reasonsOf(claim, scores)}
       loading={loading}
+      fact={peopleFactOf(disagreement)}
+      aside={withdrawnBecauseOf(disagreement)}
       textId={textId}
     >
       {answering ? (
@@ -83,6 +87,9 @@ export function DisputedClaimCard({
             value={draft.note}
             onChange={(note) => setDraft((was) => ({ ...was, note }))}
           />
+          <p className="text-muted-foreground text-xs leading-5">
+            {DISAGREEMENT_PURPOSE}
+          </p>
         </>
       ) : (
         given && <ClaimAnsweredRows answer={given} />
@@ -97,25 +104,16 @@ export function DisputedClaimCard({
       data-slot="judge-disagreement"
       data-state={state}
       aria-label={claimCardLabel(claim.index)}
-      className="outline-none"
+      className={cn('outline-none', state === 'withdrawn' && 'opacity-70')}
     >
       <DisagreementCardHeader
         state={state}
         title={
           settled && state === 'open'
             ? NOT_ANSWERED
-            : claimCardTitleOf(
-                disagreement,
-                claim.index,
-                given ? answererOf(given.answeredBy) : null,
-              )
+            : claimCardTitleOf(disagreement, claim.index)
         }
         sending={send.isPending}
-        at={
-          state === 'withdrawn'
-            ? disagreement.withdrawnAt
-            : (given?.answeredAt ?? null)
-        }
         trace={taskTracePath(slug, teamId, disagreement.taskId)}
       />
 

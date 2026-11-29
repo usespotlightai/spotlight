@@ -2,7 +2,6 @@ import { use, useState } from 'react';
 
 import { ApprovalAction } from '@/components/features/inbox/conversation/approval/ApprovalAction';
 import { ApprovalControls } from '@/components/features/inbox/conversation/approval/ApprovalControls';
-import { ApprovalFields } from '@/components/features/inbox/conversation/approval/ApprovalFields';
 import { ApprovalHeader } from '@/components/features/inbox/conversation/approval/ApprovalHeader';
 import { DecisionCard } from '@/components/shared/DecisionCard';
 import { useApproveKey } from '@/hooks/useApproveKey';
@@ -11,9 +10,9 @@ import {
   type ApprovalAnswer,
   type ApprovalMode,
   approvedOnlyBy,
-  askedFor,
   blanked,
   differs,
+  statusOf,
 } from '@/lib/approval';
 import { DockedContext } from '@/lib/decision-tray';
 import { nonEmpty } from '@/lib/non-empty';
@@ -73,12 +72,18 @@ export function ApprovalCard({
 
   return (
     <div className="flex flex-col gap-2" {...handlers}>
-      <p className="text-foreground text-sm leading-6">{askedFor(approval)}</p>
-
-      <DecisionCard aria-label={approval.name}>
+      <DecisionCard
+        aria-label={approval.name}
+        className={
+          statusOf(approval, outdated) === 'dismissed'
+            ? 'opacity-70'
+            : undefined
+        }
+      >
         <ApprovalHeader
           approval={approval}
           pending={pending}
+          outdated={outdated}
           acting={!deciding || mode === 'viewing'}
           onEdit={
             deciding && !nonEmpty(onlyFor)
@@ -87,18 +92,19 @@ export function ApprovalCard({
           }
         />
 
-        {deciding && mode === 'editing' ? (
-          <ApprovalFields
-            approval={approval}
-            edits={edits}
-            disabled={pending}
-            onEdit={(name, value) =>
-              setEdits((was) => ({ ...was, [name]: value }))
-            }
-          />
-        ) : (
-          <ApprovalAction approval={approval} />
-        )}
+        <ApprovalAction
+          approval={approval}
+          editing={
+            deciding && mode === 'editing'
+              ? {
+                  edits,
+                  disabled: pending,
+                  onEdit: (name, value) =>
+                    setEdits((was) => ({ ...was, [name]: value })),
+                }
+              : undefined
+          }
+        />
 
         <ApprovalControls
           approval={approval}
@@ -111,7 +117,6 @@ export function ApprovalCard({
           onReason={setReason}
           onMode={toMode}
           onApproveEdited={approveEdited}
-          outdated={outdated}
           onDecide={deciding}
         />
       </DecisionCard>

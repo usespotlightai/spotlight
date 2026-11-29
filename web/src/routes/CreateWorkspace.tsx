@@ -207,12 +207,7 @@ export function CreateWorkspace() {
           </div>
 
           <div className="flex flex-col items-center gap-2">
-            <Button
-              type="submit"
-              size="lg"
-              disabled={!canSubmit}
-              className="rounded-full px-6"
-            >
+            <Button type="submit" size="lg" disabled={!canSubmit}>
               {step !== 'about'
                 ? 'Continue'
                 : createWorkspace.isPending

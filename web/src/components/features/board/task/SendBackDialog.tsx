@@ -59,14 +59,11 @@ export function SendBackDialog({
             <Button
               type="button"
               variant="outline"
-              size="sm"
               onClick={() => onOpenChange(false)}
             >
               Cancel
             </Button>
-            <Button type="submit" size="sm">
-              Send back
-            </Button>
+            <Button type="submit">Send back</Button>
           </DialogFooter>
         </form>
       </DialogContent>

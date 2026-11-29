@@ -6,8 +6,8 @@ import { QuestionVerdict } from '@/components/features/changes/QuestionVerdict';
 import { ReviewerAvatar } from '@/components/features/review/ReviewerAvatar';
 import { ThreadEntry } from '@/components/features/review/ThreadEntry';
 import { Logo } from '@/components/shared/icons';
-import { Pill } from '@/components/shared/Pill';
 import { SignInPrompt } from '@/components/shared/SignInPrompt';
+import { Tag } from '@/components/shared/Tag';
 import { useMe } from '@/hooks/useMe';
 import {
   type ChangeStack,
@@ -32,14 +32,14 @@ function GradeOf({ answer }: { answer: QuestionAnswer }) {
   }
 
   return answer.grading === 'pending' ? (
-    <Pill
+    <Tag
       lead={<CircleDashed aria-hidden className="size-3 animate-spin" />}
-      className="py-0 pr-1.5 pl-1"
+      size="compact"
     >
       Grading
-    </Pill>
+    </Tag>
   ) : (
-    <Pill className="px-1.5 py-0">Not graded</Pill>
+    <Tag size="compact">Not graded</Tag>
   );
 }
 
@@ -62,7 +62,7 @@ export function LayerQuestionThread({
         <ThreadEntry
           avatar={<Logo className="size-5 rounded" aria-hidden />}
           author="Spotlight"
-          meta={<Pill className="px-1.5 py-0">Question</Pill>}
+          meta={<Tag size="compact">Question</Tag>}
         >
           <p className="whitespace-pre-wrap break-words text-foreground text-sm leading-5">
             {question.question}
@@ -92,7 +92,7 @@ export function LayerQuestionThread({
             first={false}
             avatar={<Logo className="size-5 rounded" aria-hidden />}
             author="Spotlight"
-            meta={<Pill className="px-1.5 py-0">Changed</Pill>}
+            meta={<Tag size="compact">Changed</Tag>}
           >
             <p className="text-muted-foreground text-sm leading-5">
               The code changed after you answered. Please answer again.

@@ -12,7 +12,6 @@ export function MemoryTabs({ slug, teamId, filter }: MemoryTabsProps) {
     <TabLinks
       label="Memory"
       current={filter.status}
-      variant="underline"
       className="border-border border-b px-3"
       tabs={STATUS_VIEWS.map((view) => ({
         id: view.id,

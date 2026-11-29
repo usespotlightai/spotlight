@@ -2,7 +2,6 @@ import * as React from "react"
 import { Toast as ToastPrimitive } from "@base-ui/react/toast"
 import { cn } from "@/lib/utils"
 
-import { PillButton } from "@/components/shared/PillButton"
 import { Button } from "@/components/ui/button"
 import { toast } from "@/lib/toast"
 import {
@@ -106,7 +105,7 @@ function ToastAction({
   return (
     <ToastPrimitive.Action
       data-slot="toast-action"
-      render={render ?? <PillButton />}
+      render={render ?? <Button variant="outline" size="sm" />}
       className={cn("shrink-0", className)}
       {...props}
     />
@@ -125,7 +124,7 @@ function ToastClose({
       aria-label="Close toast"
       render={
         render ?? (
-          <Button variant="ghost" size="icon-xs" aria-label="Close toast" />
+          <Button variant="ghost" size="icon-sm" aria-label="Close toast" />
         )
       }
       className={cn(

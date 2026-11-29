@@ -1,5 +1,3 @@
-import { BellRing } from 'lucide-react';
-
 import { AlertChart } from '@/components/features/inbox/alerts/AlertChart';
 import { AlertChartEmpty } from '@/components/features/inbox/alerts/AlertChartEmpty';
 import { StationAlertSkeleton } from '@/components/features/inbox/alerts/StationAlertSkeleton';
@@ -7,9 +5,11 @@ import { ImproveStationLink } from '@/components/features/stations/ImproveStatio
 import { MembersOnly } from '@/components/features/team/MembersOnly';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { DecisionCard } from '@/components/shared/DecisionCard';
+import { DecisionControls } from '@/components/shared/DecisionControls';
 import { DecisionHeader } from '@/components/shared/DecisionHeader';
+import { DecisionLink } from '@/components/shared/DecisionLink';
 import { DecisionTitle } from '@/components/shared/DecisionTitle';
-import { PillLink } from '@/components/shared/PillLink';
+import { Sentence } from '@/components/shared/Sentence';
 import { useLines } from '@/hooks/api/useLines';
 import { useStationAlert } from '@/hooks/api/useStationAlert';
 import { notFound } from '@/lib/error';
@@ -65,27 +65,21 @@ export function StationAlertCard({
     <DecisionCard data-slot="station-alert" aria-label="Station alert">
       <DecisionHeader
         title={
-          <DecisionTitle as="h2" icon={BellRing}>
+          <DecisionTitle
+            as="h2"
+            status={nonEmpty(firing.resolvedAt) ? 'approved' : 'pending'}
+          >
             Alert fired at {formatStation(names, firing.stationId)}
           </DecisionTitle>
         }
-        trailing={
-          <p className="shrink-0 text-muted-foreground text-xs tabular-nums">
-            {formatDay(firing.firedAt.slice(0, 10))}
-          </p>
-        }
       />
 
-      <div className="mb-2 flex flex-col">
-        <p className="break-words text-foreground text-sm">
-          {formatFiring(firing)} {formatLimit(firing)}
-        </p>
-        {nonEmpty(firing.resolvedAt) && (
-          <p className="text-muted-foreground text-sm">
-            {formatResolved(firing, formatDay(firing.resolvedAt.slice(0, 10)))}
-          </p>
-        )}
-      </div>
+      <Sentence>
+        {formatFiring(firing)} {formatLimit(firing)} It fired on{' '}
+        {formatDay(firing.firedAt.slice(0, 10))}.
+        {nonEmpty(firing.resolvedAt) &&
+          ` ${formatResolved(firing, formatDay(firing.resolvedAt.slice(0, 10)))}`}
+      </Sentence>
 
       {firing.series.length > 0 ? (
         <AlertChart alert={firing} />
@@ -93,23 +87,24 @@ export function StationAlertCard({
         <AlertChartEmpty />
       )}
 
-      <div className="flex flex-wrap gap-2">
-        <PillLink
+      <DecisionControls>
+        <DecisionLink
           to={stationPath(slug, teamId, firing.lineId, firing.stationId)}
         >
           Open the station
-        </PillLink>
-        <PillLink to={alertOnInsightsPath(slug, teamId, firing)}>
+        </DecisionLink>
+        <DecisionLink to={alertOnInsightsPath(slug, teamId, firing)}>
           Open in Insights
-        </PillLink>
+        </DecisionLink>
         {named && (
           <ImproveStationLink
             slug={slug}
             teamId={teamId}
+            variant="default"
             targetStation={targetStationOf(named)}
           />
         )}
-      </div>
+      </DecisionControls>
     </DecisionCard>
   );
 }

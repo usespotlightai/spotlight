@@ -2,7 +2,11 @@ import type {
   InboxApprovalInputResponseDto,
   InboxApprovalResponseDto,
 } from '@/lib/api';
-import { WAITING_FOR_APPROVAL } from '@/lib/approval-status';
+import {
+  type ApprovalStatus,
+  DISMISSED,
+  NO_LONGER_APPLIES,
+} from '@/lib/approval-status';
 import { nonEmpty } from '@/lib/non-empty';
 
 export type Approval = InboxApprovalResponseDto;
@@ -58,6 +62,13 @@ export const readsAsCode = (
     ? input.name !== HARNESS_TITLE || approval.name.endsWith(' execute')
     : CODE_INPUTS.has(input.name.toLowerCase()) || isStructured(input.value);
 
+const SENTENCE_LIMIT = 60;
+
+export const inSentence = (approval: Approval, input: ApprovalInput): boolean =>
+  !readsAsCode(approval, input) &&
+  input.value.length <= SENTENCE_LIMIT &&
+  !input.value.includes('\n');
+
 export const labelOf = (
   approval: Approval,
   input: ApprovalInput,
@@ -95,34 +106,42 @@ export const blanked = (
       (edits[each.name] ?? each.value).trim() === '',
   );
 
-const ENDED = /[.!?…]$/;
+const ENDED = /[.!?…]+$/;
 
-const sentence = (words: string): string =>
-  ENDED.test(words) ? words : `${words}.`;
+const questionOf = (intent: string): string => {
+  const words = intent.replace(ENDED, '');
 
-export const titleOf = (approval: Approval): string => {
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}?`;
+};
+
+export const statusOf = (
+  approval: Approval,
+  outdated: boolean,
+): ApprovalStatus =>
+  outdated && approval.status === 'pending' ? 'dismissed' : approval.status;
+
+export const titleOf = (approval: Approval, outdated = false): string => {
   if (approval.status === 'approved') {
     return approval.edited
       ? 'Request approved with changes'
       : 'Request approved';
   }
 
-  return approval.status === 'dismissed'
-    ? 'Request dismissed'
-    : WAITING_FOR_APPROVAL;
-};
+  if (approval.status === 'dismissed') {
+    return DISMISSED;
+  }
 
-export const askedFor = (approval: Approval): string => {
-  const wanted = approval.intent ?? `use ${approval.name}`;
-
-  if (approval.edited) {
-    return `Spotlight asked to ${wanted}. You edited its inputs.`;
+  if (outdated) {
+    return NO_LONGER_APPLIES;
   }
 
   return nonEmpty(approval.intent)
-    ? sentence(`Spotlight would like to ${approval.intent}`)
-    : `Spotlight would like to use ${approval.name}. ${approval.because}`;
+    ? questionOf(approval.intent)
+    : 'Approve this request?';
 };
+
+export const whyAsked = (approval: Approval): string | null =>
+  nonEmpty(approval.intent) ? null : approval.because;
 
 export const copyText = (approval: Approval): string => {
   const inputs = shownInputs(approval);

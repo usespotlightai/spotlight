@@ -8,8 +8,8 @@ import { SettingsRow } from '@/components/features/settings/SettingsRow';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { RowIcon } from '@/components/shared/RowIcon';
-import { SectionButton } from '@/components/shared/SectionButton';
 import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
+import { Button } from '@/components/ui/button';
 import { useMyEmails } from '@/hooks/api/useMyEmails';
 import { failed, loading } from '@/lib/query';
 
@@ -63,9 +63,9 @@ export function AccountEmails() {
               count={emails.data.additional.length}
               listLabel="Additional emails"
               action={
-                <SectionButton onClick={() => setAdding(true)}>
+                <Button variant="outline" onClick={() => setAdding(true)}>
                   Add email
-                </SectionButton>
+                </Button>
               }
             >
               {emails.data.additional.length === 0 ? (

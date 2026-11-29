@@ -45,5 +45,3 @@ export const HOST_HEAD = `hidden h-8 items-center gap-x-6 bg-surface pr-3 pl-9 t
 export const HOST_ROW = `relative grid grid-flow-col grid-rows-2 items-center gap-x-6 gap-y-0.5 rounded-md bg-surface py-1.5 pr-3 pl-9 text-sm @xl/pane:h-9 @xl/pane:grid-flow-row @xl/pane:grid-rows-none @xl/pane:py-0 ${STICKY_NAME} ${WIDE_CELLS}`;
 
 export const HOST_ROW_HOVER = 'transition-colors hover:bg-accent';
-
-export const COMPACT_PILL = 'px-2 py-0.5 font-normal';

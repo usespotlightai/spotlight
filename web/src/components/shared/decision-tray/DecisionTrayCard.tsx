@@ -4,6 +4,7 @@ import { type Ref, useState } from 'react';
 import { DecisionPager } from '@/components/shared/decision-tray/DecisionPager';
 import { FadingScroll } from '@/components/shared/FadingScroll';
 import { IconAction } from '@/components/shared/IconAction';
+import { useDecisionSlide } from '@/hooks/useDecisionSlide';
 import {
   decisionGroups,
   type DecisionTray,
@@ -24,6 +25,7 @@ export function DecisionTrayCard({
 }: DecisionTrayCardProps) {
   const { decisions, shown, open } = tray;
   const [slots, setSlots] = useState<Readonly<Record<string, HTMLElement>>>({});
+  const stack = useDecisionSlide(shown ? decisions.indexOf(shown) : -1);
 
   const slotFor = (id: string) => (node: HTMLDivElement | null) => {
     if (node && slots[id] !== node) {
@@ -70,18 +72,20 @@ export function DecisionTrayCard({
       </header>
 
       <FadingScroll className="min-h-0" contentClassName="px-3 pb-3">
-        {decisions.map((decision) => (
-          <div key={decision.id} hidden={decision !== shown}>
-            <DockedContext
-              value={{
-                controls: slots[decision.id] ?? null,
-                active: open && decision === shown,
-              }}
-            >
-              {decision.content}
-            </DockedContext>
-          </div>
-        ))}
+        <div ref={stack} className="relative">
+          {decisions.map((decision) => (
+            <div key={decision.id} hidden={decision !== shown}>
+              <DockedContext
+                value={{
+                  controls: slots[decision.id] ?? null,
+                  active: open && decision === shown,
+                }}
+              >
+                {decision.content}
+              </DockedContext>
+            </div>
+          ))}
+        </div>
       </FadingScroll>
 
       <footer className="hidden shrink-0 items-center gap-2 px-3 pb-3 has-[[data-shown]>*]:flex">

@@ -8,9 +8,9 @@ import type {
 } from '@/lib/api';
 import {
   type ApprovalStatus,
-  WAITING_FOR_APPROVAL,
+  DISMISSED,
+  NO_LONGER_APPLIES,
 } from '@/lib/approval-status';
-import { ANOTHER_TOOL } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import { teamSectionPath } from '@/lib/team';
 
@@ -45,12 +45,7 @@ export const suppliedMemories = (memories: RunMemoriesData): TeamMemory[] => {
 export const hasNoMemories = (memories: RunMemoriesData): boolean =>
   suppliedMemories(memories).length === 0 && memories.proposed.length === 0;
 
-export type MemoryProvenance = Pick<
-  ProposedMemoryResponseDto,
-  'steps' | 'notes' | 'harness'
->;
-
-export type MemoryProvenanceNote = MemoryProvenance['notes'][number];
+export type SourceRun = { readonly path: string; readonly title: string };
 
 export const MAX_MEMORY_BODY = 1_000;
 
@@ -93,37 +88,15 @@ export const lapsedRetirementsOf = (memory: ProposedMemory): string[] =>
 export const approvable = (memory: ProposedMemory): boolean =>
   undecided(memory) && memory.inactiveMemories.length === 0;
 
+const stale = (memory: ProposedMemory): boolean =>
+  memory.state === 'lapsed' || lapsedRetirementsOf(memory).length > 0;
+
 export const dimmed = (memory: ProposedMemory): boolean =>
-  memory.state === 'rejected' || memory.state === 'lapsed';
-
-export const authorOf = (note: MemoryProvenanceNote): string => {
-  if (note.by === 'world') {
-    return ANOTHER_TOOL;
-  }
-
-  return note.author?.name ?? 'A teammate';
-};
-
-export const citesAnything = (provenance: MemoryProvenance): boolean =>
-  provenance.steps.length + provenance.notes.length > 0;
+  memory.state === 'rejected' || stale(memory);
 
 type Scoped = Pick<ProposedMemory, 'scope' | 'repository' | 'paths'>;
 
-export const appliesTo = (memory: Scoped): string => {
-  const where = SCOPE_LABELS[memory.scope];
-
-  return `${where.charAt(0).toUpperCase()}${where.slice(1)}`;
-};
-
-export const memoryFilesOf = (memory: Scoped): string | null => {
-  if (!nonEmpty(memory.repository)) {
-    return null;
-  }
-
-  return memory.paths.length > 0
-    ? `${memory.paths.join(', ')} in ${memory.repository}`
-    : memory.repository;
-};
+export const scopeOf = (memory: Scoped): string => SCOPE_LABELS[memory.scope];
 
 export const proposedSummary = (
   memories: readonly ProposedMemory[],
@@ -135,35 +108,37 @@ export const proposedSummary = (
   }`;
 
   return open > 0
-    ? `${proposed} · ${open} to review`
-    : `${proposed} · all decided`;
+    ? `${proposed}, ${open} to review`
+    : `${proposed}, all decided`;
 };
 
 export const proposalTitleOf = (memory: ProposedMemory): string => {
+  if (stale(memory)) {
+    return NO_LONGER_APPLIES;
+  }
+
   if (undecided(memory)) {
-    return WAITING_FOR_APPROVAL;
+    return memory.retires
+      ? `Retire ${memory.retires.handle}?`
+      : 'Remember this?';
   }
 
-  if (memory.state === 'lapsed') {
-    return 'No longer applies';
+  if (memory.state === 'rejected') {
+    return DISMISSED;
   }
 
-  const outcome =
-    memory.state === 'approved' ? 'Memory approved' : 'Memory rejected';
-  const who = memory.decision?.name;
-
-  return nonEmpty(who) ? `${outcome} by ${who}` : outcome;
+  return memory.retires
+    ? `Retired ${memory.retires.handle}`
+    : 'Memory approved';
 };
 
-const PROPOSAL_STATUSES: Record<ProposedMemory['state'], ApprovalStatus> = {
-  proposed: 'pending',
-  approved: 'approved',
-  rejected: 'dismissed',
-  lapsed: 'dismissed',
-};
+export const proposalStatusOf = (memory: ProposedMemory): ApprovalStatus => {
+  if (stale(memory) || memory.state === 'rejected') {
+    return 'dismissed';
+  }
 
-export const proposalStatusOf = (memory: ProposedMemory): ApprovalStatus =>
-  PROPOSAL_STATUSES[memory.state];
+  return undecided(memory) ? 'pending' : 'approved';
+};
 
 export type MemoryKind = WriteMemoryRequestDto['kind'];
 

@@ -96,7 +96,7 @@ export function TeamMemoryResults({
         <EmptyState
           icon={Spool}
           title="No memories yet"
-          action={<WriteMemoryButton size="regular" />}
+          action={<WriteMemoryButton compact={false} />}
         >
           Stations that use memories propose them after runs. Approve them in
           the inbox, or write one yourself.

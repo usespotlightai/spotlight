@@ -7,10 +7,7 @@ import type {
   ChatTraceResponseDto,
   ProposalResponseDto,
 } from '@/lib/api';
-import {
-  type ApprovalStatus,
-  WAITING_FOR_APPROVAL,
-} from '@/lib/approval-status';
+import { type ApprovalStatus } from '@/lib/approval-status';
 import type { JournalledRun, JournalStep, RunJournal } from '@/lib/inbox';
 import { stretchesOf } from '@/lib/journal-step';
 import { nonEmpty } from '@/lib/non-empty';
@@ -308,7 +305,7 @@ export const proposalStatusOf = (proposal: Proposal): ApprovalStatus =>
   PROPOSAL_STATUSES[proposal.state];
 
 const PROPOSAL_TITLES: Record<Proposal['state'], string> = {
-  open: WAITING_FOR_APPROVAL,
+  open: 'Create this task?',
   accepted: 'Creating the task',
   created: 'Task created',
   dismissed: 'Dismissed',
@@ -330,26 +327,20 @@ export const proposalsWaitedFor = (
   ...proposal.blockedByTasks.map((each) => each.title),
 ];
 
-export const proposedStationOf = (proposal: Proposal): string | null =>
-  nonEmpty(proposal.stationName)
-    ? [proposal.lineName, proposal.stationName].filter(Boolean).join(' › ')
-    : null;
-
-const PULL_REQUEST_STATUSES: Record<
-  Exclude<ChatPullRequest['state'], 'held'>,
-  ApprovalStatus
-> = {
-  line: 'working',
-  completed: 'approved',
-  gone: 'dismissed',
-};
+const PULL_REQUEST_STATUSES: Record<ChatPullRequest['state'], ApprovalStatus> =
+  {
+    held: 'pending',
+    line: 'working',
+    completed: 'approved',
+    gone: 'dismissed',
+  };
 
 export const pullRequestStatusOf = (
-  state: Exclude<ChatPullRequest['state'], 'held'>,
+  state: ChatPullRequest['state'],
 ): ApprovalStatus => PULL_REQUEST_STATUSES[state];
 
 const PULL_REQUEST_TITLES: Record<ChatPullRequest['state'], string> = {
-  held: 'On hold for this chat',
+  held: 'Hand this to the line?',
   line: 'Handed to the line',
   completed: 'Task completed',
   gone: 'Task deleted',
@@ -363,15 +354,6 @@ export const pullRequestNameOf = (url: string): string => {
 
   return found ? `${found[1]}#${found[2]}` : url;
 };
-
-export const pullRequestStationOf = (
-  pullRequest: ChatPullRequest,
-): string | null =>
-  nonEmpty(pullRequest.stationName)
-    ? [pullRequest.lineName, pullRequest.stationName]
-        .filter(Boolean)
-        .join(' › ')
-    : null;
 
 export const proposalText = (proposal: Proposal): string =>
   nonEmpty(proposal.description)

@@ -2,7 +2,6 @@ import { ListFilter } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { buttonVariants } from '@/components/ui/button-variants';
 import {
   Popover,
   PopoverContent,
@@ -12,27 +11,22 @@ import { cn } from '@/lib/utils';
 
 const LOOKS = {
   regular: {
-    trigger: 'rounded-full',
-    empty: buttonVariants({ variant: 'outline', size: 'icon-sm' }),
-    filled: buttonVariants({ variant: 'outline', size: 'sm' }),
+    empty: 'icon-md',
+    filled: 'md',
     icon: 'size-3.5',
     popover: 'w-80 rounded-xl',
     rows: 'gap-1.5 px-4 py-3',
     footer: 'px-2 py-1.5',
-    clear: 'sm',
+    clear: 'md',
   },
   compact: {
-    trigger: 'h-6 rounded-full',
-    empty: cn(buttonVariants({ variant: 'outline', size: 'icon-xs' }), 'w-6'),
-    filled: cn(
-      buttonVariants({ variant: 'outline', size: 'xs' }),
-      'px-1.5 text-[0.7rem]',
-    ),
+    empty: 'icon-sm',
+    filled: 'sm',
     icon: 'size-3',
     popover: 'w-64 rounded-lg',
     rows: 'gap-0.5 px-2.5 py-1.5',
     footer: 'px-1.5 py-1',
-    clear: 'xs',
+    clear: 'sm',
   },
 } as const;
 
@@ -63,11 +57,12 @@ export function FilterMenu({
     <Popover>
       <PopoverTrigger
         aria-label={filled ? `${label}, ${applied} applied` : label}
-        className={cn(
-          filled ? trigger.filled : trigger.empty,
-          'relative bg-card shadow-none transition-colors data-[popup-open]:bg-muted pointer-coarse:after:absolute pointer-coarse:after:-inset-2',
-          trigger.trigger,
-        )}
+        render={
+          <Button
+            variant="outline"
+            size={filled ? trigger.filled : trigger.empty}
+          />
+        }
       >
         <ListFilter aria-hidden className={trigger.icon} />
         {filled && <span className="tabular-nums">{applied}</span>}

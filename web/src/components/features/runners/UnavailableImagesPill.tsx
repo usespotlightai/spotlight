@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { COMPACT_PILL } from '@/components/features/runners/columns';
-import { Pill } from '@/components/shared/Pill';
+import { Tag } from '@/components/shared/Tag';
 import {
   Tooltip,
   TooltipContent,
@@ -33,11 +32,12 @@ export function UnavailableImagesPill({
           />
         }
       >
-        <Pill
-          className={`${COMPACT_PILL} min-w-0 shrink border-destructive/30 text-destructive`}
+        <Tag
+          size="compact"
+          className="min-w-0 shrink border-destructive/30 text-destructive"
         >
           <span className="truncate">{children}</span>
-        </Pill>
+        </Tag>
       </TooltipTrigger>
       <TooltipContent className="flex max-w-80 flex-col gap-1">
         {unavailable.map((image) => (

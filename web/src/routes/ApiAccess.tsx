@@ -9,8 +9,8 @@ import { RevokeTokenDialog } from '@/components/features/tokens/RevokeTokenDialo
 import { TokenCreated } from '@/components/features/tokens/TokenCreated';
 import { TokenRow } from '@/components/features/tokens/TokenRow';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
-import { SectionButton } from '@/components/shared/SectionButton';
 import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
+import { Button } from '@/components/ui/button';
 import type { CreatedWorkspaceToken } from '@/hooks/api/useCreateWorkspaceToken';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
 import { useWorkspaceTokens } from '@/hooks/api/useWorkspaceTokens';
@@ -57,12 +57,13 @@ export function ApiAccess() {
           title="Workspace tokens"
           count={tokens.data?.length}
           action={
-            <SectionButton
+            <Button
+              variant="outline"
               onClick={() => setCreating(true)}
               disabled={!nonEmpty(workspaceId)}
             >
               Create token
-            </SectionButton>
+            </Button>
           }
         >
           {loading(tokens) && (

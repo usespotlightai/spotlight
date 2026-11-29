@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 
-import { SETUP_CONTROL } from '@/components/features/onboarding/setup-control';
 import { RepositoriesSelect } from '@/components/features/stations/RepositoriesSelect';
 import { ChoiceSelect } from '@/components/shared/form/ChoiceSelect';
 import { FieldInput } from '@/components/shared/form/FieldInput';
@@ -10,7 +9,6 @@ import { useRepositories } from '@/hooks/api/useRepositories';
 import { nonEmpty } from '@/lib/non-empty';
 import { teamSectionPath } from '@/lib/team';
 import { useForwardTrail } from '@/lib/trail';
-import { cn } from '@/lib/utils';
 
 const FOLDER = 'spotlight';
 
@@ -91,11 +89,10 @@ export function ConfigFolderForm({ slug, teamId }: ConfigFolderFormProps) {
 
       <Button
         type="submit"
-        size="sm"
         disabled={
           !nonEmpty(repository) || !folder.trim() || reading.length === 0
         }
-        className={cn(SETUP_CONTROL, 'col-span-2 mt-4 w-fit')}
+        className="col-span-2 mt-4 w-fit"
       >
         Continue in chat
       </Button>

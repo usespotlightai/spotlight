@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   type Approval,
   approvedOnlyBy,
-  askedFor,
   blanked,
   changedNames,
   copyText,
@@ -12,7 +11,9 @@ import {
   labelOf,
   readsAsCode,
   shownInputs,
+  statusOf,
   titleOf,
+  whyAsked,
 } from '@/lib/approval';
 
 const COMMENT: Approval = {
@@ -124,28 +125,16 @@ describe('approval', () => {
     expect(blanked([{ name: 'note', value: '' }], { note: '' })).toBe(false);
   });
 
-  it('says what Spotlight would like to do, in the agent’s words where it gave them', () => {
-    expect(askedFor({ ...COMMENT, intent: 'post the fix on ENG-12' })).toBe(
-      'Spotlight would like to post the fix on ENG-12.',
+  it('asks the agent’s intent as a question, and says why it asks only where it gave none', () => {
+    expect(titleOf({ ...COMMENT, intent: 'post the fix on ENG-12.' })).toBe(
+      'Post the fix on ENG-12?',
     );
-    expect(askedFor({ ...COMMENT, intent: 'post it…' })).toBe(
-      'Spotlight would like to post it…',
-    );
-    expect(
-      askedFor({
-        ...COMMENT,
-        intent: 'post the fix on ENG-12',
-        status: 'approved',
-        edited: [{ name: 'body', value: 'Done.' }],
-      }),
-    ).toBe('Spotlight asked to post the fix on ENG-12. You edited its inputs.');
-    expect(askedFor(COMMENT)).toBe(
-      'Spotlight would like to use linear.comment. It posts publicly, under the team’s name.',
-    );
+    expect(whyAsked({ ...COMMENT, intent: 'post it' })).toBeNull();
+    expect(whyAsked(COMMENT)).toBe(COMMENT.because);
   });
 
   it('titles an approval by its status', () => {
-    expect(titleOf(COMMENT)).toBe('Waiting for your approval');
+    expect(titleOf(COMMENT)).toBe('Approve this request?');
     expect(titleOf({ ...COMMENT, status: 'approved' })).toBe(
       'Request approved',
     );
@@ -156,9 +145,17 @@ describe('approval', () => {
         edited: [{ name: 'body', value: 'Done.' }],
       }),
     ).toBe('Request approved with changes');
-    expect(titleOf({ ...COMMENT, status: 'dismissed' })).toBe(
-      'Request dismissed',
+    expect(titleOf({ ...COMMENT, status: 'dismissed' })).toBe('Dismissed');
+  });
+
+  it('titles an outdated pending approval as no longer applying, and dismisses it', () => {
+    expect(titleOf(COMMENT, true)).toBe('No longer applies');
+    expect(statusOf(COMMENT, true)).toBe('dismissed');
+    expect(statusOf(COMMENT, false)).toBe('pending');
+    expect(titleOf({ ...COMMENT, status: 'approved' }, true)).toBe(
+      'Request approved',
     );
+    expect(statusOf({ ...COMMENT, status: 'approved' }, true)).toBe('approved');
   });
 
   it('copies the command alone, one input as itself, and several by name', () => {

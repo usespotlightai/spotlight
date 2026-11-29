@@ -207,10 +207,10 @@ export function CreateTokenDialog({
           )}
 
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" size="sm" />}>
+            <DialogClose render={<Button variant="outline" />}>
               Cancel
             </DialogClose>
-            <Button type="submit" size="sm" disabled={!named || busy}>
+            <Button type="submit" disabled={!named || busy}>
               {busy ? 'Creating…' : 'Create token'}
             </Button>
           </DialogFooter>

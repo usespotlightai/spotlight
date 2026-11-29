@@ -1,4 +1,4 @@
-import { PillButton } from '@/components/shared/PillButton';
+import { Button } from '@/components/ui/button';
 import { useConnectIntegration } from '@/hooks/api/useConnectIntegration';
 import type { Integration } from '@/lib/integration';
 
@@ -14,7 +14,7 @@ export function TeamAccountButton({
   const connect = useConnectIntegration(teamId);
 
   return (
-    <PillButton
+    <Button
       data-need="team"
       variant="default"
       aria-label={
@@ -26,6 +26,6 @@ export function TeamAccountButton({
       onClick={() => connect.mutate({ integration: integration.integration })}
     >
       {connect.isPending ? 'Opening…' : 'Connect team account'}
-    </PillButton>
+    </Button>
   );
 }

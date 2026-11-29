@@ -144,13 +144,7 @@ export function TraceList({
         {worked.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-10">
             <p className="text-muted-foreground text-sm">No traces match.</p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="rounded-full bg-card"
-              onClick={onEveryTrace}
-            >
+            <Button type="button" variant="outline" onClick={onEveryTrace}>
               Show every trace
             </Button>
           </div>

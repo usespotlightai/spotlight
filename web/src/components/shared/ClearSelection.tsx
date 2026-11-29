@@ -16,10 +16,9 @@ export function ClearSelection({ onClear }: { onClear: () => void }) {
         render={
           <Button
             variant="ghost"
-            size="icon-sm"
+            size="icon-md"
             onClick={onClear}
             aria-label="Clear selection"
-            className="rounded-full"
           />
         }
       >

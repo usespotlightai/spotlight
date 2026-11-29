@@ -1,11 +1,11 @@
 import { Inbox } from 'lucide-react';
 
-import { Pill } from '@/components/shared/Pill';
+import { Tag } from '@/components/shared/Tag';
 
 export function WaitingForYouPill() {
   return (
-    <Pill lead={<Inbox className="size-3.5 shrink-0" aria-hidden />}>
+    <Tag lead={<Inbox className="size-3.5 shrink-0" aria-hidden />}>
       Waiting for you
-    </Pill>
+    </Tag>
   );
 }

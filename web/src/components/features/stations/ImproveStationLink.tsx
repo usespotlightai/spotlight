@@ -1,9 +1,9 @@
 import { MousePointer2 } from 'lucide-react';
 
-import { PillLink } from '@/components/shared/PillLink';
+import { ButtonLink } from '@/components/ui/button-link';
+import type { ButtonVariantProps } from '@/components/ui/button-variants';
 import type { TargetStation } from '@/lib/chat';
 import { nonEmpty } from '@/lib/non-empty';
-import type { PillSize, PillVariant } from '@/lib/pill';
 import { teamSectionPath } from '@/lib/team';
 
 type ImproveStationLinkProps = {
@@ -12,8 +12,7 @@ type ImproveStationLinkProps = {
   targetStation: TargetStation;
   label?: string;
   prompt?: string;
-  variant?: PillVariant;
-  size?: PillSize;
+  variant?: ButtonVariantProps['variant'];
   className?: string;
 };
 
@@ -23,23 +22,21 @@ export function ImproveStationLink({
   targetStation,
   label = 'Ask the agent',
   prompt,
-  variant,
-  size,
+  variant = 'outline',
   className,
 }: ImproveStationLinkProps) {
   return (
-    <PillLink
+    <ButtonLink
       to={teamSectionPath(slug, teamId, 'agent')}
       state={{
         targetStation,
         ...(nonEmpty(prompt) ? { prompt } : {}),
       }}
       variant={variant}
-      size={size}
       className={className}
     >
       <MousePointer2 aria-hidden />
       {label}
-    </PillLink>
+    </ButtonLink>
   );
 }

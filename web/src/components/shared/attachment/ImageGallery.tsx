@@ -332,7 +332,7 @@ export function ImageGallery({ children }: { children: ReactNode }) {
                         render={
                           <Button
                             variant="ghost"
-                            size="icon-sm"
+                            size="icon-md"
                             disabled={!previous}
                             onClick={(event) => {
                               event.stopPropagation();
@@ -359,7 +359,7 @@ export function ImageGallery({ children }: { children: ReactNode }) {
                         render={
                           <Button
                             variant="ghost"
-                            size="icon-sm"
+                            size="icon-md"
                             disabled={!next}
                             onClick={(event) => {
                               event.stopPropagation();
@@ -406,7 +406,7 @@ export function ImageGallery({ children }: { children: ReactNode }) {
                   <Button
                     ref={closer}
                     variant="ghost"
-                    size="icon-sm"
+                    size="icon-md"
                     onClick={(event) => {
                       event.stopPropagation();
                       void close();

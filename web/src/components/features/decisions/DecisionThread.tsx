@@ -5,7 +5,7 @@ import { ReplyBox } from '@/components/features/review/ReplyBox';
 import { ThreadEntry } from '@/components/features/review/ThreadEntry';
 import { PersonAvatar } from '@/components/shared/avatar/PersonAvatar';
 import { Logo } from '@/components/shared/icons';
-import { Pill } from '@/components/shared/Pill';
+import { Tag } from '@/components/shared/Tag';
 import type { Decision } from '@/lib/decision';
 import type { Disputing } from '@/lib/decisions-context';
 import { nonEmpty } from '@/lib/non-empty';
@@ -36,7 +36,7 @@ export function DecisionThread({
         <ThreadEntry
           avatar={<Logo className="size-5 rounded" aria-hidden />}
           author="Spotlight"
-          meta={<Pill className="px-1.5 py-0">Decision</Pill>}
+          meta={<Tag size="compact">Decision</Tag>}
         >
           <p className="font-medium text-foreground text-sm leading-5">
             {decision.title}

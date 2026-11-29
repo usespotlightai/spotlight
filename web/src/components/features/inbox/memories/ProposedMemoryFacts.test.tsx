@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ProposedMemoryFacts } from '@/components/features/inbox/memories/ProposedMemoryFacts';
@@ -29,29 +30,42 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const RUN = {
+  path: '/w/acme/team/team_1/runs/run_1',
+  title: 'Add retries to the billing webhook',
+};
+
 describe('ProposedMemoryFacts', () => {
   it('names the active memory it may repeat, and why', () => {
     render(
-      <ProposedMemoryFacts
-        memory={{
-          ...MEMORY,
-          similarTo: {
-            memoryId: 'memory_2',
-            handle: 'M-2',
-            body: 'Name each branch after its ticket.',
-            reason: 'Both name a branch after its ticket.',
-          },
-        }}
-        editing={false}
-        pending={false}
-        body={MEMORY.body}
-        bodyId="memory-body"
-        onBody={() => {}}
-      />,
+      <MemoryRouter>
+        <ProposedMemoryFacts
+          memory={{
+            ...MEMORY,
+            similarTo: {
+              memoryId: 'memory_2',
+              handle: 'M-2',
+              body: 'Name each branch after its ticket.',
+              reason: 'Both name a branch after its ticket.',
+            },
+          }}
+          run={RUN}
+          editing={false}
+          pending={false}
+          body={MEMORY.body}
+          bodyId="memory-body"
+          onBody={() => {}}
+        />
+      </MemoryRouter>,
     );
 
-    expect(screen.getByText('Similar to')).toBeVisible();
-    expect(screen.getByText('M-2', { exact: false })).toBeVisible();
+    expect(
+      screen.getByText(
+        (_, node) =>
+          node?.tagName === 'P' &&
+          node.textContent.startsWith('Similar to M-2:'),
+      ),
+    ).toBeVisible();
     expect(
       screen.getByText('Name each branch after its ticket.'),
     ).toBeVisible();
@@ -63,14 +77,17 @@ describe('ProposedMemoryFacts', () => {
   it('offers to show the whole memory when it is cut off', () => {
     const measure = watchResizes();
     const { container } = render(
-      <ProposedMemoryFacts
-        memory={MEMORY}
-        editing={false}
-        pending={false}
-        body={MEMORY.body}
-        bodyId="memory-body"
-        onBody={() => {}}
-      />,
+      <MemoryRouter>
+        <ProposedMemoryFacts
+          memory={MEMORY}
+          run={RUN}
+          editing={false}
+          pending={false}
+          body={MEMORY.body}
+          bodyId="memory-body"
+          onBody={() => {}}
+        />
+      </MemoryRouter>,
     );
     measure(scrollViewport(container), {
       clientHeight: 128,
@@ -80,5 +97,38 @@ describe('ProposedMemoryFacts', () => {
     expect(
       screen.getByRole('button', { name: 'Show the whole memory' }),
     ).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('links its source to the run that proposed it, without quoting the run', () => {
+    render(
+      <MemoryRouter>
+        <ProposedMemoryFacts
+          memory={{
+            ...MEMORY,
+            harness: 'claude-code',
+            notes: [
+              {
+                position: 1,
+                by: 'person',
+                author: null,
+                text: 'Three endpoints answer 410 Gone.',
+              },
+            ],
+          }}
+          run={RUN}
+          editing={false}
+          pending={false}
+          body={MEMORY.body}
+          bodyId="memory-body"
+          onBody={() => {}}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('link', { name: RUN.title })).toHaveAttribute(
+      'href',
+      '/w/acme/team/team_1/runs/run_1',
+    );
+    expect(screen.queryByText('Three endpoints answer 410 Gone.')).toBeNull();
   });
 });

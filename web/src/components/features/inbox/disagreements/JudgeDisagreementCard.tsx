@@ -5,10 +5,13 @@ import { DisagreementCardHeader } from '@/components/features/inbox/disagreement
 import { DisagreementClaimsRow } from '@/components/features/inbox/disagreements/DisagreementClaimsRow';
 import { DisagreementForm } from '@/components/features/inbox/disagreements/DisagreementForm';
 import { DecisionCard } from '@/components/shared/DecisionCard';
+import { Sentence } from '@/components/shared/Sentence';
 import { useAnswerJudgeDisagreement } from '@/hooks/api/useAnswerJudgeDisagreement';
 import {
   disagreementTitleOf,
   type JudgeDisagreement,
+  sentenceOf,
+  withdrawnBecauseOf,
 } from '@/lib/judge-disagreement';
 import { NOT_ANSWERED, SettledPartContext } from '@/lib/settled-part';
 import { taskTracePath } from '@/lib/task';
@@ -17,38 +20,42 @@ type JudgeDisagreementCardProps = {
   slug: string;
   teamId: string;
   disagreement: JudgeDisagreement;
-  answerer: string | null;
 };
 
 export function JudgeDisagreementCard({
   slug,
   teamId,
   disagreement,
-  answerer,
 }: JudgeDisagreementCardProps) {
   const send = useAnswerJudgeDisagreement();
   const settled = use(SettledPartContext);
 
-  const { notMet, state, withdrawnAt } = disagreement;
+  const { notMet, state } = disagreement;
   const answering = state === 'open';
+  const aside = withdrawnBecauseOf(disagreement);
 
   return (
     <DecisionCard
       data-slot="judge-disagreement"
       data-state={state}
       aria-label="Disagreement with the judge"
+      className={state === 'withdrawn' ? 'opacity-70' : undefined}
     >
       <DisagreementCardHeader
         state={state}
         title={
           settled && state === 'open'
             ? NOT_ANSWERED
-            : disagreementTitleOf(disagreement, answerer)
+            : disagreementTitleOf(disagreement)
         }
         sending={send.isPending}
-        at={state === 'withdrawn' ? withdrawnAt : (notMet?.answeredAt ?? null)}
         trace={taskTracePath(slug, teamId, disagreement.taskId)}
       />
+
+      <Sentence>
+        {sentenceOf(disagreement)}
+        {aside !== null && ` ${aside}`}
+      </Sentence>
 
       {notMet ? (
         <DisagreementAnswered disagreement={disagreement} answer={notMet} />

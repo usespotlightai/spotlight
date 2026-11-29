@@ -16,6 +16,11 @@ export const prefersReducedMotion = (): boolean =>
   'matchMedia' in window &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+export const motionRuns = (): boolean =>
+  typeof Element !== 'undefined' &&
+  typeof Element.prototype.animate === 'function' &&
+  !prefersReducedMotion();
+
 export const canAnimate = (
   element: HTMLElement | null,
 ): element is HTMLElement =>

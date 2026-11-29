@@ -80,7 +80,7 @@ export function ShippingSkeleton() {
                   onChange={ignore}
                 />
                 {percentile}
-                <Button type="button" variant="outline" size="xs">
+                <Button type="button" variant="outline" size="sm">
                   <Play aria-hidden />
                   Play
                 </Button>

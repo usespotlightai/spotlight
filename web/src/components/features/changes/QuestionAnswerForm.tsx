@@ -49,7 +49,6 @@ export function QuestionAnswerForm({
           <Button
             type="button"
             variant="ghost"
-            size="xs"
             disabled={answering.isPending}
             onClick={() => answer(null)}
           >

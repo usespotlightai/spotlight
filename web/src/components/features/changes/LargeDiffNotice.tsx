@@ -1,5 +1,4 @@
-import { buttonVariants } from '@/components/ui/button-variants';
-import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 
 type LargeDiffNoticeProps = {
   lines: number;
@@ -12,16 +11,9 @@ export function LargeDiffNotice({ lines, onLoad }: LargeDiffNoticeProps) {
       <p className="text-muted-foreground text-xs">
         This large diff isn’t shown. Lines changed: {lines.toLocaleString('en')}
       </p>
-      <button
-        type="button"
-        onClick={onLoad}
-        className={cn(
-          buttonVariants({ variant: 'outline', size: 'sm' }),
-          'rounded-full bg-card shadow-none',
-        )}
-      >
+      <Button type="button" onClick={onLoad} variant="outline">
         Load diff
-      </button>
+      </Button>
     </div>
   );
 }

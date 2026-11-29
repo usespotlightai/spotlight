@@ -1,11 +1,11 @@
 import { NumberedClaim } from '@/components/features/runs/judge/NumberedClaim';
-import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
+import { FACT_VALUE } from '@/components/shared/FactRow';
+import { Mention } from '@/components/shared/Mention';
+import { Sentence } from '@/components/shared/Sentence';
 import type { NotMetAnswerResponseDto } from '@/lib/api';
 import {
-  CLAIM_NOT_MET,
   type JudgeDisagreement,
   NO_CLAIM_COVERS_IT,
-  WHAT_WAS_WRONG,
 } from '@/lib/judge-disagreement';
 import { nonEmpty } from '@/lib/non-empty';
 
@@ -21,23 +21,29 @@ export function DisagreementAnswered({
   const named = disagreement.claims.find((each) => each.index === answer.claim);
 
   return (
-    <dl data-slot="disagreement-answered">
-      <FactRow wide>
-        <dt className={FACT_LABEL}>{CLAIM_NOT_MET}</dt>
-        <dd data-slot="not-met-answer" className={FACT_VALUE}>
-          {named ? (
-            <NumberedClaim index={named.index}>{named.text}</NumberedClaim>
-          ) : (
-            NO_CLAIM_COVERS_IT
-          )}
-        </dd>
-      </FactRow>
-      {nonEmpty(answer.note) && (
-        <FactRow wide>
-          <dt className={FACT_LABEL}>{WHAT_WAS_WRONG}</dt>
-          <dd className={FACT_VALUE}>{answer.note}</dd>
-        </FactRow>
-      )}
-    </dl>
+    <div data-slot="disagreement-answered" className="flex flex-col gap-2">
+      <Sentence>
+        {named ? (
+          <>
+            The run did not meet{' '}
+            <Mention>
+              <span data-slot="not-met-answer">
+                <NumberedClaim index={named.index}>{named.text}</NumberedClaim>
+              </span>
+            </Mention>
+            .
+          </>
+        ) : (
+          <>
+            You answered{' '}
+            <Mention tone="value">
+              <span data-slot="not-met-answer">{NO_CLAIM_COVERS_IT}</span>
+            </Mention>
+            .
+          </>
+        )}
+      </Sentence>
+      {nonEmpty(answer.note) && <p className={FACT_VALUE}>{answer.note}</p>}
+    </div>
   );
 }

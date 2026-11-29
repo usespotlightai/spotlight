@@ -7,11 +7,11 @@ import { CreateTaskLink } from '@/components/features/team/CreateTaskLink';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Notice } from '@/components/shared/Notice';
-import { PillButton } from '@/components/shared/PillButton';
+import { SegmentedTabs } from '@/components/shared/SegmentedTabs';
 import { ShowMore } from '@/components/shared/ShowMore';
-import { ViewPills } from '@/components/shared/ViewPills';
 import { Disclosure } from '@/components/shell/layout/Disclosure';
 import { DisclosureRow } from '@/components/shell/layout/DisclosureRow';
+import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useReadEveryPage } from '@/hooks/api/usePagedList';
 import { usePrefetchTaskJournal } from '@/hooks/api/useTaskJournal';
@@ -87,7 +87,7 @@ export function TeamRuns({ slug, teamId }: { slug: string; teamId: string }) {
 
   return (
     <>
-      <ViewPills views={RUN_FILTERS} current={filter} onChange={store} />
+      <SegmentedTabs views={RUN_FILTERS} current={filter} onChange={store} />
 
       {loading(runs) || (reading && shown.length === 0) ? (
         <TeamRunsSkeleton />
@@ -98,9 +98,9 @@ export function TeamRuns({ slug, teamId }: { slug: string; teamId: string }) {
               icon={Play}
               title="Nothing is waiting for you"
               action={
-                <PillButton size="regular" onClick={() => store(ALL_RUNS)}>
+                <Button variant="outline" onClick={() => store(ALL_RUNS)}>
                   Show all runs
-                </PillButton>
+                </Button>
               }
             >
               Runs with a review for you show here.

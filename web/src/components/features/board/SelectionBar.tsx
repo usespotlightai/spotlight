@@ -31,14 +31,7 @@ export function SelectionBar({ count, onActions, onClear }: SelectionBarProps) {
 
       <Tooltip>
         <TooltipTrigger
-          render={
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onActions}
-              className="rounded-full bg-card shadow-none"
-            />
-          }
+          render={<Button variant="outline" onClick={onActions} />}
         >
           <Command className="text-muted-foreground" />
           Actions

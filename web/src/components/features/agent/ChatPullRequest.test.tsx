@@ -24,6 +24,11 @@ const HELD: PullRequest = {
   stationCount: 5,
 };
 
+const sentence = (text: string) =>
+  screen.getByText(
+    (_, element) => element?.tagName === 'P' && element.textContent === text,
+  );
+
 const showing = (pullRequest: PullRequest) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -44,10 +49,12 @@ describe('ChatPullRequest', () => {
     resumed.mockReset();
   });
 
-  it('links the pull request and its task, and says the task waits for this chat', () => {
+  it('links the pull request and its task, and asks to hand the task to the line', () => {
     showing(HELD);
 
-    expect(screen.getByText('On hold for this chat')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Hand this to the line?' }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: /Show video icons/ }),
     ).toHaveAttribute('href', HELD.url);
@@ -55,7 +62,11 @@ describe('ChatPullRequest', () => {
       'href',
       '/w/acme/team/team_1/tasks/task_1',
     );
-    expect(screen.getByText('Default › Code review')).toBeInTheDocument();
+    expect(
+      sentence(
+        'Hand Show video icons in acme/web#7 to the line at Code review in Default.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('hands the task to the line, so the station agent goes on', async () => {
@@ -80,8 +91,24 @@ describe('ChatPullRequest', () => {
 
     expect(screen.getByText('Handed to the line')).toBeInTheDocument();
     expect(
+      sentence(
+        'Handed Show video icons in acme/web#7 to the line at Code review in Default.',
+      ),
+    ).toBeInTheDocument();
+    expect(
       screen.queryByRole('button', { name: 'Hand to the line' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('says where a completed task finished', () => {
+    showing({ ...HELD, state: 'completed' });
+
+    expect(screen.getByText('Task completed')).toBeInTheDocument();
+    expect(
+      sentence(
+        'Completed Show video icons in acme/web#7 at Code review in Default.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('links no task that was deleted', () => {

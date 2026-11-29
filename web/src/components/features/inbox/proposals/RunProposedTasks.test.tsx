@@ -107,9 +107,14 @@ describe('RunProposedTasks', () => {
 
     const [second, third] = screen.getAllByRole('listitem');
     expect(within(second).getByText('Send Retry-After')).toBeInTheDocument();
-    expect(
-      within(third).getByText('From an earlier run and Back off on a 503'),
-    ).toBeInTheDocument();
+    expect(within(third).getByText('From an earlier run')).toHaveAttribute(
+      'data-slot',
+      'mention',
+    );
+    expect(within(third).getByText('Back off on a 503')).toHaveAttribute(
+      'data-slot',
+      'mention',
+    );
   });
 
   it('says how many tasks the run proposed and how many wait for a decision', () => {

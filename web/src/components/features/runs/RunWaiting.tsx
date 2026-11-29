@@ -1,6 +1,6 @@
 import { CirclePause, Inbox } from 'lucide-react';
 
-import { PillLink } from '@/components/shared/PillLink';
+import { ButtonLink } from '@/components/ui/button-link';
 import { inboxItemPath, inboxPath } from '@/lib/inbox';
 import { type Run, runStatus } from '@/lib/run';
 
@@ -19,7 +19,9 @@ export function RunWaiting({ slug, run }: RunWaitingProps) {
 
       <span className="font-medium text-foreground">{runStatus(run)}</span>
 
-      <PillLink
+      <ButtonLink
+        variant="outline"
+        size="sm"
         to={
           run.review
             ? inboxItemPath(slug, run.review.conversationId, run.id)
@@ -31,7 +33,7 @@ export function RunWaiting({ slug, run }: RunWaitingProps) {
         {run.yourMessage === 'answer'
           ? 'Answer in the inbox'
           : 'Open in the inbox'}
-      </PillLink>
+      </ButtonLink>
     </div>
   );
 }

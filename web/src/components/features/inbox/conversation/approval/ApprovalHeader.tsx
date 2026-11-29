@@ -1,11 +1,18 @@
 import { DecisionActions } from '@/components/shared/DecisionActions';
 import { DecisionHeader } from '@/components/shared/DecisionHeader';
 import { DecisionTitle } from '@/components/shared/DecisionTitle';
-import { type Approval, copyText, editable, titleOf } from '@/lib/approval';
+import {
+  type Approval,
+  copyText,
+  editable,
+  statusOf,
+  titleOf,
+} from '@/lib/approval';
 
 type ApprovalHeaderProps = {
   approval: Approval;
   pending: boolean;
+  outdated: boolean;
   acting: boolean;
   onEdit?: () => void;
 };
@@ -13,14 +20,15 @@ type ApprovalHeaderProps = {
 export function ApprovalHeader({
   approval,
   pending,
+  outdated,
   acting,
   onEdit,
 }: ApprovalHeaderProps) {
   return (
     <DecisionHeader
       title={
-        <DecisionTitle status={approval.status}>
-          {titleOf(approval)}
+        <DecisionTitle status={statusOf(approval, outdated)}>
+          {titleOf(approval, outdated)}
         </DecisionTitle>
       }
       trailing={

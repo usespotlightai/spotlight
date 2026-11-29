@@ -160,7 +160,7 @@ export function NewTaskDialog({
           <DialogFooter className="items-center sm:justify-between">
             <AttachButton
               onAttach={draft.add}
-              className="rounded-full border-border text-muted-foreground"
+              className="text-muted-foreground"
             />
 
             <div className="flex items-center gap-3">
@@ -176,7 +176,7 @@ export function NewTaskDialog({
                 Create more
               </label>
 
-              <Button type="submit" size="sm" disabled={uncreatable}>
+              <Button type="submit" disabled={uncreatable}>
                 Create task
               </Button>
             </div>

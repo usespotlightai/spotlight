@@ -1,5 +1,4 @@
-import { ExternalPillLink } from '@/components/shared/ExternalPillLink';
-import { PillLink } from '@/components/shared/PillLink';
+import { ButtonLink } from '@/components/ui/button-link';
 import {
   type InboxNotice,
   NOTICE_POINTS_LABEL,
@@ -52,16 +51,16 @@ export function NoticeCard({ slug, notice }: NoticeCardProps) {
 
       <div className="flex flex-wrap items-center gap-2">
         {notice.externalLink && (
-          <ExternalPillLink variant="default" href={notice.externalLink.url}>
+          <ButtonLink variant="default" href={notice.externalLink.url}>
             {notice.externalLink.label}
-          </ExternalPillLink>
+          </ButtonLink>
         )}
-        <PillLink
+        <ButtonLink
           variant={notice.externalLink ? 'outline' : 'default'}
           to={noticeLinkPath(slug, notice)}
         >
           {notice.linkLabel}
-        </PillLink>
+        </ButtonLink>
       </div>
     </article>
   );

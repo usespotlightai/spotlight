@@ -72,7 +72,7 @@ export function AppTabStrip({
               render={
                 <Button
                   variant="ghost"
-                  size="icon-sm"
+                  size="icon-md"
                   aria-label="Back"
                   disabled={!canGoBack}
                   onClick={onBack}
@@ -90,7 +90,7 @@ export function AppTabStrip({
               render={
                 <Button
                   variant="ghost"
-                  size="icon-sm"
+                  size="icon-md"
                   aria-label="Forward"
                   disabled={!canGoForward}
                   onClick={onForward}
@@ -129,7 +129,7 @@ export function AppTabStrip({
           render={
             <Button
               variant="ghost"
-              size="icon-sm"
+              size="icon-md"
               aria-label="New tab"
               onClick={onOpen}
               className="text-muted-foreground dark:hover:bg-muted"

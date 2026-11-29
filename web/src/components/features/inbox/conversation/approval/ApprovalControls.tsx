@@ -15,7 +15,6 @@ type ApprovalControlsProps = {
   onReason: (reason: string) => void;
   onMode: (mode: ApprovalMode) => void;
   onApproveEdited: () => void;
-  outdated?: boolean;
   onDecide?: (answer: ApprovalAnswer) => void;
 };
 
@@ -30,15 +29,10 @@ export function ApprovalControls({
   onReason,
   onMode,
   onApproveEdited,
-  outdated = false,
   onDecide,
 }: ApprovalControlsProps) {
   if (!onDecide) {
-    return outdated ? (
-      <p className="text-muted-foreground text-xs">
-        The run asked for something newer since.
-      </p>
-    ) : null;
+    return null;
   }
 
   if (mode === 'editing') {
