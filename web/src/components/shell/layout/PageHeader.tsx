@@ -29,7 +29,7 @@ export function PageHeader({
       {Boolean(title) && (
         <Title
           aria-label={heading ? undefined : 'Breadcrumb'}
-          className="flex min-w-0 items-center gap-1.5 overflow-hidden font-medium text-foreground text-sm"
+          className="-mx-1.5 flex min-w-0 items-center gap-1.5 overflow-hidden px-1.5 font-medium text-foreground text-sm"
         >
           {title}
         </Title>
