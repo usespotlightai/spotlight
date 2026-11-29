@@ -131,7 +131,9 @@ export function CommandPalette({
                             {target.context}
                           </span>
                         )}
-                        {shortcut && <ShortcutKeys id={shortcut} />}
+                        {shortcut && (
+                          <ShortcutKeys id={shortcut} filled size="sm" />
+                        )}
                       </span>
                     )}
                   </CommandItem>
