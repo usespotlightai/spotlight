@@ -26,9 +26,7 @@ export function ShortcutKeys({
     <span
       data-slot="shortcut-keys"
       className={cn(
-        'inline-flex shrink-0 items-center text-muted-foreground',
-
-        plain ? 'gap-1' : 'gap-[3px]',
+        'relative inline-flex shrink-0 items-center gap-1 text-muted-foreground',
         className,
       )}
     >
