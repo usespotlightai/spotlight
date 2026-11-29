@@ -48,6 +48,7 @@ import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import {
   lineMapOf,
+  repositoryOf,
   routesOf,
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
@@ -1923,6 +1924,50 @@ describe('Task, what it is doing', () => {
               .abandonedPullRequests,
           ).toEqual([]);
           expect(added().abandonedPullRequests).toEqual([]);
+        });
+
+        it('loads a closed one beside a newer one a person opened on its branch, and closes the newer one when it merges', () => {
+          const onWidgets = lineMapOf({
+            id: LINE.id,
+            workspaceId: LINE.workspaceId,
+            teamId: LINE.teamId,
+            key: LINE.key,
+            name: LINE.name,
+            stations: LINE.stations,
+            repositories: [repositoryOf(widgets)],
+          });
+          const linked = closed(false).recordBranchPullRequest(
+            { url: next, open: true },
+            NOW,
+            onWidgets,
+          );
+          const stored = Task.rehydrate({
+            ...linked,
+            ownedPullRequests: [
+              OwnedPullRequest.of(url, NOW, NOW),
+              OwnedPullRequest.of(next, NOW),
+            ],
+          });
+
+          expect(linked.pullRequests).toEqual([url, next]);
+          expect(stored.pullRequestIn(widgets)).toEqual(next);
+
+          const merged = stored.pullRequestClosed(
+            next,
+            NOW,
+            NOTHING_HELD,
+            true,
+          );
+
+          expect(merged.openPullRequests).toEqual([]);
+          expect(merged.pullRequestIn(widgets)).toEqual(next);
+          expect(merged.abandonedPullRequests).toEqual([]);
+          expect(() =>
+            Task.rehydrate({
+              ...merged,
+              ownedPullRequests: merged.ownedPullRequests,
+            }),
+          ).not.toThrow();
         });
 
         it('takes the old one back once a person reopens it beside the new one', () => {
