@@ -552,6 +552,13 @@ export const unreadCountOf = (entries: readonly InboxEntry[]): number =>
 export const requestPartsOf = (item: InboxItem): InboxPart[] =>
   item.parts.filter((part) => part.form !== null);
 
+export const proposingRunsOf = (item: InboxItem): string[] =>
+  item.parts.flatMap((part) =>
+    part.open && part.form === 'task-proposals' && nonEmpty(part.about)
+      ? [part.about]
+      : [],
+  );
+
 export const conversationClosed = (
   item: InboxItem,
   conversationId: string,
