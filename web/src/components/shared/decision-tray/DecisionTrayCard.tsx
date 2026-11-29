@@ -105,7 +105,7 @@ export function DecisionTrayCard({
             data-slot="decision-tray-controls"
             data-shown={decision === shown || undefined}
             hidden={decision !== shown}
-            className="ml-auto"
+            className="min-w-0 flex-1"
           />
         ))}
       </footer>
