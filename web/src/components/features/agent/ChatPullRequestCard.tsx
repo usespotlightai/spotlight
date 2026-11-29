@@ -79,7 +79,11 @@ export function ChatPullRequestCard({
 
       {task && (
         <DecisionControls>
-          <DecisionLink to={taskPath(slug, teamId, pullRequest.taskId)}>
+          <DecisionLink
+            variant={pullRequest.state === 'held' ? 'ghost' : 'outline'}
+            className={pullRequest.state === 'held' ? undefined : 'mr-auto'}
+            to={taskPath(slug, teamId, pullRequest.taskId)}
+          >
             Open task
           </DecisionLink>
           {pullRequest.state === 'held' && (
