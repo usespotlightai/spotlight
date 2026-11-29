@@ -1,9 +1,9 @@
-import { type ReactNode, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
 
 import { BeforeAfterPanel } from '@/components/features/insights/changes/BeforeAfterPanel';
 import { PaneScroller } from '@/components/shared/PaneScroller';
 import { useDelayedValue } from '@/hooks/useDelayedValue';
-import { useDocumentListener } from '@/hooks/useDocumentListener';
+import { useSidePanelDismiss } from '@/hooks/useSidePanelDismiss';
 import {
   BeforeAfterActionsContext,
   BeforeAfterShownContext,
@@ -13,23 +13,6 @@ import type { InsightsPeriod, StationNames } from '@/lib/insights';
 import type { ChangeAt } from '@/lib/insights-changes';
 
 const LEAVING = 240;
-
-const inPanel = (element: Element | null): boolean =>
-  Boolean(element?.closest(`[data-slot="${PANEL_SLOT}"]`));
-
-const focusLostOnClose = (): boolean => {
-  const active = document.activeElement;
-  return !active || active === document.body || inPanel(active);
-};
-
-const ownsEscape = (
-  target: EventTarget | null,
-  opener: HTMLElement | null,
-): boolean =>
-  !(target instanceof Element) ||
-  target === document.body ||
-  target === opener ||
-  inPanel(target);
 
 type BeforeAfterHostProps = {
   slug: string;
@@ -48,41 +31,22 @@ export function BeforeAfterHost({
 }: BeforeAfterHostProps) {
   const [shown, setShown] = useState<ChangeAt | null>(null);
   const displayed = useDelayedValue(shown, LEAVING);
-  const opener = useRef<HTMLElement | null>(null);
+  const hide = useCallback(() => setShown(null), []);
+  const { remember, close } = useSidePanelDismiss(
+    PANEL_SLOT,
+    shown !== null,
+    hide,
+  );
 
   const actions = useMemo(
     () => ({
       show: (change: ChangeAt) => {
-        const active = document.activeElement;
-        if (active instanceof HTMLElement && active !== document.body) {
-          opener.current = active;
-        }
+        remember();
         setShown(change);
       },
-      close: () => {
-        const back = opener.current;
-        opener.current = null;
-        if (back?.isConnected && focusLostOnClose()) {
-          back.focus();
-        }
-        setShown(null);
-      },
+      close,
     }),
-    [],
-  );
-
-  useDocumentListener(
-    'keydown',
-    (event) => {
-      if (
-        event.key === 'Escape' &&
-        !event.defaultPrevented &&
-        ownsEscape(event.target, opener.current)
-      ) {
-        actions.close();
-      }
-    },
-    shown !== null,
+    [remember, close],
   );
 
   return (

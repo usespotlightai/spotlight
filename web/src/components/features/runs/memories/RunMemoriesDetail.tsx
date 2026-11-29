@@ -1,4 +1,4 @@
-import { Spool, X } from 'lucide-react';
+import { Spool } from 'lucide-react';
 
 import { BriefedMemory } from '@/components/features/runs/memories/BriefedMemory';
 import { MemoryGroup } from '@/components/features/runs/memories/MemoryGroup';
@@ -6,6 +6,7 @@ import { ProposedMemoryItem } from '@/components/features/runs/memories/Proposed
 import { RunMemoriesDetailSkeleton } from '@/components/features/runs/memories/RunMemoriesDetailSkeleton';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { type PaneConfig, SidePane } from '@/components/shared/SidePane';
+import { SidePaneHeader } from '@/components/shared/SidePaneHeader';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useRunMemories } from '@/hooks/api/useRunMemories';
 import { suppliedMemories } from '@/lib/memory';
@@ -40,20 +41,12 @@ export function RunMemoriesDetail({
 
   return (
     <SidePane pane={MEMORIES_PANE} open={open}>
-      <div className="flex items-center gap-1.5 px-4 py-2 text-xs">
-        <Spool aria-hidden className="size-3.5 text-muted-foreground" />
-        <h2 className="min-w-0 flex-1 truncate font-medium text-foreground">
-          Memories
-        </h2>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close the run’s memories"
-          className="relative flex size-5 shrink-0 pointer-coarse:after:absolute pointer-coarse:after:-inset-2 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <X className="size-3.5" aria-hidden />
-        </button>
-      </div>
+      <SidePaneHeader
+        icon={Spool}
+        title="Memories"
+        closeLabel="Close the run’s memories"
+        onClose={onClose}
+      />
 
       <ScrollArea
         className="min-h-0 flex-1"

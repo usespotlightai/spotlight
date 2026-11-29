@@ -46,7 +46,7 @@ export class PatternNotices implements PatternNoticesPort {
       addressee: null,
       form: 'pattern',
       subject: subjectOf(notice.patternId),
-      link: `lines/${notice.lineId.value}/patterns/${notice.patternId.value}`,
+      link: `insights?tab=patterns&pattern=${notice.patternId.value}`,
       linkLabel: 'Open the pattern',
       externalLink: null,
       headline: headlineOf(notice),

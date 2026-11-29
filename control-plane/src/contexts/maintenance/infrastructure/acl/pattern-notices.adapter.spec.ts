@@ -2,7 +2,6 @@ import type { PatternNotice } from '@maintenance/application/ports/pattern-notic
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.adapter';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
-import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type {
@@ -15,7 +14,6 @@ const PLACE = {
   patternId: PatternId.of('pattern_1'),
   workspaceId: WorkspaceId.of('ws_1'),
   teamId: TeamId.of('team_1'),
-  lineId: LineId.of('line_1'),
 };
 
 const noticed = async (notice: PatternNotice): Promise<NoticeOf[]> => {
@@ -44,6 +42,7 @@ describe('the notice of a surfaced pattern', () => {
       expect.objectContaining({
         form: 'pattern',
         subject: 'pattern pattern_1',
+        link: 'insights?tab=patterns&pattern=pattern_1',
         autoResolve: true,
         linkLabel: 'Open the pattern',
         headline:
