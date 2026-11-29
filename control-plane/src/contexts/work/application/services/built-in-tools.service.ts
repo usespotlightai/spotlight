@@ -32,7 +32,7 @@ export class BuiltInTools {
       return this.extensions.resolve(tool, context);
     }
 
-    return built && use && built.worksOn === context.kind
+    return built && use && built.worksOn.includes(context.kind)
       ? {
           declared: built.declared,
           actingAs: null,

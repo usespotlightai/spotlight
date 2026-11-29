@@ -1,6 +1,6 @@
 import type {
   ChatMessageResponseDto,
-  ChatProposalResponseDto,
+  ProposalResponseDto,
   ChatResponseDto,
   JournalledRunResponseDto,
   JournalStepResponseDto,
@@ -158,12 +158,17 @@ export const messageBy = (
   pullRequest: null,
 });
 
-const proposalAt = (
+export const proposalAt = (
   teamId: string,
   stationId: string,
-  over: Pick<ChatProposalResponseDto, 'title' | 'description'> &
-    Partial<Pick<ChatProposalResponseDto, 'state' | 'taskId'>>,
-): ChatProposalResponseDto => {
+  over: Pick<ProposalResponseDto, 'title' | 'description'> &
+    Partial<
+      Pick<
+        ProposalResponseDto,
+        'state' | 'taskId' | 'blockedBy' | 'blockedByTasks'
+      >
+    >,
+): ProposalResponseDto => {
   const line = world().lines[teamId]?.find((each) =>
     each.stations.some((station) => station.id === stationId),
   );
@@ -179,6 +184,8 @@ const proposalAt = (
     stationCount: line?.stations.length ?? null,
     state: 'open',
     taskId: null,
+    blockedBy: [],
+    blockedByTasks: [],
     ...over,
   };
 };
@@ -187,7 +194,7 @@ const proposed = (
   position: number,
   runId: string,
   at: string,
-  proposal: ChatProposalResponseDto,
+  proposal: ProposalResponseDto,
 ): ChatMessageResponseDto => ({
   position,
   kind: 'proposed',
@@ -286,6 +293,9 @@ const retriesChat = (): ChatRecord => {
             title: 'Alert when a retry queue has jobs older than an hour',
             description:
               'Page whoever is on call when the oldest job in any retry queue is more than an hour old.',
+            blockedByTasks: [
+              { taskId: 'task_retries', title: 'Drain the stuck retry queues' },
+            ],
           }),
         ),
         proposed(
@@ -474,7 +484,7 @@ const proposalStatesChat = (): ChatRecord => {
   );
   const proposal = (
     title: string,
-    state: ChatProposalResponseDto['state'],
+    state: ProposalResponseDto['state'],
     description: string | null = null,
   ) =>
     proposalAt(PLATFORM_ID, 'station_backlog', { title, description, state });

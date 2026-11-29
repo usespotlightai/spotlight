@@ -130,7 +130,7 @@ export class TaskHandMoveResponseDto {
     type: String,
     example: 'between-work-stations',
     description:
-      'Why a person may not move the task to this station: a completed task stays completed, only runs move a task between work stations, or the task is on hold for someone else. Null where the person may move it there.',
+      'Why a person may not move the task to this station: a completed task stays completed, only runs move a task between work stations, the task is on hold for someone else, or it waits for the tasks it is blocked by. Null where the person may move it there.',
   })
   readonly denial: string | null;
 
@@ -159,6 +159,65 @@ export class TaskHandMoveResponseDto {
     this.denial = denial;
     this.skips = skips;
     this.sendsBack = sendsBack;
+  }
+}
+
+export class LinkedStationResponseDto {
+  @ApiProperty({ example: '#f59e0b', description: 'The station colour' })
+  readonly color: string;
+
+  @ApiProperty({
+    example: 0,
+    description: 'Where the station is on its line, from 0 at Backlog',
+  })
+  readonly position: number;
+
+  @ApiProperty({ example: 5, description: 'How many stations its line has' })
+  readonly count: number;
+
+  constructor(color: string, position: number, count: number) {
+    this.color = color;
+    this.position = position;
+    this.count = count;
+  }
+}
+
+export class LinkedTaskResponseDto {
+  @ApiProperty({ example: 'a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13' })
+  readonly id: string;
+
+  @ApiProperty({
+    example: 'Web 1/4: add the timeline API',
+    nullable: true,
+    type: String,
+    description: 'Null for a task on a team the caller does not see',
+  })
+  readonly title: string | null;
+
+  @ApiProperty({
+    example: '9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84',
+    description: 'The team whose line the task is on',
+  })
+  readonly teamId: string;
+
+  @ApiProperty({
+    type: LinkedStationResponseDto,
+    nullable: true,
+    description:
+      'The station the task is at. Null for a task on a team the caller does not see',
+  })
+  readonly station: LinkedStationResponseDto | null;
+
+  constructor(
+    id: string,
+    title: string | null,
+    teamId: string,
+    station: LinkedStationResponseDto | null,
+  ) {
+    this.id = id;
+    this.title = title;
+    this.teamId = teamId;
+    this.station = station;
   }
 }
 
@@ -309,6 +368,34 @@ export class TaskResponseDto {
   })
   readonly handMoves: readonly TaskHandMoveResponseDto[];
 
+  @ApiProperty({
+    type: [LinkedTaskResponseDto],
+    description:
+      'The open tasks this task waits for. It waits in Backlog until each is completed, then Spotlight moves it to the first station of its line. Empty for a task that waits for nothing',
+  })
+  readonly blockedBy: readonly LinkedTaskResponseDto[];
+
+  @ApiProperty({
+    type: [LinkedTaskResponseDto],
+    description:
+      'The open tasks that wait for this task. Each starts when this task and its other blockers are completed. Empty for a task that blocks nothing',
+  })
+  readonly blocks: readonly LinkedTaskResponseDto[];
+
+  @ApiProperty({
+    type: [LinkedTaskResponseDto],
+    description:
+      'The tasks linked to this task by a blocker that is completed: the completed tasks it waited for, and the tasks that waited for it. Empty for a task with no such link',
+  })
+  readonly related: readonly LinkedTaskResponseDto[];
+
+  @ApiProperty({
+    example: true,
+    description:
+      'Whether the task can start to wait for other tasks: only a task that has not started can',
+  })
+  readonly blockable: boolean;
+
   constructor(
     id: string,
     stationId: string,
@@ -330,6 +417,10 @@ export class TaskResponseDto {
     hold: TaskHoldResponseDto | null,
     runNotStarted: TaskRunNotStartedResponseDto | null,
     handMoves: readonly TaskHandMoveResponseDto[],
+    blockedBy: readonly LinkedTaskResponseDto[],
+    blocks: readonly LinkedTaskResponseDto[],
+    related: readonly LinkedTaskResponseDto[],
+    blockable: boolean,
   ) {
     this.id = id;
     this.stationId = stationId;
@@ -351,6 +442,10 @@ export class TaskResponseDto {
     this.hold = hold;
     this.runNotStarted = runNotStarted;
     this.handMoves = handMoves;
+    this.blockedBy = blockedBy;
+    this.blocks = blocks;
+    this.related = related;
+    this.blockable = blockable;
   }
 }
 

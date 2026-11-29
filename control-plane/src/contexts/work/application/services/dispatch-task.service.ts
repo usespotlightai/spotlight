@@ -11,6 +11,7 @@ import { toolManifestOf } from '@work/application/mappers/tool-manifest.mapper';
 import type { BuiltInSkillsPort } from '@work/application/ports/built-in-skills.port';
 import type { ContentHashPort } from '@work/application/ports/content-hash.port';
 import type { HarnessCataloguePort } from '@work/application/ports/harness-catalogue.port';
+import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { SavepointPort } from '@work/application/ports/savepoint.port';
 import type { StationProfilesPort } from '@work/application/ports/station-profiles.port';
 import type { TaskDecisionsPort } from '@work/application/ports/task-decisions.port';
@@ -36,6 +37,7 @@ import { describedTools } from '@work/domain/services/enabled-for-run';
 import { launchAt, taskOrderedAt } from '@work/domain/services/run-order';
 import { repositoriesForTask } from '@work/domain/services/task-checkouts';
 import { BriefedMemories } from '@work/domain/value-objects/briefed-memories.vo';
+import { PROPOSE_TASK } from '@work/domain/value-objects/built-in-tools';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 
 export interface TaskDispatching {
@@ -63,6 +65,7 @@ export class DispatchTask implements TaskDispatching {
     hash: ContentHashPort,
     bound: BoundSecretsPort,
     private readonly permissions: InstallationPermissionsPort,
+    private readonly lines: Pick<LineMapsPort, 'ofTeam'>,
   ) {
     this.ordering = new StationOrdering(
       harnesses,
@@ -175,6 +178,9 @@ export class DispatchTask implements TaskDispatching {
       grants: AppGrantsMapper.toDomain(
         await this.permissions.of(task.workspaceId),
       ),
+      proposingFrom: described.some((each) => each.tool.equals(PROPOSE_TASK))
+        ? { taskId: task.id, lines: await this.lines.ofTeam(line.teamId) }
+        : null,
     });
     const injected = (order.enabled.profile?.injectedSecrets ?? []).map(
       (each) => each.value,

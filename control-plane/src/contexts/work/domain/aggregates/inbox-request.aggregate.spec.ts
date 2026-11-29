@@ -86,9 +86,34 @@ describe('InboxRequest', () => {
     expect(resolved.stillAsks(InboxRequestAsks.of(5))).toBe(resolved);
   });
 
+  it('asks again: counts while open, reopens what settled, and keeps a person’s resolve until it asks more than it showed', () => {
+    const asking = created().stillAsks(InboxRequestAsks.of(2));
+    const settled = asking.resolve(LATER);
+    const muted = asking.resolve(LATER, true);
+
+    expect(asking.asksAgain(InboxRequestAsks.of(3), LATER).asks.value).toBe(3);
+    expect(settled.asksAgain(InboxRequestAsks.ONE, LATER).open).toBe(true);
+    expect(muted.asksAgain(InboxRequestAsks.of(2), LATER)).toBe(muted);
+
+    const askedMore = muted.asksAgain(InboxRequestAsks.of(3), LATER);
+
+    expect(askedMore.open).toBe(true);
+    expect(askedMore.asks.value).toBe(3);
+  });
+
   it('rejects asking no question at all', () => {
     expect(() => InboxRequestAsks.of(0)).toThrow(InvalidInboxRequestError);
     expect(() => InboxRequestAsks.of(1.5)).toThrow(InvalidInboxRequestError);
+  });
+
+  it('settles: resolves while open, and forgets a person’s resolve once nothing is left to ask', () => {
+    const open = created();
+    const byAPerson = open.resolve(NOW, true);
+
+    expect(open.settled(LATER).open).toBe(false);
+    expect(byAPerson.settled(LATER).resolvedByAPerson).toBe(false);
+    expect(byAPerson.settled(LATER).open).toBe(false);
+    expect(open.settled(LATER).settled(LATER).resolvedByAPerson).toBe(false);
   });
 
   it('remembers whether a person resolved it, until it reopens', () => {

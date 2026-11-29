@@ -12,6 +12,7 @@ const FORMS: Readonly<Record<InboxRequestForm, InboxRequestFormName>> = {
   memories: 'memories',
   alert: 'alert',
   'judge-disagreement': 'judge-disagreement',
+  'task-proposals': 'task-proposals',
 };
 
 export interface OutboundTaskNotifier {

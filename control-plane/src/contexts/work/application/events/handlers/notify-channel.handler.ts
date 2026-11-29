@@ -11,16 +11,14 @@ import {
   type RunEndingReactions,
 } from '@work/application/services/run-ending-reactions';
 import { WorkRequesters } from '@work/application/services/work-requesters';
-import type {
-  Chat,
-  NumberedProposal,
-} from '@work/domain/aggregates/chat.aggregate';
+import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
 import type { ChatRunNotStarted } from '@work/domain/events/chat-run-not-started.event';
 import type { ChatStarted } from '@work/domain/events/chat-started.event';
 import type { ProposalDismissed } from '@work/domain/events/proposal-dismissed.event';
 import type { TaskOpened } from '@work/domain/events/task-opened.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import type { NumberedProposal } from '@work/domain/services/proposal-list';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { DispatchEndedBy } from '@work/domain/value-objects/dispatch-ending.vo';
 
@@ -104,15 +102,19 @@ export class NotifyChannel implements RunEndingReactions {
   }
 
   async onTaskOpened(event: TaskOpened): Promise<void> {
-    const chat = event.proposedIn
-      ? await this.fromChannel(event.proposedIn.chatId)
-      : null;
+    const origin = event.proposedIn;
 
-    if (!chat || !event.proposedIn) {
+    if (origin?.kind !== 'chat') {
       return;
     }
 
-    const proposal = chat.proposalAt(event.proposedIn.position);
+    const chat = await this.fromChannel(origin.chatId);
+
+    if (!chat) {
+      return;
+    }
+
+    const proposal = chat.proposalAt(origin.position);
 
     await this.post(
       chat,

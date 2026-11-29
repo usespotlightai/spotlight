@@ -31,6 +31,19 @@ const dto: TaskDto = {
   handMoves: [
     { stationId: 'station_2', denial: null, skips: [], sendsBack: false },
   ],
+  blockedBy: [
+    {
+      id: 'task_0',
+      title: 'Add the API',
+      teamId: 'team_1',
+      station: { color: '#a1a1aa', position: 0, count: 4 },
+    },
+  ],
+  blocks: [
+    { id: 'task_2', title: 'Use the API', teamId: 'team_1', station: null },
+  ],
+  related: [],
+  blockable: true,
 };
 
 describe('TaskHttpMapper', () => {

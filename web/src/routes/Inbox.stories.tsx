@@ -17,6 +17,7 @@ import {
   SEARCH_DISAGREEMENT_REQUEST_ID,
   SENT_BACK_DISAGREEMENT_REQUEST_ID,
   SETUP_ITEM_ID,
+  TASK_PROPOSALS_REQUEST_ID,
   VERDICTS_AGREE_DISAGREEMENT_REQUEST_ID,
 } from '@/mocks/world/inbox';
 import {
@@ -164,6 +165,7 @@ const meta = {
         'task_retries:0': 'Answered',
         [MEMORIES_REQUEST_ID]: 'Proposed memories',
         [DECIDED_MEMORIES_REQUEST_ID]: 'Memories decided',
+        [TASK_PROPOSALS_REQUEST_ID]: 'Proposed tasks',
         [COST_ALERT_REQUEST_ID]: 'Station alert',
         [ALERT_REQUEST_ID]: 'Alert resolved',
         [SEARCH_DISAGREEMENT_REQUEST_ID]:
@@ -399,3 +401,11 @@ const meta = {
 export default meta;
 
 export const Items: StoryObj<typeof meta> = {};
+
+export const ProposedTasks: StoryObj<typeof meta> = {
+  args: { opened: TASK_PROPOSALS_REQUEST_ID },
+};
+
+export const ProposedTasksOnTheTask: StoryObj<typeof meta> = {
+  args: { opened: 'task_retry_after:0' },
+};

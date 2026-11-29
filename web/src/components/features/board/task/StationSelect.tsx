@@ -2,6 +2,7 @@ import { ChevronsUpDown } from 'lucide-react';
 import { useId, useState } from 'react';
 
 import { StationIcon } from '@/components/features/board/column/StationIcon';
+import { BlockedMark } from '@/components/features/board/task/BlockedMark';
 import { ShortcutHint } from '@/components/shared/shortcut/ShortcutHint';
 import {
   DropdownMenu,
@@ -83,6 +84,7 @@ type StationSelectProps = {
   value: string;
   held: TaskHoldResponseDto | null;
   handMoves: readonly TaskHandMoveResponseDto[];
+  blocked?: boolean;
   onChange: (stationId: string) => void;
 };
 
@@ -91,6 +93,7 @@ export function StationSelect({
   value,
   held,
   handMoves,
+  blocked = false,
   onChange,
 }: StationSelectProps) {
   const shareOf = (stationId: string) =>
@@ -139,17 +142,23 @@ export function StationSelect({
             />
           }
         >
-          <StationIcon
-            share={shareOf(value)}
-            color={currentStation?.color}
-            className={cn(
-              'transition-[filter]',
-              !locked && 'group-hover/station:brightness-90',
+          <span className="relative flex shrink-0">
+            <StationIcon
+              share={shareOf(value)}
+              color={currentStation?.color}
+              className={cn(
+                'transition-[filter]',
+                !locked && 'group-hover/station:brightness-90',
+              )}
+            />
+            {blocked && (
+              <BlockedMark className="absolute -right-1 -bottom-1 size-2.5 rounded-full ring-2 ring-background" />
             )}
-          />
+          </span>
           <span className="truncate text-foreground">
             {currentStation?.name}
           </span>
+          {blocked && <span className="sr-only">Blocked</span>}
           {!locked && (
             <ChevronsUpDown
               className="ml-auto size-3 shrink-0 text-muted-foreground"

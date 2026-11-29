@@ -3,6 +3,7 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { PageRequest } from '@work/application/dto/page.dto';
 import type { RunWaitingDto } from '@work/application/dto/run-waiting.dto';
+import type { ProposalView } from '@work/application/ports/proposal-view';
 import type { ChatPullRequestState } from '@work/application/read-models/chat-pull-request-state';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { Progress } from '@work/domain/value-objects/progress';
@@ -59,20 +60,6 @@ interface ChatTraceView {
   readonly title: string;
 }
 
-interface ChatProposalView {
-  readonly lineId: string;
-  readonly lineName: string | null;
-  readonly stationId: string;
-  readonly stationName: string | null;
-  readonly stationColor: string | null;
-  readonly stationPosition: number | null;
-  readonly stationCount: number | null;
-  readonly title: string;
-  readonly description: string | null;
-  readonly state: string;
-  readonly taskId: string | null;
-}
-
 interface ChatPullRequestView {
   readonly taskId: string;
   readonly url: string;
@@ -94,7 +81,7 @@ interface ChatMessageView {
   readonly takenUpBy: string | null;
   readonly attachments: readonly ChatAttachmentView[];
   readonly traces: readonly ChatTraceView[];
-  readonly proposal: ChatProposalView | null;
+  readonly proposal: ProposalView | null;
   readonly pullRequest: ChatPullRequestView | null;
 }
 

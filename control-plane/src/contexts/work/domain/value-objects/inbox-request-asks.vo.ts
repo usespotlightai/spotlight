@@ -20,4 +20,8 @@ export class InboxRequestAsks {
   equals(other: InboxRequestAsks): boolean {
     return this.value === other.value;
   }
+
+  exceeds(other: InboxRequestAsks): boolean {
+    return this.value > other.value;
+  }
 }

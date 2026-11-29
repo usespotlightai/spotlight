@@ -16,7 +16,7 @@ const inView = (element: HTMLElement | null): boolean => {
 
 type Awaited = {
   readonly awaiting: RefObject<Set<number>>;
-  readonly position: number;
+  readonly key: number;
 };
 
 type ProposalOutcomeResult = {
@@ -29,7 +29,7 @@ export function useProposalOutcome(
   teamId: string,
   proposal: Proposal,
   card: RefObject<HTMLElement | null>,
-  { awaiting, position }: Awaited,
+  { awaiting, key }: Awaited,
 ): ProposalOutcomeResult {
   const navigate = useNavigate();
   const trail = useForwardTrail();
@@ -39,7 +39,7 @@ export function useProposalOutcome(
     const before = seen.current;
     seen.current = proposal.state;
 
-    if (!awaiting.current.has(position)) {
+    if (!awaiting.current.has(key)) {
       return;
     }
 
@@ -48,7 +48,7 @@ export function useProposalOutcome(
       typeof proposal.taskId === 'string' &&
       proposal.taskId !== ''
     ) {
-      awaiting.current.delete(position);
+      awaiting.current.delete(key);
       if (inView(card.current)) {
         return;
       }
@@ -65,23 +65,23 @@ export function useProposalOutcome(
         },
       });
     } else if (proposal.state === 'open' && before === 'accepted') {
-      awaiting.current.delete(position);
+      awaiting.current.delete(key);
       toast.add({
         type: 'error',
         title: 'Sorry, the task was not created',
         description: 'The station is not on the line. Please try again.',
       });
     } else if (proposal.state === 'dismissed') {
-      awaiting.current.delete(position);
+      awaiting.current.delete(key);
     }
-  }, [proposal, slug, teamId, card, navigate, trail, awaiting, position]);
+  }, [proposal, slug, teamId, card, navigate, trail, awaiting, key]);
 
   return {
     awaitOutcome: () => {
-      awaiting.current.add(position);
+      awaiting.current.add(key);
     },
     stopAwaiting: () => {
-      awaiting.current.delete(position);
+      awaiting.current.delete(key);
     },
   };
 }

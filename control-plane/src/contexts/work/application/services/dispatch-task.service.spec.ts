@@ -15,6 +15,7 @@ import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-genera
 import {
   HANDING_OVER,
   OPENING_PULL_REQUESTS,
+  PROPOSING_TASKS,
   USING_TOOLS,
 } from '@shared-kernel/domain/built-in-skills';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
@@ -271,6 +272,16 @@ const BUILT_IN_SKILL_FOLDERS: ReadySkillFolder[] = [
   },
   {
     skill: {
+      key: PROPOSING_TASKS.value,
+      description: 'Proposing tasks.',
+      tools: [],
+    },
+    files: [
+      { path: 'SKILL.md', text: `---\nname: ${PROPOSING_TASKS.value}\n---\n` },
+    ],
+  },
+  {
+    skill: {
       key: USING_TOOLS.value,
       description: 'Finding and calling tools.',
       tools: [],
@@ -361,6 +372,7 @@ const dispatch = async (
   existing?: Task,
   repositories?: readonly RepositoryInput[],
 ) => {
+  const line = lineWith(station, repositories);
   const service = new DispatchTask(
     ids,
     harnesses,
@@ -400,9 +412,9 @@ const dispatch = async (
         })),
     },
     { of: async () => granted },
+    { ofTeam: async () => [line] },
   );
   const working = existing ?? task(station.id.value);
-  const line = lineWith(station, repositories);
   const runId = await service.runIdFor({ task: working, line });
 
   const found = runId
@@ -1046,6 +1058,22 @@ describe('DispatchTask', () => {
     ).toBe(true);
     expect(ordered[0]?.briefedTask?.title).toBe('Drain the queue');
     expect(written(run).briefing).toContain('## Drain the queue');
+  });
+
+  it('briefs a station that may propose tasks with the lines of the team and the id of its task', async () => {
+    await dispatch(triage({ tools: ['propose-task'] }));
+
+    const { briefing } = written(queued[0]);
+    expect(briefing).toContain('## Proposing tasks');
+    expect(briefing).toContain('The id of this task is `task_1`.');
+    expect(briefing).toContain('### Default (`default`)');
+    expect(briefing).toContain('- `spec` — Spec');
+  });
+
+  it('says nothing of proposing tasks to a station that may not', async () => {
+    await dispatch(stations[1]);
+
+    expect(written(queued[0]).briefing).not.toContain('## Proposing tasks');
   });
 
   it('tells the run that GitHub refuses a workflow change when the App may not change workflows', async () => {

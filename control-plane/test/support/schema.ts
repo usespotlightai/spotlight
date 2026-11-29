@@ -40,6 +40,7 @@ export * from '@work/infrastructure/persistence/drizzle/schemas/inbox-request.sc
 export * from '@work/infrastructure/persistence/drizzle/schemas/notice.schema';
 export * from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 export * from '@work/infrastructure/persistence/drizzle/schemas/task-draft.schema';
+export * from '@work/infrastructure/persistence/drizzle/schemas/task-proposal.schema';
 export * from '@work/infrastructure/persistence/drizzle/schemas/team-welcome.schema';
 export * from '@work/infrastructure/persistence/drizzle/schemas/tool-use.schema';
 export * from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';

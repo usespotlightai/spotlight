@@ -171,6 +171,7 @@ import { AddTaskCommand } from '@work/application/commands/add-task.command';
 import { AnswerConversationCommand } from '@work/application/commands/answer-conversation.command';
 import { AskPermissionCommand } from '@work/application/commands/ask-permission.command';
 import { AssignTaskCommand } from '@work/application/commands/assign-task.command';
+import { BlockTaskCommand } from '@work/application/commands/block-task.command';
 import { CarryGitCallCommand } from '@work/application/commands/carry-git-call.command';
 import {
   AcceptProposalCommand,
@@ -184,19 +185,27 @@ import {
   StopChatCommand,
 } from '@work/application/commands/chat.commands';
 import { ConnectEditorCommand } from '@work/application/commands/connect-editor.command';
+import {
+  AcceptTaskProposalCommand,
+  DismissTaskProposalCommand,
+  RestoreTaskProposalCommand,
+} from '@work/application/commands/decide-task-proposal.command';
 import { DeleteTaskCommand } from '@work/application/commands/delete-task.command';
 import { GrantAttachmentUploadCommand } from '@work/application/commands/grant-attachment-upload.command';
 import { GrantRunAttachmentUploadCommand } from '@work/application/commands/grant-run-attachment-upload.command';
 import { AcceptProposalHandler } from '@work/application/commands/handlers/accept-proposal.handler';
+import { AcceptTaskProposalHandler } from '@work/application/commands/handlers/accept-task-proposal.handler';
 import { AckMessagesHandler } from '@work/application/commands/handlers/ack-messages.handler';
 import { AddTaskHandler } from '@work/application/commands/handlers/add-task.handler';
 import { AnswerConversationHandler } from '@work/application/commands/handlers/answer-conversation.handler';
 import { AskPermissionHandler } from '@work/application/commands/handlers/ask-permission.handler';
 import { AssignTaskHandler } from '@work/application/commands/handlers/assign-task.handler';
+import { BlockTaskHandler } from '@work/application/commands/handlers/block-task.handler';
 import { CarryGitCallHandler } from '@work/application/commands/handlers/carry-git-call.handler';
 import { ConnectEditorHandler } from '@work/application/commands/handlers/connect-editor.handler';
 import { DeleteTaskHandler } from '@work/application/commands/handlers/delete-task.handler';
 import { DismissProposalHandler } from '@work/application/commands/handlers/dismiss-proposal.handler';
+import { DismissTaskProposalHandler } from '@work/application/commands/handlers/dismiss-task-proposal.handler';
 import { GrantAttachmentUploadHandler } from '@work/application/commands/handlers/grant-attachment-upload.handler';
 import { GrantRunAttachmentUploadHandler } from '@work/application/commands/handlers/grant-run-attachment-upload.handler';
 import { KeepTaskDraftHandler } from '@work/application/commands/handlers/keep-task-draft.handler';
@@ -214,6 +223,7 @@ import { ResolveConversationHandler } from '@work/application/commands/handlers/
 import { ResolveInboxRequestHandler } from '@work/application/commands/handlers/resolve-inbox-request.handler';
 import { ResolveNoticeHandler } from '@work/application/commands/handlers/resolve-notice.handler';
 import { RestoreProposalHandler } from '@work/application/commands/handlers/restore-proposal.handler';
+import { RestoreTaskProposalHandler } from '@work/application/commands/handlers/restore-task-proposal.handler';
 import { ResumeLineHandler } from '@work/application/commands/handlers/resume-line.handler';
 import { SendChatMessageHandler } from '@work/application/commands/handlers/send-chat-message.handler';
 import { SendMessageHandler } from '@work/application/commands/handlers/send-message.handler';
@@ -245,6 +255,7 @@ import { ChatOutcomes } from '@work/application/events/handlers/chat-outcomes.ha
 import { CreateTaskFromProposal } from '@work/application/events/handlers/create-task-from-proposal.handler';
 import { DeleteTaskDraft } from '@work/application/events/handlers/delete-task-draft.handler';
 import { DeleteTaskInboxRequests } from '@work/application/events/handlers/delete-task-inbox-requests.handler';
+import { DeleteTaskProposals } from '@work/application/events/handlers/delete-task-proposals.handler';
 import { DeleteTeamChats } from '@work/application/events/handlers/delete-team-chats.handler';
 import { DispatchRunEndings } from '@work/application/events/handlers/dispatch-run-endings.handler';
 import { DropUnorderedRun } from '@work/application/events/handlers/drop-unordered-run.handler';
@@ -256,11 +267,13 @@ import { NotifyOutsideTools } from '@work/application/events/handlers/notify-out
 import { OrderChatRun } from '@work/application/events/handlers/order-chat-run.handler';
 import { OrderTaskRun } from '@work/application/events/handlers/order-task-run.handler';
 import { ProjectLineStations } from '@work/application/events/handlers/project-line-stations.handler';
+import { ReleaseBlockedTasks } from '@work/application/events/handlers/release-blocked-tasks.handler';
 import { ReleaseTakenMarks } from '@work/application/events/handlers/release-taken-marks.handler';
 import { RetargetStackedTasks } from '@work/application/events/handlers/retarget-stacked-tasks.handler';
 import { RetireChatSandbox } from '@work/application/events/handlers/retire-chat-sandbox.handler';
 import { RetireTaskSandbox } from '@work/application/events/handlers/retire-task-sandbox.handler';
 import { TakeUpAnsweredRun } from '@work/application/events/handlers/take-up-answered-run.handler';
+import { TaskProposalInbox } from '@work/application/events/handlers/task-proposal-inbox.handler';
 import { TellAdminsOfHostOutages } from '@work/application/events/handlers/tell-admins-of-host-outages.handler';
 import { TellChatOfTask } from '@work/application/events/handlers/tell-chat-of-task.handler';
 import { TrackSetupPullRequests } from '@work/application/events/handlers/track-setup-pull-requests.handler';
@@ -316,7 +329,10 @@ import {
   INBOX_READER,
   type InboxReaderPort,
 } from '@work/application/ports/inbox-reader.port';
-import { INBOX_REQUESTS } from '@work/application/ports/inbox-requests.port';
+import {
+  INBOX_REQUESTS,
+  type InboxRequestsPort,
+} from '@work/application/ports/inbox-requests.port';
 import {
   INTEGRATION_TOOL_CALLS,
   type IntegrationToolCallsPort,
@@ -391,6 +407,7 @@ import {
 } from '@work/application/ports/station-run-reader.port';
 import { STATION_RUNS } from '@work/application/ports/station-runs.port';
 import { STATION_TRIALS } from '@work/application/ports/station-trials.port';
+import { TASK_BLOCKING } from '@work/application/ports/task-blocking.port';
 import {
   TASK_DECISIONS,
   type TaskDecisionsPort,
@@ -416,6 +433,7 @@ import {
   TASK_PLACEMENTS,
   type TaskPlacementsPort,
 } from '@work/application/ports/task-placements.port';
+import { TASK_PROPOSAL_READER } from '@work/application/ports/task-proposal-reader.port';
 import { TASK_PULL_REQUEST_SUMMARIES } from '@work/application/ports/task-pull-request-summaries.port';
 import { TASK_READER } from '@work/application/ports/task-reader.port';
 import {
@@ -496,6 +514,7 @@ import {
 } from '@work/application/queries/handlers/list-inbox.handler';
 import { ListTaskJournalRunsHandler } from '@work/application/queries/handlers/list-task-journal-runs.handler';
 import { ListTaskMovesHandler } from '@work/application/queries/handlers/list-task-moves.handler';
+import { ListTaskProposalsHandler } from '@work/application/queries/handlers/list-task-proposals.handler';
 import { ListTaskPullRequestsHandler } from '@work/application/queries/handlers/list-task-pull-requests.handler';
 import { ListTaskRunsHandler } from '@work/application/queries/handlers/list-task-runs.handler';
 import {
@@ -527,6 +546,7 @@ import {
   ReadInboxNoticeQuery,
 } from '@work/application/queries/list-inbox.query';
 import { ListTaskMovesQuery } from '@work/application/queries/list-task-moves.query';
+import { ListTaskProposalsQuery } from '@work/application/queries/list-task-proposals.query';
 import { ListTaskPullRequestsQuery } from '@work/application/queries/list-task-pull-requests.query';
 import { ListTaskRunsQuery } from '@work/application/queries/list-task-runs.query';
 import {
@@ -563,6 +583,7 @@ import { ChannelChats } from '@work/application/services/channel-chats.service';
 import { ChatLoader } from '@work/application/services/chat-loader.service';
 import { ChatPullRequestToolUse } from '@work/application/services/chat-pull-request.tool-use';
 import { ChatRuns } from '@work/application/services/chat-runs.service';
+import { ChatTaskProposer } from '@work/application/services/chat-task-proposer';
 import { ChatToolExtensions } from '@work/application/services/chat-tool-extensions.service';
 import { ChecksToolUse } from '@work/application/services/checks.tool-use';
 import { CiSetups } from '@work/application/services/ci-setups.service';
@@ -606,6 +627,7 @@ import { RunFiles } from '@work/application/services/run-files.service';
 import { RunLoader } from '@work/application/services/run-loader.service';
 import { RunRouting } from '@work/application/services/run-routing.service';
 import { RunWorks } from '@work/application/services/run-works.service';
+import { SeenBlockers } from '@work/application/services/seen-blockers';
 import { SetupPullRequestToolUse } from '@work/application/services/setup-pull-request.tool-use';
 import { SetupStatus } from '@work/application/services/setup-status.service';
 import { StationConfigCandidates } from '@work/application/services/station-config-candidates.service';
@@ -616,6 +638,8 @@ import { StationSkills } from '@work/application/services/station-skills.service
 import { StationTrials } from '@work/application/services/station-trials.service';
 import { TakeTurn } from '@work/application/services/take-turn.service';
 import { TaskNotesFromHooks } from '@work/application/services/task-notes-from-hooks.service';
+import { TaskProposalDecisions } from '@work/application/services/task-proposal-decisions';
+import { TaskRunProposer } from '@work/application/services/task-run-proposer';
 import { TaskRunStartGate } from '@work/application/services/task-run-start-gate.service';
 import { TaskViews } from '@work/application/services/task-views.service';
 import { TeamIntegrations } from '@work/application/services/team-integrations.service';
@@ -648,6 +672,10 @@ import {
   type NoticeRepository,
 } from '@work/domain/repositories/notice.repository';
 import {
+  TASK_PROPOSAL_SETS,
+  type TaskProposalSetRepository,
+} from '@work/domain/repositories/task-proposal-set.repository';
+import {
   TASK_REPOSITORY,
   type TaskRepository,
 } from '@work/domain/repositories/task.repository';
@@ -676,8 +704,10 @@ import { DrizzleRunJournalReader } from '@work/infrastructure/persistence/drizzl
 import { DrizzleRunReader } from '@work/infrastructure/persistence/drizzle/readers/run.reader';
 import { DrizzleRunnerTraceReader } from '@work/infrastructure/persistence/drizzle/readers/runner-trace.reader';
 import { DrizzleStationRunReader } from '@work/infrastructure/persistence/drizzle/readers/station-run.reader';
+import { DrizzleTaskBlocking } from '@work/infrastructure/persistence/drizzle/readers/task-blocking.reader';
 import { DrizzleTaskLookupReader } from '@work/infrastructure/persistence/drizzle/readers/task-lookup.reader';
 import { DrizzleTaskPlacements } from '@work/infrastructure/persistence/drizzle/readers/task-placements.reader';
+import { DrizzleTaskProposalReader } from '@work/infrastructure/persistence/drizzle/readers/task-proposal.reader';
 import { DrizzleTaskWorkspaces } from '@work/infrastructure/persistence/drizzle/readers/task-workspaces.reader';
 import { DrizzleTaskReader } from '@work/infrastructure/persistence/drizzle/readers/task.reader';
 import { DrizzleTracedTaskReader } from '@work/infrastructure/persistence/drizzle/readers/traced-task.reader';
@@ -688,6 +718,7 @@ import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/
 import { DrizzleDispatchRepository } from '@work/infrastructure/persistence/drizzle/repositories/dispatch.repository';
 import { DrizzleInboxRequestRepository } from '@work/infrastructure/persistence/drizzle/repositories/inbox-request.repository';
 import { DrizzleNoticeRepository } from '@work/infrastructure/persistence/drizzle/repositories/notice.repository';
+import { DrizzleTaskProposalSetRepository } from '@work/infrastructure/persistence/drizzle/repositories/task-proposal-set.repository';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { DrizzleStationDeletionGuard } from '@work/infrastructure/persistence/drizzle/station-deletion.guard';
 import { S3AttachmentStore } from '@work/infrastructure/storage/s3-attachment.store';
@@ -917,6 +948,43 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   DrizzleChatRepository,
 
   { provide: CHAT_REPOSITORY, useExisting: DrizzleChatRepository },
+
+  DrizzleTaskProposalSetRepository,
+
+  {
+    provide: TASK_PROPOSAL_SETS,
+    useExisting: DrizzleTaskProposalSetRepository,
+  },
+
+  { provide: TASK_PROPOSAL_READER, useClass: DrizzleTaskProposalReader },
+
+  {
+    provide: TaskProposalDecisions,
+    inject: [
+      TASK_PROPOSAL_SETS,
+      TASK_LOOKUP_READER,
+      LINE_MAPS,
+      WorkAccess,
+      TRANSACTION,
+      CLOCK,
+    ],
+    useFactory: (
+      proposalSets: TaskProposalSetRepository,
+      tasks: TaskLookupReaderPort,
+      lines: LineMapsPort,
+      access: WorkAccess,
+      transaction: TransactionPort,
+      clock: ClockPort,
+    ) =>
+      new TaskProposalDecisions(
+        proposalSets,
+        tasks,
+        lines,
+        access,
+        transaction,
+        clock,
+      ),
+  },
 
   DrizzleInboxRequestRepository,
 
@@ -1315,6 +1383,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   { provide: TASK_PLACEMENTS, useClass: DrizzleTaskPlacements },
 
+  { provide: TASK_BLOCKING, useClass: DrizzleTaskBlocking },
+
   { provide: WORK_STATIONS, useClass: DrizzleWorkStations },
 
   { provide: STATION_DELETION_GUARD, useClass: DrizzleStationDeletionGuard },
@@ -1645,6 +1715,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     provide: CreateTaskFromProposal,
     inject: [
       CHAT_REPOSITORY,
+      TASK_PROPOSAL_SETS,
       LINE_MAPS,
       TASK_PLACEMENTS,
       CreateTask,
@@ -1652,9 +1723,12 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       ID_GENERATOR,
       CLOCK,
       REPOSITORY_SETTINGS,
+      TASK_REPOSITORY,
+      TRANSACTION,
     ],
     useFactory: (
       chats: ChatRepository,
+      proposalSets: TaskProposalSetRepository,
       lines: LineMapsPort,
       placements: TaskPlacementsPort,
       createTask: CreateTask,
@@ -1662,9 +1736,12 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       ids: IdGeneratorPort,
       clock: ClockPort,
       settings: RepositorySettingsPort,
+      tasks: TaskRepository,
+      transaction: TransactionPort,
     ) =>
       new CreateTaskFromProposal(
         chats,
+        proposalSets,
         lines,
         placements,
         createTask,
@@ -1672,6 +1749,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         ids,
         clock,
         settings,
+        tasks,
+        transaction,
       ),
   },
 
@@ -1719,6 +1798,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       CONTENT_HASH,
       BOUND_SECRETS,
       INSTALLATION_PERMISSIONS,
+      LINE_MAPS,
     ],
     useFactory: (
       ids: IdGeneratorPort,
@@ -1738,6 +1818,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       hash: ContentHashPort,
       bound: BoundSecretsPort,
       permissions: InstallationPermissionsPort,
+      lines: LineMapsPort,
     ) =>
       new DispatchTask(
         ids,
@@ -1757,6 +1838,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         hash,
         bound,
         permissions,
+        lines,
       ),
   },
 
@@ -1944,6 +2026,16 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: SeenBlockers,
+    inject: [TASK_REPOSITORY, LINE_MAPS, WorkAccess],
+    useFactory: (
+      tasks: TaskRepository,
+      lines: LineMapsPort,
+      access: WorkAccess,
+    ) => new SeenBlockers(tasks, lines, access),
+  },
+
+  {
     provide: CreateTask,
     inject: [TASK_REPOSITORY, DispatchTask, TRANSACTION, FilesLoader],
     useFactory: (
@@ -2005,6 +2097,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       SANDBOX_RETIREMENT,
       PULL_REQUESTS,
       RUNNER_READINESS,
+      INBOX_REQUESTS,
+      TASK_PROPOSAL_SETS,
       HOST_OUTAGES,
     ],
     useFactory: (
@@ -2042,6 +2136,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       retirement: SandboxRetirementPort,
       pullRequests: PullRequestPort,
       runnerReadiness: RunnerReadinessPort,
+      askedInInbox: InboxRequestsPort,
+      proposalSets: TaskProposalSetRepository,
       hostOutages: HostOutagesPort,
     ) => {
       types.register('work', WORK_PAYLOAD_TYPES);
@@ -2106,6 +2202,12 @@ export const WORK_PROVIDERS: readonly Provider[] = [
           setup,
           deletingChats: new DeleteTeamChats(chats),
           taskInboxRequests: new DeleteTaskInboxRequests(inboxRequests),
+          taskProposals: new TaskProposalInbox(
+            askedInInbox,
+            proposalSets,
+            transaction,
+          ),
+          deletedTaskProposals: new DeleteTaskProposals(proposalSets),
           taskDraft: new DeleteTaskDraft(draftStates),
           taskSandbox: new RetireTaskSandbox(tasks, retirement),
           chatSandbox: new RetireChatSandbox(chats, retirement),
@@ -2131,6 +2233,14 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             tasks,
             pullRequests,
             transaction,
+          ),
+          blockedTasks: new ReleaseBlockedTasks(
+            tasks,
+            lines,
+            placements,
+            taskDispatch,
+            transaction,
+            clock,
           ),
         }),
       ]);
@@ -2189,6 +2299,13 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   ...bindQueryHandler(ReadTaskNotesQuery, ReadTaskNotesHandler, [
     RUN_READER,
     RunAccess,
+  ]),
+
+  ...bindQueryHandler(ListTaskProposalsQuery, ListTaskProposalsHandler, [
+    TASK_LOOKUP_READER,
+    LINE_MAPS,
+    WorkAccess,
+    TASK_PROPOSAL_READER,
   ]),
 
   ...bindQueryHandler(ListTaskMovesQuery, ListTaskMovesHandler, [
@@ -2311,6 +2428,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     CreateTask,
     FilesLoader,
     REPOSITORY_SETTINGS,
+    SeenBlockers,
+    TRANSACTION,
   ]),
 
   ...bindCommandHandler(
@@ -2480,6 +2599,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TASK_REPOSITORY,
       PullRequestOpeningHook,
       REPOSITORY_SETTINGS,
+      TASK_PROPOSAL_SETS,
     ],
     useFactory: (
       opening: OpenPullRequest,
@@ -2500,11 +2620,22 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       taskRepository: TaskRepository,
       openingHook: PullRequestOpeningHook,
       settings: RepositorySettingsPort,
+      proposalSets: TaskProposalSetRepository,
     ): readonly BuiltInToolUse[] => [
       new PullRequestToolUse(opening),
       new ChecksToolUse(tasks, checkRuns),
       new OpenTasksToolUse(lines, openTasks),
-      new ProposeTaskToolUse(chats, lines, copies, clock),
+      new ProposeTaskToolUse(
+        new ChatTaskProposer(chats, lines, taskRepository, copies, clock),
+        new TaskRunProposer(
+          proposalSets,
+          lines,
+          taskRepository,
+          copies,
+          ids,
+          clock,
+        ),
+      ),
       new SetupPullRequestToolUse(chats, pullRequests, transaction, clock),
       new ChatPullRequestToolUse(
         chats,
@@ -2629,6 +2760,22 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     WorkAccess,
   ]),
 
+  ...bindCommandHandler(AcceptTaskProposalCommand, AcceptTaskProposalHandler, [
+    TaskProposalDecisions,
+  ]),
+
+  ...bindCommandHandler(
+    DismissTaskProposalCommand,
+    DismissTaskProposalHandler,
+    [TaskProposalDecisions],
+  ),
+
+  ...bindCommandHandler(
+    RestoreTaskProposalCommand,
+    RestoreTaskProposalHandler,
+    [TaskProposalDecisions],
+  ),
+
   ...bindCommandHandler(DismissProposalCommand, DismissProposalHandler, [
     ChatLoader,
     CHAT_REPOSITORY,
@@ -2726,5 +2873,15 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     WorkAccess,
     TRANSACTION,
     LINE_MAPS,
+  ]),
+
+  ...bindCommandHandler(BlockTaskCommand, BlockTaskHandler, [
+    TASK_REPOSITORY,
+    WorkAccess,
+    TRANSACTION,
+    LINE_MAPS,
+    SeenBlockers,
+    TASK_BLOCKING,
+    CLOCK,
   ]),
 ];

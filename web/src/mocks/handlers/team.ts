@@ -31,7 +31,7 @@ import {
   turnEndsAt,
 } from '@/mocks/world/team-chats';
 import { teamMemories } from '@/mocks/world/team-memories';
-import { seenAgain } from '@/mocks/world/work';
+import { newTask, seenAgain } from '@/mocks/world/work';
 
 const KINDS = [
   'rationale',
@@ -618,28 +618,12 @@ const chatHandlers = [
       const taskId = nextId('task');
       world().tasks[teamId] = [
         ...(world().tasks[teamId] ?? []),
-        {
+        newTask({
           id: taskId,
           stationId: proposal.stationId,
-          revision: 0,
           title: proposal.title,
           description: proposal.description,
-          attachments: [],
-          createdAt: now(),
-          progress: null,
-          awaitingReview: null,
-          waitingForYou: false,
-          yourMessage: 'message',
-          finished: false,
-          pullRequests: [],
-          createdBy: SAM,
-          assignee: null,
-          note: null,
-          source: null,
-          hold: null,
-          runNotStarted: null,
-          handMoves: [],
-        },
+        }),
       ];
       seenAgain(teamId, taskId);
       proposal.state = 'created';

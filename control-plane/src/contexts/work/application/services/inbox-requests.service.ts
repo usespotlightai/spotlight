@@ -21,6 +21,7 @@ const FORMS: Readonly<Record<InboxRequestFormName, InboxRequestForm>> = {
   memories: 'memories',
   alert: 'alert',
   'judge-disagreement': 'judge-disagreement',
+  'task-proposals': 'task-proposals',
 };
 
 export class InboxRequests implements InboxRequestsPort {
@@ -33,6 +34,19 @@ export class InboxRequests implements InboxRequestsPort {
   ) {}
 
   create(input: AskedInboxRequest): Promise<void> {
+    return this.asked(input, (existing, asks) => existing.stillAsks(asks));
+  }
+
+  askAgain(input: AskedInboxRequest): Promise<void> {
+    return this.asked(input, (existing, asks) =>
+      existing.asksAgain(asks, this.clock.now()),
+    );
+  }
+
+  private asked(
+    input: AskedInboxRequest,
+    change: (existing: InboxRequest, asks: InboxRequestAsks) => InboxRequest,
+  ): Promise<void> {
     const inboxRequest = {
       ...input,
       about: InboxRequestSubject.of(input.about),
@@ -50,7 +64,7 @@ export class InboxRequests implements InboxRequestsPort {
       );
 
       if (existing) {
-        await this.changed(existing, existing.stillAsks(inboxRequest.asks));
+        await this.changed(existing, change(existing, inboxRequest.asks));
         return;
       }
 
@@ -157,6 +171,18 @@ export class InboxRequests implements InboxRequestsPort {
         );
       }
     });
+  }
+
+  async settle(input: InboxRequestOf): Promise<void> {
+    const existing = await this.inboxRequests.about(
+      input.taskId,
+      FORMS[input.form],
+      InboxRequestSubject.of(input.about),
+    );
+
+    if (existing) {
+      await this.changed(existing, existing.settled(this.clock.now()));
+    }
   }
 
   private async changed(

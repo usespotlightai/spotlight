@@ -18,6 +18,9 @@ const task = (over: Partial<Task> = {}) =>
     awaitingReview: null,
     waitingForYou: false,
     note: null,
+    blockedBy: [],
+    blocks: [],
+    related: [],
     ...over,
   });
 
@@ -49,6 +52,20 @@ describe('TaskState', () => {
 
     expect(screen.getByText('On hold')).toBeInTheDocument();
     expect(screen.queryByText('In progress')).not.toBeInTheDocument();
+  });
+
+  it('leaves a blocked task to its link chips', () => {
+    const { container } = renderIn(
+      <TaskState
+        task={task({
+          blockedBy: [
+            { id: 'task_0', title: 'Web 1/4', teamId: 'team_1', station: null },
+          ],
+        })}
+      />,
+    );
+
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('says nothing about a task that is simply waiting its turn', () => {

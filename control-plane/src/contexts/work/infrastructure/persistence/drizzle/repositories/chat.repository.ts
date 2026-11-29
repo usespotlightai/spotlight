@@ -47,6 +47,7 @@ import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { Mark } from '@work/domain/value-objects/mark.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
+import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
 import { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import { TaskDescription } from '@work/domain/value-objects/task-description.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -73,7 +74,7 @@ const toProposal = (
 ): TaskProposal | null =>
   row
     ? TaskProposal.rehydrate({
-        position,
+        position: ProposalPosition.of(position.value),
         placement: ProposalPlacement.of({
           lineId: LineId.of(row.lineId),
           stationId: StationId.of(row.stationId),
@@ -86,6 +87,12 @@ const toProposal = (
         state: row.state,
         taskId: nonEmpty(row.taskId) ? TaskId.of(row.taskId) : null,
         decidedAt: nonEmpty(row.decidedAt) ? new Date(row.decidedAt) : null,
+        blockedBy: (row.blockedBy ?? []).map((each) =>
+          ProposalPosition.of(each),
+        ),
+        blockedByTasks: (row.blockedByTasks ?? []).map((each) =>
+          TaskId.of(each),
+        ),
       })
     : null;
 
@@ -100,6 +107,8 @@ const fromProposal = (proposal: TaskProposal | null): ProposalRow | null =>
         state: proposal.state,
         taskId: proposal.taskId?.value ?? null,
         decidedAt: proposal.decidedAt?.toISOString() ?? null,
+        blockedBy: proposal.blockedBy.map((each) => each.value),
+        blockedByTasks: proposal.blockedByTasks.map((each) => each.value),
       }
     : null;
 

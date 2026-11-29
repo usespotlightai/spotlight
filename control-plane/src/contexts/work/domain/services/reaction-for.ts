@@ -199,6 +199,10 @@ export const ReactionFor = {
     closed: PullRequestUrl | null,
     moved: Moved = { body: note.body, asks: null, why: null },
   ): Outcome {
+    if (task.blocksMoveTo(note.line, to.id)) {
+      return { kind: 'stays', ...note };
+    }
+
     return task.movableByHappeningTo(note.line, to.id)
       ? { kind: 'moves', to, closed, ...note, ...moved }
       : { kind: 'deferredMove', to, closed, ...note };

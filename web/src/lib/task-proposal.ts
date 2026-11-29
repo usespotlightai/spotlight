@@ -1,0 +1,50 @@
+import type { TaskProposalResponseDto } from '@/lib/api';
+import type { Proposal } from '@/lib/chat';
+
+export type TaskProposal = TaskProposalResponseDto;
+
+export const waitedForIn = (
+  proposals: readonly TaskProposal[],
+  { proposal }: TaskProposal,
+): string[] => [
+  ...proposal.blockedBy.flatMap((number) => {
+    const earlier = proposals.find((each) => each.number === number);
+
+    return earlier ? [earlier.proposal.title] : [];
+  }),
+  ...proposal.blockedByTasks.map((each) => each.title),
+];
+
+export const decidedAmong = (
+  proposals: readonly TaskProposal[],
+  number: number,
+  state: Proposal['state'],
+): TaskProposal[] =>
+  proposals.map((each) =>
+    each.number === number
+      ? { ...each, proposal: { ...each.proposal, state } }
+      : each,
+  );
+
+export const ofRun = (
+  proposals: readonly TaskProposal[],
+  runId: string,
+): TaskProposal[] => proposals.filter((each) => each.runId === runId);
+
+export const taskProposalDecisionId = ({ number }: TaskProposal): string =>
+  `task-proposal-${number}`;
+
+export const proposedTasksSummary = (
+  proposals: readonly TaskProposal[],
+): string => {
+  const open = proposals.filter(
+    (each) => each.proposal.state === 'open',
+  ).length;
+  const proposed = `This run proposed ${proposals.length} ${
+    proposals.length === 1 ? 'task' : 'tasks'
+  }`;
+
+  return open > 0
+    ? `${proposed}, ${open} to decide`
+    : `${proposed}, all decided`;
+};

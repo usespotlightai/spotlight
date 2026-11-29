@@ -3154,7 +3154,7 @@ export type InboxPartPreviewResponseDto = {
   /**
    * The kind of the newest unread part, preferring one that blocks the line
    */
-  kind: 'question' | 'failure' | 'judge-question' | 'memories' | 'alert';
+  kind: 'question' | 'failure' | 'judge-question' | 'memories' | 'proposals' | 'alert';
   /**
    * How many unread questions are of that kind
    */
@@ -3169,11 +3169,11 @@ export type InboxPartResponseDto = {
   /**
    * What waits: question when a station asks, failure when a run failed or was refused and waits for an answer, judge-question when the judge and people disagree on a run, memories when a run proposed memories, alert when a station alert fired. Only question and failure block the line
    */
-  kind: 'question' | 'failure' | 'judge-question' | 'memories' | 'alert';
+  kind: 'question' | 'failure' | 'judge-question' | 'memories' | 'proposals' | 'alert';
   /**
    * The form of the inbox request; null for a conversation
    */
-  form: 'memories' | 'alert' | 'judge-disagreement' | null;
+  form: 'memories' | 'alert' | 'judge-disagreement' | 'task-proposals' | null;
   /**
    * What the inbox request is about: for memories, the run that proposed them; for alert, the alert; for judge-disagreement, the disagreement. Null for a conversation
    */
@@ -3934,9 +3934,9 @@ export type TaskRunNotStartedResponseDto = {
 export type TaskHandMoveResponseDto = {
   stationId: string;
   /**
-   * Why a person may not move the task to this station: a completed task stays completed, only runs move a task between work stations, or the task is on hold for someone else. Null where the person may move it there.
+   * Why a person may not move the task to this station: a completed task stays completed, only runs move a task between work stations, the task is on hold for someone else, or it waits for the tasks it is blocked by. Null where the person may move it there.
    */
-  denial: 'out-of-completed' | 'between-work-stations' | 'on-hold' | null;
+  denial: 'out-of-completed' | 'between-work-stations' | 'on-hold' | 'blocked' | null;
   /**
    * The work stations that the move skips: the ones before this station, when the task starts from the backlog
    */
@@ -3945,6 +3945,37 @@ export type TaskHandMoveResponseDto = {
    * Whether the move sends the finished task back to this station, with a reason that the next run reads: an earlier work station, or one its station passes to
    */
   sendsBack: boolean;
+};
+
+export type LinkedStationResponseDto = {
+  /**
+   * The station colour
+   */
+  color: string;
+  /**
+   * Where the station is on its line, from 0 at Backlog
+   */
+  position: number;
+  /**
+   * How many stations its line has
+   */
+  count: number;
+};
+
+export type LinkedTaskResponseDto = {
+  id: string;
+  /**
+   * Null for a task on a team the caller does not see
+   */
+  title: string | null;
+  /**
+   * The team whose line the task is on
+   */
+  teamId: string;
+  /**
+   * The station the task is at. Null for a task on a team the caller does not see
+   */
+  station: LinkedStationResponseDto | null;
 };
 
 export type TaskResponseDto = {
@@ -4016,6 +4047,22 @@ export type TaskResponseDto = {
    * Each station of the line, and whether the caller may move the task there by hand. While the task waits on a question, the stations its station passes work to are open too, as they are to its agent. Empty where the task is on no line the caller reads.
    */
   handMoves: Array<TaskHandMoveResponseDto>;
+  /**
+   * The open tasks this task waits for. It waits in Backlog until each is completed, then Spotlight moves it to the first station of its line. Empty for a task that waits for nothing
+   */
+  blockedBy: Array<LinkedTaskResponseDto>;
+  /**
+   * The open tasks that wait for this task. Each starts when this task and its other blockers are completed. Empty for a task that blocks nothing
+   */
+  blocks: Array<LinkedTaskResponseDto>;
+  /**
+   * The tasks linked to this task by a blocker that is completed: the completed tasks it waited for, and the tasks that waited for it. Empty for a task with no such link
+   */
+  related: Array<LinkedTaskResponseDto>;
+  /**
+   * Whether the task can start to wait for other tasks: only a task that has not started can
+   */
+  blockable: boolean;
 };
 
 export type TaskPageResponseDto = {
@@ -4379,6 +4426,56 @@ export type TaskMoveResponseDto = {
   why: string | null;
 };
 
+export type ProposalBlockerResponseDto = {
+  taskId: string;
+  title: string;
+};
+
+export type ProposalResponseDto = {
+  lineId: string;
+  lineName: string | null;
+  stationId: string;
+  stationName: string | null;
+  stationColor: string | null;
+  /**
+   * The position of the station on its line, from 0
+   */
+  stationPosition: number | null;
+  /**
+   * How many stations its line has
+   */
+  stationCount: number | null;
+  title: string;
+  description: string | null;
+  state: 'open' | 'accepted' | 'created' | 'dismissed' | 'replaced';
+  /**
+   * The task it became, once created
+   */
+  taskId: string | null;
+  /**
+   * The earlier proposals it waits for, by the position of their message in a chat or by their number on a task. Each must become a task before this one can
+   */
+  blockedBy: Array<number>;
+  /**
+   * The existing tasks of the team it waits for. It starts when each is completed
+   */
+  blockedByTasks: Array<ProposalBlockerResponseDto>;
+};
+
+export type TaskProposalResponseDto = {
+  /**
+   * Its number on the task, from 1
+   */
+  number: number;
+  /**
+   * The run that proposed it
+   */
+  runId: string;
+  proposedAt: string;
+  attachments: Array<AttachmentResponseDto>;
+  proposal: ProposalResponseDto;
+};
+
 export type AddTaskRequestDto = {
   title: string;
   /**
@@ -4393,6 +4490,10 @@ export type AddTaskRequestDto = {
    * The branch the task starts from and opens its pull request into. Left out or blank for the default branch of each repository.
    */
   base?: string | null;
+  /**
+   * Tasks this one waits for, by id. A task that waits for open tasks opens in Backlog and moves to the first station of its line when they are completed.
+   */
+  blockedBy?: Array<string>;
 };
 
 export type MoveTaskRequestDto = {
@@ -4419,6 +4520,13 @@ export type AssignTaskRequestDto = {
    * The team member to assign it to, or null to leave it unclaimed
    */
   assigneeId: string | null;
+};
+
+export type BlockTaskRequestDto = {
+  /**
+   * The tasks this task waits for, all of them. An empty list clears them.
+   */
+  blockedBy: Array<string>;
 };
 
 /**
@@ -4562,29 +4670,6 @@ export type ChatTraceResponseDto = {
   title: string;
 };
 
-export type ChatProposalResponseDto = {
-  lineId: string;
-  lineName: string | null;
-  stationId: string;
-  stationName: string | null;
-  stationColor: string | null;
-  /**
-   * The position of the station on its line, from 0
-   */
-  stationPosition: number | null;
-  /**
-   * How many stations its line has
-   */
-  stationCount: number | null;
-  title: string;
-  description: string | null;
-  state: 'open' | 'accepted' | 'created' | 'dismissed' | 'replaced';
-  /**
-   * The task it became, once created
-   */
-  taskId: string | null;
-};
-
 export type ChatPullRequestResponseDto = {
   /**
    * The task that tracks the pull request
@@ -4627,7 +4712,7 @@ export type ChatMessageResponseDto = {
    * Traces shared with the agent
    */
   traces: Array<ChatTraceResponseDto>;
-  proposal: ChatProposalResponseDto | null;
+  proposal: ProposalResponseDto | null;
   /**
    * The pull request the agent opened, on an opened message
    */
@@ -18206,6 +18291,155 @@ export type ListTaskMovesResponses = {
 
 export type ListTaskMovesResponse = ListTaskMovesResponses[keyof ListTaskMovesResponses];
 
+export type ListTaskProposalsData = {
+  body?: never;
+  path: {
+    teamId: string;
+    taskId: string;
+  };
+  query?: {
+    /**
+     * Only the proposals of this run
+     */
+    runId?: string;
+  };
+  url: '/teams/{teamId}/tasks/{taskId}/proposals';
+};
+
+export type ListTaskProposalsErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such task, or not the viewer's
+   */
+  404: unknown;
+};
+
+export type ListTaskProposalsResponses = {
+  200: Array<TaskProposalResponseDto>;
+};
+
+export type ListTaskProposalsResponse = ListTaskProposalsResponses[keyof ListTaskProposalsResponses];
+
+export type AcceptTaskProposalData = {
+  body?: never;
+  path: {
+    teamId: string;
+    taskId: string;
+    number: number;
+  };
+  query?: never;
+  url: '/teams/{teamId}/tasks/{taskId}/proposals/{number}/acceptance';
+};
+
+export type AcceptTaskProposalErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team, nor a workspace admin
+   */
+  403: unknown;
+  /**
+   * No such task for this caller
+   */
+  404: unknown;
+  /**
+   * The proposal is already decided, or an earlier proposal it waits for is not a task yet
+   */
+  409: unknown;
+};
+
+export type AcceptTaskProposalResponses = {
+  /**
+   * The task is being created
+   */
+  204: void;
+};
+
+export type AcceptTaskProposalResponse = AcceptTaskProposalResponses[keyof AcceptTaskProposalResponses];
+
+export type RestoreTaskProposalData = {
+  body?: never;
+  path: {
+    teamId: string;
+    taskId: string;
+    number: number;
+  };
+  query?: never;
+  url: '/teams/{teamId}/tasks/{taskId}/proposals/{number}/dismissal';
+};
+
+export type RestoreTaskProposalErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team, nor a workspace admin
+   */
+  403: unknown;
+  /**
+   * No such task for this caller
+   */
+  404: unknown;
+  /**
+   * The proposal is not dismissed or replaced
+   */
+  409: unknown;
+};
+
+export type RestoreTaskProposalResponses = {
+  /**
+   * The proposal is open again
+   */
+  204: void;
+};
+
+export type RestoreTaskProposalResponse = RestoreTaskProposalResponses[keyof RestoreTaskProposalResponses];
+
+export type DismissTaskProposalData = {
+  body?: never;
+  path: {
+    teamId: string;
+    taskId: string;
+    number: number;
+  };
+  query?: never;
+  url: '/teams/{teamId}/tasks/{taskId}/proposals/{number}/dismissal';
+};
+
+export type DismissTaskProposalErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team, nor a workspace admin
+   */
+  403: unknown;
+  /**
+   * No such task for this caller
+   */
+  404: unknown;
+  /**
+   * The proposal is already decided
+   */
+  409: unknown;
+};
+
+export type DismissTaskProposalResponses = {
+  /**
+   * The proposal was dismissed
+   */
+  204: void;
+};
+
+export type DismissTaskProposalResponse = DismissTaskProposalResponses[keyof DismissTaskProposalResponses];
+
 export type ReadTaskTraceData = {
   body?: never;
   path: {
@@ -18335,6 +18569,49 @@ export type AssignTaskResponses = {
 };
 
 export type AssignTaskResponse = AssignTaskResponses[keyof AssignTaskResponses];
+
+export type BlockTaskData = {
+  body: BlockTaskRequestDto;
+  path: {
+    teamId: string;
+    taskId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/tasks/{taskId}/blocked-by';
+};
+
+export type BlockTaskErrors = {
+  /**
+   * blockedBy is not a list of ids
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team, nor a workspace admin
+   */
+  403: unknown;
+  /**
+   * No such task for this caller, or a blocking task on a team the caller does not see
+   */
+  404: unknown;
+  /**
+   * The task has left Backlog, or a blocking task already waits for it
+   */
+  409: unknown;
+  /**
+   * The task would wait for itself
+   */
+  422: unknown;
+};
+
+export type BlockTaskResponses = {
+  200: TaskResponseDto;
+};
+
+export type BlockTaskResponse = BlockTaskResponses[keyof BlockTaskResponses];
 
 export type ResumeLineData = {
   body: ResumeLineRequestDto;

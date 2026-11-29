@@ -119,6 +119,8 @@ export const task = pgTable(
     openedFrom: text('opened_from').notNull(),
     proposedInChatId: text('proposed_in_chat_id'),
     proposedInPosition: integer('proposed_in_position'),
+    proposedByTaskId: text('proposed_by_task_id'),
+    proposedByNumber: integer('proposed_by_number'),
     assigneeId: text('assignee_id'),
     currentRunId: text('current_run_id'),
     sessionId: text('session_id'),
@@ -137,6 +139,14 @@ export const task = pgTable(
     draftGeneration: integer('draft_generation').notNull().default(0),
     awaitedTurnAttempt: integer('awaited_turn_attempt'),
     answeredTurnAt: timestamptz('answered_turn_at'),
+    blockedBy: text('blocked_by')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    completedBlockers: text('completed_blockers')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     version: integer('version').notNull().default(0),
     createdAt: timestamptz('created_at').defaultNow().notNull(),
     updatedAt: timestamptz('updated_at')
@@ -155,9 +165,31 @@ export const task = pgTable(
       table.proposedInChatId,
       table.proposedInPosition,
     ),
+    uniqueIndex('task_proposed_by_uidx').on(
+      table.proposedByTaskId,
+      table.proposedByNumber,
+    ),
+    check(
+      'task_proposed_in_names_both',
+      sql`(${table.proposedInChatId} is null) = (${table.proposedInPosition} is null)`,
+    ),
+    check(
+      'task_proposed_by_names_both',
+      sql`(${table.proposedByTaskId} is null) = (${table.proposedByNumber} is null)`,
+    ),
+    check(
+      'task_proposed_once',
+      sql`${table.proposedInChatId} is null or ${table.proposedByTaskId} is null`,
+    ),
     index('task_station_idx').on(table.stationId, table.rank),
     index('task_origin_station_idx').on(table.originStationId),
     index('task_workspace_idx').on(table.workspaceId),
+    index('task_blocked_by_idx')
+      .using('gin', table.blockedBy)
+      .where(sql`cardinality(${table.blockedBy}) > 0`),
+    index('task_completed_blockers_idx')
+      .using('gin', table.completedBlockers)
+      .where(sql`cardinality(${table.completedBlockers}) > 0`),
     index('task_workspace_assignee_idx').on(
       table.workspaceId,
       table.assigneeId,

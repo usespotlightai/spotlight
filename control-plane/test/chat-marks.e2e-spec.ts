@@ -114,7 +114,7 @@ describe('chat marks, stored in the database (e2e)', () => {
       Mark.of('slack.thread', `C1:${randomUUID()}`),
       line.workspaceId,
     );
-    const proposedIn = ProposalOrigin.of({
+    const proposedIn = ProposalOrigin.inChat({
       chatId: chat.id,
       position: MessagePosition.of(1),
     });

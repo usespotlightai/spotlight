@@ -9,6 +9,7 @@ import { chatKeys } from '@/hooks/api/useChats';
 import { inboxKeys } from '@/hooks/api/useInbox';
 import { journalKeys } from '@/hooks/api/useRunJournals';
 import { taskMoveKeys } from '@/hooks/api/useTaskMoves';
+import { taskProposalKeys } from '@/hooks/api/useTaskProposals';
 import { taskRunKeys } from '@/hooks/api/useTaskRuns';
 import { taskKeys } from '@/hooks/api/useTasks';
 import { taskTraceKeys } from '@/hooks/api/useTaskTrace';
@@ -61,6 +62,7 @@ export const queriesTouchedBy = (change: LiveChange): QueryKey[] => {
           ? [
               taskRunKeys.forTask(taskId),
               taskMoveKeys.forTask(taskId),
+              taskProposalKeys.forTask(taskId),
               taskTraceKeys.forTask(taskId),
               journalKeys.runsOfTask(taskId),
             ]

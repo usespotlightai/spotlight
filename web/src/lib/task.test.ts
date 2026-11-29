@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  blockedByNote,
+  blockerCandidates,
   handMoveDenial,
   handMoveHint,
   mayLand,
@@ -35,6 +37,10 @@ const task = (
   hold: null,
   runNotStarted: null,
   handMoves,
+  blockedBy: [],
+  blocks: [],
+  related: [],
+  blockable: false,
 });
 
 const board = [task('a', 'triage'), task('b', 'triage'), task('c', 'spec')];
@@ -266,5 +272,65 @@ describe('moveOptionsFor', () => {
 
   it('offers nothing until something is picked', () => {
     expect(names([task('a', 'build')], [])).toEqual([]);
+  });
+});
+
+describe('a task blocked by others', () => {
+  const blocked = (titles: readonly string[]): Task => ({
+    ...task('d', 'backlog'),
+    blockedBy: titles.map((title) => ({
+      id: `id_${title}`,
+      title,
+      teamId: 'team_1',
+      station: null,
+    })),
+  });
+
+  it('names each task it is blocked by, and when it starts', () => {
+    expect(blockedByNote(blocked(['Web 1/4', 'Web 2/4']))).toEqual({
+      title: 'Blocked',
+      body: 'The task starts when each blocker is completed.',
+      list: { title: 'Blocked by', items: ['Web 1/4', 'Web 2/4'] },
+    });
+    expect(blockedByNote(blocked([]))).toBeNull();
+  });
+
+  it('says why it cannot be moved on by hand', () => {
+    expect(handMoveHint(denied('triage', 'blocked'), [])).toBe(
+      'Waits for the tasks it is blocked by',
+    );
+  });
+
+  it('offers as blockers the other tasks of the board it is not linked to yet', () => {
+    const linked = (id: string) => ({
+      id,
+      title: id,
+      teamId: 'team_1',
+      station: null,
+    });
+
+    expect(
+      blockerCandidates(
+        {
+          ...task('a', 'backlog'),
+          blockedBy: [linked('b')],
+          blocks: [linked('c')],
+        },
+        [
+          task('a', 'backlog'),
+          task('b', 'triage'),
+          task('c', 'backlog'),
+          task('d', 'triage'),
+        ],
+      ).map((each) => each.id),
+    ).toEqual(['d']);
+  });
+
+  it('keeps the title of a task on a team the person does not see to that team', () => {
+    expect(
+      blockedByNote({
+        blockedBy: [{ id: 'x', title: null, teamId: 'team_2', station: null }],
+      })?.list?.items,
+    ).toEqual(['A task on another team']);
   });
 });

@@ -6,6 +6,7 @@ const INBOX_REQUEST_FORMS = [
   'memories',
   'alert',
   'judge-disagreement',
+  'task-proposals',
 ] as const;
 
 export type InboxRequestFormName = (typeof INBOX_REQUEST_FORMS)[number];
@@ -28,7 +29,11 @@ export interface InboxRequestsPort {
 
   reopen(inboxRequest: InboxRequestOf): Promise<void>;
 
+  askAgain(inboxRequest: AskedInboxRequest): Promise<void>;
+
   resolve(inboxRequest: AskedInboxRequest): Promise<void>;
+
+  settle(inboxRequest: InboxRequestOf): Promise<void>;
 
   idOf(inboxRequest: InboxRequestOf): Promise<string | null>;
 }

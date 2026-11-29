@@ -1,14 +1,16 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
 import { TaskActivity } from '@/components/features/runs/TaskActivity';
 import type { TaskMoveResponseDto } from '@/lib/api';
 import type { Run } from '@/lib/run';
+import type { TaskProposal } from '@/lib/task-proposal';
 import { partial } from '@/test/partial';
 
 const runs = vi.fn<() => Run[]>();
 const moves = vi.fn<() => TaskMoveResponseDto[]>(() => []);
+const proposals = vi.fn<() => TaskProposal[]>(() => []);
 
 vi.mock('@/hooks/api/useTaskRuns', () => ({
   useTaskRuns: () => ({ data: runs() }),
@@ -16,6 +18,22 @@ vi.mock('@/hooks/api/useTaskRuns', () => ({
 
 vi.mock('@/hooks/api/useTaskMoves', () => ({
   useTaskMoves: () => ({ data: moves() }),
+}));
+
+vi.mock('@/hooks/api/useTaskProposals', () => ({
+  useTaskProposals: () => ({ data: proposals() }),
+}));
+
+vi.mock('@/hooks/api/useAcceptTaskProposal', () => ({
+  useAcceptTaskProposal: () => ({ mutate: () => {}, isPending: false }),
+}));
+
+vi.mock('@/hooks/api/useDismissTaskProposal', () => ({
+  useDismissTaskProposal: () => ({ mutate: () => {}, isPending: false }),
+}));
+
+vi.mock('@/hooks/api/useRestoreTaskProposal', () => ({
+  useRestoreTaskProposal: () => ({ mutate: () => {}, isPending: false }),
 }));
 
 vi.mock('@/hooks/api/useStopRun', () => ({
@@ -43,6 +61,33 @@ const run = (
     review,
     waitingForYou,
   });
+
+const proposed = (
+  number: number,
+  title: string,
+  over: Partial<TaskProposal['proposal']> = {},
+): TaskProposal => ({
+  number,
+  runId: 'run_1',
+  proposedAt: new Date(Date.now() + number * 1000).toISOString(),
+  attachments: [],
+  proposal: {
+    lineId: 'line_1',
+    lineName: 'Delivery',
+    stationId: 'station_1',
+    stationName: 'Implementation',
+    stationColor: null,
+    stationPosition: 2,
+    stationCount: 5,
+    title,
+    description: null,
+    state: 'open',
+    taskId: null,
+    blockedBy: [],
+    blockedByTasks: [],
+    ...over,
+  },
+});
 
 const PENDING = { state: 'pending', conversationId: 'task_1:3' } as const;
 
@@ -152,5 +197,32 @@ describe('TaskActivity', () => {
       screen.getByText('Moved to Implementation by Ada Lovelace'),
     ).toBeInTheDocument();
     expect(screen.getByText('Rebase it.')).toBeInTheDocument();
+  });
+
+  it('shows each task a run proposed above the run, newest first, with what it waits for', () => {
+    runs.mockReturnValue([
+      run(null, false, new Date(Date.now() - 1000).toISOString()),
+    ]);
+    moves.mockReturnValue([]);
+    proposals.mockReturnValue([
+      proposed(1, 'Back off on a 503', {
+        blockedByTasks: [{ taskId: 'task_1', title: 'Send Retry-After' }],
+      }),
+      proposed(2, 'Document Retry-After', { blockedBy: [1] }),
+    ]);
+    shown();
+
+    const rows = screen.getAllByRole('listitem');
+    const cards = rows.slice(0, 2);
+
+    expect(rows).toHaveLength(3);
+    expect(
+      within(cards[0]).getByText('Document Retry-After'),
+    ).toBeInTheDocument();
+    expect(within(cards[0]).getByText('Back off on a 503')).toBeInTheDocument();
+    expect(within(cards[1]).getByText('Send Retry-After')).toBeInTheDocument();
+    expect(
+      within(cards[1]).getByRole('button', { name: 'Create task' }),
+    ).toBeInTheDocument();
   });
 });

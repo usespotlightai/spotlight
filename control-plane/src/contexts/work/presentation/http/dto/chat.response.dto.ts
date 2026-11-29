@@ -2,11 +2,11 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
   CHAT_MESSAGE_KIND_NAMES,
   CHAT_PULL_REQUEST_STATE_NAMES,
-  PROPOSAL_STATE_NAMES,
 } from '@work/application/dto/chat.dto';
 import { PROGRESS_NAMES } from '@work/application/dto/task.dto';
 import { AttachmentResponseDto } from '@work/presentation/http/dto/attachment.response.dto';
 import { InboxAuthorResponseDto } from '@work/presentation/http/dto/inbox.response.dto';
+import { ProposalResponseDto } from '@work/presentation/http/dto/proposal.response.dto';
 import { RunWaitingResponseDto } from '@work/presentation/http/dto/run-waiting.response.dto';
 import { pageResponseOf } from '@work/presentation/http/paging';
 
@@ -168,81 +168,6 @@ export class ChatSummaryResponseDto {
   }
 }
 
-export class ChatProposalResponseDto {
-  @ApiProperty({ example: '7b2c9e14-3a5d-4c8f-b6e1-9d0a2f7c5b43' })
-  readonly lineId: string;
-
-  @ApiProperty({ type: String, nullable: true, example: 'Default' })
-  readonly lineName: string | null;
-
-  @ApiProperty({ example: 'd41f0a2c-8b7e-4f19-9d3a-6c5e2b1a4f80' })
-  readonly stationId: string;
-
-  @ApiProperty({ type: String, nullable: true, example: 'Implementation' })
-  readonly stationName: string | null;
-
-  @ApiProperty({ type: String, nullable: true, example: '#edc12b' })
-  readonly stationColor: string | null;
-
-  @ApiProperty({
-    type: Number,
-    nullable: true,
-    example: 2,
-    description: 'The position of the station on its line, from 0',
-  })
-  readonly stationPosition: number | null;
-
-  @ApiProperty({
-    type: Number,
-    nullable: true,
-    example: 5,
-    description: 'How many stations its line has',
-  })
-  readonly stationCount: number | null;
-
-  @ApiProperty({ example: 'Back off retries exponentially' })
-  readonly title: string;
-
-  @ApiProperty({ type: String, nullable: true })
-  readonly description: string | null;
-
-  @ApiProperty({ enum: PROPOSAL_STATE_NAMES, example: 'open' })
-  readonly state: string;
-
-  @ApiProperty({
-    type: String,
-    nullable: true,
-    description: 'The task it became, once created',
-  })
-  readonly taskId: string | null;
-
-  constructor(
-    lineId: string,
-    lineName: string | null,
-    stationId: string,
-    stationName: string | null,
-    stationColor: string | null,
-    stationPosition: number | null,
-    stationCount: number | null,
-    title: string,
-    description: string | null,
-    state: string,
-    taskId: string | null,
-  ) {
-    this.lineId = lineId;
-    this.lineName = lineName;
-    this.stationId = stationId;
-    this.stationName = stationName;
-    this.stationColor = stationColor;
-    this.stationPosition = stationPosition;
-    this.stationCount = stationCount;
-    this.title = title;
-    this.description = description;
-    this.state = state;
-    this.taskId = taskId;
-  }
-}
-
 export class ChatPullRequestResponseDto {
   @ApiProperty({
     example: 'a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13',
@@ -360,8 +285,8 @@ export class ChatMessageResponseDto {
   })
   readonly traces: readonly ChatTraceResponseDto[];
 
-  @ApiProperty({ type: ChatProposalResponseDto, nullable: true })
-  readonly proposal: ChatProposalResponseDto | null;
+  @ApiProperty({ type: ProposalResponseDto, nullable: true })
+  readonly proposal: ProposalResponseDto | null;
 
   @ApiProperty({
     type: ChatPullRequestResponseDto,
@@ -380,7 +305,7 @@ export class ChatMessageResponseDto {
     takenUpBy: string | null,
     attachments: readonly AttachmentResponseDto[],
     traces: readonly ChatTraceResponseDto[],
-    proposal: ChatProposalResponseDto | null,
+    proposal: ProposalResponseDto | null,
     pullRequest: ChatPullRequestResponseDto | null,
   ) {
     this.position = position;

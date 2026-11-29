@@ -29,6 +29,7 @@ import type {
 } from '@work/application/ports/chat-reader.port';
 import { chatPullRequestState } from '@work/application/read-models/chat-pull-request-state';
 import { inboxSectionOf } from '@work/application/read-models/inbox-section';
+import { proposalBlocks } from '@work/domain/entities/task-proposal.entity';
 import {
   chatInboxStanding,
   chatProgress,
@@ -42,7 +43,7 @@ import {
   type CurrentRun,
   currentRunsOf,
 } from '@work/infrastructure/persistence/drizzle/readers/current-progress';
-import { stationsPerLine } from '@work/infrastructure/persistence/drizzle/readers/task-trail';
+import { ProposalPlaces } from '@work/infrastructure/persistence/drizzle/readers/proposal-places';
 import {
   chat,
   chatAttachment,
@@ -52,7 +53,6 @@ import {
   task,
   taskHold,
 } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
-import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
 import { and, asc, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 
 type Row = typeof chat.$inferSelect;
@@ -243,46 +243,28 @@ export class DrizzleChatReader implements ChatReaderPort {
               ),
           ])
         : [[], []];
-    const proposedAt = [
-      ...messages.flatMap((each) =>
-        each.proposal ? [each.proposal.stationId] : [],
+    const places = await ProposalPlaces.of(this.db, {
+      stationIds: [
+        ...messages.flatMap((each) =>
+          each.proposal ? [each.proposal.stationId] : [],
+        ),
+        ...openedTasks.map((each) => each.stationId),
+      ],
+      blockerIds: messages.flatMap(
+        (each) => each.proposal?.blockedByTasks ?? [],
       ),
-      ...openedTasks.map((each) => each.stationId),
-    ];
-    const stations =
-      proposedAt.length > 0
-        ? await this.db
-            .select({
-              id: workStation.stationId,
-              name: workStation.name,
-              color: workStation.color,
-              position: workStation.position,
-              lineId: workStation.lineId,
-              lineName: workStation.lineName,
-            })
-            .from(workStation)
-            .where(inArray(workStation.stationId, proposedAt))
-        : [];
-    const stationCounts = await stationsPerLine(
-      this.db,
-      stations.map((each) => each.lineId),
-    );
+    });
 
     return {
       ...summaryOf(row, found, currentRunOf),
       runId: row.currentRunId,
       messages: messages.map((message) => {
         const proposal = message.proposal ?? null;
-        const placed = proposal
-          ? stations.find((each) => each.id === proposal.stationId)
-          : undefined;
         const pullRequest = message.pullRequest ?? null;
         const opened = pullRequest
           ? openedTasks.find((each) => each.id === pullRequest.taskId)
           : undefined;
-        const openedAt = opened
-          ? stations.find((each) => each.id === opened.stationId)
-          : undefined;
+        const openedAt = opened ? places.station(opened.stationId) : undefined;
 
         return {
           position: message.position,
@@ -311,21 +293,22 @@ export class DrizzleChatReader implements ChatReaderPort {
             taskId,
             title,
           })),
-          proposal: proposal && {
-            lineId: proposal.lineId,
-            lineName: placed?.lineName ?? null,
-            stationId: proposal.stationId,
-            stationName: placed?.name ?? null,
-            stationColor: placed?.color ?? null,
-            stationPosition: placed?.position ?? null,
-            stationCount: placed
-              ? (stationCounts.get(placed.lineId) ?? 1)
-              : null,
-            title: proposal.title,
-            description: proposal.description,
-            state: proposal.state,
-            taskId: proposal.taskId,
-          },
+          proposal:
+            proposal &&
+            places.view(
+              {
+                ...proposal,
+                blockedBy: proposal.blockedBy ?? [],
+                blockedByTasks: proposal.blockedByTasks ?? [],
+              },
+              (position) => {
+                const earlier = messages.find(
+                  (each) => each.position === position,
+                )?.proposal;
+
+                return earlier ? proposalBlocks(earlier.state) : false;
+              },
+            ),
           pullRequest: pullRequest && {
             taskId: pullRequest.taskId,
             url: pullRequest.url,
@@ -344,7 +327,7 @@ export class DrizzleChatReader implements ChatReaderPort {
             stationColor: openedAt?.color ?? null,
             stationPosition: openedAt?.position ?? null,
             stationCount: openedAt
-              ? (stationCounts.get(openedAt.lineId) ?? 1)
+              ? places.stationCount(openedAt.lineId)
               : null,
           },
         };

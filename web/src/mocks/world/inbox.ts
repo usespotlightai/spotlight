@@ -36,6 +36,10 @@ import { pastTaskOf } from '@/mocks/world/past-work';
 import { SAM } from '@/mocks/world/people';
 import { PLATFORM_ID } from '@/mocks/world/platform';
 import { notesOfRun, type StoryNote } from '@/mocks/world/run-stories';
+import {
+  PROPOSING_RUN_ID,
+  PROPOSING_TASK_ID,
+} from '@/mocks/world/task-proposals';
 
 type Shown = 'section' | 'reopenable' | 'unreadCount';
 
@@ -161,6 +165,7 @@ export const ALERT_ID = 'alert_sent_back';
 export const COST_ALERT_REQUEST_ID = 'request_cost_alert';
 export const COST_ALERT_ID = 'alert_cost_per_run';
 export const DECIDED_MEMORIES_REQUEST_ID = 'request_disk_memories';
+export const TASK_PROPOSALS_REQUEST_ID = 'request_retry_after_proposals';
 export const SEARCH_DISAGREEMENT_ID = 'disagreement_search_2';
 export const SEARCH_DISAGREEMENT_REQUEST_ID = 'request_search_disagreement';
 export const VERDICTS_AGREE_DISAGREEMENT_ID = 'disagreement_verdicts_agree';
@@ -580,6 +585,14 @@ const INBOX_REQUESTS = (): InboxConversation[] => [
     askedAt: minutesAfter(runEnded('run_disk_1'), 3),
     resolved: true,
     inboxRequest: { form: 'memories', about: 'run_disk_1' },
+  }),
+  inboxRequestOf({
+    id: TASK_PROPOSALS_REQUEST_ID,
+    taskId: PROPOSING_TASK_ID,
+    teamId: PLATFORM_ID,
+    askedAt: minutesAfter(runEnded(PROPOSING_RUN_ID), 1),
+    unread: true,
+    inboxRequest: { form: 'task-proposals', about: PROPOSING_RUN_ID },
   }),
   ...alertInboxRequest(ALERT_REQUEST_ID, ALERT_ID, alertFiring()),
   ...alertInboxRequest(COST_ALERT_REQUEST_ID, COST_ALERT_ID, costAlertFiring()),

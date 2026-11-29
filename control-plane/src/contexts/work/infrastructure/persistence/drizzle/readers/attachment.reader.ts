@@ -13,6 +13,7 @@ import {
   chat,
   chatAttachment,
 } from '@work/infrastructure/persistence/drizzle/schemas/chat.schema';
+import { taskProposalAttachment } from '@work/infrastructure/persistence/drizzle/schemas/task-proposal.schema';
 import { taskAttachment } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 import { eq } from 'drizzle-orm';
 
@@ -26,6 +27,7 @@ export class DrizzleAttachmentReader implements AttachmentReaderPort {
         .select({
           workspaceId: attachmentClaim.workspaceId,
           tasked: taskAttachment,
+          proposed: taskProposalAttachment,
           chatted: chatAttachment,
           chatStartedById: chat.startedById,
           chatTeamId: chat.teamId,
@@ -33,14 +35,19 @@ export class DrizzleAttachmentReader implements AttachmentReaderPort {
         .from(attachmentClaim)
         .leftJoin(chat, eq(chat.id, attachmentClaim.chatId))
         .leftJoin(taskAttachment, eq(taskAttachment.id, attachmentClaim.id))
+        .leftJoin(
+          taskProposalAttachment,
+          eq(taskProposalAttachment.id, attachmentClaim.id),
+        )
         .leftJoin(chatAttachment, eq(chatAttachment.id, attachmentClaim.id))
         .where(eq(attachmentClaim.id, id))
         .limit(1),
     );
 
-    const attachment = found?.tasked ?? found?.chatted;
-    const holder: AttachmentHolder | null = found?.tasked
-      ? { kind: 'task', taskId: found.tasked.taskId }
+    const attachment = found?.tasked ?? found?.proposed ?? found?.chatted;
+    const taskId = found?.tasked?.taskId ?? found?.proposed?.taskId;
+    const holder: AttachmentHolder | null = nonEmpty(taskId)
+      ? { kind: 'task', taskId }
       : found !== undefined &&
           found.chatStartedById !== null &&
           found.chatStartedById !== '' &&

@@ -2,8 +2,8 @@ import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskProposal } from '@work/domain/entities/task-proposal.entity';
 import { ChatReply } from '@work/domain/value-objects/chat-reply.vo';
-import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
+import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -13,7 +13,7 @@ const proposal = (
   state: 'open' | 'dismissed' = 'open',
 ) =>
   TaskProposal.rehydrate({
-    position: MessagePosition.of(position),
+    position: ProposalPosition.of(position),
     placement: ProposalPlacement.of({
       lineId: LineId.of('line_1'),
       stationId: StationId.of('station_1'),

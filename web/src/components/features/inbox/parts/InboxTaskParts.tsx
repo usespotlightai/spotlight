@@ -1,6 +1,9 @@
+import type { RefObject } from 'react';
+
 import { StationAlertCard } from '@/components/features/inbox/alerts/StationAlertCard';
 import { ProposedMemories } from '@/components/features/inbox/memories/ProposedMemories';
 import { JudgeQuestionPart } from '@/components/features/inbox/parts/JudgeQuestionPart';
+import { RunProposedTasks } from '@/components/features/inbox/proposals/RunProposedTasks';
 import { type InboxItem, type InboxPart, requestPartsOf } from '@/lib/inbox';
 import { SettledPartContext } from '@/lib/settled-part';
 import { cn } from '@/lib/utils';
@@ -9,6 +12,7 @@ type InboxTaskPartsProps = {
   slug: string;
   item: InboxItem;
   openAt?: string | null;
+  awaiting?: RefObject<Set<number>>;
 };
 
 const scrolledTo = (node: HTMLElement | null): void => {
@@ -19,16 +23,19 @@ const PART_TITLES: Record<NonNullable<InboxPart['form']>, string> = {
   'judge-disagreement': 'Judge question',
   memories: 'Proposed memories',
   alert: 'Station alert',
+  'task-proposals': 'Proposed tasks',
 };
 
 function PartBody({
   slug,
   item,
   part,
+  awaiting,
 }: {
   slug: string;
   item: InboxItem;
   part: InboxPart;
+  awaiting?: RefObject<Set<number>>;
 }) {
   const about = part.about ?? '';
 
@@ -54,6 +61,16 @@ function PartBody({
       return (
         <StationAlertCard slug={slug} teamId={item.teamId} alertId={about} />
       );
+    case 'task-proposals':
+      return (
+        <RunProposedTasks
+          slug={slug}
+          teamId={item.teamId}
+          taskId={item.taskId}
+          runId={about}
+          awaiting={awaiting}
+        />
+      );
     case null:
       return null;
   }
@@ -63,6 +80,7 @@ export function InboxTaskParts({
   slug,
   item,
   openAt = null,
+  awaiting,
 }: InboxTaskPartsProps) {
   const parts = requestPartsOf(item);
 
@@ -91,7 +109,7 @@ export function InboxTaskParts({
           </p>
 
           <SettledPartContext value={!part.open}>
-            <PartBody slug={slug} item={item} part={part} />
+            <PartBody slug={slug} item={item} part={part} awaiting={awaiting} />
           </SettledPartContext>
         </li>
       ))}

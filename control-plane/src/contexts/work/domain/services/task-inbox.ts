@@ -7,12 +7,13 @@ import type { InboxRequestForm } from '@work/domain/value-objects/inbox-request-
 
 // Everything on one task that waits on a person is one inbox item: the
 // station's question or failed run, and each inbox request raised about the
-// task (judge questions, proposed memories, station alerts).
+// task (judge questions, proposed memories, proposed tasks, station alerts).
 export const INBOX_PART_KINDS = [
   'question',
   'failure',
   'judge-question',
   'memories',
+  'proposals',
   'alert',
 ] as const;
 
@@ -58,6 +59,7 @@ export interface TaskInboxStanding {
 const KIND_OF_REQUEST: Readonly<Record<InboxRequestForm, InboxPartKind>> = {
   'judge-disagreement': 'judge-question',
   memories: 'memories',
+  'task-proposals': 'proposals',
   alert: 'alert',
 };
 

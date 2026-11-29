@@ -29,6 +29,10 @@ const task = {
   handMoves: opens(['station_0', 'station_1', 'station_3']),
   createdAt: '2026-08-04T09:15:00.000Z',
   pullRequests: [],
+  blockedBy: [],
+  blocks: [],
+  related: [],
+  blockable: false,
 };
 
 const worked = vi.fn((): unknown[] => []);
@@ -49,6 +53,7 @@ vi.mock('@/hooks/api/useStopRun', () => ({
 }));
 
 vi.mock('@/hooks/api/useTasks', () => ({
+  useTasks: () => ({ data: listed() }),
   useTask: (_teamId: string, taskId: string) => ({
     data: listed()?.find((each) => each.id === taskId),
     isPending: listed() === undefined,
@@ -74,6 +79,9 @@ vi.mock('@/hooks/api/useMembers', () => ({
 }));
 vi.mock('@/hooks/api/useAssignTask', () => ({
   useAssignTask: () => ({ mutate: vi.fn() }),
+}));
+vi.mock('@/hooks/api/useBlockTask', () => ({
+  useBlockTask: () => ({ mutate: vi.fn() }),
 }));
 vi.mock('@/hooks/api/useRepositories', () => ({
   useRepositories: () => ({ data: [] }),
@@ -120,6 +128,9 @@ vi.mock('@/hooks/api/useTaskRuns', () => ({
 }));
 vi.mock('@/hooks/api/useTaskMoves', () => ({
   useTaskMoves: () => ({ data: [] }),
+}));
+vi.mock('@/hooks/api/useTaskProposals', () => ({
+  useTaskProposals: () => ({ data: [] }),
 }));
 vi.mock('@/hooks/api/useTaskChangeStack', () => ({
   useTaskChangeStack: () => ({ data: stacked() }),
@@ -431,6 +442,62 @@ describe('Task', () => {
     expect(screen.getByRole('button', { name: /Station/ })).toHaveTextContent(
       'Triage',
     );
+  });
+
+  it('lists what a task is blocked by and what it blocks, each leading to its task', () => {
+    listed.mockReturnValue([
+      {
+        ...task,
+        stationId: 'station_0',
+        blockedBy: [
+          { id: 'task_0', title: 'Web 1/4', teamId: 'team_1', station: null },
+        ],
+        blocks: [
+          { id: 'task_2', title: 'Web 3/4', teamId: 'team_1', station: null },
+        ],
+      },
+    ]);
+    renderAt('task_1');
+
+    expect(screen.getByRole('button', { name: /Station/ })).toHaveTextContent(
+      'Blocked',
+    );
+
+    const blockedBy = screen.getByRole('heading', { name: 'Blocked by' });
+    const blocks = screen.getByRole('heading', { name: 'Blocks' });
+
+    expect(blockedBy.parentElement).toHaveTextContent('Web 1/4');
+    expect(blocks.parentElement).toHaveTextContent('Web 3/4');
+    expect(screen.getByRole('link', { name: 'Web 1/4' })).toHaveAttribute(
+      'href',
+      '/w/acme/team/team_1/tasks/task_0',
+    );
+    expect(screen.getByRole('link', { name: 'Web 3/4' })).toHaveAttribute(
+      'href',
+      '/w/acme/team/team_1/tasks/task_2',
+    );
+  });
+
+  it('lists a link whose blocker is completed under Related, and calls the task blocked no more', () => {
+    listed.mockReturnValue([
+      {
+        ...task,
+        related: [
+          { id: 'task_0', title: 'Web 1/4', teamId: 'team_1', station: null },
+        ],
+      },
+    ]);
+    renderAt('task_1');
+
+    expect(
+      screen.getByRole('heading', { name: 'Related' }).parentElement,
+    ).toHaveTextContent('Web 1/4');
+    expect(
+      screen.queryByRole('heading', { name: 'Blocks' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Station/ }),
+    ).not.toHaveTextContent('Blocked');
   });
 
   it('moves the task to a station picked from the sidebar', async () => {

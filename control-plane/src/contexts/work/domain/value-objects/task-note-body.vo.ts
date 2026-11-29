@@ -5,6 +5,7 @@ import { InvalidTaskNoteError } from '@work/domain/exceptions/invalid-task-note.
 import type { Anchor } from '@work/domain/value-objects/anchor.vo';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { HandoverOption } from '@work/domain/value-objects/handover-option.vo';
+import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 
 const resumeWord = (
   option: HandoverOption,
@@ -264,6 +265,36 @@ export class TaskNoteBody {
         ? `${moved} The person who moved it gave this reason:\n\n${why}`
         : moved,
     );
+  }
+
+  static blockedBy(count: number): TaskNoteBody {
+    if (count === 0) {
+      return TaskNoteBody.of('No longer blocked by other tasks.');
+    }
+
+    return TaskNoteBody.of(
+      `Blocked by ${count === 1 ? '1 task' : `${count} tasks`}. It waits in Backlog and starts when ${count === 1 ? 'it is' : 'they are'} completed.`,
+    );
+  }
+
+  static unblocked(to: StationName): TaskNoteBody {
+    return TaskNoteBody.of(
+      `Moved to ${to.value}. Every task it waited for is completed.`,
+    );
+  }
+
+  static blockerDeleted(): TaskNoteBody {
+    return TaskNoteBody.of(
+      'A task it waited for was deleted. It still waits for the others.',
+    );
+  }
+
+  static lastBlockerDeleted(title: TaskTitle | null): TaskNoteBody {
+    const deleted = title
+      ? `Its blocker “${title.value}” was deleted.`
+      : 'A task it waited for was deleted.';
+
+    return TaskNoteBody.of(`${deleted} Start it, or complete it.`);
   }
 
   static connected(providedBy: string): TaskNoteBody {

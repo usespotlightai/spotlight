@@ -23,6 +23,7 @@ import {
   noticePath,
   noticePreviewOf,
   previewOf,
+  proposingRunsOf,
   reopenable,
   resolvable,
   shownAt,
@@ -757,5 +758,26 @@ describe('answerPlaceholder', () => {
     expect(answerPlaceholder('Backlog', undefined)).toBe(
       'Backlog reads your answer and decides the next step…',
     );
+  });
+});
+
+describe('proposingRunsOf', () => {
+  const part = (over: Partial<InboxPart>) =>
+    partial<InboxPart>({ open: true, ...over });
+
+  it('names the runs whose proposed tasks still wait on a person', () => {
+    expect(
+      proposingRunsOf(
+        partial<InboxItem>({
+          parts: [
+            part({ form: 'task-proposals', about: 'run_1' }),
+            part({ form: 'task-proposals', about: 'run_2', open: false }),
+            part({ form: 'memories', about: 'run_3' }),
+            part({ form: null, about: null }),
+            part({ form: 'task-proposals', about: 'run_4' }),
+          ],
+        }),
+      ),
+    ).toEqual(['run_1', 'run_4']);
   });
 });

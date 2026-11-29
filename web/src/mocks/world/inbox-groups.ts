@@ -9,6 +9,7 @@ import {
   type ShownConversation,
 } from '@/mocks/world/inbox';
 import { inboxStore } from '@/mocks/world/inbox-store';
+import { openProposalsOfRun } from '@/mocks/world/task-proposals';
 
 // What the control plane does in TaskInbox, played back for the mock: all
 // that waits on a person on one task is one item.
@@ -19,6 +20,7 @@ const KIND_OF_FORM: Record<NonNullable<InboxPart['form']>, Kind> = {
   'judge-disagreement': 'judge-question',
   memories: 'memories',
   alert: 'alert',
+  'task-proposals': 'proposals',
 };
 
 const blocksTheLine = (kind: Kind): boolean =>
@@ -33,8 +35,15 @@ const kindOf = (entry: InboxConversation): Kind => {
 };
 
 // As the control plane counts: a judge disagreement asks each disputed
-// claim nobody answered yet, everything else one question.
+// claim nobody answered yet, a task proposal request each open proposal,
+// everything else one question.
 const asksOf = (entry: InboxConversation): number => {
+  if (entry.inboxRequest?.form === 'task-proposals') {
+    return Math.max(
+      1,
+      openProposalsOfRun(entry.taskId, entry.inboxRequest.about),
+    );
+  }
   const disagreement =
     entry.inboxRequest?.form === 'judge-disagreement'
       ? inboxStore().disagreements[entry.inboxRequest.about]

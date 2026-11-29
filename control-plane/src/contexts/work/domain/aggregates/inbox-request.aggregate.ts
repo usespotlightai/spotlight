@@ -197,6 +197,7 @@ export class InboxRequest extends EventRecorder {
   static requiredAccess(form: InboxRequestForm): InboxRequestAccess {
     switch (form) {
       case 'memories':
+      case 'task-proposals':
       case 'judge-disagreement':
         return 'seesTasks';
       case 'alert':
@@ -305,6 +306,28 @@ export class InboxRequest extends EventRecorder {
   // answered one does not count as new again.
   stillAsks(asks: InboxRequestAsks): InboxRequest {
     return !this.open || this.asks.equals(asks) ? this : this.with({ asks });
+  }
+
+  asksAgain(asks: InboxRequestAsks, now: Date): InboxRequest {
+    if (this.open) {
+      return this.stillAsks(asks);
+    }
+
+    if (this.resolvedByAPerson && !asks.exceeds(this.asks)) {
+      return this;
+    }
+
+    return this.reopen(now).stillAsks(asks);
+  }
+
+  settled(now: Date): InboxRequest {
+    if (this.open) {
+      return this.resolve(now);
+    }
+
+    return this.resolvedByAPerson
+      ? this.with({ resolvedByAPerson: false })
+      : this;
   }
 
   resolve(now: Date, byAPerson = false): InboxRequest {

@@ -7,6 +7,7 @@ import { InboxItemBriefing } from '@/components/features/inbox/conversation/Inbo
 import { InboxItemFooter } from '@/components/features/inbox/conversation/InboxItemFooter';
 import { FailureCount } from '@/components/features/inbox/FailureCount';
 import { InboxTaskParts } from '@/components/features/inbox/parts/InboxTaskParts';
+import { useDockedTaskProposals } from '@/components/features/inbox/proposals/useDockedTaskProposals';
 import { RunActivity } from '@/components/features/runs/RunActivity';
 import { RunSidePanel } from '@/components/features/runs/RunSidePanel';
 import { Dockable } from '@/components/shared/decision-tray/Dockable';
@@ -22,6 +23,7 @@ import { useRunProgress } from '@/hooks/useRunProgress';
 import {
   conversationClosed,
   type InboxItemView,
+  proposingRunsOf,
   type RunJournal,
   shownAt,
   workedOn,
@@ -86,6 +88,13 @@ export function InboxItemConversation({
         }
       : null;
 
+  const proposals = useDockedTaskProposals({
+    slug,
+    teamId: item.teamId,
+    taskId: item.taskId,
+    runIds: proposingRunsOf(item),
+  });
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
@@ -124,7 +133,7 @@ export function InboxItemConversation({
                 inputs,
               }),
           }}
-          docked={closing ? [closing] : []}
+          docked={[...(closing ? [closing] : []), ...proposals.docked]}
           pills={
             pullRequests.length > 0 && (
               <TaskPullRequestPills pullRequests={pullRequests} />
@@ -143,6 +152,7 @@ export function InboxItemConversation({
               slug={slug}
               item={item}
               openAt={openAt === null ? openPartAt : null}
+              awaiting={proposals.awaiting}
             />
           }
           prompt={promptOf(item)}
