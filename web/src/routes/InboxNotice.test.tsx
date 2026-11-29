@@ -27,8 +27,8 @@ vi.mock('@/hooks/api/useInbox', () => ({
   }),
 }));
 
-vi.mock('@/components/features/maintenance/CorrectionPatternReview', () => ({
-  CorrectionPatternReview: ({ patternId }: { patternId: string }) => (
+vi.mock('@/components/features/maintenance/PatternReview', () => ({
+  PatternReview: ({ patternId }: { patternId: string }) => (
     <div data-testid="pattern-review">{patternId}</div>
   ),
 }));
@@ -159,7 +159,10 @@ describe('InboxNotice', () => {
 
   it('lets the team file or dismiss the pattern a pattern notice is about, in the inbox', () => {
     waiting.mockReturnValue([
-      notice({ form: 'pattern', link: 'lines/line_1/patterns/pattern_1' }),
+      notice({
+        form: 'pattern',
+        link: 'insights?tab=patterns&pattern=pattern_1',
+      }),
     ]);
     renderNotice();
 
@@ -170,7 +173,7 @@ describe('InboxNotice', () => {
     waiting.mockReturnValue([
       notice({
         form: 'pattern',
-        link: 'lines/line_1/patterns/pattern_1',
+        link: 'insights?tab=patterns&pattern=pattern_1',
         teamId: null,
       }),
     ]);

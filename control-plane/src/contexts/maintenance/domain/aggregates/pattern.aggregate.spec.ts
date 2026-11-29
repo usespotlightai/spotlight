@@ -1,0 +1,953 @@
+import {
+  Pattern,
+  WITHDRAWN_UNSEEN_MS,
+  DISMISSED_FOR_MS,
+  type PatternMember,
+  READY_WITHIN_MS,
+  RESOLVED_AFTER_MS,
+  SEARCH_CLAIM_MS,
+} from '@maintenance/domain/aggregates/pattern.aggregate';
+import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
+import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import {
+  UsageFinding,
+  type UsageFindingParts,
+} from '@maintenance/domain/value-objects/usage-finding.vo';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+
+const NOW = new Date('2026-11-20T10:00:00.000Z');
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const at = (days: number) => new Date(NOW.getTime() + days * DAY_MS);
+
+let corrections = 0;
+
+const member = (task: string, when = NOW): PatternMember => {
+  corrections += 1;
+  return {
+    correctionId: CorrectionId.of(`corr_${corrections}`),
+    taskId: TaskId.of(task),
+    stationId: StationId.of('station_build'),
+    at: when,
+  };
+};
+
+const started = (
+  first = member('task_1'),
+  surfaces = true,
+  type: 'codebase' | 'station' = 'codebase',
+) =>
+  Pattern.ofCorrection({
+    id: PatternId.of('pattern_1'),
+    workspaceId: WorkspaceId.of('ws_1'),
+    teamId: TeamId.of('team_1'),
+    lineId: LineId.of('line_1'),
+    key: 'missing-null-check',
+    summary: 'Agents forget the null check on optional settings',
+    type,
+    member: first,
+    surfaces,
+  });
+
+const surfaced = () =>
+  started().joined(member('task_1'), true).joined(member('task_2'), true);
+
+const surfacedStation = () =>
+  started(member('task_1'), true, 'station')
+    .joined(member('task_1'), true)
+    .joined(member('task_2'), true);
+
+const kinds = (pattern: Pattern) =>
+  pattern.pullEvents().map((event) => event.kind);
+
+const TASK_ROUTE = { kind: 'task', taskId: TaskId.of('task_fix') } as const;
+
+describe('a pattern from corrections', () => {
+  it('watches until 3 corrections on 2 tasks within 14 days', () => {
+    const twoOnOne = started().joined(member('task_1'), true);
+
+    expect(twoOnOne.state).toBe('watching');
+
+    const threeOnOne = twoOnOne.joined(member('task_1'), true);
+
+    expect(threeOnOne.state).toBe('watching');
+
+    const ready = threeOnOne.joined(member('task_2'), true);
+
+    expect(ready.state).toBe('surfaced');
+    expect(kinds(ready)).toEqual(['pattern.surfaced']);
+  });
+
+  it('does not count corrections older than its window', () => {
+    const old = member('task_1', at(-1 - READY_WITHIN_MS / DAY_MS));
+    const pattern = started(old)
+      .joined(member('task_1'), true)
+      .joined(member('task_2'), true);
+
+    expect(pattern.state).toBe('watching');
+    expect(pattern.recentTally(NOW)).toEqual({ seen: 2, tasks: 2 });
+  });
+
+  it('keeps watching on a line that does not surface patterns', () => {
+    const pattern = started(member('task_1'), false)
+      .joined(member('task_1'), false)
+      .joined(member('task_2'), false);
+
+    expect(pattern.state).toBe('watching');
+  });
+
+  it('takes each correction once', () => {
+    const first = member('task_1');
+    const pattern = started(first);
+
+    expect(pattern.joined(first, true)).toBe(pattern);
+  });
+
+  it('ranks by how far its recent corrections and tasks are past what surfaces it', () => {
+    expect(surfaced().rank(NOW)).toBe(1);
+    expect(surfaced().joined(member('task_3'), true).rank(NOW)).toBeCloseTo(
+      (4 / 3) * (3 / 2),
+    );
+  });
+
+  it('is filed to a task and holds a slot until the fix merges', () => {
+    const filed = surfaced().filed(TASK_ROUTE, NOW);
+
+    expect(filed.state).toBe('filed');
+    expect(filed.holdsSlot).toBe(true);
+
+    const fixing = filed.merged(at(1));
+
+    expect(fixing.state).toBe('fixing');
+    expect(fixing.holdsSlot).toBe(false);
+  });
+
+  it('goes straight to fixing when routed to a search or a memory', () => {
+    const routed = surfaced().filed({ kind: 'search' }, NOW);
+
+    expect(routed.state).toBe('fixing');
+    expect(routed.fixingSince).toEqual(NOW);
+  });
+
+  it('is claimed for one station search at a time, and filed to it only under that claim', () => {
+    const claimed = surfacedStation().claimedForSearch(NOW);
+
+    expect(claimed.state).toBe('surfaced');
+    expect(claimed.searchClaimedAt).toEqual(NOW);
+    expect(() => claimed.claimedForSearch(NOW)).toThrow(
+      'A pattern is filed only once, and a station search for this one is being asked for.',
+    );
+    expect(() => claimed.filedToSearch(at(-1), NOW)).toThrow(
+      InvalidPatternError,
+    );
+
+    const filed = claimed.filedToSearch(NOW, NOW);
+
+    expect(filed.state).toBe('fixing');
+    expect(filed.route).toEqual({ kind: 'search' });
+    expect(filed.searchClaimedAt).toBeNull();
+    expect(kinds(filed)).toContain('pattern.settled');
+  });
+
+  it('waits for the team again once its search claim is released or ran out', () => {
+    const claimed = surfacedStation().claimedForSearch(NOW);
+    const released = claimed.claimReleased(NOW);
+
+    expect(released.searchClaimedAt).toBeNull();
+    expect(released.claimReleased(NOW)).toBe(released);
+    expect(
+      claimed.claimedForSearch(new Date(NOW.getTime() + SEARCH_CLAIM_MS))
+        .searchClaimedAt,
+    ).toEqual(new Date(NOW.getTime() + SEARCH_CLAIM_MS));
+    expect(
+      claimed.dismissed(UserId.of('user_1'), NOW).searchClaimedAt,
+    ).toBeNull();
+  });
+
+  it('goes to a station search only when it is about a station config', () => {
+    expect(() => surfaced().claimedForSearch(NOW)).toThrow(InvalidPatternError);
+  });
+
+  it('is filed only once it surfaced', () => {
+    expect(() => started().filed(TASK_ROUTE, NOW)).toThrow(InvalidPatternError);
+  });
+
+  it('resolves after 30 quiet days of fixing', () => {
+    const fixing = surfaced().filed(TASK_ROUTE, NOW).merged(NOW);
+
+    expect(fixing.quiet(at(RESOLVED_AFTER_MS / DAY_MS - 1)).state).toBe(
+      'fixing',
+    );
+    expect(fixing.quiet(at(RESOLVED_AFTER_MS / DAY_MS)).state).toBe('resolved');
+  });
+
+  it('reopens when a correction comes after its fix, naming the task that fixed it', () => {
+    const fixing = surfaced().filed(TASK_ROUTE, NOW).merged(NOW);
+    fixing.pullEvents();
+
+    const reopened = fixing.joined(member('task_3', at(2)), true);
+
+    expect(reopened.state).toBe('surfaced');
+    expect(reopened.route).toBeNull();
+    const events = reopened.pullEvents();
+    expect(events.map((event) => event.kind)).toEqual([
+      'pattern.surfaced',
+      'pattern.reopened',
+    ]);
+    expect(events[1]).toMatchObject({ fixedIn: TaskId.of('task_fix') });
+  });
+
+  it('is dismissed when its filed task is closed without a merge', () => {
+    const abandoned = surfaced().filed(TASK_ROUTE, NOW).abandoned(at(1));
+
+    expect(abandoned.state).toBe('dismissed');
+    expect(abandoned.dismissal?.by).toBeNull();
+  });
+
+  it('stays dismissed until twice the evidence or the window passed', () => {
+    const dismissed = surfaced().dismissed(UserId.of('user_1'), NOW);
+
+    expect(dismissed.dismissal?.until).toEqual(
+      new Date(NOW.getTime() + DISMISSED_FOR_MS),
+    );
+
+    const three = [1, 2, 3].reduce(
+      (pattern, day) => pattern.joined(member(`task_${day}`, at(day)), true),
+      dismissed,
+    );
+
+    expect(three.state).toBe('dismissed');
+
+    const six = [4, 5, 6].reduce(
+      (pattern, day) => pattern.joined(member(`task_${day}`, at(day)), true),
+      three,
+    );
+
+    expect(six.state).toBe('surfaced');
+    expect(six.dismissal).toBeNull();
+  });
+
+  it('comes back once the dismissal ends and it is ready again', () => {
+    const dismissed = surfaced().dismissed(UserId.of('user_1'), NOW);
+    const later = DISMISSED_FOR_MS / DAY_MS + 1;
+    const back = [0, 1, 2].reduce(
+      (pattern, offset) =>
+        pattern.joined(member(`task_${offset % 2}`, at(later + offset)), true),
+      dismissed,
+    );
+
+    expect(back.state).toBe('surfaced');
+  });
+
+  it('is dismissed only while it waits for the team', () => {
+    expect(() =>
+      surfaced().filed(TASK_ROUTE, NOW).dismissed(UserId.of('user_1'), NOW),
+    ).toThrow(InvalidPatternError);
+  });
+
+  it('keeps a history check of its own corrections once filed', () => {
+    const pattern = surfaced();
+    const ownId = pattern.members[0].correctionId;
+    const filed = pattern.filed(TASK_ROUTE, NOW);
+    const check = HistoryCheck.of({
+      command: 'npm run lint',
+      at: NOW,
+      results: [
+        {
+          correctionId: ownId,
+          outcome: 'caught',
+          paths: ['a.ts'],
+          pathsOmitted: 0,
+        },
+      ],
+    });
+
+    expect(filed.checked(check).historyCheck?.tally).toEqual({
+      caught: 1,
+      missed: 0,
+      tooWide: 0,
+      notCheckable: 0,
+    });
+    expect(() =>
+      filed.checked(
+        HistoryCheck.of({
+          command: 'npm run lint',
+          at: NOW,
+          results: [
+            {
+              correctionId: CorrectionId.of('elsewhere'),
+              outcome: 'caught',
+              paths: [],
+              pathsOmitted: 0,
+            },
+          ],
+        }),
+      ),
+    ).toThrow(InvalidPatternError);
+    expect(() => pattern.checked(check)).toThrow(InvalidPatternError);
+  });
+
+  it('only adds a correction made before its fix, and reopens for one made after', () => {
+    const fixing = surfaced().filed(TASK_ROUTE, at(5)).merged(at(5));
+    const resolved = fixing.quiet(at(5 + RESOLVED_AFTER_MS / DAY_MS));
+
+    for (const pattern of [fixing, resolved]) {
+      pattern.pullEvents();
+      const late = pattern.joined(member('task_3', at(4)), true);
+
+      expect(late.state).toBe(pattern.state);
+      expect(late.members).toHaveLength(pattern.members.length + 1);
+      expect(late.pullEvents()).toEqual([]);
+      expect(pattern.joined(member('task_4', at(400)), true).state).toBe(
+        'surfaced',
+      );
+    }
+  });
+
+  it('drops its history check when it surfaces again', () => {
+    const filed = surfaced().filed(TASK_ROUTE, NOW);
+    const checked = filed.checked(
+      HistoryCheck.of({
+        command: 'npm run lint',
+        at: NOW,
+        results: [
+          {
+            correctionId: filed.members[0].correctionId,
+            outcome: 'caught',
+            paths: ['a.ts'],
+            pathsOmitted: 0,
+          },
+        ],
+      }),
+    );
+    const reopened = checked.merged(NOW).joined(member('task_3', at(2)), true);
+
+    expect(reopened.state).toBe('surfaced');
+    expect(reopened.historyCheck).toBeNull();
+  });
+
+  it('follows a fix through only once every pull request of its task ended', () => {
+    const filed = surfaced().filed(TASK_ROUTE, NOW);
+    const open = { merged: false, closed: false };
+    const merged = { merged: true, closed: true };
+    const closed = { merged: false, closed: true };
+
+    expect(filed.followed([merged, open], NOW).state).toBe('filed');
+    expect(filed.followed([], NOW).state).toBe('filed');
+    expect(filed.followed([merged, closed], NOW).state).toBe('fixing');
+    expect(filed.followed([closed, closed], NOW).state).toBe('dismissed');
+  });
+
+  it('withdraws a pattern whose every correction came from a deleted task', () => {
+    const pattern = surfaced();
+    pattern.pullEvents();
+    const forgot = [
+      ...new Set(pattern.members.map((each) => each.taskId.value)),
+    ]
+      .map(TaskId.of)
+      .reduce((left, taskId) => left.forgot(taskId), pattern);
+
+    expect(forgot.isWithdrawn).toBe(true);
+    expect(forgot.pullEvents()).toMatchObject([
+      { kind: 'pattern.settled', state: 'withdrawn' },
+    ]);
+  });
+
+  it('forgets a deleted task and keeps its tallies and rank true to what remains', () => {
+    const memberOf = fc.record({
+      task: fc.constantFrom('task_a', 'task_b', 'task_c'),
+      day: fc.integer({ min: -20, max: 0 }),
+    });
+
+    fc.assert(
+      fc.property(
+        fc.array(memberOf, { minLength: 1, maxLength: 12 }),
+        fc.constantFrom('task_a', 'task_b', 'task_c'),
+        (members, deleted) => {
+          const [first, ...rest] = members.map((each) =>
+            member(each.task, at(each.day)),
+          );
+          const pattern = rest.reduce(
+            (grown, each) => grown.joined(each, true),
+            started(first),
+          );
+          pattern.pullEvents();
+          const forgot = pattern.forgot(TaskId.of(deleted));
+          const kept = members.filter((each) => each.task !== deleted);
+          fc.pre(kept.length > 0);
+
+          expect(forgot.isWithdrawn).toBe(false);
+
+          const recent = kept.filter(
+            (each) => -each.day * DAY_MS <= READY_WITHIN_MS,
+          );
+          expect(forgot.tally).toEqual({
+            seen: kept.length,
+            tasks: new Set(kept.map((each) => each.task)).size,
+          });
+          expect(forgot.rank(NOW)).toBeCloseTo(
+            (recent.length / 3) *
+              (new Set(recent.map((each) => each.task)).size / 2),
+          );
+          expect(
+            forgot.members.some((each) => each.taskId.value === deleted),
+          ).toBe(false);
+        },
+      ),
+    );
+  });
+
+  it('changes no more once withdrawn', () => {
+    const withdrawn = surfaced().withdrawn();
+
+    expect(withdrawn.withdrawn()).toBe(withdrawn);
+    expect(() => withdrawn.filed(TASK_ROUTE, NOW)).toThrow(InvalidPatternError);
+  });
+
+  it('drops the history check results of a forgotten task', () => {
+    const filed = surfaced().filed(TASK_ROUTE, NOW);
+    const [ofTask1, , ofTask2] = filed.members;
+    const checked = filed.checked(
+      HistoryCheck.of({
+        command: 'npm run lint',
+        at: NOW,
+        results: [
+          {
+            correctionId: ofTask1.correctionId,
+            outcome: 'caught',
+            paths: [],
+            pathsOmitted: 0,
+          },
+          {
+            correctionId: ofTask2.correctionId,
+            outcome: 'missed',
+            paths: [],
+            pathsOmitted: 0,
+          },
+        ],
+      }),
+    );
+
+    expect(checked.forgot(TaskId.of('task_1')).historyCheck?.results).toEqual([
+      {
+        correctionId: ofTask2.correctionId,
+        outcome: 'missed',
+        paths: [],
+        pathsOmitted: 0,
+      },
+    ]);
+  });
+});
+
+const STATION = StationId.of('station_build');
+
+const findingOf = (change: Partial<UsageFindingParts> = {}): UsageFinding =>
+  UsageFinding.of({
+    detector: 'cost-outlier',
+    stationId: STATION,
+    summary:
+      'Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
+    measure: {
+      value: 0.84,
+      threshold: 0.64,
+      unit: 'USD per accepted run',
+      currency: 'USD',
+    },
+    runs: 10,
+    tasks: 4,
+    from: at(-3),
+    to: at(-1),
+    agentFingerprint: 'config_found',
+    facts: [{ label: 'Cost per accepted run', value: '$0.84' }],
+    examples: [
+      {
+        runId: RunId.of('run_1'),
+        taskId: TaskId.of('task_1'),
+        note: '$2.10, accepted',
+      },
+      {
+        runId: RunId.of('run_2'),
+        taskId: TaskId.of('task_2'),
+        note: '$1.90, accepted',
+      },
+    ],
+    ...change,
+  });
+
+const found = (finding = findingOf(), surfaces = true, now = NOW) =>
+  Pattern.ofFinding({
+    id: PatternId.of('pattern_usage'),
+    workspaceId: WorkspaceId.of('ws_1'),
+    teamId: TeamId.of('team_1'),
+    lineId: LineId.of('line_1'),
+    finding,
+    now,
+    surfaces,
+  });
+
+const searched = () => found().filed({ kind: 'search' }, NOW);
+
+const findingIn = (pattern: Pattern): UsageFinding | null =>
+  pattern.evidence.source === 'usage' ? pattern.evidence.finding : null;
+
+const settlingIn = (pattern: Pattern) =>
+  pattern.evidence.source === 'usage' ? pattern.evidence.settling : null;
+
+const fieldsOf = (pattern: Pattern) => ({
+  id: pattern.id,
+  workspaceId: pattern.workspaceId,
+  teamId: pattern.teamId,
+  lineId: pattern.lineId,
+  key: pattern.key,
+  summary: pattern.summary,
+  type: pattern.type,
+  evidence: pattern.evidence,
+  state: pattern.state,
+  route: pattern.route,
+  surfacedAt: pattern.surfacedAt,
+  fixingSince: pattern.fixingSince,
+  searchClaimedAt: pattern.searchClaimedAt,
+  dismissal: pattern.dismissal,
+  history: pattern.history,
+  version: pattern.version,
+});
+
+describe('a pattern from usage', () => {
+  it('has one detector, one station and a finding, and no corrections', () => {
+    const pattern = found();
+
+    expect(pattern.source).toBe('usage');
+    expect(pattern.evidence).toMatchObject({
+      source: 'usage',
+      detector: 'cost-outlier',
+      stationId: STATION,
+    });
+    expect(pattern.key).toBe('usage:cost-outlier:station_build');
+    expect(pattern.type).toBe('station');
+    expect(pattern.members).toEqual([]);
+    expect(pattern.tally).toEqual({ seen: 10, tasks: 4 });
+    expect(pattern.rank(NOW)).toBeCloseTo(0.84 / 0.64);
+    expect(() => pattern.joined(member('task_1'), true)).toThrow(
+      InvalidPatternError,
+    );
+  });
+
+  it('surfaces with what the detector found, on a line that surfaces patterns', () => {
+    const pattern = found();
+
+    expect(pattern.state).toBe('surfaced');
+    expect(pattern.pullEvents()).toMatchObject([
+      {
+        kind: 'pattern.surfaced',
+        summary:
+          'Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
+        evidence: {
+          source: 'usage',
+          detector: 'cost-outlier',
+          runs: 10,
+          tasks: 4,
+        },
+      },
+    ]);
+    expect(found(findingOf(), false).state).toBe('watching');
+  });
+
+  it('is found only past its threshold and its evidence minimum', () => {
+    expect(() =>
+      findingOf({
+        measure: {
+          value: 0.6,
+          threshold: 0.64,
+          unit: 'USD per accepted run',
+          currency: 'USD',
+        },
+      }),
+    ).toThrow(InvalidPatternError);
+    expect(() => found(findingOf({ runs: 5, tasks: 2 }))).not.toThrow();
+    expect(() => found(findingOf({ runs: 4, tasks: 2 }))).toThrow(
+      InvalidPatternError,
+    );
+    expect(() => found(findingOf({ tasks: 1 }))).toThrow(InvalidPatternError);
+    expect(() =>
+      found().measured(findingOf({ tasks: 1 }), at(1), true),
+    ).toThrow(InvalidPatternError);
+  });
+
+  it('rehydrates a stored finding by its structure, not by the evidence minimum of today', () => {
+    const pattern = found();
+    const { evidence } = pattern;
+
+    if (evidence.source !== 'usage') {
+      throw new Error('a pattern from usage has usage evidence');
+    }
+
+    expect(
+      Pattern.rehydrate({
+        ...fieldsOf(pattern),
+        evidence: { ...evidence, finding: findingOf({ runs: 3, tasks: 1 }) },
+      }).tally,
+    ).toEqual({ seen: 3, tasks: 1 });
+    expect(() => findingOf({ tasks: 0 })).toThrow(InvalidPatternError);
+    expect(() => findingOf({ runs: 2, tasks: 3 })).toThrow(InvalidPatternError);
+  });
+
+  it('is measured only by the detector and station that found it', () => {
+    expect(() =>
+      found().measured(
+        findingOf({ stationId: StationId.of('station_other') }),
+        NOW,
+        true,
+      ),
+    ).toThrow(InvalidPatternError);
+  });
+
+  it('measures the same finding again without a change or a second event', () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom('watching', 'surfaced', 'filed', 'fixing'),
+        fc.integer({ min: 1, max: 5 }),
+        (state, times) => {
+          const start =
+            state === 'watching'
+              ? found(findingOf(), false)
+              : state === 'surfaced'
+                ? found()
+                : state === 'filed'
+                  ? found().filed(TASK_ROUTE, NOW)
+                  : searched();
+          start.pullEvents();
+          let measured = start;
+
+          for (let each = 0; each < times; each += 1) {
+            measured = measured.measured(
+              findingOf(),
+              at(each + 1),
+              state !== 'watching',
+            );
+          }
+
+          expect(measured).toBe(start);
+          expect(measured.pullEvents()).toEqual([]);
+        },
+      ),
+    );
+  });
+
+  it('keeps the latest finding while it waits for the team', () => {
+    const newer = findingOf({
+      summary:
+        'Implementation costs $0.90 per accepted run, 2.8× its baseline of $0.32',
+      measure: {
+        value: 0.9,
+        threshold: 0.64,
+        unit: 'USD per accepted run',
+        currency: 'USD',
+      },
+    });
+    const measured = found().measured(newer, at(1), true);
+
+    expect(measured.state).toBe('surfaced');
+    expect(measured.summary).toBe(newer.summary);
+    expect(findingIn(measured)?.equals(newer)).toBe(true);
+  });
+
+  it('is withdrawn while watching 30 days after the last run its finding saw', () => {
+    const watching = found(findingOf(), false);
+    const days = WITHDRAWN_UNSEEN_MS / DAY_MS;
+    const remeasured = watching.measured(
+      findingOf({ facts: [{ label: 'Model', value: 'claude-opus-4-5' }] }),
+      at(days - 2),
+      false,
+    );
+
+    expect(watching.measured(null, at(days - 2), false)).toBe(watching);
+    expect(watching.measured(null, at(days - 1), false).isWithdrawn).toBe(true);
+    expect(remeasured.measured(null, at(days - 1), false).isWithdrawn).toBe(
+      true,
+    );
+    expect(found().measured(null, at(days * 2), true).state).toBe('surfaced');
+  });
+
+  it('settles by its measure on the runs after its fix, not by quiet days', () => {
+    const fixing = searched();
+
+    expect(fixing.state).toBe('fixing');
+    expect(fixing.quiet(at(RESOLVED_AFTER_MS / DAY_MS + 1))).toBe(fixing);
+    expect(fixing.measured(findingOf(), at(1), true)).toBe(fixing);
+    expect(fixing.settledBy({ kind: 'under' }, at(1)).state).toBe('resolved');
+  });
+
+  it('keeps how far its fix settled while fixing, and nothing once it is not', () => {
+    const fixing = searched();
+    const counting = fixing.settledBy(
+      {
+        kind: 'waiting',
+        progress: { runs: 3, waitingFor: 'runs-on-new-config' },
+      },
+      at(1),
+    );
+
+    expect(settlingIn(found())).toBeNull();
+    expect(settlingIn(fixing)).toEqual({
+      runs: 0,
+      waitingFor: 'runs-on-new-config',
+    });
+    expect(
+      fixing.settledBy(
+        {
+          kind: 'waiting',
+          progress: { runs: 0, waitingFor: 'runs-on-new-config' },
+        },
+        at(1),
+      ),
+    ).toBe(fixing);
+    expect(settlingIn(counting)).toEqual({
+      runs: 3,
+      waitingFor: 'runs-on-new-config',
+    });
+    expect(settlingIn(counting.settledBy({ kind: 'under' }, at(2)))).toBeNull();
+    expect(
+      settlingIn(
+        found(findingOf({ agentFingerprint: null })).filed(
+          { kind: 'search' },
+          NOW,
+        ),
+      ),
+    ).toEqual({ runs: 0, waitingFor: 'time' });
+  });
+
+  it('is withdrawn when the runs after its fix are priced in another currency', () => {
+    expect(
+      searched().settledBy({ kind: 'incomparable' }, at(1)).isWithdrawn,
+    ).toBe(true);
+  });
+
+  it('limits facts and examples when a finding is made, not when one is loaded', () => {
+    const facts = Array.from({ length: 13 }, (_, index) => ({
+      label: `Fact ${index}`,
+      value: 'a value',
+    }));
+    const examples = Array.from({ length: 4 }, (_, index) => ({
+      runId: RunId.of(`run_${index}`),
+      taskId: TaskId.of(`task_${index}`),
+      note: '$2.10, accepted',
+    }));
+    const parts = (change: Partial<UsageFindingParts>) => ({
+      ...findingOf(),
+      ...change,
+    });
+
+    expect(() => UsageFinding.of(parts({ facts, examples }))).not.toThrow();
+    expect(() => UsageFinding.found(parts({ facts }))).toThrow(
+      InvalidPatternError,
+    );
+    expect(() => UsageFinding.found(parts({ examples }))).toThrow(
+      InvalidPatternError,
+    );
+    expect(() =>
+      UsageFinding.found(parts({ facts: facts.slice(0, 12) })),
+    ).not.toThrow();
+  });
+
+  it('opens again only on a finding after its fix that meets the evidence minimum', () => {
+    const fixing = searched();
+    const thin = findingOf({ from: at(1), to: at(2), runs: 4, tasks: 2 });
+    const oneTask = findingOf({ from: at(1), to: at(2), runs: 10, tasks: 1 });
+
+    expect(() =>
+      fixing.settledBy({ kind: 'over', finding: thin }, at(2)),
+    ).toThrow(InvalidPatternError);
+    expect(() =>
+      fixing.settledBy({ kind: 'over', finding: oneTask }, at(2)),
+    ).toThrow(InvalidPatternError);
+  });
+
+  it('opens again when the runs after its fix are still over the threshold', () => {
+    const fixing = searched();
+    fixing.pullEvents();
+    const after = findingOf({ from: at(1), to: at(2) });
+
+    const reopened = fixing.settledBy({ kind: 'over', finding: after }, at(2));
+
+    expect(reopened.state).toBe('surfaced');
+    expect(reopened.route).toBeNull();
+    expect(reopened.pullEvents().map((event) => event.kind)).toEqual([
+      'pattern.surfaced',
+      'pattern.reopened',
+    ]);
+    expect(() =>
+      fixing.settledBy({ kind: 'over', finding: findingOf() }, at(2)),
+    ).toThrow(InvalidPatternError);
+    expect(() => found().settledBy({ kind: 'under' }, NOW)).toThrow(
+      InvalidPatternError,
+    );
+  });
+
+  it('opens again once resolved only for a finding on runs after its fix', () => {
+    const resolved = searched().settledBy({ kind: 'under' }, at(1));
+
+    expect(resolved.measured(findingOf(), at(2), true)).toBe(resolved);
+    expect(
+      resolved.measured(findingOf({ from: at(1), to: at(2) }), at(2), true)
+        .state,
+    ).toBe('surfaced');
+  });
+
+  it('comes back from a dismissal at twice its threshold on runs after it, or once the dismissal ends', () => {
+    const dismissed = found().dismissed(UserId.of('user_1'), NOW);
+    const higher = (value: number, from = at(1)) =>
+      findingOf({
+        measure: {
+          value,
+          threshold: 0.64,
+          unit: 'USD per accepted run',
+          currency: 'USD',
+        },
+        from,
+        to: at(2),
+      });
+
+    expect(dismissed.measured(higher(1.27), at(2), true).state).toBe(
+      'dismissed',
+    );
+    expect(dismissed.measured(higher(1.28), at(2), true).state).toBe(
+      'surfaced',
+    );
+    expect(dismissed.measured(higher(2, at(-3)), at(2), true).state).toBe(
+      'dismissed',
+    );
+    expect(
+      dismissed.measured(findingOf(), at(DISMISSED_FOR_MS / DAY_MS), true)
+        .state,
+    ).toBe('surfaced');
+    expect(dismissed.measured(higher(2), at(2), false).state).toBe('dismissed');
+  });
+
+  it('never surfaces the same finding again after a dismissal, before the dismissal ends', () => {
+    fc.assert(
+      fc.property(
+        fc.double({ min: 0.64, max: 50, noNaN: true }),
+        fc.integer({ min: 0, max: DISMISSED_FOR_MS / DAY_MS - 1 }),
+        fc.integer({ min: 1, max: 5 }),
+        (value, day, times) => {
+          const finding = findingOf({
+            measure: {
+              value,
+              threshold: 0.64,
+              unit: 'USD per accepted run',
+              currency: 'USD',
+            },
+          });
+          let measured = found(finding).dismissed(UserId.of('user_1'), NOW);
+
+          for (let each = 0; each < times; each += 1) {
+            measured = measured.measured(finding, at(day), true);
+          }
+
+          expect(measured.state).toBe('dismissed');
+        },
+      ),
+    );
+  });
+
+  it('holds a maintenance slot the same way a pattern from corrections does', () => {
+    const fromUsage = found();
+    const fromCorrections = surfaced();
+
+    for (const pattern of [fromUsage, fromCorrections]) {
+      const filed = pattern.filed(TASK_ROUTE, NOW);
+
+      expect(pattern.holdsSlot).toBe(false);
+      expect(filed.holdsSlot).toBe(true);
+      expect(filed.merged(NOW).holdsSlot).toBe(false);
+      expect(pattern.filed({ kind: 'search' }, NOW).holdsSlot).toBe(false);
+    }
+  });
+
+  it('forgets the example runs of a deleted task and keeps its counts', () => {
+    const forgot = found().forgot(TaskId.of('task_1'));
+
+    expect(forgot.isWithdrawn).toBe(false);
+    expect(
+      findingIn(forgot)?.examples.map((each) => each.taskId.value),
+    ).toEqual(['task_2']);
+    expect(forgot.tally).toEqual({ seen: 10, tasks: 4 });
+    expect(forgot.forgot(TaskId.of('task_9'))).toBe(forgot);
+  });
+
+  it('is never checked against a corrected history', () => {
+    const filed = found().filed(TASK_ROUTE, NOW);
+
+    expect(() =>
+      filed.checked(
+        HistoryCheck.of({
+          command: 'npm run lint',
+          at: NOW,
+          results: [
+            {
+              correctionId: CorrectionId.of('corr_1'),
+              outcome: 'caught',
+              paths: [],
+              pathsOmitted: 0,
+            },
+          ],
+        }),
+      ),
+    ).toThrow(InvalidPatternError);
+  });
+
+  it('is not rehydrated from a row whose evidence contradicts itself', () => {
+    const pattern = found();
+    const fields = fieldsOf(pattern);
+    const usage = pattern.evidence;
+
+    expect(Pattern.rehydrate(fields).key).toBe(pattern.key);
+
+    if (usage.source !== 'usage') {
+      throw new Error('the pattern does not come from usage');
+    }
+
+    expect(() =>
+      Pattern.rehydrate({
+        ...fields,
+        evidence: { ...usage, stationId: StationId.of('station_other') },
+      }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Pattern.rehydrate({ ...fields, key: 'usage:cost-outlier:other' }),
+    ).toThrow(InconsistentStateError);
+    expect(Pattern.rehydrate({ ...fields, type: 'codebase' }).type).toBe(
+      'codebase',
+    );
+    expect(() =>
+      Pattern.rehydrate({
+        ...fields,
+        evidence: { ...usage, settling: { runs: 0, waitingFor: 'runs' } },
+      }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Pattern.rehydrate({
+        ...fieldsOf(searched()),
+        evidence: { ...usage, settling: null },
+      }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Pattern.rehydrate({
+        ...fieldsOf(surfaced()),
+        evidence: { source: 'corrections', members: [], historyCheck: null },
+      }),
+    ).toThrow(InconsistentStateError);
+  });
+});

@@ -1,46 +1,85 @@
-import { matchPath } from 'react-router';
-
 import type {
-  CorrectionPatternDetailResponseDto,
-  CorrectionPatternResponseDto,
   CorrectionRateChangeResponseDto,
   CorrectionResponseDto,
   LineMaintenanceResponseDto,
+  PatternFromCorrectionsDetailResponseDto,
+  PatternFromCorrectionsResponseDto,
+  PatternFromUsageDetailResponseDto,
+  PatternFromUsageResponseDto,
+  UsageDetector,
+  UsageFindingResponseDto,
+  UsageSettlingResponseDto,
 } from '@/lib/api';
 import { formatDate } from '@/lib/date-format';
+import {
+  DEFAULT_PERIOD,
+  insightsPath,
+  patternOf,
+  viewOf,
+} from '@/lib/insights';
 import type { NestedHeading } from '@/lib/nested-table';
-import { linePath } from '@/lib/team';
 
 export type LineMaintenance = LineMaintenanceResponseDto;
 
-export type CorrectionPattern = CorrectionPatternResponseDto;
+export type Pattern =
+  | PatternFromCorrectionsResponseDto
+  | PatternFromUsageResponseDto;
 
-export type CorrectionPatternDetail = CorrectionPatternDetailResponseDto;
+export type PatternDetail =
+  | PatternFromCorrectionsDetailResponseDto
+  | PatternFromUsageDetailResponseDto;
 
 export type Correction = CorrectionResponseDto;
 
+export type UsageFinding = UsageFindingResponseDto;
+
+type UsageSettling = UsageSettlingResponseDto;
+
 export type PatternDecision = 'file' | 'dismiss';
 
-export const correctionPatternPath = (
+export const patternPath = (
   slug: string,
   teamId: string,
-  lineId: string,
   patternId: string,
-): string => `${linePath(slug, teamId, lineId)}/patterns/${patternId}`;
+): string =>
+  insightsPath(slug, teamId, {
+    tab: 'patterns',
+    period: DEFAULT_PERIOD,
+    filter: { pattern: patternId },
+    page: 1,
+  });
 
-const PATTERN_LINK = '/lines/:lineId/patterns/:patternId';
+export const PATTERN_PANEL_SLOT = 'pattern-panel';
 
-export const patternIdOfLink = (link: string): string | null =>
-  matchPath(PATTERN_LINK, `/${link.replace(/^\/+/, '')}`)?.params.patternId ??
-  null;
+export const patternIdOfLink = (link: string): string | null => {
+  const [path, query] = link.replace(/^\/+/, '').split('?');
+
+  return path === 'insights'
+    ? patternOf(viewOf(new URLSearchParams(query)))
+    : null;
+};
 
 const counted = (count: number, one: string, many: string): string =>
   `${count} ${count === 1 ? one : many}`;
 
-export const seenOf = (pattern: CorrectionPattern): string =>
-  `${counted(pattern.corrections, 'correction', 'corrections')} on ${counted(pattern.tasks, 'task', 'tasks')}`;
+const SEEN: Record<Pattern['source'], [string, string]> = {
+  corrections: ['correction', 'corrections'],
+  usage: ['run', 'runs'],
+};
 
-const STATES: Record<CorrectionPattern['state'], string> = {
+export const seenOf = (pattern: Pattern): string =>
+  `${counted(pattern.seen, ...SEEN[pattern.source])} on ${counted(pattern.tasks, 'task', 'tasks')}`;
+
+const DETECTORS: Record<UsageDetector, string> = {
+  'cost-outlier': 'Cost outlier',
+};
+
+export const foundByOf = (pattern: Pattern): string =>
+  pattern.source === 'usage'
+    ? `${DETECTORS[pattern.detector]} in the runs`
+    : 'Corrections';
+
+const STATES: Record<Pattern['state'], string> = {
   watching: 'Watching',
   surfaced: 'Waiting for the team',
   filed: 'Filed',
@@ -49,28 +88,54 @@ const STATES: Record<CorrectionPattern['state'], string> = {
   dismissed: 'Dismissed',
 };
 
-export const stateOf = (pattern: CorrectionPattern): string =>
-  STATES[pattern.state];
+const dayOf = (at: string): string =>
+  formatDate(new Date(at), { month: 'short', day: 'numeric' });
 
-const CAUSES: Record<CorrectionPattern['type'], string> = {
+const settlingOf = (settling: UsageSettling): string => {
+  const counted = `${settling.runs} of ${settling.needs}`;
+
+  switch (settling.waitingFor) {
+    case 'runs-on-new-config':
+      return settling.runs === 0
+        ? 'Fixed, waiting for runs on a new config'
+        : `Fixed, ${counted} runs on the new config`;
+    case 'runs':
+      return `Fixed, ${counted} runs since the fix`;
+    case 'another-task':
+      return 'Fixed, waiting for runs on another task';
+    case 'time':
+      return `Fixed, counting runs from ${dayOf(settling.everyRunCountsAt)}`;
+  }
+};
+
+export const stateOf = (pattern: Pattern): string =>
+  pattern.source === 'usage' && pattern.settling
+    ? settlingOf(pattern.settling)
+    : STATES[pattern.state];
+
+export const fixesOf = (pattern: Pattern): string =>
+  pattern.source === 'usage'
+    ? `Fixes a usage pattern: ${seenOf(pattern)}`
+    : `Fixes a mistake people corrected: ${seenOf(pattern)}`;
+
+const CAUSES: Record<Pattern['type'], string> = {
   codebase: 'In the code',
   station: 'In the station config',
   process: 'In how the run worked',
 };
 
-export const causeOf = (pattern: CorrectionPattern): string =>
-  CAUSES[pattern.type];
+export const causeOf = (pattern: Pattern): string => CAUSES[pattern.type];
 
-const FILE_LABELS: Record<CorrectionPattern['type'], string> = {
+const FILE_LABELS: Record<Pattern['type'], string> = {
   codebase: 'File a task',
   station: 'Search the station',
   process: 'Propose a memory',
 };
 
-export const fileLabelOf = (pattern: CorrectionPattern): string =>
+export const fileLabelOf = (pattern: Pattern): string =>
   FILE_LABELS[pattern.type];
 
-export const waitsForTeam = (pattern: CorrectionPattern): boolean =>
+export const waitsForTeam = (pattern: Pattern): boolean =>
   pattern.state === 'surfaced';
 
 const SOURCES: Record<Correction['source'], string> = {
@@ -111,8 +176,7 @@ const CHECKS: Record<NonNullable<Correction['checked']>, string> = {
 export const checkOf = (correction: Correction): string | null =>
   correction.checked === null ? null : CHECKS[correction.checked];
 
-export const correctedOn = (at: string): string =>
-  formatDate(new Date(at), { month: 'short', day: 'numeric' });
+export const correctedOn = dayOf;
 
 const rate = (value: number | null): string =>
   value === null ? 'No runs' : value.toFixed(2);
@@ -131,8 +195,8 @@ export const rateChangeOf = (
   detail: `${VERDICTS[change.verdict]}, ${rate(change.before)} before`,
 });
 
-export const fixOf = (pattern: CorrectionPattern): string | null => {
-  if (pattern.fix === null) {
+export const fixOf = (pattern: Pattern): string | null => {
+  if (pattern.source !== 'corrections' || pattern.fix === null) {
     return null;
   }
 
@@ -141,8 +205,8 @@ export const fixOf = (pattern: CorrectionPattern): string | null => {
   return `${VERDICTS[verdict]}: ${rate(after)} per run, ${rate(before)} before`;
 };
 
-export const historyCheckOf = (pattern: CorrectionPattern): string | null =>
-  pattern.historyCheck === null
+export const historyCheckOf = (pattern: Pattern): string | null =>
+  pattern.source !== 'corrections' || pattern.historyCheck === null
     ? null
     : `${pattern.historyCheck.caught} caught, ${pattern.historyCheck.missed} missed, ${pattern.historyCheck.tooWide} too wide`;
 
@@ -156,11 +220,11 @@ export const capOf = (line: LineMaintenance): string =>
   `Cap: $${line.spend.capUsd.toFixed(2)} a month`;
 
 export const NO_PATTERNS =
-  'No mistake has been corrected 3 times on 2 tasks in 14 days.';
+  'No repeated correction and no usage pattern in the runs.';
 
 export const NEEDS_STATION = 'Line setting required: maintenance.station';
 
-type FilingBlock = NonNullable<CorrectionPatternDetail['filingBlock']>;
+type FilingBlock = NonNullable<PatternDetail['filingBlock']>;
 
 const FILING_BLOCKS: Record<FilingBlock, string> = {
   'not-waiting': 'This pattern no longer waits for the team.',
@@ -171,15 +235,16 @@ const FILING_BLOCKS: Record<FilingBlock, string> = {
     'Each maintenance slot on this line is taken. Filing opens when a maintenance task finishes.',
 };
 
-export const filingBlockOf = (detail: CorrectionPatternDetail): string | null =>
+export const filingBlockOf = (detail: PatternDetail): string | null =>
   detail.filingBlock === null ? null : FILING_BLOCKS[detail.filingBlock];
 
 export const PATTERNS_NOTE =
-  'Mistakes that people corrected 3 times on 2 tasks in 14 days. Open a pattern to file a fix or dismiss it.';
+  'Mistakes that people keep correcting, and stations whose runs cost far more than their own baseline. Open a pattern to file a fix or dismiss it.';
 
 export const PATTERN_HEADINGS: readonly NestedHeading[] = [
   { label: 'Pattern', indent: 'edge', size: 'minmax(16rem,3fr)' },
   { label: 'Seen', size: 'minmax(10rem,max-content)' },
+  { label: 'Found by', size: 'minmax(9rem,max-content)' },
   { label: 'Cause', size: 'minmax(9rem,max-content)' },
   { label: 'State', size: 'minmax(12rem,1fr)' },
 ];
@@ -189,7 +254,5 @@ export const unpricedOf = (line: LineMaintenance): string | undefined =>
     ? undefined
     : ` ${counted(line.spend.unpriced, 'session', 'sessions')} had no price in dollars. Spotlight charged a set rate for them.`;
 
-export const listedPatterns = (
-  line: LineMaintenance,
-): readonly CorrectionPattern[] =>
+export const listedPatterns = (line: LineMaintenance): readonly Pattern[] =>
   line.patterns.filter((each) => each.state !== 'watching');

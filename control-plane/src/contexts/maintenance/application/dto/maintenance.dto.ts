@@ -1,10 +1,12 @@
-import type { PatternState } from '@maintenance/domain/aggregates/correction-pattern.aggregate';
+import type { PatternState } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { RateVerdict } from '@maintenance/domain/services/correction-rate';
 import type { FilingBlock } from '@maintenance/domain/services/filing-block';
 import type { MaintenanceMeasures } from '@maintenance/domain/services/maintenance-measures';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import type { CheckOutcome } from '@maintenance/domain/value-objects/history-check';
 import type { PatternType } from '@maintenance/domain/value-objects/pattern-type';
+import type { UsageDetector } from '@maintenance/domain/value-objects/usage-detector';
+import type { UsageWaitingFor } from '@maintenance/domain/value-objects/usage-settling';
 
 export interface RateChangeDto {
   readonly before: number | null;
@@ -27,7 +29,15 @@ export interface HistoryCheckDto {
   readonly notCheckable: number;
 }
 
-export interface PatternDto {
+export interface UsageFindingDto {
+  readonly facts: readonly { readonly label: string; readonly value: string }[];
+  readonly examples: readonly {
+    readonly runId: string;
+    readonly note: string;
+  }[];
+}
+
+interface PatternBaseDto {
   readonly id: string;
   readonly lineId: string;
   readonly key: string;
@@ -35,18 +45,39 @@ export interface PatternDto {
   readonly type: PatternType;
   readonly state: PatternState;
   readonly rank: number;
-  readonly corrections: number;
+  readonly seen: number;
   readonly tasks: number;
-  readonly recentCorrections: number;
+  readonly recentSeen: number;
   readonly recentTasks: number;
-  readonly lastCorrectedAt: string;
+  readonly lastSeenAt: string;
   readonly surfacedAt: string | null;
   readonly fixingSince: string | null;
   readonly dismissedUntil: string | null;
   readonly route: PatternRouteDto | null;
+}
+
+export interface PatternFromCorrectionsDto extends PatternBaseDto {
+  readonly source: 'corrections';
   readonly historyCheck: HistoryCheckDto | null;
   readonly fix: RateChangeDto | null;
 }
+
+export interface UsageSettlingDto {
+  readonly runs: number;
+  readonly needs: number;
+  readonly waitingFor: UsageWaitingFor;
+  readonly everyRunCountsAt: string;
+}
+
+export interface PatternFromUsageDto extends PatternBaseDto {
+  readonly source: 'usage';
+  readonly detector: UsageDetector;
+  readonly stationId: string;
+  readonly finding: UsageFindingDto;
+  readonly settling: UsageSettlingDto | null;
+}
+
+export type PatternDto = PatternFromCorrectionsDto | PatternFromUsageDto;
 
 export interface CorrectionDto {
   readonly id: string;
@@ -63,11 +94,22 @@ export interface CorrectionDto {
   readonly checked: CheckOutcome | null;
 }
 
-export interface PatternDetailDto {
-  readonly pattern: PatternDto;
+export interface PatternFromCorrectionsDetailDto {
+  readonly source: 'corrections';
+  readonly pattern: PatternFromCorrectionsDto;
   readonly filingBlock: FilingBlock | null;
   readonly corrections: readonly CorrectionDto[];
 }
+
+export interface PatternFromUsageDetailDto {
+  readonly source: 'usage';
+  readonly pattern: PatternFromUsageDto;
+  readonly filingBlock: FilingBlock | null;
+}
+
+export type PatternDetailDto =
+  | PatternFromCorrectionsDetailDto
+  | PatternFromUsageDetailDto;
 
 export interface LineMaintenanceDto {
   readonly lineId: string;

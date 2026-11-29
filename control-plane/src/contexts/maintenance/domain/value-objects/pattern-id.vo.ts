@@ -7,7 +7,7 @@ export class PatternId {
 
   static of(value: string): PatternId {
     if (value.trim().length === 0) {
-      throw new InvalidIdentifierError('correction pattern');
+      throw new InvalidIdentifierError('pattern');
     }
     return new PatternId(value);
   }

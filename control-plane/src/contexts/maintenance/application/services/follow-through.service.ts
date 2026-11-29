@@ -1,8 +1,8 @@
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
-import type { CorrectionPattern } from '@maintenance/domain/aggregates/correction-pattern.aggregate';
-import { CorrectionPatternVersionConflictError } from '@maintenance/domain/exceptions/correction-pattern-version-conflict.error';
-import type { CorrectionPatternRepository } from '@maintenance/domain/repositories/correction-pattern.repository';
+import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
+import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -12,12 +12,12 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 const SWEEP_EVERY_MS = 60 * 60 * 1000;
 
 export class FollowThrough implements PendingJobsPort {
-  readonly name = 'Correction pattern follow-through';
+  readonly name = 'Pattern follow-through';
 
   #sweptAt: Date | null = null;
 
   constructor(
-    private readonly patterns: CorrectionPatternRepository,
+    private readonly patterns: PatternRepository,
     private readonly recording: RecordCorrections,
     private readonly work: WorkPort,
     private readonly clock: ClockPort,
@@ -79,11 +79,11 @@ export class FollowThrough implements PendingJobsPort {
     }
   }
 
-  private async savedUnlessChanged(pattern: CorrectionPattern): Promise<void> {
+  private async savedUnlessChanged(pattern: Pattern): Promise<void> {
     try {
       await this.patterns.save(pattern);
     } catch (error) {
-      if (!(error instanceof CorrectionPatternVersionConflictError)) {
+      if (!(error instanceof PatternVersionConflictError)) {
         throw error;
       }
     }
@@ -91,7 +91,7 @@ export class FollowThrough implements PendingJobsPort {
 
   private changed(
     taskId: TaskId,
-    change: (pattern: CorrectionPattern, now: Date) => CorrectionPattern,
+    change: (pattern: Pattern, now: Date) => Pattern,
   ): Promise<void> {
     return this.transaction.inTransaction(async () => {
       const pattern = await this.patterns.fixedIn(taskId);

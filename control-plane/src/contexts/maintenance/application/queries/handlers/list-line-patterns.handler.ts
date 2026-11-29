@@ -8,8 +8,8 @@ import {
   monthOf,
 } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
 import { NotOnTeamError } from '@maintenance/domain/exceptions/not-on-team.error';
-import type { CorrectionPatternRepository } from '@maintenance/domain/repositories/correction-pattern.repository';
 import type { GroupingSpendRepository } from '@maintenance/domain/repositories/grouping-spend.repository';
+import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { maintenanceMeasures } from '@maintenance/domain/services/maintenance-measures';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -25,7 +25,7 @@ export class ListLinePatternsHandler implements QueryHandlerPort<
   constructor(
     private readonly access: MaintenanceAccess,
     private readonly lines: LinesPort,
-    private readonly patterns: CorrectionPatternRepository,
+    private readonly patterns: PatternRepository,
     private readonly spends: GroupingSpendRepository,
     private readonly views: PatternViews,
     private readonly clock: ClockPort,

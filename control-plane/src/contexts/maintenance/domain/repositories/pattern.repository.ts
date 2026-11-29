@@ -1,0 +1,27 @@
+import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import type { PatternSource } from '@maintenance/domain/value-objects/pattern-source';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+export const PATTERNS = Symbol('MAINTENANCE_PATTERNS');
+
+export interface PatternRepository {
+  find(id: PatternId): Promise<Pattern | null>;
+  ofLine(lineId: LineId): Promise<Pattern[]>;
+  ofLineLocked(lineId: LineId): Promise<Pattern[]>;
+  withKey(
+    lineId: LineId,
+    source: PatternSource,
+    key: string,
+  ): Promise<Pattern | null>;
+  fixedIn(taskId: TaskId): Promise<Pattern | null>;
+  withTask(taskId: TaskId): Promise<Pattern[]>;
+  fixing(): Promise<Pattern[]>;
+  add(pattern: Pattern): Promise<void>;
+  save(pattern: Pattern): Promise<void>;
+  ofTeam(teamId: TeamId): Promise<Pattern[]>;
+  ofWorkspace(workspaceId: WorkspaceId): Promise<Pattern[]>;
+}

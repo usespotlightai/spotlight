@@ -1,13 +1,13 @@
-import type { CorrectionPattern } from '@maintenance/domain/aggregates/correction-pattern.aggregate';
+import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { MaintenanceSlotsFullError } from '@maintenance/domain/exceptions/maintenance-slots-full.error';
 
 export const slotsFull = (
-  patterns: readonly CorrectionPattern[],
+  patterns: readonly Pattern[],
   maxOpen: number,
 ): boolean => patterns.filter((each) => each.holdsSlot).length >= maxOpen;
 
 export const ensureSlotFree = (
-  patterns: readonly CorrectionPattern[],
+  patterns: readonly Pattern[],
   maxOpen: number,
 ): void => {
   if (slotsFull(patterns, maxOpen)) {

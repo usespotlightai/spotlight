@@ -202,17 +202,17 @@ export const maintenanceSubscribers = (
   ),
   subscribing<PatternSurfaced>(
     'maintenance.notify-surfaced-pattern',
-    ['correction-pattern.surfaced'],
+    ['pattern.surfaced'],
     (event) => reactions.onSurfaced(event),
   ),
   subscribing<PatternSettled>(
     'maintenance.resolve-settled-pattern-notice',
-    ['correction-pattern.settled'],
+    ['pattern.settled'],
     (event) => reactions.onSettled(event),
   ),
   subscribing<PatternReopened>(
     'maintenance.note-reopened-pattern-on-its-fix',
-    ['correction-pattern.reopened'],
+    ['pattern.reopened'],
     (event) => reactions.onReopened(event),
   ),
   subscribing<TaskDeletedIntegrationEvent>(

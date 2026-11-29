@@ -1,4 +1,4 @@
-import type { CorrectionPattern } from '@maintenance/domain/aggregates/correction-pattern.aggregate';
+import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 
 export interface MaintenanceMeasures {
   readonly filed: number;
@@ -13,7 +13,7 @@ const sumOf = (values: readonly number[]): number =>
   values.reduce((sum, each) => sum + each, 0);
 
 export const maintenanceMeasures = (
-  patterns: readonly CorrectionPattern[],
+  patterns: readonly Pattern[],
 ): MaintenanceMeasures => {
   const tallies = patterns.flatMap((each) =>
     each.historyCheck ? [each.historyCheck.tally] : [],

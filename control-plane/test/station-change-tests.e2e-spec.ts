@@ -209,7 +209,7 @@ const surfacedStationPattern = async (
 ): Promise<PatternId> => {
   const id = randomUUID();
 
-  await db.insert(schema.correctionPattern).values({
+  await db.insert(schema.pattern).values({
     id,
     workspaceId: team.workspaceId.value,
     teamId: team.teamId.value,
@@ -217,6 +217,7 @@ const surfacedStationPattern = async (
     key: `station-${id}`,
     summary: 'Agents polish out of order',
     type: 'station',
+    source: 'corrections',
     state: 'surfaced',
     surfacedAt: new Date(),
   });
@@ -508,7 +509,7 @@ describe('the improve-station chat testing its change', () => {
     expect(filed.route).toEqual({ kind: 'search' });
     expect((await searchRow(running.id))?.requests).toEqual([
       expect.objectContaining({
-        name: `correction-pattern-${joining.value}`,
+        name: `pattern-${joining.value}`,
       }),
     ]);
 
@@ -529,8 +530,8 @@ describe('the improve-station chat testing its change', () => {
       firstOf(
         await db
           .select()
-          .from(schema.correctionPattern)
-          .where(eq(schema.correctionPattern.id, waiting.value)),
+          .from(schema.pattern)
+          .where(eq(schema.pattern.id, waiting.value)),
       ),
     ).toMatchObject({ state: 'surfaced', searchClaimedAt: null });
 

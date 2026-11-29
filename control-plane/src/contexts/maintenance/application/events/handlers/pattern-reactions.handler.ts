@@ -5,6 +5,11 @@ import type { PatternReopened } from '@maintenance/domain/events/pattern-reopene
 import type { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
 import type { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
 
+const reopenedNoteOf = (event: PatternReopened): string =>
+  event.source === 'corrections'
+    ? `People corrected the agents for this again after the fix: ${event.summary}. The pattern is open again in Insights.`
+    : `The runs after the fix still show this: ${event.summary}. The pattern is open again in Insights.`;
+
 export class PatternReactions {
   constructor(
     private readonly notices: PatternNoticesPort,
@@ -17,11 +22,8 @@ export class PatternReactions {
       patternId: event.patternId,
       workspaceId: event.workspaceId,
       teamId: event.teamId,
-      lineId: event.lineId,
       summary: event.summary,
-      corrections: event.corrections,
-      tasks: event.tasks,
-      reopened: false,
+      evidence: event.evidence,
     });
     await this.filing.fileAutomatically(event.patternId);
   }
@@ -32,10 +34,7 @@ export class PatternReactions {
 
   async onReopened(event: PatternReopened): Promise<void> {
     if (event.fixedIn) {
-      await this.work.note(
-        event.fixedIn,
-        `People corrected the agents for this again after the fix: ${event.summary}. The pattern is open again in Insights.`,
-      );
+      await this.work.note(event.fixedIn, reopenedNoteOf(event));
     }
   }
 }

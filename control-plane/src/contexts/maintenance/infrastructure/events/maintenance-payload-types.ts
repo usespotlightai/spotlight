@@ -6,6 +6,7 @@ import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pai
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 
 export const MAINTENANCE_PAYLOAD_TYPES = [
   PatternReopened,
@@ -16,4 +17,5 @@ export const MAINTENANCE_PAYLOAD_TYPES = [
   CorrectionPlace,
   HistoryCheck,
   PatternId,
+  UsageFinding,
 ] as const;

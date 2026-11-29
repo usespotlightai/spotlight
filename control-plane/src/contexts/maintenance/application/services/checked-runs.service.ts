@@ -1,19 +1,19 @@
 import type { HeldRunsPort } from '@maintenance/application/ports/held-runs.port';
-import type { CorrectionPattern } from '@maintenance/domain/aggregates/correction-pattern.aggregate';
+import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { UnknownRunError } from '@maintenance/domain/exceptions/unknown-run.error';
-import type { CorrectionPatternRepository } from '@maintenance/domain/repositories/correction-pattern.repository';
+import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 
 export interface CheckedRun {
-  readonly pattern: CorrectionPattern;
+  readonly pattern: Pattern;
   readonly setups: ReadonlyMap<string, string>;
 }
 
 export class CheckedRuns {
   constructor(
     private readonly runs: HeldRunsPort,
-    private readonly patterns: CorrectionPatternRepository,
+    private readonly patterns: PatternRepository,
   ) {}
 
   async held(runId: string, runnerId: string): Promise<CheckedRun> {

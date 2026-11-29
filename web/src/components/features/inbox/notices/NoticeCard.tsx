@@ -1,4 +1,4 @@
-import { CorrectionPatternReview } from '@/components/features/maintenance/CorrectionPatternReview';
+import { PatternReview } from '@/components/features/maintenance/PatternReview';
 import { ButtonLink } from '@/components/ui/button-link';
 import {
   type InboxNotice,
@@ -56,15 +56,11 @@ export function NoticeCard({ slug, notice }: NoticeCardProps) {
       )}
 
       {patternId !== null && patternTeamId !== null ? (
-        <CorrectionPatternReview
-          slug={slug}
-          teamId={patternTeamId}
-          patternId={patternId}
-        >
+        <PatternReview slug={slug} teamId={patternTeamId} patternId={patternId}>
           <ButtonLink to={noticeLinkPath(slug, notice)}>
             {notice.linkLabel}
           </ButtonLink>
-        </CorrectionPatternReview>
+        </PatternReview>
       ) : (
         <NoticeLinks slug={slug} notice={notice} />
       )}

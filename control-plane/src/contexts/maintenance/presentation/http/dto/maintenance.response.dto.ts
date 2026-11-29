@@ -6,11 +6,17 @@ import type {
   LineMaintenanceDto,
   PatternDetailDto,
   PatternDto,
+  PatternFromCorrectionsDetailDto,
+  PatternFromCorrectionsDto,
+  PatternFromUsageDetailDto,
+  PatternFromUsageDto,
   PatternRouteDto,
   RateChangeDto,
+  UsageFindingDto,
+  UsageSettlingDto,
 } from '@maintenance/application/dto/maintenance.dto';
-import { PATTERN_STATES } from '@maintenance/domain/aggregates/correction-pattern.aggregate';
 import { ESTIMATED_SESSION_USD } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
+import { PATTERN_STATES } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { RATE_VERDICTS } from '@maintenance/domain/services/correction-rate';
 import {
   FILING_BLOCKS,
@@ -22,7 +28,9 @@ import {
   type CheckTally,
 } from '@maintenance/domain/value-objects/history-check';
 import { PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
-import { ApiProperty } from '@nestjs/swagger';
+import { USAGE_DETECTORS } from '@maintenance/domain/value-objects/usage-detector';
+import { USAGE_WAITING_FOR } from '@maintenance/domain/value-objects/usage-settling';
+import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
 
 export class CorrectionRateChangeResponseDto {
   @ApiProperty({
@@ -55,7 +63,7 @@ export class CorrectionRateChangeResponseDto {
   }
 }
 
-export class PatternRouteResponseDto {
+class PatternRouteResponseDto {
   @ApiProperty({
     enum: ['task', 'search', 'memory'],
     enumName: 'PatternRouteKind',
@@ -104,7 +112,57 @@ export class HistoryCheckResponseDto {
   }
 }
 
-export class CorrectionPatternResponseDto {
+export class UsageFactResponseDto {
+  @ApiProperty({ example: 'Cost per accepted run' })
+  readonly label: string;
+
+  @ApiProperty({ example: '$0.84 over the last 10 runs' })
+  readonly value: string;
+
+  constructor(fact: UsageFindingDto['facts'][number]) {
+    this.label = fact.label;
+    this.value = fact.value;
+  }
+}
+
+export class UsageExampleResponseDto {
+  @ApiProperty({ example: 'run_1' })
+  readonly runId: string;
+
+  @ApiProperty({ example: '$2.10, accepted' })
+  readonly note: string;
+
+  constructor(example: UsageFindingDto['examples'][number]) {
+    this.runId = example.runId;
+    this.note = example.note;
+  }
+}
+
+export class UsageFindingResponseDto {
+  @ApiProperty({
+    type: UsageFactResponseDto,
+    isArray: true,
+    description:
+      'What the runs show: the measure against its baseline, the token split, model and effort',
+  })
+  readonly facts: UsageFactResponseDto[];
+
+  @ApiProperty({
+    type: UsageExampleResponseDto,
+    isArray: true,
+    description: 'The runs that show it most',
+  })
+  readonly examples: UsageExampleResponseDto[];
+
+  constructor(finding: UsageFindingDto) {
+    this.facts = finding.facts.map((each) => new UsageFactResponseDto(each));
+    this.examples = finding.examples.map(
+      (each) => new UsageExampleResponseDto(each),
+    );
+  }
+}
+
+class PatternBaseResponseDto {
   @ApiProperty({ example: 'pattern_1' })
   readonly id: string;
 
@@ -117,32 +175,43 @@ export class CorrectionPatternResponseDto {
   @ApiProperty({ example: 'Agents forget the null check on optional settings' })
   readonly summary: string;
 
-  @ApiProperty({ enum: PATTERN_TYPES, enumName: 'CorrectionPatternType' })
+  @ApiProperty({ enum: PATTERN_TYPES, enumName: 'PatternType' })
   readonly type: PatternDto['type'];
 
-  @ApiProperty({ enum: PATTERN_STATES, enumName: 'CorrectionPatternState' })
+  @ApiProperty({ enum: PATTERN_STATES, enumName: 'PatternState' })
   readonly state: PatternDto['state'];
 
   @ApiProperty({
-    example: 6,
-    description: 'Corrections times tasks within the last 14 days',
+    example: 1.5,
+    description:
+      'How far the pattern is past what surfaces it: 1 when it just surfaces. For corrections, recent corrections over 3 times recent tasks over 2; for usage, the measure over its threshold',
   })
   readonly rank: number;
 
-  @ApiProperty({ example: 4 })
-  readonly corrections: number;
+  @ApiProperty({
+    example: 4,
+    description: 'Corrections, or runs that show a usage pattern',
+  })
+  readonly seen: number;
 
   @ApiProperty({ example: 3 })
   readonly tasks: number;
 
-  @ApiProperty({ example: 3, description: 'Within the last 14 days' })
-  readonly recentCorrections: number;
+  @ApiProperty({
+    example: 3,
+    description:
+      'Corrections within the last 14 days, or the runs of a usage finding',
+  })
+  readonly recentSeen: number;
 
-  @ApiProperty({ example: 2, description: 'Within the last 14 days' })
+  @ApiProperty({ example: 2, description: 'Tasks of recentSeen' })
   readonly recentTasks: number;
 
-  @ApiProperty({ example: '2026-11-20T10:00:00.000Z' })
-  readonly lastCorrectedAt: string;
+  @ApiProperty({
+    example: '2026-11-20T10:00:00.000Z',
+    description: 'The last correction, or the last run of a usage finding',
+  })
+  readonly lastSeenAt: string;
 
   @ApiProperty({ type: String, nullable: true })
   readonly surfacedAt: string | null;
@@ -156,6 +225,35 @@ export class CorrectionPatternResponseDto {
   @ApiProperty({ type: PatternRouteResponseDto, nullable: true })
   readonly route: PatternRouteResponseDto | null;
 
+  constructor(pattern: PatternDto) {
+    this.id = pattern.id;
+    this.lineId = pattern.lineId;
+    this.key = pattern.key;
+    this.summary = pattern.summary;
+    this.type = pattern.type;
+    this.state = pattern.state;
+    this.rank = pattern.rank;
+    this.seen = pattern.seen;
+    this.tasks = pattern.tasks;
+    this.recentSeen = pattern.recentSeen;
+    this.recentTasks = pattern.recentTasks;
+    this.lastSeenAt = pattern.lastSeenAt;
+    this.surfacedAt = pattern.surfacedAt;
+    this.fixingSince = pattern.fixingSince;
+    this.dismissedUntil = pattern.dismissedUntil;
+    this.route = pattern.route
+      ? new PatternRouteResponseDto(pattern.route)
+      : null;
+  }
+}
+
+class PatternFromCorrectionsResponseDto extends PatternBaseResponseDto {
+  @ApiProperty({
+    enum: ['corrections'],
+    description: 'People corrected the agents for the same thing',
+  })
+  readonly source = 'corrections' as const;
+
   @ApiProperty({ type: HistoryCheckResponseDto, nullable: true })
   readonly historyCheck: HistoryCheckResponseDto | null;
 
@@ -167,25 +265,8 @@ export class CorrectionPatternResponseDto {
   })
   readonly fix: CorrectionRateChangeResponseDto | null;
 
-  constructor(pattern: PatternDto) {
-    this.id = pattern.id;
-    this.lineId = pattern.lineId;
-    this.key = pattern.key;
-    this.summary = pattern.summary;
-    this.type = pattern.type;
-    this.state = pattern.state;
-    this.rank = pattern.rank;
-    this.corrections = pattern.corrections;
-    this.tasks = pattern.tasks;
-    this.recentCorrections = pattern.recentCorrections;
-    this.recentTasks = pattern.recentTasks;
-    this.lastCorrectedAt = pattern.lastCorrectedAt;
-    this.surfacedAt = pattern.surfacedAt;
-    this.fixingSince = pattern.fixingSince;
-    this.dismissedUntil = pattern.dismissedUntil;
-    this.route = pattern.route
-      ? new PatternRouteResponseDto(pattern.route)
-      : null;
+  constructor(pattern: PatternFromCorrectionsDto) {
+    super(pattern);
     this.historyCheck = pattern.historyCheck
       ? new HistoryCheckResponseDto(pattern.historyCheck)
       : null;
@@ -194,6 +275,101 @@ export class CorrectionPatternResponseDto {
       : null;
   }
 }
+
+class UsageSettlingResponseDto {
+  @ApiProperty({
+    example: 3,
+    description: 'The priced runs since the fix that count towards settling',
+  })
+  readonly runs: number;
+
+  @ApiProperty({
+    example: 10,
+    description: 'The runs it needs to settle',
+  })
+  readonly needs: number;
+
+  @ApiProperty({
+    enum: USAGE_WAITING_FOR,
+    enumName: 'UsageWaitingFor',
+    description:
+      'What it waits for: runs-on-new-config while only runs on a station config other than the one it was found on count, runs once every run since the fix counts, another-task while its runs come from one task, time while the finding names no station config and no run counts before everyRunCountsAt',
+  })
+  readonly waitingFor: UsageSettlingDto['waitingFor'];
+
+  @ApiProperty({
+    example: '2026-12-12T10:00:00.000Z',
+    description: 'From when every run since the fix counts, on any config',
+  })
+  readonly everyRunCountsAt: string;
+
+  constructor(settling: UsageSettlingDto) {
+    this.runs = settling.runs;
+    this.needs = settling.needs;
+    this.waitingFor = settling.waitingFor;
+    this.everyRunCountsAt = settling.everyRunCountsAt;
+  }
+}
+
+class PatternFromUsageResponseDto extends PatternBaseResponseDto {
+  @ApiProperty({
+    enum: ['usage'],
+    description: 'A detector found it in the runs',
+  })
+  readonly source = 'usage' as const;
+
+  @ApiProperty({ enum: USAGE_DETECTORS, enumName: 'UsageDetector' })
+  readonly detector: PatternFromUsageDto['detector'];
+
+  @ApiProperty({
+    example: 'station_1',
+    description: 'The station the pattern is about',
+  })
+  readonly stationId: string;
+
+  @ApiProperty({ type: UsageFindingResponseDto })
+  readonly finding: UsageFindingResponseDto;
+
+  @ApiProperty({
+    type: UsageSettlingResponseDto,
+    nullable: true,
+    description: 'How far the fix is from settling. Null when it is not fixing',
+  })
+  readonly settling: UsageSettlingResponseDto | null;
+
+  constructor(pattern: PatternFromUsageDto) {
+    super(pattern);
+    this.detector = pattern.detector;
+    this.stationId = pattern.stationId;
+    this.finding = new UsageFindingResponseDto(pattern.finding);
+    this.settling = pattern.settling
+      ? new UsageSettlingResponseDto(pattern.settling)
+      : null;
+  }
+}
+
+export type PatternResponseDto =
+  | PatternFromCorrectionsResponseDto
+  | PatternFromUsageResponseDto;
+
+const patternToResponse = (pattern: PatternDto): PatternResponseDto =>
+  pattern.source === 'usage'
+    ? new PatternFromUsageResponseDto(pattern)
+    : new PatternFromCorrectionsResponseDto(pattern);
+
+const PATTERN_SCHEMA = {
+  oneOf: [
+    { $ref: getSchemaPath(PatternFromCorrectionsResponseDto) },
+    { $ref: getSchemaPath(PatternFromUsageResponseDto) },
+  ],
+  discriminator: {
+    propertyName: 'source',
+    mapping: {
+      corrections: getSchemaPath(PatternFromCorrectionsResponseDto),
+      usage: getSchemaPath(PatternFromUsageResponseDto),
+    },
+  },
+};
 
 export class CorrectionResponseDto {
   @ApiProperty({ example: 'corr_1' })
@@ -261,25 +437,30 @@ export class CorrectionResponseDto {
   }
 }
 
-export class CorrectionPatternDetailResponseDto {
-  @ApiProperty({ type: CorrectionPatternResponseDto })
-  readonly pattern: CorrectionPatternResponseDto;
+const FILING_BLOCK = {
+  enum: [...FILING_BLOCKS, null],
+  nullable: true,
+  type: String,
+  example: 'slots-full',
+  description:
+    'What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed',
+};
 
-  @ApiProperty({
-    enum: [...FILING_BLOCKS, null],
-    nullable: true,
-    type: String,
-    example: 'slots-full',
-    description:
-      'What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed',
-  })
+export class PatternFromCorrectionsDetailResponseDto {
+  @ApiProperty({ enum: ['corrections'] })
+  readonly source = 'corrections' as const;
+
+  @ApiProperty({ type: PatternFromCorrectionsResponseDto })
+  readonly pattern: PatternFromCorrectionsResponseDto;
+
+  @ApiProperty(FILING_BLOCK)
   readonly filingBlock: FilingBlock | null;
 
   @ApiProperty({ type: CorrectionResponseDto, isArray: true })
   readonly corrections: CorrectionResponseDto[];
 
-  constructor(detail: PatternDetailDto) {
-    this.pattern = new CorrectionPatternResponseDto(detail.pattern);
+  constructor(detail: PatternFromCorrectionsDetailDto) {
+    this.pattern = new PatternFromCorrectionsResponseDto(detail.pattern);
     this.filingBlock = detail.filingBlock;
     this.corrections = detail.corrections.map(
       (each) => new CorrectionResponseDto(each),
@@ -287,16 +468,61 @@ export class CorrectionPatternDetailResponseDto {
   }
 }
 
+export class PatternFromUsageDetailResponseDto {
+  @ApiProperty({ enum: ['usage'] })
+  readonly source = 'usage' as const;
+
+  @ApiProperty({ type: PatternFromUsageResponseDto })
+  readonly pattern: PatternFromUsageResponseDto;
+
+  @ApiProperty(FILING_BLOCK)
+  readonly filingBlock: FilingBlock | null;
+
+  constructor(detail: PatternFromUsageDetailDto) {
+    this.pattern = new PatternFromUsageResponseDto(detail.pattern);
+    this.filingBlock = detail.filingBlock;
+  }
+}
+
+export type PatternDetailResponseDto =
+  | PatternFromCorrectionsDetailResponseDto
+  | PatternFromUsageDetailResponseDto;
+
+export const patternDetailToResponse = (
+  detail: PatternDetailDto,
+): PatternDetailResponseDto =>
+  detail.source === 'usage'
+    ? new PatternFromUsageDetailResponseDto(detail)
+    : new PatternFromCorrectionsDetailResponseDto(detail);
+
+export const PATTERN_DETAIL_SCHEMA = {
+  oneOf: [
+    { $ref: getSchemaPath(PatternFromCorrectionsDetailResponseDto) },
+    { $ref: getSchemaPath(PatternFromUsageDetailResponseDto) },
+  ],
+  discriminator: {
+    propertyName: 'source',
+    mapping: {
+      corrections: getSchemaPath(PatternFromCorrectionsDetailResponseDto),
+      usage: getSchemaPath(PatternFromUsageDetailResponseDto),
+    },
+  },
+};
+
+@ApiExtraModels(
+  PatternFromCorrectionsDetailResponseDto,
+  PatternFromUsageDetailResponseDto,
+)
 export class TaskMaintenanceResponseDto {
   @ApiProperty({
-    type: CorrectionPatternDetailResponseDto,
+    oneOf: PATTERN_DETAIL_SCHEMA.oneOf,
     nullable: true,
     description: 'The pattern the task was filed to fix, when it was',
   })
-  readonly fixes: CorrectionPatternDetailResponseDto | null;
+  readonly fixes: PatternDetailResponseDto | null;
 
   constructor(detail: PatternDetailDto | null) {
-    this.fixes = detail ? new CorrectionPatternDetailResponseDto(detail) : null;
+    this.fixes = detail ? patternDetailToResponse(detail) : null;
   }
 }
 
@@ -376,6 +602,7 @@ export class MaintenanceMeasuresResponseDto {
   }
 }
 
+@ApiExtraModels(PatternFromCorrectionsResponseDto, PatternFromUsageResponseDto)
 export class LineMaintenanceResponseDto {
   @ApiProperty({ example: 'line_1' })
   readonly lineId: string;
@@ -421,8 +648,8 @@ export class LineMaintenanceResponseDto {
   @ApiProperty({ type: MaintenanceMeasuresResponseDto })
   readonly measures: MaintenanceMeasuresResponseDto;
 
-  @ApiProperty({ type: CorrectionPatternResponseDto, isArray: true })
-  readonly patterns: CorrectionPatternResponseDto[];
+  @ApiProperty({ type: 'array', items: PATTERN_SCHEMA })
+  readonly patterns: PatternResponseDto[];
 
   constructor(line: LineMaintenanceDto) {
     this.lineId = line.lineId;
@@ -437,9 +664,7 @@ export class LineMaintenanceResponseDto {
     this.correctionRate = new CorrectionRateChangeResponseDto(
       line.correctionRate,
     );
-    this.patterns = line.patterns.map(
-      (each) => new CorrectionPatternResponseDto(each),
-    );
+    this.patterns = line.patterns.map(patternToResponse);
   }
 }
 

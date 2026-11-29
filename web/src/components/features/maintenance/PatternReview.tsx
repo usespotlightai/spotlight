@@ -2,21 +2,18 @@ import { SearchX } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { CorrectionList } from '@/components/features/maintenance/CorrectionList';
-import { CorrectionPatternSkeleton } from '@/components/features/maintenance/CorrectionPatternSkeleton';
 import { PatternDecision } from '@/components/features/maintenance/PatternDecision';
 import { PatternFacts } from '@/components/features/maintenance/PatternFacts';
+import { PatternSkeleton } from '@/components/features/maintenance/PatternSkeleton';
+import { UsageFindingDetails } from '@/components/features/maintenance/UsageFindingDetails';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { PageTitle } from '@/components/shared/PageTitle';
-import {
-  useCorrectionPattern,
-  useDecidePattern,
-} from '@/hooks/api/useMaintenance';
+import { usePattern, useDecidePattern } from '@/hooks/api/useMaintenance';
 import { notFound } from '@/lib/error';
 import { filingBlockOf } from '@/lib/maintenance';
 import { failed, loading } from '@/lib/query';
 
-type CorrectionPatternReviewProps = {
+type PatternReviewProps = {
   slug: string;
   teamId: string;
   patternId: string;
@@ -24,19 +21,19 @@ type CorrectionPatternReviewProps = {
   children?: ReactNode;
 };
 
-export function CorrectionPatternReview({
+export function PatternReview({
   slug,
   teamId,
   patternId,
   titled = false,
   children,
-}: CorrectionPatternReviewProps) {
-  const found = useCorrectionPattern(teamId, patternId);
+}: PatternReviewProps) {
+  const found = usePattern(teamId, patternId);
   const decide = useDecidePattern();
   const detail = found.data;
 
   if (loading(found)) {
-    return <CorrectionPatternSkeleton titled={titled} />;
+    return <PatternSkeleton titled={titled} />;
   }
 
   if (failed(found) && !notFound(found.error)) {
@@ -64,8 +61,12 @@ export function CorrectionPatternReview({
   const { pattern } = detail;
 
   return (
-    <div data-slot="correction-pattern" className="flex flex-col gap-6">
-      {titled && <PageTitle>{pattern.summary}</PageTitle>}
+    <div data-slot="pattern" className="flex flex-col gap-6">
+      {titled && (
+        <h3 className="font-medium text-base text-foreground">
+          {pattern.summary}
+        </h3>
+      )}
 
       <PatternFacts slug={slug} teamId={teamId} pattern={pattern} />
 
@@ -86,11 +87,19 @@ export function CorrectionPatternReview({
         {children}
       </PatternDecision>
 
-      <CorrectionList
-        slug={slug}
-        teamId={teamId}
-        corrections={detail.corrections}
-      />
+      {detail.source === 'usage' ? (
+        <UsageFindingDetails
+          slug={slug}
+          teamId={teamId}
+          finding={detail.pattern.finding}
+        />
+      ) : (
+        <CorrectionList
+          slug={slug}
+          teamId={teamId}
+          corrections={detail.corrections}
+        />
+      )}
     </div>
   );
 }

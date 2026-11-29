@@ -1,9 +1,9 @@
 import type { RecordHistoryCheckCommand } from '@maintenance/application/commands/record-history-check.command';
 import type { CheckedRuns } from '@maintenance/application/services/checked-runs.service';
-import type { CorrectionPattern } from '@maintenance/domain/aggregates/correction-pattern.aggregate';
-import { CorrectionPatternVersionConflictError } from '@maintenance/domain/exceptions/correction-pattern-version-conflict.error';
+import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import { UnknownPatternError } from '@maintenance/domain/exceptions/unknown-pattern.error';
-import type { CorrectionPatternRepository } from '@maintenance/domain/repositories/correction-pattern.repository';
+import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import {
   type CheckTally,
@@ -21,7 +21,7 @@ export class RecordHistoryCheckHandler implements CommandHandlerPort<
 > {
   constructor(
     private readonly runs: CheckedRuns,
-    private readonly patterns: CorrectionPatternRepository,
+    private readonly patterns: PatternRepository,
     private readonly clock: ClockPort,
   ) {}
 
@@ -47,7 +47,7 @@ export class RecordHistoryCheckHandler implements CommandHandlerPort<
   }
 
   private async savedOnLatest(
-    pattern: CorrectionPattern,
+    pattern: Pattern,
     check: HistoryCheck,
   ): Promise<void> {
     let current = pattern;
@@ -58,7 +58,7 @@ export class RecordHistoryCheckHandler implements CommandHandlerPort<
         return;
       } catch (error) {
         if (
-          !(error instanceof CorrectionPatternVersionConflictError) ||
+          !(error instanceof PatternVersionConflictError) ||
           attempt >= MAX_SAVE_ATTEMPTS
         ) {
           throw error;

@@ -1,4 +1,4 @@
-import { InvalidCorrectionPatternError } from '@maintenance/domain/exceptions/invalid-correction-pattern.error';
+import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import {
   HistoryCheck,
@@ -37,18 +37,18 @@ describe('a history check', () => {
       checked(
         Array.from({ length: MAX_CHECKED_PATHS + 1 }, (_, at) => `${at}.ts`),
       ),
-    ).toThrow(InvalidCorrectionPatternError);
+    ).toThrow(InvalidPatternError);
   });
 
   it('refuses a path that is too long', () => {
     expect(() => checked(['a'.repeat(MAX_CHECKED_PATH + 1)])).toThrow(
-      InvalidCorrectionPatternError,
+      InvalidPatternError,
     );
   });
 
   it('keeps how many paths the runner left out, and refuses a count that is not a whole number of at least 0', () => {
     expect(checked(['a.ts'], 120).results[0]?.pathsOmitted).toBe(120);
-    expect(() => checked(['a.ts'], -1)).toThrow(InvalidCorrectionPatternError);
-    expect(() => checked(['a.ts'], 1.5)).toThrow(InvalidCorrectionPatternError);
+    expect(() => checked(['a.ts'], -1)).toThrow(InvalidPatternError);
+    expect(() => checked(['a.ts'], 1.5)).toThrow(InvalidPatternError);
   });
 });

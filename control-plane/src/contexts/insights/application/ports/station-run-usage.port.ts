@@ -1,0 +1,55 @@
+export const STATION_RUN_USAGE = Symbol('STATION_RUN_USAGE');
+
+interface StationRunCost {
+  readonly amount: number;
+  readonly currency: string;
+}
+
+interface StationRunTokens {
+  readonly input: number | null;
+  readonly output: number | null;
+  readonly cacheRead: number | null;
+  readonly cacheWrite: number | null;
+}
+
+export interface StationRunUsage {
+  readonly runId: string;
+  readonly taskId: string;
+  readonly beganAt: Date;
+  readonly accepted: boolean;
+  readonly cost: StationRunCost | null;
+  readonly tokens: StationRunTokens;
+  readonly model: string | null;
+  readonly effort: string | null;
+  readonly agentFingerprint: string | null;
+}
+
+export interface StationRunsPlace {
+  readonly workspaceId: string;
+  readonly teamId: string;
+  readonly stationId: string;
+}
+
+export interface LatestRunsRead {
+  readonly count: number;
+}
+
+export interface RunsAfterRead {
+  readonly count: number;
+  readonly after: Date;
+  readonly otherThan: string | null;
+}
+
+export interface StationRunUsagePort {
+  readonly baselineRuns: number;
+
+  latest(
+    place: StationRunsPlace,
+    read: LatestRunsRead,
+  ): Promise<readonly StationRunUsage[]>;
+
+  firstAfter(
+    place: StationRunsPlace,
+    read: RunsAfterRead,
+  ): Promise<readonly StationRunUsage[]>;
+}

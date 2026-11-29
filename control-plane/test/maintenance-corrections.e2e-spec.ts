@@ -74,7 +74,7 @@ const never = (): never => {
 interface PatternBody {
   readonly id: string;
   readonly state: string;
-  readonly corrections: number;
+  readonly seen: number;
   readonly tasks: number;
   readonly route: {
     readonly kind: string;
@@ -155,6 +155,10 @@ class FakeLines implements LinesPort {
 
   async line(lineId: LineId): Promise<MaintainedLine | null> {
     return this.maintained?.id.value === lineId.value ? this.maintained : null;
+  }
+
+  async all(): Promise<readonly MaintainedLine[]> {
+    return this.maintained ? [this.maintained] : [];
   }
 }
 
@@ -400,7 +404,7 @@ describe('maintenance from corrections', () => {
     const surfaced = (await linePatterns()).patterns.find(
       (each) => each.state === 'surfaced',
     );
-    expect(surfaced).toMatchObject({ corrections: 3, tasks: 2 });
+    expect(surfaced).toMatchObject({ seen: 3, tasks: 2 });
     if (!surfaced) {
       throw new Error('the pattern did not surface');
     }
@@ -418,7 +422,7 @@ describe('maintenance from corrections', () => {
           )
       ).find(Boolean),
     );
-    expect(notice.link).toBe(`lines/${lineId}/patterns/${surfaced.id}`);
+    expect(notice.link).toBe(`insights?tab=patterns&pattern=${surfaced.id}`);
 
     const filed = bodyOf<DetailBody>(
       await served(app)
@@ -554,8 +558,8 @@ describe('maintenance from corrections', () => {
     expect(
       await db
         .select()
-        .from(schema.correctionPattern)
-        .where(inArray(schema.correctionPattern.id, onlyPattern)),
+        .from(schema.pattern)
+        .where(inArray(schema.pattern.id, onlyPattern)),
     ).toEqual([]);
   });
 
@@ -655,7 +659,7 @@ describe('maintenance from corrections', () => {
     classifiedAs = 'missing-null-check';
     classifiedType = 'codebase';
     const pattern = (await linePatterns()).patterns.find(
-      (each) => each.state === 'surfaced' && each.corrections === 3,
+      (each) => each.state === 'surfaced' && each.seen === 3,
     );
     if (!pattern) {
       throw new Error('the station pattern did not surface');
@@ -705,7 +709,7 @@ describe('maintenance from corrections', () => {
 
     for (const table of [
       schema.correction,
-      schema.correctionPattern,
+      schema.pattern,
       schema.taskGrouping,
     ]) {
       expect(

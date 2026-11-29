@@ -3,14 +3,14 @@ import type { ReactNode } from 'react';
 import { DisabledReasonTooltip } from '@/components/shared/DisabledReasonTooltip';
 import { Button } from '@/components/ui/button';
 import {
-  type CorrectionPattern,
+  type Pattern,
   fileLabelOf,
   type PatternDecision as Decision,
   waitsForTeam,
 } from '@/lib/maintenance';
 
 type PatternDecisionProps = {
-  pattern: CorrectionPattern;
+  pattern: Pattern;
   blocked: string | null;
   pending: boolean;
   onDecide: (decision: Decision) => void;

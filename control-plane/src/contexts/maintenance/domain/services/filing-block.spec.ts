@@ -1,8 +1,8 @@
 import {
-  CorrectionPattern,
+  Pattern,
   type PatternMember,
   SEARCH_CLAIM_MS,
-} from '@maintenance/domain/aggregates/correction-pattern.aggregate';
+} from '@maintenance/domain/aggregates/pattern.aggregate';
 import { filingBlockOf } from '@maintenance/domain/services/filing-block';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -30,8 +30,8 @@ const member = (task: string): PatternMember => {
 const surfaced = (
   id: string,
   type: 'codebase' | 'station' = 'codebase',
-): CorrectionPattern =>
-  CorrectionPattern.started({
+): Pattern =>
+  Pattern.ofCorrection({
     id: PatternId.of(id),
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
@@ -45,7 +45,7 @@ const surfaced = (
     .joined(member('task_1'), true)
     .joined(member('task_2'), true);
 
-const filedToTask = (id: string): CorrectionPattern =>
+const filedToTask = (id: string): Pattern =>
   surfaced(id).filed({ kind: 'task', taskId: TaskId.of(`task_${id}`) }, NOW);
 
 const LINE = { hasStation: true, maxOpen: 1 };

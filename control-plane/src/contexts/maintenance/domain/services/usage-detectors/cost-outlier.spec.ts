@@ -1,0 +1,456 @@
+import {
+  COST_OUTLIER_RECENT_WITHIN_MS,
+  costOutlierFinding,
+  costOutlierSettleScope,
+  costOutlierSettling,
+} from '@maintenance/domain/services/usage-detectors/cost-outlier';
+import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
+import type { UsageRun } from '@maintenance/domain/value-objects/usage-run';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+
+const NOW = new Date('2026-11-29T12:00:00.000Z');
+
+const HOUR_MS = 60 * 60 * 1000;
+
+const STATION = { id: StationId.of('station_build'), name: 'Implementation' };
+
+let made = 0;
+
+const run = (
+  cost: number,
+  hoursAgo: number,
+  change: Partial<UsageRun> = {},
+): UsageRun => {
+  made += 1;
+  return {
+    runId: RunId.of(`run_${String(made).padStart(4, '0')}`),
+    taskId: TaskId.of(`task_${made % 4}`),
+    beganAt: new Date(NOW.getTime() - hoursAgo * HOUR_MS),
+    accepted: true,
+    cost: { amount: cost, currency: 'USD' },
+    tokens: {
+      input: 12_000,
+      output: 800,
+      cacheRead: 40_000,
+      cacheWrite: 2_000,
+    },
+    model: 'claude-sonnet-4-5',
+    effort: 'medium',
+    agentFingerprint: 'config_old',
+    ...change,
+  };
+};
+
+const baseline = (count = 30, cost = 0.32): UsageRun[] =>
+  Array.from({ length: count }, (_, index) => run(cost, 400 - index));
+
+const recent = (count: number, cost: number): UsageRun[] =>
+  Array.from({ length: count }, (_, index) => run(cost, count - index));
+
+const found = (runs: readonly UsageRun[], now = NOW) =>
+  costOutlierFinding({ station: STATION, runs, baselineRuns: 30, now });
+
+const outlier = (): UsageFinding => {
+  const finding = found([...baseline(), ...recent(10, 0.84)]);
+
+  if (!finding) {
+    throw new Error('the station costs its baseline');
+  }
+
+  return finding;
+};
+
+describe('the cost outlier detector', () => {
+  it('finds a station whose cost per accepted run is twice its own baseline', () => {
+    const finding = outlier();
+
+    expect(finding.key).toBe('usage:cost-outlier:station_build');
+    expect(finding.summary).toBe(
+      'Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
+    );
+    expect(finding.measure).toEqual({
+      value: 0.84,
+      threshold: 0.64,
+      unit: 'USD per accepted run',
+      currency: 'USD',
+    });
+    expect(finding).toMatchObject({
+      runs: 10,
+      tasks: 4,
+      agentFingerprint: 'config_old',
+    });
+  });
+
+  it('names the agent config most of its recent runs ran on', () => {
+    const on = (agentFingerprint: string | null) => (each: UsageRun) => ({
+      ...each,
+      agentFingerprint,
+    });
+    const runs = [
+      ...baseline(),
+      ...recent(6, 0.84).map(on('config_most')),
+      ...recent(3, 0.84).map(on(null)),
+      run(0.84, 0, { agentFingerprint: 'config_newest' }),
+    ];
+
+    expect(found(runs)?.agentFingerprint).toBe('config_most');
+  });
+
+  it('names no agent config when no recent run has one', () => {
+    const runs = [
+      ...baseline(),
+      ...recent(10, 0.84).map((each) => ({ ...each, agentFingerprint: null })),
+    ];
+
+    expect(found(runs)?.agentFingerprint).toBeNull();
+  });
+
+  it('writes a cost in a currency it cannot format as the amount and the code', () => {
+    const inCredits = (each: UsageRun): UsageRun => ({
+      ...each,
+      cost: each.cost && { amount: each.cost.amount, currency: 'credits' },
+    });
+    const finding = found([...baseline(), ...recent(10, 1.4)].map(inCredits));
+
+    expect(finding?.summary).toBe(
+      'Implementation costs 1.40 credits per accepted run, 4.4× its baseline of 0.32 credits',
+    );
+  });
+
+  it('quotes the token split, model, effort and the runs that cost most', () => {
+    const costly = run(3.1, 2, { model: 'claude-opus-4-5', effort: 'high' });
+    const finding = found([...baseline(), ...recent(9, 0.84), costly]);
+
+    expect(finding?.facts).toEqual([
+      { label: 'Cost per accepted run', value: '$1.07 over the last 10 runs' },
+      { label: 'Baseline', value: '$0.32 over the 30 runs before' },
+      { label: 'Accepted runs', value: '10 of 10' },
+      { label: 'Input tokens', value: '12.0k per run' },
+      { label: 'Output tokens', value: '800 per run' },
+      { label: 'Cache read tokens', value: '40.0k per run' },
+      { label: 'Cache write tokens', value: '2.0k per run' },
+      { label: 'Model', value: 'claude-sonnet-4-5, claude-opus-4-5' },
+      { label: 'Effort', value: 'medium, high' },
+    ]);
+    expect(finding?.examples).toHaveLength(3);
+    expect(finding?.examples[0]).toEqual({
+      runId: costly.runId,
+      taskId: costly.taskId,
+      note: '$3.10, accepted',
+    });
+  });
+
+  it('reports nothing just under twice the baseline', () => {
+    expect(found([...baseline(), ...recent(10, 0.639)])).toBeNull();
+  });
+
+  it('needs 5 recent runs on more than one task', () => {
+    expect(found([...baseline(), ...recent(4, 2)])).toBeNull();
+
+    const oneTask = recent(10, 2).map((each) => ({
+      ...each,
+      taskId: TaskId.of('task_only'),
+    }));
+
+    expect(found([...baseline(), ...oneTask])).toBeNull();
+  });
+
+  it('needs a baseline of its own to compare with', () => {
+    expect(found([...baseline(9), ...recent(10, 2)])).toBeNull();
+  });
+
+  it('measures a window with no accepted run by its whole cost, as one accepted run', () => {
+    const refused = recent(10, 0.1).map((each) => ({
+      ...each,
+      accepted: false,
+    }));
+    const finding = found([...baseline(), ...refused]);
+
+    expect(finding?.measure.value).toBe(1);
+    expect(finding?.summary).toBe(
+      'Implementation costs $1.00 over 10 runs with none accepted, 3.1× its baseline of $0.32 per accepted run',
+    );
+    expect(finding?.facts).toContainEqual({
+      label: 'Cost with no run accepted',
+      value: '$1.00 over the last 10 runs, none of them accepted',
+    });
+  });
+
+  it('finds nothing when no baseline run was accepted, as there is no cost per accepted run to compare with', () => {
+    const refused = baseline(30, 0.001).map((each) => ({
+      ...each,
+      accepted: false,
+    }));
+
+    expect(found([...refused, ...recent(10, 2)])).toBeNull();
+    expect(
+      found([
+        ...refused,
+        ...recent(10, 0.1).map((each) => ({ ...each, accepted: false })),
+      ]),
+    ).toBeNull();
+  });
+
+  it('measures a baseline with one accepted run by its whole cost', () => {
+    const before = baseline(30, 0.01).map((each, index) => ({
+      ...each,
+      accepted: index === 0,
+    }));
+    const finding = found([...before, ...recent(10, 0.84)]);
+
+    expect(finding?.summary).toBe(
+      'Implementation costs $0.84 per accepted run, 2.8× its baseline of $0.30',
+    );
+  });
+
+  it('counts only runs from the last 14 days as recent', () => {
+    const later = new Date(NOW.getTime() + COST_OUTLIER_RECENT_WITHIN_MS);
+
+    expect(found([...baseline(), ...recent(10, 2)], later)).toBeNull();
+  });
+
+  it('leaves out runs without a price', () => {
+    const unpriced = recent(10, 2).map((each) => ({ ...each, cost: null }));
+
+    expect(found([...baseline(), ...unpriced])).toBeNull();
+  });
+
+  it('only ever reports a finding past its threshold and evidence minimum, whatever the order of runs', () => {
+    const runOf = fc.record({
+      cost: fc.constantFrom(0.1, 0.3, 0.9, 2.5),
+      hoursAgo: fc.integer({ min: 0, max: 900 }),
+      task: fc.constantFrom('a', 'b', 'c'),
+      accepted: fc.boolean(),
+    });
+
+    fc.assert(
+      fc.property(
+        fc.array(runOf, { minLength: 0, maxLength: 60 }),
+        (described) => {
+          const runs = described.map((each, index) => ({
+            ...run(each.cost, each.hoursAgo, { accepted: each.accepted }),
+            runId: RunId.of(`run_${String(index).padStart(3, '0')}`),
+            taskId: TaskId.of(`task_${each.task}`),
+          }));
+          const finding = found(runs);
+          const again = found([...runs].reverse());
+
+          return finding === null
+            ? again === null
+            : again !== null &&
+                again.equals(finding) &&
+                finding.measure.value >= finding.measure.threshold &&
+                finding.runs >= 5 &&
+                finding.tasks >= 2;
+        },
+      ),
+    );
+  });
+});
+
+describe('settling a cost outlier after its fix', () => {
+  const FIXED = new Date(NOW.getTime() - 24 * HOUR_MS);
+
+  const scopeOf = (finding: UsageFinding, now = NOW) =>
+    costOutlierSettleScope({ finding, fixingSince: FIXED, now });
+
+  const settled = (afterFix: readonly UsageRun[], scope = scopeOf(outlier())) =>
+    costOutlierSettling({
+      station: STATION,
+      afterFix,
+      finding: outlier(),
+      scope,
+    });
+
+  const onNewConfig = (count: number, cost: number): UsageRun[] =>
+    recent(count, cost).map((each) => ({
+      ...each,
+      agentFingerprint: 'config_new',
+    }));
+
+  const onOneTask = (runs: readonly UsageRun[]): UsageRun[] =>
+    runs.map((each) => ({ ...each, taskId: TaskId.of('task_only') }));
+
+  it('waits for 10 runs on a new config after the fix, and says how many it has', () => {
+    expect(settled(onNewConfig(9, 0.1))).toEqual({
+      kind: 'waiting',
+      progress: { runs: 9, waitingFor: 'runs-on-new-config' },
+    });
+  });
+
+  it('counts no run still on the config the pattern was found on, nor a run of an unknown config', () => {
+    const old = recent(10, 0.1);
+    const unknown = recent(10, 0.1).map((each) => ({
+      ...each,
+      agentFingerprint: null,
+    }));
+
+    expect(settled([...old, ...unknown])).toEqual({
+      kind: 'waiting',
+      progress: { runs: 0, waitingFor: 'runs-on-new-config' },
+    });
+    expect(settled([...old, ...onNewConfig(10, 0.1)])).toEqual({
+      kind: 'under',
+    });
+  });
+
+  it('counts the runs of any config once the fix is older than the bound', () => {
+    const scope = scopeOf(
+      outlier(),
+      new Date(FIXED.getTime() + 14 * 24 * HOUR_MS),
+    );
+
+    expect(scope).toEqual({ onAnyConfig: true, otherThan: null });
+    expect(
+      scopeOf(outlier(), new Date(FIXED.getTime() + 13 * 24 * HOUR_MS)),
+    ).toEqual({
+      onAnyConfig: false,
+      otherThan: 'config_old',
+    });
+    expect(settled(recent(10, 0.1), scope)).toEqual({ kind: 'under' });
+    expect(settled(recent(9, 0.1), scope)).toEqual({
+      kind: 'waiting',
+      progress: { runs: 9, waitingFor: 'runs' },
+    });
+    expect(settled(recent(10, 0.9), scope).kind).toBe('over');
+  });
+
+  it('waits for the bound when the finding names no config', () => {
+    const finding = UsageFinding.of({ ...outlier(), agentFingerprint: null });
+
+    expect(scopeOf(finding)).toBeNull();
+    expect(
+      costOutlierSettling({
+        station: STATION,
+        afterFix: onNewConfig(10, 0.1),
+        finding,
+        scope: null,
+      }),
+    ).toEqual({ kind: 'waiting', progress: { runs: 0, waitingFor: 'time' } });
+  });
+
+  it('counts no unpriced run toward the window', () => {
+    const unpriced = onNewConfig(5, 0.1).map((each) => ({
+      ...each,
+      cost: null,
+    }));
+
+    expect(settled([...unpriced, ...onNewConfig(9, 0.1)])).toEqual({
+      kind: 'waiting',
+      progress: { runs: 9, waitingFor: 'runs-on-new-config' },
+    });
+  });
+
+  it('settles when the first 10 runs on the new config are back under the threshold', () => {
+    expect(settled(onNewConfig(10, 0.63))).toEqual({ kind: 'under' });
+  });
+
+  it('judges the first 10 runs on the new config, not the latest 10', () => {
+    const first = onNewConfig(10, 0.63).map((each) => ({
+      ...each,
+      beganAt: new Date(each.beganAt.getTime() - 100 * HOUR_MS),
+    }));
+
+    expect(settled([...first, ...onNewConfig(10, 5)])).toEqual({
+      kind: 'under',
+    });
+  });
+
+  it('opens again with a new finding when the runs on the new config stay over', () => {
+    const settling = settled(onNewConfig(10, 0.9));
+
+    expect(settling.kind).toBe('over');
+    expect(settling.kind === 'over' && settling.finding.summary).toBe(
+      'Implementation costs $0.90 per accepted run, 2.8× its baseline of $0.32',
+    );
+  });
+
+  it('keeps the threshold it was found with when it opens again', () => {
+    const found = outlier();
+    const finding = UsageFinding.of({
+      ...found,
+      measure: { ...found.measure, threshold: 0.3333335 },
+    });
+    const settling = costOutlierSettling({
+      station: STATION,
+      afterFix: onNewConfig(10, 0.9),
+      finding,
+      scope: scopeOf(finding),
+    });
+
+    expect(settling.kind === 'over' && settling.finding.measure.threshold).toBe(
+      0.3333335,
+    );
+  });
+
+  it('waits for runs on another task while every run after the fix is on one task', () => {
+    const one = onOneTask(onNewConfig(12, 0.9));
+
+    const another = {
+      kind: 'waiting',
+      progress: { runs: 10, waitingFor: 'another-task' },
+    };
+
+    expect(settled(one)).toEqual(another);
+    expect(settled(onOneTask(onNewConfig(12, 0.1)))).toEqual(another);
+  });
+
+  it('grows the window until it spans more than one task, and judges that', () => {
+    const other = run(0.9, 0, {
+      agentFingerprint: 'config_new',
+      taskId: TaskId.of('task_other'),
+    });
+    const settling = settled([...onOneTask(onNewConfig(12, 0.9)), other]);
+
+    expect(settling.kind).toBe('over');
+    expect(settling.kind === 'over' && settling.finding).toMatchObject({
+      runs: 13,
+      tasks: 2,
+    });
+  });
+
+  it('opens again with a finding of the whole cost when no run after the fix was accepted', () => {
+    const refused = onNewConfig(10, 0.1).map((each) => ({
+      ...each,
+      accepted: false,
+    }));
+    const settling = settled(refused);
+
+    expect(settling.kind).toBe('over');
+    expect(settling.kind === 'over' && settling.finding.measure).toEqual({
+      value: 1,
+      threshold: 0.64,
+      unit: 'USD per accepted run',
+      currency: 'USD',
+    });
+    expect(settling.kind === 'over' && settling.finding.summary).toBe(
+      'Implementation costs $1.00 over 10 runs with none accepted, 3.1× its baseline of $0.32 per accepted run',
+    );
+    expect(settling.kind === 'over' && settling.finding.facts).toContainEqual({
+      label: 'Cost with no run accepted',
+      value: '$1.00 over the 10 runs after the fix, none of them accepted',
+    });
+  });
+
+  it('settles a window with no accepted run whose whole cost is under the threshold', () => {
+    const refused = onNewConfig(10, 0.05).map((each) => ({
+      ...each,
+      accepted: false,
+    }));
+
+    expect(settled(refused)).toEqual({ kind: 'under' });
+  });
+
+  it('cannot compare runs priced in another currency with its baseline', () => {
+    const euros = onNewConfig(10, 0.1).map((each) => ({
+      ...each,
+      cost: { amount: 0.1, currency: 'EUR' },
+    }));
+
+    expect(settled(euros)).toEqual({ kind: 'incomparable' });
+  });
+});

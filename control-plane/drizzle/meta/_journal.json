@@ -155,6 +155,27 @@
       "when": 1795947914457,
       "tag": "20261129102514_maintenance_from_corrections",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795983472671,
+      "tag": "20261129201752_rename_correction_pattern_to_pattern",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795983486240,
+      "tag": "20261129201806_patterns_from_usage",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795983495009,
+      "tag": "20261129201815_pattern_notice_subjects",
+      "breakpoints": true
     }
   ]
 }

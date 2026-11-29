@@ -1,10 +1,10 @@
 import { RecordHistoryCheckHandler } from '@maintenance/application/commands/handlers/record-history-check.handler';
 import { RecordHistoryCheckCommand } from '@maintenance/application/commands/record-history-check.command';
 import type { CheckedRuns } from '@maintenance/application/services/checked-runs.service';
-import type { CorrectionPattern } from '@maintenance/domain/aggregates/correction-pattern.aggregate';
-import { aFiledPattern } from '@maintenance/domain/aggregates/correction-pattern.fake-spec';
-import { CorrectionPatternVersionConflictError } from '@maintenance/domain/exceptions/correction-pattern-version-conflict.error';
-import type { CorrectionPatternRepository } from '@maintenance/domain/repositories/correction-pattern.repository';
+import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { aFiledPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
+import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
+import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { describe, expect, it } from 'vitest';
 
@@ -22,18 +22,18 @@ const COMMAND = new RecordHistoryCheckCommand('run_1', 'runner_1', 'npm test', [
 const handlerWith = (conflicts: number) => {
   const read = aFiledPattern('pattern_1', AT);
   const latest = aFiledPattern('pattern_1', AT);
-  const saved: CorrectionPattern[] = [];
+  const saved: Pattern[] = [];
   let refused = 0;
   const handler = new RecordHistoryCheckHandler(
     partial<CheckedRuns>({
       held: async () => ({ pattern: read, setups: new Map() }),
     }),
-    partial<CorrectionPatternRepository>({
+    partial<PatternRepository>({
       find: async () => latest,
       save: async (pattern) => {
         if (refused < conflicts) {
           refused += 1;
-          throw new CorrectionPatternVersionConflictError();
+          throw new PatternVersionConflictError();
         }
         saved.push(pattern);
       },
@@ -59,7 +59,7 @@ describe('recording a history check', () => {
     const { handler, saved } = handlerWith(3);
 
     await expect(handler.execute(COMMAND)).rejects.toThrow(
-      new CorrectionPatternVersionConflictError().message,
+      new PatternVersionConflictError().message,
     );
     expect(saved).toEqual([]);
   });

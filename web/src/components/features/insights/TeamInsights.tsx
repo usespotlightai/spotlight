@@ -9,6 +9,7 @@ import { PeopleTab } from '@/components/features/insights/PeopleTab';
 import { ProductivityTab } from '@/components/features/insights/ProductivityTab';
 import { ToolsAndSkillsTab } from '@/components/features/insights/ToolsAndSkillsTab';
 import { TracesFilters } from '@/components/features/insights/TracesFilters';
+import { PatternPanelHost } from '@/components/features/maintenance/PatternPanelHost';
 import { PatternsTab } from '@/components/features/maintenance/PatternsTab';
 import { TraceList } from '@/components/features/trace/list/TraceList';
 import { useLines } from '@/hooks/api/useLines';
@@ -18,6 +19,8 @@ import {
   stationNamesOf,
   viewOf,
 } from '@/lib/insights';
+
+const MAIN = 'flex w-full flex-1 flex-col gap-3 px-3 pt-3 pb-6';
 
 type TeamInsightsProps = {
   slug: string;
@@ -47,6 +50,12 @@ export function TeamInsights({ slug, teamId }: TeamInsightsProps) {
           filters={<TracesFilters teamId={teamId} />}
           onEveryTrace={() => onView({ ...view, filter: {} })}
         />
+      ) : view.tab === 'patterns' ? (
+        <PatternPanelHost slug={slug} teamId={teamId}>
+          <main className={MAIN}>
+            <PatternsTab slug={slug} teamId={teamId} />
+          </main>
+        </PatternPanelHost>
       ) : (
         <BeforeAfterHost
           slug={slug}
@@ -54,7 +63,7 @@ export function TeamInsights({ slug, teamId }: TeamInsightsProps) {
           period={view.period}
           names={names}
         >
-          <main className="flex w-full flex-1 flex-col gap-3 px-3 pt-3 pb-6">
+          <main className={MAIN}>
             {view.tab === 'overview' && <OverviewTab {...shared} />}
             {view.tab === 'cost' && <CostTab {...shared} />}
             {view.tab === 'people' && (
@@ -71,9 +80,6 @@ export function TeamInsights({ slug, teamId }: TeamInsightsProps) {
             )}
             {view.tab === 'stations' && <EveryStationView {...shared} />}
             {view.tab === 'tools' && <ToolsAndSkillsTab {...shared} />}
-            {view.tab === 'patterns' && (
-              <PatternsTab slug={slug} teamId={teamId} />
-            )}
           </main>
         </BeforeAfterHost>
       )}

@@ -1,7 +1,10 @@
-import { PATTERN_STATES } from '@maintenance/domain/aggregates/correction-pattern.aggregate';
+import { PATTERN_STATES } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
 import { CHECK_OUTCOMES } from '@maintenance/domain/value-objects/history-check';
+import { PATTERN_SOURCES } from '@maintenance/domain/value-objects/pattern-source';
 import { PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
+import { USAGE_DETECTORS } from '@maintenance/domain/value-objects/usage-detector';
+import { USAGE_WAITING_FOR } from '@maintenance/domain/value-objects/usage-settling';
 import { amount, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
@@ -20,6 +23,9 @@ import {
 export const correctionSource = pgEnum('correction_source', CORRECTION_SOURCES);
 export const patternType = pgEnum('pattern_type', PATTERN_TYPES);
 export const patternState = pgEnum('pattern_state', PATTERN_STATES);
+export const patternSource = pgEnum('pattern_source', PATTERN_SOURCES);
+export const usageDetector = pgEnum('usage_detector', USAGE_DETECTORS);
+export const usageWaitingFor = pgEnum('usage_waiting_for', USAGE_WAITING_FOR);
 export const patternRouteKind = pgEnum('pattern_route', [
   'task',
   'search',
@@ -35,6 +41,26 @@ export interface CheckedCorrectionColumn {
   readonly outcome: (typeof CHECK_OUTCOMES)[number];
   readonly paths: readonly string[];
   readonly pathsOmitted: number;
+}
+
+export interface UsageFindingColumn {
+  readonly measure: {
+    readonly value: number;
+    readonly threshold: number;
+    readonly unit: string;
+    readonly currency: string | null;
+  };
+  readonly runs: number;
+  readonly tasks: number;
+  readonly from: string;
+  readonly to: string;
+  readonly agentFingerprint: string | null;
+  readonly facts: readonly { readonly label: string; readonly value: string }[];
+  readonly examples: readonly {
+    readonly runId: string;
+    readonly taskId: string;
+    readonly note: string;
+  }[];
 }
 
 export const correction = pgTable(
@@ -83,8 +109,8 @@ export const correction = pgTable(
   ],
 );
 
-export const correctionPattern = pgTable(
-  'correction_pattern',
+export const pattern = pgTable(
+  'pattern',
   {
     id: text('id').primaryKey(),
     workspaceId: text('workspace_id').notNull(),
@@ -93,6 +119,12 @@ export const correctionPattern = pgTable(
     key: text('key').notNull(),
     summary: text('summary').notNull(),
     type: patternType('type').notNull(),
+    source: patternSource('source').notNull(),
+    detector: usageDetector('detector'),
+    stationId: text('station_id'),
+    finding: jsonb('finding').$type<UsageFindingColumn>(),
+    settlingRuns: integer('settling_runs'),
+    settlingWaitingFor: usageWaitingFor('settling_waiting_for'),
     state: patternState('state').notNull(),
     routeKind: patternRouteKind('route_kind'),
     routeTaskId: text('route_task_id'),
@@ -113,17 +145,33 @@ export const correctionPattern = pgTable(
     version: integer('version').notNull().default(0),
   },
   (table) => [
-    uniqueIndex('correction_pattern_line_key_idx').on(table.lineId, table.key),
-    index('correction_pattern_route_task_idx').on(table.routeTaskId),
-    index('correction_pattern_team_idx').on(table.teamId),
-    index('correction_pattern_workspace_idx').on(table.workspaceId),
+    uniqueIndex('pattern_line_source_key_idx').on(
+      table.lineId,
+      table.source,
+      table.key,
+    ),
+    index('pattern_route_task_idx').on(table.routeTaskId),
+    index('pattern_team_idx').on(table.teamId),
+    index('pattern_workspace_idx').on(table.workspaceId),
     check(
-      'correction_pattern_dismissal_whole',
+      'pattern_dismissal_whole',
       sql`(${table.state} = 'dismissed') = (${table.dismissedUntil} is not null)`,
     ),
     check(
-      'correction_pattern_search_claim_while_surfaced',
+      'pattern_search_claim_while_surfaced',
       sql`${table.searchClaimedAt} is null or ${table.state} = 'surfaced'`,
+    ),
+    check(
+      'pattern_usage_whole',
+      sql`(${table.source} = 'usage') = (${table.detector} is not null) and (${table.source} = 'usage') = (${table.stationId} is not null) and (${table.source} = 'usage') = (${table.finding} is not null)`,
+    ),
+    check(
+      'pattern_settling_while_fixing',
+      sql`(${table.settlingRuns} is null) = (${table.settlingWaitingFor} is null) and (${table.settlingRuns} is not null) = (${table.source} = 'usage' and ${table.state} = 'fixing') and (${table.settlingRuns} is null or ${table.settlingRuns} >= 0)`,
+    ),
+    check(
+      'pattern_history_check_of_corrections',
+      sql`${table.source} = 'corrections' or ${table.checkCommand} is null`,
     ),
   ],
 );
@@ -133,7 +181,7 @@ export const patternMember = pgTable(
   {
     patternId: text('pattern_id')
       .notNull()
-      .references(() => correctionPattern.id, { onDelete: 'cascade' }),
+      .references(() => pattern.id, { onDelete: 'cascade' }),
     correctionId: text('correction_id').notNull(),
     taskId: text('task_id').notNull(),
     stationId: text('station_id').notNull(),

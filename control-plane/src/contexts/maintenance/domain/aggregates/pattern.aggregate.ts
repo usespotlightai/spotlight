@@ -1,0 +1,955 @@
+import { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
+import { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
+import {
+  PatternSurfaced,
+  type SurfacedEvidence,
+} from '@maintenance/domain/events/pattern-surfaced.event';
+import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
+import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
+import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import type { PatternRoute } from '@maintenance/domain/value-objects/pattern-route';
+import type { PatternSource } from '@maintenance/domain/value-objects/pattern-source';
+import type { PatternType } from '@maintenance/domain/value-objects/pattern-type';
+import {
+  USAGE_DETECTOR_RULES,
+  type UsageDetector,
+} from '@maintenance/domain/value-objects/usage-detector';
+import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
+import type { UsageSettlingProgress } from '@maintenance/domain/value-objects/usage-settling';
+import { EventRecorder } from '@shared-kernel/domain/event-recorder';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const READY_CORRECTIONS = 3;
+
+const READY_TASKS = 2;
+
+export const READY_WITHIN_MS = 14 * DAY_MS;
+
+export type PatternFilingBlock = 'not-waiting' | 'search-asked';
+
+export const RESOLVED_AFTER_MS = 30 * DAY_MS;
+
+export const DISMISSED_FOR_MS = 90 * DAY_MS;
+
+export const WITHDRAWN_UNSEEN_MS = 30 * DAY_MS;
+
+const COMEBACK_TIMES = 2;
+
+export const SEARCH_CLAIM_MS = 10 * 60 * 1_000;
+
+export const PATTERN_STATES = [
+  'watching',
+  'surfaced',
+  'filed',
+  'fixing',
+  'resolved',
+  'dismissed',
+] as const;
+
+export type PatternState = (typeof PATTERN_STATES)[number];
+
+export interface PatternMember {
+  readonly correctionId: CorrectionId;
+  readonly taskId: TaskId;
+  readonly stationId: StationId;
+  readonly at: Date;
+}
+
+export interface PatternDismissal {
+  readonly by: UserId | null;
+  readonly at: Date;
+  readonly until: Date;
+}
+
+export interface PatternHistory {
+  readonly filed: number;
+  readonly merged: number;
+  readonly closed: number;
+  readonly dismissed: number;
+}
+
+export interface FixPullRequest {
+  readonly merged: boolean;
+  readonly closed: boolean;
+}
+
+const NO_HISTORY: PatternHistory = {
+  filed: 0,
+  merged: 0,
+  closed: 0,
+  dismissed: 0,
+};
+
+export interface PatternTally {
+  readonly seen: number;
+  readonly tasks: number;
+}
+
+export interface CorrectionEvidence {
+  readonly source: 'corrections';
+  readonly members: readonly PatternMember[];
+  readonly historyCheck: HistoryCheck | null;
+}
+
+export interface UsageEvidence {
+  readonly source: 'usage';
+  readonly detector: UsageDetector;
+  readonly stationId: StationId;
+  readonly finding: UsageFinding;
+  readonly settling: UsageSettlingProgress | null;
+}
+
+export type PatternEvidence = CorrectionEvidence | UsageEvidence;
+
+export type UsageSettling =
+  | { readonly kind: 'waiting'; readonly progress: UsageSettlingProgress }
+  | { readonly kind: 'under' }
+  | { readonly kind: 'over'; readonly finding: UsageFinding }
+  | { readonly kind: 'incomparable' };
+
+interface PatternFields {
+  readonly id: PatternId;
+  readonly workspaceId: WorkspaceId;
+  readonly teamId: TeamId;
+  readonly lineId: LineId;
+  readonly key: string;
+  readonly summary: string;
+  readonly type: PatternType;
+  readonly evidence: PatternEvidence;
+  readonly state: PatternState;
+  readonly route: PatternRoute | null;
+  readonly surfacedAt: Date | null;
+  readonly fixingSince: Date | null;
+  readonly searchClaimedAt: Date | null;
+  readonly dismissal: PatternDismissal | null;
+  readonly history: PatternHistory;
+  readonly version: number;
+}
+
+interface PatternPlace {
+  readonly id: PatternId;
+  readonly workspaceId: WorkspaceId;
+  readonly teamId: TeamId;
+  readonly lineId: LineId;
+}
+
+const tallyOf = (members: readonly PatternMember[]): PatternTally => ({
+  seen: members.length,
+  tasks: new Set(members.map((each) => each.taskId.value)).size,
+});
+
+const readyBy = (tally: PatternTally, times = 1): boolean =>
+  tally.seen >= READY_CORRECTIONS * times && tally.tasks >= READY_TASKS;
+
+const counted = (count: number): boolean =>
+  Number.isSafeInteger(count) && count >= 0;
+
+const inconsistent = (reason: string): InconsistentStateError =>
+  new InconsistentStateError('pattern', reason);
+
+const ensureMeetsItsRule = (finding: UsageFinding): void => {
+  const { evidence } = USAGE_DETECTOR_RULES[finding.detector];
+
+  if (finding.runs < evidence.runs || finding.tasks < evidence.tasks) {
+    throw new InvalidPatternError(
+      `is found by a ${finding.detector} only on ${evidence.runs} runs of ${evidence.tasks} tasks`,
+    );
+  }
+};
+
+const ensureConsistentEvidence = (fields: PatternFields): void => {
+  const { evidence } = fields;
+
+  if (evidence.source === 'corrections') {
+    if (evidence.members.length === 0) {
+      throw inconsistent('comes from corrections and has none');
+    }
+
+    return;
+  }
+
+  const { finding } = evidence;
+
+  if (!finding.stationId.equals(evidence.stationId)) {
+    throw inconsistent('has a finding of another station');
+  }
+
+  if (finding.key !== fields.key || finding.summary !== fields.summary) {
+    throw inconsistent('has a key or summary its finding does not give');
+  }
+
+  if ((fields.state === 'fixing') !== (evidence.settling !== null)) {
+    throw inconsistent(
+      'settles by its measure without being fixed, or the other way round',
+    );
+  }
+
+  if (evidence.settling && !counted(evidence.settling.runs)) {
+    throw inconsistent('counts a negative or broken number of runs settling');
+  }
+};
+
+const startedSettling = (finding: UsageFinding): UsageSettlingProgress => ({
+  runs: 0,
+  waitingFor: finding.agentFingerprint === null ? 'time' : 'runs-on-new-config',
+});
+
+const sameProgress = (
+  a: UsageSettlingProgress | null,
+  b: UsageSettlingProgress,
+): boolean => a?.runs === b.runs && a.waitingFor === b.waitingFor;
+
+const settlingKept = (fields: PatternFields): PatternEvidence => {
+  const { evidence } = fields;
+
+  if (evidence.source === 'corrections') {
+    return evidence;
+  }
+
+  if (fields.state !== 'fixing') {
+    return evidence.settling === null
+      ? evidence
+      : { ...evidence, settling: null };
+  }
+
+  return evidence.settling === null
+    ? { ...evidence, settling: startedSettling(evidence.finding) }
+    : evidence;
+};
+
+export class Pattern extends EventRecorder {
+  private constructor(
+    private readonly s: PatternFields,
+    readonly isWithdrawn = false,
+  ) {
+    super();
+  }
+
+  static ofCorrection(
+    input: PatternPlace & {
+      key: string;
+      summary: string;
+      type: PatternType;
+      member: PatternMember;
+      surfaces: boolean;
+    },
+  ): Pattern {
+    const watching = Pattern.watching(input, {
+      key: input.key,
+      summary: input.summary,
+      type: input.type,
+      evidence: {
+        source: 'corrections',
+        members: [input.member],
+        historyCheck: null,
+      },
+    });
+
+    return watching.surfacedWhenReady(input.member.at, input.surfaces);
+  }
+
+  static ofFinding(
+    input: PatternPlace & {
+      finding: UsageFinding;
+      now: Date;
+      surfaces: boolean;
+    },
+  ): Pattern {
+    const { finding } = input;
+    ensureMeetsItsRule(finding);
+    const watching = Pattern.watching(input, {
+      key: finding.key,
+      summary: finding.summary,
+      type: USAGE_DETECTOR_RULES[finding.detector].type,
+      evidence: {
+        source: 'usage',
+        detector: finding.detector,
+        stationId: finding.stationId,
+        finding,
+        settling: null,
+      },
+    });
+
+    return input.surfaces ? watching.surfaced(input.now) : watching;
+  }
+
+  private static watching(
+    place: PatternPlace,
+    about: Pick<PatternFields, 'key' | 'summary' | 'type' | 'evidence'>,
+  ): Pattern {
+    return new Pattern({
+      id: place.id,
+      workspaceId: place.workspaceId,
+      teamId: place.teamId,
+      lineId: place.lineId,
+      ...about,
+      state: 'watching',
+      route: null,
+      surfacedAt: null,
+      fixingSince: null,
+      searchClaimedAt: null,
+      dismissal: null,
+      history: NO_HISTORY,
+      version: 0,
+    });
+  }
+
+  static rehydrate(fields: PatternFields): Pattern {
+    if (fields.version < 0) {
+      throw inconsistent('has a negative version');
+    }
+
+    ensureConsistentEvidence(fields);
+
+    if ((fields.state === 'dismissed') !== (fields.dismissal !== null)) {
+      throw inconsistent(
+        'is dismissed without a dismissal, or the other way round',
+      );
+    }
+
+    const { history } = fields;
+
+    if (
+      [history.filed, history.merged, history.closed, history.dismissed].some(
+        (each) => !Number.isInteger(each) || each < 0,
+      ) ||
+      history.merged + history.closed > history.filed
+    ) {
+      throw inconsistent(
+        'has a negative history or more fixes ended than filed',
+      );
+    }
+
+    if (fields.searchClaimedAt !== null && fields.state !== 'surfaced') {
+      throw inconsistent(
+        'holds a station search claim while it does not wait for the team',
+      );
+    }
+
+    if (fields.state === 'filed' && fields.route?.kind !== 'task') {
+      throw inconsistent('is filed without its task');
+    }
+
+    return new Pattern(fields);
+  }
+
+  get id(): PatternId {
+    return this.s.id;
+  }
+
+  get workspaceId(): WorkspaceId {
+    return this.s.workspaceId;
+  }
+
+  get teamId(): TeamId {
+    return this.s.teamId;
+  }
+
+  get lineId(): LineId {
+    return this.s.lineId;
+  }
+
+  get key(): string {
+    return this.s.key;
+  }
+
+  get summary(): string {
+    return this.s.summary;
+  }
+
+  get type(): PatternType {
+    return this.s.type;
+  }
+
+  get evidence(): PatternEvidence {
+    return this.s.evidence;
+  }
+
+  get source(): PatternSource {
+    return this.s.evidence.source;
+  }
+
+  get members(): readonly PatternMember[] {
+    return this.s.evidence.source === 'corrections'
+      ? this.s.evidence.members
+      : [];
+  }
+
+  get historyCheck(): HistoryCheck | null {
+    return this.s.evidence.source === 'corrections'
+      ? this.s.evidence.historyCheck
+      : null;
+  }
+
+  get state(): PatternState {
+    return this.s.state;
+  }
+
+  get route(): PatternRoute | null {
+    return this.s.route;
+  }
+
+  get surfacedAt(): Date | null {
+    return this.s.surfacedAt;
+  }
+
+  get fixingSince(): Date | null {
+    return this.s.fixingSince;
+  }
+
+  get searchClaimedAt(): Date | null {
+    return this.s.searchClaimedAt;
+  }
+
+  get dismissal(): PatternDismissal | null {
+    return this.s.dismissal;
+  }
+
+  get history(): PatternHistory {
+    return this.s.history;
+  }
+
+  get version(): number {
+    return this.s.version;
+  }
+
+  get tally(): PatternTally {
+    const { evidence } = this.s;
+
+    return evidence.source === 'corrections'
+      ? tallyOf(evidence.members)
+      : { seen: evidence.finding.runs, tasks: evidence.finding.tasks };
+  }
+
+  get lastSeenAt(): Date {
+    const { evidence } = this.s;
+
+    return evidence.source === 'corrections'
+      ? new Date(Math.max(...evidence.members.map((each) => each.at.getTime())))
+      : evidence.finding.to;
+  }
+
+  get fixedIn(): TaskId | null {
+    return this.s.route?.kind === 'task' ? this.s.route.taskId : null;
+  }
+
+  get holdsSlot(): boolean {
+    return this.s.state === 'filed' && this.s.route?.kind === 'task';
+  }
+
+  recentTally(now: Date): PatternTally {
+    const { evidence } = this.s;
+
+    return evidence.source === 'corrections'
+      ? tallyOf(
+          evidence.members.filter(
+            (each) => now.getTime() - each.at.getTime() <= READY_WITHIN_MS,
+          ),
+        )
+      : this.tally;
+  }
+
+  rank(now: Date): number {
+    const { evidence } = this.s;
+
+    if (evidence.source === 'usage') {
+      return (
+        evidence.finding.measure.value / evidence.finding.measure.threshold
+      );
+    }
+
+    const recent = this.recentTally(now);
+
+    return (recent.seen / READY_CORRECTIONS) * (recent.tasks / READY_TASKS);
+  }
+
+  has(correctionId: CorrectionId): boolean {
+    return this.members.some((each) => each.correctionId.equals(correctionId));
+  }
+
+  joined(member: PatternMember, surfaces: boolean): Pattern {
+    const evidence = this.correctionEvidence('joins only corrections');
+
+    if (this.has(member.correctionId)) {
+      return this;
+    }
+
+    const joined = this.with({
+      evidence: { ...evidence, members: [...evidence.members, member] },
+    });
+
+    switch (this.s.state) {
+      case 'watching':
+        return joined.surfacedWhenReady(member.at, surfaces);
+      case 'surfaced':
+      case 'filed':
+        return joined;
+      case 'fixing':
+      case 'resolved':
+        return this.correctsAfterFix(member)
+          ? joined.reopened(member.at)
+          : joined;
+      case 'dismissed':
+        return joined.comebackWhenDue(member.at, surfaces);
+    }
+  }
+
+  measured(
+    finding: UsageFinding | null,
+    now: Date,
+    surfaces: boolean,
+  ): Pattern {
+    const evidence = this.usageEvidence('is measured only from usage');
+
+    if (!finding) {
+      return this.s.state === 'watching' &&
+        now.getTime() - evidence.finding.to.getTime() >= WITHDRAWN_UNSEEN_MS
+        ? this.withdrawn()
+        : this;
+    }
+
+    if (finding.key !== this.s.key) {
+      throw new InvalidPatternError(
+        'is measured only by the detector and station that found it',
+      );
+    }
+
+    ensureMeetsItsRule(finding);
+
+    switch (this.s.state) {
+      case 'watching':
+        return surfaces
+          ? this.foundAgain(finding).surfaced(now)
+          : this.foundAgain(finding);
+      case 'surfaced':
+      case 'filed':
+        return this.foundAgain(finding);
+      case 'fixing':
+        return this;
+      case 'resolved':
+        return this.measuresAfterFix(finding)
+          ? this.foundAgain(finding).reopened(now)
+          : this;
+      case 'dismissed':
+        return surfaces && this.comesBack(finding, now)
+          ? this.foundAgain(finding).surfaced(now)
+          : this.foundAgain(finding);
+    }
+  }
+
+  settledBy(settling: UsageSettling, now: Date): Pattern {
+    const evidence = this.usageEvidence(
+      'settles by its measure only from usage',
+    );
+
+    if (this.s.state !== 'fixing') {
+      throw new InvalidPatternError(
+        `settles by its measure only while fixing, and this one is ${this.s.state}`,
+      );
+    }
+
+    switch (settling.kind) {
+      case 'waiting':
+        return sameProgress(evidence.settling, settling.progress)
+          ? this
+          : this.with({
+              evidence: { ...evidence, settling: settling.progress },
+            });
+      case 'under':
+        return this.with({ state: 'resolved' });
+      case 'incomparable':
+        return this.withdrawn();
+      case 'over':
+        ensureMeetsItsRule(settling.finding);
+
+        if (!this.measuresAfterFix(settling.finding)) {
+          throw new InvalidPatternError(
+            'opens again by its measure only on runs after its fix',
+          );
+        }
+
+        return this.foundAgain(settling.finding).reopened(now);
+    }
+  }
+
+  filingBlock(now: Date): PatternFilingBlock | null {
+    if (this.s.state !== 'surfaced') {
+      return 'not-waiting';
+    }
+
+    return this.s.searchClaimedAt &&
+      now.getTime() - this.s.searchClaimedAt.getTime() < SEARCH_CLAIM_MS
+      ? 'search-asked'
+      : null;
+  }
+
+  ensureFileable(now: Date): void {
+    switch (this.filingBlock(now)) {
+      case 'not-waiting':
+        throw new InvalidPatternError(
+          `is filed only once it surfaced, and this one is ${this.s.state}`,
+        );
+      case 'search-asked':
+        throw new InvalidPatternError(
+          'is filed only once, and a station search for this one is being asked for',
+        );
+      case null:
+        return;
+    }
+  }
+
+  claimedForSearch(now: Date): Pattern {
+    this.ensureFileable(now);
+
+    if (this.s.type !== 'station') {
+      throw new InvalidPatternError(
+        `goes to a station search only when it is about a station config, and this one is about ${this.s.type}`,
+      );
+    }
+
+    return this.with({ searchClaimedAt: now });
+  }
+
+  claimReleased(claimedAt: Date): Pattern {
+    return this.holdsClaim(claimedAt)
+      ? this.with({ searchClaimedAt: null })
+      : this;
+  }
+
+  filedToSearch(claimedAt: Date, now: Date): Pattern {
+    if (!this.holdsClaim(claimedAt)) {
+      throw new InvalidPatternError(
+        'is filed to a station search only under the claim that asked for it',
+      );
+    }
+
+    return this.settledFiled({ kind: 'search' }, now);
+  }
+
+  filed(route: PatternRoute, now: Date): Pattern {
+    this.ensureFileable(now);
+
+    return this.settledFiled(route, now);
+  }
+
+  private holdsClaim(claimedAt: Date): boolean {
+    return (
+      this.s.state === 'surfaced' &&
+      this.s.searchClaimedAt?.getTime() === claimedAt.getTime()
+    );
+  }
+
+  private settledFiled(route: PatternRoute, now: Date): Pattern {
+    const history = { ...this.s.history, filed: this.s.history.filed + 1 };
+    const filed = this.with(
+      route.kind === 'task'
+        ? { state: 'filed', route, history }
+        : { state: 'fixing', route, fixingSince: now, history },
+    );
+    filed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed'));
+    return filed;
+  }
+
+  merged(now: Date): Pattern {
+    if (this.s.state !== 'filed') {
+      return this;
+    }
+
+    return this.with({
+      state: 'fixing',
+      fixingSince: now,
+      history: { ...this.s.history, merged: this.s.history.merged + 1 },
+    });
+  }
+
+  abandoned(now: Date): Pattern {
+    if (this.s.state !== 'filed') {
+      return this;
+    }
+
+    return this.dismissedAt(null, now);
+  }
+
+  followed(pullRequests: readonly FixPullRequest[], now: Date): Pattern {
+    if (
+      pullRequests.length === 0 ||
+      !pullRequests.every((each) => each.merged || each.closed)
+    ) {
+      return this;
+    }
+
+    return pullRequests.some((each) => each.merged)
+      ? this.merged(now)
+      : this.abandoned(now);
+  }
+
+  withdrawn(): Pattern {
+    if (this.isWithdrawn) {
+      return this;
+    }
+
+    const withdrawn = new Pattern(this.s, true);
+    withdrawn.inheritEvents(this);
+    withdrawn.record(new PatternSettled(this.s.id, this.s.teamId, 'withdrawn'));
+    return withdrawn;
+  }
+
+  forgot(taskId: TaskId): Pattern {
+    const { evidence } = this.s;
+
+    if (evidence.source === 'usage') {
+      const finding = evidence.finding.withoutTask(taskId);
+
+      return finding === evidence.finding
+        ? this
+        : this.with({ evidence: { ...evidence, finding } });
+    }
+
+    const kept = evidence.members.filter((each) => !each.taskId.equals(taskId));
+
+    if (kept.length === evidence.members.length) {
+      return this;
+    }
+
+    if (kept.length === 0) {
+      return this.withdrawn();
+    }
+
+    const check = evidence.historyCheck;
+    const results = check?.results.filter((each) =>
+      kept.some((member) => member.correctionId.equals(each.correctionId)),
+    );
+
+    return this.with({
+      evidence: {
+        source: 'corrections',
+        members: kept,
+        historyCheck:
+          check && results && results.length > 0
+            ? HistoryCheck.of({ command: check.command, at: check.at, results })
+            : null,
+      },
+    });
+  }
+
+  dismissed(by: UserId, now: Date): Pattern {
+    if (this.s.state !== 'surfaced') {
+      throw new InvalidPatternError(
+        `is dismissed only while it waits for the team, and this one is ${this.s.state}`,
+      );
+    }
+
+    return this.dismissedAt(by, now);
+  }
+
+  quiet(now: Date): Pattern {
+    const since = this.s.fixingSince;
+
+    if (
+      this.s.evidence.source !== 'corrections' ||
+      this.s.state !== 'fixing' ||
+      !since ||
+      now.getTime() - since.getTime() < RESOLVED_AFTER_MS
+    ) {
+      return this;
+    }
+
+    return this.with({ state: 'resolved' });
+  }
+
+  checked(check: HistoryCheck): Pattern {
+    const evidence = this.correctionEvidence(
+      'is checked against its history only when it comes from corrections',
+    );
+
+    if (this.s.state !== 'filed' && this.s.state !== 'fixing') {
+      throw new InvalidPatternError(
+        `is checked against its history only once it is filed, and this one is ${this.s.state}`,
+      );
+    }
+
+    if (!check.results.every((each) => this.has(each.correctionId))) {
+      throw new InvalidPatternError(
+        'history check reports only corrections of its pattern',
+      );
+    }
+
+    return this.with({ evidence: { ...evidence, historyCheck: check } });
+  }
+
+  private correctionEvidence(reason: string): CorrectionEvidence {
+    if (this.s.evidence.source !== 'corrections') {
+      throw new InvalidPatternError(reason);
+    }
+
+    return this.s.evidence;
+  }
+
+  private usageEvidence(reason: string): UsageEvidence {
+    if (this.s.evidence.source !== 'usage') {
+      throw new InvalidPatternError(reason);
+    }
+
+    return this.s.evidence;
+  }
+
+  private foundAgain(finding: UsageFinding): Pattern {
+    const evidence = this.usageEvidence('is measured only from usage');
+
+    if (evidence.finding.equals(finding)) {
+      return this;
+    }
+
+    return this.with({
+      summary: finding.summary,
+      evidence: { ...evidence, finding },
+    });
+  }
+
+  private measuresAfterFix(finding: UsageFinding): boolean {
+    const since = this.s.fixingSince;
+
+    return since === null || finding.from.getTime() > since.getTime();
+  }
+
+  private comesBack(finding: UsageFinding, now: Date): boolean {
+    const dismissal = this.s.dismissal;
+
+    return (
+      dismissal !== null &&
+      ((finding.from.getTime() > dismissal.at.getTime() &&
+        finding.measure.value >= finding.measure.threshold * COMEBACK_TIMES) ||
+        now.getTime() >= dismissal.until.getTime())
+    );
+  }
+
+  private correctsAfterFix(member: PatternMember): boolean {
+    const since = this.s.fixingSince;
+
+    return since === null || member.at.getTime() > since.getTime();
+  }
+
+  private dismissedAt(by: UserId | null, now: Date): Pattern {
+    const history =
+      by === null
+        ? { ...this.s.history, closed: this.s.history.closed + 1 }
+        : { ...this.s.history, dismissed: this.s.history.dismissed + 1 };
+    const dismissed = this.with({
+      history,
+      state: 'dismissed',
+      route: null,
+      fixingSince: null,
+      dismissal: {
+        by,
+        at: now,
+        until: new Date(now.getTime() + DISMISSED_FOR_MS),
+      },
+    });
+    dismissed.record(new PatternSettled(this.s.id, this.s.teamId, 'dismissed'));
+    return dismissed;
+  }
+
+  private surfacedWhenReady(now: Date, surfaces: boolean): Pattern {
+    return surfaces && readyBy(this.recentTally(now))
+      ? this.surfaced(now)
+      : this;
+  }
+
+  private comebackWhenDue(now: Date, surfaces: boolean): Pattern {
+    const dismissal = this.s.dismissal;
+
+    if (!dismissal || !surfaces) {
+      return this;
+    }
+
+    const since = tallyOf(
+      this.members.filter((each) => each.at.getTime() > dismissal.at.getTime()),
+    );
+    const due =
+      readyBy(since, COMEBACK_TIMES) ||
+      (now.getTime() >= dismissal.until.getTime() &&
+        readyBy(this.recentTally(now)));
+
+    return due ? this.surfaced(now) : this;
+  }
+
+  private reopened(now: Date): Pattern {
+    const reopened = this.surfaced(now);
+    reopened.record(
+      new PatternReopened(
+        this.s.id,
+        this.s.teamId,
+        this.fixedIn,
+        reopened.summary,
+        this.source,
+      ),
+    );
+    return reopened;
+  }
+
+  private surfacedEvidence(): SurfacedEvidence {
+    const { evidence } = this.s;
+    const tally = this.tally;
+
+    return evidence.source === 'corrections'
+      ? { source: 'corrections', corrections: tally.seen, tasks: tally.tasks }
+      : {
+          source: 'usage',
+          detector: evidence.detector,
+          runs: tally.seen,
+          tasks: tally.tasks,
+        };
+  }
+
+  private surfaced(now: Date): Pattern {
+    const { evidence } = this.s;
+    const surfaced = this.with({
+      state: 'surfaced',
+      route: null,
+      surfacedAt: now,
+      fixingSince: null,
+      dismissal: null,
+      evidence:
+        evidence.source === 'corrections'
+          ? { ...evidence, historyCheck: null }
+          : evidence,
+    });
+    surfaced.record(
+      new PatternSurfaced(
+        this.s.id,
+        this.s.workspaceId,
+        this.s.teamId,
+        this.s.lineId,
+        surfaced.summary,
+        this.s.type,
+        surfaced.surfacedEvidence(),
+      ),
+    );
+    return surfaced;
+  }
+
+  private with(change: Partial<PatternFields>): Pattern {
+    if (this.isWithdrawn) {
+      throw new InvalidPatternError('changes no more once withdrawn');
+    }
+
+    const merged = { ...this.s, ...change };
+    const next = new Pattern({
+      ...merged,
+      searchClaimedAt:
+        merged.state === 'surfaced' ? merged.searchClaimedAt : null,
+      evidence: settlingKept(merged),
+    });
+    next.inheritEvents(this);
+    return next;
+  }
+}

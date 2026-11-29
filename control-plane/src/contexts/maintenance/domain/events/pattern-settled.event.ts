@@ -3,7 +3,7 @@ import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 export class PatternSettled implements DomainEvent {
-  readonly kind = 'correction-pattern.settled';
+  readonly kind = 'pattern.settled';
 
   constructor(
     readonly patternId: PatternId,

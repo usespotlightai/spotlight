@@ -1,4 +1,4 @@
-import { CorrectionPattern } from '@maintenance/domain/aggregates/correction-pattern.aggregate';
+import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -14,8 +14,8 @@ const memberOf = (id: string, task: string, at: Date) => ({
   at,
 });
 
-export const aFiledPattern = (id: string, at: Date): CorrectionPattern =>
-  CorrectionPattern.started({
+export const aFiledPattern = (id: string, at: Date): Pattern =>
+  Pattern.ofCorrection({
     id: PatternId.of(id),
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
@@ -30,5 +30,5 @@ export const aFiledPattern = (id: string, at: Date): CorrectionPattern =>
     .joined(memberOf(`${id}_3`, 'task_2', at), true)
     .filed({ kind: 'task', taskId: TaskId.of(`fix_${id}`) }, at);
 
-export const aFixingPattern = (id: string, at: Date): CorrectionPattern =>
+export const aFixingPattern = (id: string, at: Date): Pattern =>
   aFiledPattern(id, at).followed([{ merged: true, closed: true }], at);

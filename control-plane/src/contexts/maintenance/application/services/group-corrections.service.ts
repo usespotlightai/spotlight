@@ -4,14 +4,14 @@ import type {
 } from '@maintenance/application/ports/correction-grouper.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
-import { CorrectionPattern } from '@maintenance/domain/aggregates/correction-pattern.aggregate';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { nextMonthStart } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
+import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
 import { TaskGroupingVersionConflictError } from '@maintenance/domain/exceptions/task-grouping-version-conflict.error';
-import type { CorrectionPatternRepository } from '@maintenance/domain/repositories/correction-pattern.repository';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { GroupingSpendRepository } from '@maintenance/domain/repositories/grouping-spend.repository';
+import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import {
   type CorrectionClassification,
@@ -63,7 +63,7 @@ export class GroupCorrections implements PendingJobsPort {
   constructor(
     private readonly groupings: TaskGroupingRepository,
     private readonly corrections: CorrectionRepository,
-    private readonly patterns: CorrectionPatternRepository,
+    private readonly patterns: PatternRepository,
     private readonly spends: GroupingSpendRepository,
     private readonly grouper: CorrectionGrouperPort,
     private readonly lines: LinesPort,
@@ -175,7 +175,9 @@ export class GroupCorrections implements PendingJobsPort {
     }
 
     const task = await this.work.task(grouping.taskId);
-    const known = await this.patterns.ofLine(grouping.lineId);
+    const known = (await this.patterns.ofLine(grouping.lineId)).filter(
+      (each) => each.source === 'corrections',
+    );
     const line = await this.lines.line(grouping.lineId);
 
     if (!task || !line) {
@@ -260,12 +262,13 @@ export class GroupCorrections implements PendingJobsPort {
     };
     const found = await this.patterns.withKey(
       correction.lineId,
+      'corrections',
       classification.key,
     );
 
     if (!found) {
       await this.patterns.add(
-        CorrectionPattern.started({
+        Pattern.ofCorrection({
           id: PatternId.of(this.ids.generate()),
           workspaceId: correction.workspaceId,
           teamId: correction.teamId,

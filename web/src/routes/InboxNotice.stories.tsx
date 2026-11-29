@@ -6,6 +6,7 @@ import {
   PATTERN_NOTICE_ID,
   PULL_REQUEST_NOTICE_ID,
   STALLED_NOTICE_ID,
+  USAGE_PATTERN_NOTICE_ID,
 } from '@/mocks/world/inbox';
 import { choice, type PageArgs, pageStory } from '@/stories/application';
 
@@ -23,7 +24,8 @@ const meta = {
       notice: choice('Notice', {
         [STALLED_NOTICE_ID]: 'Advice, unread',
         [PULL_REQUEST_NOTICE_ID]: 'Pull request, read',
-        [PATTERN_NOTICE_ID]: 'Correction pattern, unread',
+        [PATTERN_NOTICE_ID]: 'Pattern from corrections, unread',
+        [USAGE_PATTERN_NOTICE_ID]: 'Pattern from usage, unread',
       }),
     },
   }),
@@ -33,6 +35,12 @@ export default meta;
 
 export const Notices: StoryObj<typeof meta> = {};
 
-export const CorrectionPattern: StoryObj<typeof meta> = {
+export const PatternFromCorrections: StoryObj<typeof meta> = {
+  name: 'Pattern from corrections',
   args: { notice: PATTERN_NOTICE_ID },
+};
+
+export const PatternFromUsage: StoryObj<typeof meta> = {
+  name: 'Pattern from usage',
+  args: { notice: USAGE_PATTERN_NOTICE_ID },
 };
