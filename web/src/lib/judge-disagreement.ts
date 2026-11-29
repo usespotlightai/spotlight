@@ -156,8 +156,6 @@ const SAY_WHAT_WAS_WRONG_TO_SEND = 'Say what the run did wrong to send';
 
 export const NO_CLAIM_COVERS_IT = 'No claim covers it';
 
-export const CLAIM_LABEL = 'Claim';
-
 export const CLAIMS_LABEL = 'Claims';
 
 export const CLAIM_NOT_MET = 'Claim not met';

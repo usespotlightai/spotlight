@@ -59,8 +59,13 @@ describe('ProposedMemoryFacts', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('Similar to')).toBeVisible();
-    expect(screen.getByText('M-2', { exact: false })).toBeVisible();
+    expect(
+      screen.getByText(
+        (_, node) =>
+          node?.tagName === 'P' &&
+          node.textContent.startsWith('Similar to M-2:'),
+      ),
+    ).toBeVisible();
     expect(
       screen.getByText('Name each branch after its ticket.'),
     ).toBeVisible();

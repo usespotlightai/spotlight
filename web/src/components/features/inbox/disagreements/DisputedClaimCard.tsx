@@ -69,7 +69,7 @@ export function DisputedClaimCard({
       textId={textId}
     >
       {answering ? (
-        <>
+        <dl>
           <ClaimAnswerRow
             textId={textId}
             answer={draft.answer ?? undefined}
@@ -83,7 +83,7 @@ export function DisputedClaimCard({
             value={draft.note}
             onChange={(note) => setDraft((was) => ({ ...was, note }))}
           />
-        </>
+        </dl>
       ) : (
         given && <ClaimAnsweredRows answer={given} />
       )}

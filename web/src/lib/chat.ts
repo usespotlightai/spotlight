@@ -7,10 +7,7 @@ import type {
   ChatTraceResponseDto,
   ProposalResponseDto,
 } from '@/lib/api';
-import {
-  type ApprovalStatus,
-  WAITING_FOR_APPROVAL,
-} from '@/lib/approval-status';
+import { type ApprovalStatus } from '@/lib/approval-status';
 import type { JournalledRun, JournalStep, RunJournal } from '@/lib/inbox';
 import { stretchesOf } from '@/lib/journal-step';
 import { nonEmpty } from '@/lib/non-empty';
@@ -308,7 +305,7 @@ export const proposalStatusOf = (proposal: Proposal): ApprovalStatus =>
   PROPOSAL_STATUSES[proposal.state];
 
 const PROPOSAL_TITLES: Record<Proposal['state'], string> = {
-  open: WAITING_FOR_APPROVAL,
+  open: 'Create this task?',
   accepted: 'Creating the task',
   created: 'Task created',
   dismissed: 'Dismissed',

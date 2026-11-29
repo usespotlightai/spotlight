@@ -125,7 +125,7 @@ export function ProposedMemoryCard({
       />
 
       <Collapsible open={!folded} appear={false}>
-        <div className="pt-1.5">
+        <div>
           <ProposedMemoryFacts
             memory={memory}
             run={run}

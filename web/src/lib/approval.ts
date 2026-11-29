@@ -58,6 +58,13 @@ export const readsAsCode = (
     ? input.name !== HARNESS_TITLE || approval.name.endsWith(' execute')
     : CODE_INPUTS.has(input.name.toLowerCase()) || isStructured(input.value);
 
+const SENTENCE_LIMIT = 60;
+
+export const inSentence = (approval: Approval, input: ApprovalInput): boolean =>
+  !readsAsCode(approval, input) &&
+  input.value.length <= SENTENCE_LIMIT &&
+  !input.value.includes('\n');
+
 export const labelOf = (
   approval: Approval,
   input: ApprovalInput,

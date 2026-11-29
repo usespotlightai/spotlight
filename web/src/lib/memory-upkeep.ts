@@ -19,11 +19,11 @@ export const memoryUpkeepPath = (
 ): string => `${teamSectionPath(slug, teamId, 'memory')}/upkeep/${upkeepId}`;
 
 const FINDINGS: Record<UpkeepProposal['finding'], string> = {
-  'path-gone': 'The paths it names are gone',
-  'repository-gone': 'The team no longer works in its repository',
-  unused: 'No run used it in 90 days',
-  wrong: 'Another memory says otherwise',
-  overlap: 'These memories say the same thing',
+  'path-gone': 'the paths it names are gone',
+  'repository-gone': 'the team no longer works in its repository',
+  unused: 'no run used it in 90 days',
+  wrong: 'another memory says otherwise',
+  overlap: 'these memories say the same thing',
 };
 
 export const findingOf = (proposal: UpkeepProposal): string =>

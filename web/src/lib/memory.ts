@@ -92,21 +92,7 @@ export const dimmed = (memory: ProposedMemory): boolean =>
 
 type Scoped = Pick<ProposedMemory, 'scope' | 'repository' | 'paths'>;
 
-export const appliesTo = (memory: Scoped): string => {
-  const where = SCOPE_LABELS[memory.scope];
-
-  return `${where.charAt(0).toUpperCase()}${where.slice(1)}`;
-};
-
-export const memoryFilesOf = (memory: Scoped): string | null => {
-  if (!nonEmpty(memory.repository)) {
-    return null;
-  }
-
-  return memory.paths.length > 0
-    ? `${memory.paths.join(', ')} in ${memory.repository}`
-    : memory.repository;
-};
+export const scopeOf = (memory: Scoped): string => SCOPE_LABELS[memory.scope];
 
 export const proposedSummary = (
   memories: readonly ProposedMemory[],

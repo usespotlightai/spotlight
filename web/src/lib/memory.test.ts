@@ -2,14 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
 import {
-  appliesTo,
   filterOf,
   memoryCounts,
-  memoryFilesOf,
   memoryPath,
   narrowed,
   type ProposedMemory,
   paramsOf,
+  scopeOf,
   placeTreeOf,
   proposalStateOf,
   proposalTitleOf,
@@ -42,19 +41,10 @@ const memory = (over: Partial<ProposedMemory> = {}): ProposedMemory => ({
   ...over,
 });
 
-describe('appliesTo and memoryFilesOf', () => {
-  it('says where a memory applies, and the files it is about', () => {
-    expect(appliesTo(memory())).toBe('The whole team');
-    expect(memoryFilesOf(memory())).toBeNull();
-
-    const scoped = memory({
-      scope: 'station',
-      repository: 'acme/api',
-      paths: ['src/uploads.ts'],
-    });
-    expect(appliesTo(scoped)).toBe('This station');
-    expect(memoryFilesOf(scoped)).toBe('src/uploads.ts in acme/api');
-    expect(memoryFilesOf(memory({ repository: 'acme/api' }))).toBe('acme/api');
+describe('scopeOf', () => {
+  it('says where a memory applies', () => {
+    expect(scopeOf(memory())).toBe('the whole team');
+    expect(scopeOf(memory({ scope: 'station' }))).toBe('this station');
   });
 });
 

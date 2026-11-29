@@ -2,7 +2,6 @@ import { use, useState } from 'react';
 
 import { ApprovalAction } from '@/components/features/inbox/conversation/approval/ApprovalAction';
 import { ApprovalControls } from '@/components/features/inbox/conversation/approval/ApprovalControls';
-import { ApprovalFields } from '@/components/features/inbox/conversation/approval/ApprovalFields';
 import { ApprovalHeader } from '@/components/features/inbox/conversation/approval/ApprovalHeader';
 import { DecisionCard } from '@/components/shared/DecisionCard';
 import { useApproveKey } from '@/hooks/useApproveKey';
@@ -87,18 +86,19 @@ export function ApprovalCard({
           }
         />
 
-        {deciding && mode === 'editing' ? (
-          <ApprovalFields
-            approval={approval}
-            edits={edits}
-            disabled={pending}
-            onEdit={(name, value) =>
-              setEdits((was) => ({ ...was, [name]: value }))
-            }
-          />
-        ) : (
-          <ApprovalAction approval={approval} />
-        )}
+        <ApprovalAction
+          approval={approval}
+          editing={
+            deciding && mode === 'editing'
+              ? {
+                  edits,
+                  disabled: pending,
+                  onEdit: (name, value) =>
+                    setEdits((was) => ({ ...was, [name]: value })),
+                }
+              : undefined
+          }
+        />
 
         <ApprovalControls
           approval={approval}

@@ -1,12 +1,13 @@
 import { Hand } from 'lucide-react';
 
-import { StationIcon } from '@/components/features/board/column/StationIcon';
+import { StationMention } from '@/components/features/board/column/StationMention';
 import { DecisionButton } from '@/components/shared/DecisionButton';
 import { DecisionCard } from '@/components/shared/DecisionCard';
 import { DecisionControls } from '@/components/shared/DecisionControls';
 import { DecisionHeader } from '@/components/shared/DecisionHeader';
 import { DecisionTitle } from '@/components/shared/DecisionTitle';
-import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
+import { Mention } from '@/components/shared/Mention';
+import { Sentence } from '@/components/shared/Sentence';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import {
   type ChatPullRequest,
@@ -16,10 +17,14 @@ import {
   pullRequestTitleOf,
 } from '@/lib/chat';
 import { nonEmpty } from '@/lib/non-empty';
-import { stationShare } from '@/lib/station';
 import { taskPath } from '@/lib/task';
 
-const LINK = `${FACT_VALUE} -mx-1.5 rounded-md box-decoration-clone px-1.5 py-0.5 outline-none pointer-coarse:py-1.5 transition-colors hover:bg-accent focus-visible:bg-accent`;
+const LEADS: Record<ChatPullRequest['state'], string> = {
+  held: 'Hand',
+  line: 'Handed',
+  completed: 'Pull request',
+  gone: 'Pull request',
+};
 
 type ChatPullRequestCardProps = {
   slug: string;
@@ -57,45 +62,30 @@ export function ChatPullRequestCard({
         }
       />
 
-      <div className="flex flex-col gap-3 pt-1.5">
-        <dl>
-          <FactRow>
-            <dt className={FACT_LABEL}>Pull request</dt>
-            <dd>
-              <a
-                href={pullRequest.url}
-                target="_blank"
-                rel="noreferrer"
-                className={LINK}
-              >
-                {title}
-                <span className="ml-2 text-muted-foreground">
-                  {pullRequestNameOf(pullRequest.url)}
-                </span>
-              </a>
-            </dd>
-          </FactRow>
-
+      <div className="flex flex-col gap-3">
+        <Sentence>
+          {LEADS[pullRequest.state]}{' '}
+          <Mention href={pullRequest.url} title={title}>
+            {title}
+            <span className="ml-1.5 font-normal text-muted-foreground">
+              {pullRequestNameOf(pullRequest.url)}
+            </span>
+          </Mention>
           {task && nonEmpty(station) && (
-            <FactRow>
-              <dt className={FACT_LABEL}>Station</dt>
-              <dd>
-                <p className={`${FACT_VALUE} flex items-center gap-2`}>
-                  <StationIcon
-                    share={stationShare(
-                      pullRequest.stationPosition ?? 0,
-                      pullRequest.stationCount ?? 1,
-                    )}
-                    color={pullRequest.stationColor ?? undefined}
-                  />
-                  <span className="min-w-0 truncate" title={station}>
-                    {station}
-                  </span>
-                </p>
-              </dd>
-            </FactRow>
+            <>
+              {pullRequest.state === 'completed'
+                ? ' from '
+                : ' to the line at '}
+              <StationMention
+                name={station}
+                position={pullRequest.stationPosition}
+                count={pullRequest.stationCount}
+                color={pullRequest.stationColor}
+              />
+            </>
           )}
-        </dl>
+          .
+        </Sentence>
 
         {task && (
           <DecisionControls>

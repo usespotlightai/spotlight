@@ -302,16 +302,18 @@ describe('ProposedMemories', () => {
     const within_ = within(card);
     expect(within_.getByText('Retry 410s never.')).toBeVisible();
     expect(within_.getByText('Rationale')).toBeVisible();
-    expect(within_.getByText('This station')).toBeVisible();
-    expect(
-      within_.getByText('src/retries/deliver.ts in acme/worker'),
-    ).toBeVisible();
+    expect(within_.getByText('this station')).toBeVisible();
+    expect(within_.getByText('src/retries/deliver.ts')).toBeVisible();
+    expect(within_.getByText('acme/worker')).toBeVisible();
   });
 
   it('leaves out files where a memory is about none', () => {
     showing([memory({ id: 'one' })]);
 
-    expect(screen.queryByText('Files')).not.toBeInTheDocument();
+    const [card] = screen.getAllByRole('listitem');
+    expect(card.querySelector('p')).toHaveTextContent(
+      /^Remember this \S+ for the whole team, learned in /,
+    );
   });
 
   it('rejects a memory', async () => {
@@ -352,7 +354,9 @@ describe('ProposedMemories', () => {
 
     const show = screen.getByRole('button', { name: 'Show memory 1' });
     expect(show).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByText('Kind').closest('[inert]')).not.toBeNull();
+    expect(
+      document.querySelector('[data-slot="mention"]')?.closest('[inert]'),
+    ).not.toBeNull();
 
     await userEvent.click(show);
 

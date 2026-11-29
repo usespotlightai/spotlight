@@ -121,7 +121,7 @@ export function ProposedTaskCard({
       />
 
       <Collapsible open={!folded} appear={false}>
-        <div className="flex flex-col gap-3 pt-1.5">
+        <div className="flex flex-col gap-3">
           {docked ? (
             facts
           ) : (

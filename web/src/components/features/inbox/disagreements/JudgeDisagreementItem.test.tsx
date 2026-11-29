@@ -283,12 +283,11 @@ describe('JudgeDisagreementItem', () => {
     expectTitles(['Answered by you', 'Waiting for your answer']);
     expect(card(1)).toHaveTextContent('Nov 14');
     expect(
-      within(card(1)).getByText('Answer', { selector: 'dt' })
-        .nextElementSibling,
+      card(1).querySelector('[data-slot="claim-answer"]'),
     ).toHaveTextContent('The judge is right');
-    expect(
-      within(card(1)).getByText('Why', { selector: 'dt' }).nextElementSibling,
-    ).toHaveTextContent('The 410 retry is the bug.');
+    expect(card(1).querySelector('[data-slot="claim-note"]')).toHaveTextContent(
+      'The 410 retry is the bug.',
+    );
     expect(within(card(1)).queryByRole('radio')).toBeNull();
     expect(within(card(3)).getAllByRole('radio')).toHaveLength(2);
     expect(fact()).toHaveTextContent(
@@ -337,11 +336,9 @@ describe('JudgeDisagreementItem', () => {
       'You accepted this run. The judge failed it. The station’s judge changed after this run.',
     );
     expect(
-      within(card(1)).getByText('Answer', { selector: 'dt' }),
+      card(1).querySelector('[data-slot="claim-answer"]'),
     ).toBeInTheDocument();
-    expect(
-      within(card(3)).queryByText('Answer', { selector: 'dt' }),
-    ).toBeNull();
+    expect(card(3).querySelector('[data-slot="claim-answer"]')).toBeNull();
     expect(screen.queryByRole('radio')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull();
   });
@@ -373,11 +370,9 @@ describe('JudgeDisagreementItem', () => {
     showing(failedDisagreementOf());
 
     for (const each of cards()) {
-      expect(
-        within(each)
-          .getByText('Judge', { selector: 'dt' })
-          .nextElementSibling?.querySelector('[data-slot="claim-mark"]'),
-      ).toHaveTextContent('Not met');
+      expect(each.querySelector('[data-slot="claim-mark"]')).toHaveTextContent(
+        'Not met',
+      );
     }
   });
 
@@ -398,11 +393,6 @@ describe('JudgeDisagreementItem', () => {
     expect(cards()).toHaveLength(2);
     for (const each of cards()) {
       expect(each.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(2);
-      expect(
-        within(each)
-          .getByText('Judge', { selector: 'dt' })
-          .nextElementSibling?.querySelectorAll('[data-slot="skeleton"]'),
-      ).toHaveLength(2);
       expect(within(each).getAllByRole('radio')).toHaveLength(2);
     }
   });

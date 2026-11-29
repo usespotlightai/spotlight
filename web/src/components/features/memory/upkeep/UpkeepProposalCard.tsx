@@ -1,12 +1,14 @@
 import { useRef } from 'react';
-import { Link } from 'react-router';
 
 import { DecisionButton } from '@/components/shared/DecisionButton';
 import { DecisionCard } from '@/components/shared/DecisionCard';
 import { DecisionControls } from '@/components/shared/DecisionControls';
 import { DecisionHeader } from '@/components/shared/DecisionHeader';
 import { DecisionTitle } from '@/components/shared/DecisionTitle';
-import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
+import { FACT_VALUE } from '@/components/shared/FactRow';
+import { Listing } from '@/components/shared/Listing';
+import { Mention } from '@/components/shared/Mention';
+import { Sentence } from '@/components/shared/Sentence';
 import { useFocusAfterDecision } from '@/hooks/useFocusAfterDecision';
 import { KIND_LABELS, kindOf, memoryPath } from '@/lib/memory';
 import {
@@ -59,43 +61,46 @@ export function UpkeepProposalCard({
         }
       />
 
-      <dl>
-        <FactRow>
-          <dt className={FACT_LABEL}>Found</dt>
-          <dd className={FACT_VALUE}>{findingOf(proposal)}</dd>
-        </FactRow>
-        <FactRow>
-          <dt className={FACT_LABEL}>Reason</dt>
-          <dd id={reasonId} className={FACT_VALUE}>
-            {proposal.reason}
-          </dd>
-        </FactRow>
-        {proposal.memories.map((memory) => (
-          <FactRow key={memory.id}>
-            <dt className={FACT_LABEL}>
-              <Link
-                to={memoryPath(slug, teamId, memory.id)}
-                className="underline-offset-2 hover:underline"
-              >
-                {memory.handle}
-              </Link>
-            </dt>
-            <dd className={FACT_VALUE}>
+      <div className="flex flex-col gap-2">
+        <Sentence>
+          {proposal.change === 'merge' ? 'Merge' : 'Retire'}{' '}
+          <Listing
+            items={proposal.memories.map((memory) => ({
+              key: memory.id,
+              node: (
+                <Mention to={memoryPath(slug, teamId, memory.id)}>
+                  {memory.handle}
+                </Mention>
+              ),
+            }))}
+          />
+          {proposal.change === 'merge' && ' into one'}, because{' '}
+          {findingOf(proposal)}.
+        </Sentence>
+
+        <p id={reasonId} className={FACT_VALUE}>
+          {proposal.reason}
+        </p>
+
+        <ul className="flex flex-col gap-1">
+          {proposal.memories.map((memory) => (
+            <li key={memory.id} className={FACT_VALUE}>
               <span className="text-muted-foreground">
-                {KIND_LABELS[kindOf(memory.kind)]}
-                {memory.status === 'retired' ? ', retired' : ''}
+                {memory.handle},{' '}
+                {KIND_LABELS[kindOf(memory.kind)].toLowerCase()}
+                {memory.status === 'retired' ? ', retired' : ''}:{' '}
               </span>
-              <span className="block">{memory.body}</span>
-            </dd>
-          </FactRow>
-        ))}
-        {nonEmpty(proposal.body) && (
-          <FactRow>
-            <dt className={FACT_LABEL}>Merged</dt>
-            <dd className={FACT_VALUE}>{proposal.body}</dd>
-          </FactRow>
-        )}
-      </dl>
+              {memory.body}
+            </li>
+          ))}
+          {nonEmpty(proposal.body) && (
+            <li className={FACT_VALUE}>
+              <span className="text-muted-foreground">Merged: </span>
+              {proposal.body}
+            </li>
+          )}
+        </ul>
+      </div>
 
       {open && lapsed.length > 0 && (
         <p className="pt-2 text-muted-foreground text-sm">

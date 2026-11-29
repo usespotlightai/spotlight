@@ -30,7 +30,7 @@ export function DecisionCard({
       className={cn(
         'flex flex-col gap-3 outline-none',
         !docked &&
-          'rounded-xl border-[0.5px] border-border bg-card px-3 pt-2 pb-3 shadow-pane',
+          'rounded-xl border-[0.5px] border-border bg-card px-3 pt-2 pb-3',
         className,
         docked && 'm-0 p-0',
       )}
