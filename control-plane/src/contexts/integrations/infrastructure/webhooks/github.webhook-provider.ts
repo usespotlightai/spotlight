@@ -20,6 +20,7 @@ import {
 } from '@integrations/domain/services/pull-request-happenings';
 import { HappeningName } from '@integrations/domain/value-objects/happening-name.vo';
 import { failedChecksMessage } from '@integrations/infrastructure/webhooks/failed-checks.message';
+import { githubMarkdown } from '@integrations/infrastructure/webhooks/github.markdown';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -114,7 +115,9 @@ const messageOf = (
 ): Happened['message'] =>
   event.reviewComment
     ? {
-        body: [verdict, event.reviewComment.body].filter(Boolean).join('\n\n'),
+        body: [verdict, githubMarkdown(event.reviewComment.body)]
+          .filter(Boolean)
+          .join('\n\n'),
         path: event.reviewComment.path,
         from: event.reviewComment.from,
         to: event.reviewComment.to,
@@ -131,8 +134,12 @@ const factsOf = (event: PullRequestActivity): PullRequestActivityFacts => ({
   branch: event.branch,
   labelled: nonEmpty(event.label),
   described: event.details !== null,
-  body: event.details?.body ?? null,
-  comment: event.reviewComment?.body ?? null,
+  body: nonEmpty(event.details?.body)
+    ? githubMarkdown(event.details.body)
+    : null,
+  comment: event.reviewComment
+    ? githubMarkdown(event.reviewComment.body)
+    : null,
 });
 
 type ReviewRequest = Extract<PullRequestHappening, { kind: 'review-request' }>;
