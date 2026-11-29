@@ -18,6 +18,7 @@ import { OpenInEditorRow } from '@/components/features/editor/OpenInEditorRow';
 import { TaskMaintenanceLink } from '@/components/features/maintenance/TaskMaintenanceLink';
 import { TaskTraceLink } from '@/components/features/trace/TaskTraceLink';
 import { useMoveTask } from '@/hooks/api/useMoveTask';
+import { useTaskPullRequests } from '@/hooks/api/useTaskPullRequests';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
 import { stopsRun, type Task } from '@/lib/task';
@@ -36,6 +37,7 @@ export function TaskProperties({
   line,
 }: TaskPropertiesProps) {
   const moveTask = useMoveTask();
+  const { data: pullRequests = [] } = useTaskPullRequests(teamId, task.id);
   const [stopping, setStopping] = useState<string | null>(null);
   const station = line?.stations.find((each) => each.id === task.stationId);
   const stoppingAt = line?.stations.find((each) => each.id === stopping);
@@ -166,6 +168,9 @@ export function TaskProperties({
             key={href}
             href={href}
             named={task.pullRequests.length > 1}
+            state={
+              pullRequests.find((each) => each.url === href)?.state ?? null
+            }
           />
         ))}
       </section>
