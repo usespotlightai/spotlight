@@ -1,6 +1,12 @@
 import { render, screen, within } from '@testing-library/react';
 import { act } from 'react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  Route,
+  RouterProvider,
+  Routes,
+} from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GONE_FROM_INBOX } from '@/lib/inbox';
@@ -9,7 +15,6 @@ import { InboxNotice } from '@/routes/InboxNotice';
 const waiting = vi.fn<() => { id: string }[] | undefined>();
 const failing = vi.fn<() => boolean>();
 const resolve = vi.fn();
-const resolving = vi.fn<() => 'gone' | null>();
 
 vi.mock('@/hooks/api/useInbox', () => ({
   inboxKeys: { forWorkspace: () => ['inbox'] },
@@ -35,12 +40,7 @@ vi.mock('@/hooks/api/useWorkspace', () => ({
 }));
 
 vi.mock('@/hooks/api/useResolveInboxNotice', () => ({
-  useResolveInboxNotice: () => ({
-    mutate: resolve,
-    isPending: false,
-    isError: resolving() !== null,
-    error: resolving() === 'gone' ? { status: 404 } : resolving(),
-  }),
+  useResolveInboxNotice: () => ({ mutate: resolve }),
 }));
 
 const notice = (over: Record<string, unknown> = {}) => ({
@@ -80,7 +80,6 @@ describe('InboxNotice', () => {
   beforeEach(() => {
     waiting.mockReturnValue([notice()]);
     failing.mockReturnValue(false);
-    resolving.mockReturnValue(null);
     resolve.mockClear();
   });
 
@@ -107,14 +106,6 @@ describe('InboxNotice', () => {
     renderNotice('notice_gone');
 
     expect(screen.getByText(GONE_FROM_INBOX)).toBeInTheDocument();
-  });
-
-  it('says nothing is waiting where opening it finds it is no longer yours', () => {
-    resolving.mockReturnValue('gone');
-    renderNotice();
-
-    expect(screen.getByText(GONE_FROM_INBOX)).toBeInTheDocument();
-    expect(screen.queryByRole('article')).not.toBeInTheDocument();
   });
 
   it('shows its headline and every point, under the team it is about', () => {
@@ -188,18 +179,42 @@ describe('InboxNotice', () => {
     expect(screen.queryByTestId('pattern-review')).toBeNull();
   });
 
-  describe('resolving it on opening', () => {
+  describe('resolving it on leaving', () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());
 
-    it('moves it to resolved a few seconds after opening it, once, as reading an email does', () => {
+    const browse = () => {
+      const router = createMemoryRouter(
+        [
+          { path: '/w/:slug/inbox', element: null },
+          {
+            path: '/w/:slug/inbox/notices/:noticeId',
+            element: <InboxNotice />,
+          },
+        ],
+        { initialEntries: ['/w/acme/inbox/notices/notice_1'] },
+      );
+      render(<RouterProvider router={router} />);
+      return (to: string) => act(() => router.navigate(to));
+    };
+
+    it('keeps it open while you read it', () => {
       renderNotice();
 
+      act(() => {
+        vi.advanceTimersByTime(60_000);
+      });
+
       expect(resolve).not.toHaveBeenCalled();
+    });
+
+    it('moves it to resolved once you leave it after reading it', () => {
+      const { unmount } = renderNotice();
 
       act(() => {
         vi.advanceTimersByTime(3000);
       });
+      unmount();
 
       expect(resolve).toHaveBeenCalledTimes(1);
       expect(resolve).toHaveBeenCalledWith({
@@ -208,8 +223,81 @@ describe('InboxNotice', () => {
       });
     });
 
-    it('leaves it open once you unresolve it while you read it', () => {
-      const { rerender } = renderNotice();
+    it('moves it to resolved when you close the tab after reading it, once', () => {
+      const { unmount } = renderNotice();
+
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      window.dispatchEvent(new Event('pagehide'));
+      unmount();
+
+      expect(resolve).toHaveBeenCalledTimes(1);
+      expect(resolve).toHaveBeenCalledWith({
+        slug: 'acme',
+        noticeId: 'notice_1',
+      });
+    });
+
+    it('keeps it open when you close the tab within a few seconds', () => {
+      renderNotice();
+
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      window.dispatchEvent(new Event('pagehide'));
+
+      expect(resolve).not.toHaveBeenCalled();
+    });
+
+    it('keeps reading time when the notice refreshes while you read it', () => {
+      const { rerender, unmount } = renderNotice();
+
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      waiting.mockReturnValue([notice({ unread: false })]);
+      rerender(noticeAt());
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+
+      expect(resolve).not.toHaveBeenCalled();
+
+      unmount();
+
+      expect(resolve).toHaveBeenCalledTimes(1);
+    });
+
+    it('resolves the notice you left when you open the next one', async () => {
+      waiting.mockReturnValue([notice(), notice({ id: 'notice_2' })]);
+      const go = browse();
+
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      await go('/w/acme/inbox/notices/notice_2');
+
+      expect(resolve).toHaveBeenCalledTimes(1);
+      expect(resolve).toHaveBeenCalledWith({
+        slug: 'acme',
+        noticeId: 'notice_1',
+      });
+    });
+
+    it('leaves it open when you leave it within a few seconds', async () => {
+      const go = browse();
+
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      await go('/w/acme/inbox');
+
+      expect(resolve).not.toHaveBeenCalled();
+    });
+
+    it('leaves it open once you resolve and unresolve it while you read it', () => {
+      const { rerender, unmount } = renderNotice();
 
       act(() => {
         vi.advanceTimersByTime(3000);
@@ -220,34 +308,19 @@ describe('InboxNotice', () => {
       rerender(noticeAt());
       waiting.mockReturnValue([notice({ unread: false })]);
       rerender(noticeAt());
-      act(() => {
-        vi.advanceTimersByTime(5000);
-      });
-
-      expect(resolve).toHaveBeenCalledTimes(1);
-    });
-
-    it('leaves it open when you leave it within a few seconds', () => {
-      const { unmount } = renderNotice();
-
-      act(() => {
-        vi.advanceTimersByTime(2000);
-      });
       unmount();
-      act(() => {
-        vi.advanceTimersByTime(5000);
-      });
 
       expect(resolve).not.toHaveBeenCalled();
     });
 
     it('leaves open a notice that you cannot resolve, such as one that resolves itself when its cause ends', () => {
       waiting.mockReturnValue([notice({ resolvable: false })]);
-      renderNotice();
+      const { unmount } = renderNotice();
 
       act(() => {
         vi.advanceTimersByTime(5000);
       });
+      unmount();
 
       expect(resolve).not.toHaveBeenCalled();
     });
@@ -256,11 +329,12 @@ describe('InboxNotice', () => {
       waiting.mockReturnValue([
         notice({ resolved: true, unread: false, resolvable: false }),
       ]);
-      renderNotice();
+      const { unmount } = renderNotice();
 
       act(() => {
         vi.advanceTimersByTime(5000);
       });
+      unmount();
 
       expect(resolve).not.toHaveBeenCalled();
     });

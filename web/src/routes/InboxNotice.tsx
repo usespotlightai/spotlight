@@ -12,7 +12,7 @@ import {
 } from '@/components/shell/layout/Breadcrumbs';
 import { useInboxNotice } from '@/hooks/api/useInbox';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
-import { useResolveNoticeOnOpening } from '@/hooks/useResolveNoticeOnOpening';
+import { useResolveNoticeOnLeaving } from '@/hooks/useResolveNoticeOnLeaving';
 import { notFound } from '@/lib/error';
 import { inboxPath } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
@@ -25,7 +25,7 @@ export function InboxNotice() {
   const found = useInboxNotice(slug, noticeId);
   const notice = found.data;
   const { data: workspace } = useWorkspace(slug);
-  const resolve = useResolveNoticeOnOpening(slug, notice);
+  useResolveNoticeOnLeaving(slug, noticeId, notice);
 
   const team = workspace?.teams.find(
     (candidate) => candidate.id === notice?.teamId,
@@ -61,7 +61,7 @@ export function InboxNotice() {
     );
   }
 
-  if (!notice || !nonEmpty(slug) || notFound(resolve.error)) {
+  if (!notice || !nonEmpty(slug)) {
     return <InboxGone />;
   }
 
