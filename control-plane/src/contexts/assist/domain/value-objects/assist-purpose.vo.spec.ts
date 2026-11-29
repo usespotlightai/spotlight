@@ -3,7 +3,7 @@ import { AssistPurpose } from '@assist/domain/value-objects/assist-purpose.vo';
 import { describe, expect, it } from 'vitest';
 
 describe('AssistPurpose', () => {
-  it.each(['insights.judge', 'change-review.change-stack'])(
+  it.each(['replays.change-judge', 'change-review.change-stack'])(
     'takes a purpose named after the context that orders it: %s',
     (purpose) => {
       expect(AssistPurpose.of(purpose).value).toBe(purpose);
@@ -14,8 +14,8 @@ describe('AssistPurpose', () => {
     'judge',
     'insights.',
     '.judge',
-    'Insights.judge',
-    'insights.judge.v1',
+    'Replays.change-judge',
+    'replays.change-judge.v1',
   ])('refuses %s', (purpose) => {
     expect(() => AssistPurpose.of(purpose)).toThrow(InvalidAssistSessionError);
   });
@@ -29,12 +29,12 @@ describe('AssistPurpose', () => {
 
   it('is equal to a purpose of the same name', () => {
     expect(
-      AssistPurpose.of('insights.judge').equals(
-        AssistPurpose.of('insights.judge'),
+      AssistPurpose.of('replays.change-judge').equals(
+        AssistPurpose.of('replays.change-judge'),
       ),
     ).toBe(true);
     expect(
-      AssistPurpose.of('insights.judge').equals(
+      AssistPurpose.of('replays.change-judge').equals(
         AssistPurpose.of('insights.pair-judge'),
       ),
     ).toBe(false);

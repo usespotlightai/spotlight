@@ -1,7 +1,6 @@
 import type { ReactElement } from 'react';
 
 import { StationAlertCard } from '@/components/features/inbox/alerts/StationAlertCard';
-import { JudgeDisagreementThread } from '@/components/features/inbox/disagreements/JudgeDisagreementThread';
 import { InboxDetailLayout } from '@/components/features/inbox/InboxDetailLayout';
 import { MemoryThread } from '@/components/features/inbox/memories/MemoryThread';
 import { TaskProposalThread } from '@/components/features/inbox/proposals/TaskProposalThread';
@@ -61,15 +60,6 @@ function RequestBody({
             alertId={inboxRequest.about}
           />
         </InboxDetailLayout>
-      );
-    case 'judge-disagreement':
-      return (
-        <JudgeDisagreementThread
-          slug={slug}
-          teamId={item.teamId}
-          disagreementId={inboxRequest.about}
-          trail={trail}
-        />
       );
     case 'task-proposals':
       return (

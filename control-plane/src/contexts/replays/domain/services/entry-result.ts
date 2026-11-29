@@ -30,7 +30,6 @@ export interface EntryFacts {
 }
 
 export interface Scoring {
-  readonly judges: boolean;
   readonly checks: boolean;
 }
 
@@ -117,10 +116,7 @@ const checkedBy = (
   }
 };
 
-const judged = (judges: boolean, judging: EntryJudging | null): Part => {
-  if (!judges) {
-    return ABSENT;
-  }
+const judged = (judging: EntryJudging | null): Part => {
   if (!judging || judging.pending) {
     return PENDING;
   }
@@ -177,7 +173,7 @@ export const resultOf = (facts: EntryFacts, scoring: Scoring): EntryResult => {
 
   const parts = [
     checkedBy(scoring.checks, facts.checks, facts.measures),
-    judged(scoring.judges, facts.judging),
+    judged(facts.judging),
   ];
   const reasons = parts.flatMap((each) =>
     'reasons' in each ? each.reasons : [],
@@ -192,9 +188,6 @@ export const resultOf = (facts: EntryFacts, scoring: Scoring): EntryResult => {
   }
   if (any('unscored')) {
     return ended(null, ...reasons);
-  }
-  if (parts.every((each) => each.kind === 'absent')) {
-    return ended(null, reasonOf('nothing-judges'));
   }
 
   return ended(true, ...reasons);

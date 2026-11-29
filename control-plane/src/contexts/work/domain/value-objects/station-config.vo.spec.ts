@@ -26,7 +26,7 @@ const PARTS: StationConfigParts = {
 const FINGERPRINT_BEFORE_JUDGES =
   '6d0f4c91fc7468814f6766b85d726f9ee5d9a1590a1092dbb3748591bc8dac33';
 
-const JUDGE = { rubricHash: 'b'.repeat(64), sample: 0.2, minAgreement: 0.6 };
+const JUDGE = { rubricHash: 'b'.repeat(64) };
 
 const configured = (parts: Partial<StationConfigParts> = {}): StationConfig =>
   StationConfig.of({ ...PARTS, ...parts }, sha256);
@@ -57,28 +57,13 @@ describe('StationConfig', () => {
     ]);
   });
 
-  it('says the claims changed without showing them, and shows the sample and minimum agreement it moved between', () => {
+  it('says the claims changed without showing them', () => {
     const was = configured({ judge: JUDGE });
-    const now = configured({
-      judge: { rubricHash: 'c'.repeat(64), sample: 0.5, minAgreement: 0.8 },
-    });
+    const now = configured({ judge: { rubricHash: 'c'.repeat(64) } });
 
     expect(now.changesFrom(was)).toEqual([
       { part: 'judge', name: 'claims', kind: 'changed', was: null, now: null },
-      {
-        part: 'judge',
-        name: 'sample',
-        kind: 'changed',
-        was: '0.2',
-        now: '0.5',
-      },
-      {
-        part: 'judge',
-        name: 'minAgreement',
-        kind: 'changed',
-        was: '0.6',
-        now: '0.8',
-      },
     ]);
+    expect(was.changesFrom(configured({ judge: JUDGE }))).toEqual([]);
   });
 });

@@ -1,0 +1,371 @@
+import type { ChangeJudgeRequest } from '@replays/application/ports/change-judge-sessions.port';
+import type { JudgedRun } from '@replays/application/ports/judged-runs.port';
+import {
+  SESSION_WAITING,
+  type SessionFailed,
+  type SessionWaiting,
+} from '@replays/application/ports/session-outcomes';
+import { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
+import { ChangeJudge } from '@replays/application/services/change-judge.service';
+import { FakeInsights } from '@replays/application/services/replays.fake-spec';
+import type { Verdict } from '@replays/domain/services/grounded-verdict';
+import type { JudgedHunk } from '@replays/domain/services/judge-evidence';
+import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
+import type { ChangeJudgment } from '@replays/domain/value-objects/change-judgment';
+import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { describe, expect, it } from 'vitest';
+
+const CRITERIA = JudgeCriteria.of({
+  claims: ['It drains the queue without dropping a job.'],
+});
+
+type CitedReasons = { text: string; steps: number[]; hunks: string[] }[];
+
+const REFERENCE_MET = [
+  { text: 'It drains as the accepted change did.', steps: [2], hunks: [] },
+];
+
+const answered = (
+  met: boolean,
+  reasons: CitedReasons,
+  referenceMet = true,
+): Verdict => ({
+  reference: { met: referenceMet, reasons: REFERENCE_MET },
+  claims: [{ index: 0, met, reasons }],
+});
+
+const runOf = (line: string, hunks = true): JudgedRun => ({
+  title: 'Drain the queue',
+  description: 'It stalls on restart.',
+  steps: [
+    {
+      index: 2,
+      kind: 'message',
+      tool: null,
+      text: 'Draining it in order.',
+      input: null,
+      output: null,
+    },
+  ],
+  hunks: hunks
+    ? [
+        {
+          id: 'api/src/queue.ts#1',
+          path: 'api/src/queue.ts',
+          header: '@@ -1 +1 @@',
+          lines: ['-stall()', line],
+        },
+      ]
+    : [],
+  blockedTools: ['pull-request'],
+});
+
+const ROUND = ChangeJudgingRound.of({
+  runId: RunId.of('replay_1'),
+  judging: 1,
+  attempt: 1,
+});
+
+const judging = async (
+  answer: (
+    request: ChangeJudgeRequest,
+  ) => Promise<Verdict | SessionFailed | SessionWaiting>,
+  options: {
+    criteria?: JudgeCriteria;
+    accepted?: JudgedRun | null;
+    guidance?: string | null;
+    guidanceRequested?: boolean;
+    pushed?: readonly JudgedHunk[] | null;
+  } = {},
+) => {
+  const requests: ChangeJudgeRequest[] = [];
+  const read: (readonly string[])[] = [];
+  const runs: Record<string, JudgedRun | null> = {
+    replay_1: runOf('+drain()'),
+    original_1:
+      options.accepted === undefined
+        ? runOf('+drainInOrder()')
+        : options.accepted,
+  };
+  const judgedRuns = { of: async (runId: RunId) => runs[runId.value] ?? null };
+  const judge = new ChangeJudge(
+    judgedRuns,
+    new AcceptedChanges(
+      judgedRuns,
+      {
+        referenceStacks: async () => ['cs_live'],
+        hunksOf: async (stacks) => {
+          read.push(stacks);
+          return options.pushed === undefined ? [] : options.pushed;
+        },
+      },
+      new FakeInsights(),
+    ),
+    {
+      judge: async (request) => {
+        requests.push(request);
+        const verdict = await answer(request);
+
+        return 'status' in verdict
+          ? verdict
+          : {
+              status: 'judged',
+              model: 'some/model',
+              verdict,
+              guidance: options.guidance ?? null,
+            };
+      },
+      roundOf: (session) => (session.key === 'mine' ? ROUND : null),
+    },
+  );
+  const judged = await judge.judge({
+    workspaceId: 'workspace_1',
+    round: ROUND,
+    criteria: options.criteria ?? CRITERIA,
+    reference: RunId.of('original_1'),
+    referenceStacks: options.pushed === undefined ? [] : ['cs_pinned'],
+    guidanceRequested: options.guidanceRequested ?? true,
+  });
+
+  return {
+    requests,
+    read,
+    answered: judged,
+    get judgment() {
+      return settled(judged);
+    },
+    judge,
+  };
+};
+
+const settled = (answer: ChangeJudgment | SessionWaiting): ChangeJudgment => {
+  if ('status' in answer) {
+    throw new Error('expected a settled judgment');
+  }
+
+  return answer;
+};
+
+describe('ChangeJudge', () => {
+  it('asks the reference question and each claim, saying which it met', async () => {
+    const { requests, judgment } = await judging(
+      async (request) => ({
+        reference: { met: false, reasons: REFERENCE_MET },
+        claims: request.claims.map((_, index) => ({
+          index,
+          met: index === 0,
+          reasons: [
+            {
+              text: `Claim ${index}.`,
+              steps: [2],
+              hunks: ['api/src/queue.ts#1'],
+            },
+          ],
+        })),
+      }),
+      {
+        criteria: JudgeCriteria.of({
+          claims: ['It drains.', 'It keeps the order.'],
+          passThreshold: 0.5,
+        }),
+      },
+    );
+
+    expect(requests[0]).toMatchObject({
+      claims: ['It drains.', 'It keeps the order.'],
+    });
+    expect(judgment).toMatchObject({
+      judged: true,
+      reference: false,
+      claimResults: [true, false],
+    });
+    expect(
+      judgment.judged && judgment.reasons.map((each) => each.claim),
+    ).toEqual([null, 0, 1]);
+  });
+
+  it('asks the reference question alone when the station adds no claims', async () => {
+    const { requests, judgment } = await judging(
+      async () => ({
+        reference: { met: true, reasons: REFERENCE_MET },
+        claims: [],
+      }),
+      { criteria: JudgeCriteria.of({ claims: [] }) },
+    );
+
+    expect(requests[0]?.claims).toEqual([]);
+    expect(judgment).toMatchObject({
+      judged: true,
+      reference: true,
+      claimResults: [],
+    });
+  });
+
+  it('shows the accepted change beside the replay, and keeps only reasons citing the replay’s own steps and hunks', async () => {
+    const { requests, judgment } = await judging(async () =>
+      answered(true, [
+        { text: 'It drains.', steps: [2], hunks: ['api/src/queue.ts#1'] },
+        { text: 'It says how.', steps: [2], hunks: [] },
+        {
+          text: 'The accepted change kept the order.',
+          steps: [],
+          hunks: ['reference:api/src/queue.ts#1'],
+        },
+      ]),
+    );
+
+    expect(requests[0]?.reference.hunks).toEqual([
+      {
+        id: 'reference:api/src/queue.ts#1',
+        path: 'api/src/queue.ts',
+        header: '@@ -1 +1 @@',
+        lines: ['-stall()', '+drainInOrder()'],
+      },
+    ]);
+    expect(
+      judgment.judged && judgment.reasons.map((each) => each.text),
+    ).toEqual([
+      'It drains as the accepted change did.',
+      'It drains.',
+      'It says how.',
+    ]);
+  });
+
+  it('compares with the pull request as last pushed, so the person’s later fixes count, and says so', async () => {
+    const pushed: JudgedHunk = {
+      id: 'api/src/queue.ts#1',
+      path: 'api/src/queue.ts',
+      header: '@@ -1 +1 @@',
+      lines: ['-stall()', '+drainInOrderAndRetry()'],
+    };
+    const fixed = await judging(async () => answered(true, []), {
+      pushed: [pushed],
+    });
+    const unpushed = await judging(async () => answered(true, []), {
+      pushed: [],
+    });
+    const onlyPushed = await judging(async () => answered(true, []), {
+      accepted: runOf('', false),
+      pushed: [pushed],
+    });
+
+    expect(fixed.requests[0]?.reference).toMatchObject({
+      source: 'pull-request',
+      hunks: [{ ...pushed, id: 'reference:api/src/queue.ts#1' }],
+    });
+    expect(unpushed.requests[0]?.reference.source).toBe('accepted-run');
+    expect(onlyPushed.requests[0]?.reference.source).toBe('pull-request');
+  });
+
+  it('reads the reference through the stacks pinned on the order, never the live ones', async () => {
+    const pinned = await judging(async () => answered(true, []), {
+      pushed: [],
+    });
+    const unpinned = await judging(async () => answered(true, []));
+
+    expect(pinned.read).toEqual([['cs_pinned']]);
+    expect(unpinned.read).toEqual([]);
+  });
+
+  it('judges nothing once a pinned stack is erased, never falling back to the run or a later push', async () => {
+    const erased = await judging(async () => answered(true, []), {
+      pushed: null,
+    });
+
+    expect(erased.read).toEqual([['cs_pinned']]);
+    expect(erased.requests).toEqual([]);
+    expect(erased.judgment).toEqual({ judged: false, failure: 'no-reference' });
+  });
+
+  it('judges nothing without an accepted change to compare with', async () => {
+    const gone = await judging(async () => answered(true, []), {
+      accepted: null,
+    });
+    const empty = await judging(async () => answered(true, []), {
+      accepted: runOf('', false),
+    });
+
+    expect(gone.requests).toEqual([]);
+    expect(gone.judgment).toEqual({ judged: false, failure: 'no-reference' });
+    expect(empty.judgment).toEqual({ judged: false, failure: 'no-reference' });
+  });
+
+  it('passes on what to improve only when asked, and only when it avoids the claims', async () => {
+    const failing = async () =>
+      answered(false, [{ text: 'It drops jobs.', steps: [2], hunks: [] }]);
+    const kept = await judging(failing, {
+      guidance: 'Finish the jobs already taken before stopping the worker.',
+    });
+    const leaking = await judging(failing, {
+      guidance: 'Make it drain the queue without dropping a job.',
+    });
+    const unasked = await judging(failing, {
+      guidance: 'Finish the jobs already taken before stopping the worker.',
+      guidanceRequested: false,
+    });
+
+    expect(kept.requests[0]?.guidanceRequested).toBe(true);
+    expect(kept.judgment.judged && kept.judgment.guidance).toBe(
+      'Finish the jobs already taken before stopping the worker.',
+    );
+    expect(leaking.judgment.judged && leaking.judgment.guidance).toBeNull();
+    expect(unasked.requests[0]?.guidanceRequested).toBe(false);
+    expect(unasked.judgment.judged && unasked.judgment.guidance).toBeNull();
+  });
+
+  it('hands the judge the tools the sandbox blocked for the run', async () => {
+    const { requests } = await judging(async () =>
+      answered(true, [{ text: 'It drains.', steps: [2], hunks: [] }]),
+    );
+
+    expect(requests[0]?.blockedTools).toEqual(['pull-request']);
+  });
+
+  it('asks for the judging session of the order’s round, and reads back only its own rounds', async () => {
+    const { requests, judge } = await judging(async () =>
+      answered(true, [{ text: 'It drains.', steps: [2], hunks: [] }]),
+    );
+    const session = {
+      workspaceId: 'workspace_1',
+      purpose: 'replays.change-judge',
+    };
+
+    expect(requests[0]?.round).toEqual(ROUND);
+    expect(judge.roundOf({ ...session, key: 'mine' })).toEqual(ROUND);
+    expect(judge.roundOf({ ...session, key: 'theirs' })).toBeNull();
+  });
+
+  it('answers waiting while the judging session runs, so the job waits', async () => {
+    const { answered: waiting } = await judging(async () => SESSION_WAITING);
+
+    expect(waiting).toEqual(SESSION_WAITING);
+  });
+
+  it('says why a judgment failed', async () => {
+    const unavailable = await judging(async () => ({
+      status: 'failed',
+      failure: 'unavailable',
+    }));
+    const failed = await judging(async () => ({
+      status: 'failed',
+      failure: 'request-failed',
+    }));
+    const ungrounded = await judging(async () =>
+      answered(true, [{ text: 'It drains.', steps: [9], hunks: [] }]),
+    );
+
+    expect(unavailable.judgment).toMatchObject({
+      judged: false,
+      failure: 'unavailable',
+    });
+    expect(failed.judgment).toMatchObject({
+      judged: false,
+      failure: 'request-failed',
+    });
+    expect(ungrounded.judgment).toMatchObject({
+      judged: false,
+      failure: 'ungrounded',
+    });
+  });
+});

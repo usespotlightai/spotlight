@@ -1,6 +1,7 @@
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
+import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import type { SearchSkipReason } from '@replays/domain/value-objects/search-skip-reason';
 import type { SearchTrigger } from '@replays/domain/value-objects/search-trigger';
@@ -32,7 +33,6 @@ export type SetSkipReason = Extract<
   | 'set-too-small'
   | 'noisy'
   | 'judge-unstable'
-  | 'judge-disagrees-with-people'
   | 'flaky-checks'
   | 'no-headroom'
   | 'no-fresh-held-out'
@@ -93,15 +93,13 @@ export type RequestRefusal =
   | 'result-pending'
   | 'pull-request-open'
   | 'monthly-ceiling'
-  | 'request-limit'
-  | 'no-scoring';
+  | 'request-limit';
 
 export const requestRefusalOf = (input: {
   readonly resultPending: boolean;
   readonly pullRequestOpen: boolean;
   readonly fitsMonth: boolean;
   readonly takesRequest: boolean;
-  readonly scores: boolean;
 }): RequestRefusal | null => {
   if (input.resultPending) {
     return 'result-pending';
@@ -112,16 +110,11 @@ export const requestRefusalOf = (input: {
   if (!input.fitsMonth) {
     return 'monthly-ceiling';
   }
-  if (!input.takesRequest) {
-    return 'request-limit';
-  }
-
-  return input.scores ? null : 'no-scoring';
+  return input.takesRequest ? null : 'request-limit';
 };
 
 export interface DueInput {
   readonly policy: SearchPolicy | null;
-  readonly scores: boolean;
   readonly lastStartedAt: Date | null;
   readonly cooldownFrom: Date | null;
   readonly alertPendingSince: Date | null;
@@ -136,13 +129,6 @@ export const dueVerdict = (input: DueInput): ScheduleVerdict => {
 
   if (!policy?.enabled) {
     return { kind: 'wait', checkAfter: after(now, SET_RECHECK_MS) };
-  }
-  if (!input.scores) {
-    return {
-      kind: 'skip',
-      reason: 'no-scoring',
-      checkAfter: after(now, SET_RECHECK_MS),
-    };
   }
   if (input.busy) {
     return { kind: 'wait', checkAfter: after(now, BUSY_RECHECK_MS) };
@@ -191,6 +177,7 @@ export interface SetInput {
   readonly now: Date;
   readonly tooSmall: boolean;
   readonly warnings: readonly SearchWarning[];
+  readonly objective: SearchObjective;
   readonly freshHeldOut: boolean;
   readonly affordable: boolean;
   readonly agent: SearchAgent | null;
@@ -200,10 +187,14 @@ export interface SetInput {
 const HEALTH_SKIPS = [
   'noisy',
   'judge-unstable',
-  'judge-disagrees-with-people',
   'flaky-checks',
   'no-headroom',
 ] as const satisfies readonly (SearchSkipReason & SearchWarning['kind'])[];
+
+const skipsFor = (objective: SearchObjective) =>
+  HEALTH_SKIPS.filter(
+    (each) => objective === 'success' || each !== 'no-headroom',
+  );
 
 export const setVerdict = (input: SetInput): SetVerdict => {
   const skip = (
@@ -216,7 +207,7 @@ export const setVerdict = (input: SetInput): SetVerdict => {
     warning,
   });
   const warned = firstOf(
-    HEALTH_SKIPS.flatMap((reason) => {
+    skipsFor(input.objective).flatMap((reason) => {
       const warning = input.warnings.find((each) => each.kind === reason);
 
       return warning ? [{ reason, warning }] : [];

@@ -1,6 +1,6 @@
-import { bootstrapped } from '@replays/domain/services/bootstrap';
 import { taskSuccessesOf } from '@replays/domain/services/replay-results';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
+import { bootstrapped } from '@shared-kernel/domain/services/bootstrap';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 export const DEFAULT_MIN_GAIN = 0.05;

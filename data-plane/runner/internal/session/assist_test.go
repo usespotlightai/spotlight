@@ -16,7 +16,7 @@ import (
 
 func assisting(files map[string]string) func(*runOptions) {
 	return func(o *runOptions) {
-		o.assist = &protocol.AssistSpec{Purpose: "insights.judge", Files: files}
+		o.assist = &protocol.AssistSpec{Purpose: "replays.change-judge", Files: files}
 	}
 }
 
@@ -43,6 +43,7 @@ const call = async (path, body) => {
     await call("review-comment-replies", { handle: "R-1", body: "Done." }),
     await call("candidates", { name: "terse", hypothesis: "Shorter prompts finish sooner.", station: { prompt: "Be brief." } }),
     await call("causes", { taskId: "task_1", cause: "judge", evidence: "The rubric requires tests." }),
+    await call("maintenance/checks", { command: "make lint", results: [{ correctionId: "c1", outcome: "caught", paths: ["src/a.ts"] }] }),
     await call("", { next: "done" }),
   ];
   process.stdout.write(results.join("\n"));
@@ -69,6 +70,7 @@ func TestAnAssistSessionSubmitsOneResultAndDoesNothingElse(t *testing.T) {
 		"review-comment-replies 422 an assist session may not reply to a review comment",
 		"candidates 422 an assist session may not propose a candidate",
 		"causes 422 an assist session may not record a cause",
+		"maintenance/checks 422 an assist session may not record a maintenance check",
 		" 422 an assist session may not hand over: it reads the files in .spotlight/assist and submits one result with spotlight submit",
 	} {
 		if !strings.Contains(output, want) {
@@ -98,6 +100,7 @@ func TestATaskRunRecordsDecisionsAndSubmitsNoResult(t *testing.T) {
 	for _, want := range []string{
 		"submit 501 this run cannot submit a result: only an assist session does",
 		`decisions 200 {"recorded":1}`,
+		`maintenance/checks 200 {"caught":0,"missed":0,"tooWide":0,"notCheckable":0}`,
 		"decisions 422 /etc/passwd is outside the repositories this run checked out",
 	} {
 		if !strings.Contains(output, want) {
@@ -110,6 +113,9 @@ func TestATaskRunRecordsDecisionsAndSubmitsNoResult(t *testing.T) {
 
 	if len(written.submitted) != 0 {
 		t.Errorf("a task run submitted %q", written.submitted)
+	}
+	if len(written.checked) != 1 || written.checked[0].Command != "make lint" || written.checked[0].Results[0].Outcome != protocol.MaintenanceCaught {
+		t.Errorf("checked %+v", written.checked)
 	}
 	want := protocol.ProposedDecision{
 		Kind: "trade-off", Title: "Retry in the client", Why: "The queue has no backoff.",
@@ -130,13 +136,19 @@ func TestSearchesAndReplaysRecordNoDecision(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			written := run(t, callingAll(t, ""), adjust)
 
-			if output := agentOutput(t, written); !strings.Contains(output, "decisions 422 a "+name+" may not record a decision") {
-				t.Errorf("the agent wrote %q", output)
+			output := agentOutput(t, written)
+			for _, want := range []string{
+				"decisions 422 a " + name + " may not record a decision",
+				"maintenance/checks 422 a " + name + " may not record a maintenance check",
+			} {
+				if !strings.Contains(output, want) {
+					t.Errorf("the agent wrote %q, missing %q", output, want)
+				}
 			}
 			written.mu.Lock()
 			defer written.mu.Unlock()
-			if len(written.decided) != 0 {
-				t.Errorf("decided %+v", written.decided)
+			if len(written.decided) != 0 || len(written.checked) != 0 {
+				t.Errorf("decided %+v, checked %+v", written.decided, written.checked)
 			}
 		})
 	}
@@ -198,7 +210,7 @@ func TestAnAssistFileThatEscapesItsFolderFailsTheSetup(t *testing.T) {
 				ID: "run_1",
 				Spec: protocol.Spec{
 					Command: protocol.Command{Executable: harness(t, `output = "started";`, "end_turn")},
-					Assist:  &protocol.AssistSpec{Purpose: "insights.judge", Files: map[string]string{name: "escaped"}},
+					Assist:  &protocol.AssistSpec{Purpose: "replays.change-judge", Files: map[string]string{name: "escaped"}},
 				},
 			}, session.Options{
 				Workspace: root,

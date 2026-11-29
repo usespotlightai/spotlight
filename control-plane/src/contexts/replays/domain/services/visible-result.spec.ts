@@ -13,7 +13,7 @@ const verdictOf = (passes: boolean, guidance: string | null) =>
     claims: ['It drains the queue without dropping a job.'],
     passThreshold: 1,
     model: 'judge/model',
-    referenced: false,
+    reference: true,
     reasons: [
       {
         text: 'It never drains the queue without dropping a job.',

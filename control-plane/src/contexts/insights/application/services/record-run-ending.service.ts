@@ -34,6 +34,7 @@ const endOf = (
       taskId: run.taskId,
     }),
     fingerprint: run.fingerprint,
+    agentFingerprint: run.fingerprint === null ? null : run.agentFingerprint,
     agentConfig: RunAgentConfig.of({
       harness: run.harness,
       model: run.model,

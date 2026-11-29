@@ -1,5 +1,5 @@
+import type { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
-import type { JudgingFailure } from '@shared-kernel/domain/value-objects/judging-failure.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 

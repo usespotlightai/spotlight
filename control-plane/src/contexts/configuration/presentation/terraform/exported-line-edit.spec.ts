@@ -44,8 +44,6 @@ const SEED: LineDefinitionStation = {
   passesTo: [],
   judge: {
     claims: ['It changes only what the task requests.'],
-    sample: 0.2,
-    minAgreement: 0.6,
   },
 };
 

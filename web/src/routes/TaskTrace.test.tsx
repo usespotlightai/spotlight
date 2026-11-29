@@ -25,15 +25,6 @@ vi.mock('@/hooks/api/useTasks', () => ({
   }),
 }));
 
-vi.mock('@/hooks/api/useRunScores', () => ({
-  useRunScores: () => ({
-    data: undefined,
-    isPending: true,
-    isFetching: false,
-    errorUpdateCount: 0,
-  }),
-}));
-
 vi.mock('@/hooks/api/useTaskTrace', () => ({
   useTaskTrace: () => ({
     data: traced(),

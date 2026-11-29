@@ -3,16 +3,13 @@ import { memo } from 'react';
 
 import { TraceBar } from '@/components/features/trace/view/TraceBar';
 import { TraceEgressMark } from '@/components/features/trace/view/TraceEgressMark';
-import { TraceRunVerdict } from '@/components/features/trace/view/TraceRunVerdict';
-import { nonEmpty } from '@/lib/non-empty';
-import { runIdOf, type Trace, type TraceNode } from '@/lib/trace';
+import type { Trace, TraceNode } from '@/lib/trace';
 import { cn } from '@/lib/utils';
 
 export const INDENT = 14;
 
 type TraceRowProps = {
   node: TraceNode;
-  teamId: string;
   depth: number;
   childCount: number;
   trace: Trace;
@@ -24,7 +21,6 @@ type TraceRowProps = {
 
 export const TraceRow = memo(function TraceRow({
   node,
-  teamId,
   depth,
   childCount,
   trace,
@@ -33,8 +29,6 @@ export const TraceRow = memo(function TraceRow({
   onPick,
   onToggle,
 }: TraceRowProps) {
-  const runId = runIdOf(node);
-
   return (
     <li
       data-node-id={node.id}
@@ -86,7 +80,6 @@ export const TraceRow = memo(function TraceRow({
           </span>
         )}
         {node.egressEnforcement === 'not-enforced' && <TraceEgressMark />}
-        {nonEmpty(runId) && <TraceRunVerdict teamId={teamId} runId={runId} />}
       </div>
 
       <TraceBar node={node} trace={trace} />

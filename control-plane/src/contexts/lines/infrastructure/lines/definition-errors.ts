@@ -2,6 +2,7 @@ import { InvalidAgentPromptError } from '@lines/domain/exceptions/invalid-agent-
 import { InvalidConfigSourceError } from '@lines/domain/exceptions/invalid-config-source.error';
 import { InvalidDefaultAssigneeError } from '@lines/domain/exceptions/invalid-default-assignee.error';
 import { InvalidLinePlanError } from '@lines/domain/exceptions/invalid-line-plan.error';
+import { InvalidMaintenancePolicyError } from '@lines/domain/exceptions/invalid-maintenance-policy.error';
 import { InvalidReplayCheckPolicyError } from '@lines/domain/exceptions/invalid-replay-check-policy.error';
 import { InvalidRepositorySetupError } from '@lines/domain/exceptions/invalid-repository-setup.error';
 import { InvalidReviewPolicyError } from '@lines/domain/exceptions/invalid-review-policy.error';
@@ -33,6 +34,7 @@ const DEFINITION_ERRORS = [
   InvalidLineNameError,
   InvalidLinePlanError,
   InvalidReplayCheckPolicyError,
+  InvalidMaintenancePolicyError,
   InvalidRepositoryError,
   InvalidRepositorySetupError,
   InvalidReviewPolicyError,

@@ -78,7 +78,6 @@ const alertRequest = (task: Task) =>
     taskId: task.id,
     form: 'alert',
     about: InboxRequestSubject.of('alert_1'),
-    askedOf: null,
     now: new Date('2026-09-17T09:30:00.000Z'),
   });
 

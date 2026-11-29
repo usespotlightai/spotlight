@@ -12,6 +12,7 @@ import {
   type OriginalOutcome,
   originalOutcomeOf,
 } from '@replays/domain/services/composition';
+import type { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -46,6 +47,11 @@ export const isDueForRefresh = (
     (set.entries.length < cutoff.size &&
       set.refreshedAt < cutoff.unfilledBefore));
 
+export interface Originals {
+  readonly outcomes: ReadonlyMap<string, OriginalOutcome>;
+  readonly references: ReadonlyMap<string, AcceptedReference>;
+}
+
 interface Pickable {
   readonly run: Replayable;
   readonly task: string;
@@ -79,13 +85,16 @@ const filled = (
 export const refreshOf = (
   set: ReplaySet,
   recent: readonly Replayable[],
-  outcomes: ReadonlyMap<string, OriginalOutcome>,
+  { outcomes, references }: Originals,
   at: Date,
   taskCaused: ReadonlySet<string> = new Set(),
 ): ReplaySetChanges => {
   const retired = [...set.entries]
     .filter(
-      (each) => isTooOld(each.endedAt, at) || taskCaused.has(each.taskId.value),
+      (each) =>
+        isTooOld(each.endedAt, at) ||
+        taskCaused.has(each.taskId.value) ||
+        !references.has(each.runId.value),
     )
     .sort((one, other) => one.endedAt.getTime() - other.endedAt.getTime());
   const kept = set.entries.filter((each) => !retired.includes(each));
@@ -93,6 +102,7 @@ export const refreshOf = (
     recent.flatMap((run) =>
       run.unreplayableReason === null &&
       run.taskId !== null &&
+      references.has(run.runId.value) &&
       (run.stationId?.equals(set.station.stationId) ?? false) &&
       !taskCaused.has(run.taskId.value) &&
       !isTooOld(run.endedAt, at)
@@ -116,5 +126,6 @@ export const refreshOf = (
   return {
     add: added.map((each) => each.run),
     remove: retired.map((each) => each.runId),
+    references,
   };
 };

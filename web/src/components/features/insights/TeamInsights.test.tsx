@@ -103,9 +103,6 @@ vi.mock('@/hooks/api/useConfigOrigins', () => ({
 vi.mock('@/hooks/api/useStationInsights', () => ({
   useStationInsights: () => queried(undefined),
 }));
-vi.mock('@/hooks/api/useStationJudge', () => ({
-  useStationJudge: () => queried(undefined),
-}));
 vi.mock('@/hooks/api/useStation', () => ({
   useStation: () => ({ station: undefined }),
 }));
@@ -290,7 +287,7 @@ describe('TeamInsights', () => {
     expect(requested.some((each) => each.tab === 'overview')).toBe(false);
   });
 
-  it('lists the seven tabs, Overview first', () => {
+  it('lists the eight tabs, Overview first', () => {
     showing();
 
     expect(
@@ -304,6 +301,7 @@ describe('TeamInsights', () => {
       'Productivity',
       'Stations',
       'Tools and skills',
+      'Patterns',
       'Traces',
     ]);
     expect(

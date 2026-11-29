@@ -3,46 +3,57 @@ import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { describe, expect, it } from 'vitest';
 
 const verdict = (
-  claimResults: boolean[],
+  reference: boolean,
+  claimResults: boolean[] = [],
   passThreshold = 1,
   guidance: string | null = null,
 ) =>
   JudgeVerdict.of({
+    reference,
     claimResults,
     claims: claimResults.map((_, at) => `Claim ${at}.`),
     passThreshold,
     model: 'judge/model',
-    referenced: false,
-    reasons: [{ text: 'It retries.', steps: [], hunks: [], claim: 0 }],
+    reasons: [{ text: 'It retries.', steps: [], hunks: [], claim: null }],
     guidance,
   });
 
 describe('JudgeVerdict', () => {
-  it('passes claims by the share met, against the share the judge requires', () => {
-    expect(verdict([true, true, false], 2 / 3).passes).toBe(true);
-    expect(verdict([true, false, false], 2 / 3).passes).toBe(false);
-    expect(verdict([true, true]).passes).toBe(true);
-    expect(verdict([true, false]).passes).toBe(false);
-    expect(verdict([true]).reasons[0]?.claim).toBe(0);
-    expect(verdict([true, false]).claims).toEqual(['Claim 0.', 'Claim 1.']);
+  it('passes on the reference question alone when the station adds no claims', () => {
+    expect(verdict(true).passes).toBe(true);
+    expect(verdict(false).passes).toBe(false);
+    expect(verdict(true).reasons[0]?.claim).toBeNull();
   });
 
-  it('scores the share of claims met', () => {
-    expect(verdict([true, false, true, true]).value).toBe(0.75);
+  it('passes only when the reference question is met and the share of claims met reaches the threshold', () => {
+    expect(verdict(true, [true, true, false], 2 / 3).passes).toBe(true);
+    expect(verdict(true, [true, false, false], 2 / 3).passes).toBe(false);
+    expect(verdict(false, [true, true]).passes).toBe(false);
+    expect(verdict(true, [true, false]).claims).toEqual([
+      'Claim 0.',
+      'Claim 1.',
+    ]);
+  });
+
+  it('scores the share met of the reference question and the claims together', () => {
+    expect(verdict(true, [true, false, true]).value).toBe(0.75);
+    expect(verdict(false).value).toBe(0);
   });
 
   it('keeps what to improve only on a verdict that fails', () => {
-    expect(verdict([false], 1, 'Finish taken jobs first.').guidance).toBe(
+    expect(verdict(false, [], 1, 'Finish taken jobs first.').guidance).toBe(
       'Finish taken jobs first.',
     );
-    expect(verdict([true], 1, 'Finish taken jobs first.').guidance).toBeNull();
-    expect(verdict([false]).guidance).toBeNull();
+    expect(
+      verdict(true, [], 1, 'Finish taken jobs first.').guidance,
+    ).toBeNull();
+    expect(verdict(false).guidance).toBeNull();
   });
 
-  it('marks every claim it names, and takes a pass threshold from 0 to 1', () => {
+  it('marks every claim it names, and takes a pass threshold from 0 to 1 only with claims', () => {
     const base = {
+      reference: true,
       model: 'judge/model',
-      referenced: false,
       reasons: [],
       passThreshold: 1,
       claims: ['One.', 'Two.'],
@@ -53,13 +64,18 @@ describe('JudgeVerdict', () => {
       InvalidReplayError,
     );
     expect(() =>
-      JudgeVerdict.of({ ...base, claims: [], claimResults: [] }),
-    ).toThrow(InvalidReplayError);
-    expect(() =>
       JudgeVerdict.of({
         ...base,
         claimResults: [true, true],
         passThreshold: 2,
+      }),
+    ).toThrow(InvalidReplayError);
+    expect(() =>
+      JudgeVerdict.of({
+        ...base,
+        claims: [],
+        claimResults: [],
+        passThreshold: 0.5,
       }),
     ).toThrow(InvalidReplayError);
   });

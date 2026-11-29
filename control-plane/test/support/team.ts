@@ -125,6 +125,23 @@ export const listSetUp = async (
   return { stationId: StationId.of(stationId), line, list };
 };
 
+export const addedTask = async (
+  tasks: DrizzleTaskRepository,
+  team: CreatedTeam,
+): Promise<Task> => {
+  const task = welcomeTask({
+    line: team.line,
+    noteBody: TaskNoteBody.of(listed({ platform: false })),
+    owner: team.owner,
+    now: NOW,
+    newId: () => randomUUID(),
+  });
+
+  await tasks.add(task);
+
+  return task;
+};
+
 export const createTeam = async (
   db: DrizzleDatabase,
   tasks: DrizzleTaskRepository,

@@ -74,6 +74,8 @@ export const GITHUB_EVENT_MAPPERS = [
       body: comment.body,
       inReplyToId: comment.inReplyToId,
       login: comment.login,
+      byBot: comment.byBot,
+      outside: comment.outside,
       writtenAt: comment.writtenAt?.toISOString() ?? null,
     }),
   ),

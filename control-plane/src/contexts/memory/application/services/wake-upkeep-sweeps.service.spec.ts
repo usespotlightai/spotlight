@@ -65,7 +65,7 @@ describe('waking a sweep once its consolidation session settles', () => {
   it('wakes nothing for a session memory did not order', async () => {
     const { wake, saved } = waking(null);
 
-    await wake.settled({ purpose: 'insights.judge', key: 'run_1:1:1' });
+    await wake.settled({ purpose: 'replays.change-judge', key: 'run_1:1:1' });
 
     expect(saved).toEqual([]);
   });

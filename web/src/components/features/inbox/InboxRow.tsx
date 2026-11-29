@@ -32,7 +32,6 @@ export function InboxRow({ slug, item }: InboxRowProps) {
       title={item.title}
       unread={item.unread}
       unreadCount={item.unreadCount}
-      quiet={item.quiet}
       at={item.askedAt}
       preview={plainPreview(previewOf(item))}
       badge={<FailureCount failure={item.failure} />}

@@ -42,4 +42,6 @@ export interface RunsPort {
 
   /** The task and station each run worked on, where work dispatched it. */
   workOf(runs: readonly RunId[]): Promise<readonly RunWork[]>;
+
+  cancel(run: RunId, reason: string): Promise<void>;
 }

@@ -5,6 +5,7 @@ import {
   StackedRows,
 } from '@/components/features/insights/StackedRows';
 import { WithTooltip } from '@/components/shared/WithTooltip';
+import { formatDay } from '@/lib/date-format';
 import { formatShare } from '@/lib/insights';
 import {
   DEPTH_OVER_TIME_NOTE,
@@ -14,7 +15,6 @@ import {
   type RoundsCount,
   SPOTLIGHT_AND_PEOPLE,
 } from '@/lib/insights-shipping';
-import { formatDay } from '@/lib/judge';
 
 const rowOf = (week: DepthWeek): StackedRow => ({
   key: week.week,

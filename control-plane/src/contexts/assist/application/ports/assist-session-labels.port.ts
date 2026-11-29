@@ -2,7 +2,7 @@ export const ASSIST_SESSION_LABELS = Symbol('ASSIST_SESSION_LABELS');
 
 /** A session to name, with the run it is based on and what that run worked on, by name; null where it had none. */
 export interface LabelledSession {
-  /** `<context>.<name>`, such as `insights.judge`. */
+  /** `<context>.<name>`, such as `replays.change-judge`. */
   readonly purpose: string;
   readonly key: string;
   readonly basedOn: {
@@ -21,7 +21,7 @@ export interface SessionLabel {
 
 /** Names the sessions of the purposes a context orders. */
 export interface AssistSessionLabelSource {
-  /** The context, as purposes name it: `insights` for `insights.judge`. */
+  /** The context, as purposes name it: `replays` for `replays.change-judge`. */
   readonly context: string;
 
   labelOf(session: LabelledSession): SessionLabel | null;

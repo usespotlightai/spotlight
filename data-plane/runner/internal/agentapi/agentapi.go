@@ -45,6 +45,10 @@ type Submitter func(ctx context.Context, result json.RawMessage) (json.RawMessag
 
 type Decider func(ctx context.Context, decision protocol.ProposedDecision) (json.RawMessage, error)
 
+type MaintenanceCorrector func(ctx context.Context) (json.RawMessage, error)
+
+type MaintenanceRecorder func(ctx context.Context, check protocol.MaintenanceCheck) (json.RawMessage, error)
+
 type Attacher func(ctx context.Context, file protocol.HandedFile) (string, error)
 
 type Error struct {
@@ -83,6 +87,8 @@ type Server struct {
 	cause     CauseRecorder
 	submit    Submitter
 	decide    Decider
+	corrected MaintenanceCorrector
+	checked   MaintenanceRecorder
 	attach    Attacher
 	refusal   error
 
@@ -178,6 +184,11 @@ func (s *Server) Decisions(decide Decider) {
 }
 
 // RefuseHandover answers every handover with why this run takes none.
+func (s *Server) Maintenance(corrections MaintenanceCorrector, record MaintenanceRecorder) {
+	s.corrected = corrections
+	s.checked = record
+}
+
 func (s *Server) RefuseHandover(because error) {
 	s.refusal = because
 }
@@ -211,6 +222,24 @@ func (s *Server) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 
 	if request.Method == http.MethodGet && path.Clean(request.URL.Path) == strings.TrimSuffix(protocol.AgentAPIToolsPath, "/") {
 		s.describe(writer)
+		return
+	}
+
+	if path.Clean(request.URL.Path) == protocol.AgentAPIMaintenanceCorrectionsPath {
+		if request.Method != http.MethodGet {
+			fail(writer, http.StatusMethodNotAllowed, "get the corrections")
+			return
+		}
+		s.corrections(writer, request)
+		return
+	}
+
+	if path.Clean(request.URL.Path) == protocol.AgentAPIMaintenanceChecksPath {
+		if request.Method != http.MethodPost {
+			fail(writer, http.StatusMethodNotAllowed, "post a maintenance check")
+			return
+		}
+		s.maintenanceChecked(writer, request)
 		return
 	}
 
@@ -554,6 +583,52 @@ func (s *Server) remembered(writer http.ResponseWriter, request *http.Request) {
 	}
 
 	s.answered(writer, func() (json.RawMessage, error) { return s.remember(request.Context(), remembered) })
+}
+
+func (s *Server) corrections(writer http.ResponseWriter, request *http.Request) {
+	if s.corrected == nil {
+		fail(writer, http.StatusNotImplemented, "this run cannot get the corrections of a maintenance task")
+		return
+	}
+
+	s.answered(writer, func() (json.RawMessage, error) { return s.corrected(request.Context()) })
+}
+
+func (s *Server) maintenanceChecked(writer http.ResponseWriter, request *http.Request) {
+	if s.checked == nil {
+		fail(writer, http.StatusNotImplemented, "this run cannot record a maintenance check")
+		return
+	}
+
+	var check protocol.MaintenanceCheck
+	if err := json.NewDecoder(io.LimitReader(request.Body, maxInput)).Decode(&check); err != nil {
+		fail(writer, http.StatusBadRequest, "unreadable maintenance check")
+		return
+	}
+
+	if because := unfitCheck(check); because != "" {
+		fail(writer, http.StatusUnprocessableEntity, because)
+		return
+	}
+
+	s.answered(writer, func() (json.RawMessage, error) { return s.checked(request.Context(), check) })
+}
+
+func unfitCheck(check protocol.MaintenanceCheck) string {
+	if strings.TrimSpace(check.Command) == "" {
+		return "say which command checked the corrections"
+	}
+
+	for _, result := range check.Results {
+		switch {
+		case strings.TrimSpace(result.CorrectionID) == "":
+			return "say which correction each result is for"
+		case !protocol.IsMaintenanceOutcome(result.Outcome):
+			return fmt.Sprintf("%q is no outcome: use one of %s", result.Outcome, strings.Join(protocol.MaintenanceOutcomes, ", "))
+		}
+	}
+
+	return ""
 }
 
 func (s *Server) forgotten(writer http.ResponseWriter, request *http.Request) {

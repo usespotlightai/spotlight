@@ -1,6 +1,6 @@
 import { InvalidNoticeError } from '@work/domain/exceptions/invalid-notice.error';
 
-export const NOTICE_FORMS = ['ended', 'advice'] as const;
+export const NOTICE_FORMS = ['ended', 'advice', 'pattern'] as const;
 
 export type NoticeForm = (typeof NOTICE_FORMS)[number];
 

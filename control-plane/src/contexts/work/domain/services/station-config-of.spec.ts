@@ -61,19 +61,15 @@ const configured = (at: Station, order: ConfiguredOrder = ORDER) =>
   stationConfigOf({ station: at, line: LINE, order, folders: [] }, sha256);
 
 describe('stationConfigOf', () => {
-  it('configures the judge by the hash of its claims, sample and minimum agreement', () => {
+  it('configures the judge by the hash of its claims and pass threshold', () => {
     const judged = station({
       judge: judgeOf({
         claims: CLAIMS,
-        sample: 0.2,
-        minAgreement: 0.6,
       }),
     });
 
     expect(configured(judged).parts.judge).toEqual({
       rubricHash: sha256(JSON.stringify({ claims: CLAIMS, passThreshold: 1 })),
-      sample: 0.2,
-      minAgreement: 0.6,
     });
   });
 
@@ -84,8 +80,6 @@ describe('stationConfigOf', () => {
           judge: judgeOf({
             claims: ['It retries.'],
             passThreshold,
-            sample: 0.2,
-            minAgreement: 0.6,
           }),
         }),
       ).parts.judge?.rubricHash;
@@ -96,8 +90,6 @@ describe('stationConfigOf', () => {
         station({
           judge: judgeOf({
             claims: CLAIMS,
-            sample: 0.2,
-            minAgreement: 0.6,
           }),
         }),
       ).parts.judge?.rubricHash,

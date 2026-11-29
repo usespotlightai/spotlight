@@ -20,18 +20,12 @@ import { PULL_REQUEST_STATES } from '@insights/domain/value-objects/pull-request
 import { PULL_REQUEST_TYPES } from '@insights/domain/value-objects/pull-request-type';
 import { RUN_ENDINGS } from '@insights/domain/value-objects/run-ending';
 import { RUN_RESOLUTIONS } from '@insights/domain/value-objects/run-resolution';
-import { SCORE_ORIGINS } from '@insights/domain/value-objects/score-origin';
-import type {
-  SeenHunk,
-  SeenStep,
-} from '@insights/domain/value-objects/seen-evidence.vo';
 import type { BotActivity } from '@insights/domain/value-objects/seen-pull-request.vo';
 import {
   amount,
   isCurrencyCode,
   timestamptz,
 } from '@platform/persistence/drizzle/columns';
-import { JUDGING_FAILURE_CODES } from '@shared-kernel/domain/value-objects/judging-failure.vo';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -92,16 +86,6 @@ export interface StoredDismissal {
   readonly at: string;
 }
 
-export interface StoredCitation {
-  readonly step: number | null;
-  readonly hunk: string | null;
-}
-
-export interface StoredSeen {
-  readonly steps: readonly SeenStep[];
-  readonly hunks: readonly SeenHunk[];
-}
-
 export interface StoredAsk {
   readonly stationId: string;
   readonly at: string;
@@ -123,12 +107,6 @@ export interface StoredOccurrence {
   readonly at: string;
 }
 
-export interface StoredReason {
-  readonly text: string;
-  readonly citations: readonly StoredCitation[];
-  readonly claim: number | null;
-}
-
 export const runRecordEnding = pgEnum('run_record_ending', RUN_ENDINGS);
 export const runRecordChecks = pgEnum('run_record_checks', CHECK_VERDICTS);
 export const runResolution = pgEnum('run_resolution', RUN_RESOLUTIONS);
@@ -145,10 +123,8 @@ export const pullRequestAuthor = pgEnum(
 );
 export const reviewRoundBucket = pgEnum('review_round_bucket', ROUND_BUCKETS);
 export const runSize = pgEnum('run_size', RUN_SIZES);
-export const scoreOrigin = pgEnum('score_origin', SCORE_ORIGINS);
 export const alertMeasure = pgEnum('alert_measure', ALERT_MEASURES);
 export const alertCondition = pgEnum('alert_condition', ALERT_CONDITIONS);
-export const judgingFailure = pgEnum('judging_failure', JUDGING_FAILURE_CODES);
 
 export const runRecord = pgTable(
   'run_record',
@@ -160,6 +136,7 @@ export const runRecord = pgTable(
     stationId: text('station_id'),
     taskId: text('task_id'),
     fingerprint: text('fingerprint'),
+    agentFingerprint: text('agent_fingerprint'),
     harness: text('harness'),
     model: text('model'),
     effort: text('effort'),
@@ -256,6 +233,7 @@ export const runFact = pgTable(
     stationId: text('station_id').notNull(),
     taskId: text('task_id').notNull(),
     fingerprint: text('fingerprint'),
+    agentFingerprint: text('agent_fingerprint'),
     harness: text('harness').notNull(),
     model: text('model'),
     effort: text('effort'),
@@ -580,77 +558,6 @@ export const chatRunSpend = pgTable(
       table.teamId,
       table.spentAt,
     ),
-  ],
-);
-
-export const judging = pgTable(
-  'judging',
-  {
-    runId: text('run_id').primaryKey(),
-    workspaceId: text('workspace_id').notNull(),
-    teamId: text('team_id').notNull(),
-    lineId: text('line_id').notNull(),
-    stationId: text('station_id').notNull(),
-    taskId: text('task_id').notNull(),
-    fingerprint: text('fingerprint'),
-    claims: jsonb('claims').$type<string[]>().notNull(),
-    passThreshold: doublePrecision('pass_threshold').notNull(),
-    rubricVersion: text('rubric_version').notNull(),
-    origin: scoreOrigin('origin').notNull().default('live'),
-    queuedAt: timestamptz('queued_at').notNull(),
-    pending: boolean('pending').notNull(),
-    jobAttempts: integer('job_attempts').notNull().default(0),
-    jobDueAt: timestamptz('job_due_at'),
-    waitingSince: timestamptz('waiting_since'),
-    judgedAt: timestamptz('judged_at'),
-    failure: judgingFailure('failure'),
-    failedAt: timestamptz('failed_at'),
-    version: integer('version').notNull().default(0),
-  },
-  (table) => [
-    check('judging_job_attempts_not_negative', sql`${table.jobAttempts} >= 0`),
-    index('judging_pending_idx')
-      .on(table.queuedAt)
-      .where(sql`${table.pending}`),
-    index('judging_task_idx').on(table.taskId),
-    index('judging_workspace_idx').on(table.workspaceId, table.teamId),
-  ],
-);
-
-export const score = pgTable(
-  'score',
-  {
-    id: text('id').primaryKey(),
-    runId: text('run_id').notNull(),
-    workspaceId: text('workspace_id').notNull(),
-    teamId: text('team_id').notNull(),
-    lineId: text('line_id').notNull(),
-    stationId: text('station_id').notNull(),
-    taskId: text('task_id').notNull(),
-    fingerprint: text('fingerprint'),
-    origin: scoreOrigin('origin').notNull().default('live'),
-    value: doublePrecision('value').notNull(),
-    claimResults: jsonb('claim_results').$type<boolean[]>().notNull(),
-    passThreshold: doublePrecision('pass_threshold').notNull(),
-    passes: boolean('passes').notNull(),
-    rubricVersion: text('rubric_version').notNull(),
-    model: text('model').notNull(),
-    reasons: jsonb('reasons').$type<StoredReason[]>().notNull().default([]),
-    seen: jsonb('seen')
-      .$type<StoredSeen>()
-      .notNull()
-      .default({ steps: [], hunks: [] }),
-    at: timestamptz('at').notNull(),
-    version: integer('version').notNull().default(0),
-  },
-  (table) => [
-    uniqueIndex('score_judge_idx').on(table.runId, table.rubricVersion),
-    index('score_station_idx').on(table.stationId, table.at),
-    index('score_live_judge_idx')
-      .on(table.at, table.id)
-      .where(sql`${table.origin} = 'live'`),
-    index('score_task_idx').on(table.taskId),
-    index('score_workspace_idx').on(table.workspaceId, table.teamId),
   ],
 );
 

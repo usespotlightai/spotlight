@@ -2,12 +2,12 @@ import { ChangeReviewModule } from '@change-review/change-review.module';
 import { ConfigurationModule } from '@configuration/configuration.module';
 import { GitHubModule } from '@github/github.module';
 import { IdentityModule } from '@identity/identity.module';
-import { JUDGE_CLAIMS_PULL_REQUESTS } from '@insights/application/ports/judge-claims-pull-requests.port';
 import { STATION_CONFIG_PULL_REQUESTS } from '@insights/application/ports/station-config-pull-requests.port';
 import { InsightsModule } from '@insights/insights.module';
 import { LinesModule } from '@lines/lines.module';
 import { Module } from '@nestjs/common';
 import { contextBindings } from '@platform/bindings/context-bindings';
+import { STATION_SEARCH_REQUESTS } from '@replays/application/ports/station-search-requests.port';
 import {
   REPLAYS_CONTROLLERS,
   REPLAYS_PROVIDERS,
@@ -16,10 +16,7 @@ import { RunsModule } from '@runs/runs.module';
 import { SecretsModule } from '@secrets/secrets.module';
 import { WorkModule } from '@work/work.module';
 
-const BINDINGS = contextBindings([
-  STATION_CONFIG_PULL_REQUESTS,
-  JUDGE_CLAIMS_PULL_REQUESTS,
-]);
+const BINDINGS = contextBindings([STATION_CONFIG_PULL_REQUESTS]);
 
 @Module({
   imports: [
@@ -35,9 +32,9 @@ const BINDINGS = contextBindings([
   ],
   controllers: [...REPLAYS_CONTROLLERS],
   providers: [...REPLAYS_PROVIDERS, ...BINDINGS.exposed],
-  exports: [...BINDINGS.exposedTokens],
+  exports: [STATION_SEARCH_REQUESTS, ...BINDINGS.exposedTokens],
 })
-class ReplaysModule {}
+export class ReplaysModule {}
 
 @Module({
   imports: [ReplaysModule],

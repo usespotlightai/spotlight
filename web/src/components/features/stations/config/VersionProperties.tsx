@@ -8,7 +8,7 @@ import { TabSection } from '@/components/features/stations/TabSection';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { WithTooltip } from '@/components/shared/WithTooltip';
 import { useStationInsights } from '@/hooks/api/useStationInsights';
-import { formatDay } from '@/lib/judge';
+import { formatDay } from '@/lib/date-format';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { configFingerprint } from '@/lib/station-insights';

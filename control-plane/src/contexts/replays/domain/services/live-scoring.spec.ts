@@ -18,11 +18,7 @@ describe('scoredLive', () => {
         name: 'Build',
         prompt: 'Build it carefully.',
         check: 'true',
-        judge: {
-          claims: ['It is all good.'],
-          sample: 1,
-          minAgreement: 0,
-        },
+        judge: { claims: ['It is all good.'] },
         diffs: false,
       },
       LIVE,

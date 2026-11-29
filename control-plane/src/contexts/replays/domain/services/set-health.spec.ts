@@ -56,7 +56,7 @@ const verdictOf = (passes: boolean) =>
     claims: ['It drains the queue.'],
     passThreshold: 1,
     model: 'judge/model',
-    referenced: false,
+    reference: true,
     reasons: [],
     guidance: null,
   });

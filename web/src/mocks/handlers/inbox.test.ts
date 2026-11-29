@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   acceptTaskProposal,
   answerInboxItem,
-  answerJudgeDisagreement,
-  answerJudgeDisagreementClaim,
   approveMemories,
   deleteReviewComment,
   disputeDecision,
@@ -19,10 +17,8 @@ import {
   markInboxItemRead,
   markInboxRequestRead,
   readInboxItem,
-  readJudgeDisagreement,
   readMemoryReview,
   readTaskReview,
-  readRunScores,
   readStationAlert,
   readTaskDecisions,
   readTaskJournal,
@@ -35,39 +31,21 @@ import {
   restoreTaskProposal,
   submitReview,
 } from '@/lib/api';
-import { client } from '@/lib/api/client.gen';
 import { type InboxPart, unreadCountOf } from '@/lib/inbox';
-import { nonEmpty } from '@/lib/non-empty';
-import { entryOf } from '@/mocks/entry';
 import { serveMockApi } from '@/mocks/testing';
 import { GROWTH_ID, PLATFORM_ID, SLUG } from '@/mocks/world';
 import {
   ALERT_ID,
   ALERT_REQUEST_ID,
-  CLAIMS_CHANGED_DISAGREEMENT_ID,
   COST_ALERT_ID,
   COST_ALERT_REQUEST_ID,
   DECIDED_MEMORIES_REQUEST_ID,
-  LABEL_GONE_DISAGREEMENT_ID,
   MEMORIES_REQUEST_ID,
-  MERGED_DISAGREEMENT_ID,
-  MERGED_DISAGREEMENT_REQUEST_ID,
-  SEARCH_DISAGREEMENT_ID,
-  SEARCH_DISAGREEMENT_REQUEST_ID,
-  SENT_BACK_DISAGREEMENT_ID,
   SETUP_ITEM_ID,
   STALLED_NOTICE_ID,
   TASK_PROPOSALS_REQUEST_ID,
-  VERDICTS_AGREE_DISAGREEMENT_ID,
-  VERDICTS_AGREE_DISAGREEMENT_REQUEST_ID,
 } from '@/mocks/world/inbox';
 import { inboxStore } from '@/mocks/world/inbox-store';
-import { TOM } from '@/mocks/world/people';
-
-const detailOf = (error: unknown): unknown =>
-  typeof error === 'object' && error !== null && 'detail' in error
-    ? error.detail
-    : undefined;
 
 const inbox = async () => [
   ...(await listInbox({ path: { slug: SLUG }, throwOnError: true })).data.items,
@@ -91,7 +69,6 @@ const RETRIES = {
 
 const RETRY_AFTER = { teamId: PLATFORM_ID, taskId: 'task_retry_after' };
 
-const POSTGRES_RUN = { teamId: PLATFORM_ID, runId: 'run_postgres_2' };
 const POSTGRES_TASK = { teamId: PLATFORM_ID, taskId: 'task_postgres' };
 
 const foldedNotesOf = async (
@@ -246,11 +223,11 @@ describe('the mock inbox', () => {
     });
   });
 
-  describe('with three judge questions and a station question on one task', () => {
+  describe('with proposed memories, two alerts and a station question on one task', () => {
     const GROUPED = [
-      SEARCH_DISAGREEMENT_REQUEST_ID,
-      MERGED_DISAGREEMENT_REQUEST_ID,
-      VERDICTS_AGREE_DISAGREEMENT_REQUEST_ID,
+      MEMORIES_REQUEST_ID,
+      COST_ALERT_REQUEST_ID,
+      ALERT_REQUEST_ID,
     ];
     const TASK = 'task_rate_limits';
 
@@ -296,10 +273,7 @@ describe('the mock inbox', () => {
         resolveInboxRequest,
       );
 
-    const questionsOf = (parts: readonly InboxPart[]) =>
-      parts.reduce((sum, part) => sum + part.asks, 0);
-
-    it('lists the task once, counting each question on it, every claim in dispute too', async () => {
+    it('lists the task once, counting each part on it', async () => {
       onOneTask();
 
       const rows = await taskIn();
@@ -313,9 +287,9 @@ describe('the mock inbox', () => {
       });
       expect(row?.kind === 'task' && row.parts).toHaveLength(4);
       expect(row?.unreadCount).toBe(
-        row?.kind === 'task' ? questionsOf(row.parts) : 0,
+        row?.kind === 'task' ? row.parts.length : 0,
       );
-      expect(row?.unreadCount).toBeGreaterThan(4);
+      expect(row?.unreadCount).toBe(4);
     });
 
     it('counts down as the questions are answered, and resolves once the last one is', async () => {
@@ -330,7 +304,7 @@ describe('the mock inbox', () => {
 
       expect(left?.unreadCount).toBe(
         left?.kind === 'task'
-          ? questionsOf(left.parts.filter((part) => part.form !== null))
+          ? left.parts.filter((part) => part.form !== null).length
           : 0,
       );
 
@@ -355,7 +329,7 @@ describe('the mock inbox', () => {
       expect(await taskIn()).toEqual([]);
 
       await reopenInboxRequest({
-        path: { slug: SLUG, requestId: SEARCH_DISAGREEMENT_REQUEST_ID },
+        path: { slug: SLUG, requestId: MEMORIES_REQUEST_ID },
         throwOnError: true,
       });
 
@@ -386,7 +360,7 @@ describe('the mock inbox', () => {
     it('opens the task from an old link to one of its questions', async () => {
       onOneTask();
 
-      expect(await itemIn(MERGED_DISAGREEMENT_REQUEST_ID)).toMatchObject({
+      expect(await itemIn(COST_ALERT_REQUEST_ID)).toMatchObject({
         id: TASK,
       });
     });
@@ -484,386 +458,6 @@ describe('the mock inbox', () => {
     expect((await itemIn(COST_ALERT_REQUEST_ID))?.resolved).toBe(false);
     expect(sentBack.resolvedAt).not.toBeNull();
     expect((await itemIn(ALERT_REQUEST_ID))?.resolved).toBe(true);
-  });
-
-  it('shows what people said of a run beside the judge’s verdict, and whether they agree', async () => {
-    const { data: merged } = await readRunScores({
-      path: { teamId: PLATFORM_ID, runId: 'run_search_2' },
-      throwOnError: true,
-    });
-    expect(merged).toMatchObject({ labelFrom: 'merged', agrees: false });
-    expect(merged.judge?.passes).toBe(false);
-    expect(merged.judge?.claims).toHaveLength(
-      merged.judge?.claimResults.length ?? 0,
-    );
-
-    const { data: unlabelled } = await readRunScores({
-      path: POSTGRES_RUN,
-      throwOnError: true,
-    });
-    expect(unlabelled).toMatchObject({ labelFrom: null, agrees: null });
-    expect(unlabelled.judge?.passes).toBe(true);
-  });
-
-  it('asks the team about a merged run the judge failed, about the claims in dispute', async () => {
-    const asked = await itemIn(SEARCH_DISAGREEMENT_REQUEST_ID);
-    expect(
-      asked?.parts.find((part) => part.id === SEARCH_DISAGREEMENT_REQUEST_ID),
-    ).toMatchObject({
-      form: 'judge-disagreement',
-      about: SEARCH_DISAGREEMENT_ID,
-    });
-
-    const { data: disagreement } = await readJudgeDisagreement({
-      path: { teamId: PLATFORM_ID, disagreementId: SEARCH_DISAGREEMENT_ID },
-      throwOnError: true,
-    });
-    expect(disagreement).toMatchObject({
-      runId: 'run_search_2',
-      direction: 'judge-failed',
-      labelFrom: 'merged',
-      askedOf: null,
-      disputedClaims: [2],
-      answers: [],
-      notMet: null,
-    });
-    expect(disagreement.claims[1]?.reasons[0]?.citations[0]).toMatchObject({
-      kind: 'step',
-      hunk: null,
-    });
-    const elsewhere = await readJudgeDisagreement({
-      path: { teamId: GROWTH_ID, disagreementId: SEARCH_DISAGREEMENT_ID },
-    });
-    expect(elsewhere.response?.status).toBe(404);
-    expect(JSON.stringify(elsewhere.error)).toContain(
-      `Judge disagreement ${SEARCH_DISAGREEMENT_ID} not found.`,
-    );
-  });
-
-  it('takes one answer per claim in dispute, and resolves the question with the last one', async () => {
-    const path = {
-      teamId: PLATFORM_ID,
-      disagreementId: MERGED_DISAGREEMENT_ID,
-    };
-    const { data: asked } = await readJudgeDisagreement({
-      path,
-      throwOnError: true,
-    });
-    const first = asked.disputedClaims.at(0);
-    const second = asked.disputedClaims.at(1);
-    expect(second).toBeDefined();
-    const notDisputed = asked.claims.findIndex(
-      (_, claim) => !asked.disputedClaims.includes(claim),
-    );
-
-    expect(
-      await statusOf(
-        answerJudgeDisagreementClaim({
-          path: { ...path, claim: notDisputed },
-          body: { answer: 'judge-right', note: null },
-        }),
-      ),
-    ).toBe(422);
-    expect(
-      await statusOf(
-        answerJudgeDisagreement({
-          path,
-          body: { note: 'It never ran the tests.', shouldHaveFailed: null },
-        }),
-      ),
-    ).toBe(422);
-
-    const { data: part } = await answerJudgeDisagreementClaim({
-      path: { ...path, claim: first ?? 0 },
-      body: { answer: 'judge-right', note: 'The lint step must pass.' },
-      throwOnError: true,
-    });
-    expect(part).toMatchObject({
-      state: 'open',
-      answers: [
-        {
-          claim: first,
-          answer: 'judge-right',
-          note: 'The lint step must pass.',
-        },
-      ],
-    });
-    expect((await itemIn(MERGED_DISAGREEMENT_REQUEST_ID))?.resolved).toBe(
-      false,
-    );
-    expect(
-      await statusOf(
-        answerJudgeDisagreementClaim({
-          path: { ...path, claim: first ?? 0 },
-          body: { answer: 'claim-wrong', note: null },
-        }),
-      ),
-    ).toBe(409);
-
-    const { data: whole } = await answerJudgeDisagreementClaim({
-      path: { ...path, claim: second ?? 0 },
-      body: { answer: 'claim-wrong', note: null },
-      throwOnError: true,
-    });
-    expect(whole.state).toBe('answered');
-    expect(whole.answers.map(({ claim }) => claim)).toEqual([first, second]);
-    expect((await itemIn(MERGED_DISAGREEMENT_REQUEST_ID))?.resolved).toBe(true);
-  });
-
-  it('refuses an answer to a disagreement Spotlight withdrew, whose question is resolved', async () => {
-    const path = {
-      teamId: PLATFORM_ID,
-      disagreementId: VERDICTS_AGREE_DISAGREEMENT_ID,
-    };
-    const { data } = await readJudgeDisagreement({ path, throwOnError: true });
-
-    expect(data.withdrawnAt).not.toBeNull();
-    expect(
-      (await itemIn(VERDICTS_AGREE_DISAGREEMENT_REQUEST_ID))?.resolved,
-    ).toBe(true);
-    const refused = await answerJudgeDisagreementClaim({
-      path: { ...path, claim: data.disputedClaims[0] ?? 0 },
-      body: { answer: 'judge-right', note: null },
-    });
-    expect(refused.response?.status).toBe(409);
-    expect(JSON.stringify(refused.error)).toContain('is withdrawn');
-  });
-
-  it('asks which claim a sent-back run did not meet, and what was wrong where no claim covers it', async () => {
-    const path = {
-      teamId: PLATFORM_ID,
-      disagreementId: SENT_BACK_DISAGREEMENT_ID,
-    };
-
-    expect(
-      await statusOf(
-        answerJudgeDisagreement({
-          path,
-          body: { note: ' ', shouldHaveFailed: null },
-        }),
-      ),
-    ).toBe(422);
-    const { data } = await answerJudgeDisagreement({
-      path,
-      body: { note: null, shouldHaveFailed: 1 },
-      throwOnError: true,
-    });
-    expect(data).toMatchObject({
-      state: 'answered',
-      notMet: { claim: 1, note: null },
-    });
-    expect(
-      await statusOf(
-        answerJudgeDisagreement({
-          path,
-          body: { note: null, shouldHaveFailed: 0 },
-        }),
-      ),
-    ).toBe(409);
-  });
-
-  it('refuses what the server refuses, in the server’s words', async () => {
-    const refusal = async (
-      call: Promise<{ response?: Response; error?: unknown }>,
-    ) => {
-      const { response, error } = await call;
-      return {
-        status: response?.status,
-        detail: detailOf(error),
-      };
-    };
-    const longNote = 'x'.repeat(2_001);
-    const noteTooLong = {
-      status: 422,
-      detail: 'A judge disagreement note must be at most 2000 characters.',
-    };
-    const sentBack = {
-      teamId: PLATFORM_ID,
-      disagreementId: SENT_BACK_DISAGREEMENT_ID,
-    };
-    const search = {
-      teamId: PLATFORM_ID,
-      disagreementId: SEARCH_DISAGREEMENT_ID,
-    };
-    const { data: asked } = await readJudgeDisagreement({
-      path: sentBack,
-      throwOnError: true,
-    });
-
-    expect(
-      await refusal(
-        answerJudgeDisagreement({
-          path: sentBack,
-          body: { note: longNote, shouldHaveFailed: 0 },
-        }),
-      ),
-    ).toEqual(noteTooLong);
-    expect(
-      await refusal(
-        answerJudgeDisagreement({
-          path: sentBack,
-          body: { note: null, shouldHaveFailed: asked.claims.length },
-        }),
-      ),
-    ).toEqual({
-      status: 422,
-      detail:
-        'A judge disagreement must name a claim of the judge that looked at the run.',
-    });
-    expect(
-      await refusal(
-        answerJudgeDisagreement({
-          path: search,
-          body: { note: 'It never ran the tests.', shouldHaveFailed: null },
-        }),
-      ),
-    ).toEqual({
-      status: 422,
-      detail:
-        'A judge disagreement takes what was not met only where the judge passed the run.',
-    });
-    expect(
-      await refusal(
-        answerJudgeDisagreementClaim({
-          path: { ...search, claim: 2 },
-          body: { answer: 'judge-right', note: longNote },
-        }),
-      ),
-    ).toEqual(noteTooLong);
-    expect(
-      await refusal(
-        answerJudgeDisagreement({
-          path: sentBack,
-          body: { note: null, shouldHaveFailed: -1 },
-        }),
-      ),
-    ).toEqual({
-      status: 422,
-      detail:
-        'A judge disagreement must name the claim that should have failed by its place, from 0.',
-    });
-    expect(
-      await refusal(
-        answerJudgeDisagreementClaim({
-          path: { ...search, claim: 1.5 },
-          body: { answer: 'judge-right', note: null },
-        }),
-      ),
-    ).toEqual({
-      status: 400,
-      detail: 'Validation failed (numeric string is expected)',
-    });
-    expect(
-      await refusal(
-        client.post({
-          url: '/teams/{teamId}/judge-disagreements/{disagreementId}/claims/{claim}/answer',
-          path: {
-            teamId: PLATFORM_ID,
-            disagreementId: VERDICTS_AGREE_DISAGREEMENT_ID,
-            claim: 0,
-          },
-          body: { answer: 'nope', note: null },
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      ),
-    ).toEqual({
-      status: 422,
-      detail:
-        'A judge disagreement must answer a claim with judge-right or claim-wrong.',
-    });
-  });
-
-  it('refuses an answer from anyone but the person a question asks', async () => {
-    const disagreement = entryOf(
-      inboxStore().disagreements,
-      SENT_BACK_DISAGREEMENT_ID,
-    );
-    expect(disagreement).toBeDefined();
-    if (disagreement) {
-      disagreement.askedOf = TOM.id;
-    }
-
-    const refused = await answerJudgeDisagreement({
-      path: { teamId: PLATFORM_ID, disagreementId: SENT_BACK_DISAGREEMENT_ID },
-      body: { note: null, shouldHaveFailed: 0 },
-    });
-
-    expect(refused.response?.status).toBe(403);
-    expect(detailOf(refused.error)).toBe(
-      `Judge disagreement ${SENT_BACK_DISAGREEMENT_ID} asks another person. Only that person can answer it.`,
-    );
-  });
-
-  it('withdraws questions with a reason', async () => {
-    const reasons = await Promise.all(
-      [
-        VERDICTS_AGREE_DISAGREEMENT_ID,
-        CLAIMS_CHANGED_DISAGREEMENT_ID,
-        LABEL_GONE_DISAGREEMENT_ID,
-      ].map(
-        async (disagreementId) =>
-          (
-            await readJudgeDisagreement({
-              path: { teamId: PLATFORM_ID, disagreementId },
-              throwOnError: true,
-            })
-          ).data.withdrawnBecause,
-      ),
-    );
-
-    expect(reasons).toEqual(['verdicts-agree', 'claims-changed', 'label-gone']);
-  });
-
-  it('withdraws a question only once the run’s label or the claims moved on', async () => {
-    const disagreementOf = async (disagreementId: string) =>
-      (
-        await readJudgeDisagreement({
-          path: { teamId: PLATFORM_ID, disagreementId },
-          throwOnError: true,
-        })
-      ).data;
-    const scoresOf = async (runId: string) =>
-      (
-        await readRunScores({
-          path: { teamId: PLATFORM_ID, runId },
-          throwOnError: true,
-        })
-      ).data;
-
-    const agreed = await disagreementOf(VERDICTS_AGREE_DISAGREEMENT_ID);
-    expect(agreed).toMatchObject({
-      labelFrom: 'merged',
-      direction: 'judge-failed',
-      askedOf: null,
-    });
-    expect(await scoresOf(agreed.runId)).toMatchObject({
-      labelFrom: 'sent-back',
-      agrees: true,
-    });
-
-    const gone = await disagreementOf(LABEL_GONE_DISAGREEMENT_ID);
-    expect(gone).toMatchObject({ labelFrom: 'merged', askedOf: null });
-    expect(await scoresOf(gone.runId)).toMatchObject({
-      labelFrom: null,
-      agrees: null,
-    });
-
-    const changed = await disagreementOf(CLAIMS_CHANGED_DISAGREEMENT_ID);
-    const changedScores = await scoresOf(changed.runId);
-    expect(changedScores).toMatchObject({ judged: true, judge: null });
-    expect(changed.rubricVersion).not.toBe(
-      (await scoresOf(agreed.runId)).judge?.rubricVersion,
-    );
-    expect(changed.claims.map(({ text }) => text)).not.toEqual(
-      agreed.claims.map(({ text }) => text),
-    );
-
-    for (const withdrawn of [agreed, gone, changed]) {
-      expect(
-        nonEmpty(withdrawn.withdrawnAt) &&
-          withdrawn.withdrawnAt > withdrawn.openedAt,
-      ).toBe(true);
-    }
   });
 
   it('drafts, edits, deletes and submits review comments', async () => {
@@ -1073,7 +667,6 @@ describe('the mock inbox in an empty workspace', () => {
             path: { teamId: PLATFORM_ID, alertId: ALERT_ID },
           }),
         ),
-        statusOf(readRunScores({ path: POSTGRES_RUN })),
         statusOf(readTaskReview({ path: POSTGRES_TASK })),
         statusOf(
           readTaskDecisions({
@@ -1082,6 +675,6 @@ describe('the mock inbox in an empty workspace', () => {
         ),
         statusOf(readMemoryReview({ path: RETRIES })),
       ]),
-    ).toEqual([404, 404, 404, 404, 404, 404]);
+    ).toEqual([404, 404, 404, 404, 404]);
   });
 });

@@ -28,10 +28,11 @@ import {
   SEARCH_ID,
   STATION,
 } from '@replays/domain/replays.fake-spec';
+import { referenced } from '@replays/domain/value-objects/accepted-reference.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
-import { PlannedReference } from '@replays/domain/value-objects/planned-reference.vo';
+import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -133,7 +134,7 @@ describe('ReadReplayedCandidatesHandler', () => {
       ...made,
       id: CandidateId.of('candidate_planned'),
       changedFrom: StationChanges.none(LIVE_FINGERPRINT),
-      reference: PlannedReference.of({ pullRequest: 3 }),
+      ref: PlannedRef.of({ pullRequest: 3 }),
       line: null,
       hooks: ReplayedHooks.none(),
     });
@@ -153,7 +154,7 @@ describe('ReadReplayedCandidatesHandler', () => {
       station: other,
       at: NOW,
     }).refresh(
-      {
+      referenced({
         add: [
           {
             runId: RunId.of('original_theirs'),
@@ -165,7 +166,7 @@ describe('ReadReplayedCandidatesHandler', () => {
           },
         ],
         remove: [],
-      },
+      }),
       NOW,
       SetUsers.none(),
     );

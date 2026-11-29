@@ -31,6 +31,8 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 
 const SAVE_TRIES = 3;
 
+const RETIRED = 'Spotlight no longer orders this assist session.';
+
 export interface AssistResultSubmission {
   readonly runId: string;
   readonly runnerId: string;
@@ -77,6 +79,11 @@ const NOT_JSON = ConfigurationProblem.of({
   at: FieldPath.root(),
   reason: 'The result must be plain JSON.',
 });
+
+export interface RetireFailure {
+  readonly run: RunId;
+  readonly error: unknown;
+}
 
 export class AssistSessions implements AssistSessionsPort {
   constructor(
@@ -181,6 +188,51 @@ export class AssistSessions implements AssistSessionsPort {
           session.submitted(checked.result, this.clock.now()),
         );
         return { outcome: 'accepted' };
+      } catch (error) {
+        if (
+          !(error instanceof AssistSessionVersionConflictError) ||
+          tries >= SAVE_TRIES
+        ) {
+          throw error;
+        }
+      }
+    }
+  }
+
+  async retire(purposes: readonly string[]): Promise<readonly RetireFailure[]> {
+    const failures: RetireFailure[] = [];
+
+    for (const unsettled of await this.sessions.unsettledOf(
+      purposes.map((each) => AssistPurpose.of(each)),
+    )) {
+      try {
+        await this.failedAsRetired(unsettled.run);
+        await this.runs.cancel(unsettled.run, RETIRED);
+      } catch (error) {
+        failures.push({ run: unsettled.run, error });
+      }
+    }
+
+    return failures;
+  }
+
+  private async failedAsRetired(run: RunId): Promise<void> {
+    for (let tries = 1; ; tries += 1) {
+      const session = await this.sessions.findByRun(run);
+
+      if (!session) {
+        return;
+      }
+
+      const failed = session.failed('no-result', this.clock.now());
+
+      if (failed === session) {
+        return;
+      }
+
+      try {
+        await this.sessions.save(failed);
+        return;
       } catch (error) {
         if (
           !(error instanceof AssistSessionVersionConflictError) ||

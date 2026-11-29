@@ -3,9 +3,9 @@ import {
   type InsightsColumn,
   InsightsTable,
 } from '@/components/features/insights/InsightsTable';
+import { formatDay } from '@/lib/date-format';
 import { formatCount, formatShare } from '@/lib/insights';
 import { type WeekShare, weekFilter } from '@/lib/insights-pull-requests';
-import { formatDay } from '@/lib/judge';
 
 type SpotlightShareTableProps = {
   weeks: readonly WeekShare[];

@@ -2,6 +2,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { FingerprintedConfig } from '@work/application/contracts/station-config.contract';
+import type { ContentHashPort } from '@work/application/ports/content-hash.port';
 import type { StationRunReaderPort } from '@work/application/ports/station-run-reader.port';
 import type {
   EndedStationRun,
@@ -28,6 +29,7 @@ export class StationRuns implements StationRunsPort {
   constructor(
     private readonly reader: StationRunReaderPort,
     private readonly dispatches: DispatchRepository,
+    private readonly hash: ContentHashPort,
   ) {}
 
   async taskRunOf(runId: string): Promise<StationTaskRun | null> {
@@ -64,6 +66,12 @@ export class StationRuns implements StationRunsPort {
 
     return {
       ...run,
+      agentFingerprint:
+        run.fingerprint !== null && config
+          ? StationConfig.agentFingerprintOf(config, (text) =>
+              this.hash.sha256(text),
+            )
+          : null,
       runNumber: runNumberAfter(earlier),
       harness: config?.harness ?? run.harness,
       model: config?.model ?? null,

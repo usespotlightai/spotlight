@@ -14,13 +14,7 @@ import {
 } from '@replays/domain/value-objects/config-pull-request-state';
 import type { PairOutcome } from '@replays/domain/value-objects/entry-pairing.vo';
 import type { FailureCauseKind } from '@replays/domain/value-objects/failure-cause.vo';
-import type { JudgeCalibrationFields } from '@replays/domain/value-objects/judge-calibration';
-import {
-  JUDGE_CLAIMS_TRIGGERS,
-  type JudgeClaimsAgreement,
-  type JudgeClaimsDisagreementRun,
-} from '@replays/domain/value-objects/judge-claims-proposal';
-import { JUDGE_CLAIMS_PULL_REQUEST_STATES } from '@replays/domain/value-objects/judge-claims-pull-request-state';
+import { JUDGING_FAILURE_CODES } from '@replays/domain/value-objects/judging-failure.vo';
 import { PAIR_ORDERS } from '@replays/domain/value-objects/pair-order';
 import { REFLECTION_RESULTS } from '@replays/domain/value-objects/reflection-result';
 import {
@@ -47,7 +41,6 @@ import { SEARCH_STATES } from '@replays/domain/value-objects/search-state';
 import { SEARCH_STOP_REASONS } from '@replays/domain/value-objects/search-stop-reason';
 import { SEARCH_TRIGGERS } from '@replays/domain/value-objects/search-trigger';
 import { UNREPLAYABLE_REASONS } from '@replays/domain/value-objects/unreplayable-reason';
-import { JUDGING_FAILURE_CODES } from '@shared-kernel/domain/value-objects/judging-failure.vo';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -154,11 +147,11 @@ export interface StoredEntryReason {
 }
 
 export interface StoredEntryVerdict {
+  readonly reference: boolean;
   readonly claimResults: readonly boolean[];
   readonly claims: readonly string[];
   readonly passThreshold: number;
   readonly model: string;
-  readonly referenced: boolean;
   readonly reasons: readonly {
     readonly text: string;
     readonly steps: readonly number[];
@@ -280,10 +273,7 @@ export interface StoredOutcomeEntry {
     readonly meteredCost: StoredMoney | null;
     readonly tokens: number | null;
   } | null;
-  readonly verdict: {
-    readonly value: number;
-    readonly referenced: boolean;
-  } | null;
+  readonly verdict: { readonly value: number } | null;
   readonly pair: PairOutcome | null;
   readonly secondJudging: { readonly pending: boolean } | null;
   readonly judgeAgreed: boolean | null;
@@ -343,6 +333,8 @@ export const replaySetEntry = pgTable(
     taskId: text('task_id').notNull(),
     endedAt: timestamptz('ended_at').notNull(),
     addedAt: timestamptz('added_at').notNull(),
+    referenceRunId: text('reference_run_id').notNull(),
+    referenceStacks: text('reference_stacks').array().notNull(),
   },
   (table) => [primaryKey({ columns: [table.setId, table.runId] })],
 );
@@ -370,8 +362,8 @@ export const replayCandidate = pgTable(
       .notNull()
       .default([]),
     checksChanges: boolean('checks_changes').notNull(),
-    claims: jsonb('claims').$type<string[]>(),
-    passThreshold: doublePrecision('pass_threshold'),
+    claims: jsonb('claims').$type<string[]>().notNull(),
+    passThreshold: doublePrecision('pass_threshold').notNull(),
     rubricVersion: text('rubric_version'),
     changedFrom: text('changed_from').notNull(),
     changes: jsonb('changes').$type<StoredStationChange[]>().notNull(),
@@ -403,7 +395,6 @@ export const replay = pgTable(
     liveCandidate: boolean('live_candidate').notNull(),
     baseline: boolean('baseline').notNull(),
     takesPairings: boolean('takes_pairings').notNull(),
-    judges: boolean('judges').notNull(),
     checked: boolean('checked').notNull(),
     rubricVersion: text('rubric_version'),
     scoringHash: text('scoring_hash').notNull(),
@@ -710,7 +701,6 @@ export const replayCheck = pgTable(
       .$type<string[]>()
       .notNull(),
     baseline: replayCheckBaseline('baseline').notNull(),
-    judge: jsonb('judge').$type<JudgeCalibrationFields>(),
     createdAt: timestamptz('created_at').notNull(),
     version: integer('version').notNull().default(0),
   },
@@ -911,7 +901,8 @@ export const changeJudging = pgTable(
     teamId: text('team_id').notNull(),
     claims: jsonb('claims').$type<string[]>().notNull(),
     passThreshold: doublePrecision('pass_threshold').notNull(),
-    referenceRunId: text('reference_run_id'),
+    referenceRunId: text('reference_run_id').notNull(),
+    referenceStacks: text('reference_stacks').array().notNull(),
     queuedAt: timestamptz('queued_at').notNull(),
     pending: boolean('pending').notNull(),
     jobAttempts: integer('job_attempts').notNull().default(0),
@@ -945,6 +936,7 @@ export const sideBySideJudging = pgTable(
     claims: jsonb('claims').$type<string[]>().notNull(),
     passThreshold: doublePrecision('pass_threshold').notNull(),
     referenceRunId: text('reference_run_id').notNull(),
+    referenceStacks: text('reference_stacks').array().notNull(),
     shownOrder: pairOrder('shown_order').notNull(),
     queuedAt: timestamptz('queued_at').notNull(),
     pending: boolean('pending').notNull(),
@@ -995,55 +987,5 @@ export const replayRunDecision = pgTable(
       'replay_run_decision_unreplayable_reason',
       sql`(${table.decided} = 'unreplayable') = (${table.unreplayableReason} is not null)`,
     ),
-  ],
-);
-
-export const judgeClaimsPullRequestState = pgEnum(
-  'judge_claims_pull_request_state',
-  JUDGE_CLAIMS_PULL_REQUEST_STATES,
-);
-
-export const judgeClaimsTrigger = pgEnum(
-  'judge_claims_trigger',
-  JUDGE_CLAIMS_TRIGGERS,
-);
-
-export const judgeClaimsPullRequest = pgTable(
-  'judge_claims_pull_request',
-  {
-    revisionId: text('revision_id').primaryKey(),
-    workspaceId: text('workspace_id').notNull(),
-    teamId: text('team_id').notNull(),
-    lineId: text('line_id').notNull(),
-    stationId: text('station_id').notNull(),
-    trigger: judgeClaimsTrigger('trigger').notNull(),
-    claimsBefore: jsonb('claims_before').$type<string[]>().notNull(),
-    claimsAfter: jsonb('claims_after').$type<string[]>().notNull(),
-    searched: jsonb('searched').$type<JudgeClaimsAgreement>().notNull(),
-    heldOut: jsonb('held_out').$type<JudgeClaimsAgreement>().notNull(),
-    disagreementRuns: jsonb('disagreement_runs')
-      .$type<JudgeClaimsDisagreementRun[]>()
-      .notNull(),
-    state: judgeClaimsPullRequestState('state').notNull(),
-    pending: boolean('pending').notNull(),
-    jobAttempts: integer('job_attempts').notNull().default(0),
-    jobDueAt: timestamptz('job_due_at'),
-    waitingSince: timestamptz('waiting_since'),
-    lastCommit: text('last_commit'),
-    url: text('url'),
-    reason: text('reason'),
-    requestedAt: timestamptz('requested_at').notNull(),
-    updatedAt: timestamptz('updated_at').notNull(),
-    version: integer('version').notNull().default(0),
-  },
-  (table) => [
-    check(
-      'judge_claims_pull_request_job_attempts_not_negative',
-      sql`${table.jobAttempts} >= 0`,
-    ),
-    index('judge_claims_pull_request_pending_idx')
-      .on(table.requestedAt)
-      .where(sql`${table.pending}`),
-    index('judge_claims_pull_request_team_idx').on(table.teamId),
   ],
 );

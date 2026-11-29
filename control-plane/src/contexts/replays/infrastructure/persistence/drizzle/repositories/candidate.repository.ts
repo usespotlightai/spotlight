@@ -8,7 +8,7 @@ import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
 import { PlannedHookDocument } from '@replays/domain/value-objects/planned-hook-document.vo';
 import { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
-import { PlannedReference } from '@replays/domain/value-objects/planned-reference.vo';
+import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
 import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
@@ -33,9 +33,9 @@ import { and, asc, eq, inArray, type SQL } from 'drizzle-orm';
 
 type CandidateRow = typeof replayCandidate.$inferSelect;
 
-const referenceOf = (row: CandidateRow): PlannedReference | null =>
+const refOf = (row: CandidateRow): PlannedRef | null =>
   row.kind === 'planned'
-    ? PlannedReference.of({
+    ? PlannedRef.of({
         commit: row.referenceCommit,
         pullRequest: row.referencePullRequest,
       })
@@ -82,13 +82,10 @@ const toCandidate = (row: CandidateRow): Candidate =>
     ),
     scoring: CandidateScoring.of({
       checksChanges: row.checksChanges,
-      judge:
-        row.claims === null || row.passThreshold === null
-          ? null
-          : JudgeCriteria.of({
-              claims: row.claims,
-              passThreshold: row.passThreshold,
-            }),
+      judge: JudgeCriteria.of({
+        claims: row.claims,
+        passThreshold: row.passThreshold,
+      }),
       rubricVersion: RubricVersion.optional(row.rubricVersion),
     }),
     changedFrom: StationChanges.of(
@@ -96,7 +93,7 @@ const toCandidate = (row: CandidateRow): Candidate =>
       row.changes,
     ),
     search: candidateSearchOf(row),
-    reference: referenceOf(row),
+    ref: refOf(row),
     createdAt: row.createdAt,
     version: row.version,
   });
@@ -181,16 +178,16 @@ export class DrizzleCandidateRepository implements CandidateRepository {
             }),
           ),
           checksChanges: added.scoring.checksChanges,
-          claims: added.scoring.judge ? [...added.scoring.judge.claims] : null,
-          passThreshold: added.scoring.judge?.passThreshold ?? null,
+          claims: [...added.scoring.judge.claims],
+          passThreshold: added.scoring.judge.passThreshold,
           rubricVersion: added.scoring.rubricVersion,
           changedFrom: added.changedFrom.from.value,
           changes: added.changedFrom.changes.map((each) => ({ ...each })),
           searchId: added.search?.searchId.value ?? null,
           iteration: added.search?.iteration ?? null,
           hypothesis: added.search?.hypothesis.value ?? null,
-          referenceCommit: added.reference?.commit ?? null,
-          referencePullRequest: added.reference?.pullRequest ?? null,
+          referenceCommit: added.ref?.commit ?? null,
+          referencePullRequest: added.ref?.pullRequest ?? null,
           createdAt: added.createdAt,
           version: added.version,
         })

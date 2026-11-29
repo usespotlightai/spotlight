@@ -1,4 +1,4 @@
-import { useParams } from 'react-router';
+import { Navigate, useParams } from 'react-router';
 
 import { StationBody } from '@/components/features/stations/StationBody';
 import { StationHeading } from '@/components/features/stations/StationHeading';
@@ -15,8 +15,24 @@ import { useStationTabLoading } from '@/hooks/useStationTabLoading';
 import { useStationTrail } from '@/hooks/useStationTrail';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
-import { DEFAULT_STATION_TAB, stationTab } from '@/lib/station';
+import { DEFAULT_STATION_TAB, stationPath, stationTab } from '@/lib/station';
 import { TrailContext, useTrail } from '@/lib/trail';
+
+function defaultTabPathOf(params: {
+  slug: string | undefined;
+  teamId: string | undefined;
+  lineId: string | undefined;
+  stationId: string | undefined;
+}): string | null {
+  const { slug, teamId, lineId, stationId } = params;
+
+  return nonEmpty(slug) &&
+    nonEmpty(teamId) &&
+    nonEmpty(lineId) &&
+    nonEmpty(stationId)
+    ? stationPath(slug, teamId, lineId, stationId)
+    : null;
+}
 
 export function Station() {
   const { slug, teamId, lineId, stationId, tab: shown } = useParams();
@@ -32,6 +48,14 @@ export function Station() {
   );
 
   useScrollToHash(Boolean(station) && !tabLoading);
+
+  const unknownTabTarget = tab
+    ? null
+    : defaultTabPathOf({ slug, teamId, lineId, stationId });
+
+  if (unknownTabTarget !== null) {
+    return <Navigate to={unknownTabTarget} replace />;
+  }
 
   if (loading(lines)) {
     return <StationSkeleton tab={tab ?? DEFAULT_STATION_TAB} />;

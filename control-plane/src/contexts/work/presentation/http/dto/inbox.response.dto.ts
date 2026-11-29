@@ -165,9 +165,9 @@ export class InboxPartResponseDto {
 
   @ApiProperty({
     enum: INBOX_DTO_PART_KINDS,
-    example: 'judge-question',
+    example: 'memories',
     description:
-      'What waits: question when a station asks, failure when a run failed or was refused and waits for an answer, judge-question when the judge and people disagree on a run, memories when a run proposed memories, alert when a station alert fired. Only question and failure block the line',
+      'What waits: question when a station asks, failure when a run failed or was refused and waits for an answer, memories when a run proposed memories, proposals when a run proposed tasks, alert when a station alert fired. Only question and failure block the line',
   })
   readonly kind: string;
 
@@ -175,7 +175,7 @@ export class InboxPartResponseDto {
     enum: [...INBOX_REQUEST_DTO_FORMS, null],
     nullable: true,
     type: String,
-    example: 'judge-disagreement',
+    example: 'memories',
     description: 'The form of the inbox request; null for a conversation',
   })
   readonly form: string | null;
@@ -183,16 +183,16 @@ export class InboxPartResponseDto {
   @ApiProperty({
     nullable: true,
     type: String,
-    example: 'disagreement_1',
+    example: 'run_1',
     description:
-      'What the inbox request is about: for memories, the run that proposed them; for alert, the alert; for judge-disagreement, the disagreement. Null for a conversation',
+      'What the inbox request is about: for memories and task-proposals, the run that proposed them; for alert, the alert. Null for a conversation',
   })
   readonly about: string | null;
 
   @ApiProperty({
     example: 2,
     description:
-      'How many questions it puts to the person: one, or for a judge question each disputed claim still unanswered. The unread count and the preview count in questions',
+      'How many questions it puts to the person: one, or for task-proposals each proposed task nobody decided on yet. The unread count and the preview count in questions',
   })
   readonly asks: number;
 
@@ -239,7 +239,7 @@ export class InboxPartResponseDto {
 export class InboxPartPreviewResponseDto {
   @ApiProperty({
     enum: INBOX_DTO_PART_KINDS,
-    example: 'judge-question',
+    example: 'question',
     description:
       'The kind of the newest unread part, preferring one that blocks the line',
   })
@@ -781,7 +781,7 @@ export class InboxItemResponseDto {
   @ApiProperty({
     example: 3,
     description:
-      'How many questions on it the person has not seen yet: one per part, or per disputed claim still unanswered for a judge question. The inbox badge is the sum of these over the open entries',
+      'How many questions on it the person has not seen yet: one per part, or per open proposed task for task-proposals. The inbox badge is the sum of these over the open entries',
   })
   readonly unreadCount: number;
 
@@ -792,13 +792,6 @@ export class InboxItemResponseDto {
       'What the row previews: the newest unread part, preferring one that blocks the line; once all is read, the newest part that still waits on the person. Null when nothing is unread and nothing waits',
   })
   readonly latest: InboxPartPreviewResponseDto | null;
-
-  @ApiProperty({
-    example: false,
-    description:
-      'True when what the row previews is only judge questions, so none of it blocks the line',
-  })
-  readonly quiet: boolean;
 
   @ApiProperty({
     nullable: true,
@@ -874,7 +867,6 @@ export class InboxItemResponseDto {
     this.unread = item.unread;
     this.unreadCount = item.unreadCount;
     this.latest = item.latest;
-    this.quiet = item.quiet;
     this.conversationId = item.conversationId;
     this.parts = item.parts;
     this.firstUnread = item.firstUnread;

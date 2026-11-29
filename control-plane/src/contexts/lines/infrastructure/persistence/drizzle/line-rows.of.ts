@@ -1,12 +1,14 @@
 import type { Line } from '@lines/domain/aggregates/line.aggregate';
 import type { Station } from '@lines/domain/entities/station.entity';
 import type { ConfigSource } from '@lines/domain/value-objects/config-source.vo';
+import type { MaintenancePolicy } from '@lines/domain/value-objects/maintenance-policy.vo';
 import type { ReplayCheckPolicy } from '@lines/domain/value-objects/replay-check-policy.vo';
 import type { ReviewPolicy } from '@lines/domain/value-objects/review-policy.vo';
 import type {
   ConfigSourceRow,
   lineReaction,
   lineRepository,
+  MaintenanceRow,
   ReplayCheckRow,
   ReviewsRow,
   station,
@@ -39,6 +41,18 @@ export const replayCheckRow = (
         ceiling: policy.ceiling,
         currency: policy.currency,
         minGain: policy.minGain,
+      }
+    : null;
+
+export const maintenanceRow = (
+  policy: MaintenancePolicy | null,
+): MaintenanceRow | null =>
+  policy
+    ? {
+        enabled: policy.enabled,
+        station: policy.station?.value ?? null,
+        maxOpen: policy.maxOpen,
+        file: policy.file,
       }
     : null;
 
@@ -115,8 +129,6 @@ export const stationColumnsOf = (
     ? {
         claims: [...each.judge.claims],
         passThreshold: each.judge.passThreshold,
-        sample: each.judge.sample,
-        minAgreement: each.judge.minAgreement,
       }
     : null,
   alerts: each.alerts.map((alert) => ({

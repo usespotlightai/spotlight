@@ -67,14 +67,6 @@ export class PairReplayEntries {
       }
     }
 
-    const accepted = new Set<string>();
-
-    for (const original of wanting) {
-      if (await this.insights.acceptedAfter(original)) {
-        accepted.add(original.value);
-      }
-    }
-
-    return accepted;
+    return new Set((await this.insights.acceptedChangesOf(wanting)).keys());
   }
 }

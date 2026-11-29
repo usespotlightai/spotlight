@@ -1,4 +1,16 @@
 import {
+  ASSIST_SESSION_LABELS,
+  type AssistSessionLabelsPort,
+} from '@assist/application/ports/assist-session-labels.port';
+import {
+  ASSIST_SESSIONS,
+  type AssistSessionsPort,
+} from '@assist/application/ports/assist-sessions.port';
+import {
+  PULL_REQUEST_CHANGES,
+  type PullRequestChangesPort,
+} from '@change-review/application/ports/pull-request-changes.port';
+import {
   RUN_CHANGE_CHECKS,
   type RunChangeChecksPort,
 } from '@change-review/application/ports/run-change-checks.port';
@@ -31,27 +43,10 @@ import {
   type WorkspaceAccessPort,
 } from '@identity/application/ports/workspace-access.port';
 import {
-  CHANGE_JUDGMENTS,
-  type ChangeJudgmentsPort,
-} from '@insights/application/ports/change-judgments.port';
-import {
-  CLAIMS_REVISION_PULL_REQUESTS,
-  type ClaimsRevisionPullRequestsPort,
-} from '@insights/application/ports/claims-revision-pull-requests.port';
-import { JUDGE_CLAIMS_PULL_REQUESTS } from '@insights/application/ports/judge-claims-pull-requests.port';
-import {
-  PAIR_JUDGMENTS,
-  type PairJudgmentsPort,
-} from '@insights/application/ports/pair-judgments.port';
-import {
   RUN_ACCEPTANCE,
   type RunAcceptancePort,
 } from '@insights/application/ports/run-acceptance.port';
 import { STATION_CONFIG_PULL_REQUESTS } from '@insights/application/ports/station-config-pull-requests.port';
-import {
-  STATION_JUDGE_CALIBRATIONS,
-  type StationJudgeCalibrationsPort,
-} from '@insights/application/ports/station-judge-calibrations.port';
 import {
   LINE_RESOURCES,
   type LineResourcesPort,
@@ -69,6 +64,10 @@ import { StartReplayCheckHandler } from '@replays/application/commands/handlers/
 import { ProposeSearchCandidateCommand } from '@replays/application/commands/propose-search-candidate.command';
 import { RecordFailureCauseCommand } from '@replays/application/commands/record-failure-cause.command';
 import { StartReplayCheckCommand } from '@replays/application/commands/start-replay-check.command';
+import {
+  CHANGE_JUDGE_SESSIONS,
+  type ChangeJudgeSessionsPort,
+} from '@replays/application/ports/change-judge-sessions.port';
 import {
   CHANGE_JUDGE,
   type ChangeJudgePort,
@@ -88,6 +87,10 @@ import {
   type InsightsPort,
 } from '@replays/application/ports/insights.port';
 import {
+  JUDGED_RUNS,
+  type JudgedRunsPort,
+} from '@replays/application/ports/judged-runs.port';
+import {
   LINES as REPLAYS_LINES,
   type LinesPort as ReplaysLinesPort,
 } from '@replays/application/ports/lines.port';
@@ -101,6 +104,10 @@ import {
 } from '@replays/application/ports/people.port';
 import { PLANNED_HOOKS } from '@replays/application/ports/planned-hooks.port';
 import {
+  PULLED_CHANGES,
+  type PulledChangesPort,
+} from '@replays/application/ports/pulled-changes.port';
+import {
   REPLAY_START_HOOKS,
   type ReplayStartHooksPort,
 } from '@replays/application/ports/replay-start-hooks.port';
@@ -111,6 +118,10 @@ import {
   type SearchNoticesPort,
 } from '@replays/application/ports/search-notices.port';
 import {
+  SIDE_BY_SIDE_JUDGE_SESSIONS,
+  type SideBySideJudgeSessionsPort,
+} from '@replays/application/ports/side-by-side-judge-sessions.port';
+import {
   STARTING_POINT_HOLDS as REPLAYS_STARTING_POINT_HOLDS,
   type StartingPointHoldsPort as ReplaysStartingPointHoldsPort,
 } from '@replays/application/ports/starting-point-holds.port';
@@ -119,6 +130,7 @@ import {
   type StationConfigCandidatesPort as ReplaysStationConfigCandidatesPort,
 } from '@replays/application/ports/station-config-candidates.port';
 import { STATION_HISTORY } from '@replays/application/ports/station-history.port';
+import { STATION_SEARCH_REQUESTS } from '@replays/application/ports/station-search-requests.port';
 import {
   STATION_SOURCE_EDITOR,
   type StationSourceEditorPort,
@@ -138,10 +150,12 @@ import { ReadReplayCheckQuery } from '@replays/application/queries/read-replay-c
 import { ReadReplayedCandidatesQuery } from '@replays/application/queries/read-replayed-candidates.query';
 import { ReadSearchViewQuery } from '@replays/application/queries/read-search-view.query';
 import { SearchVisibilities } from '@replays/application/queries/search-visibilities';
+import { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
 import { AutoSearches } from '@replays/application/services/auto-searches.service';
 import { CancelReplayRuns } from '@replays/application/services/cancel-replay-runs.service';
 import { CancelSearch } from '@replays/application/services/cancel-search.service';
+import { ChangeJudge } from '@replays/application/services/change-judge.service';
 import { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
 import { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
 import { CloseStaleConfigPullRequests } from '@replays/application/services/close-stale-config-pull-requests.service';
@@ -159,12 +173,11 @@ import { EnsureCheckBaselines } from '@replays/application/services/ensure-check
 import { FollowConfigPullRequests } from '@replays/application/services/follow-config-pull-requests.service';
 import { HoldOutSearch } from '@replays/application/services/hold-out-search.service';
 import { HoldSetStartingPoints } from '@replays/application/services/hold-set-starting-points.service';
-import { JudgeCalibrations } from '@replays/application/services/judge-calibrations.service';
-import { OpenJudgeClaimsPullRequests } from '@replays/application/services/judge-claims-pull-requests.service';
 import { KeepReplaySets } from '@replays/application/services/keep-replay-sets.service';
 import { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import { NoticeSearchResults } from '@replays/application/services/notice-search-results.service';
 import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
+import { PairJudge } from '@replays/application/services/pair-judge.service';
 import { PairReplayEntries } from '@replays/application/services/pair-replay-entries.service';
 import { PendingSearchSteps } from '@replays/application/services/pending-search-steps.service';
 import { PickSearchCandidates } from '@replays/application/services/pick-search-candidates.service';
@@ -183,9 +196,7 @@ import { RefreshReplaySets } from '@replays/application/services/refresh-replay-
 import { ReplayRunDispatch } from '@replays/application/services/replay-run-dispatch.service';
 import { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import { ReplaysRunLabels } from '@replays/application/services/replays-run-labels.service';
-import { ReportJudgeClaimsPullRequests } from '@replays/application/services/report-judge-claims-pull-requests.service';
 import { RequestChangeJudging } from '@replays/application/services/request-change-judging.service';
-import { RequestJudgeClaimsPullRequests } from '@replays/application/services/request-judge-claims-pull-requests.service';
 import { RequestReplayJudging } from '@replays/application/services/request-replay-judging.service';
 import { RequestReplayRecheck } from '@replays/application/services/request-replay-recheck.service';
 import { RequestReplayRejudging } from '@replays/application/services/request-replay-rejudging.service';
@@ -205,25 +216,25 @@ import { StartSearch } from '@replays/application/services/start-search.service'
 import { StartWantedBaseline } from '@replays/application/services/start-wanted-baseline.service';
 import { StationChangeTests } from '@replays/application/services/station-change-tests.service';
 import { StationConfigs } from '@replays/application/services/station-configs.service';
+import { StationSearchRequests } from '@replays/application/services/station-search-requests.service';
 import { StopFailedChecks } from '@replays/application/services/stop-failed-checks.service';
 import { StopSupersededChecks } from '@replays/application/services/stop-superseded-checks.service';
 import { TestStationChange } from '@replays/application/services/test-station-change.service';
 import { TurnOffSearches } from '@replays/application/services/turn-off-searches.service';
 import { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
 import { WorkSideBySideJudgings } from '@replays/application/services/work-side-by-side-judgings.service';
+import { ReplaysSessionLabels } from '@replays/infrastructure/acl/assist-session-labels';
 import { ChangeReview } from '@replays/infrastructure/acl/change-review.adapter';
 import { TestStationChangeExtension } from '@replays/infrastructure/acl/chat-tool-extension.adapter';
 import { ConfigRepository } from '@replays/infrastructure/acl/config-repository.adapter';
 import { ConfigurationStationSourceEditor } from '@replays/infrastructure/acl/configuration-station-source.editor';
 import { DependencyFactsReader } from '@replays/infrastructure/acl/dependency-facts.adapter';
-import { InsightsChangeJudge } from '@replays/infrastructure/acl/insights-change-judge.adapter';
-import { InsightsClaimsRevisions } from '@replays/infrastructure/acl/insights-claims-revisions.adapter';
-import { InsightsJudgeClaimsPullRequests } from '@replays/infrastructure/acl/insights-judge-claims-pull-requests.adapter';
-import { InsightsPairJudge } from '@replays/infrastructure/acl/insights-pair-judge.adapter';
 import { Insights } from '@replays/infrastructure/acl/insights.adapter';
+import { JudgedRuns } from '@replays/infrastructure/acl/judged-runs.adapter';
 import { Lines } from '@replays/infrastructure/acl/lines.adapter';
 import { People } from '@replays/infrastructure/acl/people.adapter';
 import { PlannedHooksReader } from '@replays/infrastructure/acl/planned-hooks.adapter';
+import { PulledChanges } from '@replays/infrastructure/acl/pulled-changes.adapter';
 import { ReplayRunStartGate } from '@replays/infrastructure/acl/replay-run-start-gate';
 import { ReplayStartHooks } from '@replays/infrastructure/acl/replay-start-hooks.adapter';
 import { Runs } from '@replays/infrastructure/acl/runs.adapter';
@@ -236,13 +247,14 @@ import { ReplaysTraceScopes } from '@replays/infrastructure/acl/trace-scopes.ada
 import { TrialableRuns } from '@replays/infrastructure/acl/trialable-runs.adapter';
 import { REPLAYS_PAYLOAD_TYPES } from '@replays/infrastructure/events/replays-payload-types';
 import { Sha256Hash } from '@replays/infrastructure/hashing/sha256-hash';
+import { AssistChangeJudge } from '@replays/infrastructure/judging/assist-change-judge';
+import { AssistSideBySideJudge } from '@replays/infrastructure/judging/assist-side-by-side-judge';
 import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
 import { DrizzleReplayedCandidatesReader } from '@replays/infrastructure/persistence/drizzle/readers/replayed-candidates.reader';
 import { DrizzleStationConfigPullRequests } from '@replays/infrastructure/persistence/drizzle/readers/station-config-pull-requests.reader';
 import { DrizzleCandidateRepository } from '@replays/infrastructure/persistence/drizzle/repositories/candidate.repository';
 import { DrizzleChangeJudgingRepository } from '@replays/infrastructure/persistence/drizzle/repositories/change-judging.repository';
 import { DrizzleConfigPullRequestRepository } from '@replays/infrastructure/persistence/drizzle/repositories/config-pull-request.repository';
-import { DrizzleJudgeClaimsPullRequestRepository } from '@replays/infrastructure/persistence/drizzle/repositories/judge-claims-pull-request.repository';
 import { DrizzleLineSearchBudgetRepository } from '@replays/infrastructure/persistence/drizzle/repositories/line-search-budget.repository';
 import { DrizzleReplayCheckRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay-check.repository';
 import { DrizzleReplayRunDecisionRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay-run-decision.repository';
@@ -324,6 +336,10 @@ import {
   type NoticesPort,
 } from '@work/application/ports/notices.port';
 import {
+  RUN_EVIDENCE,
+  type RunEvidencePort,
+} from '@work/application/ports/run-evidence.port';
+import {
   STATION_CONFIG_CANDIDATES,
   type StationConfigCandidatesPort,
 } from '@work/application/ports/station-config-candidates.port';
@@ -359,6 +375,17 @@ export const REPLAYS_CONTROLLERS: readonly Type[] = [
 ];
 
 export const REPLAYS_PROVIDERS: readonly Provider[] = [
+  {
+    provide: ReplaysSessionLabels,
+    inject: [ASSIST_SESSION_LABELS],
+    useFactory: (labels: AssistSessionLabelsPort) => {
+      const source = new ReplaysSessionLabels();
+
+      labels.register(source);
+
+      return source;
+    },
+  },
   {
     provide: ReplaysRunLabels,
     inject: [RUN_REQUESTER_LABELS],
@@ -552,29 +579,57 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: INSIGHTS,
-    inject: [RUN_ACCEPTANCE, STATION_JUDGE_CALIBRATIONS],
-    useFactory: (
-      acceptance: RunAcceptancePort,
-      calibrations: StationJudgeCalibrationsPort,
-    ) => new Insights(acceptance, calibrations),
+    inject: [RUN_ACCEPTANCE],
+    useFactory: (acceptance: RunAcceptancePort) => new Insights(acceptance),
   },
   {
-    provide: JudgeCalibrations,
-    inject: [StationConfigs, INSIGHTS],
-    useFactory: (configs: StationConfigs, insights: InsightsPort) =>
-      new JudgeCalibrations(configs, insights),
+    provide: JUDGED_RUNS,
+    inject: [RUN_EVIDENCE],
+    useFactory: (evidence: RunEvidencePort) => new JudgedRuns(evidence),
+  },
+  {
+    provide: CHANGE_JUDGE_SESSIONS,
+    inject: [ASSIST_SESSIONS],
+    useFactory: (sessions: AssistSessionsPort) =>
+      new AssistChangeJudge(sessions),
+  },
+  {
+    provide: SIDE_BY_SIDE_JUDGE_SESSIONS,
+    inject: [ASSIST_SESSIONS],
+    useFactory: (sessions: AssistSessionsPort) =>
+      new AssistSideBySideJudge(sessions),
+  },
+  {
+    provide: PULLED_CHANGES,
+    inject: [PULL_REQUEST_CHANGES],
+    useFactory: (changes: PullRequestChangesPort) => new PulledChanges(changes),
+  },
+  {
+    provide: AcceptedChanges,
+    inject: [JUDGED_RUNS, PULLED_CHANGES, INSIGHTS],
+    useFactory: (
+      runs: JudgedRunsPort,
+      pulled: PulledChangesPort,
+      insights: InsightsPort,
+    ) => new AcceptedChanges(runs, pulled, insights),
   },
   {
     provide: CHANGE_JUDGE,
-    inject: [CHANGE_JUDGMENTS],
-    useFactory: (judgments: ChangeJudgmentsPort) =>
-      new InsightsChangeJudge(judgments),
+    inject: [JUDGED_RUNS, AcceptedChanges, CHANGE_JUDGE_SESSIONS],
+    useFactory: (
+      runs: JudgedRunsPort,
+      accepted: AcceptedChanges,
+      sessions: ChangeJudgeSessionsPort,
+    ) => new ChangeJudge(runs, accepted, sessions),
   },
   {
     provide: PAIR_JUDGE,
-    inject: [PAIR_JUDGMENTS],
-    useFactory: (judgments: PairJudgmentsPort) =>
-      new InsightsPairJudge(judgments),
+    inject: [JUDGED_RUNS, AcceptedChanges, SIDE_BY_SIDE_JUDGE_SESSIONS],
+    useFactory: (
+      runs: JudgedRunsPort,
+      accepted: AcceptedChanges,
+      sessions: SideBySideJudgeSessionsPort,
+    ) => new PairJudge(runs, accepted, sessions),
   },
   DrizzleChangeJudgingRepository,
   DrizzleSideBySideJudgingRepository,
@@ -587,63 +642,6 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   {
     provide: STATION_CONFIG_PULL_REQUESTS,
     useExisting: DrizzleStationConfigPullRequests,
-  },
-  DrizzleJudgeClaimsPullRequestRepository,
-  {
-    provide: OpenJudgeClaimsPullRequests,
-    inject: [
-      DrizzleJudgeClaimsPullRequestRepository,
-      REPLAYS_LINES,
-      PEOPLE,
-      CONFIG_REPOSITORY,
-      STATION_SOURCE_EDITOR,
-      CLOCK,
-      TRANSACTION,
-      LOGGER,
-      ERROR_REPORTS,
-      TELEMETRY,
-    ],
-    useFactory: (
-      pullRequests: DrizzleJudgeClaimsPullRequestRepository,
-      lines: ReplaysLinesPort,
-      people: PeoplePort,
-      configs: ConfigRepositoryPort,
-      editor: StationSourceEditorPort,
-      clock: ClockPort,
-      transaction: TransactionPort,
-      logger: LoggerPort,
-      reports: ErrorReportsPort,
-      telemetry: TelemetryPort,
-    ) =>
-      new OpenJudgeClaimsPullRequests(
-        { pullRequests, lines, people, configs, editor },
-        clock,
-        transaction,
-        logger,
-        reports,
-        telemetry,
-      ),
-  },
-  {
-    provide: RequestJudgeClaimsPullRequests,
-    inject: [DrizzleJudgeClaimsPullRequestRepository, TRANSACTION, CLOCK],
-    useFactory: (
-      pullRequests: DrizzleJudgeClaimsPullRequestRepository,
-      transaction: TransactionPort,
-      clock: ClockPort,
-    ) => new RequestJudgeClaimsPullRequests(pullRequests, transaction, clock),
-  },
-  {
-    provide: ReportJudgeClaimsPullRequests,
-    inject: [CLAIMS_REVISION_PULL_REQUESTS],
-    useFactory: (revisions: ClaimsRevisionPullRequestsPort) =>
-      new ReportJudgeClaimsPullRequests(new InsightsClaimsRevisions(revisions)),
-  },
-  {
-    provide: JUDGE_CLAIMS_PULL_REQUESTS,
-    inject: [RequestJudgeClaimsPullRequests],
-    useFactory: (requesting: RequestJudgeClaimsPullRequests) =>
-      new InsightsJudgeClaimsPullRequests(requesting),
   },
   {
     provide: RequestChangeJudging,
@@ -922,7 +920,6 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     CLOCK,
     TRANSACTION,
     LOGGER,
-    JudgeCalibrations,
     DEPENDENCY_FACTS,
     PLANNED_HOOKS,
   ]),
@@ -980,7 +977,6 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SetHealths,
       DrizzleReplaySetRepository,
       SearchFindings,
-      JudgeCalibrations,
     ],
     useFactory: (
       pullRequests: DrizzleConfigPullRequestRepository,
@@ -998,7 +994,6 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       healths: SetHealths,
       sets: DrizzleReplaySetRepository,
       findings: SearchFindings,
-      calibrations: JudgeCalibrations,
     ) =>
       new OpenConfigPullRequests(
         pullRequests,
@@ -1016,7 +1011,6 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         healths,
         sets,
         findings,
-        calibrations,
       ),
   },
   {
@@ -1333,6 +1327,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SetUsage,
       REPLAYS_TRIALABLE_RUNS,
       INSIGHTS,
+      AcceptedChanges,
       CLOCK,
       TRANSACTION,
       LOGGER,
@@ -1343,6 +1338,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       usage: SetUsage,
       trialableRuns: ReplaysTrialableRunsPort,
       insights: InsightsPort,
+      accepted: AcceptedChanges,
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
@@ -1353,6 +1349,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         usage,
         trialableRuns,
         insights,
+        accepted,
         clock,
         transaction,
         logger,
@@ -1489,6 +1486,11 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       ),
   },
   {
+    provide: STATION_SEARCH_REQUESTS,
+    inject: [StationChangeTests],
+    useFactory: (tests: StationChangeTests) => new StationSearchRequests(tests),
+  },
+  {
     provide: TestStationChange,
     inject: [StationChangeTests, REPLAYS_LINES],
     useFactory: (tests: StationChangeTests, lines: ReplaysLinesPort) =>
@@ -1570,7 +1572,6 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     inject: [
       DrizzleReplaySetRepository,
       SetHealths,
-      JudgeCalibrations,
       SearchRunDispatch,
       HASH,
       ID_GENERATOR,
@@ -1579,21 +1580,11 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     useFactory: (
       sets: DrizzleReplaySetRepository,
       healths: SetHealths,
-      calibrations: JudgeCalibrations,
       searchRuns: SearchRunDispatch,
       hash: HashPort,
       ids: IdGeneratorPort,
       clock: ClockPort,
-    ) =>
-      new CheckSearchReadiness(
-        sets,
-        healths,
-        calibrations,
-        searchRuns,
-        hash,
-        ids,
-        clock,
-      ),
+    ) => new CheckSearchReadiness(sets, healths, searchRuns, hash, ids, clock),
   },
   {
     provide: SearchSchedules,
@@ -1713,7 +1704,6 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       WorkChangeJudgings,
       WorkSideBySideJudgings,
       PurgeOrphanedReplayRunDecisions,
-      OpenJudgeClaimsPullRequests,
       LOGGER,
     ],
     useFactory: (
@@ -1729,7 +1719,6 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       changes: WorkChangeJudgings,
       pairs: WorkSideBySideJudgings,
       orphans: PurgeOrphanedReplayRunDecisions,
-      claims: OpenJudgeClaimsPullRequests,
       logger: LoggerPort,
     ) =>
       new PendingJobWorker(
@@ -1746,7 +1735,6 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
           changes,
           pairs,
           orphans,
-          claims,
         ],
         logger,
       ),
@@ -1790,7 +1778,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     inject: [
       DrizzleReplayRepository,
       DrizzleCandidateRepository,
-      INSIGHTS,
+      DrizzleReplaySetRepository,
       RequestChangeJudging,
       TRANSACTION,
       CLOCK,
@@ -1798,7 +1786,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     useFactory: (
       replays: DrizzleReplayRepository,
       candidates: DrizzleCandidateRepository,
-      insights: InsightsPort,
+      sets: DrizzleReplaySetRepository,
       judgings: RequestChangeJudging,
       transaction: TransactionPort,
       clock: ClockPort,
@@ -1806,7 +1794,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       new RequestReplayJudging(
         replays,
         candidates,
-        insights,
+        sets,
         judgings,
         transaction,
         clock,
@@ -1826,16 +1814,24 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     inject: [
       DrizzleReplayRepository,
       DrizzleCandidateRepository,
+      DrizzleReplaySetRepository,
       RequestSideBySideJudging,
       RecordReplayPairVerdict,
     ],
     useFactory: (
       replays: DrizzleReplayRepository,
       candidates: DrizzleCandidateRepository,
+      sets: DrizzleReplaySetRepository,
       judgings: RequestSideBySideJudging,
       paired: RecordReplayPairVerdict,
     ) =>
-      new RequestReplaySideBySideJudging(replays, candidates, judgings, paired),
+      new RequestReplaySideBySideJudging(
+        replays,
+        candidates,
+        sets,
+        judgings,
+        paired,
+      ),
   },
   {
     provide: RecordReplayPairVerdict,
@@ -2087,8 +2083,6 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SearchSchedules,
       TurnOffSearches,
       FollowConfigPullRequests,
-      RequestJudgeClaimsPullRequests,
-      ReportJudgeClaimsPullRequests,
       WorkChangeJudgings,
       WorkSideBySideJudgings,
     ],
@@ -2133,8 +2127,6 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       schedules: SearchSchedules,
       turningOff: TurnOffSearches,
       following: FollowConfigPullRequests,
-      deletingClaimsPullRequests: RequestJudgeClaimsPullRequests,
-      reportingClaimsPullRequests: ReportJudgeClaimsPullRequests,
       wakingChangeJudgings: WorkChangeJudgings,
       wakingSideBySideJudgings: WorkSideBySideJudgings,
     ) => {
@@ -2179,8 +2171,6 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
           schedules,
           turningOff,
           following,
-          deletingClaimsPullRequests,
-          reportingClaimsPullRequests,
           wakingChangeJudgings,
           wakingSideBySideJudgings,
         }),

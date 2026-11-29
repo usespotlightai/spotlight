@@ -11,7 +11,7 @@ import { AlertChartLegend } from '@/components/features/inbox/alerts/AlertChartL
 import { ChartTip } from '@/components/shared/chart/ChartTip';
 import { ResponsiveChart } from '@/components/shared/chart/ResponsiveChart';
 import { type TipPlacement, useCursorTooltip } from '@/hooks/useCursorTooltip';
-import { formatDay } from '@/lib/judge';
+import { formatDay } from '@/lib/date-format';
 import {
   type AlertPoint,
   formatFiring,

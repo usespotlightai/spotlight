@@ -69,6 +69,7 @@ import {
   PROPOSAL_COMPARER,
   type ProposalComparerPort,
 } from '@memory/application/ports/proposal-comparer.port';
+import { PROPOSED_MEMORIES } from '@memory/application/ports/proposed-memories.port';
 import {
   REPOSITORY_PATHS,
   type RepositoryPathsPort,
@@ -113,6 +114,7 @@ import { MemoryAccess } from '@memory/application/services/memory-access.service
 import { MemoryDuplicateChecks } from '@memory/application/services/memory-duplicate-checks.service';
 import { MemoryReviews } from '@memory/application/services/memory-reviews.service';
 import { MemoryUpkeepSweeps } from '@memory/application/services/memory-upkeep-sweeps.service';
+import { ProposedMemories } from '@memory/application/services/proposed-memories.service';
 import { RecalledMemoryViews } from '@memory/application/services/recalled-memory-views.service';
 import { RecordMemoryUses } from '@memory/application/services/record-memory-uses.service';
 import { RecordRunMemoryUses } from '@memory/application/services/record-run-memory-uses.service';
@@ -558,6 +560,16 @@ export const MEMORY_PROVIDERS: readonly Provider[] = [
   },
   { provide: MEMORY_USES, useClass: DrizzleMemoryUses },
   { provide: TEAM_MEMORY_USE, useClass: DrizzleTeamMemoryUse },
+  {
+    provide: PROPOSED_MEMORIES,
+    inject: [MEMORY_PROPOSAL_SETS, TRANSACTION, ID_GENERATOR, CLOCK],
+    useFactory: (
+      sets: MemoryProposalSetRepository,
+      transaction: TransactionPort,
+      ids: IdGeneratorPort,
+      clock: ClockPort,
+    ) => new ProposedMemories(sets, transaction, ids, clock),
+  },
   {
     provide: TeamMemoryViews,
     inject: [MEMORIES, PEOPLE, MEMORY_USES],

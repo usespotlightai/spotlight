@@ -8,7 +8,7 @@ export type PairOutcome = (typeof PAIR_OUTCOMES)[number];
 
 const UNPAIRED_BECAUSE = [
   'unavailable',
-  'unreadable-rubric',
+  'no-reference',
   'no-evidence',
   'request-failed',
   'insufficient-credits',

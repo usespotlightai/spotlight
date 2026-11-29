@@ -45,7 +45,6 @@ export function ChangesSkeleton({ names }: { names: StationNames }) {
             <AgentConfigFilters
               narrowed={EVERY_AGENT_CONFIG}
               measure={DEFAULT_OUTCOME}
-              judged={false}
               names={names}
               sizes={[]}
               onNarrow={ignore}

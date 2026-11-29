@@ -21,7 +21,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { ModelCall } from '@shared-kernel/domain/value-objects/model-usage.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, eq, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, type SQL } from 'drizzle-orm';
 
 type Row = typeof assistSession.$inferSelect;
 
@@ -127,6 +127,29 @@ export class DrizzleAssistSessionRepository implements AssistSessionRepository {
 
   findByRun(run: RunId): Promise<AssistSession | null> {
     return this.first(eq(assistSession.runId, run.value));
+  }
+
+  async unsettledOf(
+    purposes: readonly AssistPurpose[],
+  ): Promise<readonly AssistSession[]> {
+    if (purposes.length === 0) {
+      return [];
+    }
+
+    const rows = await this.context.db
+      .select()
+      .from(assistSession)
+      .where(
+        and(
+          inArray(
+            assistSession.purpose,
+            purposes.map((each) => each.value),
+          ),
+          inArray(assistSession.status, ['ordered', 'running']),
+        ),
+      );
+
+    return rows.map(toSession);
   }
 
   add(added: AssistSession): Promise<boolean> {

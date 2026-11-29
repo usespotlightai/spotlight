@@ -7,8 +7,6 @@ import { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-requ
 import { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
 import { ConfigPullRequestReopened } from '@replays/domain/events/config-pull-request-reopened.event';
 import { ConfigPullRequestRequested } from '@replays/domain/events/config-pull-request-requested.event';
-import { JudgeClaimsPullRequestFailed } from '@replays/domain/events/judge-claims-pull-request-failed.event';
-import { JudgeClaimsPullRequestOpened } from '@replays/domain/events/judge-claims-pull-request-opened.event';
 import { ReplayBaselineRequested } from '@replays/domain/events/replay-baseline-requested.event';
 import { ReplayCeilingReached } from '@replays/domain/events/replay-ceiling-reached.event';
 import { ReplayCheckStarted } from '@replays/domain/events/replay-check-started.event';
@@ -38,6 +36,7 @@ import { SearchStarted } from '@replays/domain/events/search-started.event';
 import { SideBySideJudged } from '@replays/domain/events/side-by-side-judged.event';
 import { SideBySideJudgingFailed } from '@replays/domain/events/side-by-side-judging-failed.event';
 import { StationSearchSkipped } from '@replays/domain/events/station-search-skipped.event';
+import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
@@ -45,6 +44,7 @@ import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import { ChangeStackId } from '@replays/domain/value-objects/change-stack-id.vo';
 import { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
+import { Citation } from '@replays/domain/value-objects/citation.vo';
 import { ConfigPullRequestDetail } from '@replays/domain/value-objects/config-pull-request-detail.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
@@ -59,18 +59,20 @@ import { FailureCause } from '@replays/domain/value-objects/failure-cause.vo';
 import { HealthSampleGroup } from '@replays/domain/value-objects/health-sample-group.vo';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
-import { JudgeCalibration } from '@replays/domain/value-objects/judge-calibration';
+import { JudgeReason } from '@replays/domain/value-objects/judge-reason.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
 import { MeteredUse } from '@replays/domain/value-objects/metered-use.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { MovesOnWords } from '@replays/domain/value-objects/moves-on-words.vo';
 import { OracleReference } from '@replays/domain/value-objects/oracle-reference.vo';
+import { PairReason } from '@replays/domain/value-objects/pair-reason.vo';
 import { PairingReference } from '@replays/domain/value-objects/pairing-reference.vo';
 import { PlannedChanges } from '@replays/domain/value-objects/planned-changes.vo';
 import { PlannedHookDocument } from '@replays/domain/value-objects/planned-hook-document.vo';
 import { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
-import { PlannedReference } from '@replays/domain/value-objects/planned-reference.vo';
+import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReflectedTask } from '@replays/domain/value-objects/reflected-task.vo';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -124,11 +126,16 @@ export const REPLAYS_PAYLOAD_TYPES = [
   ReplayEntryConcluded,
   ReplaySideBySideJudgingRequested,
   JudgeVerdict,
+  JudgingFailure,
+  JudgeReason,
+  Citation,
+  PairReason,
   ModelSpent,
   ReplayEntry,
   ReplayId,
   ReplayOutcome,
   ReplaySetEntry,
+  AcceptedReference,
   ReplaySetId,
   ReplayStartDetail,
   RunEnd,
@@ -137,7 +144,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   StationBlock,
   StationChanges,
   StationFingerprint,
-  PlannedReference,
+  PlannedRef,
   HeldOutSplit,
   Hypothesis,
   SearchAgent,
@@ -189,7 +196,6 @@ export const REPLAYS_PAYLOAD_TYPES = [
   SearchReplaysPlanned,
   StationSearchSkipped,
   ReplayCheckId,
-  JudgeCalibration,
   ReplayThreshold,
   ReusedReplays,
   SearchPolicy,
@@ -207,6 +213,4 @@ export const REPLAYS_PAYLOAD_TYPES = [
   ConfigPullRequestReopened,
   ConfigPullRequestMerged,
   ConfigPullRequestClosed,
-  JudgeClaimsPullRequestOpened,
-  JudgeClaimsPullRequestFailed,
 ] as const;

@@ -1,0 +1,346 @@
+import type { LinesPort } from '@maintenance/application/ports/lines.port';
+import type { PeoplePort } from '@maintenance/application/ports/people.port';
+import type {
+  CorrectedTask,
+  PersonNote,
+  WorkPort,
+} from '@maintenance/application/ports/work.port';
+import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
+import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
+import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
+import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
+import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
+import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
+import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
+import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+export interface ReviewComment {
+  readonly workspaceId: WorkspaceId;
+  readonly pullRequest: string;
+  readonly repository: string;
+  readonly commentId: number;
+  readonly body: string;
+  readonly path: string;
+  readonly lines: { readonly start: number; readonly end: number } | null;
+  readonly outside: boolean;
+  readonly at: Date;
+}
+
+export interface PersonPush {
+  readonly workspaceId: WorkspaceId;
+  readonly pullRequest: string;
+  readonly repository: string;
+  readonly head: string;
+  readonly at: Date;
+}
+
+export interface PullRequestRevert {
+  readonly workspaceId: WorkspaceId;
+  readonly pullRequest: string;
+  readonly repository: string;
+  readonly revertedBy: string;
+  readonly at: Date;
+}
+
+interface Recorded {
+  readonly source: CorrectionSource;
+  readonly key: string;
+  readonly text: string | null;
+  readonly place: CorrectionPlace | null;
+  readonly pair: CorrectionPair | null;
+  readonly notePosition: number | null;
+  readonly author: UserId | null;
+  readonly at: Date;
+}
+
+const DECIDING_ACTIONS: ReadonlySet<string> = new Set([
+  'accepted',
+  'dismissed',
+]);
+
+const ACTED_AS: Readonly<Partial<Record<string, 'sent-back' | 'held'>>> = {
+  'sent-back': 'sent-back',
+  'held-as-wrong': 'held',
+};
+
+const noteKey = (position: number): string => `note:${position}`;
+
+export class RecordCorrections {
+  constructor(
+    private readonly work: WorkPort,
+    private readonly people: PeoplePort,
+    private readonly lines: LinesPort,
+    private readonly corrections: CorrectionRepository,
+    private readonly groupings: TaskGroupingRepository,
+    private readonly ids: IdGeneratorPort,
+    private readonly transaction: TransactionPort,
+  ) {}
+
+  async noted(
+    taskId: TaskId,
+    position: number,
+    noteKind: string,
+  ): Promise<void> {
+    if (noteKind !== 'message') {
+      return;
+    }
+
+    const task = await this.work.task(taskId);
+    const note = await this.work.message(taskId, position);
+
+    if (!task || !note || !(await this.inside(task, note))) {
+      return;
+    }
+
+    await this.recorded(task, this.fromNote(note, 'message'));
+  }
+
+  async actedOn(input: {
+    taskId: TaskId;
+    action: string;
+    by: UserId;
+    at: Date;
+  }): Promise<void> {
+    if (DECIDING_ACTIONS.has(input.action)) {
+      await this.decided(input.taskId);
+      return;
+    }
+
+    const source = ACTED_AS[input.action];
+
+    if (source !== undefined) {
+      await this.actedAs(input.taskId, source, input.by, input.at);
+    }
+  }
+
+  held(taskId: TaskId, by: UserId, at: Date): Promise<void> {
+    return this.actedAs(taskId, 'held', by, at);
+  }
+
+  async commented(comment: ReviewComment): Promise<void> {
+    if (comment.outside) {
+      return;
+    }
+
+    const task = await this.taskOf(
+      comment.workspaceId,
+      comment.pullRequest,
+      comment.repository,
+    );
+
+    if (!task) {
+      return;
+    }
+
+    await this.recorded(task, {
+      source: 'review-comment',
+      key: `comment:${comment.commentId}`,
+      text: comment.body,
+      place: CorrectionPlace.of({
+        repository: Repository.of(comment.repository),
+        path: comment.path,
+        lines: comment.lines,
+      }),
+      pair: null,
+      notePosition: null,
+      author: null,
+      at: comment.at,
+    });
+  }
+
+  async pushed(push: PersonPush): Promise<void> {
+    const task = await this.taskOf(
+      push.workspaceId,
+      push.pullRequest,
+      push.repository,
+    );
+
+    if (!task) {
+      return;
+    }
+
+    const before = await this.work.pushedHead(task.id, push.repository);
+
+    if (!nonEmpty(before) || before === push.head) {
+      return;
+    }
+
+    const repository = Repository.of(push.repository);
+
+    await this.recorded(task, {
+      source: 'push',
+      key: `push:${push.repository}:${push.head}`,
+      text: null,
+      place: CorrectionPlace.of({ repository }),
+      pair: CorrectionPair.of({ repository, before, after: push.head }),
+      notePosition: null,
+      author: null,
+      at: push.at,
+    });
+  }
+
+  async reverted(revert: PullRequestRevert): Promise<void> {
+    const task = await this.taskOf(
+      revert.workspaceId,
+      revert.pullRequest,
+      revert.repository,
+    );
+
+    if (!task) {
+      return;
+    }
+
+    await this.recorded(task, {
+      source: 'revert',
+      key: `revert:${revert.revertedBy}`,
+      text: `The change was reverted by ${revert.revertedBy}`,
+      place: CorrectionPlace.of({
+        repository: Repository.of(revert.repository),
+      }),
+      pair: null,
+      notePosition: null,
+      author: null,
+      at: revert.at,
+    });
+  }
+
+  async decided(taskId: TaskId): Promise<void> {
+    const task = await this.work.task(taskId);
+
+    if (!task) {
+      return;
+    }
+
+    await this.transaction.inTransaction(async () => {
+      const found = await this.groupings.ofTask(taskId);
+
+      if (!found) {
+        await this.groupings.add(
+          TaskGrouping.decided({
+            taskId,
+            workspaceId: task.workspaceId,
+            teamId: task.teamId,
+            lineId: task.lineId,
+          }),
+        );
+        return;
+      }
+
+      const again = found.decidedAgain();
+
+      if (again !== found) {
+        await this.groupings.save(again);
+      }
+    });
+  }
+
+  private async actedAs(
+    taskId: TaskId,
+    source: 'sent-back' | 'held',
+    by: UserId,
+    at: Date,
+  ): Promise<void> {
+    const task = await this.work.task(taskId);
+    const note = await this.work.personNoteAt(taskId, by, at);
+
+    if (!task || !note || !(await this.inside(task, note))) {
+      return;
+    }
+
+    const found = await this.corrections.withKey(
+      taskId,
+      noteKey(note.position),
+    );
+
+    if (found) {
+      const acted = found.as(source);
+
+      if (acted !== found) {
+        await this.corrections.save(acted);
+      }
+      return;
+    }
+
+    await this.recorded(task, this.fromNote(note, source));
+  }
+
+  private async recorded(
+    task: CorrectedTask,
+    recorded: Recorded,
+  ): Promise<void> {
+    if (await this.corrections.withKey(task.id, recorded.key)) {
+      return;
+    }
+
+    const run = await this.work.agentRunBefore(task.id, recorded.at);
+
+    if (!run) {
+      return;
+    }
+
+    await this.corrections.add(
+      Correction.noted({
+        id: CorrectionId.of(this.ids.generate()),
+        workspaceId: task.workspaceId,
+        teamId: task.teamId,
+        lineId: run.lineId,
+        stationId: run.stationId,
+        taskId: task.id,
+        runId: run.runId,
+        ...recorded,
+      }),
+    );
+
+    const grouping = await this.groupings.ofTask(task.id);
+
+    if (grouping && !grouping.pending) {
+      await this.groupings.save(grouping.decidedAgain());
+    }
+  }
+
+  private fromNote(note: PersonNote, source: CorrectionSource): Recorded {
+    return {
+      source,
+      key: noteKey(note.position),
+      text: note.text,
+      place: null,
+      pair: null,
+      notePosition: note.position,
+      author: note.author,
+      at: note.at,
+    };
+  }
+
+  private async inside(
+    task: CorrectedTask,
+    note: PersonNote,
+  ): Promise<boolean> {
+    return (
+      note.voice === 'person' &&
+      note.author !== null &&
+      (await this.people.viewerOf(task.teamId, note.author)) !== null
+    );
+  }
+
+  private async taskOf(
+    workspaceId: WorkspaceId,
+    pullRequest: string,
+    repository: string,
+  ): Promise<CorrectedTask | null> {
+    const taskId = await this.work.taskWithPullRequest(
+      workspaceId,
+      pullRequest,
+    );
+    const task = taskId && (await this.work.task(taskId));
+    const line = task && (await this.lines.line(task.lineId));
+
+    return task && line?.repositories.includes(repository) ? task : null;
+  }
+}

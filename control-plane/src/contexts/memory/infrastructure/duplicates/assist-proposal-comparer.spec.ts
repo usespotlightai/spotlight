@@ -129,6 +129,7 @@ describe('comparing proposed memories in an assist session', () => {
       await comparing({
         status: 'failed',
         reason: 'no-harness',
+        usage: null,
       }).comparer.compare(REQUEST),
     ).toEqual({ status: 'failed', reason: 'no-harness' });
     expect(

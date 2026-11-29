@@ -3,6 +3,7 @@ import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { SideBySideJudging } from '@replays/domain/aggregates/side-by-side-judging.aggregate';
 import { SideBySideJudgingVersionConflictError } from '@replays/domain/exceptions/side-by-side-judging-version-conflict.error';
 import type { SideBySideJudgingRepository } from '@replays/domain/repositories/side-by-side-judging.repository';
+import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
 import { sideBySideJudging } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import {
   DOMAIN_EVENT_DISPATCHER,
@@ -11,7 +12,6 @@ import {
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
-import { JudgingFailure } from '@shared-kernel/domain/value-objects/judging-failure.vo';
 import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -44,6 +44,7 @@ const toSideBySideJudging = (row: Row): SideBySideJudging =>
       passThreshold: row.passThreshold,
     }),
     reference: RunId.of(row.referenceRunId),
+    referenceStacks: row.referenceStacks,
     order: row.shownOrder,
     queuedAt: row.queuedAt,
     job: row.pending
@@ -101,6 +102,7 @@ export class DrizzleSideBySideJudgingRepository implements SideBySideJudgingRepo
           claims: [...added.criteria.claims],
           passThreshold: added.criteria.passThreshold,
           referenceRunId: added.reference.value,
+          referenceStacks: [...added.referenceStacks],
           shownOrder: added.order,
           queuedAt: added.queuedAt,
           version: added.version,

@@ -1,0 +1,19 @@
+import { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
+import { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
+import { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
+import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
+import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
+import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+
+export const MAINTENANCE_PAYLOAD_TYPES = [
+  PatternReopened,
+  PatternSettled,
+  PatternSurfaced,
+  CorrectionId,
+  CorrectionPair,
+  CorrectionPlace,
+  HistoryCheck,
+  PatternId,
+] as const;

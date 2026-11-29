@@ -52,7 +52,10 @@ describe('the assist sessions of change review', () => {
 
   it('reads no round of a session another context ordered, or of a key it never gave', () => {
     expect(
-      rounds.roundOf({ purpose: 'insights.judge', key: 'stack-1:draft:2' }),
+      rounds.roundOf({
+        purpose: 'replays.change-judge',
+        key: 'stack-1:draft:2',
+      }),
     ).toBeNull();
     expect(
       rounds.roundOf({ purpose: DRAFTING_PURPOSE, key: 'stack-1' }),

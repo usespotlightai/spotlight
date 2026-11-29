@@ -97,6 +97,7 @@ export const endOf = (
       taskId: TaskId.of(row.taskId),
     }),
     fingerprint: row.fingerprint,
+    agentFingerprint: row.agentFingerprint,
     agentConfig: RunAgentConfig.of({
       harness: row.harness,
       model: row.model,
@@ -304,6 +305,7 @@ export const partColumnsOf = (record: RunParts): RunPartsRow => {
     stationId: end?.location.stationId.value ?? null,
     taskId: record.taskId?.value ?? null,
     fingerprint: end?.fingerprint ?? null,
+    agentFingerprint: end?.agentFingerprint ?? null,
     harness: end?.agentConfig.harness ?? null,
     model: end?.agentConfig.model ?? null,
     effort: end?.agentConfig.effort ?? null,

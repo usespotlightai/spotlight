@@ -77,14 +77,12 @@ const REASONS: Readonly<
   'request-limit': 'The station took the most requested tests for today.',
   'pull-request-open':
     'A config pull request for the station is open. A person must merge or close it first.',
-  'no-scoring': advised('no-scoring'),
   'no-agent': advised('no-agent'),
   'set-too-small': `The replay set of the station has too few tasks to measure a change. Minimum tasks required: ${FEWEST_SEARCH_TASKS}`,
   'no-fresh-held-out':
     'Earlier searches used the held-out tasks of the replay set. Spotlight has no fresh held-out tasks to measure the change on.',
   'ceiling-too-low': advised('ceiling-too-low'),
   noisy: advised('noisy'),
-  'judge-disagrees-with-people': advised('judge-disagrees-with-people'),
   'flaky-checks': advised('flaky-checks'),
   'no-headroom':
     'The live config already does about as well as the best past runs on the replay set. A change cannot show a gain.',

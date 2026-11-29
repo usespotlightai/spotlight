@@ -4,26 +4,20 @@ import {
   type GroupCounts,
   NO_GROUP,
 } from '@insights/domain/services/change-verdict';
-import type { RubricRates } from '@insights/domain/services/judge-rates';
 import {
   configMarkers,
   precedes,
 } from '@insights/infrastructure/persistence/drizzle/readers/insights/config-markers.sql';
-import { passOfScore } from '@insights/infrastructure/persistence/drizzle/readers/insights/judge-rate.sql';
 import {
   type GroupColumns,
   groupCountsOfRow,
-  inEndOrder,
   iso,
   measuredColumns,
   msOf,
   onTeam,
   tallyColumns,
 } from '@insights/infrastructure/persistence/drizzle/readers/insights/run-fact.sql';
-import {
-  runFact,
-  score,
-} from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
+import { runFact } from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { type SQL, sql } from 'drizzle-orm';
 
@@ -41,14 +35,6 @@ interface MarkerRow extends Record<string, unknown> {
 interface SideRow extends GroupColumns, Record<string, unknown> {
   readonly marker: string;
   readonly side: Side;
-}
-
-interface RubricRow extends Record<string, unknown> {
-  readonly marker: string;
-  readonly side: Side;
-  readonly rubric_version: string;
-  readonly passed: number;
-  readonly judged: number;
 }
 
 const shownMarkers = (team: TeamInPeriod): SQL => {
@@ -154,36 +140,12 @@ const sidesIn = async (
   return result.rows;
 };
 
-const rubricsIn = async (
-  db: DrizzleDatabase,
-  team: TeamInPeriod,
-): Promise<readonly RubricRow[]> => {
-  const result = await db.execute<RubricRow>(sql`
-    ${sidesOf(team)}
-    select
-      ${runFact}.marker,
-      ${runFact}.side,
-      ${score.rubricVersion} as rubric_version,
-      sum(${passOfScore} order by ${inEndOrder})::int as passed,
-      count(*)::int as judged
-    from sides as ${runFact}
-    join ${score}
-      on ${score.runId} = ${runFact.runId}
-      and ${score.stationId} = ${runFact.stationId}
-    group by ${runFact}.marker, ${runFact}.side, ${score.rubricVersion}
-    order by ${score.rubricVersion} collate "C"
-  `);
-
-  return result.rows;
-};
-
 export const changeCountsIn = async (
   db: DrizzleDatabase,
   team: TeamInPeriod,
 ): Promise<readonly ChangeCounts[]> => {
   const markers = await markersIn(db, team);
   const sides = await sidesIn(db, team);
-  const rubrics = await rubricsIn(db, team);
   const keyOf = (marker: string, side: Side) => JSON.stringify([marker, side]);
   const sidesBy = new Map(
     sides.map((each) => [
@@ -191,24 +153,8 @@ export const changeCountsIn = async (
       groupCountsOfRow(each),
     ]),
   );
-  const judgedBy = new Map<string, RubricRates[]>();
-
-  for (const each of rubrics) {
-    const key = keyOf(each.marker, each.side);
-    const entries = judgedBy.get(key) ?? [];
-
-    entries.push({
-      rubricVersion: each.rubric_version,
-      passed: each.passed,
-      judged: each.judged,
-    });
-    judgedBy.set(key, entries);
-  }
-
   const sideOf = (marker: string, side: Side): GroupCounts =>
     sidesBy.get(keyOf(marker, side)) ?? NO_GROUP;
-  const judgedOf = (marker: string, side: Side): readonly RubricRates[] =>
-    judgedBy.get(keyOf(marker, side)) ?? [];
 
   return markers.map((row) => ({
     marker: {
@@ -221,7 +167,5 @@ export const changeCountsIn = async (
     },
     before: sideOf(row.run_id, 'before'),
     after: sideOf(row.run_id, 'after'),
-    judgedBefore: judgedOf(row.run_id, 'before'),
-    judgedAfter: judgedOf(row.run_id, 'after'),
   }));
 };

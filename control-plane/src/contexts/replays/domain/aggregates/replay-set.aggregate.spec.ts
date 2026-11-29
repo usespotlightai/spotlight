@@ -9,12 +9,18 @@ import { ReplaySetEntriesChanged } from '@replays/domain/events/replay-set-entri
 import { ReplaySetStationGone } from '@replays/domain/events/replay-set-station-gone.event';
 import { ReplaySetEntryElsewhereError } from '@replays/domain/exceptions/replay-set-entry-elsewhere.error';
 import { ReplaySetEntryTakenError } from '@replays/domain/exceptions/replay-set-entry-taken.error';
+import { ReplaySetEntryUnreferencedError } from '@replays/domain/exceptions/replay-set-entry-unreferenced.error';
 import { ReplaySetFullError } from '@replays/domain/exceptions/replay-set-full.error';
 import { ReplaySetInUseError } from '@replays/domain/exceptions/replay-set-in-use.error';
 import { ReplaySetStationGoneError } from '@replays/domain/exceptions/replay-set-station-gone.error';
 import { UnknownReplaySetEntryError } from '@replays/domain/exceptions/unknown-replay-set-entry.error';
 import { UnreplayableEntryError } from '@replays/domain/exceptions/unreplayable-entry.error';
 import { aSet, NOW, STATION } from '@replays/domain/replays.fake-spec';
+import {
+  acceptedOf,
+  referenced,
+} from '@replays/domain/value-objects/accepted-reference.fake-spec';
+import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
@@ -38,10 +44,7 @@ const replayable = (
   endedAt: NOW,
 });
 
-const adding = (...runs: Replayable[]) => ({
-  add: runs,
-  remove: [],
-});
+const adding = (...runs: Replayable[]) => referenced({ add: runs, remove: [] });
 
 const IN_USE = SetUsers.of({
   searches: [{ isActive: true }],
@@ -91,6 +94,7 @@ describe('ReplaySet', () => {
         taskId: TaskId.of(task),
         endedAt: NOW,
         addedAt: NOW,
+        reference: acceptedOf(RunId.of(run)),
       });
 
     expect(() =>
@@ -118,7 +122,10 @@ describe('ReplaySet', () => {
       set.pullEvents();
 
       const refreshed = set.refresh(
-        { add: [replayable('run_1')], remove: [RunId.of('original_0')] },
+        referenced({
+          add: [replayable('run_1')],
+          remove: [RunId.of('original_0')],
+        }),
         LATER,
         SetUsers.none(),
       );
@@ -139,6 +146,42 @@ describe('ReplaySet', () => {
       expect(refreshed.pullEvents()).toEqual([
         new ReplaySetEntriesChanged(set.id, set.workspaceId),
       ]);
+    });
+
+    it('pins each run to the accepted change it had when added, and keeps that pin through later refreshes', () => {
+      const set = aSet().refresh(
+        adding(replayable('run_1')),
+        NOW,
+        SetUsers.none(),
+      );
+      const pushed = AcceptedReference.of({
+        run: RunId.of('accepted_run_1'),
+        stacks: ['cs_fix'],
+      });
+
+      const refreshed = set.refresh(
+        { add: [], remove: [], references: new Map([['run_1', pushed]]) },
+        LATER,
+        SetUsers.none(),
+      );
+
+      expect(set.referenceOf(RunId.of('run_1'))).toEqual(
+        acceptedOf(RunId.of('run_1')),
+      );
+      expect(refreshed.referenceOf(RunId.of('run_1'))).toEqual(
+        acceptedOf(RunId.of('run_1')),
+      );
+      expect(refreshed.referenceOf(RunId.of('run_2'))).toBeUndefined();
+    });
+
+    it('refuses to add a run with no accepted change to compare with', () => {
+      expect(() =>
+        aSet().refresh(
+          { add: [replayable('run_1')], remove: [], references: new Map() },
+          NOW,
+          SetUsers.none(),
+        ),
+      ).toThrow(ReplaySetEntryUnreferencedError);
     });
 
     it('notes the time of a refresh that changes nothing, but keeps the last change', () => {
@@ -203,10 +246,10 @@ describe('ReplaySet', () => {
       );
 
       const refreshed = set.refresh(
-        {
+        referenced({
           add: [{ ...replayable('run_2'), taskId: TaskId.of('task_of_run_1') }],
           remove: [RunId.of('run_1')],
-        },
+        }),
         LATER,
         SetUsers.none(),
       );
@@ -266,7 +309,7 @@ describe('ReplaySet', () => {
     it('rejects removing a run it never contained', () => {
       expect(() =>
         aSet(1).refresh(
-          { add: [], remove: [RunId.of('run_9')] },
+          referenced({ add: [], remove: [RunId.of('run_9')] }),
           LATER,
           SetUsers.none(),
         ),

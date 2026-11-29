@@ -264,6 +264,10 @@ describe('a team, created through the resource API (e2e)', () => {
         .select({ key: schema.chat.title })
         .from(schema.chat)
         .where(eq(schema.chat.teamId, teamId))),
+      ...(await db
+        .select({ key: schema.appliedCommit.sha })
+        .from(schema.appliedCommit)
+        .where(eq(schema.appliedCommit.teamId, teamId))),
     ];
   };
 
@@ -325,14 +329,10 @@ describe('a team, created through the resource API (e2e)', () => {
       'insights.delete-alerts-of-deleted-team',
       'insights.delete-change-shapes-of-deleted-team',
       'insights.delete-chats-of-deleted-team',
-      'insights.delete-claims-revisions-of-deleted-team',
-      'insights.delete-claims-sources-of-deleted-team',
+      'insights.delete-config-change-outcomes-of-deleted-team',
       'insights.delete-failures-of-deleted-team',
-      'insights.delete-judge-disagreements-of-deleted-team',
-      'insights.delete-judgings-of-deleted-team',
       'insights.delete-pull-requests-of-deleted-team',
       'insights.delete-runs-of-deleted-team',
-      'insights.delete-scores-of-deleted-team',
       'insights.delete-task-actions-of-deleted-team',
       'integrations.delete-hooks-of-deleted-team',
       'integrations.delete-integrations-of-deleted-team',
@@ -344,11 +344,12 @@ describe('a team, created through the resource API (e2e)', () => {
       'integrations.remove-poll-cursors-of-deleted-team',
       'integrations.remove-schedule-cursors-of-deleted-team',
       'lines.delete-lines-of-deleted-team',
+      'lines.erase-applied-commits-of-deleted-team',
+      'maintenance.erase-maintenance-of-deleted-team',
       'memory.delete-memories-of-deleted-team',
       'replays.delete-candidates-of-deleted-team',
       'replays.delete-change-judgings-of-deleted-team',
       'replays.delete-config-pull-requests-of-deleted-team',
-      'replays.delete-judge-claims-pull-requests-of-deleted-team',
       'replays.delete-line-search-budgets-of-deleted-team',
       'replays.delete-replay-checks-of-deleted-team',
       'replays.delete-replay-run-decisions-of-deleted-team',

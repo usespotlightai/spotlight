@@ -10,9 +10,8 @@ import type { CheckResult } from '@replays/domain/services/replay-check-result';
 import type { BaselineStatus } from '@replays/domain/value-objects/baseline-status';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
-import type { JudgeCalibration } from '@replays/domain/value-objects/judge-calibration';
 import type { Money } from '@replays/domain/value-objects/money.vo';
-import type { PlannedReference } from '@replays/domain/value-objects/planned-reference.vo';
+import type { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import type { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import {
@@ -43,7 +42,7 @@ interface State {
   readonly candidateId: CandidateId;
   readonly replayId: ReplayId | null;
   readonly reused: ReusedReplays | null;
-  readonly reference: PlannedReference;
+  readonly ref: PlannedRef;
   readonly liveFingerprint: StationFingerprint;
   readonly candidateFingerprint: StationFingerprint;
   readonly liveHashes: StationHashes;
@@ -52,7 +51,6 @@ interface State {
   readonly repeats: number;
   readonly scoringPinnedToLive: readonly ScoringField[];
   readonly baseline: BaselineStatus;
-  readonly judge: JudgeCalibration | null;
   readonly createdAt: Date;
   readonly version: number;
 }
@@ -86,11 +84,8 @@ export class ReplayCheck extends EventRecorder {
     const { by, setRuns, replayId, ...rest } = input;
     const state: State = {
       ...rest,
-      replayId:
-        rest.judge?.fails() || rest.reused?.coversAll(setRuns)
-          ? null
-          : replayId,
-      baseline: rest.judge?.fails() ? 'unavailable' : 'awaiting',
+      replayId: rest.reused?.coversAll(setRuns) ? null : replayId,
+      baseline: 'awaiting',
       version: 0,
     };
 
@@ -123,7 +118,7 @@ export class ReplayCheck extends EventRecorder {
           {
             resource: 'replay-check',
             id: started.id.value,
-            key: started.reference.label ?? started.id.value,
+            key: started.ref.label ?? started.id.value,
           },
           by,
         ),
@@ -202,8 +197,8 @@ export class ReplayCheck extends EventRecorder {
     return this.state.reused;
   }
 
-  get reference(): PlannedReference {
-    return this.state.reference;
+  get ref(): PlannedRef {
+    return this.state.ref;
   }
 
   get liveFingerprint(): StationFingerprint {
@@ -216,10 +211,6 @@ export class ReplayCheck extends EventRecorder {
 
   get change(): CheckedChange {
     return CheckedChange.of(this.state.candidateHashes, this.state.liveHashes);
-  }
-
-  get judge(): JudgeCalibration | null {
-    return this.state.judge;
   }
 
   get liveHashes(): StationHashes {
@@ -262,11 +253,11 @@ export class ReplayCheck extends EventRecorder {
   }
 
   supersedes(earlier: ReplayCheck): boolean {
-    const { pullRequest } = this.state.reference;
+    const { pullRequest } = this.state.ref;
 
     return (
       pullRequest !== null &&
-      earlier.reference.pullRequest === pullRequest &&
+      earlier.ref.pullRequest === pullRequest &&
       earlier.station.stationId.equals(this.station.stationId) &&
       earlier.createdAt < this.createdAt &&
       !earlier.change.equals(this.change)
@@ -341,13 +332,10 @@ export class ReplayCheck extends EventRecorder {
     threshold: ReplayThreshold,
     repeats: number,
     result: CheckResult,
-    reference: PlannedReference,
+    ref: PlannedRef,
     reused: ReusedReplays | null,
-    judge: JudgeCalibration | null,
   ): boolean {
     return (
-      !this.state.judge?.fails() &&
-      (this.state.judge?.state ?? null) === (judge?.state ?? null) &&
       (reused === null || (this.state.reused?.equals(reused) ?? false)) &&
       change.equals(this.change) &&
       setId.equals(this.state.setId) &&
@@ -355,14 +343,14 @@ export class ReplayCheck extends EventRecorder {
       threshold.equals(this.state.threshold) &&
       repeats === this.state.repeats &&
       REUSABLE.includes(result) &&
-      (result !== 'running' || this.mayBeSharedWith(reference))
+      (result !== 'running' || this.mayBeSharedWith(ref))
     );
   }
 
-  private mayBeSharedWith(reference: PlannedReference): boolean {
-    const { pullRequest } = this.state.reference;
+  private mayBeSharedWith(ref: PlannedRef): boolean {
+    const { pullRequest } = this.state.ref;
 
-    return pullRequest === null || pullRequest === reference.pullRequest;
+    return pullRequest === null || pullRequest === ref.pullRequest;
   }
 
   delete(): ReplayCheck {

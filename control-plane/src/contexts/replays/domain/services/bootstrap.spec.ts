@@ -1,22 +1,5 @@
-import {
-  bootstrapped,
-  rateIntervalOf,
-  seededRandom,
-} from '@replays/domain/services/bootstrap';
+import { rateIntervalOf } from '@replays/domain/services/bootstrap';
 import { describe, expect, it } from 'vitest';
-
-describe('seededRandom', () => {
-  it('draws the same numbers from the same seed, and others from another', () => {
-    const one = seededRandom('replay_1');
-    const again = seededRandom('replay_1');
-    const other = seededRandom('replay_2');
-    const drawn = Array.from({ length: 5 }, () => one());
-
-    expect(Array.from({ length: 5 }, () => again())).toEqual(drawn);
-    expect(Array.from({ length: 5 }, () => other())).not.toEqual(drawn);
-    expect(drawn.every((each) => each >= 0 && each < 1)).toBe(true);
-  });
-});
 
 describe('rateIntervalOf', () => {
   it('has no interval without a scored task', () => {
@@ -62,13 +45,5 @@ describe('rateIntervalOf', () => {
     expect(many.high - many.low).toBeLessThan(few.high - few.low);
     expect(many.low).toBeGreaterThan(0.38);
     expect(many.high).toBeLessThan(0.62);
-  });
-});
-
-describe('bootstrapped', () => {
-  it('reads the mean of paired differences with its interval', () => {
-    const read = bootstrapped([0.5, 0.5, 0.5, 0.5], 'pair');
-
-    expect(read).toEqual({ mean: 0.5, low: 0.5, high: 0.5 });
   });
 });

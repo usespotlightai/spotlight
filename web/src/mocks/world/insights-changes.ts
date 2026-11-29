@@ -3,23 +3,18 @@ import type {
   ChangeMarkerResponseDto,
   InsightsAgentConfigsResponseDto,
   InsightsChangesResponseDto,
-  JudgeRateResponseDto,
-  StationJudgeCalibrationResponseDto,
 } from '@/lib/api';
 import type { HistoryRun, RunSize } from '@/mocks/world/insights-history';
 import { runsOfTeam } from '@/mocks/world/insights-history';
 import {
   CURRENCY,
-  changeOf,
   DAY_MS,
   distinct,
   type PeriodName,
   shareOf,
   spanOf,
-  sumOf,
   within,
 } from '@/mocks/world/insights-measures';
-import { IMPLEMENTATION_ID } from '@/mocks/world/insights-profiles';
 import {
   costPerRunOf,
   runsIn,
@@ -27,36 +22,6 @@ import {
   verdictsOf,
   versionChangesOf,
 } from '@/mocks/world/insights-tally';
-import { DELIVERY_ID } from '@/mocks/world/platform';
-
-const IMPLEMENTATION_JUDGE: StationJudgeCalibrationResponseDto = {
-  lineId: DELIVERY_ID,
-  stationId: IMPLEMENTATION_ID,
-  qualified: true,
-  agreement: 0.72,
-  reading: 'substantial',
-  pairs: 24,
-  minPairs: 10,
-  minAgreement: 0.6,
-  hiddenReason: null,
-  failing: false,
-};
-
-const JUDGES: readonly StationJudgeCalibrationResponseDto[] = [
-  IMPLEMENTATION_JUDGE,
-];
-
-const judgeOf = (runs: readonly HistoryRun[]): JudgeRateResponseDto => {
-  const scores = runs.flatMap((run) => (run.judge === null ? [] : [run.judge]));
-
-  return {
-    mean:
-      scores.length === 0
-        ? null
-        : Math.round((sumOf(scores) / scores.length) * 100) / 100,
-    judged: scores.length,
-  };
-};
 
 const COMPARED_DAYS = 30;
 
@@ -80,23 +45,12 @@ export const changesOf = (
       const after = atStation.filter(
         (run) => run.fingerprint === change.version.fingerprint,
       );
-      const judged = change.profile.judged;
-      const judgeBefore = judged ? judgeOf(before) : null;
-      const judgeAfter = judged ? judgeOf(after) : null;
 
       return {
         ...change.marker,
         before: tallyOf(before),
         after: tallyOf(after),
         verdicts: verdictsOf(before, after),
-        judgeBefore,
-        judgeAfter,
-        judgeChange: changeOf(
-          judgeAfter?.mean ?? null,
-          judgeBefore?.mean ?? null,
-          'up',
-          'points',
-        ),
         changes: [...change.version.changes],
       };
     })
@@ -105,7 +59,6 @@ export const changesOf = (
   return {
     period: span.period,
     markers,
-    judges: runs.length === 0 ? [] : [...JUDGES],
   };
 };
 
@@ -125,7 +78,6 @@ const OUTCOMES: readonly Outcome[] = [
   'passed',
   'checks_passed',
   'merged',
-  'judge',
 ];
 
 const agentConfigKeyOf = (run: HistoryRun): string =>
@@ -136,12 +88,10 @@ const rounded = (value: number | null): number | null =>
 
 const agentConfigOf = (
   runs: readonly HistoryRun[],
-  judged: boolean,
 ): AgentConfigOutcomeResponseDto => {
   const first = runs[0];
   const tally = tallyOf(runs);
   const costPerRun = costPerRunOf(runs);
-  const judge = judged ? judgeOf(runs) : null;
   const tasks = distinct(runs.map((run) => run.taskId)).length;
   const notOther = tally.runs - tally.resolutions.other;
 
@@ -168,9 +118,7 @@ const agentConfigOf = (
         shareOf(tally.checksPassed, tally.checksPassed + tally.checksFailed),
       ),
       merged: rounded(shareOf(tally.merged, tasks)),
-      judge: judge?.mean ?? null,
     },
-    judge,
     frontier: [],
   };
 };
@@ -223,13 +171,9 @@ export const agentConfigsOf = (
       (stationId === null || run.stationId === stationId) &&
       (size === null || run.size === size),
   );
-  const judged = stationId === IMPLEMENTATION_ID;
   const agentConfigs = distinct(runs.map(agentConfigKeyOf))
     .map((key) =>
-      agentConfigOf(
-        runs.filter((run) => agentConfigKeyOf(run) === key),
-        judged,
-      ),
+      agentConfigOf(runs.filter((run) => agentConfigKeyOf(run) === key)),
     )
     .sort((one, other) => other.tally.runs - one.tally.runs);
 
@@ -248,7 +192,5 @@ export const agentConfigsOf = (
         onFrontier(agentConfig, agentConfigs, outcome),
       ),
     })),
-    judgeOmitted: stationId === null ? 'no_station' : null,
-    judges: judged && runs.length > 0 ? [IMPLEMENTATION_JUDGE] : [],
   };
 };

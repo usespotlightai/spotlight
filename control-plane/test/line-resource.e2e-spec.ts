@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 
-import { claimsSource } from '@insights/infrastructure/persistence/drizzle/schemas/judge-repair.schema';
 import { Line } from '@lines/domain/aggregates/line.aggregate';
 import { LineRoleTakenError } from '@lines/domain/exceptions/line-role-taken.error';
 import { BUILT_IN_LINES } from '@lines/domain/services/built-in-lines';
@@ -56,8 +55,6 @@ interface Listed {
 const JUDGE = {
   claims: ['The change touches only what the task requests.'],
   passThreshold: 1,
-  sample: 0.2,
-  minAgreement: 0.6,
 };
 
 const ALERTS = [
@@ -99,13 +96,13 @@ const seated = async (
     address: `team/${DELIVERY.key}`,
     valid: judged(JUDGE, ALERTS),
     changed: {
-      ...judged({ ...JUDGE, sample: 0.5 }, [...ALERTS].reverse()),
+      ...judged({ ...JUDGE, passThreshold: 0.5 }, [...ALERTS].reverse()),
       name: 'Delivery, again',
     },
     changedAgain: { ...judged(undefined, []), name: 'Delivery, once more' },
     invalid: {
-      body: judged({ ...JUDGE, sample: 1.5 }, ALERTS),
-      path: 'stations[1].judge.sample',
+      body: judged({ ...JUDGE, passThreshold: 1.5 }, ALERTS),
+      path: 'stations[1].judge.passThreshold',
     },
     close: async () => {
       await db
@@ -359,12 +356,7 @@ describe('a line, created through the resource API (e2e)', () => {
       'The change adds a test that fails without it.',
       'The change touches only the files the task names.',
     ];
-    const alone = await create(
-      judged(
-        { claims, passThreshold: 0.5, sample: 0.2, minAgreement: 0.6 },
-        [],
-      ),
-    );
+    const alone = await create(judged({ claims, passThreshold: 0.5 }, []));
     const all = await change(
       alone.body.id,
       alone.body.version,
@@ -375,8 +367,6 @@ describe('a line, created through the resource API (e2e)', () => {
     expect(alone.body.definition.stations[1].judge).toEqual({
       claims,
       passThreshold: 0.5,
-      sample: 0.2,
-      minAgreement: 0.6,
     });
     expect(all.status).toBe(200);
     expect(all.body.definition.stations[1].judge).toEqual({
@@ -386,120 +376,26 @@ describe('a line, created through the resource API (e2e)', () => {
     });
   });
 
-  it('keeps the first commit that wrote each claims version of a judge, with no pull request until a lookup finds one', async () => {
-    const db = app.get<DrizzleDatabase>(DRIZZLE);
-    const FIRST = '3f1c9a7e5b2d4c6f8a0e1b3d5c7f9a2e4b6d8c0f';
-    const LATER = '9b8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b';
-    const committed = (sha: string) => `acme/spotlight-config@${sha}`;
-    const sources = async () => {
-      await app.get(EventDelivery).drain(5_000);
-
-      return db
-        .select({
-          repository: claimsSource.repository,
-          sha: claimsSource.sha,
-          pullRequest: claimsSource.pullRequestNumber,
-          resolved: claimsSource.resolvedAt,
-        })
-        .from(claimsSource)
-        .where(eq(claimsSource.workspaceId, fixture.workspaceId))
-        .orderBy(claimsSource.recordedAt);
-    };
-
-    const made = await served(app)
-      .post(fixture.collection)
-      .set(TEST_USER_HEADER, fixture.admin)
-      .set('Idempotency-Key', randomUUID())
-      .set('Spotlight-Source-Commit', committed(FIRST))
-      .send(judged(JUDGE, []));
-    const line = bodyOf<LineAnswer>(made);
-    const again = await served(app)
-      .put(fixture.item(line.id))
-      .set(TEST_USER_HEADER, fixture.admin)
-      .set('If-Match', `"${line.version}"`)
-      .set('Spotlight-Source-Commit', committed(LATER))
-      .send(judged({ ...JUDGE, sample: 0.5 }, []));
-    const kept = await sources();
-    await served(app)
-      .put(fixture.item(line.id))
-      .set(TEST_USER_HEADER, fixture.admin)
-      .set('If-Match', `"${bodyOf<LineAnswer>(again).version}"`)
-      .set('Spotlight-Source-Commit', committed(LATER))
-      .send(
-        judged(
-          {
-            ...JUDGE,
-            claims: ['The change adds a test that fails without it.'],
-          },
-          [],
-        ),
-      );
-
-    expect(made.status).toBe(201);
-    expect(again.status).toBe(200);
-    expect(kept).toEqual([
-      {
-        repository: 'acme/spotlight-config',
-        sha: FIRST,
-        pullRequest: null,
-        resolved: null,
-      },
-    ]);
-    expect((await sources()).map((each) => each.sha)).toEqual([FIRST, LATER]);
-  });
-
-  it('keeps no commit for claims written without one', async () => {
-    const db = app.get<DrizzleDatabase>(DRIZZLE);
-
-    await served(app)
-      .post(fixture.collection)
-      .set(TEST_USER_HEADER, fixture.admin)
-      .set('Idempotency-Key', randomUUID())
-      .set('Spotlight-Source-Commit', 'acme/spotlight-config@main')
-      .send(judged(JUDGE, []));
-    await app.get(EventDelivery).drain(5_000);
-
-    expect(
-      await db
-        .select()
-        .from(claimsSource)
-        .where(eq(claimsSource.workspaceId, fixture.workspaceId)),
-    ).toEqual([]);
-  });
-
   it('rejects a judge without claims, with too many or too long claims, or with a pass threshold out of bounds', async () => {
     const claims = ['The change adds a test.'];
-    const neither = await create(
-      judged({ sample: 0.2, minAgreement: 0.6 }, []),
-    );
-    const none = await create(
-      judged({ claims: [], sample: 0.2, minAgreement: 0.6 }, []),
-    );
+    const neither = await create(judged({}, []));
+    const none = await create(judged({ claims: [] }, []));
     const tooMany = await create(
       judged(
         {
           claims: Array.from({ length: 21 }, (_, at) => `Claim ${at}.`),
-          sample: 0.2,
-          minAgreement: 0.6,
         },
         [],
       ),
     );
-    const tooLong = await create(
-      judged({ claims: ['x'.repeat(501)], sample: 0.2, minAgreement: 0.6 }, []),
-    );
-    const blank = await create(
-      judged({ claims: ['  '], sample: 0.2, minAgreement: 0.6 }, []),
-    );
+    const tooLong = await create(judged({ claims: ['x'.repeat(501)] }, []));
+    const blank = await create(judged({ claims: ['  '] }, []));
     const badThreshold = await create(
-      judged(
-        { claims, passThreshold: 1.5, sample: 0.2, minAgreement: 0.6 },
-        [],
-      ),
+      judged({ claims, passThreshold: 1.5 }, []),
     );
 
     const zeroThreshold = await create(
-      judged({ claims, passThreshold: 0, sample: 0.2, minAgreement: 0.6 }, []),
+      judged({ claims, passThreshold: 0 }, []),
     );
 
     for (const [rejected, path] of [

@@ -116,6 +116,7 @@ const assemble = (
     replayCheck: plan.replayCheck,
     search: plan.search,
     source: plan.source,
+    maintenance: plan.maintenance,
     stations,
     reactions: plan.reactions.map((planned) =>
       Reaction.of({

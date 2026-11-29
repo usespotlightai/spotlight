@@ -10,9 +10,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { TraceView } from '@/components/features/trace/view/TraceView';
 import type { JournalStepResponseDto, TraceNodeResponseDto } from '@/lib/api';
 import type { Trace } from '@/lib/trace';
-import { runScoresOf } from '@/test/fixtures/run-scores';
-
-const scores = vi.fn<(runId: string) => unknown>();
 
 vi.mock('@/hooks/api/useRunNetwork', () => ({
   useRunNetwork: () => ({
@@ -22,15 +19,6 @@ vi.mock('@/hooks/api/useRunNetwork', () => ({
       egressEnforcement: null,
       connections: [],
     },
-    isPending: false,
-    isFetching: false,
-    errorUpdateCount: 0,
-  }),
-}));
-
-vi.mock('@/hooks/api/useRunScores', () => ({
-  useRunScores: (_teamId: string, runId: string) => ({
-    data: scores(runId),
     isPending: false,
     isFetching: false,
     errorUpdateCount: 0,
@@ -184,12 +172,7 @@ const trace = (): Trace => ({
   ],
 });
 
-const view = (over: Parameters<typeof runScoresOf>[2] = {}) => {
-  scores.mockImplementation((runId: string) =>
-    runScoresOf(runId, 'task_1', over),
-  );
-  return render(<TraceView trace={trace()} teamId="team_1" />);
-};
+const view = () => render(<TraceView trace={trace()} teamId="team_1" />);
 
 const rows = () => within(screen.getByRole('list')).getAllByRole('listitem');
 
@@ -219,9 +202,6 @@ describe('TraceView', () => {
     const user = userEvent.setup();
     const known = trace();
 
-    scores.mockImplementation((runId: string) =>
-      runScoresOf(runId, 'task_1', {}),
-    );
     render(
       <TraceView
         trace={{
@@ -347,149 +327,6 @@ describe('TraceView', () => {
     );
   });
 
-  it('marks the judge’s verdict on the row of the run it judged', () => {
-    view();
-
-    expect(rows()[0]).toHaveTextContent('Judged');
-    expect(rows()[0]).toHaveTextContent('Failed by the judge');
-    expect(
-      rows()[0].querySelector('[data-slot="trace-run-disagrees"]'),
-    ).not.toBeInTheDocument();
-  });
-
-  it('marks what people said of the run in place of the judge’s verdict', () => {
-    view({ labelFrom: 'accepted', agrees: false });
-
-    expect(rows()[0]).toHaveTextContent('People');
-    expect(rows()[0]).toHaveTextContent('Accepted');
-    expect(rows()[0]).not.toHaveTextContent('Failed by the judge');
-    expect(
-      within(rows()[0]).getByRole('img', {
-        name: 'The judge disagrees with people',
-      }),
-    ).toBeInTheDocument();
-  });
-
-  it('says why the judge decided so when the run is picked', async () => {
-    view();
-
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Implementation' }),
-    );
-
-    expect(
-      within(
-        screen.getByRole('list', {
-          name: 'The judge’s reasons on claim 1',
-        }),
-      ).getByText('The change retries a 410 Gone like any other failure.'),
-    ).toBeVisible();
-  });
-
-  describe('citations in the run’s verdicts', () => {
-    const RETRY = '/workspace/worker/services/retry.ts';
-
-    const edit = (id: string, name: string, place: number, at: number) =>
-      node({
-        id,
-        name,
-        place,
-        startedAt: iso(at),
-        step: step({
-          tool: 'edit',
-          text: name,
-          startedAt: iso(at),
-          change: { path: RETRY, before: 'a\n', after: `${name}\n` },
-        }),
-      });
-
-    const cited = (steps: TraceNodeResponseDto[]): Trace => ({
-      startedAt: iso(0),
-      ms: 60_000,
-      rows: 2 + steps.length,
-      errors: 0,
-      roots: [
-        node({
-          id: 'run:run_1',
-          name: 'Implementation',
-          kind: 'run',
-          ms: 60_000,
-          children: [
-            node({
-              id: 'run_1:turn',
-              name: 'Turn · claude-code',
-              kind: 'phase',
-              startedAt: iso(12_000),
-              ms: 38_000,
-              children: steps,
-            }),
-          ],
-        }),
-      ],
-    });
-
-    const STEPS = [
-      edit('run_1:step:0', 'Edited retry.ts', 2, 20_000),
-      edit('span:s4', 'Edited retry.ts again', 4, 30_000),
-      edit('run_1:step:1', 'Edited retry.ts first', 0, 10_000),
-    ];
-
-    const pickRun = async () => {
-      await userEvent.click(
-        screen.getByRole('button', { name: 'Implementation' }),
-      );
-    };
-
-    it('picks the cited step’s row, opening the row it is folded under, and shows its details', async () => {
-      render(<TraceView trace={cited(STEPS)} teamId="team_1" />);
-      await userEvent.click(
-        screen.getByRole('button', { name: 'Collapse Turn · claude-code' }),
-      );
-      expect(
-        screen.queryByRole('button', { name: 'Edited retry.ts' }),
-      ).not.toBeInTheDocument();
-      await pickRun();
-
-      await userEvent.click(screen.getByRole('button', { name: 'read step' }));
-
-      expect(
-        screen.getByRole('button', { name: 'Collapse Turn · claude-code' }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole('heading', { name: 'Edited retry.ts' }),
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByRole('heading', { name: 'Implementation' }),
-      ).not.toBeInTheDocument();
-    });
-
-    it('picks the last step of the run that changed the cited file', async () => {
-      render(<TraceView trace={cited(STEPS)} teamId="team_1" />);
-      await pickRun();
-
-      await userEvent.click(screen.getByRole('button', { name: 'retry.ts:1' }));
-
-      expect(
-        screen.getByRole('heading', { name: 'Edited retry.ts again' }),
-      ).toBeInTheDocument();
-    });
-
-    it('greys out a step no row has the place of, and a file no step changed', async () => {
-      render(<TraceView trace={cited([])} teamId="team_1" />);
-      await pickRun();
-
-      expect(screen.getByRole('button', { name: 'read step' })).toHaveAttribute(
-        'aria-disabled',
-        'true',
-      );
-      expect(
-        screen.getByRole('button', { name: 'retry.ts:1' }),
-      ).toHaveAccessibleDescription(
-        'The file is no longer in the run’s changes.',
-      );
-    });
-  });
-
   describe('network', () => {
     const blocked = (): Trace => ({
       startedAt: iso(0),
@@ -551,10 +388,8 @@ describe('TraceView', () => {
       ],
     });
 
-    const viewNetwork = () => {
-      scores.mockReturnValue(undefined);
-      return render(<TraceView trace={blocked()} teamId="team_1" />);
-    };
+    const viewNetwork = () =>
+      render(<TraceView trace={blocked()} teamId="team_1" />);
 
     it('draws a connection with an error under its step as a failure, with its count', () => {
       viewNetwork();

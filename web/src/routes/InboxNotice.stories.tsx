@@ -2,7 +2,11 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { noticePath } from '@/lib/inbox';
 import { SLUG } from '@/mocks/world';
-import { PULL_REQUEST_NOTICE_ID, STALLED_NOTICE_ID } from '@/mocks/world/inbox';
+import {
+  PATTERN_NOTICE_ID,
+  PULL_REQUEST_NOTICE_ID,
+  STALLED_NOTICE_ID,
+} from '@/mocks/world/inbox';
 import { choice, type PageArgs, pageStory } from '@/stories/application';
 
 type NoticeArgs = {
@@ -19,6 +23,7 @@ const meta = {
       notice: choice('Notice', {
         [STALLED_NOTICE_ID]: 'Advice, unread',
         [PULL_REQUEST_NOTICE_ID]: 'Pull request, read',
+        [PATTERN_NOTICE_ID]: 'Correction pattern, unread',
       }),
     },
   }),
@@ -27,3 +32,7 @@ const meta = {
 export default meta;
 
 export const Notices: StoryObj<typeof meta> = {};
+
+export const CorrectionPattern: StoryObj<typeof meta> = {
+  args: { notice: PATTERN_NOTICE_ID },
+};

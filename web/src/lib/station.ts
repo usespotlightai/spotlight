@@ -14,13 +14,7 @@ export const stationShare = (place: number, count: number): number =>
 export const STATION_TABS = [
   { id: 'config', label: 'Config' },
   { id: 'activity', label: 'Activity' },
-  { id: 'judge', label: 'Judge' },
 ] as const;
-
-export const stationTabsOf = (station: {
-  judge: unknown;
-}): (typeof STATION_TABS)[number][] =>
-  STATION_TABS.filter((tab) => tab.id !== 'judge' || station.judge !== null);
 
 export type StationTab = (typeof STATION_TABS)[number]['id'];
 
@@ -42,15 +36,6 @@ export const stationTabPath = (
 
   return tab === DEFAULT_STATION_TAB ? at : `${at}/${tab}`;
 };
-
-export const JUDGE_ANCHOR = 'judge';
-
-export const judgeAgreementPath = (
-  slug: string,
-  teamId: string,
-  station: { lineId: string; stationId: string },
-): string =>
-  stationTabPath(slug, teamId, station.lineId, station.stationId, 'judge');
 
 export const LIVE_CONFIG = 'live';
 

@@ -14,7 +14,7 @@ import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { PlannedHookDocument } from '@replays/domain/value-objects/planned-hook-document.vo';
-import { PlannedReference } from '@replays/domain/value-objects/planned-reference.vo';
+import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
@@ -105,12 +105,12 @@ describe('Candidate', () => {
         },
       });
 
-    const planned = (reference = PlannedReference.of({ pullRequest: 42 })) =>
+    const planned = (ref = PlannedRef.of({ pullRequest: 42 })) =>
       Candidate.plan({
         ...made,
         id: CandidateId.of('candidate_planned'),
         changedFrom: StationChanges.none(LIVE_FINGERPRINT),
-        reference,
+        ref,
         line: null,
         hooks: ReplayedHooks.none(),
       });
@@ -159,17 +159,17 @@ describe('Candidate', () => {
     it('is planned in a change, named for its pull request or commit', () => {
       expect(planned().kind).toBe('planned');
       expect(planned().name.value).toBe('Planned change, PR #42');
-      expect(planned().reference?.pullRequest).toBe(42);
+      expect(planned().ref?.pullRequest).toBe(42);
       expect(
-        planned(PlannedReference.of({ commit: 'ABCDEF0123456' })).name.value,
+        planned(PlannedRef.of({ commit: 'ABCDEF0123456' })).name.value,
       ).toBe('Planned change, abcdef0');
-      expect(planned(PlannedReference.of({})).name.value).toBe(
+      expect(planned(PlannedRef.of({})).name.value).toBe(
         'Planned change, 2026-10-01',
       );
-      expect(() => PlannedReference.of({ commit: 'not-a-sha' })).toThrow(
+      expect(() => PlannedRef.of({ commit: 'not-a-sha' })).toThrow(
         InvalidCandidateError,
       );
-      expect(() => PlannedReference.of({ pullRequest: 0 })).toThrow(
+      expect(() => PlannedRef.of({ pullRequest: 0 })).toThrow(
         InvalidCandidateError,
       );
     });
@@ -206,7 +206,7 @@ describe('Candidate', () => {
           ...state,
           kind: 'searched',
           search: null,
-          reference: null,
+          ref: null,
         }),
       ).toThrow(InconsistentStateError);
       expect(() =>
@@ -214,7 +214,7 @@ describe('Candidate', () => {
           ...state,
           kind: 'live',
           search: candidate.search,
-          reference: null,
+          ref: null,
         }),
       ).toThrow(InconsistentStateError);
       expect(() =>
@@ -222,7 +222,7 @@ describe('Candidate', () => {
           ...state,
           kind: 'planned',
           search: null,
-          reference: null,
+          ref: null,
         }),
       ).toThrow(InconsistentStateError);
       expect(() =>
@@ -230,7 +230,7 @@ describe('Candidate', () => {
           ...state,
           kind: 'searched',
           search: candidate.search,
-          reference: null,
+          ref: null,
           hooks: ReplayedHooks.of([
             { key: 'extract', definition: null, removed: false },
           ]),
@@ -256,7 +256,7 @@ describe('Candidate', () => {
           ...made,
           id: CandidateId.of('candidate_planned'),
           changedFrom: StationChanges.none(LIVE_FINGERPRINT),
-          reference: PlannedReference.of({ pullRequest: 42 }),
+          ref: PlannedRef.of({ pullRequest: 42 }),
           line: null,
           hooks,
         }).hooks.hooks.map((each) => each.key),

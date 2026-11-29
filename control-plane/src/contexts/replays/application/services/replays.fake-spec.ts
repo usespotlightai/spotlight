@@ -8,6 +8,7 @@ import type {
   StationView,
 } from '@replays/application/ports/lines.port';
 import type { PeoplePort } from '@replays/application/ports/people.port';
+import type { PulledChangesPort } from '@replays/application/ports/pulled-changes.port';
 import type {
   ReplayedCandidateRow,
   ReplayedCandidatesReaderPort,
@@ -24,7 +25,7 @@ import type {
   RunReplayability,
   TrialableRunsPort,
 } from '@replays/application/ports/trialable-runs.port';
-import { JudgeCalibrations } from '@replays/application/services/judge-calibrations.service';
+import { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
 import { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import { PendingSearchSteps } from '@replays/application/services/pending-search-steps.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
@@ -92,7 +93,6 @@ import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo'
 import type { StackStatus } from '@replays/domain/value-objects/change-checks.vo';
 import { ChangeStackId } from '@replays/domain/value-objects/change-stack-id.vo';
 import type { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
-import type { JudgeCalibration } from '@replays/domain/value-objects/judge-calibration';
 import type { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
@@ -103,6 +103,7 @@ import { StationChanges } from '@replays/domain/value-objects/station-changes.vo
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
 import { actorFor } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -111,7 +112,7 @@ import {
   type Principal,
 } from '@shared-kernel/domain/value-objects/principal.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
-import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -769,7 +770,6 @@ export class FakeSuppliers {
   readonly candidates = new FakeStationConfigCandidates();
   readonly configs = new StationConfigs(this.candidates, this.lines);
   readonly insights = new FakeInsights();
-  readonly calibrations = new JudgeCalibrations(this.configs, this.insights);
   readonly trialableRuns = new FakeTrialableRuns();
   readonly holds = new FakeStartingPointHolds();
   readonly dispatch = new FakeRunDispatch();
@@ -820,14 +820,20 @@ export class FakeChangeReview implements ChangeReviewPort {
 export class FakeInsights implements InsightsPort {
   readonly accepted = new Set<string>();
   readonly sentBack = new Set<string>();
-  calibration: JudgeCalibration | null = null;
+  readonly acceptedLater = new Map<string, string>();
 
-  async judgeCalibration(): Promise<JudgeCalibration | null> {
-    return this.calibration;
-  }
+  async acceptedChangesOf(
+    runs: readonly RunId[],
+  ): Promise<ReadonlyMap<string, RunId>> {
+    return new Map(
+      runs.flatMap((run) => {
+        const change = this.accepted.has(run.value)
+          ? run.value
+          : this.acceptedLater.get(run.value);
 
-  async acceptedAfter(run: RunId): Promise<boolean> {
-    return this.accepted.has(run.value);
+        return nonEmpty(change) ? [[run.value, RunId.of(change)] as const] : [];
+      }),
+    );
   }
 
   async originalOutcomes(): Promise<ReadonlyMap<string, OriginalOutcome>> {
@@ -837,6 +843,17 @@ export class FakeInsights implements InsightsPort {
     ]);
   }
 }
+
+export const withAcceptedChanges = (
+  insights: FakeInsights,
+  set: ReplaySet,
+): ReplaySet => {
+  for (const run of set.runs) {
+    insights.acceptedLater.set(run.value, `accepted_${run.value}`);
+  }
+
+  return set;
+};
 
 export const QUIET: LoggerPort = {
   debug: () => undefined,
@@ -870,10 +887,29 @@ export const usageFor = (
     checks,
   );
 
+export class FakePulledChanges implements PulledChangesPort {
+  readonly pushed = new Map<string, readonly string[]>();
+
+  async referenceStacks(run: RunId): Promise<readonly string[]> {
+    return this.pushed.get(run.value) ?? [];
+  }
+
+  async hunksOf(): Promise<readonly never[]> {
+    return [];
+  }
+}
+
+export const acceptedChangesFor = (
+  insights: InsightsPort,
+  pulled: PulledChangesPort = new FakePulledChanges(),
+): AcceptedChanges =>
+  new AcceptedChanges({ of: async () => null }, pulled, insights);
+
 export const refreshingFor = (
   memory: InMemoryReplays,
   suppliers: FakeSuppliers,
-  insights: InsightsPort = new FakeInsights(),
+  insights: InsightsPort = suppliers.insights,
+  pulled: PulledChangesPort = new FakePulledChanges(),
 ): RefreshReplaySets =>
   new RefreshReplaySets(
     memory.setRepository,
@@ -881,6 +917,7 @@ export const refreshingFor = (
     usageFor(memory),
     suppliers.trialableRuns,
     insights,
+    acceptedChangesFor(insights, pulled),
     CLOCK,
     TRANSACTION,
     QUIET,
@@ -1092,7 +1129,7 @@ export class InMemoryChecks implements ReplayCheckRepository {
     [...this.stored.values()].filter(
       (each) =>
         each.station.stationId.equals(stationId) &&
-        each.reference.pullRequest === pullRequest,
+        each.ref.pullRequest === pullRequest,
     );
 
   awaitingBaseline = async (): Promise<ReplayCheck[]> =>
@@ -1148,7 +1185,7 @@ export class InMemoryChecks implements ReplayCheckRepository {
           candidateId: check.candidateId,
           replayId: check.replayId,
           reused: check.reused,
-          reference: check.reference,
+          ref: check.ref,
           liveFingerprint: check.liveFingerprint,
           candidateFingerprint: check.candidateFingerprint,
           liveHashes: check.liveHashes,
@@ -1157,7 +1194,6 @@ export class InMemoryChecks implements ReplayCheckRepository {
           repeats: check.repeats,
           scoringPinnedToLive: check.scoringPinnedToLive,
           baseline: check.baseline,
-          judge: check.judge,
           createdAt: check.createdAt,
           version: check.version + 1,
         }),

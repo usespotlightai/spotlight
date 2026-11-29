@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  readReplayedCandidates,
-  readStationInsights,
-  readStationJudge,
-} from '@/lib/api';
+import { readReplayedCandidates, readStationInsights } from '@/lib/api';
 import { serveMockApi } from '@/mocks/testing';
 import { DELIVERY_ID, PLATFORM_ID } from '@/mocks/world';
 
@@ -60,21 +56,6 @@ describe('the mock station', () => {
     expect(runIds).not.toContain('run_checkout_1');
   });
 
-  it('reads the judge’s agreement with people', async () => {
-    const { data: judged } = await readStationJudge({
-      path: IMPLEMENTATION,
-      throwOnError: true,
-    });
-    const { data: unjudged } = await readStationJudge({
-      path: TRIAGE,
-      throwOnError: true,
-    });
-
-    expect(judged.calibration.qualified).toBe(true);
-    expect(judged.versions[0]?.current).toBe(true);
-    expect(unjudged.calibration.hiddenReason).toBe('no-judge');
-  });
-
   it('reads the replayed candidates for Insights', async () => {
     const { data } = await readReplayedCandidates({
       path: { teamId: PLATFORM_ID },
@@ -99,10 +80,6 @@ describe('the mock station in an empty workspace', () => {
       path: IMPLEMENTATION,
       throwOnError: true,
     });
-    const { data: judge } = await readStationJudge({
-      path: IMPLEMENTATION,
-      throwOnError: true,
-    });
     const { data: candidates } = await readReplayedCandidates({
       path: { teamId: PLATFORM_ID },
       query: { period: '30d' },
@@ -114,7 +91,6 @@ describe('the mock station in an empty workspace', () => {
       groups: [],
       inForce: null,
     });
-    expect(judge.versions).toEqual([]);
     expect(candidates.stations).toEqual([]);
   });
 });

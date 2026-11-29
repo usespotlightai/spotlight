@@ -26,12 +26,12 @@ import {
   rounded,
 } from '@/mocks/world/station-measures';
 
-export type StationRun = {
+type StationRun = {
   readonly title: string;
   readonly outcome: StationRunOutcomeResponseDto;
 };
 
-export type StationVersion = {
+type StationVersion = {
   readonly fingerprint: string;
   readonly changes: readonly InsightsConfigChangeResponseDto[];
   readonly pullRequest: string | null;
@@ -83,7 +83,7 @@ const outcomeOf = (run: HistoryRun): StationRunOutcomeResponseDto => ({
   pullRequestState: run.pullRequestState,
 });
 
-export const historyAt = (
+const historyAt = (
   teamId: string,
   lineId: string,
   stationId: string,
@@ -108,7 +108,7 @@ const versionsOf = (stationId: string): StationVersion[] =>
 const byLatestStart = (one: HistoryRun, other: HistoryRun) =>
   (other.startedAt ?? '').localeCompare(one.startedAt ?? '');
 
-export const stationRuns = (
+const stationRuns = (
   teamId: string,
   lineId: string,
   stationId: string,

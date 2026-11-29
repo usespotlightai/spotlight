@@ -56,22 +56,7 @@ export type PastRun = {
   readonly endedHoursAgo: number;
   readonly shape: PastShape;
   readonly runNumber?: number;
-  readonly judge?: number;
 };
-
-const JUDGE_FAILED = 0.33;
-
-const JUDGE_PASSED = 0.9;
-
-const failedByJudge = (run: PastRun): PastRun => ({
-  ...run,
-  judge: JUDGE_FAILED,
-});
-
-const passedByJudge = (run: PastRun): PastRun => ({
-  ...run,
-  judge: JUDGE_PASSED,
-});
 
 const past = (
   runId: string,
@@ -98,14 +83,12 @@ export const IMPLEMENTATION_HISTORY: readonly PastRun[] = [
     'accepted',
     2,
   ),
-  failedByJudge(
-    past(
-      'run_ledger_1',
-      'task_ledger',
-      'Backfill the ledger after the currency fix',
-      52,
-      'merged',
-    ),
+  past(
+    'run_ledger_1',
+    'task_ledger',
+    'Backfill the ledger after the currency fix',
+    52,
+    'merged',
   ),
   past(
     'run_flaky_billing_3',
@@ -180,23 +163,19 @@ export const IMPLEMENTATION_HISTORY: readonly PastRun[] = [
     'accepted',
     2,
   ),
-  failedByJudge(
-    past(
-      'run_usage_alerts_1',
-      'task_usage_alerts',
-      'Alert customers at 80% of their usage quota',
-      310,
-      'accepted',
-    ),
+  past(
+    'run_usage_alerts_1',
+    'task_usage_alerts',
+    'Alert customers at 80% of their usage quota',
+    310,
+    'accepted',
   ),
-  failedByJudge(
-    past(
-      'run_statement_email_1',
-      'task_statement_email',
-      'Attach the monthly statement to the billing email',
-      330,
-      'merged',
-    ),
+  past(
+    'run_statement_email_1',
+    'task_statement_email',
+    'Attach the monthly statement to the billing email',
+    330,
+    'merged',
   ),
   past(
     'run_invoice_numbers_2',
@@ -214,23 +193,19 @@ export const IMPLEMENTATION_HISTORY: readonly PastRun[] = [
     'accepted',
     2,
   ),
-  failedByJudge(
-    past(
-      'run_invoice_numbers_1',
-      'task_invoice_numbers',
-      'Number invoices per customer',
-      390,
-      'sent-back-after-merge',
-    ),
+  past(
+    'run_invoice_numbers_1',
+    'task_invoice_numbers',
+    'Number invoices per customer',
+    390,
+    'sent-back-after-merge',
   ),
-  passedByJudge(
-    past(
-      'run_card_retries_1',
-      'task_card_retries',
-      'Retry declined cards after three days',
-      400,
-      'sent-back',
-    ),
+  past(
+    'run_card_retries_1',
+    'task_card_retries',
+    'Retry declined cards after three days',
+    400,
+    'sent-back',
   ),
   past(
     'run_dunning_1',
@@ -311,7 +286,7 @@ export const IMPLEMENTATION_VERSIONS: readonly ConfigVersion[] = [
   {
     fingerprint: FINGERPRINTS.judge,
     since: 600,
-    changes: [changed('judge', '0.1', '0.2', 'sample')],
+    changes: [changed('judge', null, null, 'claims')],
     pullRequest: null,
   },
   {

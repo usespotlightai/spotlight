@@ -5,7 +5,6 @@ import type { RecordChangeChecks } from '@insights/application/services/record-c
 import type { RecordChangeShape } from '@insights/application/services/record-change-shape.service';
 import type { RecordChatSpend } from '@insights/application/services/record-chat-spend.service';
 import type { RecordChat } from '@insights/application/services/record-chat.service';
-import type { RecordJudgeScore } from '@insights/application/services/record-judge-score.service';
 import type { RecordPullRequests } from '@insights/application/services/record-pull-requests.service';
 import type { RecordRunAction } from '@insights/application/services/record-run-action.service';
 import type { RecordRunEnding } from '@insights/application/services/record-run-ending.service';
@@ -15,11 +14,8 @@ import type { RecordStationPass } from '@insights/application/services/record-st
 import type { RecordSupersededRun } from '@insights/application/services/record-superseded-run.service';
 import type { RecordTaskAction } from '@insights/application/services/record-task-action.service';
 import type { RecordTaskFailure } from '@insights/application/services/record-task-failure.service';
-import type { RequestJudging } from '@insights/application/services/request-judging.service';
 import type { WatchStations } from '@insights/application/services/watch-stations.service';
-import type { WorkJudgings } from '@insights/application/services/work-judgings.service';
 import type { PullRequestRecordClosed } from '@insights/domain/events/pull-request-record-closed.event';
-import type { RunJudged } from '@insights/domain/events/run-judged.event';
 import type { RunOutcomeChanged } from '@insights/domain/events/run-outcome-changed.event';
 import type { RunRecordEnded } from '@insights/domain/events/run-record-ended.event';
 import type { StationAlertFired } from '@insights/domain/events/station-alert-fired.event';
@@ -28,11 +24,6 @@ import type { StationAlertResolved } from '@insights/domain/events/station-alert
 import { DeletionScope } from '@insights/domain/value-objects/deletion-scope.vo';
 import { observedPullRequestOf } from '@insights/presentation/events/github-pull-request.translation';
 import { runEndedOf } from '@insights/presentation/events/run-ended.translation';
-import { settledSessionOf } from '@insights/presentation/events/session-settled.translation';
-import {
-  ASSIST_SESSION_SETTLED,
-  type AssistSessionSettledIntegrationEvent,
-} from '@shared-kernel/application/integration-events/assist-session-settled.integration-event';
 import {
   CHANGE_CHECKED,
   type ChangeCheckedIntegrationEvent,
@@ -135,8 +126,6 @@ export interface InsightsHandlers {
   readonly asking: RecordAskingRun;
   readonly acting: RecordRunAction;
   readonly deleting: DeleteInsights;
-  readonly judging: RequestJudging;
-  readonly scoring: RecordJudgeScore;
   readonly recordingUsage: RecordRunUsageSummary;
   readonly remembering: RecordRunMemories;
   readonly passing: RecordStationPass;
@@ -148,7 +137,6 @@ export interface InsightsHandlers {
   readonly shaping: RecordChangeShape;
   readonly watching: WatchStations;
   readonly alerting: AlertInbox;
-  readonly waking: WorkJudgings;
 }
 
 type DeletedEvent =
@@ -193,16 +181,6 @@ const ERASED: readonly {
     erase: (deleting, scope) => deleting.runRecords(scope),
   },
   {
-    name: 'judgings',
-    scopes: EVERY_SCOPE,
-    erase: (deleting, scope) => deleting.judgings(scope),
-  },
-  {
-    name: 'scores',
-    scopes: EVERY_SCOPE,
-    erase: (deleting, scope) => deleting.scores(scope),
-  },
-  {
     name: 'task-actions',
     scopes: EVERY_SCOPE,
     erase: (deleting, scope) => deleting.taskActions(scope),
@@ -228,19 +206,9 @@ const ERASED: readonly {
     erase: (deleting, scope) => deleting.alertStates(scope),
   },
   {
-    name: 'judge-disagreements',
-    scopes: EVERY_SCOPE,
-    erase: (deleting, scope) => deleting.judgeDisagreements(scope),
-  },
-  {
-    name: 'claims-revisions',
+    name: 'config-change-outcomes',
     scopes: ['team', 'workspace'],
-    erase: (deleting, scope) => deleting.claimsRevisions(scope),
-  },
-  {
-    name: 'claims-sources',
-    scopes: ['team', 'workspace'],
-    erase: (deleting, scope) => deleting.claimsSources(scope),
+    erase: (deleting, scope) => deleting.configChangeOutcomes(scope),
   },
   {
     name: 'chats',
@@ -264,25 +232,10 @@ const deletionSubscriber = (
 export const insightsSubscribers = (
   handlers: InsightsHandlers,
 ): readonly DomainEventSubscriber[] => [
-  subscribing<AssistSessionSettledIntegrationEvent>(
-    'insights.wake-judging-after-assist-session-settled',
-    [ASSIST_SESSION_SETTLED],
-    (event) => handlers.waking.sessionSettled(settledSessionOf(event)),
-  ),
   subscribing<DispatchEndedIntegrationEvent>(
     'insights.record-ended-run',
     [DISPATCH_ENDED],
     (event) => handlers.ending.ended(runEndedOf(event)),
-  ),
-  subscribing<DispatchEndedIntegrationEvent>(
-    'insights.judge-ended-run',
-    [DISPATCH_ENDED],
-    (event) => handlers.judging.runEnded(runEndedOf(event)),
-  ),
-  subscribing<RunJudged>(
-    'insights.record-judge-score',
-    ['judging.judged'],
-    (event) => handlers.scoring.judged(event),
   ),
   subscribing<RunRecordEnded>(
     'insights.watch-station-after-run',

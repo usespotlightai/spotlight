@@ -131,6 +131,10 @@ export class Runs implements RunsPort {
     }));
   }
 
+  async cancel(run: RunId, reason: string): Promise<void> {
+    await this.runs.cancel(run, reason);
+  }
+
   private async choiceOf(run: RunFacts): Promise<HarnessChoice> {
     const configured = await this.stations.harnessChoiceOf(run.runId.value);
 

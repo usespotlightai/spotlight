@@ -4,7 +4,7 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 export const NOTICES = Symbol('NOTICES');
 
-const NOTICE_FORMS = ['ended', 'advice'] as const;
+const NOTICE_FORMS = ['ended', 'advice', 'pattern'] as const;
 
 export type NoticeFormName = (typeof NOTICE_FORMS)[number];
 
@@ -22,15 +22,12 @@ export interface NoticeOf {
   } | null;
   readonly headline: string;
   readonly points: readonly string[];
-}
-
-// A notice about the whole workspace, for its owners and admins: it has no team and no addressee. With autoResolve, Spotlight resolves it once its cause ends, and no person resolves or reopens it.
-export interface WorkspaceNoticeOf extends Omit<
-  NoticeOf,
-  'teamId' | 'addressee'
-> {
+  // With autoResolve, Spotlight resolves the notice once its cause ends, and no person resolves or reopens it.
   readonly autoResolve: boolean;
 }
+
+// A notice about the whole workspace, for its owners and admins: it has no team and no addressee.
+export type WorkspaceNoticeOf = Omit<NoticeOf, 'teamId' | 'addressee'>;
 
 export interface NoticesPort {
   create(notice: NoticeOf): Promise<void>;

@@ -3,16 +3,41 @@ import type {
   RunDisposition,
 } from '@insights/application/ports/run-acceptance.port';
 import type { StationFactsPort } from '@insights/application/ports/station-facts.port';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { distinct } from '@shared-kernel/domain/distinct';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 export class RunAcceptance implements RunAcceptancePort {
   constructor(private readonly facts: StationFactsPort) {}
 
-  async acceptedAfter(runId: string): Promise<boolean> {
-    const fact = firstOf(await this.facts.ofRuns([RunId.of(runId)]));
+  async acceptedRuns(
+    runIds: readonly string[],
+  ): Promise<ReadonlyMap<string, string>> {
+    if (runIds.length === 0) {
+      return new Map();
+    }
 
-    return fact?.disposition === 'accepted';
+    const runs = await this.facts.ofRuns(
+      [...new Set(runIds)].map((each) => RunId.of(each)),
+    );
+    const accepted = (
+      await this.facts.ofTasks(distinct(runs.map((each) => each.taskId)))
+    )
+      .filter((each) => each.disposition === 'accepted')
+      .sort(
+        (one, other) => other.end.endedAt.getTime() - one.end.endedAt.getTime(),
+      );
+
+    return new Map(
+      runs.flatMap((run) => {
+        const latest = accepted.find(
+          (each) =>
+            each.taskId.equals(run.taskId) &&
+            each.end.location.stationId.equals(run.end.location.stationId),
+        );
+
+        return latest ? [[run.runId.value, latest.runId.value] as const] : [];
+      }),
+    );
   }
 
   async dispositions(

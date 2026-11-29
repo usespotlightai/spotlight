@@ -646,7 +646,7 @@ describe('the team’s insights (e2e)', () => {
     ).toBe(422);
   });
 
-  it('compares the team’s agent configs against what they cost, narrowed by station and run size, with judge scores only for one station', async () => {
+  it('compares the team’s agent configs against what they cost, narrowed by station and run size', async () => {
     const token = await issued(team, ['read']);
 
     const answer = await bearing(insights('agent-configs'), token);
@@ -672,16 +672,9 @@ describe('the team’s insights (e2e)', () => {
         profileKey: null,
         costPerRun: 1.25,
         currency: 'USD',
-        judge: null,
         frontier: [],
       }),
     ]);
-    expect(all.judgeOmitted).toBe('no_station');
-    expect(medium.judgeOmitted).toBeNull();
-    expect(medium.agentConfigs[0].judge).toEqual({
-      mean: null,
-      judged: 0,
-    });
     expect(all.sizes.map((each) => each.size)).toEqual([
       'small',
       'medium',
@@ -700,7 +693,6 @@ describe('the team’s insights (e2e)', () => {
 
     expect(answer.status).toBe(200);
     expect(body.markers).toEqual([]);
-    expect(body.judges).toEqual([]);
   });
 
   it('sets runs with memories against runs without', async () => {

@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 describe('refusalOf', () => {
   it('turns a domain refusal of a definition into its message', () => {
     const refusal = new InvalidStationJudgeError(
-      'sample',
-      'must be from 0 to 1',
+      'passThreshold',
+      'must be above 0, up to 1',
     );
 
     expect(refusalOf(refusal)).toBe(refusal);

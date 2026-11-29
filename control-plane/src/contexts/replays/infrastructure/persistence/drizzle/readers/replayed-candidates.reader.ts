@@ -9,6 +9,7 @@ import type {
   ReplayedSetRow,
 } from '@replays/application/ports/replayed-candidates-reader.port';
 import type { ReplayedStation } from '@replays/domain/aggregates/replay-set.aggregate';
+import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import {
   isLiveKind,
@@ -148,6 +149,10 @@ export class DrizzleReplayedCandidatesReader implements ReplayedCandidatesReader
             taskId: TaskId.of(each.taskId),
             endedAt: each.endedAt,
             addedAt: each.addedAt,
+            reference: AcceptedReference.of({
+              run: RunId.of(each.referenceRunId),
+              stacks: each.referenceStacks,
+            }),
           }),
         );
 

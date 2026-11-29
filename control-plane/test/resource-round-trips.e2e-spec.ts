@@ -60,7 +60,6 @@ const written = fc
   .tuple(padding, fc.string({ minLength: 1, maxLength: 30 }), padding)
   .filter(([, text]) => text.trim().length > 0);
 
-const share = fc.double({ min: 0, max: 1, noNaN: true });
 const positiveShare = fc.double({
   min: 0,
   max: 1,
@@ -139,8 +138,6 @@ const alerts = fc.uniqueArray(alert, {
 const judge = fc.record({
   claims: fc.array(written, { minLength: 1, maxLength: 3 }),
   passThreshold: fc.option(positiveShare, { nil: undefined }),
-  sample: share,
-  minAgreement: share,
 });
 
 type Judge = typeof judge extends fc.Arbitrary<infer T> ? T : never;
@@ -150,8 +147,6 @@ const writtenJudge = (each: Judge) => ({
   ...(each.passThreshold === undefined
     ? {}
     : { passThreshold: each.passThreshold }),
-  sample: each.sample,
-  minAgreement: each.minAgreement,
 });
 
 const storedJudge = (each: Judge) => ({
@@ -159,8 +154,6 @@ const storedJudge = (each: Judge) => ({
     (before + text + after).trim(),
   ),
   passThreshold: each.passThreshold ?? 1,
-  sample: each.sample,
-  minAgreement: each.minAgreement,
 });
 
 const color = fc.option(

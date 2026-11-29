@@ -3,7 +3,6 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { AgentConfigFilters } from '@/components/features/insights/changes/AgentConfigFilters';
 import { AgentConfigScatter } from '@/components/features/insights/changes/AgentConfigScatter';
 import { AgentConfigTable } from '@/components/features/insights/changes/AgentConfigTable';
-import { JudgeCalibrations } from '@/components/features/insights/changes/JudgeCalibrations';
 import { ReplayedAgentConfigTable } from '@/components/features/insights/changes/ReplayedAgentConfigTable';
 import { ReplayedOverlayNote } from '@/components/features/insights/changes/ReplayedOverlayNote';
 import { InsightsCard } from '@/components/features/insights/InsightsCard';
@@ -24,10 +23,8 @@ import {
 import { nonEmpty } from '@/lib/non-empty';
 
 type AgentConfigComparisonProps = {
-  slug: string;
   comparison: InsightsAgentConfigs;
   candidates: UseQueryResult<InsightsCandidates>;
-  teamId: string;
   narrowed: AgentConfigsNarrowed;
   measure: OutcomeMeasure;
   names: StationNames;
@@ -36,8 +33,6 @@ type AgentConfigComparisonProps = {
 };
 
 export function AgentConfigComparison({
-  slug,
-  teamId,
   comparison,
   candidates,
   narrowed,
@@ -47,9 +42,6 @@ export function AgentConfigComparison({
   onMeasure,
 }: AgentConfigComparisonProps) {
   const harnesses = useHarnesses().data;
-  const judged = comparison.agentConfigs.some(
-    (each) => (each.judge?.judged ?? 0) > 0,
-  );
   const points = agentConfigPoints(comparison.agentConfigs, measure, harnesses);
   const stationReplayed =
     nonEmpty(narrowed.stationId) && candidates.data
@@ -71,7 +63,6 @@ export function AgentConfigComparison({
     <AgentConfigFilters
       narrowed={narrowed}
       measure={measure}
-      judged={judged}
       names={names}
       sizes={comparison.sizes}
       onNarrow={onNarrow}
@@ -92,13 +83,6 @@ export function AgentConfigComparison({
         hiddenFor={hiddenFor}
         candidates={candidates}
       />
-
-      <JudgeCalibrations
-        slug={slug}
-        teamId={teamId}
-        judges={comparison.judges}
-        names={names}
-      />
     </div>
   );
 
@@ -114,7 +98,6 @@ export function AgentConfigComparison({
             agentConfigs={comparison.agentConfigs}
             measure={measure}
             harnesses={harnesses}
-            judged={judged}
           />
           {replayed.length > 0 && nonEmpty(comparison.currency) && (
             <ReplayedAgentConfigTable

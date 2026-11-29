@@ -1,0 +1,197 @@
+import { Injectable } from '@nestjs/common';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { firstOf } from '@shared-kernel/domain/item-at';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import type {
+  AgentRun,
+  HistoryNote,
+  HistoryTask,
+  TaskHistoryPort,
+} from '@work/application/ports/task-history.port';
+import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
+import {
+  task,
+  taskNote,
+  taskPullRequest,
+  taskPushedHead,
+} from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
+import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
+import { and, asc, desc, eq, lt } from 'drizzle-orm';
+
+const NOTE_COLUMNS = {
+  position: taskNote.position,
+  kind: taskNote.kind,
+  voice: taskNote.voice,
+  authorId: taskNote.authorId,
+  body: taskNote.body,
+  at: taskNote.at,
+};
+
+type NoteRow = {
+  readonly position: number;
+  readonly kind: string;
+  readonly voice: 'station' | 'person' | 'world';
+  readonly authorId: string | null;
+  readonly body: string;
+  readonly at: Date;
+};
+
+const noteOf = (row: NoteRow): HistoryNote => ({
+  position: row.position,
+  kind: row.kind,
+  voice: row.voice,
+  author: nonEmpty(row.authorId) ? UserId.of(row.authorId) : null,
+  text: row.body,
+  at: row.at,
+});
+
+@Injectable()
+export class DrizzleTaskHistory implements TaskHistoryPort {
+  constructor(private readonly context: DrizzleContext) {}
+
+  async task(taskId: TaskId): Promise<HistoryTask | null> {
+    const row = firstOf(
+      await this.context.db
+        .select({
+          id: task.id,
+          workspaceId: task.workspaceId,
+          title: task.title,
+          stationId: task.stationId,
+          teamId: workStation.teamId,
+          lineId: workStation.lineId,
+          stationKind: workStation.kind,
+        })
+        .from(task)
+        .innerJoin(workStation, eq(workStation.stationId, task.stationId))
+        .where(eq(task.id, taskId.value)),
+    );
+
+    if (!row) {
+      return null;
+    }
+
+    const pullRequests = await this.context.db
+      .select({
+        url: taskPullRequest.url,
+        merged: taskPullRequest.merged,
+        closedAt: taskPullRequest.closedAt,
+      })
+      .from(taskPullRequest)
+      .where(eq(taskPullRequest.taskId, row.id))
+      .orderBy(asc(taskPullRequest.openedAt), asc(taskPullRequest.url));
+
+    return {
+      id: TaskId.of(row.id),
+      workspaceId: WorkspaceId.of(row.workspaceId),
+      teamId: TeamId.of(row.teamId),
+      lineId: LineId.of(row.lineId),
+      stationId: StationId.of(row.stationId),
+      stationKind: row.stationKind,
+      title: row.title,
+      pullRequests: pullRequests.map((each) => ({
+        url: each.url,
+        merged: each.merged,
+        closed: each.closedAt !== null,
+      })),
+    };
+  }
+
+  async note(taskId: TaskId, position: number): Promise<HistoryNote | null> {
+    const row = firstOf(
+      await this.context.db
+        .select(NOTE_COLUMNS)
+        .from(taskNote)
+        .where(
+          and(
+            eq(taskNote.taskId, taskId.value),
+            eq(taskNote.position, position),
+          ),
+        ),
+    );
+
+    return row ? noteOf(row) : null;
+  }
+
+  async personNoteAt(
+    taskId: TaskId,
+    by: UserId,
+    at: Date,
+  ): Promise<HistoryNote | null> {
+    const row = firstOf(
+      await this.context.db
+        .select(NOTE_COLUMNS)
+        .from(taskNote)
+        .where(
+          and(
+            eq(taskNote.taskId, taskId.value),
+            eq(taskNote.voice, 'person'),
+            eq(taskNote.authorId, by.value),
+            eq(taskNote.form, 'words'),
+            eq(taskNote.at, at),
+          ),
+        )
+        .orderBy(desc(taskNote.position))
+        .limit(1),
+    );
+
+    return row ? noteOf(row) : null;
+  }
+
+  async agentRunBefore(taskId: TaskId, at: Date): Promise<AgentRun | null> {
+    const row = firstOf(
+      await this.context.db
+        .select({
+          runId: dispatch.id,
+          orderedAt: dispatch.orderedAt,
+          stationId: workStation.stationId,
+          lineId: workStation.lineId,
+          teamId: workStation.teamId,
+        })
+        .from(dispatch)
+        .innerJoin(workStation, eq(workStation.stationId, dispatch.stationId))
+        .where(
+          and(
+            eq(dispatch.taskId, taskId.value),
+            eq(dispatch.kind, 'task'),
+            eq(dispatch.enqueued, true),
+            lt(dispatch.orderedAt, at),
+          ),
+        )
+        .orderBy(desc(dispatch.orderedAt))
+        .limit(1),
+    );
+
+    return row
+      ? {
+          runId: RunId.of(row.runId),
+          teamId: TeamId.of(row.teamId),
+          lineId: LineId.of(row.lineId),
+          stationId: StationId.of(row.stationId),
+          orderedAt: row.orderedAt,
+        }
+      : null;
+  }
+
+  async pushedHead(taskId: TaskId, repository: string): Promise<string | null> {
+    const row = firstOf(
+      await this.context.db
+        .select({ commit: taskPushedHead.commit })
+        .from(taskPushedHead)
+        .where(
+          and(
+            eq(taskPushedHead.taskId, taskId.value),
+            eq(taskPushedHead.repository, repository),
+          ),
+        ),
+    );
+
+    return row?.commit ?? null;
+  }
+}

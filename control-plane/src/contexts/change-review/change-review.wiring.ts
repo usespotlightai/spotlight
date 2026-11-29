@@ -77,6 +77,7 @@ import {
   PEOPLE,
   type PeoplePort,
 } from '@change-review/application/ports/people.port';
+import { PULL_REQUEST_CHANGES } from '@change-review/application/ports/pull-request-changes.port';
 import {
   REPOSITORY_VISIBILITY,
   type RepositoryVisibilityPort,
@@ -145,6 +146,7 @@ import { PostChangeStackComment } from '@change-review/application/services/post
 import { PostDecisionsComment } from '@change-review/application/services/post-decisions-comment.service';
 import { ProvisionReviewWork } from '@change-review/application/services/provision-review-work.service';
 import { PublicWorkAccess } from '@change-review/application/services/public-work-access.service';
+import { PullRequestChanges } from '@change-review/application/services/pull-request-changes.service';
 import { ReceiveReviewComment } from '@change-review/application/services/receive-review-comment.service';
 import { RecheckTrialChanges } from '@change-review/application/services/recheck-trial-changes.service';
 import { RedraftChangeStack } from '@change-review/application/services/redraft-change-stack.service';
@@ -377,6 +379,12 @@ const adapters: Provider[] = [
     ) => new ClaimReviewWork(checks, stacks, patches, transaction, diffs),
   },
   { provide: RUN_CHANGE_CHECKS, useClass: DrizzleRunChangeChecksReader },
+  {
+    provide: PULL_REQUEST_CHANGES,
+    inject: [DrizzleChangeStackRepository],
+    useFactory: (stacks: DrizzleChangeStackRepository) =>
+      new PullRequestChanges(stacks),
+  },
   {
     provide: TRIAL_RECHECKS,
     inject: [DrizzleStackCheckRepository, TRANSACTION, CLOCK],

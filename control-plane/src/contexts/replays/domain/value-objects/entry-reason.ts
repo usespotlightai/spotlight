@@ -13,7 +13,6 @@ const ENTRY_REASON_CODES = [
   'judged',
   'judge-failed',
   'unjudged',
-  'nothing-judges',
 ] as const;
 
 export type EntryReasonCode = (typeof ENTRY_REASON_CODES)[number];

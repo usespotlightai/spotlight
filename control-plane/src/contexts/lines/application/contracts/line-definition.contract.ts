@@ -7,8 +7,6 @@ type LineDefinitionStationKind = 'backlog' | 'work' | 'completed';
 export type LineDefinitionJudge = {
   readonly claims: readonly string[];
   readonly passThreshold?: number;
-  readonly sample: number;
-  readonly minAgreement: number;
 };
 
 export type LineDefinitionAlert = {
@@ -134,6 +132,13 @@ export type LineDefinitionSearch = {
   readonly requestsPerDay?: number;
 };
 
+export type LineDefinitionMaintenance = {
+  readonly enabled: boolean;
+  readonly station?: string;
+  readonly maxOpen: number;
+  readonly file: string;
+};
+
 export type LineDefinitionSource = {
   readonly repository: string;
   readonly path: string;
@@ -153,4 +158,5 @@ export type LineDefinition = {
   readonly replayCheck?: LineDefinitionReplayCheck;
   readonly search?: LineDefinitionSearch;
   readonly source?: LineDefinitionSource;
+  readonly maintenance?: LineDefinitionMaintenance;
 };

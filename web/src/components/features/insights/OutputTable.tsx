@@ -4,6 +4,7 @@ import {
   InsightsTable,
 } from '@/components/features/insights/InsightsTable';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
+import { formatDay } from '@/lib/date-format';
 import { spentIn } from '@/lib/inbox';
 import {
   type DayOutput,
@@ -12,7 +13,6 @@ import {
   type StationNames,
 } from '@/lib/insights';
 import { changeKey } from '@/lib/insights-changes';
-import { formatDay } from '@/lib/judge';
 import { nonEmpty } from '@/lib/non-empty';
 import { stationPath } from '@/lib/station';
 

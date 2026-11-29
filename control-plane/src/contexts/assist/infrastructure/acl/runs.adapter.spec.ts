@@ -38,7 +38,7 @@ const ORDER = {
   run: RunId.of('run_2'),
   session: AssistSessionId.of('assist_1'),
   workspaceId: WorkspaceId.of('ws_1'),
-  purpose: AssistPurpose.of('insights.judge'),
+  purpose: AssistPurpose.of('replays.change-judge'),
   basedOn: RunId.of('run_1'),
   briefing: 'Read .spotlight/assist/diff.patch.',
   files: { 'diff.patch': '+ fixed' },
@@ -129,7 +129,7 @@ describe('queuing the run of an assist session', () => {
       workingCopy: { key: 'assist/assist_1', rejoinable: false },
       restore: { archive: 'archive_ended' },
       extensions: {
-        assist: { purpose: 'insights.judge', files: ORDER.files },
+        assist: { purpose: 'replays.change-judge', files: ORDER.files },
       },
     });
   });

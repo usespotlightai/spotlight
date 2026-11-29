@@ -14,3 +14,10 @@ export const formatDate = (
 
   return format.format(at);
 };
+
+export const formatDay = (day: string): string =>
+  formatDate(new Date(`${day}T00:00:00Z`), {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });

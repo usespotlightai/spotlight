@@ -1,4 +1,5 @@
 import { BeforeAfterSkeleton } from '@/components/features/insights/changes/BeforeAfterSkeleton';
+import { ConfigChangeOutcomeSection } from '@/components/features/insights/changes/ConfigChangeOutcomeSection';
 import { ConfigPlan } from '@/components/features/insights/changes/ConfigPlan';
 import { TallyComparison } from '@/components/features/insights/TallyComparison';
 import { ImproveStationLink } from '@/components/features/stations/ImproveStationLink';
@@ -11,14 +12,9 @@ import {
   type StationNames,
   targetStationOf,
 } from '@/lib/insights';
-import {
-  type ChangeAt,
-  changesJudgeCriteria,
-  judgeRow,
-  markerOf,
-} from '@/lib/insights-changes';
+import { type ChangeAt, markerOf } from '@/lib/insights-changes';
 import { failed, loading } from '@/lib/query';
-import { judgeAgreementPath, stationPath } from '@/lib/station';
+import { stationPath } from '@/lib/station';
 import { configChangesOf } from '@/lib/station-config';
 
 type BeforeAfterProps = {
@@ -74,12 +70,14 @@ export function BeforeAfter({
     );
   }
 
-  const qualified = changes.data.judges.some(
-    (each) => each.stationId === marker.stationId && each.qualified,
-  );
-
   return (
     <div data-slot="before-after" className="flex flex-col gap-5">
+      <ConfigChangeOutcomeSection
+        teamId={teamId}
+        period={period}
+        change={change}
+      />
+
       <section className="flex flex-col gap-1">
         <h3 className="font-medium text-foreground text-sm">What changed</h3>
         {marker.changes.length > 0 ? (
@@ -99,11 +97,6 @@ export function BeforeAfter({
           otherLabel="After"
           runs={{ one: marker.before.runs, other: marker.after.runs }}
           verdicts={marker.verdicts}
-          extra={
-            qualified && !changesJudgeCriteria(marker)
-              ? [judgeRow(marker, judgeAgreementPath(slug, teamId, marker))]
-              : []
-          }
         />
       </section>
 

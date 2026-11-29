@@ -9,6 +9,7 @@ import { PeopleTab } from '@/components/features/insights/PeopleTab';
 import { ProductivityTab } from '@/components/features/insights/ProductivityTab';
 import { ToolsAndSkillsTab } from '@/components/features/insights/ToolsAndSkillsTab';
 import { TracesFilters } from '@/components/features/insights/TracesFilters';
+import { PatternsTab } from '@/components/features/maintenance/PatternsTab';
 import { TraceList } from '@/components/features/trace/list/TraceList';
 import { useLines } from '@/hooks/api/useLines';
 import {
@@ -70,6 +71,9 @@ export function TeamInsights({ slug, teamId }: TeamInsightsProps) {
             )}
             {view.tab === 'stations' && <EveryStationView {...shared} />}
             {view.tab === 'tools' && <ToolsAndSkillsTab {...shared} />}
+            {view.tab === 'patterns' && (
+              <PatternsTab slug={slug} teamId={teamId} />
+            )}
           </main>
         </BeforeAfterHost>
       )}

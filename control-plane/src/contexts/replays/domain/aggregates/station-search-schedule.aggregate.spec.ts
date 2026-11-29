@@ -68,7 +68,7 @@ describe('StationSearchSchedule', () => {
   it('records a skip reason once per change of reason, keeping when it first skipped', () => {
     const once = created().skipped('set-too-small', NOW, later(10));
     const twice = once.skipped('set-too-small', later(10), later(20));
-    const changed = twice.skipped('no-scoring', later(20), later(30));
+    const changed = twice.skipped('no-agent', later(20), later(30));
     const events = changed.pullEvents();
 
     expect(twice.lastSkip).toEqual({ reason: 'set-too-small', at: NOW });
@@ -87,7 +87,7 @@ describe('StationSearchSchedule', () => {
         STATION.teamId,
         STATION.lineId,
         STATION.stationId,
-        'no-scoring',
+        'no-agent',
         later(20),
       ),
     ]);

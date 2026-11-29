@@ -40,8 +40,6 @@ const STATIONS: StationResponseDto[] = [
         'The design sets a stop rule now, not later',
       ],
       passThreshold: 1,
-      sample: 1,
-      minAgreement: 0.6,
     },
   }),
   station({
@@ -107,6 +105,7 @@ const task = (
   assignee: PRIYA,
   note: null,
   source: null,
+  origin: 'person',
   ...over,
 });
 

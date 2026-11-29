@@ -324,6 +324,7 @@ import {
   DISPATCHED_RUNS,
   type DispatchedRunsPort,
 } from '@work/application/ports/dispatched-runs.port';
+import { FILED_TASKS } from '@work/application/ports/filed-tasks.port';
 import { HAPPENING_REACTIONS } from '@work/application/ports/happening-reactions.port';
 import {
   INBOX_READER,
@@ -416,6 +417,7 @@ import {
   TASK_DRAFT_STATES,
   type TaskDraftStatesPort,
 } from '@work/application/ports/task-draft-states.port';
+import { TASK_HISTORY } from '@work/application/ports/task-history.port';
 import {
   TASK_LINKS,
   type TaskLinksPort,
@@ -424,6 +426,7 @@ import {
   TASK_LOOKUP_READER,
   type TaskLookupReaderPort,
 } from '@work/application/ports/task-lookup-reader.port';
+import { TASK_MESSAGES } from '@work/application/ports/task-messages.port';
 import { TASK_NOTES_FROM_HOOKS } from '@work/application/ports/task-notes-from-hooks.port';
 import {
   TASK_NOTICES,
@@ -594,6 +597,7 @@ import { DispatchChat } from '@work/application/services/dispatch-chat.service';
 import { DispatchTask } from '@work/application/services/dispatch-task.service';
 import { DraftSending } from '@work/application/services/draft-sending.service';
 import { EditorTargets } from '@work/application/services/editor-targets.service';
+import { FiledTasks } from '@work/application/services/filed-tasks.service';
 import { FilesLoader } from '@work/application/services/files-loader.service';
 import { HistoryAccesses } from '@work/application/services/history-accesses.service';
 import { InboxRequestLoader } from '@work/application/services/inbox-request-loader.service';
@@ -705,7 +709,9 @@ import { DrizzleRunReader } from '@work/infrastructure/persistence/drizzle/reade
 import { DrizzleRunnerTraceReader } from '@work/infrastructure/persistence/drizzle/readers/runner-trace.reader';
 import { DrizzleStationRunReader } from '@work/infrastructure/persistence/drizzle/readers/station-run.reader';
 import { DrizzleTaskBlocking } from '@work/infrastructure/persistence/drizzle/readers/task-blocking.reader';
+import { DrizzleTaskHistory } from '@work/infrastructure/persistence/drizzle/readers/task-history.reader';
 import { DrizzleTaskLookupReader } from '@work/infrastructure/persistence/drizzle/readers/task-lookup.reader';
+import { DrizzleTaskMessages } from '@work/infrastructure/persistence/drizzle/readers/task-messages.reader';
 import { DrizzleTaskPlacements } from '@work/infrastructure/persistence/drizzle/readers/task-placements.reader';
 import { DrizzleTaskProposalReader } from '@work/infrastructure/persistence/drizzle/readers/task-proposal.reader';
 import { DrizzleTaskWorkspaces } from '@work/infrastructure/persistence/drizzle/readers/task-workspaces.reader';
@@ -756,6 +762,37 @@ export const WORK_CONTROLLERS: readonly Type[] = [
 ];
 
 export const WORK_PROVIDERS: readonly Provider[] = [
+  { provide: TASK_HISTORY, useClass: DrizzleTaskHistory },
+  {
+    provide: FILED_TASKS,
+    inject: [
+      LINE_MAPS,
+      TASK_PLACEMENTS,
+      TASK_REPOSITORY,
+      CreateTask,
+      ID_GENERATOR,
+      CLOCK,
+      TRANSACTION,
+    ],
+    useFactory: (
+      lines: LineMapsPort,
+      placements: TaskPlacementsPort,
+      tasks: TaskRepository,
+      creating: CreateTask,
+      ids: IdGeneratorPort,
+      clock: ClockPort,
+      transaction: TransactionPort,
+    ) =>
+      new FiledTasks(
+        lines,
+        placements,
+        tasks,
+        creating,
+        ids,
+        clock,
+        transaction,
+      ),
+  },
   { provide: DISPATCHED_RUNS, useClass: DrizzleDispatchedRuns },
 
   {
@@ -1197,6 +1234,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   { provide: ATTACHMENT_READER, useClass: DrizzleAttachmentReader },
   { provide: TASK_LOOKUP_READER, useClass: DrizzleTaskLookupReader },
+  { provide: TASK_MESSAGES, useClass: DrizzleTaskMessages },
   { provide: OPEN_TASK_READER, useClass: DrizzleOpenTaskReader },
 
   {
@@ -1249,11 +1287,12 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: STATION_RUNS,
-    inject: [STATION_RUN_READER, DISPATCH_REPOSITORY],
+    inject: [STATION_RUN_READER, DISPATCH_REPOSITORY, CONTENT_HASH],
     useFactory: (
       reader: StationRunReaderPort,
       dispatches: DispatchRepository,
-    ) => new StationRuns(reader, dispatches),
+      hash: ContentHashPort,
+    ) => new StationRuns(reader, dispatches, hash),
   },
 
   {

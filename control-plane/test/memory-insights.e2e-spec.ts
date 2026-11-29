@@ -68,6 +68,7 @@ const ran = async (runId: string) => {
         taskId: team.list.id,
       }),
       fingerprint: null,
+      agentFingerprint: null,
       agentConfig: RunAgentConfig.of({
         harness: 'claude-code',
         model: null,

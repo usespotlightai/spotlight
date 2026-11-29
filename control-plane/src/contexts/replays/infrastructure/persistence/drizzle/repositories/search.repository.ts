@@ -388,9 +388,12 @@ export class DrizzleSearchRepository implements SearchRepository {
 
   async add(added: Search): Promise<void> {
     await this.context.inTransaction(async () => {
-      await this.context.db
-        .insert(replaySearch)
-        .values({ ...this.columnsOf(added), version: added.version })
+      await this.context
+        .inSavepoint(() =>
+          this.context.db
+            .insert(replaySearch)
+            .values({ ...this.columnsOf(added), version: added.version }),
+        )
         .catch((error: unknown) => {
           if (violates(error, UNIQUE_VIOLATION, ACTIVE_AT_STATION)) {
             throw new SearchInProgressError(added.station.stationId);

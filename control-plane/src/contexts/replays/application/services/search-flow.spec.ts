@@ -25,6 +25,7 @@ import {
   peopleWho,
   QUIET,
   refreshingFor,
+  withAcceptedChanges,
   snapshotsFor,
   stepsFor,
   TRANSACTION,
@@ -44,6 +45,7 @@ import { SearchHoldingOutRequested } from '@replays/domain/events/search-holding
 import { SearchIterationRequested } from '@replays/domain/events/search-iteration-requested.event';
 import { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
 import { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
+import { ReplayVersionConflictError } from '@replays/domain/exceptions/replay-version-conflict.error';
 import { UnknownSearchRunError } from '@replays/domain/exceptions/unknown-search-run.error';
 import {
   aSet,
@@ -454,7 +456,9 @@ beforeEach(async () => {
     search: null,
     agent: null,
   });
-  await memory.setRepository.add(aSet(10));
+  await memory.setRepository.add(
+    withAcceptedChanges(suppliers.insights, aSet(10)),
+  );
   memory.events.splice(0);
 });
 
@@ -487,6 +491,26 @@ describe('a search’s iterations', () => {
     expect(theSearch().stopReason).toBe('turned-off');
     expect(memory.replays.get(started.seedReplayId)?.current).toBe('stopped');
     expect(suppliers.dispatch.searchesDispatched).toHaveLength(0);
+  });
+
+  it('stops its seed replay when its search ends, though another change to the replay saves first', async () => {
+    const started = await start();
+    const repository = memory.replayRepository;
+    const save = repository.save.bind(repository);
+    let conflicts = 0;
+    repository.save = async (replay) => {
+      if (replay.current === 'stopped' && conflicts === 0) {
+        conflicts += 1;
+        throw new ReplayVersionConflictError(replay.id.value);
+      }
+      return save(replay);
+    };
+
+    await turnedOff();
+    await delivered();
+
+    expect(conflicts).toBe(1);
+    expect(memory.replays.get(started.seedReplayId)?.current).toBe('stopped');
   });
 
   it('stops as station-gone, never running its agent, when its station left its line before its seed ended', async () => {
@@ -1035,7 +1059,7 @@ describe('SearchVisibilities', () => {
               claims: [...JUDGE.claims],
               passThreshold: 1,
               model: 'judge/model',
-              referenced: false,
+              reference: true,
               reasons: [
                 {
                   text: `It does not ${RUBRIC_PHRASE}.`,

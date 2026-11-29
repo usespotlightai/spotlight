@@ -15,6 +15,10 @@ export interface AssistSessionRepository {
 
   findByRun(run: RunId): Promise<AssistSession | null>;
 
+  unsettledOf(
+    purposes: readonly AssistPurpose[],
+  ): Promise<readonly AssistSession[]>;
+
   /** Adds the session, or answers false when one with its workspace, purpose and key exists already. */
   add(session: AssistSession): Promise<boolean>;
 

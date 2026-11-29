@@ -91,6 +91,7 @@ const STALLED: NoticeOf = {
   workspaceId: WorkspaceId.of('ws_1'),
   teamId: TeamId.of('team_1'),
   addressee: UserId.of('user_1'),
+  autoResolve: false,
   form: 'ended',
   subject: 'replay-search search_1 iteration 3',
   link: 'lines/line_1/stations/station_1',

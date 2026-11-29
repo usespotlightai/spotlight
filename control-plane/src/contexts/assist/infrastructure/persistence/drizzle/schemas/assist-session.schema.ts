@@ -11,6 +11,7 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -56,6 +57,7 @@ export const assistSession = pgTable(
       table.key,
     ),
     uniqueIndex('assist_session_run_idx').on(table.runId),
+    index('assist_session_purpose_status_idx').on(table.purpose, table.status),
     check(
       'assist_session_status',
       sql`${table.status} in (${literals(ASSIST_SESSION_STATUSES)})`,

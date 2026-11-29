@@ -131,13 +131,11 @@ describe('HclStationSourceEdits', () => {
     const judge = {
       claims: ['It adds a test.'],
       passThreshold: 0.5,
-      sample: 0.2,
-      minAgreement: 0.6,
     };
     const judged = (claims: string) =>
       LINE.replace(
         '    skills  = []\n',
-        `    skills  = []\n\n    judge {\n      claims         = [${claims}]\n      pass_threshold = 0.5\n      sample         = 0.2\n      min_agreement  = 0.6\n    }\n`,
+        `    skills  = []\n\n    judge {\n      claims         = [${claims}]\n      pass_threshold = 0.5\n    }\n`,
       );
     const seed = { ...SEED, judge };
 
@@ -162,13 +160,11 @@ describe('HclStationSourceEdits', () => {
   it('reads a pass threshold left out of the file as 1, and calls one set there since the edit began drift', async () => {
     const judge = {
       claims: ['It adds a test.'],
-      sample: 0.2,
-      minAgreement: 0.6,
     };
     const judged = (passThreshold: string) =>
       LINE.replace(
         '    skills  = []\n',
-        `    skills  = []\n\n    judge {\n      claims        = ["It adds a test."]${passThreshold}\n      sample        = 0.2\n      min_agreement = 0.6\n    }\n`,
+        `    skills  = []\n\n    judge {\n      claims        = ["It adds a test."]${passThreshold}\n    }\n`,
       );
     const seed = { ...SEED, judge };
 
@@ -187,12 +183,10 @@ describe('HclStationSourceEdits', () => {
     const judge = {
       claims: ['It adds a test.'],
       passThreshold: 0.5,
-      sample: 0.2,
-      minAgreement: 0.6,
     };
     const file = LINE.replace(
       '    skills  = []\n',
-      '    skills  = []\n\n    judge {\n      claims         = ["It adds a test."]\n      pass_threshold = 0.5\n      sample         = 0.2\n      min_agreement  = 0.6\n    }\n',
+      '    skills  = []\n\n    judge {\n      claims         = ["It adds a test."]\n      pass_threshold = 0.5\n    }\n',
     );
     const seed = { ...SEED, judge };
 
@@ -214,12 +208,10 @@ describe('HclStationSourceEdits', () => {
   it('fails when the judge claims are not a plain value in the file', async () => {
     const judge = {
       claims: ['It adds a test.'],
-      sample: 0.2,
-      minAgreement: 0.6,
     };
     const file = LINE.replace(
       '    skills  = []\n',
-      '    skills  = []\n\n    judge {\n      claims        = local.claims\n      sample        = 0.2\n      min_agreement = 0.6\n    }\n',
+      '    skills  = []\n\n    judge {\n      claims        = local.claims\n    }\n',
     );
 
     const result = await edited(

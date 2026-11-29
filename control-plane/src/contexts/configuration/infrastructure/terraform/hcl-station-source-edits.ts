@@ -92,11 +92,7 @@ const GUARDED: readonly {
   { from: 'passesTo', unset: [] },
 ];
 
-const JUDGE_FIELDS: readonly (keyof LineDefinitionJudge)[] = [
-  'claims',
-  'sample',
-  'minAgreement',
-];
+const JUDGE_FIELDS: readonly (keyof LineDefinitionJudge)[] = ['claims'];
 
 const ALL_CLAIMS = LINE_DEFINITION_STATION_DEFAULTS.judgePassThreshold;
 

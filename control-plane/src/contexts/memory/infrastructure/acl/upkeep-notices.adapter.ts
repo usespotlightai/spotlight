@@ -22,6 +22,7 @@ export class UpkeepNotices implements UpkeepNoticesPort {
       workspaceId: notice.workspaceId,
       teamId: notice.teamId,
       addressee: null,
+      autoResolve: false,
       form: 'advice',
       subject: subjectOf(notice.upkeepId),
       link: `memory/upkeep/${notice.upkeepId.value}`,

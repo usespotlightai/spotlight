@@ -3,6 +3,8 @@ import { MESSAGE_OUTCOME_NAMES } from '@work/application/dto/task-run.dto';
 import {
   HAND_MOVE_DENIAL_NAMES,
   PROGRESS_NAMES,
+  TASK_ORIGIN_NAMES,
+  type TaskOriginName,
 } from '@work/application/dto/task.dto';
 import { AttachmentResponseDto } from '@work/presentation/http/dto/attachment.response.dto';
 import { pageResponseOf } from '@work/presentation/http/paging';
@@ -346,6 +348,15 @@ export class TaskResponseDto {
   readonly source: string | null;
 
   @ApiProperty({
+    enum: TASK_ORIGIN_NAMES,
+    enumName: 'TaskOrigin',
+    example: 'person',
+    description:
+      'Who opened the task: a person, an integration, or maintenance, which files a task to fix the cause of a repeated correction',
+  })
+  readonly origin: TaskOriginName;
+
+  @ApiProperty({
     type: TaskHoldResponseDto,
     nullable: true,
     description:
@@ -414,6 +425,7 @@ export class TaskResponseDto {
     assignee: TaskPersonResponseDto | null,
     note: TaskNoteResponseDto | null,
     source: string | null,
+    origin: TaskOriginName,
     hold: TaskHoldResponseDto | null,
     runNotStarted: TaskRunNotStartedResponseDto | null,
     handMoves: readonly TaskHandMoveResponseDto[],
@@ -439,6 +451,7 @@ export class TaskResponseDto {
     this.assignee = assignee;
     this.note = note;
     this.source = source;
+    this.origin = origin;
     this.hold = hold;
     this.runNotStarted = runNotStarted;
     this.handMoves = handMoves;

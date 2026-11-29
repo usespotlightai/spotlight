@@ -1,0 +1,39 @@
+{
+  "outcomes": ["caught", "missed", "too-wide", "not-checkable"],
+  "limits": { "paths": 100, "pathLength": 1000 },
+  "corrections": {
+    "patternId": "pattern_1",
+    "summary": "Agents forget the null check on optional settings",
+    "setups": { "acme/api": "npm ci" },
+    "corrections": [
+      {
+        "id": "corr_1",
+        "source": "review-comment",
+        "text": "Check the timeout for null first",
+        "repository": "acme/api",
+        "path": "src/settings.ts",
+        "lines": { "start": 3, "end": 5 },
+        "before": null,
+        "after": null
+      },
+      {
+        "id": "corr_2",
+        "source": "push",
+        "text": null,
+        "repository": "acme/api",
+        "path": null,
+        "lines": null,
+        "before": "abc1234",
+        "after": "bcd2345"
+      }
+    ]
+  },
+  "check": {
+    "command": "npm run lint",
+    "results": [
+      { "correctionId": "corr_1", "outcome": "not-checkable", "paths": ["src/settings.ts"], "pathsOmitted": 0 },
+      { "correctionId": "corr_2", "outcome": "caught", "paths": ["src/settings.ts"], "pathsOmitted": 3 }
+    ]
+  },
+  "tally": { "caught": 1, "missed": 0, "tooWide": 0, "notCheckable": 1 }
+}

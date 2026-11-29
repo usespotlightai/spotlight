@@ -2,6 +2,7 @@ import { SideBySideJudged } from '@replays/domain/events/side-by-side-judged.eve
 import { SideBySideJudgingFailed } from '@replays/domain/events/side-by-side-judging-failed.event';
 import { InvalidJudgingError } from '@replays/domain/exceptions/invalid-judging.error';
 import { PairVerdict } from '@replays/domain/value-objects/entry-pairing.vo';
+import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
 import type { PairJudgment } from '@replays/domain/value-objects/pair-judgment';
 import {
   oppositeOf,
@@ -14,7 +15,6 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import type { HasPendingJob } from '@shared-kernel/domain/has-pending-job';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import type { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
-import { JudgingFailure } from '@shared-kernel/domain/value-objects/judging-failure.vo';
 import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -29,6 +29,7 @@ interface State {
   readonly teamId: TeamId;
   readonly criteria: JudgeCriteria;
   readonly reference: RunId;
+  readonly referenceStacks: readonly string[];
   readonly order: PairOrder;
   readonly queuedAt: Date;
   readonly job: PendingJob | null;
@@ -55,6 +56,7 @@ export class SideBySideJudging
     teamId: TeamId;
     criteria: JudgeCriteria;
     reference: RunId;
+    referenceStacks: readonly string[];
     now: Date;
   }): SideBySideJudging {
     if (
@@ -74,6 +76,7 @@ export class SideBySideJudging
       teamId: input.teamId,
       criteria: input.criteria,
       reference: input.reference,
+      referenceStacks: input.referenceStacks,
       order: pairOrderOf(input.runId, input.otherRunId),
       queuedAt: input.now,
       job: PendingJob.fresh(),
@@ -126,6 +129,10 @@ export class SideBySideJudging
 
   get reference(): RunId {
     return this.state.reference;
+  }
+
+  get referenceStacks(): readonly string[] {
+    return this.state.referenceStacks;
   }
 
   get order(): PairOrder {

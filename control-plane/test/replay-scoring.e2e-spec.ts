@@ -5,28 +5,15 @@ import {
   type ChangeStackGeneratorPort,
 } from '@change-review/application/ports/change-stack-generator.port';
 import { WorkChangeStacks } from '@change-review/application/services/work-change-stacks.service';
-import {
-  JUDGE,
-  type JudgePort,
-  type JudgeRequest,
-} from '@insights/application/ports/judge.port';
-import {
-  SIDE_BY_SIDE_JUDGE,
-  type SideBySideJudgePort,
-} from '@insights/application/ports/side-by-side-judge.port';
-import { DeleteInsights } from '@insights/application/services/delete-insights.service';
-import { RunRecord } from '@insights/domain/aggregates/run-record.aggregate';
-import { DeletionScope } from '@insights/domain/value-objects/deletion-scope.vo';
-import { PersonAction } from '@insights/domain/value-objects/person-action.vo';
-import { RunAgentConfig } from '@insights/domain/value-objects/run-agent-config.vo';
-import { RunEnd } from '@insights/domain/value-objects/run-end.vo';
-import { RunLocation } from '@insights/domain/value-objects/run-location.vo';
-import { DrizzleRunRecordRepository } from '@insights/infrastructure/persistence/drizzle/repositories/run-record.repository';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
-import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
-import { SystemClock } from '@platform/time/system-clock';
+import {
+  CHANGE_JUDGE_SESSIONS,
+  type ChangeJudgeRequest,
+  type ChangeJudgeSessionsPort,
+} from '@replays/application/ports/change-judge-sessions.port';
+import { SIDE_BY_SIDE_JUDGE_SESSIONS } from '@replays/application/ports/side-by-side-judge-sessions.port';
 import { DeleteChangeJudgings } from '@replays/application/services/delete-change-judgings.service';
 import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
 import { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
@@ -36,23 +23,16 @@ import {
   totalsOf,
 } from '@replays/domain/services/replay-results';
 import type { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
-import type { JournalEntry } from '@runs/application/ports/run-journal.port';
 import {
   WORKING_COPY_ARCHIVE_STORE,
   type WorkingCopyArchiveStorePort,
 } from '@runs/application/ports/working-copy-archive-store.port';
-import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
-import { DrizzleRunJournal } from '@runs/infrastructure/persistence/drizzle/ledgers/run-journal.ledger';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
-import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
-import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
-import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import {
   ATTACHMENT_STORE,
   type AttachmentStorePort,
@@ -62,11 +42,13 @@ import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/
 import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { acceptedByAPerson, journaledChange } from './support/accepted-runs';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { insertRuns, noteEndedRunsOf } from './support/ended-runs';
 import { eventually } from './support/eventually';
 import { changing } from './support/harness-events';
+import { scoredVerdict, tiedPairJudge } from './support/judges';
 import { keptSet } from './support/kept-sets';
 import {
   plannedCandidate,
@@ -146,9 +128,9 @@ const generator: ChangeStackGeneratorPort = {
 
 const SCORED = /score\((\d)\)/;
 
-const requests: JudgeRequest[] = [];
+const requests: ChangeJudgeRequest[] = [];
 
-const judge: JudgePort = {
+const judge: ChangeJudgeSessionsPort = {
   roundOf: () => null,
   judge: async (request) => {
     requests.push(request);
@@ -159,40 +141,17 @@ const judge: JudgePort = {
       status: 'judged' as const,
       model: 'stub/judge',
       guidance: null,
-      verdict: {
-        claims: CLAIMS.map((_, index) => ({
-          index,
-          met: index < value - 1,
-          reasons: [
-            {
-              text: `It drains the queue as a ${value}.`,
-              steps: scoredStep ? [scoredStep.index] : [],
-              hunks: request.hunks.slice(0, 1).map((each) => each.id),
-            },
-          ],
-        })),
-      },
+      verdict: scoredVerdict(
+        value,
+        CLAIMS,
+        `It drains the queue as a ${value}.`,
+        {
+          steps: scoredStep ? [scoredStep.index] : [],
+          hunks: request.hunks.slice(0, 1).map((each) => each.id),
+        },
+      ),
     };
   },
-};
-
-// The candidate's replay pairs against its baseline on the change people accepted. Unanswered here, each pairing
-// would queue a judging session for the pool's runner, which the claims below would take as a replay run.
-const pairJudge: SideBySideJudgePort = {
-  roundOf: () => null,
-  judgePair: async (request) => ({
-    status: 'judged' as const,
-    model: 'stub/pair-judge',
-    verdict: {
-      preferred: 'tie' as const,
-      reasons: [
-        {
-          text: 'Both drain the queue.',
-          hunks: [request.a.hunks[0]?.id ?? '', request.b.hunks[0]?.id ?? ''],
-        },
-      ],
-    },
-  }),
 };
 
 let app: INestApplication;
@@ -226,7 +185,7 @@ interface Original {
   readonly runId: string;
 }
 
-const anOriginal = async (accepted: boolean): Promise<Original> => {
+const anOriginal = async (): Promise<Original> => {
   const taskId = randomUUID();
   const runId = randomUUID();
   const archiveId = randomUUID();
@@ -301,47 +260,19 @@ const anOriginal = async (accepted: boolean): Promise<Original> => {
     grantedAt: at,
     completedAt: at,
   });
-  await new DrizzleRunJournal(new DrizzleContext(db), new SystemClock()).append(
-    RunAttempt.of(RunId.of(runId), 1),
-    changing('Drained it.', 'drainInOrder()').map((each): JournalEntry => ({
-      ...each,
-      at: new Date(each.at),
-    })),
+  await journaledChange(db, runId);
+  await acceptedByAPerson(
+    app,
+    {
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      lineId: DELIVERY,
+      stationId: BUILD,
+      taskId,
+      runId,
+    },
+    at,
   );
-
-  if (accepted) {
-    await app.get(DrizzleRunRecordRepository).add(
-      RunRecord.empty(RunId.of(runId), team.workspaceId, TaskId.of(taskId))
-        .recordEnd(
-          RunEnd.of({
-            location: RunLocation.of({
-              teamId: team.teamId,
-              lineId: LineId.of(DELIVERY),
-              stationId: StationId.of(BUILD),
-              taskId: TaskId.of(taskId),
-            }),
-            fingerprint: null,
-            agentConfig: RunAgentConfig.of({
-              harness: 'claude-code',
-              model: null,
-              effort: null,
-              profileKey: null,
-              repositories: [],
-              skills: [],
-            }),
-            queuedAt: null,
-            startedAt: null,
-            endedAt: at,
-            ending: 'completed',
-            failure: null,
-            runNumber: 1,
-            queuedMs: 0,
-            runningMs: 0,
-          }),
-        )
-        .recordAction(PersonAction.of('accepted', at, UserId.of('user_actor'))),
-    );
-  }
 
   return { taskId, runId };
 };
@@ -438,10 +369,10 @@ beforeAll(async () => {
       .useValue(attachmentStore)
       .overrideProvider(CHANGE_STACK_GENERATOR)
       .useValue(generator)
-      .overrideProvider(JUDGE)
+      .overrideProvider(CHANGE_JUDGE_SESSIONS)
       .useValue(judge)
-      .overrideProvider(SIDE_BY_SIDE_JUDGE)
-      .useValue(pairJudge),
+      .overrideProvider(SIDE_BY_SIDE_JUDGE_SESSIONS)
+      .useValue(tiedPairJudge),
   );
   db = app.get(DRIZZLE);
   team = await createTeam(
@@ -487,8 +418,6 @@ beforeAll(async () => {
       judge: {
         claims: CLAIMS,
         passThreshold: 0.75,
-        sample: 0.1,
-        minAgreement: 0.6,
       },
     },
     {
@@ -549,8 +478,8 @@ afterAll(async () => {
 
 describe('a replay at a station that checks and judges', () => {
   it('generates each replay’s change stack, checks it with the candidate’s own check, judges it against the change people accepted, and takes one worse attempt against one as noise', async () => {
-    const first = await anOriginal(true);
-    const second = await anOriginal(false);
+    const first = await anOriginal();
+    const second = await anOriginal();
     const setId = await keptSet(
       app,
       { workspaceId: team.workspaceId.value, stationId: BUILD },
@@ -709,7 +638,6 @@ describe('a replay at a station that checks and judges', () => {
         pastOrder.indexOf(one.original) - pastOrder.indexOf(other.original),
     );
 
-    expect(replay.judges).toBe(true);
     expect(replay.checked).toBe(true);
     expect(totalsOf(replay.outcome())).toMatchObject({
       scored: 2,
@@ -720,13 +648,15 @@ describe('a replay at a station that checks and judges', () => {
       comparison.map((each) => [
         each.original,
         each.regressed,
-        each.scoreDelta,
+        each.scoreDelta === null
+          ? null
+          : Math.round(each.scoreDelta * 100) / 100,
         each.candidate[0]?.succeeded,
         each.baseline[0]?.succeeded,
       ]),
     ).toEqual([
-      [first.runId, false, 0.25, true, true],
-      [second.runId, false, -0.5, false, true],
+      [first.runId, false, 0.2, true, true],
+      [second.runId, false, -0.4, false, true],
     ]);
 
     const [steady, worse] = comparison.map((row) =>
@@ -750,26 +680,26 @@ describe('a replay at a station that checks and judges', () => {
       failedAt: ['the whole change'],
       why: null,
     });
-    expect(worse?.verdict).toMatchObject({
-      value: 0.25,
-      passes: false,
-      referenced: false,
-    });
+    expect(worse?.verdict?.reference).toBe(true);
+    expect(worse?.verdict?.value).toBeCloseTo(0.4);
+    expect(worse?.verdict?.passes).toBe(false);
     expect(worse?.reasons.map((each) => each.code)).toEqual([
       'check-failed',
       'judge-failed',
       'judge-failed',
       'judge-failed',
       'judge-failed',
+      'judge-failed',
     ]);
-    expect(steady?.verdict).toMatchObject({
-      value: 1,
-      passes: true,
-      referenced: true,
-    });
+    expect(steady?.verdict?.reference).toBe(true);
+    expect(steady?.verdict?.value).toBe(1);
+    expect(steady?.verdict?.passes).toBe(true);
 
-    const referenced = requests.find((each) => each.reference !== null);
-    expect(referenced?.reference?.hunks[0]?.lines).toContain('+drainInOrder()');
+    expect(
+      requests.every((each) =>
+        each.reference.hunks[0]?.lines.includes('+drainInOrder()'),
+      ),
+    ).toBe(true);
     expect(requests.every((each) => each.claims.join() === CLAIMS.join())).toBe(
       true,
     );
@@ -785,18 +715,6 @@ describe('a replay at a station that checks and judges', () => {
     expect(
       await db
         .select()
-        .from(schema.score)
-        .where(inArray(schema.score.runId, replayRuns)),
-    ).toEqual([]);
-    expect(
-      await db
-        .select()
-        .from(schema.judging)
-        .where(inArray(schema.judging.runId, replayRuns)),
-    ).toEqual([]);
-    expect(
-      await db
-        .select()
         .from(schema.runRecord)
         .where(inArray(schema.runRecord.runId, replayRuns)),
     ).toEqual([]);
@@ -806,10 +724,7 @@ describe('a replay at a station that checks and judges', () => {
         .from(schema.changeJudging)
         .where(inArray(schema.changeJudging.runId, replayRuns)),
     ).toHaveLength(4);
-    const deleting = app.get(DeleteInsights);
-    const deleted = DeletionScope.ofTeam(team.workspaceId, team.teamId);
     await app.get(DeleteChangeJudgings).ofTeam(team.teamId);
-    await deleting.scores(deleted);
     expect(
       await db
         .select()

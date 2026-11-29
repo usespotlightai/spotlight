@@ -25,6 +25,12 @@ interface DeclaredWriters {
 }
 
 const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
+  applied_commit: {
+    why: 'Lines ledger of the commit that applied each line version to a station, written from line events',
+    writers: [
+      'contexts/lines/infrastructure/persistence/drizzle/readers/applied-commits.reader.ts',
+    ],
+  },
   attachment_claim: {
     why: 'Work ledger that holds each stored file to one task or chat, written by the repositories of tasks, chats and task proposals',
     childOf: 'chat, task',

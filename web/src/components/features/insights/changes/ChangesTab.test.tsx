@@ -17,7 +17,6 @@ import type {
   LineResponseDto,
   MeasureVerdictResponseDto,
   RunTallyResponseDto,
-  StationJudgeCalibrationResponseDto,
   StationResponseDto,
 } from '@/lib/api';
 import { useBeforeAfterActions } from '@/lib/before-after-panel';
@@ -82,6 +81,9 @@ vi.mock(
 );
 vi.mock('@/hooks/api/useInsightsChanges', () => ({
   useInsightsChanges: () => answer.changes,
+}));
+vi.mock('@/hooks/api/useConfigChangeOutcomes', () => ({
+  useConfigChangeOutcomes: () => queried({ outcomes: [] }),
 }));
 vi.mock('@/hooks/api/useInsightsAgentConfigs', () => ({
   useInsightsAgentConfigs: (
@@ -167,8 +169,6 @@ const CHANGES = partial<InsightsChanges>({
           verdict: 'better',
         }),
       ],
-      judgeBefore: { mean: 0.5, judged: 4 },
-      judgeAfter: { mean: 0.75, judged: 4 },
       changes: [
         {
           part: 'model',
@@ -178,17 +178,6 @@ const CHANGES = partial<InsightsChanges>({
           now: 'opus',
         },
       ],
-    }),
-  ],
-  judges: [
-    partial<StationJudgeCalibrationResponseDto>({
-      lineId: 'line_1',
-      stationId: 'station_impl',
-      qualified: true,
-      agreement: 0.7,
-      pairs: 20,
-      minAgreement: 0.6,
-      hiddenReason: null,
     }),
   ],
 });
@@ -220,9 +209,7 @@ const AGENT_CONFIGS = partial<InsightsAgentConfigs>({
         passed: 0.2,
         checks_passed: 0.9,
         merged: 0.3,
-        judge: 0.75,
       },
-      judge: { mean: 0.75, judged: 4 },
       frontier: ['accepted'],
     },
     {
@@ -240,14 +227,10 @@ const AGENT_CONFIGS = partial<InsightsAgentConfigs>({
         passed: 0.2,
         checks_passed: 0.7,
         merged: 0.2,
-        judge: null,
       },
-      judge: { mean: null, judged: 0 },
       frontier: [],
     },
   ],
-  judgeOmitted: null,
-  judges: CHANGES.judges,
 });
 
 const REPLAYED = {
@@ -334,11 +317,10 @@ describe('the Changes tab', () => {
   });
 
   it('leads to creating a task where nothing ran', () => {
-    answer.changes = queried({ ...CHANGES, markers: [], judges: [] });
+    answer.changes = queried({ ...CHANGES, markers: [] });
     answer.agentConfigs = queried({
       ...AGENT_CONFIGS,
       agentConfigs: [],
-      judges: [],
     });
 
     showing();
@@ -377,14 +359,6 @@ describe('the Changes tab', () => {
     expect(
       accepted.querySelector('[data-slot="delta"]')?.getAttribute('data-tone'),
     ).toBe('good');
-    const judge = within(table).getByRole('row', { name: /Judge pass rate/ });
-    expect(judge).toHaveTextContent(/75%/);
-    expect(
-      within(judge).getByRole('link', { name: 'Judge pass rate' }),
-    ).toHaveAttribute(
-      'href',
-      '/w/acme/team/team_1/lines/line_1/stations/station_impl/judge',
-    );
     expect(
       within(panel).getByRole('link', { name: 'Open the station' }),
     ).toHaveAttribute(
@@ -447,47 +421,7 @@ describe('the Changes tab', () => {
     ).toBeInTheDocument();
   });
 
-  it('leaves the judge pass rate out of the impact of a change to the judge’s claims', async () => {
-    answer.changes = queried({
-      ...CHANGES,
-      markers: CHANGES.markers.map((marker) => ({
-        ...marker,
-        changes: [
-          ...marker.changes,
-          {
-            part: 'judge',
-            name: 'claims',
-            kind: 'changed',
-            was: null,
-            now: null,
-          },
-        ],
-      })),
-    });
-
-    showing();
-
-    const row = htmlElement(
-      within(screen.getByRole('list', { name: 'Config changes' }))
-        .getByRole('link', { name: 'Implementation' })
-        .closest('[data-slot="change-marker"]'),
-    );
-    await userEvent.click(
-      within(row).getByRole('button', { name: /^Impact of the / }),
-    );
-
-    const table = screen.getByRole('table', {
-      name: 'Runs before and after the change',
-    });
-    expect(
-      within(table).getByRole('row', { name: /Accepted/ }),
-    ).toBeInTheDocument();
-    expect(
-      within(table).queryByRole('row', { name: /Judge pass rate/ }),
-    ).not.toBeInTheDocument();
-  });
-
-  it('compares agent configs in a table, marking the frontier and keeping judge verdicts to stations with a qualified judge', async () => {
+  it('compares agent configs in a table, marking the frontier', async () => {
     showing();
 
     await userEvent.click(screen.getByRole('button', { name: 'Table' }));
@@ -507,44 +441,13 @@ describe('the Changes tab', () => {
     expect(
       within(opus).getByLabelText('Best for the cost'),
     ).toBeInTheDocument();
-    expect(opus).toHaveTextContent('Judge pass rate75%');
-    const calibrations = htmlElement(
-      document.querySelector('[data-slot="judge-calibrations"]'),
-    );
-    expect(
-      within(calibrations).getByRole('link', { name: 'Implementation' }),
-    ).toHaveAttribute(
-      'href',
-      '/w/acme/team/team_1/lines/line_1/stations/station_impl/judge',
-    );
-    expect(calibrations).toHaveTextContent('qualified');
+    expect(opus).toHaveTextContent('Merged30%');
     await filter('Task size');
     expect(
       await screen.findByRole('menuitemradio', {
         name: /^SmallUp to 50 changed lines/,
       }),
     ).toBeInTheDocument();
-  });
-
-  it('leaves judge verdicts out of the table until a station is picked', async () => {
-    answer.agentConfigs = queried({
-      ...AGENT_CONFIGS,
-      stationId: null,
-      judgeOmitted: 'no_station',
-      judges: [],
-      agentConfigs: AGENT_CONFIGS.agentConfigs.map((each) => ({
-        ...each,
-        judge: null,
-        outcomes: { ...each.outcomes, judge: null },
-      })),
-    });
-
-    showing();
-    await userEvent.click(screen.getByRole('button', { name: 'Table' }));
-
-    expect(
-      screen.queryByRole('columnheader', { name: 'Judge pass rate' }),
-    ).not.toBeInTheDocument();
   });
 
   it('narrows the comparison by task size', async () => {

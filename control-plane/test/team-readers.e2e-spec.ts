@@ -25,13 +25,8 @@ const RUN = randomUUID();
 const outcomes = () =>
   `/api/teams/${team.teamId.value}/lines/${team.line.id.value}/stations/${team.stationId.value}/insights`;
 
-const judge = () =>
-  `/api/teams/${team.teamId.value}/lines/${team.line.id.value}/stations/${team.stationId.value}/judge`;
-
 const as = (userId: string, path: string) =>
   served(app).get(path).set(TEST_USER_HEADER, userId);
-
-const scores = () => `/api/teams/${team.teamId.value}/runs/${RUN}/scores`;
 
 const inbox = () => `/api/workspaces/${team.slug}/inbox`;
 
@@ -50,7 +45,6 @@ const inboxRequestsIn = async (userId: string): Promise<string[]> => {
 const createInboxRequest = async (
   form: (typeof schema.inboxRequest.$inferInsert)['form'],
   assigneeId: string | null,
-  askedOfId: string | null = null,
 ): Promise<string> => {
   const taskId = randomUUID();
   const requestId = randomUUID();
@@ -70,7 +64,6 @@ const createInboxRequest = async (
     taskId,
     form,
     about: RUN,
-    askedOfId,
     createdAt: new Date(),
     openedAt: new Date(),
   });
@@ -167,34 +160,6 @@ describe('who may read a team’s station outcomes', () => {
 
   it('finds no team for a workspace member who is only on another team', async () => {
     expect((await as(ELSEWHERE_IN_WORKSPACE, outcomes())).status).toBe(404);
-  });
-});
-
-describe('who may read how a station’s judge agrees with people', () => {
-  it('answers a member of the team', async () => {
-    expect((await as(team.owner.value, judge())).status).toBe(200);
-  });
-
-  it('answers an admin of the workspace who is not on the team', async () => {
-    expect((await as(ADMIN, judge())).status).toBe(200);
-  });
-
-  it('finds no team for a workspace member who is only on another team', async () => {
-    expect((await as(ELSEWHERE_IN_WORKSPACE, judge())).status).toBe(404);
-  });
-});
-
-describe('who may read the scores of a team’s runs', () => {
-  it('answers a member of the team', async () => {
-    expect((await as(team.owner.value, scores())).status).toBe(200);
-  });
-
-  it('answers an admin of the workspace who is not on the team', async () => {
-    expect((await as(ADMIN, scores())).status).toBe(200);
-  });
-
-  it('finds no team for a workspace member who is only on another team', async () => {
-    expect((await as(ELSEWHERE_IN_WORKSPACE, scores())).status).toBe(404);
   });
 });
 
@@ -327,47 +292,6 @@ describe('who is alerted about a team’s station in their inbox', () => {
       (await markInboxRequestRead(ELSEWHERE_IN_WORKSPACE, assignedElsewhere))
         .status,
     ).toBe(404);
-  });
-});
-
-describe('who is asked about a judge’s disagreement in their inbox', () => {
-  let askedOfOwner: string;
-  let askedOfAdmin: string;
-
-  beforeAll(async () => {
-    askedOfOwner = await createInboxRequest(
-      'judge-disagreement',
-      ADMIN,
-      team.owner.value,
-    );
-    askedOfAdmin = await createInboxRequest(
-      'judge-disagreement',
-      ELSEWHERE_IN_WORKSPACE,
-      ADMIN,
-    );
-  });
-
-  it('asks only the person whose action gave the label, whoever the task is assigned to', async () => {
-    const owners = await inboxRequestsIn(team.owner.value);
-    const admins = await inboxRequestsIn(ADMIN);
-
-    expect(owners).toContain(askedOfOwner);
-    expect(owners).not.toContain(askedOfAdmin);
-    expect(admins).toContain(askedOfAdmin);
-    expect(admins).not.toContain(askedOfOwner);
-  });
-
-  it('asks nobody else, nor lets them read it, even when the task is theirs', async () => {
-    expect(await inboxRequestsIn(ELSEWHERE_IN_WORKSPACE)).not.toContain(
-      askedOfAdmin,
-    );
-    expect(
-      (await markInboxRequestRead(ELSEWHERE_IN_WORKSPACE, askedOfAdmin)).status,
-    ).toBe(404);
-    expect((await markInboxRequestRead(ADMIN, askedOfOwner)).status).toBe(404);
-    expect(
-      (await markInboxRequestRead(team.owner.value, askedOfOwner)).status,
-    ).toBeLessThan(300);
   });
 });
 

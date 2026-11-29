@@ -19,7 +19,7 @@ import {
 } from '@/lib/insights';
 import { tallyCountOf } from '@/lib/station-insights';
 import { onGitHub } from '@/mocks/world/repositories';
-import { LINE_SEARCH } from '@/mocks/world/stations';
+import { LINE_SEARCH, REFERENCE_QUESTION } from '@/mocks/world/stations';
 import { SLUG, TEAM_ID, WORKSPACE } from '@/test/fixtures/team';
 
 export const LINE_ID = 'line_delivery';
@@ -39,6 +39,7 @@ const station = (
   effort: null,
   agentPrompt: null,
   judge: null,
+  referenceQuestion: REFERENCE_QUESTION,
   alerts: [],
   search: null,
   kind: 'work',

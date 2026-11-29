@@ -69,8 +69,6 @@ export function ChangesTab({ slug, teamId, period, names }: ChangesTabProps) {
       />
 
       <AgentConfigComparison
-        slug={slug}
-        teamId={teamId}
         comparison={agentConfigs.data}
         candidates={candidates}
         narrowed={narrowed}

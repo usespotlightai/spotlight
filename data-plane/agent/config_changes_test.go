@@ -10,9 +10,9 @@ import (
 func TestConfigChangesSayWhatMovedOnTheJudge(t *testing.T) {
 	plain := protocol.StationConfig{Harness: "claude-code"}
 	judged := plain
-	judged.Judge = &protocol.ConfigJudge{RubricHash: "aaaa", Sample: 0.2, MinAgreement: 0.6}
+	judged.Judge = &protocol.ConfigJudge{RubricHash: "aaaa"}
 	retuned := plain
-	retuned.Judge = &protocol.ConfigJudge{RubricHash: "bbbb", Sample: 0.5, MinAgreement: 0.8}
+	retuned.Judge = &protocol.ConfigJudge{RubricHash: "bbbb"}
 
 	for _, tc := range []struct {
 		name     string
@@ -21,7 +21,7 @@ func TestConfigChangesSayWhatMovedOnTheJudge(t *testing.T) {
 	}{
 		{"added", plain, judged, []string{"judge added"}},
 		{"removed", judged, plain, []string{"judge removed"}},
-		{"retuned", judged, retuned, []string{"judge claims changed", "judge sample 0.2 → 0.5", "judge min agreement 0.6 → 0.8"}},
+		{"retuned", judged, retuned, []string{"judge claims changed"}},
 		{"unchanged", judged, judged, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

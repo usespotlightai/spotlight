@@ -28,6 +28,7 @@ export interface StationDto {
   readonly effort: string | null;
   readonly agentPrompt: string | null;
   readonly judge: StationJudgeSummary | null;
+  readonly referenceQuestion: string | null;
   readonly alerts: readonly StationAlertSummary[];
   readonly search: SearchPolicySummary | null;
   readonly kind: StationKind;

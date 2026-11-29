@@ -1,11 +1,7 @@
 import type {
   FiredAlert,
-  LiveJudgedRun,
-  LiveJudgedSince,
   StationFactsPort,
   StationRuns,
-  StationScores,
-  StationsScores,
 } from '@insights/application/ports/station-facts.port';
 import {
   type ConfigIntervalBound,
@@ -15,16 +11,10 @@ import type { LocatedFailure } from '@insights/domain/services/failure-summaries
 import type { AlertId } from '@insights/domain/value-objects/alert-id.vo';
 import { FailureOccurrence } from '@insights/domain/value-objects/failure-occurrence.vo';
 import type { RunFact } from '@insights/domain/value-objects/run-fact.vo';
-import { RunLocation } from '@insights/domain/value-objects/run-location.vo';
-import type { ScoreFact } from '@insights/domain/value-objects/score-fact.vo';
-import { ScoreId } from '@insights/domain/value-objects/score-id.vo';
-import { LIVE } from '@insights/domain/value-objects/score-origin';
 import { firingOf } from '@insights/infrastructure/persistence/drizzle/mappers/alert-firing.mapper';
 import { factOfRow } from '@insights/infrastructure/persistence/drizzle/mappers/run-fact.mapper';
-import { scoreFactOfRow } from '@insights/infrastructure/persistence/drizzle/mappers/score.mapper';
 import {
   runFact,
-  score,
   stationAlert,
   stationAlertState,
   taskFailures,
@@ -40,7 +30,7 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, desc, eq, gte, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 const atStation = (runs: StationRuns): SQL | undefined =>
@@ -82,23 +72,6 @@ const lastConfigRunBefore = (teamId: TeamId): SQL => {
     limit 1
   )`;
 };
-
-const judgedWhere = (criteria: {
-  readonly workspaceId: WorkspaceId;
-  readonly teamId: TeamId;
-  readonly lineId: LineId;
-  readonly stationId: StationId;
-  readonly rubricVersion?: string;
-}): SQL | undefined =>
-  and(
-    eq(score.workspaceId, criteria.workspaceId.value),
-    eq(score.teamId, criteria.teamId.value),
-    eq(score.lineId, criteria.lineId.value),
-    eq(score.stationId, criteria.stationId.value),
-    criteria.rubricVersion === undefined
-      ? undefined
-      : eq(score.rubricVersion, criteria.rubricVersion),
-  );
 
 const ids = (runIds: readonly RunId[]): readonly string[] =>
   runIds.map((each) => each.value);
@@ -246,113 +219,6 @@ export class DrizzleStationFacts implements StationFactsPort {
           }),
         })),
     );
-  }
-
-  async scoresOfRuns(runIds: readonly RunId[]): Promise<readonly ScoreFact[]> {
-    if (runIds.length === 0) {
-      return [];
-    }
-
-    const rows = await this.read((db) =>
-      db
-        .select()
-        .from(score)
-        .where(inList(score.runId, ids(runIds))),
-    );
-
-    return rows.map(scoreFactOfRow);
-  }
-
-  async judgedAtStation(
-    criteria: StationScores,
-  ): Promise<readonly ScoreFact[]> {
-    const rows = await this.read((db) =>
-      db
-        .select()
-        .from(score)
-        .where(judgedWhere(criteria))
-        .orderBy(desc(score.at), desc(score.id))
-        .limit(criteria.last),
-    );
-
-    return rows.map(scoreFactOfRow);
-  }
-
-  async liveJudgedSince(
-    criteria: LiveJudgedSince,
-  ): Promise<readonly LiveJudgedRun[]> {
-    const { after } = criteria;
-    const rows = await this.read((db) =>
-      db
-        .select({
-          id: score.id,
-          at: score.at,
-          runId: score.runId,
-          workspaceId: score.workspaceId,
-          teamId: score.teamId,
-          lineId: score.lineId,
-          stationId: score.stationId,
-          taskId: score.taskId,
-        })
-        .from(score)
-        .where(
-          and(
-            eq(score.origin, LIVE),
-            gte(score.at, criteria.since),
-            after
-              ? sql`(${score.at}, ${score.id}) > (${after.at}, ${after.scoreId.value})`
-              : undefined,
-          ),
-        )
-        .orderBy(score.at, score.id)
-        .limit(criteria.max),
-    );
-
-    return rows.map((row) => ({
-      scoreId: ScoreId.of(row.id),
-      at: row.at,
-      runId: RunId.of(row.runId),
-      workspaceId: WorkspaceId.of(row.workspaceId),
-      location: RunLocation.of({
-        teamId: TeamId.of(row.teamId),
-        lineId: LineId.of(row.lineId),
-        stationId: StationId.of(row.stationId),
-        taskId: TaskId.of(row.taskId),
-      }),
-    }));
-  }
-
-  async judgedAtStations(
-    criteria: StationsScores,
-  ): Promise<readonly ScoreFact[]> {
-    const stations = [
-      ...new Map(
-        criteria.stations.map((each) => [
-          JSON.stringify([each.lineId, each.stationId, each.rubricVersion]),
-          each,
-        ]),
-      ).values(),
-    ];
-
-    if (stations.length === 0) {
-      return [];
-    }
-
-    const picked = sql.join(
-      stations.map(
-        (each) =>
-          sql`(select ${score.id} from ${score} where ${judgedWhere({ ...criteria, ...each })} order by ${score.at} desc, ${score.id} desc limit ${criteria.last})`,
-      ),
-      sql` union all `,
-    );
-    const rows = await this.read((db) =>
-      db
-        .select()
-        .from(score)
-        .where(sql`${score.id} in (${picked})`),
-    );
-
-    return rows.map(scoreFactOfRow);
   }
 
   private read<T>(query: (db: DrizzleDatabase) => Promise<T>): Promise<T> {

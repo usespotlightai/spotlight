@@ -17,6 +17,7 @@ import type { ConfigSource } from '@lines/domain/value-objects/config-source.vo'
 import type { DefaultAssignee } from '@lines/domain/value-objects/default-assignee.vo';
 import { LineRepositories } from '@lines/domain/value-objects/line-repositories.vo';
 import type { LineRepositoryConfig } from '@lines/domain/value-objects/line-repository-config.vo';
+import type { MaintenancePolicy } from '@lines/domain/value-objects/maintenance-policy.vo';
 import type { StationRule } from '@lines/domain/value-objects/plan-flaw';
 import type { ReplayCheckPolicy } from '@lines/domain/value-objects/replay-check-policy.vo';
 import type { ReviewPolicy } from '@lines/domain/value-objects/review-policy.vo';
@@ -115,6 +116,7 @@ export class LinePlan {
     readonly replayCheck: ReplayCheckPolicy | null,
     readonly search: LineSearchPolicy | null,
     readonly source: ConfigSource | null,
+    readonly maintenance: MaintenancePolicy | null,
   ) {}
 
   static of(input: {
@@ -131,6 +133,7 @@ export class LinePlan {
     replayCheck?: ReplayCheckPolicy | null;
     search?: LineSearchPolicy | null;
     source?: ConfigSource | null;
+    maintenance?: MaintenancePolicy | null;
   }): LinePlan {
     const reactions = input.reactions ?? [];
     const laid = stationsProblem(
@@ -230,6 +233,7 @@ export class LinePlan {
       input.replayCheck ?? null,
       input.search ?? null,
       input.source ?? null,
+      input.maintenance ?? null,
     );
   }
 }

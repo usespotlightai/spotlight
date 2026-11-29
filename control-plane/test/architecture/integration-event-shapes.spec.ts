@@ -8,7 +8,7 @@ import {
 } from './integration-event-shapes';
 
 describe('integration event shapes', () => {
-  // The event webhook sends integration events out of Spotlight, so a published kind keeps its payload. Change a payload only with a new version (.v2). To publish a new kind or version, run: SPOTLIGHT_PUBLISH_SHAPES=1 npx vitest run --project unit test/architecture/integration-event-shapes.spec.ts
+  // The event webhook sends integration events out of Spotlight, so a payload changes only on purpose. Spotlight has no users yet, so change a kind in place and keep its version: delete its entry from integration-event-shapes.json, then record the new shape with: SPOTLIGHT_PUBLISH_SHAPES=1 npx vitest run --project unit test/architecture/integration-event-shapes.spec.ts
   it('keeps the payload of each published kind', () => {
     // oxlint-disable-next-line node/no-process-env -- the one switch that publishes new shapes
     if (process.env.SPOTLIGHT_PUBLISH_SHAPES === '1') {

@@ -285,8 +285,6 @@ describe('LinePlan', () => {
             passesTo: [StationKey.of('code-review')],
             judge: StationJudge.of({
               claims: ['It changes only what the task asks for.'],
-              sample: 0.2,
-              minAgreement: 0.6,
             }),
           }),
           station('code-review', { ends: true }),
@@ -421,8 +419,6 @@ describe('LinePlan', () => {
             ends: true,
             judge: StationJudge.of({
               claims: ['It changes only what the task asks for.'],
-              sample: 0.2,
-              minAgreement: 0.6,
             }),
             alerts: [
               StationAlert.of({

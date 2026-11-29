@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { failedAny } from '@/lib/insights';
 import { stationsOf } from '@/mocks/world/insights';
 import { PLATFORM_ID } from '@/mocks/world/platform';
+import { REFERENCE_QUESTION } from '@/mocks/world/stations';
 import { Station } from '@/routes/Station';
 import { htmlElement } from '@/test/elements';
 
@@ -55,6 +56,7 @@ const line = {
       tools: [],
       alerts: [],
       judge: null,
+      referenceQuestion: REFERENCE_QUESTION,
       search: { ...SEARCH, enabled: false },
     },
     {
@@ -85,9 +87,8 @@ const line = {
       judge: {
         claims: ['The change does only what the spec requires'],
         passThreshold: 1,
-        sample: 0.2,
-        minAgreement: 0.6,
       },
+      referenceQuestion: REFERENCE_QUESTION,
       alerts: [
         {
           measure: 'sent_back_rate',
@@ -188,9 +189,6 @@ vi.mock('@/hooks/api/useStationInsights', () => ({
   }),
 }));
 
-const judged = vi.fn<(...args: unknown[]) => unknown>();
-const judgeFailing = vi.fn<() => boolean>();
-
 const worthImproving = vi.fn<(...args: unknown[]) => unknown>();
 
 const periodReport = () => {
@@ -214,17 +212,6 @@ vi.mock('@/hooks/api/useInsightsOverview', () => ({
     data: { worthImproving: worthImproving() },
     isPending: false,
     errorUpdateCount: 0,
-  }),
-}));
-
-vi.mock('@/hooks/api/useStationJudge', () => ({
-  useStationJudge: () => ({
-    data: judged(),
-    isPending: judged() === undefined,
-    errorUpdateCount: judgeFailing() ? 1 : 0,
-    error: null,
-    isFetching: false,
-    refetch: vi.fn(),
   }),
 }));
 
@@ -301,15 +288,6 @@ const OUTCOMES = {
   },
 };
 
-const CALIBRATION = {
-  qualified: true,
-  agreement: 0.71,
-  reading: 'substantial',
-  pairs: 24,
-  minAgreement: 0.6,
-  hiddenReason: null,
-};
-
 const INSIGHTS = '/w/acme/team/team_1/insights';
 function HandedOver() {
   const state: unknown = useLocation().state;
@@ -357,9 +335,7 @@ beforeEach(() => {
   outcomesFailing.mockReturnValue(false);
   outcomesError.mockReturnValue(null);
   refetchOutcomes.mockClear();
-  judged.mockReturnValue({ calibration: CALIBRATION, versions: [] });
   worthImproving.mockReturnValue([]);
-  judgeFailing.mockReturnValue(false);
   localStorage.clear();
 });
 
@@ -481,7 +457,7 @@ describe('Station', () => {
     });
   });
 
-  it('offers the config, the activity and the judge as tabs, opening on the config', () => {
+  it('offers the config and the activity as tabs, opening on the config', () => {
     renderAt('station_2', '');
 
     const tabs = within(screen.getByRole('navigation', { name: 'Station' }));
@@ -489,7 +465,6 @@ describe('Station', () => {
     expect(tabs.getAllByRole('link').map((each) => each.textContent)).toEqual([
       'Config',
       'Activity',
-      'Judge',
     ]);
     expect(tabs.getByRole('link', { name: 'Config' })).toHaveAttribute(
       'aria-current',
@@ -522,13 +497,22 @@ describe('Station', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('says so when the station has no such tab', () => {
-    renderAt('station_2', 'improve');
+  it.each(['judge', 'improve'])(
+    'opens the config where the station has no %s tab',
+    (tab) => {
+      renderAt('station_2', tab);
 
-    expect(
-      screen.getByRole('heading', { name: 'Station not found' }),
-    ).toBeInTheDocument();
-  });
+      expect(
+        within(screen.getByRole('navigation', { name: 'Station' })).getByRole(
+          'link',
+          { name: 'Config' },
+        ),
+      ).toHaveAttribute('aria-current', 'page');
+      expect(
+        screen.getByRole('region', { name: 'Config' }),
+      ).toBeInTheDocument();
+    },
+  );
 
   describe('its overview', () => {
     it('says each section’s own period where it differs from the one picked', () => {
@@ -551,15 +535,6 @@ describe('Station', () => {
         within(sectionTitled('What needs attention')).queryByText(
           'Past 30 days',
         ),
-      ).not.toBeInTheDocument();
-    });
-
-    it('opens the judge’s agreement on its own tab', () => {
-      renderAt('station_2', 'judge');
-
-      expect(screen.getByText('No judged runs yet')).toBeInTheDocument();
-      expect(
-        screen.queryByRole('heading', { name: 'What needs attention' }),
       ).not.toBeInTheDocument();
     });
 
@@ -885,86 +860,9 @@ describe('Station', () => {
       );
     });
 
-    it('says how far the judge agrees with people, linking to its agreement details on the Judge tab', () => {
-      renderAt('station_2', 'config');
-
-      expect(
-        document.querySelector('[data-slot="judge-calibration"]'),
-      ).toHaveTextContent('0.71Substantial');
-      expect(
-        screen.getByRole('link', { name: 'Agreement details' }),
-      ).toHaveAttribute(
-        'href',
-        '/w/acme/team/team_1/lines/line_1/stations/station_2/judge',
-      );
-      expect(
-        screen.queryByRole('heading', {
-          name: 'How far the judge agrees with people',
-        }),
-      ).not.toBeInTheDocument();
-    });
-
-    it('marks agreement below the minimum in red, with a warning', () => {
-      judged.mockReturnValue({
-        calibration: {
-          ...CALIBRATION,
-          qualified: false,
-          agreement: 0.42,
-          reading: 'moderate',
-          hiddenReason: 'below-min-agreement',
-        },
-        versions: [],
-      });
-      renderAt('station_2', 'config');
-
-      expect(
-        document.querySelector('[data-slot="judge-calibration"]'),
-      ).toHaveTextContent('0.42Moderate');
-      expect(
-        screen.getByRole('img', { name: 'Below the minimum' }),
-      ).toBeInTheDocument();
-    });
-
-    it('says agreement is not measured while too few runs have both verdicts', () => {
-      judged.mockReturnValue({
-        calibration: {
-          ...CALIBRATION,
-          qualified: false,
-          agreement: null,
-          reading: null,
-          pairs: 3,
-          minPairs: 10,
-          hiddenReason: 'too-few-pairs',
-        },
-        versions: [],
-      });
-      renderAt('station_2', 'config');
-
-      expect(
-        document.querySelector('[data-slot="judge-calibration"]'),
-      ).toHaveTextContent(/^Not measured$/);
-    });
-
-    it('leaves out how far the judge agrees with people where its agreement could not load', () => {
-      judged.mockReturnValue(undefined);
-      judgeFailing.mockReturnValue(true);
-
-      renderAt('station_2', 'config');
-
-      expect(
-        document.querySelector('[data-slot="judge-calibration"]'),
-      ).not.toBeInTheDocument();
-      expect(sectionTitled('Judge')).toHaveTextContent(
-        'AgreementSorry, it couldn’t be loaded.Minimum agreement0.60',
-      );
-    });
-
-    it('shows no alerts and no judge calibration where none are set', () => {
+    it('shows no alerts where none are set', () => {
       renderAt('station_1', 'config');
 
-      expect(
-        screen.queryByRole('link', { name: 'Agreement history' }),
-      ).not.toBeInTheDocument();
       expect(
         screen.queryByRole('heading', { name: 'Alert rules' }),
       ).not.toBeInTheDocument();
@@ -1044,32 +942,32 @@ describe('Station', () => {
       expect(screen.getByText('No prompt.')).toBeInTheDocument();
     });
 
-    it('shows the sample rate of the station’s judge, and the minimum agreement it needs', () => {
+    it('asks the reference question, lists the claims and says when a replay passes', () => {
       renderAt('station_2', 'config');
 
       const judge = sectionTitled('Judge');
 
-      expect(judge).toHaveTextContent('Judged20% of runs');
-      expect(judge).toHaveTextContent('Minimum agreement0.60');
-    });
-
-    it('lists the judge’s claims and when a run passes in the judge section', () => {
-      renderAt('station_2', 'config');
-
-      const judge = sectionTitled('Judge');
-
+      expect(
+        document.querySelector('[data-slot="reference-question"]'),
+      ).toHaveTextContent(REFERENCE_QUESTION);
       expect(judge).toHaveTextContent(
         'The change does only what the spec requires',
       );
-      expect(judge).toHaveTextContent('Passes whenEvery claim met');
+      expect(
+        document.querySelector('[data-slot="pass-share"]'),
+      ).toHaveTextContent('The question and every claim are met');
     });
 
-    it('says the station has no judge where no judge is set', () => {
+    it('asks only the reference question where the station has no claims', () => {
       renderAt('station_1', 'config');
 
-      expect(sectionTitled('Judge')).toHaveTextContent(
-        'This station has no judge.',
-      );
+      const judge = sectionTitled('Judge');
+
+      expect(judge).toHaveTextContent(REFERENCE_QUESTION);
+      expect(
+        document.querySelector('[data-slot="pass-share"]'),
+      ).not.toBeInTheDocument();
+      expect(within(judge).queryByText('Claims')).not.toBeInTheDocument();
     });
 
     it('says how often Spotlight improves the station and what a search costs, with the rest on hover', async () => {

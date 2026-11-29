@@ -15,7 +15,6 @@ import { RecordChangeChecks } from '@insights/application/services/record-change
 import { RecordChangeShape } from '@insights/application/services/record-change-shape.service';
 import { RecordChatSpend } from '@insights/application/services/record-chat-spend.service';
 import { RecordChat } from '@insights/application/services/record-chat.service';
-import { RecordJudgeScore } from '@insights/application/services/record-judge-score.service';
 import { RecordPullRequests } from '@insights/application/services/record-pull-requests.service';
 import { RecordRunAction } from '@insights/application/services/record-run-action.service';
 import { RecordRunEnding } from '@insights/application/services/record-run-ending.service';
@@ -25,10 +24,8 @@ import { RecordStationPass } from '@insights/application/services/record-station
 import { RecordSupersededRun } from '@insights/application/services/record-superseded-run.service';
 import { RecordTaskAction } from '@insights/application/services/record-task-action.service';
 import { RecordTaskFailure } from '@insights/application/services/record-task-failure.service';
-import { RequestJudging } from '@insights/application/services/request-judging.service';
 import { RunOutcomes } from '@insights/application/services/run-outcomes.service';
 import { WatchStations } from '@insights/application/services/watch-stations.service';
-import type { WorkJudgings } from '@insights/application/services/work-judgings.service';
 import { RunRecordVersionConflictError } from '@insights/domain/exceptions/run-record-version-conflict.error';
 import type { ConfigIntervalBound } from '@insights/domain/services/config-intervals';
 import { ConfigFingerprint } from '@insights/domain/value-objects/config-fingerprint.vo';
@@ -41,13 +38,10 @@ import { costCountsIn } from '@insights/infrastructure/persistence/drizzle/reade
 import { overviewCountsIn } from '@insights/infrastructure/persistence/drizzle/readers/insights/overview-counts.sql';
 import { stationCountsIn } from '@insights/infrastructure/persistence/drizzle/readers/insights/station-counts.sql';
 import { DrizzleStationFacts } from '@insights/infrastructure/persistence/drizzle/readers/station-facts.reader';
-import { DrizzleClaimsRevisionRepository } from '@insights/infrastructure/persistence/drizzle/repositories/claims-revision.repository';
-import { DrizzleClaimsSourceRepository } from '@insights/infrastructure/persistence/drizzle/repositories/claims-source.repository';
-import { DrizzleJudgeDisagreementRepository } from '@insights/infrastructure/persistence/drizzle/repositories/judge-disagreement.repository';
-import { DrizzleJudgingRepository } from '@insights/infrastructure/persistence/drizzle/repositories/judging.repository';
+import { DrizzleConfigChangeOutcomeCommentRepository } from '@insights/infrastructure/persistence/drizzle/repositories/config-change-outcome-comment.repository';
+import { DrizzleConfigChangeOutcomeRepository } from '@insights/infrastructure/persistence/drizzle/repositories/config-change-outcome.repository';
 import { DrizzlePullRequestRecordRepository } from '@insights/infrastructure/persistence/drizzle/repositories/pull-request-record.repository';
 import { DrizzleRunRecordRepository } from '@insights/infrastructure/persistence/drizzle/repositories/run-record.repository';
-import { DrizzleScoreRepository } from '@insights/infrastructure/persistence/drizzle/repositories/score.repository';
 import { DrizzleStationAlertStateRepository } from '@insights/infrastructure/persistence/drizzle/repositories/station-alert-state.repository';
 import { DrizzleTaskFailuresRepository } from '@insights/infrastructure/persistence/drizzle/repositories/task-failures.repository';
 import {
@@ -127,6 +121,8 @@ const endedRun = (
     stationId: StationId.of('station_1'),
     taskId: TaskId.of('task_1'),
     fingerprint: SONNET,
+    agentFingerprint:
+      change.fingerprint === undefined ? SONNET : change.fingerprint,
     runNumber: 1,
     harness: 'claude-code',
     model: 'sonnet',
@@ -294,8 +290,6 @@ beforeAll(async () => {
   records = projected.records;
   pullRequests = projected.pullRequests;
   stationFacts = new DrizzleStationFacts(context);
-  const judgings = new DrizzleJudgingRepository(context, quiet);
-  const scores = new DrizzleScoreRepository(context, quiet);
   const taskActions = projected.taskActions;
   failures = new DrizzleTaskFailuresRepository(context);
   chats = new DrizzleChats(context);
@@ -305,9 +299,6 @@ beforeAll(async () => {
   deletions = new DrizzleDeletions(context);
   recorder = new FactRecorder(deletions);
   subscribers = insightsSubscribers({
-    waking: partial<WorkJudgings>({
-      sessionSettled: async () => undefined,
-    }),
     ending: new RecordRunEnding(work, records, recorder, context),
     superseding: new RecordSupersededRun(records, recorder, context),
     checking: new RecordChangeChecks(records, recorder, context),
@@ -316,39 +307,20 @@ beforeAll(async () => {
     deleting: new DeleteInsights(
       {
         records,
-        judgings,
-        scores,
         taskActions,
         failures,
         shapes,
         pullRequests,
         alertStates,
         chats,
-        disagreements: new DrizzleJudgeDisagreementRepository(context, quiet),
-        revisions: new DrizzleClaimsRevisionRepository(context, quiet),
-        sources: new DrizzleClaimsSourceRepository(context, quiet),
+        outcomes: new DrizzleConfigChangeOutcomeRepository(context, quiet),
+        outcomeComments: new DrizzleConfigChangeOutcomeCommentRepository(
+          context,
+        ),
       },
       deletions,
       context,
     ),
-    judging: new RequestJudging(
-      work,
-      {
-        hasTask: async () => true,
-        of: async () => null,
-      },
-      {
-        judgesOnTeam: async () => new Map(),
-        judgeAt: async () => null,
-      },
-      judgings,
-      recorder,
-      context,
-      { now: () => new Date(), sleep: async () => {} },
-    ),
-    scoring: new RecordJudgeScore(scores, recorder, context, {
-      generate: () => 'id',
-    }),
     recordingUsage: new RecordRunUsageSummary(work, records, recorder, context),
     remembering: new RecordRunMemories(work, records, recorder, context),
     passing: new RecordStationPass(records, recorder, context),

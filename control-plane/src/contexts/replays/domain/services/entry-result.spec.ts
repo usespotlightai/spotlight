@@ -26,9 +26,9 @@ const stack = (
   ...more,
 });
 
-const JUDGED = { judges: true, checks: true };
+const CHECKED = { checks: true };
 
-const UNJUDGED = { judges: false, checks: true };
+const UNCHECKED = { checks: false };
 
 const completed = (more: Partial<EntryFacts> = {}): EntryFacts => ({
   unreplayableReason: null,
@@ -47,24 +47,33 @@ const verdict = (claimResults: boolean[], passThreshold = 1) =>
       claims: claimResults.map((_, at) => `Claim ${at}.`),
       passThreshold,
       model: 'judge/model',
-      referenced: false,
+      reference: true,
       reasons: [
         {
           text: 'It drops a job.',
           steps: [4],
           hunks: ['api/q.ts#1'],
-          claim: 0,
+          claim: claimResults.length > 0 ? 0 : null,
         },
       ],
       guidance: null,
     }),
   );
 
+const PASSES = verdict([]);
+
+const JUDGED_REASON = {
+  code: 'judged',
+  detail: 'It drops a job.',
+  steps: [4],
+  hunks: ['api/q.ts#1'],
+};
+
 describe('whether a replayed task succeeded', () => {
-  it('succeeds when its candidate’s own checks pass, and there is no judge', () => {
-    expect(resultOf(completed(), UNJUDGED)).toEqual({
+  it('succeeds when its candidate’s own checks pass and the judge passes it on the reference question alone', () => {
+    expect(resultOf(completed({ judging: PASSES }), CHECKED)).toEqual({
       succeeded: true,
-      reasons: [],
+      reasons: [JUDGED_REASON],
       concluded: true,
     });
   });
@@ -75,8 +84,9 @@ describe('whether a replayed task succeeded', () => {
         checks: ChangeChecks.of([
           stack('failed', { failedAt: ['the whole change'] }),
         ]),
+        judging: PASSES,
       }),
-      UNJUDGED,
+      CHECKED,
     );
 
     expect(result.succeeded).toBe(false);
@@ -87,25 +97,26 @@ describe('whether a replayed task succeeded', () => {
         steps: [],
         hunks: [],
       },
+      JUDGED_REASON,
     ]);
   });
 
   it('needs the judge to pass it too, where the candidate has a judge', () => {
     expect(
-      resultOf(completed({ judging: verdict([true]) }), JUDGED).succeeded,
+      resultOf(completed({ judging: verdict([true]) }), CHECKED).succeeded,
     ).toBe(true);
     expect(
-      resultOf(completed({ judging: verdict([false]) }), JUDGED).succeeded,
+      resultOf(completed({ judging: verdict([false]) }), CHECKED).succeeded,
     ).toBe(false);
   });
 
   it('passes when the share of claims met reaches the pass threshold', () => {
     expect(
-      resultOf(completed({ judging: verdict([true, false], 0.5) }), JUDGED)
+      resultOf(completed({ judging: verdict([true, false], 0.5) }), CHECKED)
         .succeeded,
     ).toBe(true);
     expect(
-      resultOf(completed({ judging: verdict([true, false]) }), JUDGED),
+      resultOf(completed({ judging: verdict([true, false]) }), CHECKED),
     ).toMatchObject({
       succeeded: false,
       reasons: [
@@ -121,13 +132,10 @@ describe('whether a replayed task succeeded', () => {
 
   it('rests on the judge alone when the candidate checks nothing', () => {
     const unchecked = { checks: ChangeChecks.of([]) };
-    const judgedOnly = { judges: true, checks: false };
 
     expect(
-      resultOf(
-        completed({ ...unchecked, judging: verdict([true]) }),
-        judgedOnly,
-      ).succeeded,
+      resultOf(completed({ ...unchecked, judging: verdict([true]) }), UNCHECKED)
+        .succeeded,
     ).toBe(true);
     expect(
       resultOf(
@@ -135,16 +143,15 @@ describe('whether a replayed task succeeded', () => {
           checks: ChangeChecks.of([stack('unchecked')]),
           judging: verdict([true]),
         }),
-        judgedOnly,
+        UNCHECKED,
       ).succeeded,
     ).toBe(true);
     expect(
-      resultOf(completed(unchecked), { judges: false, checks: false }),
-    ).toMatchObject({
-      succeeded: null,
-      concluded: true,
-      reasons: [{ code: 'nothing-judges' }],
-    });
+      resultOf(
+        completed({ ...unchecked, judging: verdict([false]) }),
+        UNCHECKED,
+      ).succeeded,
+    ).toBe(false);
   });
 
   it('goes unscored when its candidate checks changes and no stack of its change arrived at Spotlight, whatever the judge says', () => {
@@ -153,7 +160,7 @@ describe('whether a replayed task succeeded', () => {
         checks: ChangeChecks.of([]),
         judging: verdict([true]),
       }),
-      JUDGED,
+      CHECKED,
     );
 
     expect(result).toMatchObject({
@@ -170,7 +177,7 @@ describe('whether a replayed task succeeded', () => {
         measures: measuresOf(1, 60_000, 10, 'USD', 0),
         judging: verdict([false]),
       }),
-      JUDGED,
+      CHECKED,
     );
 
     expect(result).toMatchObject({
@@ -182,34 +189,45 @@ describe('whether a replayed task succeeded', () => {
         completed({
           checks: ChangeChecks.of([]),
           measures: measuresOf(1, 60_000, 10, 'USD', 0),
+          judging: PASSES,
         }),
-        UNJUDGED,
+        CHECKED,
       ),
     ).toMatchObject({
       succeeded: null,
       concluded: true,
-      reasons: [{ code: 'no-change' }],
+      reasons: [{ code: 'no-change' }, { code: 'judged' }],
     });
   });
 
   it('goes unscored when its candidate checks changes but none of its stacks requested a check', () => {
     expect(
       resultOf(
-        completed({ checks: ChangeChecks.of([stack('unchecked')]) }),
-        UNJUDGED,
+        completed({
+          checks: ChangeChecks.of([stack('unchecked')]),
+          judging: PASSES,
+        }),
+        CHECKED,
       ),
     ).toMatchObject({
       succeeded: null,
       concluded: true,
-      reasons: [{ code: 'check-skipped', detail: 'no-check-asked' }],
+      reasons: [
+        { code: 'check-skipped', detail: 'no-check-asked' },
+        { code: 'judged' },
+      ],
     });
   });
 
   it('waits for its usage to tell a missing stack from no change at all', () => {
     expect(
       resultOf(
-        completed({ checks: ChangeChecks.of([]), measures: null }),
-        UNJUDGED,
+        completed({
+          checks: ChangeChecks.of([]),
+          measures: null,
+          judging: PASSES,
+        }),
+        CHECKED,
       ).concluded,
     ).toBe(false);
   });
@@ -217,8 +235,11 @@ describe('whether a replayed task succeeded', () => {
   it('is pending while checks or the judge are still to come, even once something failed', () => {
     expect(
       resultOf(
-        completed({ checks: ChangeChecks.of([stack('checking')]) }),
-        UNJUDGED,
+        completed({
+          checks: ChangeChecks.of([stack('checking')]),
+          judging: PASSES,
+        }),
+        CHECKED,
       ),
     ).toMatchObject({ succeeded: null, concluded: false });
     expect(
@@ -227,12 +248,13 @@ describe('whether a replayed task succeeded', () => {
           checks: ChangeChecks.of([stack('failed')]),
           judging: EntryJudging.requested(),
         }),
-        JUDGED,
+        CHECKED,
       ),
     ).toMatchObject({ succeeded: null, concluded: false });
-    expect(resultOf(completed({ checks: null }), UNJUDGED).concluded).toBe(
-      false,
-    );
+    expect(
+      resultOf(completed({ checks: null, judging: PASSES }), CHECKED).concluded,
+    ).toBe(false);
+    expect(resultOf(completed(), CHECKED).concluded).toBe(false);
   });
 
   it('goes unscored, saying why, when nobody checked it or the judge could not judge it', () => {
@@ -242,8 +264,9 @@ describe('whether a replayed task succeeded', () => {
           checks: ChangeChecks.of([
             stack('skipped', { skip: 'queue-timeout' }),
           ]),
+          judging: PASSES,
         }),
-        UNJUDGED,
+        CHECKED,
       ),
     ).toEqual({
       succeeded: null,
@@ -255,12 +278,13 @@ describe('whether a replayed task succeeded', () => {
           steps: [],
           hunks: [],
         },
+        JUDGED_REASON,
       ],
     });
     expect(
       resultOf(
         completed({ judging: EntryJudging.failed('interrupted') }),
-        JUDGED,
+        CHECKED,
       ),
     ).toMatchObject({
       succeeded: null,
@@ -274,7 +298,7 @@ describe('whether a replayed task succeeded', () => {
       [endOf('failed'), 'run-failed'],
       [endOf('completed', { asked: true }), 'asked-a-person'],
     ] as const) {
-      expect(resultOf(completed({ end }), JUDGED)).toMatchObject({
+      expect(resultOf(completed({ end }), CHECKED)).toMatchObject({
         succeeded: false,
         concluded: true,
         reasons: [{ code }],
@@ -294,7 +318,7 @@ describe('whether a replayed task succeeded', () => {
       ['superseded', null],
     ] as const) {
       expect(
-        resultOf(completed({ end: endOf('failed', { failure }) }), JUDGED),
+        resultOf(completed({ end: endOf('failed', { failure }) }), CHECKED),
         String(failure),
       ).toMatchObject({
         succeeded,
@@ -311,7 +335,7 @@ describe('whether a replayed task succeeded', () => {
       ['timed-out', false],
     ] as const) {
       expect(
-        resultOf(completed({ end: endOf('exhausted', { failure }) }), JUDGED),
+        resultOf(completed({ end: endOf('exhausted', { failure }) }), CHECKED),
         String(failure),
       ).toMatchObject({ succeeded, concluded: true });
     }
@@ -327,7 +351,7 @@ describe('whether a replayed task succeeded', () => {
     expect(
       resultOf(
         completed({ end: endOf('completed', { stopped: true }) }),
-        JUDGED,
+        CHECKED,
       ),
     ).toMatchObject({
       succeeded: null,
@@ -342,7 +366,7 @@ describe('whether a replayed task succeeded', () => {
       'unchecked',
     ] as const) {
       expect(
-        resultOf(completed({ unreplayableReason: reason, end: null }), JUDGED),
+        resultOf(completed({ unreplayableReason: reason, end: null }), CHECKED),
       ).toMatchObject({
         succeeded: null,
         concluded: true,
@@ -353,7 +377,7 @@ describe('whether a replayed task succeeded', () => {
 
   it('leaves an entry that never ran unscored', () => {
     expect(
-      resultOf(completed({ notRun: true, end: null }), JUDGED),
+      resultOf(completed({ notRun: true, end: null }), CHECKED),
     ).toMatchObject({ succeeded: null, reasons: [{ code: 'not-run' }] });
   });
 });

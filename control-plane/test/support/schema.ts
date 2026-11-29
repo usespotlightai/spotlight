@@ -13,11 +13,14 @@ export * from '@identity/infrastructure/persistence/drizzle/schemas/avatar.schem
 export * from '@identity/infrastructure/persistence/drizzle/schemas/configuration-change.schema';
 export * from '@identity/infrastructure/persistence/drizzle/schemas/user-email.schema';
 export * from '@identity/infrastructure/persistence/drizzle/schemas/workspace.schema';
+export * from '@insights/infrastructure/persistence/drizzle/schemas/config-change-outcome.schema';
 export * from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
 export * from '@integrations/infrastructure/persistence/drizzle/schemas/delivery.schema';
 export * from '@integrations/infrastructure/persistence/drizzle/schemas/hook.schema';
 export * from '@integrations/infrastructure/persistence/drizzle/schemas/integration.schema';
+export * from '@lines/infrastructure/persistence/drizzle/schemas/applied-commit.schema';
 export * from '@lines/infrastructure/persistence/drizzle/schemas/line.schema';
+export * from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 export * from '@memory/infrastructure/persistence/drizzle/schemas/memory.schema';
 export * from '@notifications/infrastructure/persistence/drizzle/schemas/arrival-ledger.schema';
 export * from '@notifications/infrastructure/persistence/drizzle/schemas/push-subscription.schema';

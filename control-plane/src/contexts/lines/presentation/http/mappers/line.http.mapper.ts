@@ -19,6 +19,7 @@ export const LineHttpMapper = {
       dto.effort,
       dto.agentPrompt,
       dto.judge,
+      dto.referenceQuestion,
       dto.alerts,
       dto.search,
       dto.kind,

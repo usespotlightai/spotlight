@@ -53,6 +53,7 @@ export class ClearDefaultAssignees {
         replayCheck: line.replayCheck,
         search: line.search,
         source: line.source,
+        maintenance: line.maintenance,
       },
       TaskCounts.NONE,
       ChangeActor.spotlight(line.workspaceId),

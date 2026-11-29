@@ -3,7 +3,6 @@ import type { RequestHandler } from 'msw';
 import { api, json, notFound } from '@/mocks/http';
 import { replayedCandidates } from '@/mocks/world/station-candidates';
 import { stationOf, stationRunOutcomes } from '@/mocks/world/station-insights';
-import { stationJudge } from '@/mocks/world/station-judge';
 
 const STATION = '/teams/:teamId/lines/:lineId/stations/:stationId';
 
@@ -33,13 +32,6 @@ export const stationHandlers: RequestHandler[] = [
           ),
         )
       : notFound();
-  }),
-
-  api.get(`${STATION}/judge`, ({ params }) => {
-    const { teamId, lineId, stationId } = placeOf(params);
-    const judge = stationJudge(teamId, lineId, stationId);
-
-    return judge ? json(judge) : notFound();
   }),
 
   api.get('/teams/:teamId/replayed-candidates', ({ params, request }) => {
