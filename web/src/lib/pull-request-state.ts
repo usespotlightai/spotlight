@@ -14,3 +14,9 @@ const NAMES: Record<PullRequestState, string> = {
 export const pullRequestStateName = (
   state: TaskPullRequest['state'],
 ): string | null => (state ? NAMES[state] : null);
+
+export const pullRequestStateAt = (
+  pullRequests: readonly TaskPullRequest[],
+  url: string,
+): PullRequestState | null =>
+  pullRequests.find((each) => each.url === url)?.state ?? null;

@@ -1,4 +1,4 @@
-import { Webhook } from 'lucide-react';
+import { Blocks } from 'lucide-react';
 
 import { nonEmpty } from '@/lib/non-empty';
 import { cn } from '@/lib/utils';
@@ -14,7 +14,7 @@ export function IntegrationLogo({
 }) {
   if (!nonEmpty(logo)) {
     return (
-      <Webhook
+      <Blocks
         className={cn('size-5 shrink-0 text-muted-foreground', className)}
         aria-hidden
       />
