@@ -2,6 +2,8 @@ import {
   SESSION_READER,
   type SessionReaderPort,
 } from '@identity/application/ports/session-reader.port';
+import { CheckRunFacts } from '@insights/application/services/check-run-facts.service';
+import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
 import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import { ENV } from '@platform/config/config.constants';
@@ -62,6 +64,12 @@ export const autoSearched = async (app: INestApplication): Promise<void> => {
   await start();
 };
 
+const withoutTimedSweeps = (app: INestApplication): void => {
+  for (const job of [app.get(CheckRunFacts), app.get(DetectUsagePatterns)]) {
+    job.processDue = async () => {};
+  }
+};
+
 const databases = new WeakMap<INestApplication, string>();
 
 export const openApp = async (
@@ -99,6 +107,7 @@ export const openApp = async (
   const closed = app.close.bind(app);
 
   withManualAutoSearches(app);
+  withoutTimedSweeps(app);
 
   app.close = async () => {
     await closed();
