@@ -1,4 +1,5 @@
 import { TaskPullRequestStateIcon } from '@/components/features/board/task/TaskPullRequestStateIcon';
+import { nonEmpty } from '@/lib/non-empty';
 import { pullRequestOf } from '@/lib/pull-request-link';
 import {
   type PullRequestState,
@@ -32,7 +33,7 @@ export function TaskPullRequestLink({
         {named
           ? `Pull request in ${pullRequestOf(href).repository}`
           : 'Pull request'}
-        {stateName && (
+        {nonEmpty(stateName) && (
           <span className="sr-only">, {stateName.toLowerCase()}</span>
         )}
       </span>
