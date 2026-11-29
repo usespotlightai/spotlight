@@ -164,7 +164,7 @@ describe('StationAlertCard', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        '40% of the last 10 runs were sent back, up from 20% in the 10 before. The alert is set at a 15-point rise.',
+        '40% of the last 10 runs were sent back, up from 20% in the 10 before. The alert is set at a 15-point rise. It fired on Sep 30.',
       ),
     ).toBeInTheDocument();
     expect(

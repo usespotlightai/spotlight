@@ -63,6 +63,8 @@ describe('MemoryUpkeepReview', () => {
   it('retires a memory once a person approves the change', async () => {
     showing([proposal({})]);
 
+    expect(screen.getByText('Retire M-1?')).toBeTruthy();
+
     await userEvent.click(screen.getByRole('button', { name: 'Retire M-1' }));
 
     expect(decide.mutate).toHaveBeenCalledWith(
@@ -70,17 +72,19 @@ describe('MemoryUpkeepReview', () => {
     );
   });
 
-  it('keeps a memory when a person rejects the change', async () => {
+  it('keeps a memory when a person dismisses the change', async () => {
     showing([proposal({})]);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Keep M-1' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Dismiss the change to M-1' }),
+    );
 
     expect(decide.mutate).toHaveBeenCalledWith(
       expect.objectContaining({ decision: 'rejected' }),
     );
   });
 
-  it('offers only Keep when a memory was retired after the sweep', () => {
+  it('offers only Dismiss when a memory was retired after the sweep', () => {
     showing([
       proposal({
         inactiveMemories: ['M-1'],
@@ -96,11 +100,11 @@ describe('MemoryUpkeepReview', () => {
       }),
     ]);
 
+    expect(screen.getByText('No longer applies')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Retire M-1' })).toBeNull();
     expect(
-      screen
-        .getByRole('button', { name: 'Retire M-1' })
-        .hasAttribute('disabled'),
-    ).toBe(true);
+      screen.getByRole('button', { name: 'Dismiss the change to M-1' }),
+    ).toBeTruthy();
     expect(
       screen.getByText(
         'M-1 was retired after the sweep, so this change no longer applies.',
@@ -120,7 +124,8 @@ describe('MemoryUpkeepReview', () => {
     ]);
 
     expect(screen.getByText('One rule.')).toBeTruthy();
-    expect(screen.getByText('Merged M-1 by Ada')).toBeTruthy();
+    expect(screen.getByText('Merged M-1')).toBeTruthy();
+    expect(screen.queryByText(/Ada/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Merge/ })).toBeNull();
     expect(screen.getByText('Each change is decided.')).toBeTruthy();
   });
@@ -133,7 +138,7 @@ describe('MemoryUpkeepReview', () => {
       }),
     ]);
 
-    expect(screen.getByText('No longer applies to M-1')).toBeTruthy();
+    expect(screen.getByText('No longer applies')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Retire M-1' })).toBeNull();
   });
 });

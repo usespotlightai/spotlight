@@ -98,7 +98,17 @@ describe('ChatProposal', () => {
     showing();
 
     expect(screen.getByText('Back off exponentially')).toBeInTheDocument();
-    expect(screen.getByText('Default › Backlog')).toBeInTheDocument();
+    expect(screen.getByText('Backlog')).toHaveAttribute('data-slot', 'mention');
+    expect(screen.getByText('Default')).toHaveAttribute('data-slot', 'mention');
+    expect(
+      screen.getByText(
+        (_, element) =>
+          element?.tagName === 'P' &&
+          /^Back off exponentially starts at Backlog in Default\b/.test(
+            element.textContent,
+          ),
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText('Create this task?')).toBeInTheDocument();
   });
 

@@ -4,7 +4,7 @@ import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { cn } from '@/lib/utils';
 
 const TONES = {
-  entity: 'bg-muted text-foreground',
+  entity: 'bg-muted text-foreground dark:bg-white/10',
   value:
     'bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400',
 } as const;
@@ -41,7 +41,7 @@ export function Mention({
       data-slot="mention"
       title={title}
       className={cn(
-        'box-decoration-clone rounded-full px-2 py-0.5 font-medium',
+        'box-decoration-clone rounded-full px-2 py-0.5 font-medium [overflow-wrap:anywhere]',
         TONES[tone],
         lead !== undefined && 'pl-1.5',
         className,

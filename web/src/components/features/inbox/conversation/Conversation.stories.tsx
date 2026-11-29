@@ -10,7 +10,7 @@ const HOUR_MS = 3_600_000;
 const STARTED = Date.parse('2026-10-30T08:00:00.000Z');
 const STATION = {
   name: 'Implementation',
-  color: '#4f8cf7',
+  color: '#edc12b',
   position: 2,
   count: 4,
 };

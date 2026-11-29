@@ -23,11 +23,22 @@ const ASKED: InboxConnectionResponseDto = {
 const showing = (
   connection: InboxConnectionResponseDto,
   viewer: string | null,
+  outdated = false,
 ) =>
   render(
     <MemoryRouter initialEntries={['/w/acme/inbox/task_comment:0']}>
-      <ConnectionCard connection={connection} teamId="team_1" viewer={viewer} />
+      <ConnectionCard
+        connection={connection}
+        teamId="team_1"
+        viewer={viewer}
+        outdated={outdated}
+      />
     </MemoryRouter>,
+  );
+
+const sentence = (text: string) =>
+  screen.getByText(
+    (_, element) => element?.tagName === 'P' && element.textContent === text,
   );
 
 beforeEach(() => {
@@ -38,6 +49,12 @@ describe('ConnectionCard', () => {
   it('lets the person asked connect, returning to this item', async () => {
     showing(ASKED, 'user_maya');
 
+    expect(
+      screen.getByRole('heading', { name: 'Connect Linear?' }),
+    ).toBeInTheDocument();
+    expect(
+      sentence('If you connect your Linear account, the run carries on.'),
+    ).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
 
     expect(connect).toHaveBeenCalledWith({
@@ -51,7 +68,7 @@ describe('ConnectionCard', () => {
     showing(ASKED, 'user_sam');
 
     expect(
-      screen.getByText('The run is waiting for Maya Chen to connect Linear.'),
+      sentence('The run is waiting for Maya Chen to connect Linear.'),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Connect' }),
@@ -63,6 +80,20 @@ describe('ConnectionCard', () => {
 
     expect(
       screen.getByRole('heading', { name: 'Connected Linear' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Connect' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('says a connection no longer applies once the run asked for something newer', () => {
+    showing(ASKED, 'user_maya', true);
+
+    expect(
+      screen.getByRole('heading', { name: 'No longer applies' }),
+    ).toBeInTheDocument();
+    expect(
+      sentence('The run asked you to connect Linear.'),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Connect' }),

@@ -6,10 +6,8 @@ import type {
   DisagreementCitationResponseDto,
   JudgeDisagreementResponseDto,
 } from '@/lib/api';
-import type { ApprovalStatus } from '@/lib/approval-status';
+import { type ApprovalStatus, NO_LONGER_APPLIES } from '@/lib/approval-status';
 import type { Citation, JudgeReason, RunScores } from '@/lib/judge';
-import { nonEmpty } from '@/lib/non-empty';
-import type { Person } from '@/lib/person';
 
 export type JudgeDisagreement = JudgeDisagreementResponseDto;
 
@@ -34,30 +32,25 @@ export const DISAGREEMENT_STATUSES: Record<
   withdrawn: 'dismissed',
 };
 
-const WAITING_FOR_YOUR_ANSWER = 'Waiting for your answer';
+const ANSWERED = 'Answer sent';
 
-const WITHDRAWN = 'Withdrawn';
+const CLAIM_QUESTION = 'Was the judge right?';
 
-const formatAnsweredBy = (who: string): string => `Answered by ${who}`;
+const NOT_MET_QUESTION = 'Which claim did the run miss?';
 
-const titleOf = (
-  state: DisagreementCardState,
-  answerer: string | null,
-): string => {
+const titleOf = (state: DisagreementCardState, question: string): string => {
   switch (state) {
     case 'open':
-      return WAITING_FOR_YOUR_ANSWER;
+      return question;
     case 'answered':
-      return nonEmpty(answerer) ? formatAnsweredBy(answerer) : 'Answered';
+      return ANSWERED;
     case 'withdrawn':
-      return WITHDRAWN;
+      return NO_LONGER_APPLIES;
   }
 };
 
-export const disagreementTitleOf = (
-  disagreement: JudgeDisagreement,
-  answerer: string | null,
-): string => titleOf(disagreement.state, answerer);
+export const disagreementTitleOf = (disagreement: JudgeDisagreement): string =>
+  titleOf(disagreement.state, NOT_MET_QUESTION);
 
 export const answerOfClaim = (
   disagreement: JudgeDisagreement,
@@ -79,8 +72,7 @@ export const cardStateOf = (
 export const claimCardTitleOf = (
   disagreement: JudgeDisagreement,
   claim: number,
-  answerer: string | null,
-): string => titleOf(cardStateOf(disagreement, claim), answerer);
+): string => titleOf(cardStateOf(disagreement, claim), CLAIM_QUESTION);
 
 export const claimCardLabel = (claim: number): string =>
   `Disagreement on claim ${claim + 1}`;
@@ -88,20 +80,23 @@ export const claimCardLabel = (claim: number): string =>
 export const claimDecisionId = (claim: number): string =>
   `judge-disagreement:claim-${claim}`;
 
-const factOf = (disagreement: JudgeDisagreement): string => {
-  switch (disagreement.labelFrom) {
-    case 'accepted':
-      return 'You accepted this run. The judge failed it.';
-    case 'sent-back':
-      return 'You sent this run back. The judge passed it.';
-    case 'held-as-wrong':
-      return 'You held this run as wrong. The judge passed it.';
-    case 'merged':
-      return 'The pull request was merged. The judge failed the run.';
-  }
+const PEOPLE_FACTS: Record<JudgeDisagreement['labelFrom'], string> = {
+  accepted: 'You accepted this run.',
+  'sent-back': 'You sent this run back.',
+  'held-as-wrong': 'You held this run as wrong.',
+  merged: 'The pull request was merged.',
 };
 
-const DISAGREEMENT_PURPOSE = 'Your answer helps Spotlight rewrite the claims.';
+export const peopleFactOf = (disagreement: JudgeDisagreement): string =>
+  PEOPLE_FACTS[disagreement.labelFrom];
+
+const judgeFactOf = (disagreement: JudgeDisagreement): string =>
+  disagreement.labelFrom === 'accepted' || disagreement.labelFrom === 'merged'
+    ? 'The judge failed it.'
+    : 'The judge passed it.';
+
+export const DISAGREEMENT_PURPOSE =
+  'Your answer helps Spotlight rewrite the claims.';
 
 const WITHDRAWN_BECAUSE: Record<
   NonNullable<JudgeDisagreement['withdrawnBecause']>,
@@ -112,17 +107,15 @@ const WITHDRAWN_BECAUSE: Record<
   'label-gone': 'People’s verdict on this run is gone.',
 };
 
-export const sentenceOf = (disagreement: JudgeDisagreement): string => {
-  const fact = factOf(disagreement);
+export const sentenceOf = (disagreement: JudgeDisagreement): string =>
+  `${peopleFactOf(disagreement)} ${judgeFactOf(disagreement)}`;
 
-  if (disagreement.state === 'open') {
-    return `${fact} ${DISAGREEMENT_PURPOSE}`;
-  }
-
-  return disagreement.state === 'withdrawn' && disagreement.withdrawnBecause
-    ? `${fact} ${WITHDRAWN_BECAUSE[disagreement.withdrawnBecause]}`
-    : fact;
-};
+export const withdrawnBecauseOf = (
+  disagreement: JudgeDisagreement,
+): string | null =>
+  disagreement.state === 'withdrawn' && disagreement.withdrawnBecause
+    ? WITHDRAWN_BECAUSE[disagreement.withdrawnBecause]
+    : null;
 
 export const DISPUTED_CLAIMS_LABEL = 'Claims in dispute';
 
@@ -139,7 +132,7 @@ export const claimAnswerLabel = (answer: ClaimAnswer): string =>
 
 export const WHY = 'Why';
 
-export const WHAT_WAS_WRONG = 'What was wrong';
+export const WHAT_WAS_WRONG = 'What the run did wrong';
 
 export const NOTE_PLACEHOLDER = 'Tell Spotlight why (optional)';
 
@@ -160,8 +153,6 @@ export const CLAIMS_LABEL = 'Claims';
 
 export const CLAIM_NOT_MET = 'Claim not met';
 
-export const ANSWER_LABEL = 'Answer';
-
 export const SEND_ANSWER = 'Send answer';
 
 export const SENDING_ANSWER = 'Sending…';
@@ -172,20 +163,6 @@ export const RESOLVED_PREVIEW = 'Disagreement resolved.';
 
 export const OPEN_PREVIEW =
   'The judge and people disagree on a run. Spotlight asks why.';
-
-export const answererOf = (
-  answeredBy: string | null,
-  me: Person | null,
-  members: readonly Person[] | undefined,
-): string | null => {
-  if (!nonEmpty(answeredBy)) {
-    return null;
-  }
-
-  return answeredBy === me?.id
-    ? 'you'
-    : (members?.find((each) => each.id === answeredBy)?.name ?? null);
-};
 
 const claimsAt = (
   disagreement: JudgeDisagreement,

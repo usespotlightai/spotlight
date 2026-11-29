@@ -1,10 +1,7 @@
-import { MemoryDecision } from '@/components/features/inbox/memories/MemoryDecision';
 import { ProposedMemories } from '@/components/features/inbox/memories/ProposedMemories';
+import { useDockedMemories } from '@/components/features/inbox/memories/useDockedMemories';
 import { RunThread } from '@/components/features/inbox/RunThread';
 import type { BreadcrumbSegment } from '@/components/shell/layout/Breadcrumbs';
-import { useMemoryReview } from '@/hooks/api/useMemoryReview';
-import type { DockedDecision } from '@/lib/decision-tray';
-import { memoryDecisionId, undecided } from '@/lib/memory';
 
 type MemoryThreadProps = {
   slug: string;
@@ -23,29 +20,14 @@ export function MemoryThread({
   runTitle,
   trail,
 }: MemoryThreadProps) {
-  const review = useMemoryReview({ teamId, taskId, runId });
   const about = { slug, teamId, taskId, runId };
-  const docked = (review.data?.memories ?? []).flatMap(
-    (memory, at): DockedDecision[] =>
-      undecided(memory)
-        ? [
-            {
-              id: memoryDecisionId(memory),
-              kind: 'Memory proposal',
-              label: `Memory ${at + 1}`,
-              group: 'Memories proposed',
-              content: (
-                <MemoryDecision
-                  {...about}
-                  runTitle={runTitle}
-                  memory={memory}
-                  position={at + 1}
-                />
-              ),
-            },
-          ]
-        : [],
-  );
+  const docked = useDockedMemories({
+    slug,
+    teamId,
+    taskId,
+    runIds: [runId],
+    runTitle,
+  });
 
   return (
     <RunThread

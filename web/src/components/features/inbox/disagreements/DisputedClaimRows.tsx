@@ -13,6 +13,8 @@ type DisputedClaimRowsProps = {
   claim: DisagreementClaim;
   reasons: readonly JudgeReason[];
   loading: boolean;
+  fact: string;
+  aside: string | null;
   textId?: string;
   children?: ReactNode;
 };
@@ -21,13 +23,15 @@ export function DisputedClaimRows({
   claim,
   reasons,
   loading,
+  fact,
+  aside,
   textId,
   children,
 }: DisputedClaimRowsProps) {
   return (
     <div className="flex flex-col gap-2">
       <Sentence>
-        The judge marked{' '}
+        {fact} The judge marked{' '}
         <Mention id={textId}>
           <NumberedClaim index={claim.index}>{claim.text}</NumberedClaim>
         </Mention>{' '}
@@ -39,7 +43,7 @@ export function DisputedClaimRows({
             {formatMark(claim.judgeMet)}
           </Mention>
         </span>
-        .
+        .{aside !== null && ` ${aside}`}
       </Sentence>
 
       {loading ? (

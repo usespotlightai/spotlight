@@ -1,6 +1,7 @@
 import { MousePointer2 } from 'lucide-react';
 
 import { ButtonLink } from '@/components/ui/button-link';
+import type { ButtonVariantProps } from '@/components/ui/button-variants';
 import type { TargetStation } from '@/lib/chat';
 import { nonEmpty } from '@/lib/non-empty';
 import { teamSectionPath } from '@/lib/team';
@@ -11,6 +12,7 @@ type ImproveStationLinkProps = {
   targetStation: TargetStation;
   label?: string;
   prompt?: string;
+  variant?: ButtonVariantProps['variant'];
   className?: string;
 };
 
@@ -20,6 +22,7 @@ export function ImproveStationLink({
   targetStation,
   label = 'Ask the agent',
   prompt,
+  variant = 'outline',
   className,
 }: ImproveStationLinkProps) {
   return (
@@ -29,7 +32,7 @@ export function ImproveStationLink({
         targetStation,
         ...(nonEmpty(prompt) ? { prompt } : {}),
       }}
-      variant="outline"
+      variant={variant}
       className={className}
     >
       <MousePointer2 aria-hidden />

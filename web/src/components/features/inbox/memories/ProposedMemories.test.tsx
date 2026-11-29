@@ -117,10 +117,13 @@ describe('ProposedMemories', () => {
       ),
     ).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: 'Approve memory 1' }),
-    ).toHaveProperty('disabled', true);
+      screen.getByRole('heading', { name: 'No longer applies' }),
+    ).toBeVisible();
     expect(
-      screen.getByRole('button', { name: 'Reject memory 1' }),
+      screen.queryByRole('button', { name: 'Approve memory 1' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Dismiss memory 1' }),
     ).toHaveProperty('disabled', false);
   });
 
@@ -138,9 +141,7 @@ describe('ProposedMemories', () => {
     );
 
     expect(screen.getByText('Not decided')).toBeInTheDocument();
-    expect(
-      screen.queryByText('Waiting for your approval'),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Remember this?')).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: /^Approve memory / }),
     ).toBeInTheDocument();
@@ -239,7 +240,7 @@ describe('ProposedMemories', () => {
 
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { name: 'Memory approved by Maya Chen' }),
+      screen.getByRole('heading', { name: 'Memory approved' }),
     ).toBeVisible();
   });
 
@@ -316,11 +317,14 @@ describe('ProposedMemories', () => {
     );
   });
 
-  it('rejects a memory', async () => {
+  it('dismisses a memory', async () => {
     showing([memory({ id: 'one', body: 'One.' })]);
 
+    expect(
+      screen.getByRole('heading', { name: 'Remember this?' }),
+    ).toBeVisible();
     await userEvent.click(
-      screen.getByRole('button', { name: 'Reject memory 1' }),
+      screen.getByRole('button', { name: 'Dismiss memory 1' }),
     );
 
     expect(reject.mutate).toHaveBeenCalledWith({ ...ABOUT, memoryId: 'one' });
@@ -380,7 +384,7 @@ describe('ProposedMemories', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('says who decided a memory, and keeps its buttons there but disabled', () => {
+  it('says how a memory was decided, without who, and keeps its buttons there but disabled', () => {
     showing([
       memory({
         id: 'one',
@@ -391,15 +395,14 @@ describe('ProposedMemories', () => {
 
     const [card] = screen.getAllByRole('listitem');
     expect(
-      within(card).getByRole('heading', {
-        name: 'Memory approved by Maya Chen',
-      }),
+      within(card).getByRole('heading', { name: 'Memory approved' }),
     ).toBeVisible();
+    expect(within(card).queryByText(/Maya Chen/)).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Approve memory 1' }),
     ).toBeDisabled();
     expect(
-      screen.getByRole('button', { name: 'Reject memory 1' }),
+      screen.getByRole('button', { name: 'Dismiss memory 1' }),
     ).toBeDisabled();
   });
 
@@ -437,7 +440,7 @@ describe('ProposedMemories', () => {
     });
 
     const line = screen.getByRole('button', {
-      name: 'Claude Code proposed 2 memories · 1 to review',
+      name: 'Claude Code proposed 2 memories, 1 to review',
     });
     expect(line).toHaveAttribute('aria-expanded', 'true');
 

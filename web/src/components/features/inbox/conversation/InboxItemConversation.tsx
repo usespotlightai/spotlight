@@ -6,6 +6,7 @@ import { Conversation } from '@/components/features/inbox/conversation/Conversat
 import { InboxItemBriefing } from '@/components/features/inbox/conversation/InboxItemBriefing';
 import { InboxItemFooter } from '@/components/features/inbox/conversation/InboxItemFooter';
 import { FailureCount } from '@/components/features/inbox/FailureCount';
+import { useDockedMemories } from '@/components/features/inbox/memories/useDockedMemories';
 import { InboxTaskParts } from '@/components/features/inbox/parts/InboxTaskParts';
 import { useDockedTaskProposals } from '@/components/features/inbox/proposals/useDockedTaskProposals';
 import { RunActivity } from '@/components/features/runs/RunActivity';
@@ -24,6 +25,7 @@ import {
   conversationClosed,
   type InboxItemView,
   proposingRunsOf,
+  rememberingRunsOf,
   type RunJournal,
   shownAt,
   workedOn,
@@ -94,6 +96,13 @@ export function InboxItemConversation({
     taskId: item.taskId,
     runIds: proposingRunsOf(item),
   });
+  const memories = useDockedMemories({
+    slug,
+    teamId: item.teamId,
+    taskId: item.taskId,
+    runIds: rememberingRunsOf(item),
+    runTitle: item.title,
+  });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -133,7 +142,11 @@ export function InboxItemConversation({
                 inputs,
               }),
           }}
-          docked={[...(closing ? [closing] : []), ...proposals.docked]}
+          docked={[
+            ...(closing ? [closing] : []),
+            ...proposals.docked,
+            ...memories,
+          ]}
           pills={
             pullRequests.length > 0 && (
               <TaskPullRequestPills pullRequests={pullRequests} />

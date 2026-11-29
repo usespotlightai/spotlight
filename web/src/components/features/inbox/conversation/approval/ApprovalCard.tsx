@@ -10,9 +10,9 @@ import {
   type ApprovalAnswer,
   type ApprovalMode,
   approvedOnlyBy,
-  askedFor,
   blanked,
   differs,
+  statusOf,
 } from '@/lib/approval';
 import { DockedContext } from '@/lib/decision-tray';
 import { nonEmpty } from '@/lib/non-empty';
@@ -72,12 +72,18 @@ export function ApprovalCard({
 
   return (
     <div className="flex flex-col gap-2" {...handlers}>
-      <p className="text-foreground text-sm leading-6">{askedFor(approval)}</p>
-
-      <DecisionCard aria-label={approval.name}>
+      <DecisionCard
+        aria-label={approval.name}
+        className={
+          statusOf(approval, outdated) === 'dismissed'
+            ? 'opacity-70'
+            : undefined
+        }
+      >
         <ApprovalHeader
           approval={approval}
           pending={pending}
+          outdated={outdated}
           acting={!deciding || mode === 'viewing'}
           onEdit={
             deciding && !nonEmpty(onlyFor)
@@ -111,7 +117,6 @@ export function ApprovalCard({
           onReason={setReason}
           onMode={toMode}
           onApproveEdited={approveEdited}
-          outdated={outdated}
           onDecide={deciding}
         />
       </DecisionCard>

@@ -2,10 +2,14 @@ import { use } from 'react';
 
 import { MemoryKindLabel } from '@/components/features/memory/MemoryKindLabel';
 import { ExpandableText } from '@/components/shared/ExpandableText';
-import { InPlaceTextarea } from '@/components/shared/form/InPlaceTextarea';
+import { AutoGrowTextarea } from '@/components/shared/form/AutoGrowTextarea';
 import { Listing } from '@/components/shared/Listing';
 import { Mention } from '@/components/shared/Mention';
 import { Sentence } from '@/components/shared/Sentence';
+import {
+  EDITABLE_VALUE_BLOCK,
+  VALUE_BLOCK,
+} from '@/components/shared/value-block';
 import { DockedContext } from '@/lib/decision-tray';
 import {
   MAX_MEMORY_BODY,
@@ -64,10 +68,7 @@ export function ProposedMemoryFacts({
 }: ProposedMemoryFactsProps) {
   const docked = use(DockedContext) !== null;
   const text = (
-    <p
-      id={bodyId}
-      className="whitespace-pre-wrap break-words text-foreground text-sm leading-6"
-    >
+    <p id={bodyId} className={VALUE_BLOCK}>
       {memory.body}
     </p>
   );
@@ -93,7 +94,7 @@ export function ProposedMemoryFacts({
       </Sentence>
 
       {editing ? (
-        <InPlaceTextarea
+        <AutoGrowTextarea
           id={bodyId}
           value={body}
           disabled={pending}
@@ -101,6 +102,7 @@ export function ProposedMemoryFacts({
           maxLength={MAX_MEMORY_BODY}
           onChange={(event) => onBody(event.target.value)}
           aria-label="The memory as it should be"
+          className={EDITABLE_VALUE_BLOCK}
         />
       ) : docked ? (
         text

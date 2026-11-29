@@ -91,7 +91,6 @@ export function ProposedMemoryCard({
       )}
     >
       <DecisionHeader
-        className={cn(folded && 'mb-0')}
         title={<ProposedMemoryTitle memory={memory} folded={folded} />}
         trailing={
           !editing && (
@@ -100,7 +99,11 @@ export function ProposedMemoryCard({
                 copy={{ text: memory.body, label: `Copy memory ${position}` }}
                 editLabel={`Edit memory ${position}`}
                 pending={pending}
-                onEdit={memory.editable ? () => setEditing(true) : undefined}
+                onEdit={
+                  memory.editable && approvable(memory)
+                    ? () => setEditing(true)
+                    : undefined
+                }
                 restoreLabel={`Restore memory ${position}`}
                 onRestore={
                   rejected
@@ -125,7 +128,7 @@ export function ProposedMemoryCard({
       />
 
       <Collapsible open={!folded} appear={false}>
-        <div>
+        <div className="pt-2">
           <ProposedMemoryFacts
             memory={memory}
             run={run}
@@ -141,13 +144,17 @@ export function ProposedMemoryCard({
       <RetirementLapsedNote inactive={lapsedRetirementsOf(memory)} />
 
       <Collapsible open={open} appear={false}>
-        <div className="pt-3">
+        <div className="pt-2">
           <ProposedMemoryControls
             position={position}
             pending={pending}
             editing={editing}
             ready={ready}
             bodyId={bodyId}
+            approvalShown={
+              memory.state !== 'lapsed' &&
+              lapsedRetirementsOf(memory).length === 0
+            }
             onApprove={
               approvable(memory)
                 ? () => {

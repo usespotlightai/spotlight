@@ -1,19 +1,12 @@
-import { use } from 'react';
-
 import { DisputedClaimCard } from '@/components/features/inbox/disagreements/DisputedClaimCard';
 import { JudgeDisagreementCard } from '@/components/features/inbox/disagreements/JudgeDisagreementCard';
 import { Dockable } from '@/components/shared/decision-tray/Dockable';
-import { useMembers } from '@/hooks/api/useMembers';
 import { useRunScores } from '@/hooks/api/useRunScores';
-import { useMe } from '@/hooks/useMe';
-import { DecisionTrayContext, dockedIn } from '@/lib/decision-tray';
 import {
-  answererOf,
   claimDecisionId,
   DISPUTED_CLAIMS_LABEL,
   disputedClaimsOf,
   type JudgeDisagreement,
-  sentenceOf,
 } from '@/lib/judge-disagreement';
 import { loading } from '@/lib/query';
 
@@ -31,33 +24,14 @@ export function JudgeDisagreementItem({
   claim,
 }: JudgeDisagreementItemProps) {
   const scores = useRunScores(teamId, disagreement.runId);
-  const me = useMe();
-  const members = useMembers(teamId).data;
-
   const disputed = disputedClaimsOf(disagreement);
-  const tray = use(DecisionTrayContext);
   const shown =
     claim === undefined
       ? disputed
       : disputed.filter((each) => each.index === claim);
-  const allDocked =
-    claim === undefined &&
-    disputed.length > 0 &&
-    disputed.every(
-      (each) => dockedIn(tray, claimDecisionId(each.index)) !== null,
-    );
 
   return (
     <div data-slot="judge-disagreement-item" className="flex flex-col gap-2">
-      {!allDocked && (
-        <p
-          data-slot="disagreement-fact"
-          className="break-words text-foreground text-sm leading-6"
-        >
-          {sentenceOf(disagreement)}
-        </p>
-      )}
-
       {disputed.length > 0 ? (
         <ul aria-label={DISPUTED_CLAIMS_LABEL} className="flex flex-col gap-3">
           {shown.map((each) => {
@@ -70,7 +44,6 @@ export function JudgeDisagreementItem({
                 claim={each}
                 scores={scores.data}
                 loading={loading(scores)}
-                answererOf={(answeredBy) => answererOf(answeredBy, me, members)}
               />
             );
 
@@ -88,11 +61,6 @@ export function JudgeDisagreementItem({
           slug={slug}
           teamId={teamId}
           disagreement={disagreement}
-          answerer={answererOf(
-            disagreement.notMet?.answeredBy ?? null,
-            me,
-            members,
-          )}
         />
       )}
     </div>

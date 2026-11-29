@@ -7,6 +7,7 @@ type ProposedMemoryControlsProps = {
   editing: boolean;
   ready: boolean;
   bodyId: string;
+  approvalShown: boolean;
   onApprove?: () => void;
   onReject?: () => void;
   onCancel: () => void;
@@ -18,6 +19,7 @@ export function ProposedMemoryControls({
   editing,
   ready,
   bodyId,
+  approvalShown,
   onApprove,
   onReject,
   onCancel,
@@ -32,26 +34,28 @@ export function ProposedMemoryControls({
         <DecisionButton
           disabled={pending || !onReject}
           onClick={onReject}
-          aria-label={`Reject memory ${position}`}
+          aria-label={`Dismiss memory ${position}`}
           aria-describedby={bodyId}
         >
-          Reject
+          Dismiss
         </DecisionButton>
       )}
-      <DecisionButton
-        variant="default"
-        data-focus-next
-        disabled={pending || !ready || !onApprove}
-        onClick={onApprove}
-        aria-label={
-          editing
-            ? `Approve memory ${position} as edited`
-            : `Approve memory ${position}`
-        }
-        aria-describedby={bodyId}
-      >
-        Approve
-      </DecisionButton>
+      {approvalShown && (
+        <DecisionButton
+          variant="default"
+          data-focus-next
+          disabled={pending || !ready || !onApprove}
+          onClick={onApprove}
+          aria-label={
+            editing
+              ? `Approve memory ${position} as edited`
+              : `Approve memory ${position}`
+          }
+          aria-describedby={bodyId}
+        >
+          Approve
+        </DecisionButton>
+      )}
     </DecisionControls>
   );
 }

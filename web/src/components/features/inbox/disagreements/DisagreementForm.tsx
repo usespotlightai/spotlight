@@ -6,6 +6,7 @@ import { DecisionButton } from '@/components/shared/DecisionButton';
 import { DecisionControls } from '@/components/shared/DecisionControls';
 import { DisabledReasonTooltip } from '@/components/shared/DisabledReasonTooltip';
 import {
+  DISAGREEMENT_PURPOSE,
   EMPTY_NOT_MET_DRAFT,
   type JudgeDisagreement,
   type NotMetAnswer,
@@ -45,21 +46,22 @@ export function DisagreementForm({
         }
       }}
     >
-      <dl>
-        <NotMetClaimPick
-          claims={disagreement.claims}
-          picked={draft.notMet}
-          pending={pending}
-          onPick={(notMet) => setDraft((was) => ({ ...was, notMet }))}
-        />
-        <DisagreementNote
-          label={WHAT_WAS_WRONG}
-          required={noteRequired(draft)}
-          pending={pending}
-          value={draft.note}
-          onChange={(note) => setDraft((was) => ({ ...was, note }))}
-        />
-      </dl>
+      <NotMetClaimPick
+        claims={disagreement.claims}
+        picked={draft.notMet}
+        pending={pending}
+        onPick={(notMet) => setDraft((was) => ({ ...was, notMet }))}
+      />
+      <DisagreementNote
+        label={WHAT_WAS_WRONG}
+        required={noteRequired(draft)}
+        pending={pending}
+        value={draft.note}
+        onChange={(note) => setDraft((was) => ({ ...was, note }))}
+      />
+      <p className="text-muted-foreground text-xs leading-5">
+        {DISAGREEMENT_PURPOSE}
+      </p>
 
       <DecisionControls>
         <DisabledReasonTooltip reason={blocked}>

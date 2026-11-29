@@ -1,4 +1,9 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import {
+  queryOptions,
+  useQueries,
+  useQuery,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 
 import { readMemoryReview, type MemoryReviewResponseDto } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
@@ -14,12 +19,8 @@ type MemoryReviewOf = {
   runId?: string;
 };
 
-export function useMemoryReview({
-  teamId,
-  taskId,
-  runId,
-}: MemoryReviewOf): UseQueryResult<MemoryReviewResponseDto> {
-  return useQuery({
+const memoryReview = ({ teamId, taskId, runId }: MemoryReviewOf) =>
+  queryOptions({
     queryKey: memoryReviewKeys.forRun(runId),
     enabled: nonEmpty(teamId) && nonEmpty(taskId) && nonEmpty(runId),
     queryFn: async () => {
@@ -33,5 +34,20 @@ export function useMemoryReview({
       });
       return data;
     },
+  });
+
+export function useMemoryReview(
+  of: MemoryReviewOf,
+): UseQueryResult<MemoryReviewResponseDto> {
+  return useQuery(memoryReview(of));
+}
+
+export function useMemoryReviews(
+  teamId: string,
+  taskId: string,
+  runIds: readonly string[],
+): UseQueryResult<MemoryReviewResponseDto>[] {
+  return useQueries({
+    queries: runIds.map((runId) => memoryReview({ teamId, taskId, runId })),
   });
 }

@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import { type ReactNode, use } from 'react';
 
-import { TerminalSpinner } from '@/components/shared/TerminalSpinner';
+import { DecisionStatusIcon } from '@/components/shared/DecisionStatusIcon';
 import { WAITING_FOR_YOU } from '@/lib/approval-status';
 import { DecisionTrayContext, dockedIn } from '@/lib/decision-tray';
 
@@ -29,7 +29,7 @@ export function Dockable({ id, children }: DockableProps) {
       className="group/docked flex min-h-10 w-full min-w-0 items-center gap-2 rounded-xl border-[0.5px] border-border bg-card px-3 py-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
       onClick={() => (shown ? tray.collapse() : tray.show(id))}
     >
-      <TerminalSpinner stopped="waiting" />
+      <DecisionStatusIcon status="pending" />
       <span className="shrink-0 font-medium text-foreground">
         {WAITING_FOR_YOU}
       </span>{' '}

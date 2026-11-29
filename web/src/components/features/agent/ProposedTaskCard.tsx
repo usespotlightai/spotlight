@@ -76,7 +76,6 @@ export function ProposedTaskCard({
       )}
     >
       <DecisionHeader
-        className={cn(folded && 'mb-0')}
         title={
           <DecisionTitle status={proposalStatusOf(proposal)}>
             {proposalTitleOf(proposal)}
@@ -121,7 +120,7 @@ export function ProposedTaskCard({
       />
 
       <Collapsible open={!folded} appear={false}>
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2 pt-2">
           {docked ? (
             facts
           ) : (

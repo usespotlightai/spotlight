@@ -28,7 +28,7 @@ export function DecisionCard({
       data-decision
       tabIndex={-1}
       className={cn(
-        'flex flex-col gap-3 outline-none',
+        'flex flex-col gap-2 outline-none',
         !docked &&
           'rounded-xl border-[0.5px] border-border bg-card px-3 pt-2 pb-3',
         className,

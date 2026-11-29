@@ -1,18 +1,8 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import {
-  type Stopped,
-  TerminalSpinner,
-} from '@/components/shared/TerminalSpinner';
+import { DecisionStatusIcon } from '@/components/shared/DecisionStatusIcon';
 import type { ApprovalStatus } from '@/lib/approval-status';
-
-const STOPPED: Record<ApprovalStatus, Stopped | null> = {
-  pending: 'waiting',
-  working: null,
-  approved: 'succeeded',
-  dismissed: 'dismissed',
-};
 
 type DecisionTitleProps = {
   as?: 'h2' | 'h3';
@@ -32,9 +22,9 @@ export function DecisionTitle({
   return (
     <Heading className="flex min-w-0 items-center gap-2 font-medium text-foreground text-sm">
       {marked.status ? (
-        <TerminalSpinner stopped={STOPPED[marked.status]} />
+        <DecisionStatusIcon status={marked.status} />
       ) : (
-        Icon && <Icon aria-hidden className="size-4 shrink-0" />
+        Icon && <Icon aria-hidden className="size-3.5 shrink-0" />
       )}
       <span
         title={typeof children === 'string' ? children : undefined}

@@ -2,11 +2,14 @@ import { useCallback, useId } from 'react';
 
 import { Modified } from '@/components/features/inbox/conversation/approval/Modified';
 import { CodeBlock } from '@/components/shared/CodeBlock';
-import { FACT_VALUE } from '@/components/shared/FactRow';
-import { InPlaceTextarea } from '@/components/shared/form/InPlaceTextarea';
+import { AutoGrowTextarea } from '@/components/shared/form/AutoGrowTextarea';
 import { Listing } from '@/components/shared/Listing';
 import { Mention } from '@/components/shared/Mention';
 import { Sentence } from '@/components/shared/Sentence';
+import {
+  EDITABLE_VALUE_BLOCK,
+  VALUE_BLOCK,
+} from '@/components/shared/value-block';
 import {
   type Approval,
   type ApprovalInput,
@@ -15,6 +18,7 @@ import {
   labelOf,
   readsAsCode,
   shownInputs,
+  whyAsked,
 } from '@/lib/approval';
 import { nonEmpty } from '@/lib/non-empty';
 import { cn } from '@/lib/utils';
@@ -43,8 +47,12 @@ export function ApprovalAction({ approval, editing }: ApprovalActionProps) {
   const short = inputs.filter((input) => inSentence(approval, input));
   const long = inputs.filter((input) => !inSentence(approval, input));
   const first = inputs[0]?.name;
+  const labelled = long.length > 1;
+  const why = whyAsked(approval);
   const valueOf = (input: ApprovalInput) =>
     editing?.edits[input.name] ?? input.value;
+  const nameOf = (input: ApprovalInput) =>
+    labelOf(approval, input) ?? input.name;
   const marked = (input: ApprovalInput) =>
     !editing && changed.has(input.name) ? (
       <>
@@ -53,87 +61,100 @@ export function ApprovalAction({ approval, editing }: ApprovalActionProps) {
       </>
     ) : null;
 
+  const shortItems = short.map((input) => {
+    const label = labelOf(approval, input);
+
+    return {
+      key: input.name,
+      node: (
+        <>
+          {nonEmpty(label) && `${label} `}
+          {editing ? (
+            <input
+              ref={input.name === first ? focused : undefined}
+              aria-label={input.name}
+              value={valueOf(input)}
+              disabled={editing.disabled}
+              onChange={(event) =>
+                editing.onEdit(input.name, event.target.value)
+              }
+              className={VALUE_FIELD}
+            />
+          ) : (
+            <Mention tone="value" title={input.value}>
+              {input.value}
+            </Mention>
+          )}
+          {marked(input)}
+        </>
+      ),
+    };
+  });
+  const longItems = long.map((input) => ({
+    key: input.name,
+    node: (
+      <>
+        this {nameOf(input)}
+        {!labelled && marked(input)}
+      </>
+    ),
+  }));
+
   return (
     <div className="flex flex-col gap-2">
       <Sentence>
         Use <Mention>{approval.name}</Mention>
-        {short.length > 0 && (
+        {inputs.length > 0 && (
           <>
             {' '}
-            with{' '}
-            <Listing
-              items={short.map((input) => {
-                const label = labelOf(approval, input);
-
-                return {
-                  key: input.name,
-                  node: (
-                    <>
-                      {nonEmpty(label) && `${label} `}
-                      {editing ? (
-                        <input
-                          aria-label={input.name}
-                          value={valueOf(input)}
-                          disabled={editing.disabled}
-                          ref={input.name === first ? focused : undefined}
-                          onChange={(event) =>
-                            editing.onEdit(input.name, event.target.value)
-                          }
-                          className={VALUE_FIELD}
-                        />
-                      ) : (
-                        <Mention tone="value" title={input.value}>
-                          {input.value}
-                        </Mention>
-                      )}
-                      {marked(input)}
-                    </>
-                  ),
-                };
-              })}
-            />
+            with <Listing items={[...shortItems, ...longItems]} />
           </>
         )}
         {long.length > 0 ? ':' : '.'}
       </Sentence>
 
       {long.map((input) => {
-        const label = labelOf(approval, input);
         const code = readsAsCode(approval, input);
         const fieldId = `${id}-${input.name}`;
 
         return (
-          <div key={input.name} className="flex flex-col gap-0.5">
-            {nonEmpty(label) && (
+          <div key={input.name} className="flex flex-col gap-1">
+            {labelled && (
               <label
                 htmlFor={editing ? fieldId : undefined}
                 className="text-muted-foreground text-xs leading-5 first-letter:uppercase"
               >
-                {label}
+                {nameOf(input)}
                 {marked(input)}
               </label>
             )}
             {editing ? (
-              <InPlaceTextarea
+              <AutoGrowTextarea
                 id={fieldId}
-                aria-label={nonEmpty(label) ? undefined : input.name}
+                autoFocus={input.name === first}
+                aria-label={labelled ? undefined : input.name}
                 value={valueOf(input)}
                 disabled={editing.disabled}
-                autoFocus={input.name === first}
                 onChange={(event) =>
                   editing.onEdit(input.name, event.target.value)
                 }
-                className={cn(code && 'font-mono text-[11px] leading-[1.6]')}
+                className={cn(
+                  EDITABLE_VALUE_BLOCK,
+                  code && 'font-mono text-[11px] leading-[1.6]',
+                )}
               />
             ) : code ? (
               <CodeBlock command={input.value} className="px-2.5 py-1.5" />
             ) : (
-              <p className={FACT_VALUE}>{input.value}</p>
+              <p className={VALUE_BLOCK}>{input.value}</p>
             )}
-            {!nonEmpty(label) && marked(input)}
           </div>
         );
       })}
+
+      {why !== null && (
+        <p className="text-muted-foreground text-xs leading-5">{why}</p>
+      )}
     </div>
   );
 }

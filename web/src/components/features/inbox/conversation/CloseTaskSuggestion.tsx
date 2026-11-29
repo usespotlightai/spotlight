@@ -1,14 +1,12 @@
-import { use } from 'react';
-
 import { DecisionButton } from '@/components/shared/DecisionButton';
 import { DecisionCard } from '@/components/shared/DecisionCard';
 import { DecisionControls } from '@/components/shared/DecisionControls';
 import { DecisionHeader } from '@/components/shared/DecisionHeader';
 import { DecisionTitle } from '@/components/shared/DecisionTitle';
-import { Button } from '@/components/ui/button';
+import { Mention } from '@/components/shared/Mention';
+import { Sentence } from '@/components/shared/Sentence';
 import { useCloseTask } from '@/hooks/api/useCloseTask';
 import type { ClosableTask } from '@/hooks/useClosableTask';
-import { DockedContext } from '@/lib/decision-tray';
 
 type CloseTaskSuggestionProps = {
   slug: string;
@@ -24,40 +22,37 @@ export function CloseTaskSuggestion({
   closable: { line, task, completed },
 }: CloseTaskSuggestionProps) {
   const close = useCloseTask();
-  const docked = use(DockedContext) !== null;
-  const Action = docked ? DecisionButton : Button;
-  const action = (
-    <Action
-      variant="default"
-      disabled={close.isPending}
-      aria-label="Close the task"
-      onClick={() =>
-        close.mutate({
-          slug,
-          teamId,
-          lineId: line.id,
-          taskId: task.id,
-          revision: task.revision,
-          completedStationId: completed.id,
-        })
-      }
-    >
-      {close.isPending ? 'Closing…' : 'Close'}
-    </Action>
-  );
 
   return (
-    <DecisionCard aria-label="Close the task" className="pb-2">
+    <DecisionCard aria-label="Close the task">
       <DecisionHeader
-        className="mb-0"
-        title={
-          <DecisionTitle status="pending">
-            {`${station} suggests closing the task`}
-          </DecisionTitle>
-        }
-        trailing={docked ? null : action}
+        title={<DecisionTitle status="pending">Close the task?</DecisionTitle>}
       />
-      {docked && <DecisionControls>{action}</DecisionControls>}
+
+      <Sentence>
+        <Mention>{station}</Mention> thinks the work is done. Closing moves it
+        to <Mention>{completed.name}</Mention>.
+      </Sentence>
+
+      <DecisionControls>
+        <DecisionButton
+          variant="default"
+          disabled={close.isPending}
+          aria-label="Close the task"
+          onClick={() =>
+            close.mutate({
+              slug,
+              teamId,
+              lineId: line.id,
+              taskId: task.id,
+              revision: task.revision,
+              completedStationId: completed.id,
+            })
+          }
+        >
+          {close.isPending ? 'Closing…' : 'Close'}
+        </DecisionButton>
+      </DecisionControls>
     </DecisionCard>
   );
 }

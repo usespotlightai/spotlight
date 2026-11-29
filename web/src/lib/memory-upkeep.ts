@@ -2,8 +2,11 @@ import type {
   MemoryUpkeepResponseDto,
   UpkeepProposalResponseDto,
 } from '@/lib/api';
-import type { ApprovalStatus } from '@/lib/approval-status';
-import { nonEmpty } from '@/lib/non-empty';
+import {
+  type ApprovalStatus,
+  DISMISSED,
+  NO_LONGER_APPLIES,
+} from '@/lib/approval-status';
 import { teamSectionPath } from '@/lib/team';
 
 export type MemoryUpkeep = MemoryUpkeepResponseDto;
@@ -29,34 +32,42 @@ const FINDINGS: Record<UpkeepProposal['finding'], string> = {
 export const findingOf = (proposal: UpkeepProposal): string =>
   FINDINGS[proposal.finding];
 
-const handles = (proposal: UpkeepProposal): string =>
-  proposal.memories.map((each) => each.handle).join(', ');
+const handles = (proposal: UpkeepProposal): string => {
+  const named = proposal.memories.map((each) => each.handle);
+
+  return named.length > 1
+    ? `${named.slice(0, -1).join(', ')} and ${named.at(-1)}`
+    : (named[0] ?? '');
+};
 
 const PAST: Record<UpkeepProposal['change'], string> = {
   retire: 'Retired',
   merge: 'Merged',
 };
 
+const stale = (proposal: UpkeepProposal): boolean =>
+  proposal.state === 'lapsed' ||
+  (proposal.state === 'pending' && proposal.inactiveMemories.length > 0);
+
 export const changeTitleOf = (proposal: UpkeepProposal): string => {
   const named = handles(proposal);
 
-  if (proposal.state === 'pending') {
-    return proposal.change === 'merge'
-      ? `Merge ${named} into one`
-      : `Retire ${named}`;
+  if (stale(proposal)) {
+    return NO_LONGER_APPLIES;
   }
 
-  if (proposal.state === 'lapsed') {
-    return `No longer applies to ${named}`;
+  switch (proposal.state) {
+    case 'pending':
+      return proposal.change === 'merge'
+        ? `Merge ${named}?`
+        : `Retire ${named}?`;
+    case 'lapsed':
+      return NO_LONGER_APPLIES;
+    case 'rejected':
+      return DISMISSED;
+    case 'approved':
+      return `${PAST[proposal.change]} ${named}`;
   }
-
-  const done =
-    proposal.state === 'approved'
-      ? `${PAST[proposal.change]} ${named}`
-      : `Kept ${named}`;
-  const who = proposal.decidedBy?.name;
-
-  return nonEmpty(who) ? `${done} by ${who}` : done;
 };
 
 const STATUSES: Record<UpkeepProposal['state'], ApprovalStatus> = {
@@ -67,7 +78,7 @@ const STATUSES: Record<UpkeepProposal['state'], ApprovalStatus> = {
 };
 
 export const changeStatusOf = (proposal: UpkeepProposal): ApprovalStatus =>
-  STATUSES[proposal.state];
+  stale(proposal) ? 'dismissed' : STATUSES[proposal.state];
 
 export const stillPending = (upkeep: MemoryUpkeep): number =>
   upkeep.proposals.filter((each) => each.state === 'pending').length;

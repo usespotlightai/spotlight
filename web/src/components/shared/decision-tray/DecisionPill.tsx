@@ -13,7 +13,7 @@ export function DecisionPill({ label, current, onShow }: DecisionPillProps) {
       data-current={current || undefined}
       variant="outline"
       aria-label={`Show ${label}`}
-      className="max-w-64"
+      className="max-w-64 gap-2"
       onClick={onShow}
     >
       <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-primary" />

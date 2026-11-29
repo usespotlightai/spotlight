@@ -47,19 +47,16 @@ const showing = (approval: Approval, onDecide = vi.fn()) => {
 };
 
 describe('ApprovalCard', () => {
-  it('says what the agent would like to do, then shows the action itself', () => {
+  it('asks the agent’s intent as its title, then shows the action itself', () => {
     showing(COMMENT);
 
-    expect(
-      screen.getByText(
-        'Spotlight would like to post the drain summary on the issue, publicly under the team’s name.',
-      ),
-    ).toBeInTheDocument();
     expect(screen.getByText('Fixed.')).toBeInTheDocument();
     expect(screen.getByText('ENG-12')).toBeInTheDocument();
     expect(screen.queryByText(COMMENT.because)).not.toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { name: 'Waiting for your approval' }),
+      screen.getByRole('heading', {
+        name: 'Post the drain summary on the issue, publicly under the team’s name?',
+      }),
     ).toBeInTheDocument();
   });
 
@@ -67,9 +64,10 @@ describe('ApprovalCard', () => {
     showing(EXECUTE);
 
     expect(
-      screen.getByText(
-        'Spotlight would like to use claude-code execute. The harness asked before doing it.',
-      ),
+      screen.getByRole('heading', { name: 'Approve this request?' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('The harness asked before doing it.'),
     ).toBeInTheDocument();
   });
 
@@ -295,7 +293,7 @@ describe('ApprovalCard', () => {
       screen.getByRole('heading', { name: 'Request approved' }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('heading', { name: 'Waiting for your approval' }),
+      screen.queryByRole('heading', { name: 'Approve this request?' }),
     ).not.toBeInTheDocument();
 
     rerender(
@@ -306,7 +304,7 @@ describe('ApprovalCard', () => {
     );
 
     expect(
-      screen.getByRole('heading', { name: 'Request dismissed' }),
+      screen.getByRole('heading', { name: 'Dismissed' }),
     ).toBeInTheDocument();
   });
 

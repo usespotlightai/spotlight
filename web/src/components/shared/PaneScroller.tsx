@@ -17,6 +17,8 @@ export function PaneScroller({
   onScroll,
   children,
 }: PaneScrollerProps) {
+  const sided = Boolean(sidePanel);
+
   return (
     <div className="relative flex min-h-0 flex-1">
       <ScrollArea
@@ -24,6 +26,8 @@ export function PaneScroller({
         onScroll={onScroll}
         className="min-w-0 flex-1"
         contentClassName="flex min-h-full flex-col"
+        viewportClassName={sided ? 'pr-[18px]' : undefined}
+        scrollbarClassName={sided ? 'end-2!' : undefined}
       >
         <div className="@container/pane flex flex-1 flex-col">{children}</div>
         {Boolean(footer) && (
@@ -31,7 +35,7 @@ export function PaneScroller({
         )}
       </ScrollArea>
 
-      {Boolean(sidePanel) && <div className="flex shrink-0">{sidePanel}</div>}
+      {sided && <div className="flex shrink-0">{sidePanel}</div>}
     </div>
   );
 }

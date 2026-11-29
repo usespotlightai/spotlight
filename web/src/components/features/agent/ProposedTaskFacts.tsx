@@ -5,7 +5,7 @@ import { Listing } from '@/components/shared/Listing';
 import { Mention } from '@/components/shared/Mention';
 import { Sentence } from '@/components/shared/Sentence';
 import type { Attachment } from '@/lib/attachment';
-import { type Proposal, proposedStationOf } from '@/lib/chat';
+import type { Proposal } from '@/lib/chat';
 import { nonEmpty } from '@/lib/non-empty';
 import { taskPath } from '@/lib/task';
 
@@ -19,11 +19,11 @@ type ProposedTaskFactsProps = {
 };
 
 const VERBS: Record<Proposal['state'], string> = {
-  open: 'Start',
-  dismissed: 'Start',
-  replaced: 'Start',
-  accepted: 'Creating',
-  created: 'Created',
+  open: 'starts',
+  dismissed: 'would start',
+  replaced: 'would start',
+  accepted: 'starts',
+  created: 'started',
 };
 
 export function ProposedTaskFacts({
@@ -34,13 +34,12 @@ export function ProposedTaskFacts({
   attachments,
   titleId,
 }: ProposedTaskFactsProps) {
-  const station = proposedStationOf(proposal);
+  const station = proposal.stationName;
   const made = proposal.state === 'accepted' || proposal.state === 'created';
 
   return (
     <div className="flex flex-col gap-2">
       <Sentence>
-        {VERBS[proposal.state]}{' '}
         <Mention
           id={titleId}
           title={proposal.title}
@@ -53,6 +52,7 @@ export function ProposedTaskFacts({
         >
           {proposal.title}
         </Mention>{' '}
+        {VERBS[proposal.state]}{' '}
         {nonEmpty(station) ? (
           <>
             at{' '}
@@ -61,6 +61,7 @@ export function ProposedTaskFacts({
               position={proposal.stationPosition}
               count={proposal.stationCount}
               color={proposal.stationColor}
+              line={proposal.lineName}
             />
           </>
         ) : (

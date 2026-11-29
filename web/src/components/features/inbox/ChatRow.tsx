@@ -1,4 +1,4 @@
-import { MessageSquare } from 'lucide-react';
+import { MousePointer2 } from 'lucide-react';
 
 import { InboxRowFrame } from '@/components/features/inbox/InboxRowFrame';
 import { usePrefetchChatJournal } from '@/hooks/api/useChatJournal';
@@ -22,7 +22,7 @@ export function ChatRow({ slug, chat }: ChatRowProps) {
       onOpen={() => markRead.mutate({ slug, chatId: chat.id })}
       onIntent={() => prefetch(chat.teamId, chat.id)}
       icon={
-        <MessageSquare
+        <MousePointer2
           aria-hidden
           data-slot="chat-icon"
           className="size-4 shrink-0 text-muted-foreground"

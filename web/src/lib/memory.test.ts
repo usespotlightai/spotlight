@@ -52,16 +52,16 @@ describe('proposedSummary', () => {
   it('counts what the agent proposed, and what still waits', () => {
     expect(
       proposedSummary([memory(), memory({ id: 'memory_2' })], 'Claude Code'),
-    ).toBe('Claude Code proposed 2 memories · 2 to review');
+    ).toBe('Claude Code proposed 2 memories, 2 to review');
     expect(proposedSummary([memory({ state: 'approved' })])).toBe(
-      'The agent proposed 1 memory · all decided',
+      'The agent proposed 1 memory, all decided',
     );
   });
 });
 
 describe('proposalTitleOf', () => {
-  it('says it waits, then who decided it and how', () => {
-    expect(proposalTitleOf(memory())).toBe('Waiting for your approval');
+  it('asks while it waits, then says how it was decided, without naming who', () => {
+    expect(proposalTitleOf(memory())).toBe('Remember this?');
     expect(
       proposalTitleOf(
         memory({
@@ -69,7 +69,7 @@ describe('proposalTitleOf', () => {
           decision: { by: 'user_1', name: 'Maya Chen', at: '2026-09-27' },
         }),
       ),
-    ).toBe('Memory rejected by Maya Chen');
+    ).toBe('Dismissed');
     expect(
       proposalTitleOf(
         memory({
@@ -85,6 +85,18 @@ describe('proposalTitleOf', () => {
           decision: { by: 'user_1', name: 'Maya Chen', at: '2026-09-27' },
         }),
       ),
+    ).toBe('No longer applies');
+  });
+
+  it('asks to retire a memory, and names it once retired', () => {
+    const retires = { memoryId: 'memory_9', handle: 'M-9', reason: 'Wrong.' };
+
+    expect(proposalTitleOf(memory({ retires }))).toBe('Retire M-9?');
+    expect(proposalTitleOf(memory({ retires, state: 'approved' }))).toBe(
+      'Retired M-9',
+    );
+    expect(
+      proposalTitleOf(memory({ retires, inactiveMemories: ['M-9'] })),
     ).toBe('No longer applies');
   });
 });

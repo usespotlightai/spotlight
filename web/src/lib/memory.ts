@@ -8,7 +8,8 @@ import type {
 } from '@/lib/api';
 import {
   type ApprovalStatus,
-  WAITING_FOR_APPROVAL,
+  DISMISSED,
+  NO_LONGER_APPLIES,
 } from '@/lib/approval-status';
 import { nonEmpty } from '@/lib/non-empty';
 import { teamSectionPath } from '@/lib/team';
@@ -87,8 +88,11 @@ export const lapsedRetirementsOf = (memory: ProposedMemory): string[] =>
 export const approvable = (memory: ProposedMemory): boolean =>
   undecided(memory) && memory.inactiveMemories.length === 0;
 
+const stale = (memory: ProposedMemory): boolean =>
+  memory.state === 'lapsed' || lapsedRetirementsOf(memory).length > 0;
+
 export const dimmed = (memory: ProposedMemory): boolean =>
-  memory.state === 'rejected' || memory.state === 'lapsed';
+  memory.state === 'rejected' || stale(memory);
 
 type Scoped = Pick<ProposedMemory, 'scope' | 'repository' | 'paths'>;
 
@@ -104,35 +108,37 @@ export const proposedSummary = (
   }`;
 
   return open > 0
-    ? `${proposed} · ${open} to review`
-    : `${proposed} · all decided`;
+    ? `${proposed}, ${open} to review`
+    : `${proposed}, all decided`;
 };
 
 export const proposalTitleOf = (memory: ProposedMemory): string => {
+  if (stale(memory)) {
+    return NO_LONGER_APPLIES;
+  }
+
   if (undecided(memory)) {
-    return WAITING_FOR_APPROVAL;
+    return memory.retires
+      ? `Retire ${memory.retires.handle}?`
+      : 'Remember this?';
   }
 
-  if (memory.state === 'lapsed') {
-    return 'No longer applies';
+  if (memory.state === 'rejected') {
+    return DISMISSED;
   }
 
-  const outcome =
-    memory.state === 'approved' ? 'Memory approved' : 'Memory rejected';
-  const who = memory.decision?.name;
-
-  return nonEmpty(who) ? `${outcome} by ${who}` : outcome;
+  return memory.retires
+    ? `Retired ${memory.retires.handle}`
+    : 'Memory approved';
 };
 
-const PROPOSAL_STATUSES: Record<ProposedMemory['state'], ApprovalStatus> = {
-  proposed: 'pending',
-  approved: 'approved',
-  rejected: 'dismissed',
-  lapsed: 'dismissed',
-};
+export const proposalStatusOf = (memory: ProposedMemory): ApprovalStatus => {
+  if (stale(memory) || memory.state === 'rejected') {
+    return 'dismissed';
+  }
 
-export const proposalStatusOf = (memory: ProposedMemory): ApprovalStatus =>
-  PROPOSAL_STATUSES[memory.state];
+  return undecided(memory) ? 'pending' : 'approved';
+};
 
 export type MemoryKind = WriteMemoryRequestDto['kind'];
 

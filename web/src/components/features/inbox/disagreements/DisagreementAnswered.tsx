@@ -34,7 +34,13 @@ export function DisagreementAnswered({
             .
           </>
         ) : (
-          <span data-slot="not-met-answer">{NO_CLAIM_COVERS_IT}.</span>
+          <>
+            You answered{' '}
+            <Mention tone="value">
+              <span data-slot="not-met-answer">{NO_CLAIM_COVERS_IT}</span>
+            </Mention>
+            .
+          </>
         )}
       </Sentence>
       {nonEmpty(answer.note) && <p className={FACT_VALUE}>{answer.note}</p>}
