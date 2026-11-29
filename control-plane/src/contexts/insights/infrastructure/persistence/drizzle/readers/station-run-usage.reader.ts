@@ -102,7 +102,7 @@ export class DrizzleStationRunUsage implements StationRunUsagePort {
         count: read.count,
         order: 'newest',
         where: undefined,
-        kept: () => true,
+        kept: (usage) => usage.cost !== null,
       })
     ).reverse();
   }
