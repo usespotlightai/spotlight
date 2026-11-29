@@ -426,7 +426,7 @@ describe('maintenance from corrections', () => {
           )
       ).find(Boolean),
     );
-    expect(notice.link).toBe(`lines/${lineId}/patterns/${surfaced.id}`);
+    expect(notice.link).toBe(`insights?tab=patterns&pattern=${surfaced.id}`);
 
     const filed = bodyOf<DetailBody>(
       await served(app)
