@@ -32,6 +32,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
+import { itemAt } from '@shared-kernel/domain/item-at';
 
 const SWEEP_EVERY_MS = 6 * 60 * 60 * 1000;
 
@@ -103,35 +104,52 @@ export class DetectUsagePatterns implements PendingJobsPort {
     }
 
     for (const station of line.stations) {
-      const ofStation = known.get(station.id.value) ?? [];
+      await this.reported(() =>
+        this.sweptStation(line, station, known.get(station.id.value) ?? []),
+      );
+    }
+  }
 
-      for (const detector of USAGE_DETECTORS) {
-        await this.reported(() =>
-          this.swept({
-            line,
-            station,
-            detection: USAGE_DETECTIONS[detector],
-            known: ofStation.flatMap((each) =>
-              each.detector === detector ? [each.pattern] : [],
-            ),
-          }),
-        );
-      }
+  private async sweptStation(
+    line: MaintainedLine,
+    station: UsageStation,
+    known: readonly DetectedPattern[],
+  ): Promise<void> {
+    const place = {
+      workspaceId: line.workspaceId,
+      teamId: line.teamId,
+      stationId: station.id,
+    };
+    const newest = itemAt(
+      await this.runs.latest(place, { count: 1, kept: 'any' }),
+      0,
+    );
+
+    for (const detector of USAGE_DETECTORS) {
+      await this.reported(() =>
+        this.swept({
+          line,
+          station,
+          place,
+          newest,
+          detection: USAGE_DETECTIONS[detector],
+          known: known.flatMap((each) =>
+            each.detector === detector ? [each.pattern] : [],
+          ),
+        }),
+      );
     }
   }
 
   private async swept(input: {
     line: MaintainedLine;
     station: UsageStation;
+    place: UsageRunsPlace;
+    newest: UsageRun | undefined;
     detection: UsageDetection;
     known: readonly Pattern[];
   }): Promise<void> {
-    const { line, station, detection, known } = input;
-    const place = {
-      workspaceId: line.workspaceId,
-      teamId: line.teamId,
-      stationId: station.id,
-    };
+    const { line, station, place, newest, detection, known } = input;
     const fixing = known.filter((each) => each.state === 'fixing');
 
     for (const pattern of fixing) {
@@ -159,7 +177,10 @@ export class DetectUsagePatterns implements PendingJobsPort {
       baselineRuns,
       now,
     })) {
-      if (settling.has(finding.key)) {
+      if (
+        settling.has(finding.key) ||
+        (newest !== undefined && detection.removed({ finding, newest }))
+      ) {
         continue;
       }
 
@@ -187,25 +208,33 @@ export class DetectUsagePatterns implements PendingJobsPort {
       await this.reported(() =>
         this.savedWhenChanged(
           pattern,
-          this.unfound(pattern, detection, runs, now, line.enabled),
+          this.unfound({
+            pattern,
+            detection,
+            newest,
+            now,
+            surfaces: line.enabled,
+          }),
         ),
       );
     }
   }
 
-  private unfound(
-    pattern: Pattern,
-    detection: UsageDetection,
-    runs: readonly UsageRun[],
-    now: Date,
-    surfaces: boolean,
-  ): Pattern {
+  private unfound(input: {
+    pattern: Pattern;
+    detection: UsageDetection;
+    newest: UsageRun | undefined;
+    now: Date;
+    surfaces: boolean;
+  }): Pattern {
+    const { pattern, newest, now } = input;
     const { evidence } = pattern;
 
     return evidence.source === 'usage' &&
-      detection.removed({ finding: evidence.finding, runs })
+      newest !== undefined &&
+      input.detection.removed({ finding: evidence.finding, newest })
       ? pattern.removedFromStation(now)
-      : pattern.measured(null, now, surfaces);
+      : pattern.measured(null, now, input.surfaces);
   }
 
   private async settled(input: {

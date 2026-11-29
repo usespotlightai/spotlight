@@ -32,7 +32,7 @@ export interface StationRunsPlace {
   readonly stationId: string;
 }
 
-export type StationRunsKept = 'priced' | 'reads-known';
+export type StationRunsKept = 'any' | 'priced' | 'reads-known';
 
 export interface LatestRunsRead {
   readonly count: number;

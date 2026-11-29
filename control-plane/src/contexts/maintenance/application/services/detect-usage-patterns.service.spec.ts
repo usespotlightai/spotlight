@@ -79,6 +79,7 @@ const cheap = (): UsageRun[] =>
   Array.from({ length: 40 }, (_, index) => run(0.32, 400 - index));
 
 const KEPT: Readonly<Record<UsageRunsKept, (run: UsageRun) => boolean>> = {
+  any: () => true,
   priced: (each) => each.cost !== null,
   'reads-known': (each) => each.skillsRead !== null,
 };
@@ -196,7 +197,7 @@ describe('detecting usage patterns', () => {
     ).toEqual([['usage:cost-outlier:station_build', 'surfaced']]);
   });
 
-  it('reads the runs of each station of each line, within its team, once for each detector with its own read', async () => {
+  it('reads the runs of each station of each line, within its team, once for its newest run and once for each detector with its own read', async () => {
     const reads: [UsageRunsPlace, LatestRunsRead][] = [];
 
     await detection({ patterns: new Patterns(), runs: {}, reads }).sweep();
@@ -210,8 +211,10 @@ describe('detecting usage patterns', () => {
         read.count,
       ]),
     ).toEqual([
+      ['ws_1', 'team_1', 'station_build', 'any', 1],
       ['ws_1', 'team_1', 'station_build', 'priced', 40],
       ['ws_1', 'team_1', 'station_build', 'reads-known', 60],
+      ['ws_1', 'team_1', 'station_review', 'any', 1],
       ['ws_1', 'team_1', 'station_review', 'priced', 40],
       ['ws_1', 'team_1', 'station_review', 'reads-known', 60],
     ]);
@@ -264,6 +267,31 @@ describe('detecting usage patterns', () => {
     expect(patterns.saved.map((each) => [each.id, each.isWithdrawn])).toEqual([
       [found?.id, true],
     ]);
+  });
+
+  it('withdraws an unused skill pattern once the newest run no longer has the skill, even when no later run has its reads known', async () => {
+    const patterns = new Patterns();
+    const withSkill = cheap().map((each) => ({
+      ...each,
+      skills: ['grafana'],
+      skillsRead: [],
+    }));
+
+    await detection({ patterns, runs: { station_build: withSkill } }).sweep();
+    const found = itemAt([...patterns.stored.values()], 0);
+    expect(found?.state).toBe('surfaced');
+
+    const unknownAfter = Array.from({ length: 5 }, (_, index) => ({
+      ...run(0.3, -index - 1),
+      skills: [],
+      skillsRead: null,
+    }));
+    await detection({
+      patterns,
+      runs: { station_build: [...withSkill, ...unknownAfter] },
+    }).sweep();
+
+    expect(patterns.stored.size).toBe(0);
   });
 
   it('withdraws a watched unused skill pattern once the newest run no longer has the skill', async () => {

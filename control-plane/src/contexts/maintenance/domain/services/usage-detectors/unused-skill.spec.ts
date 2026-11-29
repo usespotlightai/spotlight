@@ -178,22 +178,17 @@ describe('the unused skill detector', () => {
 });
 
 describe('a skill removed from the station', () => {
-  it('is removed once the newest run whose reads are known no longer has it', () => {
+  it('is removed once the newest run no longer has it, whether its reads are known or not', () => {
     const finding = unused();
-    const removed = (runs: readonly UsageRun[]) =>
-      unusedSkillRemoved({ finding, runs });
+    const removed = (newest: UsageRun) =>
+      unusedSkillRemoved({ finding, newest });
 
-    expect(removed(unread(30))).toBe(false);
-    expect(removed([...unread(30), run(0, { skills: ['grafana'] })])).toBe(
+    expect(removed(run(0))).toBe(false);
+    expect(removed(run(0, { skills: ['grafana'] }))).toBe(true);
+    expect(removed(run(0, { skills: ['grafana'], skillsRead: null }))).toBe(
       true,
     );
-    expect(
-      removed([
-        ...unread(30, { skills: ['grafana'] }),
-        run(0, { skillsRead: null }),
-      ]),
-    ).toBe(true);
-    expect(removed([])).toBe(false);
+    expect(removed(run(0, { skillsRead: null }))).toBe(false);
   });
 });
 

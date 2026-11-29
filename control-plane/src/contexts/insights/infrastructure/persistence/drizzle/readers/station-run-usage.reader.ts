@@ -63,6 +63,10 @@ const KEPT: Readonly<
     { readonly where: SQL; readonly kept: (usage: StationRunUsage) => boolean }
   >
 > = {
+  any: {
+    where: sql`true`,
+    kept: () => true,
+  },
   priced: {
     where: sql`${runFact.usageRecorded} and ${pricedRun}`,
     kept: (usage) => usage.cost !== null,

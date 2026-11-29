@@ -41,7 +41,7 @@ export interface UsageDetection {
     scope: SettleScope | null;
   }): UsageSettling;
 
-  removed(input: { finding: UsageFinding; runs: readonly UsageRun[] }): boolean;
+  removed(input: { finding: UsageFinding; newest: UsageRun }): boolean;
 }
 
 export const settleScopeOf = (input: {

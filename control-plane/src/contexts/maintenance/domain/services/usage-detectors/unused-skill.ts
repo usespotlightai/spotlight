@@ -199,13 +199,8 @@ export const unusedSkillSettling: UsageDetection['settling'] = (input) => {
   };
 };
 
-export const unusedSkillRemoved: UsageDetection['removed'] = (input) => {
-  const skill = skillOf(input.finding);
-  const runs = readKnown(inStartOrder(input.runs));
-  const newest = itemAt(runs, runs.length - 1);
-
-  return newest !== undefined && !newest.skills.includes(skill);
-};
+export const unusedSkillRemoved: UsageDetection['removed'] = (input) =>
+  !input.newest.skills.includes(skillOf(input.finding));
 
 export const unusedSkill: UsageDetection = {
   read: {
