@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
@@ -5,6 +6,11 @@ import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PageErrorBoundary } from '@/components/shell/layout/PageErrorBoundary';
+import { startOver } from '@/lib/start-over';
+
+vi.mock('@/lib/start-over', () => ({
+  startOver: vi.fn(async () => undefined),
+}));
 
 let broken = true;
 let mounted = 0;
@@ -91,5 +97,26 @@ describe('PageErrorBoundary', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'The message could not be loaded.',
     );
+  });
+
+  it('offers a way out that clears saved data and reloads, when trying again cannot help', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const queryClient = new QueryClient();
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <PageErrorBoundary>
+            <Page />
+          </PageErrorBoundary>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Clear saved data and reload' }),
+    );
+
+    expect(startOver).toHaveBeenCalledWith(queryClient);
   });
 });

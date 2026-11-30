@@ -5,6 +5,7 @@ type CouldNotLoadProps = {
   what: string;
   retrying: boolean;
   onRetry: () => void;
+  onStartOver?: () => void;
   className?: string;
 };
 
@@ -12,6 +13,7 @@ export function CouldNotLoad({
   what,
   retrying,
   onRetry,
+  onStartOver,
   className,
 }: CouldNotLoadProps) {
   return (
@@ -31,6 +33,12 @@ export function CouldNotLoad({
       >
         Try again
       </Button>
+
+      {onStartOver && (
+        <Button type="button" variant="ghost" size="sm" onClick={onStartOver}>
+          Clear saved data and reload
+        </Button>
+      )}
     </div>
   );
 }
