@@ -45,29 +45,33 @@ const sessionsFromHeader: SessionReaderPort = {
   readBearer: async () => null,
 };
 
-const startingSearches = new WeakMap<INestApplication, () => Promise<void>>();
+interface TimedJob {
+  processDue(): Promise<void>;
+}
 
-const withManualAutoSearches = (app: INestApplication): void => {
-  const searches = app.get(AutoSearches);
+const pausedJobs = new WeakMap<TimedJob, () => Promise<void>>();
 
-  startingSearches.set(app, searches.processDue.bind(searches));
-  searches.processDue = async () => {};
+const withTimedJobsPaused = (app: INestApplication): void => {
+  const jobs: readonly TimedJob[] = [
+    app.get(AutoSearches),
+    app.get(CheckRunFacts),
+    app.get(DetectUsagePatterns),
+  ];
+
+  for (const job of jobs) {
+    pausedJobs.set(job, job.processDue.bind(job));
+    job.processDue = async () => {};
+  }
 };
 
 export const autoSearched = async (app: INestApplication): Promise<void> => {
-  const start = startingSearches.get(app);
+  const start = pausedJobs.get(app.get(AutoSearches));
 
   if (!start) {
     throw new Error('Open the app with openApp to start automatic searches');
   }
 
   await start();
-};
-
-const withoutTimedSweeps = (app: INestApplication): void => {
-  for (const job of [app.get(CheckRunFacts), app.get(DetectUsagePatterns)]) {
-    job.processDue = async () => {};
-  }
 };
 
 const databases = new WeakMap<INestApplication, string>();
@@ -106,8 +110,7 @@ export const openApp = async (
   const app = configureApp(compiled.createNestApplication(APP_OPTIONS));
   const closed = app.close.bind(app);
 
-  withManualAutoSearches(app);
-  withoutTimedSweeps(app);
+  withTimedJobsPaused(app);
 
   app.close = async () => {
     await closed();

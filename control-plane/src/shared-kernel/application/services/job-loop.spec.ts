@@ -146,6 +146,21 @@ describe('JobLoop', () => {
     await ticking;
   });
 
+  it('fails idle when a running job fails outside its own handling', async () => {
+    const looped = looping(new Item(0, 'pending', true), async () => {
+      throw new Error('The code host did not answer.');
+    });
+    looped.report.mockImplementation(() => {
+      throw new Error('The error tracker did not answer.');
+    });
+
+    await looped.loop.processDue();
+
+    await expect(looped.loop.idle()).rejects.toThrow(
+      'The error tracker did not answer.',
+    );
+  });
+
   it('processes each job in a span with the ids of the job', async () => {
     const loop = looping(new Item(0, 'pending', false), async (item) =>
       item.scheduleRetry(),
