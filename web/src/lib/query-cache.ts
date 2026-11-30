@@ -70,10 +70,14 @@ export const withJournals = (
     },
   };
 
-// Every answer worth keeping is an object or a list. Anything else (a string,
-// most likely an error page taken for data) is not saved, and not restored.
+// A page taken for data (a proxy's error page, say) must not be saved or
+// restored: it would break every load. Other answers, lists, objects and the
+// odd flag or key, are kept.
+const looksLikePage = (data: unknown): boolean =>
+  typeof data === 'string' && data.trimStart().startsWith('<');
+
 const isKeepable = (data: unknown): boolean =>
-  typeof data === 'object' && data !== null;
+  data !== null && data !== undefined && !looksLikePage(data);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;

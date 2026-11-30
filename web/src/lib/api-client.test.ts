@@ -62,10 +62,21 @@ describe('the API client', () => {
   it('takes a gateway’s HTML 502 page as the control plane not answering', async () => {
     const thrown = await workspaces(page(502)).catch((error: unknown) => error);
 
-    expect(thrown).toBeInstanceOf(UnreadableAnswer);
     expect(failureMessage(thrown)).toBe(
       'Network error. Control plane didn’t respond.',
     );
+  });
+
+  it('keeps the server’s own words in a plain-text refusal', async () => {
+    const thrown = await workspaces(
+      new Response('The workspace slug is taken.', {
+        status: 409,
+        headers: { 'Content-Type': 'text/plain' },
+      }),
+    ).catch((error: unknown) => error);
+
+    expect(thrown).not.toBeInstanceOf(UnreadableAnswer);
+    expect(failureMessage(thrown)).toBe('The workspace slug is taken.');
   });
 
   it('never takes an HTML page answered with 200 as data', async () => {

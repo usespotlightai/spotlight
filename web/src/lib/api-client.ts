@@ -8,11 +8,10 @@ export const createClientConfig: CreateClientConfig = (config) => ({
   headers: mergeHeaders(config?.headers, { 'Spotlight-Client': 'web' }),
 });
 
-// A proxy or gateway can answer for the API while it restarts, often with an
-// HTML page and sometimes with a 200. That page is never data: kept as data,
-// it would be cached and restored on every load.
-// The request carries the status (see withSentRequest), so a gateway's page
-// still reads as the control plane not answering.
+// A proxy or gateway can answer for the API while it restarts, sometimes with
+// an HTML page and a 200. That page is never data: kept as data, it would be
+// cached and restored on every load. Failed answers are left alone: they are
+// already errors, and a text refusal carries the server's own words.
 export class UnreadableAnswer extends Error {
   constructor() {
     super('The control plane’s answer could not be read. Try again shortly.');
@@ -52,6 +51,7 @@ const refuseUnreadableAnswer = async (
   const mediaType = mediaTypeOf(response);
 
   if (
+    !response.ok ||
     !expectsJson(options.parseAs) ||
     isJson(mediaType) ||
     !isPage(mediaType) ||
@@ -63,9 +63,16 @@ const refuseUnreadableAnswer = async (
   throw new UnreadableAnswer();
 };
 
-// A body labelled JSON that does not parse is no answer either.
-const unparsedAsUnreadable = (thrown: unknown): unknown =>
-  thrown instanceof SyntaxError ? new UnreadableAnswer() : thrown;
+// A successful answer labelled JSON that does not parse is no answer either.
+// Parsing is the only step after a successful answer that can throw a
+// SyntaxError: the SDK sets no response transformers or validators.
+const unparsedAsUnreadable = (
+  thrown: unknown,
+  response: Response | undefined,
+): unknown =>
+  thrown instanceof SyntaxError && response?.ok === true
+    ? new UnreadableAnswer()
+    : thrown;
 
 export const checkAnswers = (apiClient: Client): void => {
   apiClient.interceptors.response.use(refuseUnreadableAnswer);

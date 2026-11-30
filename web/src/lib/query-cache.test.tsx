@@ -61,13 +61,18 @@ describe('persistOptions', () => {
     expect(persisted(queryClient)).toEqual([]);
   });
 
-  it('leaves out answers that are not an object or a list, such as an error page taken for data', () => {
+  it('leaves out an error page taken for data, and keeps flags and keys', () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(['inbox'], ['item']);
     queryClient.setQueryData(['workspaces'], '<html>502 Bad Gateway</html>');
-    queryClient.setQueryData(['count'], 3);
+    queryClient.setQueryData(['editor', 'connected'], false);
+    queryClient.setQueryData(['push-key'], 'ssh-ed25519 AAAA');
 
-    expect(persisted(queryClient)).toEqual([['inbox']]);
+    expect(persisted(queryClient)).toEqual([
+      ['inbox'],
+      ['editor', 'connected'],
+      ['push-key'],
+    ]);
   });
 
   it('leaves out queries that found nothing, such as a signed-out session', () => {
