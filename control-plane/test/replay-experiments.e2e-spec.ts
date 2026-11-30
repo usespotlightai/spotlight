@@ -65,10 +65,10 @@ import {
 } from '@work/application/ports/station-config-candidates.port';
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { eq, inArray } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { and, eq, inArray, isNotNull } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
-import { acceptedByAPerson } from './support/accepted-runs';
+import { acceptedByAPerson, journaledChange } from './support/accepted-runs';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { insertRuns } from './support/ended-runs';
@@ -241,6 +241,7 @@ const anOriginal = async (
     },
     at,
   );
+  await journaledChange(db, runId);
   await db.insert(schema.workingCopyArchive).values({
     id: archiveId,
     workspaceId: team.workspaceId.value,
@@ -502,6 +503,37 @@ beforeAll(async () => {
     })
     .expect(200);
 }, 60_000);
+
+// Originals carry a change the judge can compare with, so a finished
+// baseline of the live config starts an oracle replay. Its runs would hold the
+// team's two run slots in the tests that follow, so each test forgets them.
+afterEach(async () => {
+  const oracles = (
+    await db
+      .select({ id: schema.replay.id })
+      .from(schema.replay)
+      .where(
+        and(
+          eq(schema.replay.workspaceId, team.workspaceId.value),
+          isNotNull(schema.replay.answers),
+        ),
+      )
+  ).map((each) => each.id);
+
+  if (oracles.length === 0) {
+    return;
+  }
+
+  const runs = (await replayRunsOf(oracles)).filter(nonEmpty);
+
+  if (runs.length > 0) {
+    await db
+      .update(schema.run)
+      .set({ state: 'cancelled' })
+      .where(inArray(schema.run.id, runs));
+  }
+  await db.delete(schema.replay).where(inArray(schema.replay.id, oracles));
+});
 
 afterAll(async () => {
   await deleteRunnersOf(db, team.workspaceId.value);
