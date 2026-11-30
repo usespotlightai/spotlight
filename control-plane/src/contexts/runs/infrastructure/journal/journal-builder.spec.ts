@@ -1265,7 +1265,7 @@ describe('the trail of a journal', () => {
     expect(calls.map(({ startedAt: _startedAt, ...call }) => call)).toEqual([
       {
         step: 0,
-        agent: null,
+        subagentId: null,
         server: null,
         tool: 'Bash',
         kind: 'execute',
@@ -1282,7 +1282,7 @@ describe('the trail of a journal', () => {
       },
       {
         step: 2,
-        agent: null,
+        subagentId: null,
         server: 'linear',
         tool: 'get_issue',
         kind: null,
@@ -1319,12 +1319,12 @@ describe('the trail of a journal', () => {
 
     expect(steps).toBe(1);
     expect(
-      calls.map((each) => [each.step, each.agent, each.tool, each.ending]),
+      calls.map((each) => [each.step, each.subagentId, each.tool, each.ending]),
     ).toEqual([[0, 'child_1', 'Read', 'failed']]);
     expect(spending).toEqual([
-      { at: clock(0), session: 'session_1', cost: cost(0.1) },
-      { at: clock(3), session: 'child_1', cost: cost(0.02) },
-      { at: clock(4), session: 'session_1', cost: null },
+      { at: clock(0), session: 'session_1', subagentId: null, cost: cost(0.1) },
+      { at: clock(3), session: 'child_1', subagentId: 'child_1', cost: cost(0.02) },
+      { at: clock(4), session: 'session_1', subagentId: null, cost: null },
     ]);
   });
 

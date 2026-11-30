@@ -44,7 +44,7 @@ const trailOf = (
         calls: [
           {
             step: 0,
-            agent: null,
+            subagentId: null,
             server: null,
             tool: 'Bash',
             kind: 'execute',

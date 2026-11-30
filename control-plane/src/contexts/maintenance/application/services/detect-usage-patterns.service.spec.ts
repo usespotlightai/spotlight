@@ -40,7 +40,7 @@ import type { CorrectionRepository } from '@maintenance/domain/repositories/corr
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import type {
-  DigestedRun,
+  RunIdentity,
   RecordedRun,
 } from '@maintenance/domain/value-objects/digest-read';
 import type { FailedCheck } from '@maintenance/domain/value-objects/failed-check';
@@ -297,11 +297,11 @@ const detection = (input: {
       }
 
       const station = place.stationId.value;
-      const within = (each: DigestedRun) =>
+      const within = (each: RunIdentity) =>
         each.beganAt.getTime() > read.after.getTime() &&
         each.beganAt.getTime() <= read.until.getTime();
       const unreadAt = new Date(read.until.getTime() - HOUR_MS);
-      const unread = (index: number): DigestedRun => ({
+      const unread = (index: number): RunIdentity => ({
         runId: RunId.of(`run_unread_${index}`),
         taskId: TaskId.of('task_unread'),
         beganAt: unreadAt,
@@ -1950,7 +1950,7 @@ describe('detecting memories with no effect', () => {
 });
 
 const recordedRunOf = (
-  run: DigestedRun,
+  run: RunIdentity,
   change: {
     readonly state?: RunDigestState;
     readonly failures?: readonly ToolFailure[];

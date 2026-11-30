@@ -302,10 +302,11 @@ const retried = (logs: readonly string[]): HarnessEvent[] => [
   said('Running the tests.'),
   spent(0.1),
   ...logs.flatMap((log, index) => [
+    ...(index === logs.length - 1 ? [spent(0.35)] : []),
     testing(`t${index}`, log),
     printed(`t${index}`, TESTS_FAILED),
   ]),
-  spent(0.35),
+  spent(0.6),
   said('The tests still fail, so I will hand over.'),
 ];
 

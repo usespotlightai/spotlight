@@ -3,24 +3,28 @@ import {
   type RunDigest,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import {
-  cut,
-  DAY_FORMAT,
-  DAY_MS,
   type DigestFindingInput,
   digestDetection,
   knownCostOf,
   latestTasksOf,
-  medianOf,
   namedTasksOf,
   tasksOf,
   unreadFactOf,
   windowOf,
 } from '@maintenance/domain/services/usage-detectors/digest-detection';
+import {
+  cut,
+  DAY_FORMAT,
+  medianOf,
+} from '@maintenance/domain/services/usage-detectors/finding-text';
 import { moneyOf } from '@maintenance/domain/services/usage-detectors/money';
-import type { DigestedRun } from '@maintenance/domain/value-objects/digest-read';
+import type { RunIdentity } from '@maintenance/domain/value-objects/digest-read';
 import type { LoopedToolCall } from '@maintenance/domain/value-objects/looped-tool-call';
 import { addedCosts } from '@maintenance/domain/value-objects/run-trail';
-import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
+import {
+  DAY_MS,
+  USAGE_DETECTOR_RULES,
+} from '@maintenance/domain/value-objects/usage-detector';
 import {
   MAX_FINDING_EXAMPLES,
   type UsageExample,
@@ -44,7 +48,7 @@ const subjectOf = (loop: {
 }): string => JSON.stringify([loop.tool, loop.command]);
 
 export const runLoopsOf = (
-  run: DigestedRun,
+  run: RunIdentity,
   digests: readonly RunDigest[],
 ): LoopedToolCall[] => {
   const bySubject = new Map<string, LoopedToolCall>();

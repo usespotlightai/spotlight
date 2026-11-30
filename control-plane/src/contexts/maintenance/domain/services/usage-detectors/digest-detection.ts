@@ -3,8 +3,9 @@ import {
   type RunDigest,
   runDigestKeyOf,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import { cut } from '@maintenance/domain/services/usage-detectors/finding-text';
 import type {
-  DigestedRun,
+  RunIdentity,
   ReadRun,
   RecordedRun,
   RecordedRunsRead,
@@ -12,6 +13,7 @@ import type {
 } from '@maintenance/domain/value-objects/digest-read';
 import type { SpentCost } from '@maintenance/domain/value-objects/run-trail';
 import {
+  DAY_MS,
   DIGEST_DETECTORS,
   type DigestDetector,
   settlesAt,
@@ -26,8 +28,6 @@ import {
 import type { UsageStation } from '@maintenance/domain/value-objects/usage-run';
 import type { UsageSettlingProgress } from '@maintenance/domain/value-objects/usage-settling';
 import { firstOf } from '@shared-kernel/domain/item-at';
-
-export const DAY_MS = 24 * 60 * 60 * 1000;
 
 const DIGEST_WITHIN_MS = 14 * DAY_MS;
 
@@ -44,15 +44,6 @@ export const keepsDigestsFor = (retentionMs: number): boolean =>
 export const DIGEST_READ = { runs: 2_000 };
 
 const MAX_TASK_NAME = 80;
-
-export const DAY_FORMAT = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  timeZone: 'UTC',
-});
-
-export const cut = (text: string, most: number): string =>
-  text.length > most ? `${text.slice(0, most - 2)} …` : text;
 
 export const knownCostOf = (
   costs: readonly (SpentCost | null)[],
@@ -72,16 +63,7 @@ export const knownCostOf = (
       };
 };
 
-export const medianOf = (values: readonly number[]): number => {
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-
-  return sorted.length % 2 === 1
-    ? (sorted[middle] ?? 0)
-    : Math.round(((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2);
-};
-
-const inStartOrder = <Item extends DigestedRun>(
+const inStartOrder = <Item extends RunIdentity>(
   items: readonly Item[],
 ): Item[] =>
   [...items].sort(
@@ -90,11 +72,11 @@ const inStartOrder = <Item extends DigestedRun>(
       a.runId.value.localeCompare(b.runId.value),
   );
 
-export const tasksOf = (items: readonly DigestedRun[]): string[] => [
+export const tasksOf = (items: readonly RunIdentity[]): string[] => [
   ...new Set(items.map((each) => each.taskId.value)),
 ];
 
-export const latestTasksOf = <Item extends DigestedRun>(
+export const latestTasksOf = <Item extends RunIdentity>(
   items: readonly Item[],
 ): Item[] => {
   const seen = new Set<string>();
@@ -110,7 +92,7 @@ export const latestTasksOf = <Item extends DigestedRun>(
 };
 
 export const namedTasksOf = (
-  items: readonly DigestedRun[],
+  items: readonly RunIdentity[],
   names: ReadonlyMap<string, string>,
 ): NamedTask[] =>
   latestTasksOf(items)
@@ -163,7 +145,7 @@ interface SettleInput {
 }
 
 type ItemsOf<Item> = (
-  run: DigestedRun,
+  run: RunIdentity,
   digests: readonly RunDigest[],
 ) => readonly Item[];
 
@@ -268,7 +250,7 @@ const countsIn = (runs: readonly ReadRun[], window: JudgedWindow): ReadCounts =>
       { attempts: 0, unread: 0 },
     );
 
-export const digestDetection = <Item extends DigestedRun>(input: {
+export const digestDetection = <Item extends RunIdentity>(input: {
   readonly detector: DigestDetector;
   readonly subjectOf: (item: Item) => string;
   readonly findingOf: (finding: DigestFindingInput<Item>) => UsageFinding;

@@ -6,7 +6,9 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-export const DIGEST_SHAPE = 6;
+export const DIGEST_PART_SHAPES = { failures: 5, loops: 6 } as const;
+
+export const DIGEST_SHAPE = DIGEST_PART_SHAPES.loops;
 
 export const LOOP_LENGTH = 3;
 
@@ -208,6 +210,12 @@ export class RunDigest implements RunDigestParts {
     ) {
       throw new InvalidRunDigestError(
         'counts each kind of failed tool call once',
+      );
+    }
+
+    if (parts.loops.length > 0 && parts.shape < DIGEST_PART_SHAPES.loops) {
+      throw new InvalidRunDigestError(
+        `keeps loops only from shape ${DIGEST_PART_SHAPES.loops}`,
       );
     }
 

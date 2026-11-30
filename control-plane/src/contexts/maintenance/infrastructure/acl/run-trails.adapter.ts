@@ -19,7 +19,7 @@ const trailAttemptOf = (trail: RunTrail): TrailAttempt => ({
   steps: trail.steps,
   calls: trail.calls.map((call) => ({
     step: call.step,
-    agent: call.agent,
+    subagentId: call.subagentId,
     server: call.server,
     tool: call.tool,
     kind: call.kind,
@@ -38,6 +38,7 @@ const trailAttemptOf = (trail: RunTrail): TrailAttempt => ({
   spending: trail.spending.map((each) => ({
     at: each.at,
     session: each.session,
+    subagentId: each.subagentId,
     cost: each.cost && { ...each.cost },
   })),
 });

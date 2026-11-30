@@ -39,7 +39,7 @@ export interface CallOutput {
 
 export interface TrailCall {
   readonly step: number;
-  readonly agent: string | null;
+  readonly subagentId: string | null;
   readonly server: string | null;
   readonly tool: string;
   readonly kind: string | null;
@@ -54,6 +54,7 @@ export interface TrailCall {
 export interface TrailSpend {
   readonly at: Date;
   readonly session: string;
+  readonly subagentId: string | null;
   readonly cost: SpentCost | null;
 }
 

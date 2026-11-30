@@ -3,24 +3,28 @@ import {
   toolFailureKeyOf,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import {
-  cut,
-  DAY_FORMAT,
-  DAY_MS,
   type DigestFindingInput,
   digestDetection,
   knownCostOf,
   latestTasksOf,
-  medianOf,
   namedTasksOf,
   tasksOf,
   unreadFactOf,
   windowOf,
 } from '@maintenance/domain/services/usage-detectors/digest-detection';
+import {
+  cut,
+  DAY_FORMAT,
+  medianOf,
+} from '@maintenance/domain/services/usage-detectors/finding-text';
 import { moneyOf } from '@maintenance/domain/services/usage-detectors/money';
-import type { DigestedRun } from '@maintenance/domain/value-objects/digest-read';
+import type { RunIdentity } from '@maintenance/domain/value-objects/digest-read';
 import type { FailedToolCall } from '@maintenance/domain/value-objects/failed-tool-call';
 import { addedCosts } from '@maintenance/domain/value-objects/run-trail';
-import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
+import {
+  DAY_MS,
+  USAGE_DETECTOR_RULES,
+} from '@maintenance/domain/value-objects/usage-detector';
 import {
   type UsageExample,
   type UsageFact,
@@ -38,7 +42,7 @@ const MAX_SHOWN_ERROR = 60;
 const SETTLE_DAYS = Math.round(RULE.settle.withinMs / DAY_MS);
 
 export const runFailuresOf = (
-  run: DigestedRun,
+  run: RunIdentity,
   digests: readonly RunDigest[],
 ): FailedToolCall[] => {
   const byKind = new Map<string, FailedToolCall>();

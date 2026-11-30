@@ -1,6 +1,7 @@
+import { DIGEST_PART_SHAPES } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import type { PatternType } from '@maintenance/domain/value-objects/pattern-type';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+export const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const USAGE_RUNS_DETECTORS = ['cost-outlier', 'unused-skill'] as const;
 
@@ -102,7 +103,7 @@ export const USAGE_DETECTOR_RULES = {
     subject: 'tool',
     evidence: { runs: 3, tasks: 3, mostUnread: 0.25 },
     settle: { kind: 'time', withinMs: 14 * DAY_MS },
-    digestShape: 5,
+    digestShape: DIGEST_PART_SHAPES.failures,
   },
   'ineffective-memory': {
     type: 'memory',
@@ -115,7 +116,7 @@ export const USAGE_DETECTOR_RULES = {
     subject: 'tool',
     evidence: { runs: 3, tasks: 3, mostUnread: 0.25 },
     settle: { kind: 'time', withinMs: 14 * DAY_MS },
-    digestShape: 6,
+    digestShape: DIGEST_PART_SHAPES.loops,
   },
 } as const satisfies Readonly<Record<UsageDetector, UsageDetectorRule>> &
   Readonly<Record<UsageRunsDetector, UsageRunsDetectorRule>> &

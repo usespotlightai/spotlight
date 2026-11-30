@@ -52,7 +52,7 @@ const call = (
 
   return {
     step: 0,
-    agent: null,
+    subagentId: null,
     server: null,
     tool: 'Bash',
     kind: 'execute',
@@ -77,6 +77,7 @@ const spent = (
 ): TrailSpend => ({
   at: at(seconds),
   session,
+  subagentId: session === 'root' ? null : session,
   cost: amount === null ? null : { amount, currency },
 });
 
@@ -340,7 +341,7 @@ describe('the digest of a run attempt', () => {
     const text = fc.oneof(fc.string(), fc.string({ unit: 'binary' }));
     const drawnCall = fc.record({
       step: fc.integer({ min: -5, max: 60 }),
-      agent: fc.constantFrom(null, 'child_1'),
+      subagentId: fc.constantFrom(null, 'child_1'),
       server: fc.option(text),
       tool: text,
       kind: fc.option(fc.oneof(fc.constant('execute'), text)),
@@ -366,6 +367,7 @@ describe('the digest of a run attempt', () => {
     const drawnSpend = fc.record({
       at: fc.date(),
       session: fc.constantFrom('root', 'child', ''),
+      subagentId: fc.constantFrom(null, 'child'),
       cost: fc.option(
         fc.record({
           amount: fc.double(),
@@ -649,7 +651,7 @@ describe('the loops of a run attempt', () => {
     ]);
   });
 
-  it('counts the cost of a loop that ends the attempt up to the last reading', () => {
+  it('ends the cost of a loop at the next call of the attempt, or at its own last call, so the closing reply does not count', () => {
     const loop = onlyLoopIn(
       inSteps([
         ran('npm ci'),
@@ -657,10 +659,45 @@ describe('the loops of a run attempt', () => {
         ran('npm test'),
         ran('npm test'),
       ]),
-      { spending: [spent(15, 0.1), spent(60, 0.7)] },
+      { spending: [spent(15, 0.1), spent(35, 0.3), spent(60, 0.7)] },
     );
 
-    expect(loop.cost).toEqual({ amount: 0.6, currency: 'USD' });
+    expect(loop.cost).toEqual({ amount: 0.2, currency: 'USD' });
+  });
+
+  it('counts only the spend of the session that looped', () => {
+    const child = (command: string) => ran(command, { subagentId: 'child_1' });
+    const spending = [
+      spent(5, 0.1),
+      spent(5, 0.01, 'child_1'),
+      spent(25, 0.2),
+      spent(25, 0.05, 'child_1'),
+      spent(45, 0.9),
+      spent(45, 0.07, 'child_1'),
+    ];
+
+    expect(
+      onlyLoopIn(
+        inSteps([
+          ran('npm test'),
+          ran('npm test'),
+          ran('npm test'),
+          ran('git status'),
+        ]),
+        { spending },
+      ).cost,
+    ).toEqual({ amount: 0.1, currency: 'USD' });
+    expect(
+      onlyLoopIn(
+        inSteps([
+          child('npm test'),
+          child('npm test'),
+          child('npm test'),
+          ran('git status'),
+        ]),
+        { spending },
+      ).cost,
+    ).toEqual({ amount: 0.04, currency: 'USD' });
   });
 
   it('finds no loop in fewer than 3 calls in a row, or when a different call comes in between', () => {
@@ -724,7 +761,7 @@ describe('the loops of a run attempt', () => {
   });
 
   it('breaks loops per agent, so a subagent loop under one parent step stays apart from the root loop around it', () => {
-    const child = (command: string) => ran(command, { agent: 'child_1' });
+    const child = (command: string) => ran(command, { subagentId: 'child_1' });
     const loops = loopsIn(
       inSteps([
         ran('npm test'),
@@ -735,7 +772,7 @@ describe('the loops of a run attempt', () => {
         ran('npm test'),
         child('npm test'),
       ]).map((each, index) =>
-        each.agent === null ? each : { ...each, step: 2 + (index % 2) },
+        each.subagentId === null ? each : { ...each, step: 2 + (index % 2) },
       ),
     );
 
@@ -960,7 +997,7 @@ describe('the loops of a run attempt', () => {
           fc.string({ maxLength: 400 }),
         ),
       ),
-      agent: fc.constantFrom(null, 'child_1'),
+      subagentId: fc.constantFrom(null, 'child_1'),
       inputCut: fc.boolean(),
       step: fc.integer({ min: -2, max: 30 }),
       startedAt: fc.date(),
@@ -969,7 +1006,8 @@ describe('the loops of a run attempt', () => {
     });
     const drawnSpend = fc.record({
       at: fc.date(),
-      session: fc.constantFrom('root', 'child'),
+      session: fc.constantFrom('root', 'child_1'),
+      subagentId: fc.constantFrom(null, 'child_1'),
       cost: fc.option(
         fc.record({
           amount: fc.oneof(fc.double(), fc.double({ min: 0, max: 5 })),

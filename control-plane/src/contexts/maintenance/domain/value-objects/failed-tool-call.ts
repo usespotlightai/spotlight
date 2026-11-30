@@ -1,10 +1,10 @@
 import type {
-  DigestedRun,
+  RunIdentity,
   UsageDigestRead,
 } from '@maintenance/domain/value-objects/digest-read';
 import type { SpentCost } from '@maintenance/domain/value-objects/run-trail';
 
-export interface FailedToolCall extends DigestedRun {
+export interface FailedToolCall extends RunIdentity {
   readonly failedAt: Date;
   readonly tool: string;
   readonly command: string | null;

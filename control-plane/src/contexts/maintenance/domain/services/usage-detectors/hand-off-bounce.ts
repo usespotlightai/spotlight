@@ -4,6 +4,7 @@ import type {
   SendBackReason,
 } from '@maintenance/domain/value-objects/hand-off-run';
 import {
+  DAY_MS,
   settlesAt,
   USAGE_DETECTOR_RULES,
 } from '@maintenance/domain/value-objects/usage-detector';
@@ -18,8 +19,6 @@ import { itemAt } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 const RULE = USAGE_DETECTOR_RULES['hand-off-bounce'];
 

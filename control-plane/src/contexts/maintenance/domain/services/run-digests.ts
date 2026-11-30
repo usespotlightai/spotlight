@@ -383,15 +383,23 @@ interface TimedCall {
   readonly tool: string;
   readonly inputKey: string | null;
   readonly startedAt: Date;
+  readonly nextAt: Date | null;
 }
 
 interface FoundLoop {
   readonly first: TimedCall;
   readonly length: number;
-  readonly until: Date | null;
+  readonly until: Date;
 }
 
-const timedCallOf = (call: TrailCall, fallback: Date): TimedCall => ({
+const timeOf = (call: TrailCall, fallback: Date): Date =>
+  isTime(call.startedAt) ? call.startedAt : fallback;
+
+const timedCallOf = (
+  call: TrailCall,
+  next: TrailCall | undefined,
+  fallback: Date,
+): TimedCall => ({
   call,
   tool: toolOf(call),
   inputKey: inputKeyOf({
@@ -399,7 +407,8 @@ const timedCallOf = (call: TrailCall, fallback: Date): TimedCall => ({
     inputCut: call.inputCut,
     shell: call.kind === SHELL_KIND,
   }),
-  startedAt: isTime(call.startedAt) ? call.startedAt : fallback,
+  startedAt: timeOf(call, fallback),
+  nextAt: next === undefined ? null : timeOf(next, fallback),
 });
 
 const callsByAgentOf = (
@@ -408,10 +417,10 @@ const callsByAgentOf = (
 ): TimedCall[][] => {
   const byAgent = new Map<string | null, TimedCall[]>();
 
-  for (const call of attempt.calls) {
-    byAgent.set(call.agent, [
-      ...(byAgent.get(call.agent) ?? []),
-      timedCallOf(call, fallback),
+  for (const [index, call] of attempt.calls.entries()) {
+    byAgent.set(call.subagentId, [
+      ...(byAgent.get(call.subagentId) ?? []),
+      timedCallOf(call, itemAt(attempt.calls, index + 1), fallback),
     ]);
   }
 
@@ -429,14 +438,19 @@ const foundLoopsOf = (calls: readonly TimedCall[]): FoundLoop[] => {
 
   for (let index = 1; index <= calls.length; index += 1) {
     const first = itemAt(calls, start);
+    const last = itemAt(calls, index - 1);
     const next = itemAt(calls, index);
 
-    if (first !== undefined && (next === undefined || !repeats(next, first))) {
+    if (
+      first !== undefined &&
+      last !== undefined &&
+      (next === undefined || !repeats(next, first))
+    ) {
       if (index - start >= LOOP_LENGTH) {
         found.push({
           first,
           length: index - start,
-          until: next?.startedAt ?? null,
+          until: last.nextAt ?? last.startedAt,
         });
       }
 
@@ -463,7 +477,13 @@ const toolLoopOf = (
     longest: loop.length,
     calls: loop.length,
     at: first.startedAt,
-    cost: costBetween(attempt.spending, first.startedAt, loop.until),
+    cost: costBetween(
+      attempt.spending.filter(
+        (each) => each.subagentId === first.call.subagentId,
+      ),
+      first.startedAt,
+      loop.until,
+    ),
   };
 };
 
