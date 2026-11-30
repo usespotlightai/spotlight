@@ -193,7 +193,7 @@ export const HandoverFor = {
 
     return ResolvedHandover.review(
       TaskNoteBody.of(
-        `The run handed over the task as done. ${closed}, and the task has no open pull request, so it did not finish. Reopen the pull request, or answer the task to have the station open a new one.`,
+        `The run handed over the task as done. ${closed}, and no open or merged pull request took its place, so the task did not finish. Reopen the pull request, or answer the task to have the station open a new one.`,
       ),
       handover.account,
       handover.attachments,

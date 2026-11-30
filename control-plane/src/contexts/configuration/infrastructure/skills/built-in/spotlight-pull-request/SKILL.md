@@ -26,8 +26,9 @@ Calling it again for a repository where one is already open, or merged,
 changes the title and body of that one, and answers with its address. Where
 the task's pull request was closed without merging, calling it opens a new one
 from the branch, and that is the task's pull request from then on. A task does
-not finish at the end of its line while its only pull requests were closed
-without merging, so open a new one before you hand it over as done.
+not finish at the end of its line while all its pull requests in a repository
+were closed without merging, so open a new one there before you hand it over
+as done.
 
 Without `--repository`, it changes the task's first pull request. Without
 `--body`, the body stays as it is. Call it again when the branch changes what

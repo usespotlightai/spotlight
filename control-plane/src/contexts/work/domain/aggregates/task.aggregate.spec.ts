@@ -1976,7 +1976,28 @@ describe('Task, what it is doing', () => {
             .pullRequestReopened(url);
 
           expect(both.openPullRequests).toEqual([url, next]);
+          expect(both.pullRequestStep(widgets)).toEqual({
+            kind: 'edit',
+            pullRequest: next,
+          });
           expect(() => Task.rehydrate({ ...both })).not.toThrow();
+        });
+
+        it('names a repository whose pull requests were all closed without merging as abandoned, whatever another repository holds', () => {
+          const docs = PullRequestUrl.of('https://github.com/acme/docs/pull/3');
+          const task = closed(true)
+            .recordPullRequest(RUN, docs, NOW, LINE)
+            .pullRequestClosed(docs, NOW, NOTHING_HELD);
+
+          expect(task.abandonedPullRequests).toEqual([docs]);
+          expect(
+            task.recordPullRequest(
+              RUN,
+              PullRequestUrl.of('https://github.com/acme/docs/pull/4'),
+              NOW,
+              LINE,
+            ).abandonedPullRequests,
+          ).toEqual([]);
         });
       });
 

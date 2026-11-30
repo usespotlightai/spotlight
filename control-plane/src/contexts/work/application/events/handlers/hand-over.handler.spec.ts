@@ -373,7 +373,25 @@ describe('HandOver', () => {
       expect(saved?.awaitingReview).toBe(true);
       expect(saved?.currentRunId).toBeNull();
       expect(saved?.notes[0]?.body.value).toBe(
-        'The run handed over the task as done. Its pull request https://github.com/acme/widgets/pull/40 was closed without merging, and the task has no open pull request, so it did not finish. Reopen the pull request, or answer the task to have the station open a new one.',
+        'The run handed over the task as done. Its pull request https://github.com/acme/widgets/pull/40 was closed without merging, and no open or merged pull request took its place, so the task did not finish. Reopen the pull request, or answer the task to have the station open a new one.',
+      );
+    });
+
+    it('puts it to a person where one repository merged and another’s pull request was closed without merging', async () => {
+      const docs = PullRequestUrl.of('https://github.com/acme/docs/pull/3');
+
+      await handOver(
+        run(false, { next: 'done', note: 'Merged.' }),
+        tasks(
+          closed(true)
+            .recordPullRequest(RunId.of('run_1'), docs, NOW, line())
+            .pullRequestClosed(docs, NOW, { line: null, ranksAtHeldMove: [] }),
+        ),
+      );
+
+      expect(saved?.finished).toBe(false);
+      expect(saved?.notes[0]?.body.value).toContain(
+        'Its pull request https://github.com/acme/docs/pull/3 was closed without merging',
       );
     });
 

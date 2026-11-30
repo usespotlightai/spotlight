@@ -1538,20 +1538,26 @@ export class Task extends EventRecorder {
       (each) => each.url.repository?.equals(repository) ?? false,
     );
 
+    const newestFirst = [...inRepository].reverse();
+
     return (
       (
-        inRepository.find((each) => each.open) ??
-        inRepository.find((each) => each.merged)
+        newestFirst.find((each) => each.open) ??
+        newestFirst.find((each) => each.merged)
       )?.url ?? null
     );
   }
 
   get abandonedPullRequests(): readonly PullRequestUrl[] {
-    const kept = this.ownedPullRequests.some(
-      (each) => each.open || each.merged,
-    );
+    return this.ownedPullRequests
+      .filter((each) => {
+        const repository = each.url.repository;
 
-    return kept ? [] : this.pullRequests;
+        return repository
+          ? this.pullRequestIn(repository) === null
+          : !each.open && !each.merged;
+      })
+      .map((each) => each.url);
   }
 
   pullRequestStep(repository: Repository): PullRequestStep {
