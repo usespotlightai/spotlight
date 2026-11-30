@@ -345,6 +345,53 @@ describe('OpenPullRequest', () => {
     expect(saved).toEqual([]);
   });
 
+  const closedOne = (merged: boolean) =>
+    task()
+      .recordPullRequest(
+        RUN,
+        PullRequestUrl.of('https://github.com/acme/widgets/pull/1'),
+        NOW,
+        delivery(),
+      )
+      .pullRequestClosed(
+        PullRequestUrl.of('https://github.com/acme/widgets/pull/1'),
+        NOW,
+        { line: null, ranksAtHeldMove: [] },
+        merged,
+      );
+
+  it('opens a new one where the one it opened was closed without merging, and records it beside the old one', async () => {
+    const { open, opened, edited, saved } = opening();
+
+    const answered = await open(closedOne(false), requested(null, 'again'));
+
+    expect(answered.url).toBe('https://github.com/acme/widgets/pull/7');
+    expect(edited).toEqual([]);
+    expect(opened.map((each) => each.branch)).toEqual([
+      'fix/fix-the-queue-task_1',
+    ]);
+    expect(saved[0]?.pullRequests.map((each) => each.value)).toEqual([
+      'https://github.com/acme/widgets/pull/1',
+      'https://github.com/acme/widgets/pull/7',
+    ]);
+    expect(saved[0]?.openPullRequests.map((each) => each.value)).toEqual([
+      'https://github.com/acme/widgets/pull/7',
+    ]);
+  });
+
+  it('edits a merged one rather than opening another', async () => {
+    const { open, opened, edited, saved } = opening();
+
+    const answered = await open(closedOne(true), requested(null, 'after'));
+
+    expect(answered.url).toBe('https://github.com/acme/widgets/pull/1');
+    expect(edited.map((each) => each.pullRequest.value)).toEqual([
+      'https://github.com/acme/widgets/pull/1',
+    ]);
+    expect(opened).toEqual([]);
+    expect(saved).toEqual([]);
+  });
+
   it('opens one in another repository the line works, beside the one already open', async () => {
     const already = task().recordPullRequest(
       RUN,

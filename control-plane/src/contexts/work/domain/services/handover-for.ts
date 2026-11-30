@@ -1,4 +1,5 @@
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
@@ -174,6 +175,29 @@ export const HandoverFor = {
     }
 
     return ResolvedHandover.review(TaskNoteBody.of(UNROUTED));
+  },
+
+  finishing(
+    handover: ResolvedHandover,
+    abandoned: readonly PullRequestUrl[],
+  ): ResolvedHandover {
+    if (handover.kind !== 'done' || abandoned.length === 0) {
+      return handover;
+    }
+
+    const named = abandoned.map((each) => each.value).join(', ');
+    const closed =
+      abandoned.length === 1
+        ? `Its pull request ${named} was closed without merging`
+        : `Its pull requests ${named} were closed without merging`;
+
+    return ResolvedHandover.review(
+      TaskNoteBody.of(
+        `The run handed over the task as done. ${closed}, and no open or merged pull request took its place, so the task did not finish. Reopen the pull request, or answer the task to have the station open a new one.`,
+      ),
+      handover.account,
+      handover.attachments,
+    );
   },
 
   exhausted(attempts: number, failure: RunFailureCode): ResolvedHandover {

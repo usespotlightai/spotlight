@@ -11,6 +11,7 @@ import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -502,6 +503,47 @@ describe('ChatPullRequestToolUse', () => {
     });
     expect(open).toHaveBeenCalledTimes(1);
     expect(created).toHaveLength(1);
+  });
+
+  it('opens a new pull request from the branch once the one it opened closed without merging, and answers a merged one', async () => {
+    const { tool, context, open, created, stored, put } = using();
+    const again = 'https://github.com/acme/web/pull/8';
+    const unheld = { line: null, ranksAtHeldMove: [] };
+    open
+      .mockResolvedValueOnce(opened(URL))
+      .mockResolvedValueOnce(opened(again));
+
+    await tool.call(context, INPUTS);
+    const id = created[0]?.id.value ?? '';
+    const first = stored(id);
+
+    if (!first) {
+      throw new Error('expected a stored task');
+    }
+
+    put(first.pullRequestClosed(PullRequestUrl.of(URL), NOW, unheld));
+
+    await expect(tool.call(context, INPUTS)).resolves.toMatchObject({
+      url: again,
+    });
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(stored(id)?.pullRequests.map((each) => each.value)).toEqual([
+      URL,
+      again,
+    ]);
+
+    const second = stored(id);
+
+    if (!second) {
+      throw new Error('expected a stored task');
+    }
+
+    put(second.pullRequestClosed(PullRequestUrl.of(again), NOW, unheld, true));
+
+    await expect(tool.call(context, INPUTS)).resolves.toMatchObject({
+      url: again,
+    });
+    expect(open).toHaveBeenCalledTimes(2);
   });
 
   it('creates no task when GitHub fails, and opens the pull request on a new try', async () => {
