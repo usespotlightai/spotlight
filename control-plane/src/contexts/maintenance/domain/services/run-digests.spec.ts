@@ -418,10 +418,9 @@ describe('the error of a failed call', () => {
     expect(new Set(kinds)).toEqual(new Set(['Tests failed']));
     expect(
       new Set(
-        [
-          '2 failed, 3 passed in 1.2s',
-          '1 failed, 40 passed in 0.50s',
-        ].map((each) => errorOf(each).kind),
+        ['2 failed, 3 passed in 1.2s', '1 failed, 40 passed in 0.50s'].map(
+          (each) => errorOf(each).kind,
+        ),
       ),
     ).toEqual(new Set(['failed']));
     expect(errorOf('Error: boom\nTests 1 failed (1)').kind).toBe('Error: boom');
