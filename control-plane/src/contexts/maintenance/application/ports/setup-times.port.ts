@@ -7,6 +7,7 @@ export interface SetupTimesWindow {
   readonly after: Date;
   readonly until: Date;
   readonly runs: number;
+  readonly shape: number;
 }
 
 export interface SetupTimesPort {

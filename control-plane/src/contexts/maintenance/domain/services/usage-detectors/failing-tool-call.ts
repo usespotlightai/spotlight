@@ -43,7 +43,12 @@ export const RUN_DIGEST_RETENTION_MS = 30 * DAY_MS;
 export const keepsDigestsFor = (retentionMs: number): boolean =>
   retentionMs >= FAILING_WITHIN_MS && retentionMs >= RULE.settle.withinMs;
 
-export const TOOL_CALLS_READ = { runs: 2_000 };
+export const FAILING_TOOL_CALL_DIGEST_SHAPE = 5;
+
+export const TOOL_CALLS_READ = {
+  runs: 2_000,
+  shape: FAILING_TOOL_CALL_DIGEST_SHAPE,
+};
 
 const QUOTED_EXAMPLES = 2;
 

@@ -1428,8 +1428,18 @@ describe('detecting failing tool calls', () => {
       'Implementation runs fail npm test on 3 tasks in 14 days: Timed out',
     ]);
     expect(toolCallReads).toEqual([
-      { after: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW, runs: 2_000 },
-      { after: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW, runs: 2_000 },
+      {
+        after: new Date(NOW.getTime() - 14 * DAY_MS),
+        until: NOW,
+        runs: 2_000,
+        shape: 5,
+      },
+      {
+        after: new Date(NOW.getTime() - 14 * DAY_MS),
+        until: NOW,
+        runs: 2_000,
+        shape: 5,
+      },
     ]);
   });
 

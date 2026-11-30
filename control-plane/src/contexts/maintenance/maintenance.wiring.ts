@@ -325,7 +325,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       context: DrizzleContext,
       runs: StationRunsPort,
       trails: RunTrailsPort,
-    ) => new StationDigestsReader(context, runs, trails, DIGEST_SHAPE),
+    ) => new StationDigestsReader(context, runs, trails),
   },
   {
     provide: FAILED_TOOL_CALLS,

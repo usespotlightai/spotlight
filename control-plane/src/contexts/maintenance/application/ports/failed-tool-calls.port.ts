@@ -7,6 +7,7 @@ export interface FailedToolCallsRead {
   readonly after: Date;
   readonly until: Date;
   readonly runs: number;
+  readonly shape: number;
 }
 
 export interface FailedToolCallsPort {

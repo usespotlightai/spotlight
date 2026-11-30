@@ -1,9 +1,16 @@
-import { RunDigest } from '@maintenance/domain/aggregates/run-digest.aggregate';
-import { RUN_DIGEST_RETENTION_MS } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
+import {
+  DIGEST_SHAPE,
+  RunDigest,
+} from '@maintenance/domain/aggregates/run-digest.aggregate';
+import {
+  FAILING_TOOL_CALL_DIGEST_SHAPE,
+  RUN_DIGEST_RETENTION_MS,
+} from '@maintenance/domain/services/usage-detectors/failing-tool-call';
 import {
   durationOf,
   keepsSetupTimesFor,
   runSetupOf,
+  SLOW_SETUP_DIGEST_SHAPE,
   SLOW_SETUP_SETTLE_WITHIN_MS,
   setupTimesReadSince,
   slowSetupFindings,
@@ -292,6 +299,12 @@ describe('the slow setup detector', () => {
   it('comes back early from a dismissal at 75% in setup, as a share never reaches twice its threshold', () => {
     expect(comebackMeasureOf('slow-setup', 50)).toBe(75);
     expect(comebackMeasureOf('cost-outlier', 0.64)).toBe(1.28);
+  });
+
+  it('reads digests from the shape that first kept setup times, and failing tool calls keep reading the older shape', () => {
+    expect(SLOW_SETUP_DIGEST_SHAPE).toBe(6);
+    expect(FAILING_TOOL_CALL_DIGEST_SHAPE).toBe(5);
+    expect(SLOW_SETUP_DIGEST_SHAPE).toBeLessThanOrEqual(DIGEST_SHAPE);
   });
 
   it('keeps its digests long enough to judge the runs after a fix', () => {

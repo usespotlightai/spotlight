@@ -30,7 +30,9 @@ const SLOW_SETUP_SHARE_PERCENT = 50;
 
 export const SLOW_SETUP_SETTLE_WITHIN_MS = 28 * DAY_MS;
 
-export const SETUP_TIMES_READ = { runs: 2_000 };
+export const SLOW_SETUP_DIGEST_SHAPE = 6;
+
+export const SETUP_TIMES_READ = { runs: 2_000, shape: SLOW_SETUP_DIGEST_SHAPE };
 
 const SHOWN_STEPS = 3;
 

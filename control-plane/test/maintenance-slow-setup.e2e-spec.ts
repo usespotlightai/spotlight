@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  FAILED_TOOL_CALLS,
+  type FailedToolCallsPort,
+} from '@maintenance/application/ports/failed-tool-calls.port';
+import {
   LINES,
   type LinesPort,
   type MaintainedLine,
@@ -11,7 +15,8 @@ import {
 } from '@maintenance/application/ports/setup-times.port';
 import { WORK, type WorkPort } from '@maintenance/application/ports/work.port';
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
-import { DIGEST_SHAPE } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import { FAILING_TOOL_CALL_DIGEST_SHAPE } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
+import { SLOW_SETUP_DIGEST_SHAPE } from '@maintenance/domain/services/usage-detectors/slow-setup';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
@@ -519,14 +524,19 @@ describe('maintenance from runs that spend most of their time in setup', () => {
     expect((await setupPattern()).state).toBe('resolved');
   }, 120_000);
 
-  it('reads a station as not yet digested while a run has no digest of the current shape', async () => {
+  it('reads a station as not yet digested while a run has no digest with setup times, while failing tool calls still count that digest', async () => {
     const times = app.get<SetupTimesPort>(SETUP_TIMES);
     const place = {
       workspaceId: team.workspaceId,
       teamId: team.teamId,
       stationId: StationId.of(stationId),
     };
-    const window = { after: new Date(0), until: clock.now(), runs: 1_000 };
+    const window = {
+      after: new Date(0),
+      until: clock.now(),
+      runs: 1_000,
+      shape: SLOW_SETUP_DIGEST_SHAPE,
+    };
 
     expect((await times.timedBetween(place, window)).kind).toBe('read');
 
@@ -542,11 +552,21 @@ describe('maintenance from runs that spend most of their time in setup', () => {
     await rebuiltAll();
     await db
       .update(schema.runDigest)
-      .set({ shape: DIGEST_SHAPE - 1 })
+      .set({ shape: FAILING_TOOL_CALL_DIGEST_SHAPE })
       .where(eq(schema.runDigest.runId, runId));
     expect(await times.timedBetween(place, window)).toEqual({
       kind: 'undigested',
     });
+    expect(
+      (
+        await app
+          .get<FailedToolCallsPort>(FAILED_TOOL_CALLS)
+          .failedBetween(place, {
+            ...window,
+            shape: FAILING_TOOL_CALL_DIGEST_SHAPE,
+          })
+      ).kind,
+    ).toBe('read');
 
     await rebuiltAll();
     const read = await times.timedBetween(place, window);

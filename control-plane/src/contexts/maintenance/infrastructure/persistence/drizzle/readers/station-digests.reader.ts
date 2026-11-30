@@ -31,12 +31,16 @@ export class StationDigestsReader {
     private readonly context: DrizzleContext,
     private readonly runs: StationRunsPort,
     private readonly trails: RunTrailsPort,
-    private readonly shape: number,
   ) {}
 
   async between(
     place: UsageRunsPlace,
-    read: { readonly after: Date; readonly until: Date; readonly runs: number },
+    read: {
+      readonly after: Date;
+      readonly until: Date;
+      readonly runs: number;
+      readonly shape: number;
+    },
   ): Promise<StationDigests> {
     const runs = await this.runs.between(place, {
       after: read.after,
@@ -53,7 +57,7 @@ export class StationDigestsReader {
       this.trails.recordedAttemptsOf(runIds),
       this.digestsOf(runIds.map((each) => each.value)),
     ]);
-    const digests = stored.filter((each) => each.shape >= this.shape);
+    const digests = stored.filter((each) => each.shape >= read.shape);
     const keys = new Set(digests.map((each) => each.key));
     const undigested = runIds.some((runId) =>
       (recorded.get(runId.value) ?? []).some(
