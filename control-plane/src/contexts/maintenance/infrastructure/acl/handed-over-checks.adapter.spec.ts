@@ -94,7 +94,7 @@ describe('the handed-over checks of a station', () => {
 
     expect(
       await checks.failedBetween(PLACE, read({ runs: 3, perCheck: 2 })),
-    ).toEqual({ kind: 'cut' });
+    ).toEqual({ kind: 'cut', cap: { most: 3, of: 'runs' } });
   });
 
   it('is cut when one check fails more often than it reads, and not for another check', async () => {
@@ -105,7 +105,10 @@ describe('the handed-over checks of a station', () => {
         runs,
         failures: [failureOf(0), failureOf(1), failureOf(2)],
       }).failedBetween(PLACE, read({ runs: 10, perCheck: 2 })),
-    ).toEqual({ kind: 'cut' });
+    ).toEqual({
+      kind: 'cut',
+      cap: { most: 2, of: 'failures of one check' },
+    });
     expect(
       (
         await checksOf({

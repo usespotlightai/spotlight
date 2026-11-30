@@ -507,10 +507,10 @@ describe('maintenance from checks that fail after hand-over', () => {
     ]);
     expect(
       await checks.failedBetween(place, { ...window, runs: 9, perCheck: 100 }),
-    ).toEqual({ kind: 'cut' });
+    ).toEqual({ kind: 'cut', cap: { most: 9, of: 'runs' } });
     expect(
       await checks.failedBetween(place, { ...window, runs: 100, perCheck: 4 }),
-    ).toEqual({ kind: 'cut' });
+    ).toEqual({ kind: 'cut', cap: { most: 4, of: 'failures of one check' } });
     expect(
       (await checks.failedBetween(place, { ...window, runs: 10, perCheck: 5 }))
         .kind,

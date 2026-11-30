@@ -90,6 +90,8 @@ const findings = (failures: readonly FailedCheck[], now = NOW) =>
     }),
   );
 
+const CUT = { kind: 'cut', cap: { most: 2_000, of: 'runs' } } as const;
+
 const WAITING = { runs: 0, tasks: 0, waitingFor: 'window-end' } as const;
 
 const foundOn = (failures: readonly FailedCheck[]): UsageFinding => {
@@ -107,7 +109,7 @@ const settling = (input: {
 }) =>
   checksAfterHandOverSettling({
     station: STATION,
-    read: input.failures === 'cut' ? { kind: 'cut' } : read(input.failures),
+    read: input.failures === 'cut' ? CUT : read(input.failures),
     names: NAMES,
     finding: input.finding,
     progress: WAITING,
@@ -206,14 +208,14 @@ describe('the checks after hand-over detector', () => {
     expect(
       checksAfterHandOverFindings({
         station: STATION,
-        read: { kind: 'cut' },
+        read: CUT,
         names: NAMES,
         now: NOW,
       }),
     ).toEqual({ kind: 'unmeasured' });
-    expect(
-      checksTasksToName({ read: { kind: 'cut' }, now: NOW, settling: [] }),
-    ).toEqual([]);
+    expect(checksTasksToName({ read: CUT, now: NOW, settling: [] })).toEqual(
+      [],
+    );
   });
 
   it('reads back to the oldest fix it settles, or 14 days', () => {

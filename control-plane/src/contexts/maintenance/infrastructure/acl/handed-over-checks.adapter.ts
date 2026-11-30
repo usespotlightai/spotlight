@@ -32,7 +32,7 @@ export class HandedOverChecks implements HandedOverChecksPort {
     );
 
     if (runs.length > read.runs) {
-      return { kind: 'cut' };
+      return { kind: 'cut', cap: { most: read.runs, of: 'runs' } };
     }
 
     const byId = new Map(runs.map((each) => [each.runId, each]));
@@ -49,7 +49,10 @@ export class HandedOverChecks implements HandedOverChecksPort {
     }
 
     if ([...perCheck.values()].some((count) => count > read.perCheck)) {
-      return { kind: 'cut' };
+      return {
+        kind: 'cut',
+        cap: { most: read.perCheck, of: 'failures of one check' },
+      };
     }
 
     return {

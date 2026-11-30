@@ -10,6 +10,11 @@ export interface FailedCheck {
   readonly output: string;
 }
 
+interface ChecksReadCap {
+  readonly most: number;
+  readonly of: 'runs' | 'failures of one check';
+}
+
 export type ChecksRead =
   | { readonly kind: 'read'; readonly failures: readonly FailedCheck[] }
-  | { readonly kind: 'cut' };
+  | { readonly kind: 'cut'; readonly cap: ChecksReadCap };
