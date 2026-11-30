@@ -7,6 +7,10 @@ import {
   type WorkspaceAccessPort,
 } from '@identity/application/ports/workspace-access.port';
 import {
+  LINE_HAND_OFFS,
+  type LineHandOffsPort,
+} from '@insights/application/ports/line-hand-offs.port';
+import {
   STATION_RUN_COUNTS,
   type StationRunCountsPort,
 } from '@insights/application/ports/station-run-counts.port';
@@ -29,6 +33,10 @@ import {
   CORRECTION_GROUPER,
   type CorrectionGrouperPort,
 } from '@maintenance/application/ports/correction-grouper.port';
+import {
+  HAND_OFFS,
+  type HandOffsPort,
+} from '@maintenance/application/ports/hand-offs.port';
 import {
   HELD_RUNS,
   type HeldRunsPort,
@@ -92,6 +100,7 @@ import {
   TASK_GROUPINGS,
   type TaskGroupingRepository,
 } from '@maintenance/domain/repositories/task-grouping.repository';
+import { HandOffs } from '@maintenance/infrastructure/acl/hand-offs.adapter';
 import { HeldRuns } from '@maintenance/infrastructure/acl/held-runs.adapter';
 import { Lines } from '@maintenance/infrastructure/acl/lines.adapter';
 import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.adapter';
@@ -222,6 +231,11 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: USAGE_RUNS,
     inject: [STATION_RUN_USAGE],
     useFactory: (runs: StationRunUsagePort) => new UsageRuns(runs),
+  },
+  {
+    provide: HAND_OFFS,
+    inject: [LINE_HAND_OFFS],
+    useFactory: (runs: LineHandOffsPort) => new HandOffs(runs),
   },
   {
     provide: CORRECTION_GROUPER,
@@ -377,15 +391,36 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: DetectUsagePatterns,
-    inject: [PATTERNS, USAGE_RUNS, LINES, ID_GENERATOR, CLOCK, ERROR_REPORTS],
+    inject: [
+      PATTERNS,
+      USAGE_RUNS,
+      HAND_OFFS,
+      CORRECTIONS,
+      LINES,
+      ID_GENERATOR,
+      CLOCK,
+      ERROR_REPORTS,
+    ],
     useFactory: (
       patterns: PatternRepository,
       runs: UsageRunsPort,
+      handOffs: HandOffsPort,
+      corrections: CorrectionRepository,
       lines: LinesPort,
       ids: IdGeneratorPort,
       clock: ClockPort,
       reports: ErrorReportsPort,
-    ) => new DetectUsagePatterns(patterns, runs, lines, ids, clock, reports),
+    ) =>
+      new DetectUsagePatterns(
+        patterns,
+        runs,
+        handOffs,
+        corrections,
+        lines,
+        ids,
+        clock,
+        reports,
+      ),
   },
   {
     provide: PatternReactions,

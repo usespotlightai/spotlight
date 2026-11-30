@@ -1,3 +1,9 @@
+import { UsageReadCutError } from '@maintenance/application/errors/usage-read-cut.error';
+import type {
+  HandOffsPort,
+  SentBackRead,
+  TaskRunsRead,
+} from '@maintenance/application/ports/hand-offs.port';
 import type {
   LinesPort,
   MaintainedLine,
@@ -8,9 +14,13 @@ import type {
   UsageRunsPort,
 } from '@maintenance/application/ports/usage-runs.port';
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
+import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
+import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import type { HandOffRun } from '@maintenance/domain/value-objects/hand-off-run';
 import type {
   UsageRun,
   UsageRunsKept,
@@ -121,6 +131,13 @@ const detection = (input: {
   patterns: Patterns;
   runs: Readonly<Record<string, readonly UsageRun[]>>;
   afterFix?: readonly UsageRun[];
+  handOffs?: readonly HandOffRun[];
+  handOffReads?: (SentBackRead | TaskRunsRead)[];
+  handOffsCut?: {
+    readonly at: StationId;
+    readonly read: 'sent-back' | 'task-runs';
+  };
+  corrections?: readonly Correction[];
   line?: MaintainedLine;
   reported?: unknown[];
   reads?: [UsageRunsPlace, LatestRunsRead][];
@@ -154,9 +171,48 @@ const detection = (input: {
   };
   let id = 0;
 
+  let readingAt: StationId | null = null;
+  const cutAt = (read: 'sent-back' | 'task-runs') =>
+    readingAt !== null &&
+    input.handOffsCut?.read === read &&
+    input.handOffsCut.at.equals(readingAt);
+  const handOffs: HandOffsPort = {
+    sentBack: async (_place, read) => {
+      input.handOffReads?.push(read);
+      readingAt = read.stationId;
+      return {
+        runs: (input.handOffs ?? []).filter(
+          (each) =>
+            each.stationId.equals(read.stationId) &&
+            each.sentBackAt !== null &&
+            each.sentBackAt.getTime() >= read.from.getTime() &&
+            each.sentBackAt.getTime() <= read.until.getTime(),
+        ),
+        cut: cutAt('sent-back'),
+      };
+    },
+    ofTasks: async (_place, read) => {
+      input.handOffReads?.push(read);
+      return {
+        runs: (input.handOffs ?? []).filter((each) =>
+          read.taskIds.some((taskId) => taskId.equals(each.taskId)),
+        ),
+        cut: cutAt('task-runs'),
+      };
+    },
+  };
+  const corrections = partial<CorrectionRepository>({
+    ofTasks: async (taskIds) =>
+      (input.corrections ?? []).filter((each) =>
+        taskIds.some((taskId) => taskId.equals(each.taskId)),
+      ),
+  });
+
   return new DetectUsagePatterns(
     input.patterns.port,
     runs,
+    handOffs,
+    corrections,
     lines,
     {
       generate: () => {
@@ -586,5 +642,324 @@ describe('detecting usage patterns', () => {
       [known.id, true],
     ]);
     expect(patterns.stored.size).toBe(0);
+  });
+});
+
+const DAY_MS = 24 * HOUR_MS;
+
+let handedOff = 0;
+
+const handOffRun = (
+  task: string,
+  station: StationId,
+  at: number,
+  change: Partial<HandOffRun> = {},
+): HandOffRun => {
+  handedOff += 1;
+  return {
+    runId: RunId.of(`handoff_${String(handedOff).padStart(4, '0')}`),
+    taskId: TaskId.of(task),
+    stationId: station,
+    beganAt: new Date(at),
+    passed: null,
+    sentBackAt: null,
+    ...change,
+  };
+};
+
+const bounced = (task: string, at: number): HandOffRun[] => [
+  handOffRun(task, BUILD.id, at, {
+    passed: { to: REVIEW.id, at: new Date(at + HOUR_MS) },
+  }),
+  handOffRun(task, REVIEW.id, at + 2 * HOUR_MS, {
+    sentBackAt: new Date(at + 3 * HOUR_MS),
+  }),
+  handOffRun(task, BUILD.id, at + 4 * HOUR_MS),
+];
+
+const bouncedOn = (tasks: number, at: number): HandOffRun[] =>
+  Array.from({ length: tasks }, (_, index) =>
+    bounced(`bounce_${index}`, at + index * HOUR_MS),
+  ).flat();
+
+const sentBack = (
+  run: HandOffRun,
+  text: string,
+  source: 'sent-back' | 'message' = 'sent-back',
+) =>
+  Correction.noted({
+    id: CorrectionId.of(`corr_${run.runId.value}_${source}`),
+    workspaceId: LINE.workspaceId,
+    teamId: LINE.teamId,
+    lineId: LINE.id,
+    stationId: run.stationId,
+    taskId: run.taskId,
+    runId: run.runId,
+    source,
+    key: `note:${run.runId.value}:${source}`,
+    text,
+    place: null,
+    pair: null,
+    notePosition: 1,
+    author: null,
+    at: run.beganAt,
+  });
+
+const HAND_OFF_KEY = 'usage:hand-off-bounce:station_build:station_review';
+
+describe('detecting hand-off bounces', () => {
+  it('adds a pattern for a pair of stations that bounces on 3 tasks, with the send-back reasons as quotes', async () => {
+    const patterns = new Patterns();
+    const handOffs = bouncedOn(3, NOW.getTime() - 3 * DAY_MS);
+    const [, sent] = handOffs;
+    const handOffReads: (SentBackRead | TaskRunsRead)[] = [];
+
+    await detection({
+      patterns,
+      runs: {},
+      handOffs,
+      handOffReads,
+      corrections: [
+        sentBack(sent, 'The migration is missing.'),
+        sentBack(sent, 'Just a message.', 'message'),
+      ],
+    }).sweep();
+
+    const pattern = patterns.stored.get(HAND_OFF_KEY);
+    expect(pattern?.state).toBe('surfaced');
+    expect(pattern?.type).toBe('process');
+    expect(
+      pattern?.evidence.source === 'usage'
+        ? pattern.evidence.finding.examples.map((each) => each.note)
+        : [],
+    ).toEqual([
+      '“The migration is missing.”',
+      'Sent back with no reason given',
+      'Sent back with no reason given',
+    ]);
+    const window = { from: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW };
+    expect(handOffReads).toEqual([
+      { stationId: BUILD.id, ...window, cap: 1_000 },
+      { taskIds: [], cap: 5_000 },
+      { stationId: REVIEW.id, ...window, cap: 1_000 },
+      {
+        taskIds: ['bounce_0', 'bounce_1', 'bounce_2'].map((each) =>
+          TaskId.of(each),
+        ),
+        cap: 5_000,
+      },
+    ]);
+  });
+
+  it('changes nothing when it sweeps the same runs again', async () => {
+    const patterns = new Patterns();
+    const handOffs = bouncedOn(3, NOW.getTime() - 3 * DAY_MS);
+
+    await detection({ patterns, runs: {}, handOffs }).sweep();
+    const [first] = patterns.stored.values();
+    first.pullEvents();
+    await detection({ patterns, runs: {}, handOffs }).sweep();
+
+    expect(patterns.saved).toEqual([]);
+    expect(patterns.stored.get(HAND_OFF_KEY)).toBe(first);
+  });
+
+  it('settles a pattern the team took by the bounces in the 14 days after', async () => {
+    const patterns = new Patterns();
+    await detection({
+      patterns,
+      runs: {},
+      handOffs: bouncedOn(3, NOW.getTime() - 3 * DAY_MS),
+    }).sweep();
+    const taken = patterns.stored
+      .get(HAND_OFF_KEY)
+      ?.filed({ kind: 'team' }, NOW);
+    if (!taken) {
+      throw new Error('no hand-off pattern');
+    }
+    patterns.stored.set(HAND_OFF_KEY, taken);
+    const afterFix = bouncedOn(1, NOW.getTime() + HOUR_MS);
+    const handOffReads: (SentBackRead | TaskRunsRead)[] = [];
+
+    await detection({
+      patterns,
+      runs: {},
+      handOffs: afterFix,
+      handOffReads,
+      now: new Date(NOW.getTime() + DAY_MS),
+    }).sweep();
+
+    expect(handOffReads[0]).toEqual({
+      stationId: REVIEW.id,
+      from: NOW,
+      until: new Date(NOW.getTime() + DAY_MS),
+      cap: 1_000,
+    });
+    expect(handOffReads[2]).toEqual({
+      stationId: BUILD.id,
+      from: new Date(NOW.getTime() - 13 * DAY_MS),
+      until: new Date(NOW.getTime() + DAY_MS),
+      cap: 1_000,
+    });
+    expect(progressOf(patterns.stored.get(HAND_OFF_KEY))).toEqual({
+      runs: 1,
+      waitingFor: 'window-end',
+    });
+
+    await detection({
+      patterns,
+      runs: {},
+      handOffs: afterFix,
+      now: new Date(NOW.getTime() + 14 * DAY_MS),
+    }).sweep();
+
+    expect(patterns.stored.get(HAND_OFF_KEY)?.state).toBe('resolved');
+  });
+
+  it('opens a pattern the team took again when it bounces on 3 tasks after', async () => {
+    const patterns = new Patterns();
+    await detection({
+      patterns,
+      runs: {},
+      handOffs: bouncedOn(3, NOW.getTime() - 3 * DAY_MS),
+    }).sweep();
+    const taken = patterns.stored
+      .get(HAND_OFF_KEY)
+      ?.filed({ kind: 'team' }, NOW);
+    if (!taken) {
+      throw new Error('no hand-off pattern');
+    }
+    patterns.stored.set(HAND_OFF_KEY, taken);
+
+    await detection({
+      patterns,
+      runs: {},
+      handOffs: bouncedOn(3, NOW.getTime() + HOUR_MS),
+      now: new Date(NOW.getTime() + 2 * DAY_MS),
+    }).sweep();
+
+    expect(patterns.stored.get(HAND_OFF_KEY)?.state).toBe('surfaced');
+  });
+
+  it('neither adds nor measures a pair on a read cut short, and measures the other pairs', async () => {
+    const at = NOW.getTime() - 3 * DAY_MS;
+    const back = (task: string) => [
+      handOffRun(task, REVIEW.id, at, {
+        passed: { to: BUILD.id, at: new Date(at + HOUR_MS) },
+      }),
+      handOffRun(task, BUILD.id, at + 2 * HOUR_MS, {
+        sentBackAt: new Date(at + 3 * HOUR_MS),
+      }),
+      handOffRun(task, REVIEW.id, at + 4 * HOUR_MS),
+    ];
+    const handOffs = [
+      ...bouncedOn(3, at),
+      ...back('back_a'),
+      ...back('back_b'),
+      ...back('back_c'),
+    ];
+
+    for (const read of ['sent-back', 'task-runs'] as const) {
+      const patterns = new Patterns();
+      await detection({
+        patterns,
+        runs: {},
+        handOffs,
+        handOffsCut: { at: REVIEW.id, read },
+      }).sweep();
+
+      expect([...patterns.stored.keys()]).toEqual([
+        'usage:hand-off-bounce:station_review:station_build',
+      ]);
+    }
+
+    const patterns = new Patterns();
+    await detection({ patterns, runs: {}, handOffs }).sweep();
+    patterns.saved.length = 0;
+
+    await detection({
+      patterns,
+      runs: {},
+      handOffs: back('back_d'),
+      handOffsCut: { at: REVIEW.id, read: 'sent-back' },
+      now: new Date(NOW.getTime() + DAY_MS),
+    }).sweep();
+
+    expect(patterns.saved).toEqual([]);
+    expect(patterns.stored.get(HAND_OFF_KEY)?.state).toBe('surfaced');
+  });
+
+  it('reports each read cut short, naming the line, the detector and the cap', async () => {
+    const reported: unknown[] = [];
+
+    await detection({
+      patterns: new Patterns(),
+      runs: {},
+      handOffs: bouncedOn(3, NOW.getTime() - 3 * DAY_MS),
+      handOffsCut: { at: REVIEW.id, read: 'task-runs' },
+      reported,
+    }).sweep();
+
+    expect(reported).toEqual([
+      new UsageReadCutError({
+        detector: 'hand-off-bounce',
+        lineId: 'line_1',
+        stationId: 'station_review',
+        cap: 5_000,
+      }),
+    ]);
+    expect(String(reported[0])).toContain(
+      'hand-off-bounce read of line line_1 at station station_review reached its cap of 5000 runs',
+    );
+  });
+
+  it('keeps a pattern the team took waiting on a read cut short, and withdraws it once its window ends', async () => {
+    const patterns = new Patterns();
+    await detection({
+      patterns,
+      runs: {},
+      handOffs: bouncedOn(3, NOW.getTime() - 3 * DAY_MS),
+    }).sweep();
+    const taken = patterns.stored
+      .get(HAND_OFF_KEY)
+      ?.filed({ kind: 'team' }, NOW);
+    if (!taken) {
+      throw new Error('no hand-off pattern');
+    }
+    patterns.stored.set(HAND_OFF_KEY, taken);
+    const cutAt = (now: Date) =>
+      detection({
+        patterns,
+        runs: {},
+        handOffs: bouncedOn(3, NOW.getTime() + HOUR_MS),
+        handOffsCut: { at: REVIEW.id, read: 'task-runs' },
+        now,
+      }).sweep();
+
+    await cutAt(new Date(NOW.getTime() + 2 * DAY_MS));
+
+    expect(patterns.stored.get(HAND_OFF_KEY)).toBe(taken);
+
+    await cutAt(new Date(NOW.getTime() + 14 * DAY_MS));
+
+    expect(patterns.stored.has(HAND_OFF_KEY)).toBe(false);
+  });
+
+  it('withdraws a hand-off pattern once the station it hands off to leaves the line', async () => {
+    const patterns = new Patterns();
+    await detection({
+      patterns,
+      runs: {},
+      handOffs: bouncedOn(3, NOW.getTime() - 3 * DAY_MS),
+    }).sweep();
+
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+    }).sweep();
+
+    expect(patterns.stored.has(HAND_OFF_KEY)).toBe(false);
+    expect(patterns.saved.map((each) => each.isWithdrawn)).toEqual([true]);
   });
 });

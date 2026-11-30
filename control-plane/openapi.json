@@ -36220,7 +36220,8 @@
         "enum": [
           "task",
           "search",
-          "memory"
+          "memory",
+          "team"
         ]
       },
       "PatternRouteResponseDto": {
@@ -36403,10 +36404,19 @@
           },
           "route": {
             "nullable": true,
+            "description": "Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox",
             "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/PatternRouteResponseDto"
+              }
+            ]
+          },
+          "filesTo": {
+            "description": "Where filing it sends the fix",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternRouteKind"
               }
             ]
           },
@@ -36454,6 +36464,7 @@
           "fixingSince",
           "dismissedUntil",
           "route",
+          "filesTo",
           "source",
           "historyCheck",
           "fix"
@@ -36598,11 +36609,91 @@
           "corrections"
         ]
       },
+      "UsageWaitingFor": {
+        "type": "string",
+        "enum": [
+          "runs-on-new-config",
+          "runs",
+          "another-task",
+          "time"
+        ],
+        "description": "What it waits for: runs-on-new-config while only runs on a station config other than the one it was found on count, runs once every run since the fix counts, another-task while its runs come from one task, time while the finding names no station config and no run counts before everyRunCountsAt"
+      },
+      "UsageSettlingByRunsResponseDto": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "string",
+            "enum": [
+              "runs"
+            ],
+            "description": "It settles on a number of runs after the fix"
+          },
+          "runs": {
+            "type": "number",
+            "example": 3,
+            "description": "The priced runs since the fix that count towards settling"
+          },
+          "needs": {
+            "type": "number",
+            "example": 10,
+            "description": "The runs it needs to settle"
+          },
+          "waitingFor": {
+            "description": "What it waits for: runs-on-new-config while only runs on a station config other than the one it was found on count, runs once every run since the fix counts, another-task while its runs come from one task, time while the finding names no station config and no run counts before everyRunCountsAt",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UsageWaitingFor"
+              }
+            ]
+          },
+          "everyRunCountsAt": {
+            "type": "string",
+            "example": "2026-12-12T10:00:00.000Z",
+            "description": "From when every run since the fix counts, on any config"
+          }
+        },
+        "required": [
+          "window",
+          "runs",
+          "needs",
+          "waitingFor",
+          "everyRunCountsAt"
+        ]
+      },
+      "UsageSettlingByTimeResponseDto": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "string",
+            "enum": [
+              "time"
+            ],
+            "description": "It settles when a set time after the fix passes under its threshold"
+          },
+          "runs": {
+            "type": "number",
+            "example": 1,
+            "description": "The runs since the fix that count against it"
+          },
+          "settlesAt": {
+            "type": "string",
+            "example": "2026-12-12T10:00:00.000Z",
+            "description": "When it settles if it stays under its threshold until then"
+          }
+        },
+        "required": [
+          "window",
+          "runs",
+          "settlesAt"
+        ]
+      },
       "UsageDetector": {
         "type": "string",
         "enum": [
           "cost-outlier",
-          "unused-skill"
+          "unused-skill",
+          "hand-off-bounce"
         ]
       },
       "UsageFactResponseDto": {
@@ -36642,6 +36733,12 @@
       "UsageFindingResponseDto": {
         "type": "object",
         "properties": {
+          "proposal": {
+            "type": "string",
+            "nullable": true,
+            "example": "Agree on what work from Implementation must have before Review takes it",
+            "description": "The change it proposes to the team, when it goes to the team"
+          },
           "facts": {
             "description": "What the runs show: the measure against its baseline, the token split, model and effort",
             "type": "array",
@@ -36658,52 +36755,9 @@
           }
         },
         "required": [
+          "proposal",
           "facts",
           "examples"
-        ]
-      },
-      "UsageWaitingFor": {
-        "type": "string",
-        "enum": [
-          "runs-on-new-config",
-          "runs",
-          "another-task",
-          "time"
-        ],
-        "description": "What it waits for: runs-on-new-config while only runs on a station config other than the one it was found on count, runs once every run since the fix counts, another-task while its runs come from one task, time while the finding names no station config and no run counts before everyRunCountsAt"
-      },
-      "UsageSettlingResponseDto": {
-        "type": "object",
-        "properties": {
-          "runs": {
-            "type": "number",
-            "example": 3,
-            "description": "The priced runs since the fix that count towards settling"
-          },
-          "needs": {
-            "type": "number",
-            "example": 10,
-            "description": "The runs it needs to settle"
-          },
-          "waitingFor": {
-            "description": "What it waits for: runs-on-new-config while only runs on a station config other than the one it was found on count, runs once every run since the fix counts, another-task while its runs come from one task, time while the finding names no station config and no run counts before everyRunCountsAt",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/UsageWaitingFor"
-              }
-            ]
-          },
-          "everyRunCountsAt": {
-            "type": "string",
-            "example": "2026-12-12T10:00:00.000Z",
-            "description": "From when every run since the fix counts, on any config"
-          }
-        },
-        "required": [
-          "runs",
-          "needs",
-          "waitingFor",
-          "everyRunCountsAt"
         ]
       },
       "PatternFromUsageResponseDto": {
@@ -36782,10 +36836,19 @@
           },
           "route": {
             "nullable": true,
+            "description": "Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox",
             "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/PatternRouteResponseDto"
+              }
+            ]
+          },
+          "filesTo": {
+            "description": "Where filing it sends the fix",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternRouteKind"
               }
             ]
           },
@@ -36812,14 +36875,16 @@
             "$ref": "#/components/schemas/UsageFindingResponseDto"
           },
           "settling": {
-            "nullable": true,
-            "description": "How far the fix is from settling. Null when it is not fixing",
-            "type": "object",
-            "allOf": [
+            "oneOf": [
               {
-                "$ref": "#/components/schemas/UsageSettlingResponseDto"
+                "$ref": "#/components/schemas/UsageSettlingByRunsResponseDto"
+              },
+              {
+                "$ref": "#/components/schemas/UsageSettlingByTimeResponseDto"
               }
-            ]
+            ],
+            "nullable": true,
+            "description": "How far the fix is from settling. Null when it is not fixing"
           }
         },
         "required": [
@@ -36839,6 +36904,7 @@
           "fixingSince",
           "dismissedUntil",
           "route",
+          "filesTo",
           "source",
           "detector",
           "stationId",

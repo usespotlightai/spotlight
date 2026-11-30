@@ -23,8 +23,8 @@ const EVIDENCE = RULE.evidence;
 const UNUSED_SKILL_LATEST_RUNS = EVIDENCE.runs * 2;
 
 const UNUSED_SKILL_SETTLE_READ = {
-  runs: RULE.settleRuns * 2,
-  cap: RULE.settleRuns * 10,
+  runs: RULE.settle.runs * 2,
+  cap: RULE.settle.runs * 10,
 };
 
 interface ReadKnownRun extends UsageRun {
@@ -73,6 +73,7 @@ const findingOf = (input: {
     detector: 'unused-skill',
     stationId: station.id,
     subject: skill,
+    proposal: null,
     summary: input.afterFix
       ? `${station.name} still had the skill ${skill} on ${runs.length} runs in a row after the fix, and none of them read it`
       : `${station.name} had the skill ${skill} on ${runs.length} runs in a row, and none of them read it`,
@@ -148,8 +149,8 @@ const progressOf = (
   runs: number,
   onAnyConfig: boolean,
 ): UsageSettlingProgress => {
-  if (runs >= RULE.settleRuns) {
-    return { runs: RULE.settleRuns, waitingFor: 'another-task' };
+  if (runs >= RULE.settle.runs) {
+    return { runs: RULE.settle.runs, waitingFor: 'another-task' };
   }
 
   return { runs, waitingFor: onAnyConfig ? 'runs' : 'runs-on-new-config' };
@@ -180,7 +181,7 @@ export const unusedSkillSettling: UsageDetection['settling'] = (input) => {
 
     unused.push(each);
 
-    if (unused.length >= RULE.settleRuns && meetsEvidence(unused)) {
+    if (unused.length >= RULE.settle.runs && meetsEvidence(unused)) {
       return {
         kind: 'over',
         finding: findingOf({

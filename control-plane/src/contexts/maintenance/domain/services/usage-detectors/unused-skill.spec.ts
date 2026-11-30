@@ -5,6 +5,7 @@ import {
   unusedSkillSettling,
 } from '@maintenance/domain/services/usage-detectors/unused-skill';
 import { settleScopeOf } from '@maintenance/domain/services/usage-detectors/usage-detection';
+import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
 import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { UsageRun } from '@maintenance/domain/value-objects/usage-run';
 import { itemAt } from '@shared-kernel/domain/item-at';
@@ -196,7 +197,12 @@ describe('settling an unused skill after its fix', () => {
   const FIXED = new Date(NOW.getTime() - 24 * HOUR_MS);
 
   const scopeOf = (finding: UsageFinding, now = NOW) =>
-    settleScopeOf({ finding, fixingSince: FIXED, now });
+    settleScopeOf({
+      window: USAGE_DETECTOR_RULES['unused-skill'].settle,
+      finding,
+      fixingSince: FIXED,
+      now,
+    });
 
   const settled = (afterFix: readonly UsageRun[], scope = scopeOf(unused())) =>
     unusedSkillSettling({

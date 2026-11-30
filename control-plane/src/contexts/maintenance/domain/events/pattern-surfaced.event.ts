@@ -17,6 +17,7 @@ export type SurfacedEvidence =
       readonly detector: UsageDetector;
       readonly runs: number;
       readonly tasks: number;
+      readonly proposal: string | null;
     };
 
 export class PatternSurfaced implements DomainEvent {

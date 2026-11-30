@@ -13,35 +13,35 @@ import {
 const detailOf = (record: Parameters<typeof patternDetailOf>[0]) =>
   patternDetailOf(record, Object.values(patternRecords()));
 
-const ROUTES = {
-  codebase: 'task',
-  station: 'search',
-  process: 'memory',
-} as const;
-
 const filed = (pattern: Pattern): Pattern => {
   const state: Pattern['state'] =
-    pattern.type === 'codebase' ? 'filed' : 'fixing';
+    pattern.filesTo === 'task' ? 'filed' : 'fixing';
   const route = {
-    kind: ROUTES[pattern.type],
-    taskId: pattern.type === 'codebase' ? 'task_billing' : null,
+    kind: pattern.filesTo,
+    taskId: pattern.filesTo === 'task' ? 'task_billing' : null,
     memoryId: null,
   };
 
-  return pattern.source === 'usage'
-    ? {
-        ...pattern,
-        state,
-        route,
-        fixingSince: hoursAgo(0),
-        settling: {
-          runs: 0,
-          needs: 10,
-          waitingFor: 'runs-on-new-config',
-          everyRunCountsAt: daysAgo(-14),
-        },
-      }
-    : { ...pattern, state, route };
+  if (pattern.source === 'corrections') {
+    return { ...pattern, state, route };
+  }
+
+  return {
+    ...pattern,
+    state,
+    route,
+    fixingSince: hoursAgo(0),
+    settling:
+      pattern.filesTo === 'team'
+        ? { window: 'time', runs: 0, settlesAt: daysAgo(-14) }
+        : {
+            window: 'runs',
+            runs: 0,
+            needs: 10,
+            waitingFor: 'runs-on-new-config',
+            everyRunCountsAt: daysAgo(-14),
+          },
+  };
 };
 
 const dismissed = (pattern: Pattern): Pattern => ({

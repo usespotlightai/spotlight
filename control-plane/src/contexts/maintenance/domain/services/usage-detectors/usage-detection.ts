@@ -1,5 +1,8 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
-import { everyRunCountsAt } from '@maintenance/domain/value-objects/usage-detector';
+import {
+  everyRunCountsAt,
+  type RunsSettleWindow,
+} from '@maintenance/domain/value-objects/usage-detector';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type {
   UsageRun,
@@ -45,15 +48,16 @@ export interface UsageDetection {
 }
 
 export const settleScopeOf = (input: {
+  window: RunsSettleWindow;
   finding: UsageFinding;
   fixingSince: Date;
   now: Date;
 }): SettleScope | null => {
-  const { agentFingerprint, detector } = input.finding;
+  const { agentFingerprint } = input.finding;
 
   if (
     input.now.getTime() >=
-    everyRunCountsAt(detector, input.fixingSince).getTime()
+    everyRunCountsAt(input.window, input.fixingSince).getTime()
   ) {
     return { onAnyConfig: true, otherThan: null };
   }

@@ -61,6 +61,7 @@ describe('the notice of a surfaced pattern', () => {
         evidence: {
           source: 'usage',
           detector: 'cost-outlier',
+          proposal: null,
           runs: 10,
           tasks: 4,
         },
@@ -70,6 +71,33 @@ describe('the notice of a surfaced pattern', () => {
         headline:
           'The runs show a usage pattern: Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
         points: ['Cost outlier', '10 runs', '4 tasks'],
+      }),
+    ]);
+  });
+
+  it('tells the team what to agree on when a usage pattern goes to the team', async () => {
+    expect(
+      await noticed({
+        ...PLACE,
+        summary:
+          'Review sent work from Implementation back on 3 tasks in the last 14 days',
+        evidence: {
+          source: 'usage',
+          detector: 'hand-off-bounce',
+          proposal:
+            'Agree on what work from Implementation must have before Review takes it',
+          runs: 4,
+          tasks: 3,
+        },
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        points: [
+          'Hand-off bounce',
+          '4 runs',
+          '3 tasks',
+          'Agree on what work from Implementation must have before Review takes it',
+        ],
       }),
     ]);
   });

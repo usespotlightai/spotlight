@@ -11,6 +11,7 @@ import type { NoticesPort } from '@work/application/ports/notices.port';
 const DETECTOR_NAMES: Readonly<Record<UsageDetector, string>> = {
   'cost-outlier': 'Cost outlier',
   'unused-skill': 'Unused skill',
+  'hand-off-bounce': 'Hand-off bounce',
 };
 
 const subjectOf = (patternId: PatternId): string =>
@@ -34,6 +35,7 @@ const pointsOf = (evidence: SurfacedEvidence): string[] =>
         DETECTOR_NAMES[evidence.detector],
         counted(evidence.runs, 'run', 'runs'),
         counted(evidence.tasks, 'task', 'tasks'),
+        ...(evidence.proposal === null ? [] : [evidence.proposal]),
       ];
 
 export class PatternNotices implements PatternNoticesPort {

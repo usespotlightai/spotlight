@@ -80,8 +80,9 @@ const USAGE = Pattern.ofFinding({
   surfaces: true,
   finding: UsageFinding.of({
     detector: 'cost-outlier',
-    stationId: StationId.of('station_build'),
     subject: null,
+    proposal: null,
+    stationId: StationId.of('station_build'),
     summary:
       'Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
     measure: {
@@ -136,6 +137,7 @@ describe('the hypothesis of a station search for a pattern', () => {
         detector: 'unused-skill',
         stationId: StationId.of('station_build'),
         subject: 'our-migrations',
+        proposal: null,
         summary:
           'Implementation had the skill our-migrations on 34 runs in a row, and none of them read it',
         measure: {

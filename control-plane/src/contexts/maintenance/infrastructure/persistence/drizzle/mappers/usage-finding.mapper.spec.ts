@@ -1,0 +1,97 @@
+import type { UsageDetector } from '@maintenance/domain/value-objects/usage-detector';
+import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
+import {
+  findingColumnOf,
+  findingOfColumn,
+} from '@maintenance/infrastructure/persistence/drizzle/mappers/usage-finding.mapper';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { describe, expect, it } from 'vitest';
+
+const SUMMARY =
+  'Review sent work from Implementation back on 3 tasks in the last 14 days';
+
+const bounce = UsageFinding.of({
+  detector: 'hand-off-bounce',
+  stationId: StationId.of('station_build'),
+  subject: 'station_review',
+  summary: SUMMARY,
+  proposal:
+    'Agree on what work from Implementation must have before Review takes it',
+  measure: { value: 3, threshold: 3, unit: 'tasks sent back', currency: null },
+  runs: 3,
+  tasks: 3,
+  from: new Date('2026-11-20T10:00:00.000Z'),
+  to: new Date('2026-11-25T10:00:00.000Z'),
+  agentFingerprint: null,
+  facts: [{ label: 'Sent back by', value: 'Review' }],
+  examples: [
+    {
+      runId: RunId.of('run_1'),
+      taskId: TaskId.of('task_1'),
+      note: '“The migration is missing.”',
+    },
+  ],
+});
+
+const stored = (
+  finding: unknown,
+  detector: UsageDetector = 'hand-off-bounce',
+) => ({
+  detector,
+  stationId: 'station_build',
+  summary: SUMMARY,
+  finding,
+});
+
+describe('a stored usage finding', () => {
+  it('reads back what was written', () => {
+    expect(
+      findingOfColumn(stored(findingColumnOf(bounce))).equals(bounce),
+    ).toBe(true);
+  });
+
+  it('is inconsistent, not a type error, when its shape is broken', () => {
+    const column = findingColumnOf(bounce);
+    const { subject: _subject, ...withoutSubject } = column;
+    const { measure: _measure, ...withoutMeasure } = column;
+
+    for (const broken of [
+      null,
+      [],
+      'finding',
+      withoutSubject,
+      withoutMeasure,
+      { ...column, from: 'not a date' },
+      { ...column, examples: [{ runId: 'run_1' }] },
+    ]) {
+      expect(() => findingOfColumn(stored(broken))).toThrow(
+        InconsistentStateError,
+      );
+    }
+  });
+
+  it('is inconsistent when it breaks a rule of its finding', () => {
+    expect(() =>
+      findingOfColumn(stored({ ...findingColumnOf(bounce), subject: null })),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      findingOfColumn(
+        stored({ ...findingColumnOf(bounce), subject: 'station_build' }),
+      ),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      findingOfColumn(stored(findingColumnOf(bounce), 'cost-outlier')),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      findingOfColumn(
+        stored({
+          ...findingColumnOf(bounce),
+          examples: [{ runId: '', taskId: 'task_1', note: 'x' }],
+        }),
+      ),
+    ).toThrow(InconsistentStateError);
+  });
+});

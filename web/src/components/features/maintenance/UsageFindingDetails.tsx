@@ -17,6 +17,25 @@ export function UsageFindingDetails({
 }: UsageFindingDetailsProps) {
   return (
     <>
+      {finding.proposal !== null && (
+        <section
+          aria-labelledby="pattern-proposal"
+          className="flex flex-col gap-1"
+        >
+          <h2
+            id="pattern-proposal"
+            className="font-medium text-foreground text-sm"
+          >
+            Proposed change
+          </h2>
+          <p
+            data-slot="usage-proposal"
+            className="text-foreground text-sm leading-6"
+          >
+            {finding.proposal}
+          </p>
+        </section>
+      )}
       <section
         aria-labelledby="pattern-finding"
         className="flex flex-col gap-1"

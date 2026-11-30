@@ -10,12 +10,14 @@ import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { PatternRoute } from '@maintenance/domain/value-objects/pattern-route';
 import type { PatternSource } from '@maintenance/domain/value-objects/pattern-source';
-import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { UsageSettlingProgress } from '@maintenance/domain/value-objects/usage-settling';
+import {
+  findingColumnOf,
+  findingOfColumn,
+} from '@maintenance/infrastructure/persistence/drizzle/mappers/usage-finding.mapper';
 import {
   pattern,
   patternMember,
-  type UsageFindingColumn,
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
@@ -27,7 +29,6 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
-import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -57,6 +58,8 @@ const routeOf = (row: Row): PatternRoute | null => {
         throw inconsistent('is routed to a memory it does not name');
       }
       return { kind: 'memory', memoryId: row.routeMemoryId };
+    case 'team':
+      return { kind: 'team' };
   }
 };
 
@@ -123,30 +126,16 @@ const evidenceOf = (
     throw inconsistent('comes from usage and carries corrections');
   }
 
-  const stored = row.finding;
-
   return {
     source: 'usage',
     detector: row.detector,
     stationId: StationId.of(row.stationId),
     settling: settlingOf(row),
-    finding: UsageFinding.of({
+    finding: findingOfColumn({
       detector: row.detector,
-      stationId: StationId.of(row.stationId),
-      subject: stored.subject,
+      stationId: row.stationId,
       summary: row.summary,
-      measure: stored.measure,
-      runs: stored.runs,
-      tasks: stored.tasks,
-      from: new Date(stored.from),
-      to: new Date(stored.to),
-      agentFingerprint: stored.agentFingerprint,
-      facts: stored.facts,
-      examples: stored.examples.map((each) => ({
-        runId: RunId.of(each.runId),
-        taskId: TaskId.of(each.taskId),
-        note: each.note,
-      })),
+      finding: row.finding,
     }),
   };
 };
@@ -182,22 +171,6 @@ const patternOf = (row: Row, members: readonly MemberRow[]): Pattern =>
     },
     version: row.version,
   });
-
-const findingColumnOf = (finding: UsageFinding): UsageFindingColumn => ({
-  subject: finding.subject,
-  measure: { ...finding.measure },
-  runs: finding.runs,
-  tasks: finding.tasks,
-  from: finding.from.toISOString(),
-  to: finding.to.toISOString(),
-  agentFingerprint: finding.agentFingerprint,
-  facts: finding.facts.map((each) => ({ ...each })),
-  examples: finding.examples.map((each) => ({
-    runId: each.runId.value,
-    taskId: each.taskId.value,
-    note: each.note,
-  })),
-});
 
 const evidenceColumnsOf = (evidence: PatternEvidence) => {
   if (evidence.source === 'usage') {

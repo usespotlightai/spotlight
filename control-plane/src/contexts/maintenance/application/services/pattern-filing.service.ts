@@ -74,24 +74,29 @@ export class PatternFiling {
 
         pattern.ensureFileable(now);
 
-        switch (pattern.type) {
-          case 'codebase':
+        switch (pattern.filesTo) {
+          case 'task':
             return {
               kind: 'filed',
               pattern: await this.filedToTask(pattern, line, onLine, by),
             };
-          case 'station':
+          case 'search':
             return {
               kind: 'claimed',
               claim: await this.claimedForSearch(pattern, by, now),
             };
-          case 'process':
+          case 'memory':
             return {
               kind: 'filed',
               pattern: await this.filedTo(
                 pattern,
                 await this.remembered(pattern),
               ),
+            };
+          case 'team':
+            return {
+              kind: 'filed',
+              pattern: await this.filedTo(pattern, { kind: 'team' }),
             };
         }
       },

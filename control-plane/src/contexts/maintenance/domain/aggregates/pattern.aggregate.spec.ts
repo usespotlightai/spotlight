@@ -135,7 +135,7 @@ describe('a pattern from corrections', () => {
   });
 
   it('goes straight to fixing when routed to a search or a memory', () => {
-    const routed = surfaced().filed({ kind: 'search' }, NOW);
+    const routed = surfacedStation().filed({ kind: 'search' }, NOW);
 
     expect(routed.state).toBe('fixing');
     expect(routed.fixingSince).toEqual(NOW);
@@ -458,6 +458,7 @@ const findingOf = (change: Partial<UsageFindingParts> = {}): UsageFinding =>
     detector: 'cost-outlier',
     stationId: STATION,
     subject: null,
+    proposal: null,
     summary:
       'Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
     measure: {
@@ -993,5 +994,184 @@ describe('a pattern from usage', () => {
         evidence: { source: 'corrections', members: [], historyCheck: null },
       }),
     ).toThrow(InconsistentStateError);
+  });
+});
+
+const REVIEW = StationId.of('station_review');
+
+const bounceOf = (change: Partial<UsageFindingParts> = {}): UsageFinding =>
+  UsageFinding.of({
+    detector: 'hand-off-bounce',
+    stationId: STATION,
+    subject: REVIEW.value,
+    summary:
+      'Review sent work from Implementation back on 3 tasks in the last 14 days',
+    proposal:
+      'Agree on what work from Implementation must have before Review takes it',
+    measure: {
+      value: 3,
+      threshold: 3,
+      unit: 'tasks sent back',
+      currency: null,
+    },
+    runs: 4,
+    tasks: 3,
+    from: at(-5),
+    to: at(-1),
+    agentFingerprint: null,
+    facts: [{ label: 'Passed on by', value: 'Implementation' }],
+    examples: [
+      {
+        runId: RunId.of('run_9'),
+        taskId: TaskId.of('task_9'),
+        note: '“The tests do not pass.”',
+      },
+    ],
+    ...change,
+  });
+
+const takenByTeam = () => found(bounceOf()).filed({ kind: 'team' }, NOW);
+
+describe('a hand-off bounce pattern', () => {
+  it('is about how the team works, keyed by the two stations, and goes to the team', () => {
+    const pattern = found(bounceOf());
+
+    expect(pattern.key).toBe(
+      'usage:hand-off-bounce:station_build:station_review',
+    );
+    expect(pattern.type).toBe('process');
+    expect(pattern.filesTo).toBe('team');
+    expect(found().filesTo).toBe('search');
+    expect(surfaced().filesTo).toBe('task');
+  });
+
+  it('tells the team what to agree on when it surfaces', () => {
+    expect(found(bounceOf()).pullEvents()).toMatchObject([
+      {
+        kind: 'pattern.surfaced',
+        type: 'process',
+        evidence: {
+          source: 'usage',
+          detector: 'hand-off-bounce',
+          runs: 4,
+          tasks: 3,
+          proposal:
+            'Agree on what work from Implementation must have before Review takes it',
+        },
+      },
+    ]);
+  });
+
+  it('names the station it hands off to as its subject, and a cost outlier names none', () => {
+    expect(() => bounceOf({ subject: null })).toThrow(InvalidPatternError);
+    expect(() => bounceOf({ subject: STATION.value })).toThrow(
+      InvalidPatternError,
+    );
+    expect(() => findingOf({ subject: REVIEW.value })).toThrow(
+      InvalidPatternError,
+    );
+  });
+
+  it('is found only on 3 tasks', () => {
+    expect(() =>
+      found(
+        bounceOf({
+          tasks: 2,
+          runs: 4,
+          measure: {
+            value: 3,
+            threshold: 3,
+            unit: 'tasks sent back',
+            currency: null,
+          },
+        }),
+      ),
+    ).toThrow(InvalidPatternError);
+  });
+
+  it('goes to fixing at once when the team takes it, and holds no slot', () => {
+    const taken = takenByTeam();
+
+    expect(taken.state).toBe('fixing');
+    expect(taken.route).toEqual({ kind: 'team' });
+    expect(taken.fixingSince).toEqual(NOW);
+    expect(taken.holdsSlot).toBe(false);
+    expect(taken.fixedIn).toBeNull();
+    expect(settlingIn(taken)).toEqual({ runs: 0, waitingFor: 'window-end' });
+    expect(kinds(taken)).toContain('pattern.settled');
+  });
+
+  it('goes to the team only as a usage pattern about how the team works', () => {
+    expect(() =>
+      found(bounceOf()).filed({ kind: 'memory', memoryId: 'm' }, NOW),
+    ).toThrow(InvalidPatternError);
+    expect(() => found().filed({ kind: 'team' }, NOW)).toThrow(
+      InvalidPatternError,
+    );
+    expect(() =>
+      started(member('task_1'), true, 'station')
+        .joined(member('task_1'), true)
+        .joined(member('task_2'), true)
+        .filed({ kind: 'team' }, NOW),
+    ).toThrow(InvalidPatternError);
+    expect(() =>
+      Pattern.rehydrate({ ...fieldsOf(searched()), route: { kind: 'team' } }),
+    ).toThrow(InconsistentStateError);
+    expect(Pattern.rehydrate(fieldsOf(takenByTeam())).route).toEqual({
+      kind: 'team',
+    });
+    const usageIn = (pattern: Pattern) => {
+      if (pattern.evidence.source !== 'usage') {
+        throw new Error('not a usage pattern');
+      }
+      return pattern.evidence;
+    };
+    expect(() =>
+      Pattern.rehydrate({
+        ...fieldsOf(takenByTeam()),
+        evidence: {
+          ...usageIn(takenByTeam()),
+          settling: { runs: 0, waitingFor: 'runs' },
+        },
+      }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Pattern.rehydrate({
+        ...fieldsOf(searched()),
+        evidence: {
+          ...usageIn(searched()),
+          settling: { runs: 0, waitingFor: 'window-end' },
+        },
+      }),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('settles by the bounces after the team took it', () => {
+    const taken = takenByTeam();
+    const waiting = taken.settledBy(
+      { kind: 'waiting', progress: { runs: 1, waitingFor: 'window-end' } },
+      at(3),
+    );
+
+    expect(settlingIn(waiting)).toEqual({ runs: 1, waitingFor: 'window-end' });
+    expect(
+      waiting.settledBy(
+        { kind: 'waiting', progress: { runs: 1, waitingFor: 'window-end' } },
+        at(4),
+      ),
+    ).toBe(waiting);
+    expect(waiting.settledBy({ kind: 'under' }, at(14)).state).toBe('resolved');
+
+    const reopened = waiting.settledBy(
+      { kind: 'over', finding: bounceOf({ from: at(1), to: at(5) }) },
+      at(5),
+    );
+
+    expect(reopened.state).toBe('surfaced');
+    expect(reopened.route).toBeNull();
+    expect(kinds(reopened)).toContain('pattern.reopened');
+    expect(() =>
+      waiting.settledBy({ kind: 'over', finding: bounceOf() }, at(5)),
+    ).toThrow(InvalidPatternError);
   });
 });

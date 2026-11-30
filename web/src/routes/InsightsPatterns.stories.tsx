@@ -4,6 +4,7 @@ import { insightsPath } from '@/lib/insights';
 import { PLATFORM_ID, SLUG } from '@/mocks/world';
 import {
   FIXING_PATTERN_ID,
+  HAND_OFF_PATTERN_ID,
   PATTERN_ID,
   USAGE_PATTERN_ID,
 } from '@/mocks/world/patterns';
@@ -40,4 +41,9 @@ export const UsagePattern: StoryObj<typeof meta> = {
 export const FixedPattern: StoryObj<typeof meta> = {
   name: 'Fixed pattern',
   args: { pattern: FIXING_PATTERN_ID },
+};
+
+export const HandOffBounce: StoryObj<typeof meta> = {
+  name: 'Hand-off bounce',
+  args: { pattern: HAND_OFF_PATTERN_ID },
 };

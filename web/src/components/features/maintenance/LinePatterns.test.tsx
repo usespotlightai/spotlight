@@ -71,6 +71,7 @@ describe('LinePatterns', () => {
           fixingSince: null,
           dismissedUntil: null,
           route: null,
+          filesTo: 'task',
           historyCheck: null,
           fix: null,
         },

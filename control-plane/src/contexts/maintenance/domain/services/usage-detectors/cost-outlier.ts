@@ -30,7 +30,7 @@ const COST_OUTLIER_MIN_BASELINE_RUNS = 10;
 
 const RULE = USAGE_DETECTOR_RULES['cost-outlier'];
 
-const COST_OUTLIER_SETTLE_RUNS = RULE.settleRuns;
+const COST_OUTLIER_SETTLE_RUNS = RULE.settle.runs;
 
 const EVIDENCE = RULE.evidence;
 
@@ -221,6 +221,7 @@ const findingOf = (input: {
     detector: 'cost-outlier',
     stationId: station.id,
     subject: null,
+    proposal: null,
     summary:
       accepted === 0
         ? `${station.name} costs ${money(measured.value)} over ${recent.length} runs with none accepted, ${ratio} its baseline of ${money(baseline.amount)} per accepted run`

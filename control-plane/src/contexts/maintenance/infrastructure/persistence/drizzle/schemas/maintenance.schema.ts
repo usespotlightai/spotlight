@@ -1,6 +1,7 @@
 import { PATTERN_STATES } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
 import { CHECK_OUTCOMES } from '@maintenance/domain/value-objects/history-check';
+import { PATTERN_ROUTE_KINDS } from '@maintenance/domain/value-objects/pattern-route';
 import { PATTERN_SOURCES } from '@maintenance/domain/value-objects/pattern-source';
 import { PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
 import { USAGE_DETECTORS } from '@maintenance/domain/value-objects/usage-detector';
@@ -26,11 +27,7 @@ export const patternState = pgEnum('pattern_state', PATTERN_STATES);
 export const patternSource = pgEnum('pattern_source', PATTERN_SOURCES);
 export const usageDetector = pgEnum('usage_detector', USAGE_DETECTORS);
 export const usageWaitingFor = pgEnum('usage_waiting_for', USAGE_WAITING_FOR);
-export const patternRouteKind = pgEnum('pattern_route', [
-  'task',
-  'search',
-  'memory',
-]);
+export const patternRouteKind = pgEnum('pattern_route', PATTERN_ROUTE_KINDS);
 export const classificationVerdict = pgEnum('correction_verdict', [
   'none',
   'pattern',
@@ -45,6 +42,7 @@ export interface CheckedCorrectionColumn {
 
 export interface UsageFindingColumn {
   readonly subject: string | null;
+  readonly proposal: string | null;
   readonly measure: {
     readonly value: number;
     readonly threshold: number;
