@@ -571,7 +571,7 @@ const seed = (): Record<string, PatternRecord> => ({
       tasks: 9,
       finding: {
         proposal:
-          'Write what these reads find into a memory or a short repository map, so the runs start from it',
+          'Remember where the runs start, and add what these files hold to the memory before you approve it',
         facts: [
           {
             label: 'Read before the first change',

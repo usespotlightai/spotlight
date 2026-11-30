@@ -2,6 +2,8 @@ import {
   DIGEST_LIMITS,
   type EarlyRead,
   type EarlyReads,
+  earlyReadKeyOf,
+  earlyReadOfKey,
   RUN_DIGEST_STATES,
   RunDigest,
   type RunDigestState,
@@ -75,6 +77,32 @@ const stored = (shape: number, state: RunDigestState) => ({
   state,
   shape,
   version: 3,
+});
+
+describe('the key of an early read', () => {
+  it('reads back the read or search it was made from, and nothing else', () => {
+    expect(
+      earlyReadOfKey(
+        earlyReadKeyOf({ kind: 'read', tool: 'Read', target: 'repo/a.ts' }),
+      ),
+    ).toEqual({ kind: 'read', target: 'repo/a.ts' });
+    expect(
+      earlyReadOfKey(
+        earlyReadKeyOf({ kind: 'search', tool: 'Grep', target: 'createRoute' }),
+      ),
+    ).toEqual({ kind: 'search', tool: 'Grep', target: 'createRoute' });
+
+    for (const key of [
+      'not json',
+      '{}',
+      '["read"]',
+      '["read","a","b"]',
+      '["search","Grep"]',
+      '["write","a"]',
+    ]) {
+      expect({ key, read: earlyReadOfKey(key) }).toEqual({ key, read: null });
+    }
+  });
 });
 
 describe('a run digest', () => {

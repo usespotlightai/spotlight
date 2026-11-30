@@ -1,5 +1,6 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
+  DIGEST_LIMITS,
   type EarlyRead,
   earlyReadKeyOf,
   type RunDigest,
@@ -7,6 +8,7 @@ import {
 import { digestedRunsOf } from '@maintenance/domain/services/digested-runs';
 import {
   cut,
+  listed,
   medianOf,
 } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { moneyOf } from '@maintenance/domain/services/usage-detectors/money';
@@ -70,9 +72,11 @@ interface RepeatedRead {
 export const runEarlyReadsOf = (
   digests: readonly RunDigest[],
 ): RunEarlyReads['early'] => {
-  const read = [...digests]
+  const ordered = [...digests]
     .sort((a, b) => a.attempt - b.attempt)
     .flatMap((each) => (each.earlyReads ? [each.earlyReads] : []));
+  const changedAt = ordered.findIndex((each) => each.changed);
+  const read = changedAt === -1 ? ordered : ordered.slice(0, changedAt + 1);
 
   if (read.length === 0) {
     return null;
@@ -96,7 +100,8 @@ export const runEarlyReadsOf = (
     cost: read.some((each) => each.cost === null)
       ? null
       : addedCosts(read.map((each) => each.cost)),
-    changed: read.some((each) => each.changed),
+    changed: changedAt !== -1,
+    droppedReads: read.reduce((sum, each) => sum + each.droppedReads, 0),
   };
 };
 
@@ -199,11 +204,6 @@ const stepsOf = (run: MeasuredRun, found: readonly RepeatedRead[]): number[] =>
     .sort((a, b) => a - b)
     .slice(0, MAX_EXAMPLE_STEPS);
 
-const listed = (items: readonly string[]): string =>
-  items.length <= 1
-    ? items.join('')
-    : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
-
 const costFactOf = (runs: readonly MeasuredRun[]): UsageFact[] => {
   const costs = runs.flatMap((each) =>
     each.early.cost ? [each.early.cost] : [],
@@ -242,6 +242,22 @@ const unmeasuredFactOf = (input: {
           value: `${input.read - input.measured} of ${input.read} runs could not be read, left out`,
         },
       ];
+
+const droppedFactOf = (
+  runs: readonly MeasuredRun[],
+  which: string,
+): UsageFact[] => {
+  const over = runs.filter((each) => each.early.droppedReads > 0).length;
+
+  return over === 0
+    ? []
+    : [
+        {
+          label: 'Runs with more reads than were kept',
+          value: `${over} of ${which} read more than ${DIGEST_LIMITS.earlyReads} things before their first change. Only their first ${DIGEST_LIMITS.earlyReads} count, so the shares can be higher`,
+        },
+      ];
+};
 
 const exampleNoteOf = (
   run: MeasuredRun,
@@ -292,7 +308,7 @@ const findingOf = (input: {
     subject: null,
     summary: `${station.name} runs read ${shownOf(top.read)}${found.length > 1 ? ` and ${found.length - 1} more` : ''} before their first change in ${share}% of ${which}`,
     proposal:
-      'Write what these reads find into a memory or a short repository map, so the runs start from it',
+      'Remember where the runs start, and add what these files hold to the memory before you approve it',
     measure: {
       value: share,
       threshold,
@@ -324,6 +340,7 @@ const findingOf = (input: {
         value: `${medianOf(repeating.map((each) => each.early.calls))} per run, median`,
       },
       ...costFactOf(repeating),
+      ...droppedFactOf(runs, which),
       ...unmeasuredFactOf({ measured: runs.length, read: input.read }),
     ],
     examples: examples.map((each) => ({

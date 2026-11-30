@@ -5,7 +5,11 @@ import {
   type EarlyReads,
   earlyReadKeyOf,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
-import { commandSegmentsOf } from '@maintenance/domain/services/shell-commands';
+import {
+  commandIn,
+  segmentsIn,
+} from '@maintenance/domain/services/shell-commands';
+import { isGuidance } from '@maintenance/domain/services/team-guidance';
 import {
   cut,
   isKnownCost,
@@ -21,7 +25,7 @@ import {
   type TrailCall,
   type TrailSpend,
 } from '@maintenance/domain/value-objects/run-trail';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const READ_KIND = 'read';
@@ -30,44 +34,20 @@ const SEARCH_KIND = 'search';
 
 const CHANGE_KINDS: ReadonlySet<string> = new Set(['edit', 'delete', 'move']);
 
-const CHANGING_PROGRAMS: ReadonlySet<string> = new Set([
-  'rm',
-  'mv',
-  'cp',
-  'mkdir',
-  'touch',
-  'tee',
-  'patch',
-  'apply_patch',
-  'ln',
-  'chmod',
-  'truncate',
-]);
+const HEREDOC =
+  /((?<!<)<<(?!<)-?[ \t]*(['"]?)(\w+)\2[^\n]*)\n[\s\S]*?(?:\n[ \t]*\3[ \t]*(?=\n|$)|$)/g;
 
-const GIT_CHANGES: ReadonlySet<string> = new Set([
-  'add',
-  'am',
-  'apply',
-  'checkout',
-  'cherry-pick',
-  'commit',
-  'merge',
-  'mv',
-  'rebase',
-  'reset',
-  'restore',
-  'revert',
-  'rm',
-  'stash',
-  'switch',
-]);
+const QUOTED = /'[^']*'|"(?:\\.|[^"\\])*"/g;
 
-const IN_PLACE_EDITORS: ReadonlySet<string> = new Set(['sed', 'perl']);
+const MASKED = /\uE000(\d+)\uE001/g;
 
-const IN_PLACE = /^(?:-[A-Za-z]*i|--in-place)/;
+const REDIRECT = /(?:(?<![=<>&-])\d*|(?<=^|\s)&)>>?\s*(?!&)([^\s;&|<>]+)/g;
 
-const REDIRECT =
-  /(?<![=<>&-])\d*>>?\s*(?![&>]|\/dev\/null(?![^\s;&|]))[^\s;&|]/;
+const WORKSPACE_ROOT = /^\/workspace(?:\/|$)/;
+
+const OUTSIDE_WORKSPACE = /^(?:~|\$|\.\.(?:\/|$))/;
+
+const ELSEWHERE = /^(?:\/|~|\$)/;
 
 const SANDBOX_WORKSPACE = /^\/workspace\/(?:task-[^/]+\/)?/;
 
@@ -77,7 +57,23 @@ const PATH_FIELDS = ['file_path', 'filePath', 'path', 'notebook_path'];
 
 const QUERY_FIELDS = ['pattern', 'query', 'regex', 'q'];
 
-const QUOTED = /'[^']*'|"(?:\\.|[^"\\])*"/g;
+const SED_IN_PLACE = /^(?:-[A-Za-z]*i(?:\.|$)|-i.+|--in-place)/;
+
+const PERL_IN_PLACE = /^-[0-9a-hj-ln-zA-HJ-LN-Z]*i/;
+
+const SCRIPT_FLAGS: ReadonlySet<string> = new Set([
+  '-e',
+  '-f',
+  '--expression',
+  '--file',
+]);
+
+const SCRIPT_OPTION = /^--(?:expression|file)=/;
+
+const CHANGE_FOLDER = 'cd';
+
+const CHMOD_MODE =
+  /^(?:[ugoa]*[-+=][rwxXst]*(?:,[ugoa]*[-+=][rwxXst]*)*|[0-7]{3,4})$/;
 
 const GIT_OPTIONS_WITH_VALUE: ReadonlySet<string> = new Set([
   '-C',
@@ -87,66 +83,268 @@ const GIT_OPTIONS_WITH_VALUE: ReadonlySet<string> = new Set([
   '--namespace',
 ]);
 
-const gitSubcommandOf = (words: readonly string[]): string | undefined => {
+const GIT_CHANGES: ReadonlySet<string> = new Set([
+  'am',
+  'apply',
+  'cherry-pick',
+  'commit',
+  'merge',
+  'mv',
+  'pull',
+  'rebase',
+  'restore',
+  'revert',
+  'rm',
+]);
+
+type ChangedFiles = (args: readonly string[]) => readonly string[];
+
+const everyArgument: ChangedFiles = (args) => args;
+
+const lastArgument: ChangedFiles = (args) => args.slice(-1);
+
+const CHANGING_PROGRAMS: ReadonlyMap<
+  string,
+  { readonly valued: ReadonlySet<string>; readonly files: ChangedFiles }
+> = new Map([
+  ['rm', { valued: new Set<string>(), files: everyArgument }],
+  ['mv', { valued: new Set(['-S', '--suffix']), files: everyArgument }],
+  ['touch', { valued: new Set(['-d', '-r', '-t']), files: everyArgument }],
+  ['tee', { valued: new Set<string>(), files: everyArgument }],
+  ['truncate', { valued: new Set(['-s', '-r']), files: everyArgument }],
+  ['cp', { valued: new Set(['-S', '--suffix']), files: lastArgument }],
+  ['ln', { valued: new Set(['-S', '--suffix']), files: lastArgument }],
+]);
+
+const PATCHING_PROGRAMS: ReadonlySet<string> = new Set([
+  'patch',
+  'apply_patch',
+]);
+
+const IN_PLACE_EDITORS: ReadonlyMap<string, RegExp> = new Map([
+  ['sed', SED_IN_PLACE],
+  ['perl', PERL_IN_PLACE],
+]);
+
+const unquoted = (word: string): string =>
+  word.replace(/^(['"])(.*)\1$/s, '$2');
+
+const inWorkspace = (raw: string): boolean => {
+  const path = unquoted(raw.trim());
+
+  if (!nonEmpty(path) || OUTSIDE_WORKSPACE.test(path)) {
+    return false;
+  }
+
+  return !path.startsWith('/') || WORKSPACE_ROOT.test(path);
+};
+
+interface MaskedCommand {
+  readonly text: string;
+  readonly hidden: readonly string[];
+}
+
+const maskedOf = (command: string): MaskedCommand => {
+  const hidden: string[] = [];
+  const hide = (content: string): string => {
+    hidden.push(content);
+
+    return `\uE000${hidden.length - 1}\uE001`;
+  };
+  const text = command
+    .replace(HEREDOC, (_, opening: string) => `${opening} ${hide('')}`)
+    .replace(QUOTED, (each) => hide(each.slice(1, -1)));
+
+  return { text, hidden };
+};
+
+const unmasked = (word: string, masked: MaskedCommand): string =>
+  unquoted(
+    word.replace(
+      MASKED,
+      (_, index: string) => masked.hidden[Number(index)] ?? '',
+    ),
+  );
+
+const argumentsOf = (
+  words: readonly string[],
+  valued: ReadonlySet<string>,
+): string[] => {
+  const args: string[] = [];
+  let options = true;
+
+  for (let index = 0; index < words.length; index += 1) {
+    const word = words[index] ?? '';
+
+    if (options && word === '--') {
+      options = false;
+    } else if (options && valued.has(word)) {
+      index += 1;
+    } else if (!options || !word.startsWith('-') || word === '-') {
+      args.push(word);
+    }
+  }
+
+  return args.filter(nonEmpty);
+};
+
+const chmodFilesOf = (words: readonly string[]): string[] => {
+  if (words.some((each) => each.startsWith('--reference'))) {
+    return argumentsOf(words, new Set(['--reference']));
+  }
+
+  const mode = words.findIndex(
+    (each) => CHMOD_MODE.test(each) || !each.startsWith('-'),
+  );
+
+  return mode === -1
+    ? []
+    : argumentsOf(words.slice(mode + 1), new Set(['--reference']));
+};
+
+const gitCallOf = (
+  words: readonly string[],
+): { readonly folder: string | null; readonly rest: readonly string[] } => {
+  let folder: string | null = null;
+
   for (let index = 1; index < words.length; index += 1) {
     const word = words[index] ?? '';
 
     if (GIT_OPTIONS_WITH_VALUE.has(word)) {
+      if (word === '-C' || word === '--work-tree') {
+        folder = words[index + 1] ?? null;
+      }
+
       index += 1;
     } else if (!word.startsWith('-')) {
-      return word;
+      return { folder, rest: words.slice(index) };
     }
   }
 
-  return undefined;
+  return { folder, rest: [] };
 };
 
-const STASH_READS: ReadonlySet<string> = new Set(['list', 'show']);
+const changesInGit = (
+  words: readonly string[],
+  inside: (path: string) => boolean,
+): boolean => {
+  const { folder, rest } = gitCallOf(words);
+  const subcommand = firstOf(rest);
+  const after = rest.slice(1);
 
-const changesInGit = (words: readonly string[]): boolean => {
-  const subcommand = gitSubcommandOf(words);
-
-  if (subcommand === undefined || !GIT_CHANGES.has(subcommand)) {
+  if (subcommand === undefined || !inside(folder ?? '.')) {
     return false;
   }
 
-  const after = words.slice(words.indexOf(subcommand) + 1);
+  switch (subcommand) {
+    case 'reset':
+      return after.includes('--hard');
+    case 'checkout':
+      return after.includes('--');
+    default:
+      return GIT_CHANGES.has(subcommand);
+  }
+};
 
-  return !(subcommand === 'stash' && STASH_READS.has(firstOf(after) ?? ''));
+const editsInPlace = (
+  args: readonly string[],
+  inPlace: RegExp,
+  inside: (path: string) => boolean,
+): boolean => {
+  if (!args.some((each) => inPlace.test(each))) {
+    return false;
+  }
+
+  const scripted = args.some(
+    (each) => SCRIPT_FLAGS.has(each) || SCRIPT_OPTION.test(each),
+  );
+  const files = argumentsOf(args, SCRIPT_FLAGS).slice(scripted ? 0 : 1);
+
+  return files.some(inside);
+};
+
+const changesInSegment = (
+  words: readonly string[],
+  inside: (path: string) => boolean,
+): boolean => {
+  const program = firstOf(words);
+
+  if (program === undefined) {
+    return false;
+  }
+
+  if (program === 'git') {
+    return changesInGit(words, inside);
+  }
+
+  if (PATCHING_PROGRAMS.has(program)) {
+    return inside('.');
+  }
+
+  const inPlace = IN_PLACE_EDITORS.get(program);
+
+  if (inPlace) {
+    return editsInPlace(words.slice(1), inPlace, inside);
+  }
+
+  if (program === 'chmod') {
+    return chmodFilesOf(words.slice(1)).some(inside);
+  }
+
+  const changing = CHANGING_PROGRAMS.get(program);
+
+  return (
+    changing !== undefined &&
+    changing.files(argumentsOf(words.slice(1), changing.valued)).some(inside)
+  );
+};
+
+const awayAfter = (words: readonly string[], away: boolean): boolean => {
+  const folder = unquoted(itemAt(words, 1) ?? '~');
+
+  return ELSEWHERE.test(folder) || OUTSIDE_WORKSPACE.test(folder)
+    ? !inWorkspace(folder)
+    : away;
 };
 
 const changesInShell = (input: string | null): boolean => {
-  const segments = commandSegmentsOf(input);
-  const unquoted = segments
-    .map((each) => each.text)
-    .join(' ; ')
-    .replace(QUOTED, "''");
+  const command = commandIn(input);
 
-  return (
-    REDIRECT.test(unquoted) ||
-    segments.some(({ words }) => {
-      const program = firstOf(words);
+  if (command === null) {
+    return false;
+  }
 
-      if (program === undefined) {
-        return false;
-      }
+  const masked = maskedOf(command);
+  let away = false;
 
-      if (program === 'git') {
-        return changesInGit(words);
-      }
+  for (const segment of segmentsIn(masked.text)) {
+    const words = segment.words.map((each) => unmasked(each, masked));
 
-      return (
-        CHANGING_PROGRAMS.has(program) ||
-        (IN_PLACE_EDITORS.has(program) &&
-          words.slice(1).some((each) => IN_PLACE.test(each)))
-      );
-    })
-  );
+    if (firstOf(words) === CHANGE_FOLDER) {
+      away = awayAfter(words, away);
+      continue;
+    }
+
+    const outside = away;
+    const inside = (raw: string): boolean =>
+      inWorkspace(raw) && !(outside && !ELSEWHERE.test(unquoted(raw.trim())));
+    const redirects = [...segment.text.matchAll(REDIRECT)].map((each) =>
+      unmasked(each[1], masked),
+    );
+
+    if (redirects.some(inside) || changesInSegment(words, inside)) {
+      return true;
+    }
+  }
+
+  return false;
 };
 
 export const changesFiles = (call: TrailCall): boolean =>
   !call.failed &&
-  ((call.kind !== null && CHANGE_KINDS.has(call.kind)) ||
+  ((call.kind !== null &&
+    CHANGE_KINDS.has(call.kind) &&
+    (call.paths.length === 0 || call.paths.some(inWorkspace))) ||
     (call.kind === SHELL_KIND && changesInShell(call.input)));
 
 export const readTargetOf = (path: string): string | null => {
@@ -219,7 +417,7 @@ const targetsOf = (
         paths.flatMap((each) => {
           const target = readTargetOf(each);
 
-          return target === null ? [] : [target];
+          return target === null || isGuidance(target) ? [] : [target];
         }),
       ),
     ],

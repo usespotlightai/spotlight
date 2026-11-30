@@ -11,6 +11,7 @@ export interface RunEarlyReads extends RunIdentity {
     readonly calls: number;
     readonly cost: SpentCost | null;
     readonly changed: boolean;
+    readonly droppedReads: number;
   } | null;
 }
 

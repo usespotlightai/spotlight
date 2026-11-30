@@ -7,7 +7,9 @@ const COMMAND_WORDS = 3;
 
 const CHANGE_FOLDER = 'cd';
 
-const SEGMENTS = /&&|\|\||[;|]/;
+const LINE_CONTINUATION = /\\\r?\n/g;
+
+const SEGMENTS = /&&|\|\||[;|\n]|(?<![>&])&(?![&>])/;
 
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
@@ -30,7 +32,7 @@ const VALUED_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 
 const NO_FLAGS: ReadonlySet<string> = new Set();
 
-const commandIn = (input: string | null): string | null => {
+export const commandIn = (input: string | null): string | null => {
   if (!nonEmpty(input)) {
     return null;
   }
@@ -42,7 +44,7 @@ const commandIn = (input: string | null): string | null => {
       parsed !== null &&
       'command' in parsed &&
       typeof parsed.command === 'string'
-      ? parsed.command
+      ? parsed.command.replace(LINE_CONTINUATION, ' ')
       : null;
   } catch {
     return null;
@@ -110,15 +112,16 @@ export interface CommandSegment {
   readonly words: readonly string[];
 }
 
-export const commandSegmentsOf = (input: string | null): CommandSegment[] => {
+export const segmentsIn = (command: string): CommandSegment[] =>
+  command.split(SEGMENTS).map((segment) => ({
+    text: segment.trim(),
+    words: unwrapped(segment.trim().split(/\s+/).filter(Boolean)),
+  }));
+
+const commandSegmentsOf = (input: string | null): CommandSegment[] => {
   const command = commandIn(input);
 
-  return command === null
-    ? []
-    : command.split(SEGMENTS).map((segment) => ({
-        text: segment.trim(),
-        words: unwrapped(segment.trim().split(/\s+/).filter(Boolean)),
-      }));
+  return command === null ? [] : segmentsIn(command);
 };
 
 export const commandOf = (input: string | null): string | null => {

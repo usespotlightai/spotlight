@@ -90,6 +90,7 @@ const run = (
       calls: 12,
       cost: { amount: 0.25, currency: 'USD' },
       changed: true,
+      droppedReads: 0,
     },
   };
 };
@@ -233,6 +234,26 @@ describe('the rediscovery detector', () => {
         value: '$0.25 per run, median over 27 runs',
       },
     ]);
+  });
+
+  it('says how many runs read more than it keeps, so the shares are a lower bound', () => {
+    const all = runs(20, () => [ROUTES]);
+    const [finding] = findingsOf(
+      all.map((each, index) =>
+        index < 4 && each.early
+          ? { ...each, early: { ...each.early, droppedReads: 2 } }
+          : each,
+      ),
+    );
+
+    expect(finding.facts).toContainEqual({
+      label: 'Runs with more reads than were kept',
+      value:
+        '4 of the last 20 runs read more than 30 things before their first change. Only their first 30 count, so the shares can be higher',
+    });
+    expect(findingsOf(runs(20, () => [ROUTES]))[0]?.facts).not.toContainEqual(
+      expect.objectContaining({ label: 'Runs with more reads than were kept' }),
+    );
   });
 
   it('shows up to 3 example runs of different tasks, latest first', () => {
@@ -385,32 +406,74 @@ describe('the early reads of a run', () => {
       digestedAt: NOW,
     });
 
-  it('adds up the reads, calls and cost of every attempt it read, and knows no cost when one attempt has none', () => {
+  it('adds up the reads, calls, dropped reads and cost of the attempts up to the first that changes something, and knows no cost when one of them has none', () => {
+    const kept: EarlyRead[] = Array.from({ length: 30 }, (_, n) => ({
+      kind: 'read',
+      tool: 'Read',
+      target: `repo/src/file-${n}.ts`,
+      calls: 1,
+      firstStep: n,
+    }));
+
     expect(
       runEarlyReadsOf([
         digestOf(2, {
-          reads: [ROUTES],
-          droppedReads: 0,
+          reads: kept,
+          droppedReads: 2,
           changed: true,
-          calls: 3,
+          calls: 40,
           cost: null,
         }),
         digestOf(1, {
           reads: [ROUTES, GREP],
           droppedReads: 0,
-          changed: true,
+          changed: false,
           calls: 4,
           cost: { amount: 0.1, currency: 'USD' },
         }),
-        digestOf(3, null),
+        digestOf(3, {
+          reads: kept,
+          droppedReads: 5,
+          changed: false,
+          calls: 50,
+          cost: { amount: 0.5, currency: 'USD' },
+        }),
       ]),
     ).toEqual({
-      reads: [{ ...ROUTES, calls: 2 }, GREP],
-      calls: 7,
+      reads: [ROUTES, GREP, ...kept],
+      calls: 44,
       cost: null,
       changed: true,
+      droppedReads: 2,
     });
     expect(runEarlyReadsOf([digestOf(1, null)])).toBeNull();
+  });
+
+  it('adds nothing of an attempt after the attempt that changed something', () => {
+    expect(
+      runEarlyReadsOf([
+        digestOf(1, {
+          reads: [ROUTES],
+          droppedReads: 0,
+          changed: true,
+          calls: 2,
+          cost: { amount: 0.1, currency: 'USD' },
+        }),
+        digestOf(2, {
+          reads: [SCHEMA],
+          droppedReads: 0,
+          changed: false,
+          calls: 9,
+          cost: { amount: 0.4, currency: 'USD' },
+        }),
+      ]),
+    ).toEqual({
+      reads: [ROUTES],
+      calls: 2,
+      cost: { amount: 0.1, currency: 'USD' },
+      changed: true,
+      droppedReads: 0,
+    });
   });
 
   it('reads a run only once every attempt has a digest of the shape with early reads', () => {

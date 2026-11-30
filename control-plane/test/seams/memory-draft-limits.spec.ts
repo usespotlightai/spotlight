@@ -7,6 +7,7 @@ import { MEMORY_DRAFT_LIMIT } from '@maintenance/domain/services/memory-draft';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import {
   MAX_EXAMPLE_STEPS,
+  MAX_FINDING_TARGETS,
   UsageFinding,
 } from '@maintenance/domain/value-objects/usage-finding.vo';
 import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
@@ -62,7 +63,12 @@ const atTheLimits = (): Pattern =>
         },
       ],
       namedTasks: [],
-      targets: ['["read","repo/src/routes.ts"]'],
+      targets: Array.from({ length: MAX_FINDING_TARGETS }, (_, n) =>
+        JSON.stringify([
+          'read',
+          `repo/src/${String(n).padStart(2, '0')}/${'x'.repeat(80)}.ts`,
+        ]),
+      ),
     }),
     now: NOW,
     surfaces: true,
@@ -128,9 +134,14 @@ describe('a memory drafted from runs, as the memory context takes it', () => {
     expect(proposals.map((each) => each.provenance.steps.length)).toEqual([
       MAX_EXAMPLE_STEPS,
     ]);
-    expect(proposals.map((each) => each.body.length)).toEqual([
+    expect(proposals).toHaveLength(1);
+    expect(proposals[0]?.body.value.length).toBeLessThanOrEqual(
       MEMORY_DRAFT_LIMIT,
-    ]);
+    );
+    expect(proposals[0]?.body.value.length).toBeGreaterThan(
+      MEMORY_DRAFT_LIMIT - 100,
+    );
+    expect(proposals[0]?.body.value).toMatch(/ and \d+ more\. Start there\.$/);
     expect(proposals).toMatchObject([{ kind: 'environment', source: 'run' }]);
   });
 });
