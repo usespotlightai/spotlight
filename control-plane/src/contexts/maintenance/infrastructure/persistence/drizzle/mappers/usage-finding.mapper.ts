@@ -44,6 +44,7 @@ const isExample = (
   isFields(value) &&
   isText(value.runId) &&
   isText(value.taskId) &&
+  isInstant(value.beganAt) &&
   isText(value.note) &&
   'output' in value &&
   isTextOrNone(value.output);
@@ -104,6 +105,7 @@ export const findingOfColumn = (stored: StoredFinding): UsageFinding => {
       examples: finding.examples.map((each) => ({
         runId: RunId.of(each.runId),
         taskId: TaskId.of(each.taskId),
+        beganAt: new Date(each.beganAt),
         note: each.note,
         output: each.output,
       })),
@@ -139,6 +141,7 @@ export const findingColumnOf = (finding: UsageFinding): UsageFindingColumn => ({
   examples: finding.examples.map((each) => ({
     runId: each.runId.value,
     taskId: each.taskId.value,
+    beganAt: each.beganAt.toISOString(),
     note: each.note,
     output: each.output,
   })),

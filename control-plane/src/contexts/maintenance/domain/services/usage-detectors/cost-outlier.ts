@@ -257,6 +257,7 @@ const findingOf = (input: {
     examples: costliest.map((each) => ({
       runId: each.runId,
       taskId: each.taskId,
+      beganAt: each.beganAt,
       note: `${money(each.cost.amount)}, ${each.accepted ? 'accepted' : 'not accepted'}`,
       output: null,
     })),

@@ -36,6 +36,7 @@ const FILES_TO = {
   codebase: 'task',
   station: 'search',
   process: 'memory',
+  memory: 'memory-change',
 } as const;
 
 const pattern = (
@@ -98,7 +99,13 @@ const usage = (
       },
       { label: 'Baseline', value: '$0.32 over the 30 runs before' },
     ],
-    examples: [{ runId: 'run_costly', note: '$3.10, accepted' }],
+    examples: [
+      {
+        runId: 'run_costly',
+        beganAt: '2026-11-27T09:00:00.000Z',
+        note: '$3.10, accepted',
+      },
+    ],
   },
   ...over,
 });
@@ -161,9 +168,11 @@ describe('PatternReview', () => {
     expect(
       screen.getByText('$0.32 over the 30 runs before'),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: '$3.10, accepted' }),
-    ).toHaveAttribute('href', '/w/acme/team/team_1/runs/run_costly');
+    expect(screen.getByRole('link', { name: /^Run on / })).toHaveAttribute(
+      'href',
+      '/w/acme/team/team_1/runs/run_costly',
+    );
+    expect(screen.getByText('$3.10, accepted')).toBeInTheDocument();
     expect(
       screen.queryByRole('heading', { name: 'Corrections' }),
     ).not.toBeInTheDocument();
@@ -185,7 +194,7 @@ describe('PatternReview', () => {
     const fixing = {
       state: 'fixing',
       fixingSince: '2026-11-28T10:00:00.000Z',
-      route: { kind: 'search', taskId: null, memoryId: null },
+      route: { kind: 'search', taskId: null, memoryId: null, upkeepId: null },
     } as const;
     const settled = (runs: number, waitingFor: UsageWaitingFor) =>
       showing(
@@ -229,7 +238,11 @@ describe('PatternReview', () => {
             'Agree on what work from Implementation must have before Review takes it',
           facts: [{ label: 'Sent back by', value: 'Review' }],
           examples: [
-            { runId: 'run_review', note: '“The migration is missing.”' },
+            {
+              runId: 'run_review',
+              beganAt: '2026-11-27T10:00:00.000Z',
+              note: '“The migration is missing.”',
+            },
           ],
         },
       }),
@@ -241,9 +254,11 @@ describe('PatternReview', () => {
         'Agree on what work from Implementation must have before Review takes it',
       ),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: '“The migration is missing.”' }),
-    ).toHaveAttribute('href', '/w/acme/team/team_1/runs/run_review');
+    expect(screen.getByRole('link', { name: /^Run on / })).toHaveAttribute(
+      'href',
+      '/w/acme/team/team_1/runs/run_review',
+    );
+    expect(screen.getByText('“The migration is missing.”')).toBeInTheDocument();
 
     await userEvent.click(
       screen.getByRole('button', { name: 'Take it as a team' }),
@@ -263,7 +278,7 @@ describe('PatternReview', () => {
           filesTo: 'team',
           state: 'fixing',
           fixingSince: '2026-11-28T10:00:00.000Z',
-          route: { kind: 'team', taskId: null, memoryId: null },
+          route: { kind: 'team', taskId: null, memoryId: null, upkeepId: null },
           settling: {
             window: 'time',
             runs,
@@ -297,7 +312,12 @@ describe('PatternReview', () => {
           detector: 'checks-after-hand-over',
           filesTo: 'task',
           fixingSince: '2026-11-28T10:00:00.000Z',
-          route: { kind: 'task', taskId: 'task_fix', memoryId: null },
+          route: {
+            kind: 'task',
+            taskId: 'task_fix',
+            memoryId: null,
+            upkeepId: null,
+          },
           settling: {
             window: 'time',
             runs,
@@ -401,7 +421,12 @@ describe('PatternReview', () => {
     showing(
       pattern({
         state: 'filed',
-        route: { kind: 'task', taskId: 'task_fix', memoryId: null },
+        route: {
+          kind: 'task',
+          taskId: 'task_fix',
+          memoryId: null,
+          upkeepId: null,
+        },
       }),
     );
 
@@ -410,5 +435,31 @@ describe('PatternReview', () => {
       '/w/acme/team/team_1/tasks/task_fix',
     );
     expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
+  });
+
+  it('links a pattern about a memory to the memory review that holds its change', () => {
+    showing(
+      usage({
+        type: 'memory',
+        detector: 'ineffective-memory',
+        key: 'usage:ineffective-memory:station_build:memory_41',
+        summary: 'M-41 does not help runs at Implementation',
+        state: 'fixing',
+        fixingSince: '2026-11-28T10:00:00.000Z',
+        route: {
+          kind: 'memory-change',
+          taskId: null,
+          memoryId: 'memory_41',
+          upkeepId: 'upkeep_1',
+        },
+        settling: null,
+      }),
+    );
+
+    expect(
+      screen.getByRole('link', {
+        name: 'Filed, waiting for the team to review the memory change',
+      }),
+    ).toHaveAttribute('href', '/w/acme/team/team_1/memory/upkeep/upkeep_1');
   });
 });

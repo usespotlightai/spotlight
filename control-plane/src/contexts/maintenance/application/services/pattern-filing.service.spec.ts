@@ -63,6 +63,7 @@ const bounced = (): Pattern =>
         {
           runId: RunId.of('run_1'),
           taskId: TaskId.of('task_1'),
+          beganAt: NOW,
           note: 'Sent back with no reason given',
           output: null,
         },

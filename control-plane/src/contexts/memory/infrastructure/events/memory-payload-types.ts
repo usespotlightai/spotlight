@@ -7,6 +7,7 @@ import { MemoryRetirementApproved } from '@memory/domain/events/memory-retiremen
 import { MemoryReviewReopened } from '@memory/domain/events/memory-review-reopened.event';
 import { MemoryReviewRequested } from '@memory/domain/events/memory-review-requested.event';
 import { MemoryReviewResolved } from '@memory/domain/events/memory-review-resolved.event';
+import { MemoryUpkeepProposed } from '@memory/domain/events/memory-upkeep-proposed.event';
 import { MemoryUpkeepSettled } from '@memory/domain/events/memory-upkeep-settled.event';
 import { MemoryUpkeepSwept } from '@memory/domain/events/memory-upkeep-swept.event';
 import { UpkeepProposalApproved } from '@memory/domain/events/upkeep-proposal-approved.event';
@@ -54,6 +55,7 @@ export const MEMORY_PAYLOAD_TYPES = [
   MemoryUpkeepId,
   UpkeepProposalId,
   MemoryUpkeepSwept,
+  MemoryUpkeepProposed,
   MemoryUpkeepSettled,
   UpkeepProposalApproved,
   DuplicateVerdict,

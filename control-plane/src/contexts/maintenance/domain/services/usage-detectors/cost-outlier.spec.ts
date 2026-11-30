@@ -44,6 +44,7 @@ const run = (
     agentFingerprint: 'config_old',
     skills: [],
     skillsRead: [],
+    memories: { briefed: [], duringRun: [] },
     ...change,
   };
 };
@@ -143,6 +144,7 @@ describe('the cost outlier detector', () => {
     expect(finding?.examples[0]).toEqual({
       runId: costly.runId,
       taskId: costly.taskId,
+      beganAt: costly.beganAt,
       note: '$3.10, accepted',
       output: null,
     });

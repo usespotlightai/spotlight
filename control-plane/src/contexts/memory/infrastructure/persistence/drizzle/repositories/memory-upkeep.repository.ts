@@ -4,6 +4,7 @@ import { UpkeepProposal } from '@memory/domain/entities/upkeep-proposal.entity';
 import { MemoryUpkeepScheduleVersionConflictError } from '@memory/domain/exceptions/memory-upkeep-schedule-version-conflict.error';
 import { MemoryUpkeepVersionConflictError } from '@memory/domain/exceptions/memory-upkeep-version-conflict.error';
 import type {
+  LatestRetirement,
   MemoryUpkeepRepository,
   MemoryUpkeepScheduleRepository,
 } from '@memory/domain/repositories/memory-upkeep.repository';
@@ -12,6 +13,7 @@ import { MemoryBody } from '@memory/domain/value-objects/memory-body';
 import { MemoryDecision } from '@memory/domain/value-objects/memory-decision.vo';
 import { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
 import { MemoryUpkeepId } from '@memory/domain/value-objects/memory-upkeep-id.vo';
+import type { UpkeepFinding } from '@memory/domain/value-objects/upkeep-change';
 import { UpkeepProposalId } from '@memory/domain/value-objects/upkeep-proposal-id.vo';
 import {
   memoryUpkeep,
@@ -20,6 +22,7 @@ import {
 } from '@memory/infrastructure/persistence/drizzle/schemas/memory.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { inList } from '@platform/persistence/drizzle/in-list';
 import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
@@ -31,13 +34,15 @@ import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, eq, gte, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull, lte, or, sql } from 'drizzle-orm';
 
 type UpkeepRow = typeof memoryUpkeep.$inferSelect;
 type ProposalRow = typeof memoryUpkeepProposal.$inferSelect;
 type ScheduleRow = typeof memoryUpkeepSchedule.$inferSelect;
 
-const decisionOf = (row: ProposalRow): MemoryDecision | null => {
+const decisionOf = (
+  row: Pick<ProposalRow, 'decidedById' | 'decidedAt'>,
+): MemoryDecision | null => {
   if ((row.decidedById === null) !== (row.decidedAt === null)) {
     throw new InconsistentStateError(
       'memory upkeep proposal',
@@ -217,6 +222,86 @@ export class DrizzleMemoryUpkeepRepository implements MemoryUpkeepRepository {
       ...row,
       memoryIds: row.memoryIds.map((each) => MemoryId.of(each)),
     }));
+  }
+
+  async latestRetirementsOf(
+    teamId: TeamId,
+    memoryIds: readonly MemoryId[],
+    finding: UpkeepFinding,
+  ): Promise<ReadonlyMap<string, LatestRetirement>> {
+    if (memoryIds.length === 0) {
+      return new Map();
+    }
+
+    const reviewed = sql<string>`reviewed.memory_id`;
+    const rows = await this.context.db
+      .selectDistinctOn([reviewed], {
+        memoryId: reviewed,
+        state: memoryUpkeepProposal.state,
+        decidedById: memoryUpkeepProposal.decidedById,
+        decidedAt: memoryUpkeepProposal.decidedAt,
+      })
+      .from(memoryUpkeepProposal)
+      .innerJoin(
+        memoryUpkeep,
+        eq(memoryUpkeep.id, memoryUpkeepProposal.upkeepId),
+      )
+      .innerJoin(
+        sql`jsonb_array_elements_text(${memoryUpkeepProposal.memoryIds}) as reviewed(memory_id)`,
+        sql`true`,
+      )
+      .where(
+        and(
+          eq(memoryUpkeep.teamId, teamId.value),
+          eq(memoryUpkeepProposal.change, 'retire'),
+          eq(memoryUpkeepProposal.finding, finding),
+          inList(
+            reviewed,
+            memoryIds.map((each) => each.value),
+          ),
+        ),
+      )
+      .orderBy(reviewed, desc(memoryUpkeep.sweptAt));
+
+    return new Map(
+      rows.map((row) => [
+        row.memoryId,
+        { state: row.state, decision: decisionOf(row) },
+      ]),
+    );
+  }
+
+  async retirementIn(
+    upkeepId: MemoryUpkeepId,
+    teamId: TeamId,
+    memoryId: MemoryId,
+    finding: UpkeepFinding,
+  ): Promise<LatestRetirement | null> {
+    const found = firstOf(
+      await this.context.db
+        .select({
+          state: memoryUpkeepProposal.state,
+          decidedById: memoryUpkeepProposal.decidedById,
+          decidedAt: memoryUpkeepProposal.decidedAt,
+        })
+        .from(memoryUpkeepProposal)
+        .innerJoin(
+          memoryUpkeep,
+          eq(memoryUpkeep.id, memoryUpkeepProposal.upkeepId),
+        )
+        .where(
+          and(
+            eq(memoryUpkeep.id, upkeepId.value),
+            eq(memoryUpkeep.teamId, teamId.value),
+            eq(memoryUpkeepProposal.change, 'retire'),
+            eq(memoryUpkeepProposal.finding, finding),
+            sql`${memoryUpkeepProposal.memoryIds} @> ${JSON.stringify([memoryId.value])}::jsonb`,
+          ),
+        )
+        .limit(1),
+    );
+
+    return found ? { state: found.state, decision: decisionOf(found) } : null;
   }
 
   private async withProposals(row: UpkeepRow): Promise<MemoryUpkeep> {

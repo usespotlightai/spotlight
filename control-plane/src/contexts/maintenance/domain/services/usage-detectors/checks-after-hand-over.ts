@@ -112,6 +112,7 @@ const examplesOf = (failures: readonly FailedCheck[]): UsageExample[] =>
     .map((each) => ({
       runId: each.runId,
       taskId: each.taskId,
+      beganAt: each.beganAt,
       note: `Failed after hand-over on ${DAY_FORMAT.format(each.beganAt)}`,
       output: quotedOf(each.output),
     }));

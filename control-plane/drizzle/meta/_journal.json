@@ -232,6 +232,20 @@
       "when": 1795997965806,
       "tag": "20261130001925_usage_finding_named_tasks_and_outputs",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795999039119,
+      "tag": "20261130003719_ineffective_memory_usage_detector",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795999046939,
+      "tag": "20261130003726_usage_example_began_at",
+      "breakpoints": true
     }
   ]
 }

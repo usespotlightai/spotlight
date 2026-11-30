@@ -16,7 +16,10 @@ import {
   patternOf,
   viewOf,
 } from '@/lib/insights';
+import { memoryUpkeepPath } from '@/lib/memory-upkeep';
 import type { NestedHeading } from '@/lib/nested-table';
+import { nonEmpty } from '@/lib/non-empty';
+import { taskPath } from '@/lib/task';
 
 export type LineMaintenance = LineMaintenanceResponseDto;
 
@@ -74,6 +77,7 @@ const DETECTORS: Record<UsageDetector, string> = {
   'unused-skill': 'Unused skill',
   'hand-off-bounce': 'Hand-off bounce',
   'checks-after-hand-over': 'Checks fail after hand-over',
+  'ineffective-memory': 'Memory with no effect',
 };
 
 export const foundByOf = (pattern: Pattern): string =>
@@ -123,10 +127,46 @@ const settlingOf = (pattern: Pattern, settling: UsageSettling): string => {
   }
 };
 
-export const stateOf = (pattern: Pattern): string =>
-  pattern.source === 'usage' && pattern.settling
+const IN_MEMORY_REVIEW =
+  'Filed, waiting for the team to review the memory change';
+
+export const stateOf = (pattern: Pattern): string => {
+  if (pattern.state === 'fixing' && pattern.route?.kind === 'memory-change') {
+    return IN_MEMORY_REVIEW;
+  }
+
+  return pattern.source === 'usage' && pattern.settling
     ? settlingOf(pattern, pattern.settling)
     : STATES[pattern.state];
+};
+
+export const fixPathOf = (
+  slug: string,
+  teamId: string,
+  pattern: Pattern,
+): string | null => {
+  const { route } = pattern;
+
+  if (route === null) {
+    return null;
+  }
+
+  if (nonEmpty(route.taskId)) {
+    return taskPath(slug, teamId, route.taskId);
+  }
+
+  return nonEmpty(route.upkeepId)
+    ? memoryUpkeepPath(slug, teamId, route.upkeepId)
+    : null;
+};
+
+export const exampleRunAt = (beganAt: string): string =>
+  formatDate(new Date(beganAt), {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
 
 export const fixesOf = (pattern: Pattern): string =>
   pattern.source === 'usage'
@@ -137,6 +177,7 @@ const CAUSES: Record<Pattern['type'], string> = {
   codebase: 'In the code',
   station: 'In the station config',
   process: 'In how the run worked',
+  memory: 'In what the team remembers',
 };
 
 export const causeOf = (pattern: Pattern): string => CAUSES[pattern.type];
@@ -146,6 +187,7 @@ const FILE_LABELS: Record<Pattern['filesTo'], string> = {
   search: 'Search the station',
   memory: 'Propose a memory',
   team: 'Take it as a team',
+  'memory-change': 'Propose retiring the memory',
 };
 
 export const fileLabelOf = (pattern: Pattern): string =>
@@ -255,7 +297,7 @@ export const filingBlockOf = (detail: PatternDetail): string | null =>
   detail.filingBlock === null ? null : FILING_BLOCKS[detail.filingBlock];
 
 export const PATTERNS_NOTE =
-  'Mistakes that people keep correcting, stations whose runs cost far more than their own baseline, skills that no run reads, and work that one station keeps sending back to another. Open a pattern to file a fix or dismiss it.';
+  'Mistakes that people keep correcting, stations whose runs cost far more than their own baseline, skills that no run reads, work that one station keeps sending back to another, and memories whose runs end no better than runs without them. Open a pattern to file a fix or dismiss it.';
 
 export const PATTERN_HEADINGS: readonly NestedHeading[] = [
   { label: 'Pattern', indent: 'edge', size: 'minmax(16rem,3fr)' },

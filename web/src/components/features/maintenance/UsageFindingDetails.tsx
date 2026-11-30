@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 
 import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
-import type { UsageFinding } from '@/lib/maintenance';
+import { exampleRunAt, type UsageFinding } from '@/lib/maintenance';
 import { runPath } from '@/lib/run';
 
 type UsageFindingDetailsProps = {
@@ -71,14 +71,15 @@ export function UsageFindingDetails({
               <li
                 key={example.runId}
                 data-slot="usage-example"
-                className="py-2 text-sm leading-6"
+                className="flex flex-wrap gap-x-3 py-2 text-sm leading-6"
               >
                 <Link
                   to={runPath(slug, teamId, example.runId)}
                   className="text-foreground underline-offset-2 hover:underline"
                 >
-                  {example.note}
+                  {`Run on ${exampleRunAt(example.beganAt)}`}
                 </Link>
+                <span className="text-muted-foreground">{example.note}</span>
               </li>
             ))}
           </ul>

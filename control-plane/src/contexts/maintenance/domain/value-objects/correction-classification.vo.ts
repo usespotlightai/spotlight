@@ -1,5 +1,5 @@
 import { InvalidCorrectionError } from '@maintenance/domain/exceptions/invalid-correction.error';
-import type { PatternType } from '@maintenance/domain/value-objects/pattern-type';
+import type { CorrectionPatternType } from '@maintenance/domain/value-objects/pattern-type';
 
 const KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -13,7 +13,7 @@ export type CorrectionClassification =
       readonly verdict: 'pattern';
       readonly key: string;
       readonly summary: string;
-      readonly type: PatternType;
+      readonly type: CorrectionPatternType;
     };
 
 export const NOT_A_PATTERN: CorrectionClassification = { verdict: 'none' };
@@ -21,7 +21,7 @@ export const NOT_A_PATTERN: CorrectionClassification = { verdict: 'none' };
 export const patternClassification = (input: {
   key: string;
   summary: string;
-  type: PatternType;
+  type: CorrectionPatternType;
 }): CorrectionClassification => {
   const key = input.key.trim().toLowerCase();
   const summary = input.summary.trim();

@@ -71,6 +71,18 @@ describe('RunMemories', () => {
     expect(memories.cutThenRead).toEqual(['mem_1', 'mem_3']);
   });
 
+  it('names each memory the run read, recalled or was given once, in order, and no memory it was only briefed with', () => {
+    const memories = RunMemories.of({
+      ...none,
+      briefed: ['mem_4'],
+      read: ['mem_2', 'mem_1'],
+      recalled: ['mem_1'],
+      delivered: ['mem_3'],
+    });
+
+    expect(memories.duringRun).toEqual(['mem_1', 'mem_2', 'mem_3']);
+  });
+
   it('counts every way of using a memory except a cut as used', () => {
     expect(USED).toEqual(['briefed', 'read', 'recalled', 'delivered']);
   });

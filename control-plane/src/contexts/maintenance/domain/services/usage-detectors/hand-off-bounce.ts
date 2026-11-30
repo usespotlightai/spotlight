@@ -73,6 +73,7 @@ export interface HandOffBounce {
   readonly to: StationId;
   readonly taskId: TaskId;
   readonly runId: RunId;
+  readonly beganAt: Date;
   readonly passedAt: Date;
   readonly sentBackAt: Date;
 }
@@ -124,6 +125,7 @@ const bouncesOfTask = (runs: readonly HandOffRun[]): HandOffBounce[] => {
         to: handedOff.to,
         taskId: run.taskId,
         runId: run.runId,
+        beganAt: run.beganAt,
         passedAt: handedOff.at,
         sentBackAt: run.sentBackAt,
       });
@@ -243,6 +245,7 @@ const findingOf = (input: {
       return {
         runId: each.runId,
         taskId: each.taskId,
+        beganAt: each.beganAt,
         note:
           reason === undefined
             ? 'Sent back with no reason given'

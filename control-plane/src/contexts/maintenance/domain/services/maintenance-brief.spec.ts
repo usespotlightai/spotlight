@@ -109,6 +109,7 @@ const USAGE = Pattern.ofFinding({
       {
         runId: RunId.of('run_9'),
         taskId: TaskId.of('task_3'),
+        beganAt: NOW,
         note: '$2.10, accepted',
         output: null,
       },

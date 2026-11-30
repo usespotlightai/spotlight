@@ -6,6 +6,7 @@ import {
   CHECKS_PATTERN_ID,
   FIXING_PATTERN_ID,
   HAND_OFF_PATTERN_ID,
+  MEMORY_PATTERN_ID,
   PATTERN_ID,
   USAGE_PATTERN_ID,
 } from '@/mocks/world/patterns';
@@ -52,4 +53,9 @@ export const HandOffBounce: StoryObj<typeof meta> = {
 export const ChecksFailAfterHandOver: StoryObj<typeof meta> = {
   name: 'Checks fail after hand-over',
   args: { pattern: CHECKS_PATTERN_ID },
+};
+
+export const AboutAMemory: StoryObj<typeof meta> = {
+  name: 'About a memory',
+  args: { pattern: MEMORY_PATTERN_ID },
 };

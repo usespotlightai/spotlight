@@ -43,6 +43,10 @@ export class HeldBack {
     return new Date(now.getTime() - REJECTION_HOLDS_FOR_MS);
   }
 
+  static heldUntil(rejectedAt: Date): Date {
+    return new Date(rejectedAt.getTime() + REJECTION_HOLDS_FOR_MS);
+  }
+
   static from(history: readonly UpkeepHistory[], now: Date): HeldBack {
     const since = HeldBack.lookbackFrom(now).getTime();
 

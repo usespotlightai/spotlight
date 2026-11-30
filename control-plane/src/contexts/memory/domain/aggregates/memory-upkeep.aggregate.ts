@@ -1,5 +1,6 @@
 import type { Memory } from '@memory/domain/aggregates/memory.aggregate';
 import type { UpkeepProposal } from '@memory/domain/entities/upkeep-proposal.entity';
+import { MemoryUpkeepProposed } from '@memory/domain/events/memory-upkeep-proposed.event';
 import { MemoryUpkeepSettled } from '@memory/domain/events/memory-upkeep-settled.event';
 import { MemoryUpkeepSwept } from '@memory/domain/events/memory-upkeep-swept.event';
 import { UpkeepProposalApproved } from '@memory/domain/events/upkeep-proposal-approved.event';
@@ -35,16 +36,43 @@ export class MemoryUpkeep extends EventRecorder {
     }
 
     const upkeep = MemoryUpkeep.rehydrate({ ...input, version: 0 });
-    const counted = (change: UpkeepProposal['change']) =>
-      input.proposals.filter((each) => each.change === change).length;
 
     upkeep.record(
       new MemoryUpkeepSwept(
         input.id,
         input.workspaceId,
         input.teamId,
-        counted('retire'),
-        counted('merge'),
+        upkeep.counted('retire'),
+        upkeep.counted('merge'),
+      ),
+    );
+
+    return upkeep;
+  }
+
+  static proposed(input: {
+    id: MemoryUpkeepId;
+    workspaceId: WorkspaceId;
+    teamId: TeamId;
+    proposedAt: Date;
+    proposal: UpkeepProposal;
+  }): MemoryUpkeep {
+    const upkeep = MemoryUpkeep.rehydrate({
+      id: input.id,
+      workspaceId: input.workspaceId,
+      teamId: input.teamId,
+      sweptAt: input.proposedAt,
+      proposals: [input.proposal],
+      version: 0,
+    });
+
+    upkeep.record(
+      new MemoryUpkeepProposed(
+        input.id,
+        input.workspaceId,
+        input.teamId,
+        upkeep.counted('retire'),
+        upkeep.counted('merge'),
       ),
     );
 
@@ -149,8 +177,16 @@ export class MemoryUpkeep extends EventRecorder {
     return this.replaced(this.proposal(proposalId).reject(decision));
   }
 
+  applied(proposalId: UpkeepProposalId): MemoryUpkeep {
+    return this.replaced(this.proposal(proposalId).applied());
+  }
+
   lapse(proposalId: UpkeepProposalId): MemoryUpkeep {
     return this.replaced(this.proposal(proposalId).lapse());
+  }
+
+  private counted(change: UpkeepProposal['change']): number {
+    return this.s.proposals.filter((each) => each.change === change).length;
   }
 
   private replaced(changed: UpkeepProposal): MemoryUpkeep {

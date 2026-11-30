@@ -15,7 +15,7 @@ import {
   NOT_A_PATTERN,
   patternClassification,
 } from '@maintenance/domain/value-objects/correction-classification.vo';
-import { PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
+import { CORRECTION_PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
 import { JsonSchema } from '@platform/json/json-schema';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { ModelCall } from '@shared-kernel/domain/value-objects/model-usage.vo';
@@ -36,7 +36,7 @@ const GROUPING_RESULT = new JsonSchema(
           .object({
             key: z.string(),
             summary: z.string(),
-            type: z.enum(PATTERN_TYPES),
+            type: z.enum(CORRECTION_PATTERN_TYPES),
           })
           .nullable(),
       }),
@@ -81,7 +81,7 @@ const classificationOf = (
   pattern: {
     key: string;
     summary: string;
-    type: (typeof PATTERN_TYPES)[number];
+    type: (typeof CORRECTION_PATTERN_TYPES)[number];
   } | null,
 ): CorrectionClassification => {
   if (!pattern) {

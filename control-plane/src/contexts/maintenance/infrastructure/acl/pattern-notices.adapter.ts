@@ -13,6 +13,7 @@ const DETECTOR_NAMES: Readonly<Record<UsageDetector, string>> = {
   'unused-skill': 'Unused skill',
   'hand-off-bounce': 'Hand-off bounce',
   'checks-after-hand-over': 'Checks fail after hand-over',
+  'ineffective-memory': 'Memory with no effect',
 };
 
 const subjectOf = (patternId: PatternId): string =>

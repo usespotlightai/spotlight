@@ -10,6 +10,7 @@ export const USAGE_DETECTORS = [
   ...USAGE_RUNS_DETECTORS,
   'hand-off-bounce',
   'checks-after-hand-over',
+  'ineffective-memory',
 ] as const;
 
 export type UsageDetector = (typeof USAGE_DETECTORS)[number];
@@ -30,9 +31,16 @@ export interface TimeSettleWindow {
   readonly withinMs: number;
 }
 
-export type UsageSettleWindow = RunsSettleWindow | TimeSettleWindow;
+interface ReviewSettleWindow {
+  readonly kind: 'review';
+}
 
-export type UsageSubject = 'none' | 'skill' | 'station' | 'check';
+export type UsageSettleWindow =
+  | RunsSettleWindow
+  | TimeSettleWindow
+  | ReviewSettleWindow;
+
+export type UsageSubject = 'none' | 'skill' | 'station' | 'check' | 'memory';
 
 export interface UsageDetectorRule {
   readonly type: PatternType;
@@ -69,6 +77,12 @@ export const USAGE_DETECTOR_RULES = {
     subject: 'check',
     evidence: { runs: 3, tasks: 3 },
     settle: { kind: 'time', withinMs: 14 * DAY_MS },
+  },
+  'ineffective-memory': {
+    type: 'memory',
+    subject: 'memory',
+    evidence: { runs: 10, tasks: 2 },
+    settle: { kind: 'review' },
   },
 } as const satisfies Readonly<Record<UsageDetector, UsageDetectorRule>> &
   Readonly<Record<UsageRunsDetector, UsageRunsDetectorRule>>;

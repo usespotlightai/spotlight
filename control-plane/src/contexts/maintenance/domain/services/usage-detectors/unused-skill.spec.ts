@@ -41,6 +41,7 @@ const run = (hoursAgo: number, change: Partial<UsageRun> = {}): UsageRun => {
     agentFingerprint: 'config_old',
     skills: [SKILL, 'grafana'],
     skillsRead: ['grafana'],
+    memories: { briefed: [], duringRun: [] },
     ...change,
   };
 };

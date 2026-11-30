@@ -5,6 +5,7 @@ import {
 import { MemoryUpkeep } from '@memory/domain/aggregates/memory-upkeep.aggregate';
 import { Memory } from '@memory/domain/aggregates/memory.aggregate';
 import { UpkeepProposal } from '@memory/domain/entities/upkeep-proposal.entity';
+import { MemoryUpkeepProposed } from '@memory/domain/events/memory-upkeep-proposed.event';
 import { MemoryUpkeepSettled } from '@memory/domain/events/memory-upkeep-settled.event';
 import { MemoryUpkeepSwept } from '@memory/domain/events/memory-upkeep-swept.event';
 import { UpkeepProposalApproved } from '@memory/domain/events/upkeep-proposal-approved.event';
@@ -165,6 +166,27 @@ describe('a memory upkeep sweep', () => {
     expect(() => swept([RETIRING]).lapse(P1)).toThrow(InconsistentStateError);
   });
 
+  it('marks an approved change applied once it is made, and nothing else', () => {
+    const approved = swept([RETIRING]).approve({
+      proposalId: P1,
+      decision: DECISION,
+      newMemoryId: () => MemoryId.of('memory_new'),
+      current: [memory(1)],
+    });
+    const applied = approved.applied(P1);
+
+    expect(applied.proposal(P1)).toMatchObject({
+      state: 'applied',
+      decision: DECISION,
+    });
+    expect(applied.awaitsDecision).toBe(false);
+    expect(() => swept([RETIRING]).applied(P1)).toThrow(InconsistentStateError);
+    expect(() => applied.lapse(P1)).toThrow(InconsistentStateError);
+    expect(() => approved.lapse(P1).applied(P1)).toThrow(
+      InconsistentStateError,
+    );
+  });
+
   it('never holds a merge of one memory, or a retirement with a body', () => {
     expect(() =>
       UpkeepProposal.rehydrate({
@@ -190,6 +212,37 @@ describe('a memory upkeep sweep', () => {
         decision: null,
       }),
     ).toThrow(InconsistentStateError);
+  });
+});
+
+describe('a memory change proposed outside a sweep', () => {
+  const proposed = () =>
+    MemoryUpkeep.proposed({
+      id: MemoryUpkeepId.of('upkeep_2'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TEAM,
+      proposedAt: NOW,
+      proposal: RETIRING,
+    });
+
+  it('holds the one change, waiting for the team', () => {
+    const upkeep = proposed();
+
+    expect(upkeep.proposals).toEqual([RETIRING]);
+    expect(upkeep.sweptAt).toEqual(NOW);
+    expect(upkeep.awaitsDecision).toBe(true);
+  });
+
+  it('tells the team of the change without counting as a sweep', () => {
+    expect(proposed().pullEvents()).toEqual([
+      new MemoryUpkeepProposed(
+        MemoryUpkeepId.of('upkeep_2'),
+        WorkspaceId.of('ws_1'),
+        TEAM,
+        1,
+        0,
+      ),
+    ]);
   });
 });
 

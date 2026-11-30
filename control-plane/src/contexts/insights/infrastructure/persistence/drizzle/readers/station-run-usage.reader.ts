@@ -54,6 +54,10 @@ const usageOf = (row: RunFactRow): StationRunUsage | null => {
     skills: fact.end.agentConfig.skills,
     skillsRead:
       row.usageRecorded && row.tools ? [...row.tools.skillsRead] : null,
+    memories: {
+      briefed: [...fact.memories.briefed],
+      duringRun: [...fact.memories.duringRun],
+    },
   };
 };
 

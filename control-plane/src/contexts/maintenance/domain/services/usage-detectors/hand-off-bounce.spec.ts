@@ -105,6 +105,7 @@ describe('a hand-off bounce', () => {
         to: REVIEW.id,
         taskId: TaskId.of('task_1'),
         runId: runs[1].runId,
+        beganAt: runs[1].beganAt,
         passedAt: runs[0].passed?.at,
         sentBackAt: runs[1].sentBackAt,
       },

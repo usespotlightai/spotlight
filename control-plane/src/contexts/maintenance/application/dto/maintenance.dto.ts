@@ -19,6 +19,7 @@ export interface PatternRouteDto {
   readonly kind: PatternRouteKind;
   readonly taskId: string | null;
   readonly memoryId: string | null;
+  readonly upkeepId: string | null;
 }
 
 export interface HistoryCheckDto {
@@ -35,6 +36,7 @@ export interface UsageFindingDto {
   readonly facts: readonly { readonly label: string; readonly value: string }[];
   readonly examples: readonly {
     readonly runId: string;
+    readonly beganAt: string;
     readonly note: string;
   }[];
 }

@@ -5,6 +5,7 @@ import { Memory } from '@memory/domain/aggregates/memory.aggregate';
 import { UpkeepProposal } from '@memory/domain/entities/upkeep-proposal.entity';
 import { MemoryCreated } from '@memory/domain/events/memory-created.event';
 import { MemoryMerged } from '@memory/domain/events/memory-merged.event';
+import { MemoryUpkeepProposed } from '@memory/domain/events/memory-upkeep-proposed.event';
 import { MemoryUpkeepSwept } from '@memory/domain/events/memory-upkeep-swept.event';
 import { UpkeepProposalApproved } from '@memory/domain/events/upkeep-proposal-approved.event';
 import type {
@@ -88,11 +89,11 @@ const reacting = (
   const memories = new Map(stored.map((each) => [each.id.value, each]));
   const schedules: MemoryUpkeepSchedule[] = schedule ? [schedule] : [];
   const upkeeps: MemoryUpkeep[] = upkeep ? [upkeep] : [];
-  const noticed: MemoryUpkeepSwept[] = [];
+  const noticed: (MemoryUpkeepSwept | MemoryUpkeepProposed)[] = [];
   const settled: MemoryUpkeepId[] = [];
   const reactions = new UpkeepReactions(
     {
-      swept: async (event: MemoryUpkeepSwept) => {
+      swept: async (event: MemoryUpkeepSwept | MemoryUpkeepProposed) => {
         noticed.push(event);
       },
       settled: async (upkeepId: MemoryUpkeepId) => {
@@ -154,7 +155,7 @@ const approved = (
   );
 
 describe('UpkeepReactions', () => {
-  it('keeps an approved retirement applied when its event arrives twice', async () => {
+  it('marks an approved retirement applied once, when its event arrives twice', async () => {
     const { reactions, memories, upkeeps } = reacting(
       [memory(1)],
       null,
@@ -165,7 +166,8 @@ describe('UpkeepReactions', () => {
     await reactions.onApproved(approved('retire', ['memory_1']));
 
     expect(memories.get('memory_1')?.status).toBe('retired');
-    expect(upkeeps[upkeeps.length - 1]?.proposal(P1).state).toBe('approved');
+    expect(upkeeps[upkeeps.length - 1]?.proposal(P1).state).toBe('applied');
+    expect(upkeeps).toHaveLength(2);
   });
 
   it('retires what an approved retirement names, with its reason', async () => {
@@ -183,8 +185,8 @@ describe('UpkeepReactions', () => {
     );
   });
 
-  it('writes one memory for an approved merge that replaces the first', async () => {
-    const { reactions, memories } = reacting(
+  it('writes one memory for an approved merge that replaces the first, and marks the merge applied', async () => {
+    const { reactions, memories, upkeeps } = reacting(
       [memory(1), memory(2)],
       null,
       upkeepOf('merge', ['memory_1', 'memory_2']),
@@ -199,6 +201,7 @@ describe('UpkeepReactions', () => {
     expect(merged?.supersedes?.value).toBe('memory_1');
     expect(merged?.handle.value).toBe('M-50');
     expect(memories.get('memory_2')?.status).toBe('active');
+    expect(upkeeps[upkeeps.length - 1]?.proposal(P1).state).toBe('applied');
   });
 
   it('lapses an approved merge when one of its memories was retired after the sweep', async () => {
@@ -319,12 +322,27 @@ describe('UpkeepReactions', () => {
     const kept = reacting([], null, upkeepOf('retire', ['memory_1'], false));
     const gone = reacting([]);
 
-    await kept.reactions.onSwept(swept);
-    await gone.reactions.onSwept(swept);
+    await kept.reactions.onOpened(swept);
+    await gone.reactions.onOpened(swept);
 
     expect(kept.noticed).toEqual([swept]);
     expect(kept.settled).toEqual([]);
     expect(gone.noticed).toEqual([]);
+  });
+
+  it('tells the team about a change proposed outside a sweep the same way', async () => {
+    const proposed = new MemoryUpkeepProposed(
+      MemoryUpkeepId.of('upkeep_1'),
+      WorkspaceId.of('ws_1'),
+      TEAM,
+      1,
+      0,
+    );
+    const kept = reacting([], null, upkeepOf('retire', ['memory_1'], false));
+
+    await kept.reactions.onOpened(proposed);
+
+    expect(kept.noticed).toEqual([proposed]);
   });
 
   it('tells the team nothing about a sweep whose changes were all decided first', async () => {
@@ -335,7 +353,7 @@ describe('UpkeepReactions', () => {
       upkeep.reject(P1, MemoryDecision.of({ by: ADA, at: NOW })),
     );
 
-    await decided.reactions.onSwept(
+    await decided.reactions.onOpened(
       new MemoryUpkeepSwept(upkeep.id, WorkspaceId.of('ws_1'), TEAM, 1, 0),
     );
 
