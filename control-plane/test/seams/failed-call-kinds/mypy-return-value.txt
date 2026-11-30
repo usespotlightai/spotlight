@@ -1,0 +1,2 @@
+src/api/app.py:12: error: Incompatible return value type (got "int", expected "str")  [return-value]
+Found 1 error in 1 file (checked 14 source files)

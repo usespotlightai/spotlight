@@ -1,0 +1,3 @@
+src/api/load.py:30: error: Argument 1 to "load" has incompatible type "str"; expected "int"  [arg-type]
+src/api/load.py:30: note: See https://mypy.rtfd.io/en/stable/_refs.html#code-arg-type for more info
+Found 1 error in 1 file (checked 14 source files)

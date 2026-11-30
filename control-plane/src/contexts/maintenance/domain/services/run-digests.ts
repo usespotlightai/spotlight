@@ -4,7 +4,10 @@ import {
   type ToolFailure,
   toolFailureKeyOf,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
-import { callErrorOf } from '@maintenance/domain/services/error-kinds';
+import {
+  callErrorOf,
+  plainLinesOf,
+} from '@maintenance/domain/services/error-kinds';
 import type {
   AttemptTrail,
   CallOutput,
@@ -52,8 +55,10 @@ const NO_FLAGS: ReadonlySet<string> = new Set();
 
 const MICRO = 1_000_000;
 
+const CUT = ' …';
+
 const cut = (text: string, most: number): string =>
-  text.length > most ? `${text.slice(0, most - 2)} …` : text;
+  text.length > most ? `${text.slice(0, most - CUT.length)}${CUT}` : text;
 
 const textOr = (text: string, fallback: string): string =>
   nonEmpty(text.trim()) ? text : fallback;
@@ -193,20 +198,40 @@ const shownOf = (output: CallOutput): string =>
     ? output.head
     : `${output.head}\n${CUT_MARK}\n${output.tail}`;
 
-const outputOf = (output: string | null): string | null => {
-  const text = output?.trim() ?? '';
+const tailWithin = (text: string, most: number): string => {
+  const lineStart = text.indexOf('\n', text.length - most - 1) + 1;
 
-  if (text.length <= DIGEST_LIMITS.output) {
-    return nonEmpty(text) ? text : null;
+  return text
+    .slice(
+      lineStart > 0 && lineStart < text.length ? lineStart : text.length - most,
+    )
+    .trim();
+};
+
+const seenIn = (text: string, line: string): boolean =>
+  plainLinesOf(text)
+    .join('\n')
+    .includes(line.endsWith(CUT) ? line.slice(0, -CUT.length) : line);
+
+const outputOf = (output: CallOutput | null, line: string): string | null => {
+  const text = output === null ? '' : shownOf(output).trim();
+
+  if (!nonEmpty(text)) {
+    return null;
   }
 
-  const most = DIGEST_LIMITS.output - CUT_MARK.length - 1;
-  const lineStart = text.indexOf('\n', text.length - most - 1) + 1;
-  const tail = text.slice(
-    lineStart > 0 && lineStart < text.length ? lineStart : text.length - most,
-  );
+  const shown =
+    text.length <= DIGEST_LIMITS.output
+      ? text
+      : `${CUT_MARK}\n${tailWithin(text, DIGEST_LIMITS.output - CUT_MARK.length - 1)}`;
 
-  return `${CUT_MARK}\n${tail.trim()}`;
+  if (seenIn(shown, line)) {
+    return shown;
+  }
+
+  const lead = `${line}\n${CUT_MARK}\n`;
+
+  return `${lead}${tailWithin(text, DIGEST_LIMITS.output - lead.length)}`;
 };
 
 const isTime = (at: Date): boolean => !Number.isNaN(at.getTime());
@@ -297,7 +322,7 @@ const failureOf = (input: {
   ...input.named,
   calls: 1,
   at: input.startedAt,
-  output: outputOf(input.call.output && shownOf(input.call.output)),
+  output: outputOf(input.call.output, input.named.errorLine),
   stepsAfter: countOf(
     countOf(input.attempt.steps) - 1 - countOf(input.call.step),
   ),

@@ -1,0 +1,10 @@
+Planning failed. Terraform encountered an error while generating this plan.
+
+╷
+│ Error: Reference to undeclared input variable
+│ 
+│   on modules/net/main.tf line 40, in resource "aws_s3_bucket" "logs":
+│   40:   bucket = var.bukcet
+│ 
+│ An input variable with the name "regoin" has not been declared.
+╵

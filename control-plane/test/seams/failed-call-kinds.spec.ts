@@ -68,6 +68,44 @@ const KINDS = {
   'cannot-find-module': 'Error: Cannot find module "…"',
   'address-in-use': 'Error: listen EADDRINUSE: address already in use :::N',
   'invalid-row': 'Error: invalid row: expected N columns, got N',
+  'eslint-no-console': 'no-console',
+  'eslint-no-unused-vars': 'no-unused-vars',
+  'eslint-return-type': '@typescript-eslint/explicit-function-return-type',
+  'lint-f401': 'F401',
+  'lint-e501': 'E501',
+  'mypy-return-value': 'return-value',
+  'mypy-arg-type': 'arg-type',
+  'clippy-needless-return': 'clippy::needless_return',
+  'clippy-redundant-clone': 'clippy::redundant_clone',
+  'golangci-errcheck': 'errcheck',
+  'golangci-ineffassign': 'ineffassign',
+  'go-vet-printf': 'printf',
+  'go-vet-copylocks': 'copylocks',
+  'terraform-undeclared-variable':
+    'Error: Reference to undeclared input variable',
+  'terraform-unsupported-argument': 'Error: Unsupported argument',
+  'pip-no-version':
+    'ERROR: Could not find a version that satisfies the requirement reqests==N (from versions: none)',
+  'cp-cannot-stat': 'cp: cannot stat "…": No such file or directory',
+  'npm-etarget': 'npm error code ETARGET',
+  'javac-cannot-find-symbol': 'error: cannot find symbol',
+  'javac-incompatible-types':
+    'error: incompatible types: String cannot be converted to int',
+  'gradle-test-adds': 'AppTest > addsItems()',
+  'gradle-test-removes': 'AppTest > removesItems()',
+  'maven-test-adds': 'acme.AppTest.addsItems',
+  'maven-test-removes': 'acme.AppTest.removesItems',
+  'maven-cannot-find-symbol': 'cannot find symbol',
+  'rspec-adds': 'rspec ./spec/cart_spec.rb # Cart adds items',
+  'rspec-removes': 'rspec ./spec/cart_spec.rb # Cart removes items',
+  'bun-adds': '(fail) sum > adds',
+  'bun-subtracts': '(fail) sum > subtracts',
+  'playwright-wrong-password':
+    '[chromium] › tests/login.spec.ts › login › shows an error for a wrong password',
+  'playwright-locked-account':
+    '[chromium] › tests/login.spec.ts › login › shows a locked account',
+  'jest-alpha': '● alpha › works',
+  'long-row': `Error: the row at offset N has a value that cannot be parsed: ${'x'.repeat(56)} …`,
 } as const;
 
 type Group = keyof typeof KINDS;
@@ -77,6 +115,7 @@ const CASES: Readonly<Record<string, Group>> = {
   'vitest-assertion-400-passing': 'vitest-sum-adds',
   'vitest-assertion-ansi': 'vitest-sum-adds',
   'vitest-two-failing-tests': 'vitest-sum-adds',
+  'vitest-two-failing-tests-other-order': 'vitest-sum-adds',
   'vitest-wrapped-by-command-failed': 'vitest-sum-adds',
   'vitest-other-test': 'vitest-sum-subtracts',
   'vitest-other-file': 'vitest-product-adds',
@@ -128,6 +167,56 @@ const CASES: Readonly<Record<string, Group>> = {
   'lint-clean-then-build-fails': 'cannot-find-module',
   'node-eaddrinuse': 'address-in-use',
   'script-invalid-row': 'invalid-row',
+  'eslint-no-console': 'eslint-no-console',
+  'eslint-no-console-other-file': 'eslint-no-console',
+  'eslint-two-rules': 'eslint-no-console',
+  'eslint-two-rules-other-order': 'eslint-no-console',
+  'eslint-unix-format': 'eslint-no-console',
+  'eslint-no-unused-vars': 'eslint-no-unused-vars',
+  'eslint-warning-and-error': 'eslint-no-unused-vars',
+  'eslint-return-type': 'eslint-return-type',
+  'ruff-f401': 'lint-f401',
+  'ruff-f401-full-format': 'lint-f401',
+  'flake8-f401': 'lint-f401',
+  'ruff-e501': 'lint-e501',
+  'ruff-e501-and-f401': 'lint-e501',
+  'mypy-return-value': 'mypy-return-value',
+  'mypy-arg-type': 'mypy-arg-type',
+  'clippy-needless-return': 'clippy-needless-return',
+  'clippy-redundant-clone': 'clippy-redundant-clone',
+  'golangci-errcheck': 'golangci-errcheck',
+  'golangci-ineffassign': 'golangci-ineffassign',
+  'go-vet-printf': 'go-vet-printf',
+  'go-vet-copylocks': 'go-vet-copylocks',
+  'terraform-undeclared-variable': 'terraform-undeclared-variable',
+  'terraform-undeclared-variable-plan': 'terraform-undeclared-variable',
+  'terraform-unsupported-argument': 'terraform-unsupported-argument',
+  'docker-npm-eresolve': 'npm-eresolve',
+  'docker-pip-no-version': 'pip-no-version',
+  'shell-cp-then-tar': 'cp-cannot-stat',
+  'npm-e404-after-warnings': 'npm-e404',
+  'npm-etarget': 'npm-etarget',
+  'gradle-cannot-find-symbol': 'javac-cannot-find-symbol',
+  'gradle-cannot-find-symbol-other-file': 'javac-cannot-find-symbol',
+  'gradle-incompatible-types': 'javac-incompatible-types',
+  'gradle-test-adds': 'gradle-test-adds',
+  'gradle-test-adds-slow': 'gradle-test-adds',
+  'gradle-test-removes': 'gradle-test-removes',
+  'maven-test-adds': 'maven-test-adds',
+  'maven-test-removes': 'maven-test-removes',
+  'maven-cannot-find-symbol': 'maven-cannot-find-symbol',
+  'rspec-adds': 'rspec-adds',
+  'rspec-adds-moved': 'rspec-adds',
+  'rspec-removes': 'rspec-removes',
+  'bun-adds': 'bun-adds',
+  'bun-adds-slow': 'bun-adds',
+  'bun-subtracts': 'bun-subtracts',
+  'playwright-wrong-password': 'playwright-wrong-password',
+  'playwright-wrong-password-slow': 'playwright-wrong-password',
+  'playwright-locked-account': 'playwright-locked-account',
+  'jest-parallel-a-then-b': 'jest-alpha',
+  'jest-parallel-b-then-a': 'jest-alpha',
+  'long-error-line': 'long-row',
 };
 
 const HARMLESS = [
@@ -143,10 +232,45 @@ const HARMLESS = [
 
 const ESCAPE = String.fromCharCode(27);
 
+const plainOf = (text: string): string =>
+  text
+    .split(ESCAPE)
+    .map((each, index) =>
+      index === 0 ? each : each.replace(/^\[[0-9;]*[A-Za-z]/, ''),
+    )
+    .join('')
+    .split('\n')
+    .map((each) => each.replace(/\s+/g, ' ').trim())
+    .join('\n');
+
 const printedOutput = (id: string, text: string): HarnessEvent => ({
   type: 'tool.output',
   data: { id, text, replace: true },
 });
+
+interface StoredRow {
+  readonly type: string;
+  readonly at: string;
+  readonly data: string;
+}
+
+const isStoredRow = (row: unknown): row is StoredRow =>
+  typeof row === 'object' &&
+  row !== null &&
+  'type' in row &&
+  typeof row.type === 'string' &&
+  'at' in row &&
+  typeof row.at === 'string' &&
+  'data' in row &&
+  typeof row.data === 'string';
+
+const rowsOf = (stored: unknown): StoredRow[] => {
+  if (!Array.isArray(stored) || !stored.every(isStoredRow)) {
+    throw new Error('the stored journal rows lost their shape');
+  }
+
+  return stored;
+};
 
 const trailOf = (printed: string) => {
   const journal = new JournalBuilder(AT);
@@ -163,14 +287,21 @@ const trailOf = (printed: string) => {
     printedOutput('t1', printed),
   ];
 
-  events.forEach((event, index) => {
-    journal.take({
-      type: event.type,
-      at: new Date(AT.getTime() + index * 1_000),
-      message: null,
-      data: Buffer.from(JSON.stringify(event.data)).toString('base64'),
-    });
-  });
+  const stored: unknown = JSON.parse(
+    JSON.stringify(
+      events.map((event, index) => ({
+        seq: index + 1,
+        type: event.type,
+        at: new Date(AT.getTime() + index * 1_000),
+        message: null,
+        data: Buffer.from(JSON.stringify(event.data)).toString('base64'),
+      })),
+    ),
+  );
+
+  for (const row of rowsOf(stored)) {
+    journal.take({ ...row, at: new Date(row.at), message: null });
+  }
 
   return journal.trail();
 };
@@ -204,7 +335,11 @@ const errorOf = async (printed: string) => {
     throw new Error('the failed call was not digested');
   }
 
-  return { kind: failure.errorKind, line: failure.errorLine };
+  return {
+    kind: failure.errorKind,
+    line: failure.errorLine,
+    example: failure.output ?? '',
+  };
 };
 
 const printedOf = (name: string): string =>
@@ -241,6 +376,15 @@ describe('the error kind of a failed call, over a corpus of real output', () => 
           failureLines: printed.split('\n'),
         }).kind,
       ).toBe((await errorOf(printed)).kind);
+    }
+  });
+
+  it('shows the chosen line in the example a person sees', async () => {
+    for (const name of Object.keys(CASES)) {
+      const { line, example } = await errorOf(printedOf(name));
+      const seen = line.endsWith(' …') ? line.slice(0, -2) : line;
+
+      expect(plainOf(example)).toContain(seen);
     }
   });
 

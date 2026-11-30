@@ -1,0 +1,26 @@
+> api@1.0.0 test
+> jest
+
+FAIL src/beta.test.js
+  ● beta › works
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      at Object.toBe (src/beta.test.js:4:21)
+
+FAIL src/alpha.test.js
+  ● alpha › works
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      at Object.toBe (src/alpha.test.js:4:21)
+
+Test Suites: 2 failed, 2 total
+Tests:       2 failed, 2 total
+Time:        0.9 s

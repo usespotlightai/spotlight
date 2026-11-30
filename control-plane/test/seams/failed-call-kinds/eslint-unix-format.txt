@@ -1,0 +1,3 @@
+/work/web/src/app.ts:7:1: Unexpected console statement [Error/no-console]
+
+1 problem

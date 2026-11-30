@@ -6,9 +6,11 @@ export interface CallError {
   readonly line: string;
 }
 
+type Reader = (line: string) => string | null;
+
 interface Rule {
-  readonly reads: (line: string) => string | null;
-  readonly takes: 'first' | 'last';
+  readonly reads: Reader;
+  readonly takes: 'least' | 'first' | 'last';
 }
 
 const ESCAPE = String.fromCharCode(27);
@@ -16,6 +18,13 @@ const ESCAPE = String.fromCharCode(27);
 const ANSI = new RegExp(`${ESCAPE}\\[[0-9;]*[A-Za-z]`, 'g');
 
 const FENCE = /^`{3,}\w*$/;
+
+const PREFIXES: readonly RegExp[] = [
+  /^#\d+ (?:\d+\.\d+ )?/,
+  /^\d+\.\d{3} /,
+  /^[│╷╵] ?/,
+  /^\[(?:ERROR|INFO)\] ?/,
+];
 
 const NOISE: readonly RegExp[] = [
   /^(?:process )?exit(?:ed with)? code:? -?\d+\.?$/i,
@@ -25,6 +34,8 @@ const NOISE: readonly RegExp[] = [
   /^● Console$/,
   /^(?:code|errno|syscall|address|port|requireStack): /,
   /^at (?:async )?(?:\S+ \(.*\)|\S+:\d+:\d+)/,
+  /^(?:npm (?:warn|WARN)\b|warn(?:ing)?\b|\[WARN(?:ING)?\])/i,
+  /^(?:Failures|Errors|Failed examples):$/,
 ];
 
 const WRAPPER: readonly RegExp[] = [
@@ -35,6 +46,19 @@ const WRAPPER: readonly RegExp[] = [
   /^make(?:\[\d+\])?: \*\*\* /,
   /^error: (?:could not compile|test failed, to rerun)\b/,
   /^Error: Process completed with exit code \d+/,
+  /^BUILD FAIL(?:ED|URE)\b/,
+  /^FAILURE: Build failed\b/,
+  /^Execution failed for task\b/,
+  /^COMPILATION ERROR\b/,
+  /^Failed to execute goal\b/,
+  /^-> \[Help \d+\]$/,
+  /^Tests run: \d+, Failures: \d+/,
+  /^Please refer to .* for the individual test results/,
+  /^To see the full stack trace of the errors\b/,
+  /^Re-run Maven\b/,
+  /^(?:ERROR: )?failed to solve\b/i,
+  /\bdid not complete successfully\b/,
+  /^Planning failed\./,
 ];
 
 const WRAPPER_CODE: readonly RegExp[] = [
@@ -44,20 +68,12 @@ const WRAPPER_CODE: readonly RegExp[] = [
   /^make(?:\[\d+\])?: \*\*\* .* Error \d+$/,
 ];
 
-const FAILED_TEST: readonly RegExp[] = [
-  /^(FAIL \S+ > .+)$/,
-  /^(● (?!Console$|Test suite failed to run$).+)$/,
-  /^(FAILED \S+::.+?)(?: - .*)?$/,
-  /^(--- FAIL: \S+)(?: \([\d.]+s\))?$/,
-  /^(test \S+ \.\.\. FAILED)$/,
-];
-
-const FAILED_FILE: readonly RegExp[] = [
-  /^(FAIL \S+)(?: \[[^\]]*\]| \(?[\d.]+ ?m?s\)?)?$/,
-  /^(ERROR \S+\.py)(?: - .*)?$/,
-];
+const GO_VET_ANALYZERS =
+  'appends|asmdecl|assign|atomic|bools|buildtag|cgocall|composites|copylocks|defers|directive|errorsas|framepointer|httpresponse|ifaceassert|loopclosure|lostcancel|nilfunc|printf|shift|sigchanyzer|slog|stdmethods|stringintconv|structtag|testinggoroutine|tests|timeformat|unmarshal|unreachable|unsafeptr|unusedresult';
 
 const CODED_ERROR = /\berror(?:\[[A-Z]{1,4}\d{3,5}\]| [A-Z]{1,4}\d{3,5}):/;
+
+const NPM_CODE = /^npm (?:error|ERR!) code (E[A-Z0-9]+)$/;
 
 const SYSTEM_CODE =
   /\b(?:E(?:ACCES|ADDRINUSE|ADDRNOTAVAIL|AI_AGAIN|CONNABORTED|CONNREFUSED|CONNRESET|EXIST|HOSTUNREACH|ISDIR|MFILE|NETUNREACH|NOENT|NOSPC|NOTDIR|NOTEMPTY|NOTFOUND|PERM|PIPE|ROFS|TIMEDOUT)|ERR_[A-Z0-9_]+)\b/;
@@ -68,12 +84,14 @@ const EXCEPTION =
 const ERROR_WORD =
   /\b(?:errors?|fatal|fail(?:s|ed|ure|ures)?|panic(?:ked)?|denied|refused|not found|no such|cannot|could not|unable to|invalid)\b/i;
 
+const LOCATION = /^\S+?:(?:\d+(?::\d+)?:? (?:- )?|\[\d+,\d+\] )/;
+
 const COUNTED =
-  /\b\d+ (?:failed|passed|skipped|errors?|warnings?|failures?|todo)\b/i;
+  /(?<![\d:.])\b\d+ (?:failed|passed|skipped|errors?|warnings?|failures?|todo)\b/i;
 
-const FAILING_COUNT = /\b[1-9]\d* (?:failed|errors?|failures?)\b/i;
+const FAILING_COUNT = /(?<![\d:.])\b[1-9]\d* (?:failed|errors?|failures?)\b/i;
 
-const ZERO_COUNTS = /\b0 (?:failed|errors?|failures?|warnings?)\b/gi;
+const ZERO_COUNTS = /(?<![\d:.])\b0 (?:failed|errors?|failures?|warnings?)\b/gi;
 
 const SUMMARY_LABEL = /^[^\d]*/;
 
@@ -94,20 +112,67 @@ const NUMBER = /\b\d+(?:\.\d+)*(?:ms|s|m|h|kb|mb|gb)?\b/gi;
 const matching = (patterns: readonly RegExp[], line: string): boolean =>
   patterns.some((each) => each.test(line));
 
-const capturedBy = (
-  patterns: readonly RegExp[],
-  line: string,
-): string | null => {
-  for (const pattern of patterns) {
-    const found = pattern.exec(line)?.[1];
+const captured =
+  (
+    pattern: RegExp,
+    kindOf: (found: RegExpExecArray) => string | undefined = (found) =>
+      found[1],
+  ): Reader =>
+  (line) => {
+    const found = pattern.exec(line);
 
-    if (found !== undefined) {
-      return found;
+    return found === null ? null : (kindOf(found) ?? null);
+  };
+
+const firstRead =
+  (readers: readonly Reader[]): Reader =>
+  (line) => {
+    for (const reader of readers) {
+      const kind = reader(line);
+
+      if (kind !== null) {
+        return kind;
+      }
     }
-  }
 
-  return null;
-};
+    return null;
+  };
+
+const FAILED_TEST = firstRead([
+  captured(/^(FAIL \S+ > .+)$/),
+  captured(/^(● (?!Console$|Test suite failed to run$).+)$/),
+  captured(/^(FAILED \S+::.+?)(?: - .*)?$/),
+  captured(/^(--- FAIL: \S+)(?: \([\d.]+s\))?$/),
+  captured(/^(test \S+ \.\.\. FAILED)$/),
+  captured(/^(\S+ > .+) FAILED$/),
+  captured(/^(\S+) -- Time elapsed: .*<<< (?:FAILURE|ERROR)!$/),
+  captured(/^(\S+\(\S+\)) Time elapsed: .*<<< (?:FAILURE|ERROR)!$/),
+  captured(
+    /^rspec (\S+?)(?::\d+)? # (.+)$/,
+    (found) => `rspec ${found[1]} # ${found[2]}`,
+  ),
+  captured(/^(\(fail\) .+?)(?: \[[\d.]+m?s\])?$/),
+  captured(
+    /^\d+\) (\[[^\]]+\]) › (\S+?)(?::\d+:\d+)? › (.+?)(?: ─+)?$/,
+    (found) => `${found[1]} › ${found[2]} › ${found[3]}`,
+  ),
+]);
+
+const FAILED_FILE = firstRead([
+  captured(/^(FAIL \S+)(?: \[[^\]]*\]| \(?[\d.]+ ?m?s\)?)?$/),
+  captured(/^(ERROR \S+\.py)(?: - .*)?$/),
+]);
+
+const LINT_RULE = firstRead([
+  captured(/^\d+:\d+ error .+ (\S+)$/),
+  captured(/\[Error\/([^\]]+)\]$/),
+  captured(/^\S+:\d+:\d+: ([A-Z]{1,4}\d{3,4}) /),
+  captured(/^([A-Z]{1,4}\d{3,4}) (?:\[\*\] )?\S/),
+  captured(/^\S+:\d+(?::\d+)?: error: .+ \[([a-z][\w-]*)\]$/),
+  captured(/^\S+\.go:\d+(?::\d+)?: .+ \(([a-z][\w-]*)\)$/),
+  captured(new RegExp(`^\\S+\\.go:\\d+(?::\\d+)?: (${GO_VET_ANALYZERS}): `)),
+  captured(/rust-clippy\/\S*#([a-z_]+)/, (found) => `clippy::${found[1]}`),
+]);
 
 const spelled = (line: string): string =>
   line
@@ -123,6 +188,12 @@ const isWrapper = (line: string): boolean => matching(WRAPPER, line);
 const isSummary = (line: string): boolean => COUNTED.test(line);
 
 const codedErrorOf = (line: string): string | null => {
+  const npm = NPM_CODE.exec(line);
+
+  if (npm) {
+    return `npm error code ${npm[1]}`;
+  }
+
   if (isWrapper(line)) {
     return null;
   }
@@ -141,7 +212,7 @@ const exceptionOf = (line: string): string | null =>
 
 const otherErrorOf = (line: string): string | null =>
   ERROR_WORD.test(line) && !isWrapper(line) && !isSummary(line)
-    ? spelled(line)
+    ? spelled(line.replace(LOCATION, ''))
     : null;
 
 const failingSummaryOf = (line: string): string | null => {
@@ -163,11 +234,12 @@ const wrapperCodeOf = (line: string): string | null =>
     : null;
 
 const RULES: readonly Rule[] = [
-  { reads: (line) => capturedBy(FAILED_TEST, line), takes: 'first' },
-  { reads: (line) => capturedBy(FAILED_FILE, line), takes: 'first' },
+  { reads: FAILED_TEST, takes: 'least' },
+  { reads: FAILED_FILE, takes: 'least' },
+  { reads: LINT_RULE, takes: 'least' },
   { reads: codedErrorOf, takes: 'first' },
   { reads: exceptionOf, takes: 'last' },
-  { reads: otherErrorOf, takes: 'last' },
+  { reads: otherErrorOf, takes: 'first' },
   { reads: failingSummaryOf, takes: 'last' },
   { reads: wrapperCodeOf, takes: 'last' },
 ];
@@ -183,24 +255,42 @@ const isNoise = (line: string): boolean =>
   (isSummary(line) && !FAILING_COUNT.test(line)) ||
   onlyZeroCounts(line);
 
-const linesOf = (text: string): string[] =>
+const withoutPrefixes = (line: string): string =>
+  PREFIXES.reduce((rest, prefix) => rest.replace(prefix, ''), line).trim();
+
+export const plainLinesOf = (text: string): string[] =>
   text
     .replace(ANSI, '')
     .split('\n')
-    .map((each) => each.replace(/\s+/g, ' ').trim())
+    .map((each) => each.replace(/\s+/g, ' ').trim());
+
+const linesOf = (text: string): string[] =>
+  plainLinesOf(text)
+    .map(withoutPrefixes)
     .filter((each) => each.length > 0 && !FENCE.test(each) && !isNoise(each));
 
-const readBy = (rule: Rule, lines: readonly string[]): CallError | null => {
+interface Read {
+  readonly kind: string;
+  readonly line: string;
+}
+
+const leastOf = (read: readonly Read[]): Read | undefined =>
+  [...read].sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0))[0];
+
+const readBy = (rule: Rule, lines: readonly string[]): Read | null => {
   const read = lines.flatMap((line) => {
     const kind = rule.reads(line);
 
     return kind === null ? [] : [{ kind, line }];
   });
+  const taken =
+    rule.takes === 'least'
+      ? leastOf(read)
+      : rule.takes === 'first'
+        ? firstOf(read)
+        : itemAt(read, read.length - 1);
 
-  return (
-    (rule.takes === 'first' ? firstOf(read) : itemAt(read, read.length - 1)) ??
-    null
-  );
+  return taken ?? null;
 };
 
 export const callErrorOf = (output: CallOutput | null): CallError | null => {

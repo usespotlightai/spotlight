@@ -17,9 +17,10 @@ export const TRAIL_CUT: OutputCut = { limit: 2_000, head: 300, tail: 1_600 };
 export const FAILURE_LINES = { first: 50, last: 100, length: 300 } as const;
 
 const FAILURE_WORDS =
-  /error|exception|fail|fatal|panic|denied|refused|not found|no such|cannot|could not|unable to|invalid|traceback|ERR!|●/i;
+  /error|exception|fail|fatal|panic|denied|refused|not found|no such|cannot|could not|unable to|invalid|traceback|clippy|rspec|ERR!|●|›/i;
 
-const FAILURE_CODES = /\bE[A-Z]{3,}\b|\b[A-Z]{1,4}\d{3,}\b|\bERR_[A-Z0-9_]+/;
+const FAILURE_CODES =
+  /\bE[A-Z]{3,}\b|\b[A-Z]{1,4}\d{3,}\b|\bERR_[A-Z0-9_]+|\S:\d+:\d+: /;
 
 const isFailureLine = (line: string): boolean =>
   FAILURE_WORDS.test(line) || FAILURE_CODES.test(line);

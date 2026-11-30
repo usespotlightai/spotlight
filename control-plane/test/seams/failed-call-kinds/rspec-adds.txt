@@ -1,0 +1,20 @@
+Randomized with seed 41234
+.F
+
+Failures:
+
+  1) Cart adds items
+     Failure/Error: expect(cart.items.size).to eq(3)
+
+       expected: 3
+            got: 2
+
+       (compared using ==)
+     # ./spec/cart_spec.rb:5:in `block (2 levels) in <top (required)>'
+
+Finished in 0.01234 seconds (files took 0.1 seconds to load)
+2 examples, 1 failure
+
+Failed examples:
+
+rspec ./spec/cart_spec.rb:5 # Cart adds items
