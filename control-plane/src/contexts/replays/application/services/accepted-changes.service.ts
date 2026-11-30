@@ -43,16 +43,19 @@ export class AcceptedChanges {
   }
 
   async of(reference: AcceptedReference): Promise<AcceptedChange | null> {
-    const pushed =
+    const pulled =
       reference.stacks.length > 0
-        ? await this.pulled.hunksOf(reference.stacks)
-        : [];
+        ? await this.pulled.changeOf(reference.stacks)
+        : { hunks: [], pushed: false };
 
-    if (pushed === null) {
+    if (pulled === null) {
       return null;
     }
-    if (pushed.length > 0) {
-      return { source: 'pull-request', hunks: pushed };
+    if (pulled.hunks.length > 0) {
+      return {
+        source: pulled.pushed ? 'pull-request' : 'accepted-run',
+        hunks: pulled.hunks,
+      };
     }
 
     const run = await this.runs.of(reference.run);

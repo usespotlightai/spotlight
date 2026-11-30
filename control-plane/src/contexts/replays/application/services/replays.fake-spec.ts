@@ -12,7 +12,10 @@ import type {
   StationView,
 } from '@replays/application/ports/lines.port';
 import type { PeoplePort } from '@replays/application/ports/people.port';
-import type { PulledChangesPort } from '@replays/application/ports/pulled-changes.port';
+import type {
+  PulledChange,
+  PulledChangesPort,
+} from '@replays/application/ports/pulled-changes.port';
 import type {
   ReplayedCandidateRow,
   ReplayedCandidatesReaderPort,
@@ -894,13 +897,18 @@ export const usageFor = (
 
 export class FakePulledChanges implements PulledChangesPort {
   readonly pushed = new Map<string, readonly string[]>();
+  /** Stacks the run made itself, that no person pushed. */
+  readonly own = new Set<string>();
 
   async referenceStacks(run: RunId): Promise<readonly string[]> {
     return this.pushed.get(run.value) ?? [];
   }
 
-  async hunksOf(stacks: readonly string[]): Promise<readonly JudgedHunk[]> {
-    return stacks.map(hunkOf);
+  async changeOf(stacks: readonly string[]): Promise<PulledChange> {
+    return {
+      hunks: stacks.map(hunkOf),
+      pushed: stacks.some((each) => !this.own.has(each)),
+    };
   }
 }
 

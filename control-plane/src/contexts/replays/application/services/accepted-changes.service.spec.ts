@@ -17,6 +17,7 @@ const changesOf = () => {
     insights.acceptedLater.set(run, `accepted_${run}`);
   }
   pulled.pushed.set('accepted_pushed', ['cs_push']);
+  pulled.own.add('cs_own');
   judged.unchanged.add('accepted_pushed');
   judged.unchanged.add('accepted_bash');
 
@@ -49,5 +50,17 @@ describe('AcceptedChanges', () => {
         }),
       ),
     ).toBe(true);
+  });
+
+  it('tells the judge a change from the run’s own stacks is the change of the run people accepted, and one a person pushed is the pull request', async () => {
+    const changes = changesOf();
+    const of = (stacks: readonly string[]) =>
+      changes.of(
+        AcceptedReference.of({ run: RunId.of('accepted_bash'), stacks }),
+      );
+
+    expect((await of(['cs_own']))?.source).toBe('accepted-run');
+    expect((await of(['cs_push']))?.source).toBe('pull-request');
+    expect((await of(['cs_own', 'cs_push']))?.source).toBe('pull-request');
   });
 });

@@ -206,6 +206,19 @@ describe('seedJudgedNone', () => {
     ).toBe(true);
   });
 
+  it('is false when the judge failed for another reason, which the next replay may not meet', () => {
+    expect(
+      seedJudgedNone(search(), SEED, [
+        unjudgedAs(seedReplay(), 'errored').outcome(),
+      ]),
+    ).toBe(false);
+    expect(
+      seedJudgedNone(search(), SEED, [
+        unjudgedAs(seedReplay(), 'interrupted').outcome(),
+      ]),
+    ).toBe(false);
+  });
+
   it('is false when the seed judged an entry, did not finish, or the replay is not the seed', () => {
     const judged = replayedAs(seedReplay(), () => 'completed');
 

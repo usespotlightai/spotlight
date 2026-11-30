@@ -5,6 +5,7 @@ import {
   rankedOf,
 } from '@replays/domain/services/search-ranking';
 import { scoredOn, scoresOf } from '@replays/domain/services/search-scores';
+import type { EntryReason } from '@replays/domain/value-objects/entry-reason';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -66,10 +67,14 @@ export const improvedOnBestBefore = (
 };
 
 /**
- * Whether a search's seed replay ended with no entry judged though some
- * reached the judge, as when no task of its set has an accepted change the
- * judge can compare with. Every candidate would then score nothing too.
+ * Whether a search's seed replay ended with no entry judged because no task of
+ * its set had an accepted change the judge could compare with. Every candidate
+ * would then score nothing too. A judge that failed for another reason (an
+ * error, an interruption) may judge the next replay, so that does not count.
  */
+const lackedAReference = (reason: EntryReason): boolean =>
+  reason.code === 'unjudged' && reason.detail === 'no-reference';
+
 export const seedJudgedNone = (
   search: Search,
   replayId: ReplayId,
@@ -84,8 +89,11 @@ export const seedJudgedNone = (
   return (
     seed?.current === 'finished' &&
     seed.entries.every((each) => each.verdict === null) &&
-    seed.entries.some((each) =>
-      each.reasons.some((reason) => reason.code === 'unjudged'),
+    seed.entries.some((each) => each.reasons.some(lackedAReference)) &&
+    seed.entries.every((each) =>
+      each.reasons.every(
+        (reason) => reason.code !== 'unjudged' || lackedAReference(reason),
+      ),
     )
   );
 };

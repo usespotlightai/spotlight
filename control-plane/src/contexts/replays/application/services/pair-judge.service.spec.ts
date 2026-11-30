@@ -58,7 +58,7 @@ const judging = async (
     judgedRuns,
     new AcceptedChanges(
       judgedRuns,
-      { referenceStacks: async () => [], hunksOf: async () => null },
+      { referenceStacks: async () => [], changeOf: async () => null },
       new FakeInsights(),
     ),
     {

@@ -14,6 +14,7 @@ import {
   refreshCutoff,
   refreshOf,
 } from '@replays/domain/services/replay-set-refresh';
+import type { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -76,10 +77,21 @@ export class RefreshReplaySets implements PendingJobsPort {
     return this.refresh(setId, null);
   }
 
-  private async unresolvedOf(set: ReplaySet): Promise<ReadonlySet<string>> {
+  /**
+   * The entries whose pinned reference no longer gives the judge a change.
+   * One pinned as the reference `referencesOf` just resolved is known to
+   * resolve, so only the rest are read again.
+   */
+  private async unresolvedOf(
+    set: ReplaySet,
+    resolved: ReadonlyMap<string, AcceptedReference>,
+  ): Promise<ReadonlySet<string>> {
     const unresolved = new Set<string>();
 
     for (const entry of set.entries) {
+      if (resolved.get(entry.runId.value)?.equals(entry.reference)) {
+        continue;
+      }
       if (!(await this.accepted.resolves(entry.reference))) {
         unresolved.add(entry.runId.value);
       }
@@ -104,10 +116,11 @@ export class RefreshReplaySets implements PendingJobsPort {
       REPLAY_SET_PICKED_FROM,
     );
     const runs = [...seen.runs, ...recent.map((each) => each.runId)];
+    const references = await this.accepted.referencesOf(runs);
     const originals = {
       outcomes: await this.insights.originalOutcomes(runs),
-      references: await this.accepted.referencesOf(runs),
-      unresolved: await this.unresolvedOf(seen),
+      references,
+      unresolved: await this.unresolvedOf(seen, references),
     };
     const taskCaused = tasksWithTaskCause(
       await this.searches.ofStation(seen.station.stationId),

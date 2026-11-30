@@ -12,6 +12,13 @@ const shownOf = (stack: ChangeStack): ShownStack => ({
   state: stack.state,
 });
 
+/**
+ * The stacks that hold the change people accepted for a run: per repository,
+ * the last push to the task after the run, or else the run's own newest
+ * stack. Only runs a person accepted are asked for, so with no push the run's
+ * own change is the one they accepted, as the agent made it. The judge is told
+ * which of the two it compares with.
+ */
 export const acceptedReferenceOf = (
   ran: readonly ChangeStack[],
   ofTask: readonly ChangeStack[],
