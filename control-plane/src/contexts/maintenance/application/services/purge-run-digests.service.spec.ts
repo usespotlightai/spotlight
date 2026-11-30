@@ -14,6 +14,7 @@ const digestsAt = (count: number): (StoredRunDigest & { at: Date })[] =>
   Array.from({ length: count }, (_, index) => ({
     runId: RunId.of(`run_${index}`),
     attempt: 1,
+    state: 'digested',
     shape: 1,
     version: 0,
     at: new Date(NOW.getTime() - (index % 2 === 0 ? 31 : 29) * DAY_MS),

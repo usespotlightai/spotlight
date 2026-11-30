@@ -5,9 +5,35 @@ import type {
 import type {
   RecordedTaskAttempt,
   TrailAttempt,
+  TrailRead,
 } from '@maintenance/domain/value-objects/run-trail';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskRunTrailsPort } from '@work/application/ports/task-run-trails.port';
+
+type RunTrail = Extract<
+  Awaited<ReturnType<TaskRunTrailsPort['trailOf']>>,
+  { readonly kind: 'read' }
+>['trail'];
+
+const trailAttemptOf = (trail: RunTrail): TrailAttempt => ({
+  steps: trail.steps,
+  calls: trail.calls.map((call) => ({
+    step: call.step,
+    server: call.server,
+    tool: call.tool,
+    kind: call.kind,
+    title: call.title,
+    input: call.input,
+    output: call.output,
+    failed: call.ending === 'failed',
+    startedAt: call.startedAt,
+  })),
+  spending: trail.spending.map((each) => ({
+    at: each.at,
+    session: each.session,
+    cost: each.cost && { ...each.cost },
+  })),
+});
 
 export class RunTrails implements RunTrailsPort {
   constructor(private readonly trails: TaskRunTrailsPort) {}
@@ -19,30 +45,18 @@ export class RunTrails implements RunTrailsPort {
     return this.trails.recordedAttemptOf(runId, attempt);
   }
 
-  async trailOf(runId: RunId, attempt: number): Promise<TrailAttempt | null> {
-    const trail = await this.trails.trailOf(runId, attempt);
+  async trailOf(runId: RunId, attempt: number): Promise<TrailRead> {
+    const read = await this.trails.trailOf(runId, attempt);
 
-    return (
-      trail && {
-        steps: trail.steps,
-        calls: trail.calls.map((call) => ({
-          step: call.step,
-          server: call.server,
-          tool: call.tool,
-          kind: call.kind,
-          title: call.title,
-          input: call.input,
-          output: call.output,
-          failed: call.ending === 'failed',
-          startedAt: call.startedAt,
-        })),
-        spending: trail.spending.map((each) => ({
-          at: each.at,
-          session: each.session,
-          cost: each.cost && { ...each.cost },
-        })),
-      }
-    );
+    if (read.kind !== 'read') {
+      return read;
+    }
+
+    try {
+      return { kind: 'read', trail: trailAttemptOf(read.trail) };
+    } catch (error) {
+      return { kind: 'unbuilt', error };
+    }
   }
 
   async recordedAttemptsOf(

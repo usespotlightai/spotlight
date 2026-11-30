@@ -1,5 +1,6 @@
 import type { RunTrailsPort } from '@maintenance/application/ports/run-trails.port';
 import {
+  isCurrentDigest,
   type RunAttempt,
   type RunDigest,
   runDigestKeyOf,
@@ -12,10 +13,13 @@ import {
   undigestibleDigestOf,
 } from '@maintenance/domain/services/run-digests';
 import { RUN_DIGEST_RETENTION_MS } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
-import type { RecordedTaskAttempt } from '@maintenance/domain/value-objects/run-trail';
+import type {
+  RecordedTaskAttempt,
+  TrailRead,
+} from '@maintenance/domain/value-objects/run-trail';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
-import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 type Digested = 'digested' | 'unreadable' | 'undigestible' | 'none';
@@ -34,6 +38,7 @@ export class DigestRuns {
     private readonly digests: RunDigestRepository,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
+    private readonly reports: ErrorReportsPort,
     private readonly shape: number,
   ) {}
 
@@ -87,7 +92,7 @@ export class DigestRuns {
     attempt: RunAttempt,
     stored: StoredRunDigest | undefined,
   ): Promise<Digested> {
-    if (stored && stored.shape >= this.shape) {
+    if (stored && isCurrentDigest(stored, this.shape)) {
       return 'none';
     }
 
@@ -100,7 +105,14 @@ export class DigestRuns {
       return 'none';
     }
 
-    const digest = await this.digestOf(recorded);
+    const digest = this.digestOf(
+      recorded,
+      await this.trails.trailOf(recorded.runId, recorded.attempt),
+    );
+
+    if (stored && !digest.supersedes(stored)) {
+      return 'none';
+    }
 
     try {
       await (stored
@@ -117,28 +129,44 @@ export class DigestRuns {
     return digest.state;
   }
 
-  private async digestOf(recorded: RecordedTaskAttempt): Promise<RunDigest> {
+  private digestOf(recorded: RecordedTaskAttempt, read: TrailRead): RunDigest {
     const digesting = { digestedAt: this.clock.now(), shape: this.shape };
 
-    try {
-      const trail = await this.trails.trailOf(recorded.runId, recorded.attempt);
-
-      return runDigestOf({ ...recorded, trail }, digesting);
-    } catch (error) {
-      if (!(error instanceof DomainError)) {
-        throw error;
-      }
-
-      this.logger.error(
-        {
-          err: error,
-          runId: recorded.runId.value,
-          attempt: recorded.attempt,
-        },
-        'Spotlight cannot digest this run attempt, so usage patterns count it as not failing. Rebuild the run digests once the run is repaired',
-      );
-
-      return undigestibleDigestOf(recorded, digesting);
+    if (read.kind === 'unbuilt') {
+      return this.undigestible(recorded, read.error, digesting);
     }
+
+    try {
+      return runDigestOf(
+        { ...recorded, trail: read.kind === 'read' ? read.trail : null },
+        digesting,
+      );
+    } catch (error) {
+      return this.undigestible(recorded, error, digesting);
+    }
+  }
+
+  private undigestible(
+    recorded: RecordedTaskAttempt,
+    error: unknown,
+    digesting: { readonly digestedAt: Date; readonly shape: number },
+  ): RunDigest {
+    this.logger.error(
+      {
+        err: error,
+        runId: recorded.runId.value,
+        attempt: recorded.attempt,
+      },
+      'Spotlight cannot digest this run attempt, so usage patterns count it as not failing. Rebuild the run digests once the run is repaired',
+    );
+    this.reports.report(error, {
+      source: 'Run digests',
+      workspaceId: recorded.workspaceId.value,
+      teamId: recorded.teamId.value,
+      taskId: recorded.taskId.value,
+      runId: recorded.runId.value,
+    });
+
+    return undigestibleDigestOf(recorded, digesting);
   }
 }

@@ -21,6 +21,7 @@ import { and, asc, eq, inArray, lt, type SQL } from 'drizzle-orm';
 const STORED = {
   runId: runDigest.runId,
   attempt: runDigest.attempt,
+  state: runDigest.state,
   shape: runDigest.shape,
   version: runDigest.version,
 };

@@ -4,7 +4,7 @@ import type {
   RunChanges,
   RunJournal,
   RunStepCounts,
-  RunTrail,
+  RunTrailRead,
 } from '@runs/application/contracts/run-journal.contract';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
@@ -17,7 +17,7 @@ export interface RunJournalsPort {
 
   changesOf(runIds: readonly RunId[]): Promise<RunChanges[]>;
 
-  trailOf(runId: RunId, attempt: number): Promise<RunTrail | null>;
+  trailOf(runId: RunId, attempt: number): Promise<RunTrailRead>;
 
   recordedAttemptsOf(runIds: readonly RunId[]): Promise<RecordedAttempt[]>;
 

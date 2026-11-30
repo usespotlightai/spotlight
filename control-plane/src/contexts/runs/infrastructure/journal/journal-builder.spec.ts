@@ -1331,4 +1331,48 @@ describe('the trail of a journal', () => {
 
     expect(builder.trail().calls[0]?.input).toHaveLength(2_000);
   });
+
+  it('keeps the head and the tail of a long output on whole lines, so the error at its end survives', () => {
+    const passing = Array.from(
+      { length: 300 },
+      (_, index) => ` ✓ src/case-${index}.test.ts (3 tests) 12ms`,
+    );
+    const error = 'AssertionError: expected 2 to be 3';
+    const printedOutput = [
+      ...passing,
+      ` FAIL  src/sum.test.ts > adds`,
+      error,
+    ].join('\n');
+    const finished = read(
+      tool({ id: 't1', title: 'npm test', status: 'failed' }),
+      printed('t1', printedOutput),
+    );
+    const returned = read(
+      tool({
+        id: 't1',
+        title: 'npm test',
+        status: 'failed',
+        output: printedOutput,
+      }),
+    );
+
+    expect(printedOutput.length).toBeGreaterThan(4_000);
+    for (const builder of [finished, returned]) {
+      const output = builder.trail().calls[0]?.output ?? '';
+      const lines = output.split('\n');
+
+      expect(output.length).toBeLessThanOrEqual(2_000);
+      expect(lines[lines.length - 1]).toBe(error);
+      expect(lines[lines.length - 2]).toBe(' FAIL  src/sum.test.ts > adds');
+      expect(lines[0]).toBe(passing[0]);
+      expect(
+        lines.filter(
+          (line) =>
+            !passing.includes(line) &&
+            line !== ' FAIL  src/sum.test.ts > adds' &&
+            line !== error,
+        ),
+      ).toEqual([expect.stringMatching(/^… \d+ lines omitted …$/)]);
+    }
+  });
 });

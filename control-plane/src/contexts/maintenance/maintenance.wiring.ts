@@ -84,6 +84,10 @@ import {
   type RunTrailsPort,
 } from '@maintenance/application/ports/run-trails.port';
 import {
+  STATION_RUNS,
+  type StationRunsPort,
+} from '@maintenance/application/ports/station-runs.port';
+import {
   USAGE_MEMORIES,
   type UsageMemoriesPort,
 } from '@maintenance/application/ports/usage-memories.port';
@@ -142,6 +146,7 @@ import { People } from '@maintenance/infrastructure/acl/people.adapter';
 import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
 import { RunCounts } from '@maintenance/infrastructure/acl/run-counts.adapter';
 import { RunTrails } from '@maintenance/infrastructure/acl/run-trails.adapter';
+import { StationRuns } from '@maintenance/infrastructure/acl/station-runs.adapter';
 import { UsageMemories } from '@maintenance/infrastructure/acl/usage-memories.adapter';
 import { UsageRuns } from '@maintenance/infrastructure/acl/usage-runs.adapter';
 import { Work } from '@maintenance/infrastructure/acl/work.adapter';
@@ -303,11 +308,16 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     useFactory: (trails: TaskRunTrailsPort) => new RunTrails(trails),
   },
   {
+    provide: STATION_RUNS,
+    inject: [STATION_WINDOW_RUNS],
+    useFactory: (runs: StationWindowRunsPort) => new StationRuns(runs),
+  },
+  {
     provide: FAILED_TOOL_CALLS,
-    inject: [DrizzleContext, STATION_WINDOW_RUNS, RUN_TRAILS],
+    inject: [DrizzleContext, STATION_RUNS, RUN_TRAILS],
     useFactory: (
       context: DrizzleContext,
-      runs: StationWindowRunsPort,
+      runs: StationRunsPort,
       trails: RunTrailsPort,
     ) => new DrizzleFailedToolCalls(context, runs, trails),
   },
@@ -335,13 +345,14 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   { provide: RUN_DIGESTS, useClass: DrizzleRunDigestRepository },
   {
     provide: DigestRuns,
-    inject: [RUN_TRAILS, RUN_DIGESTS, CLOCK, LOGGER],
+    inject: [RUN_TRAILS, RUN_DIGESTS, CLOCK, LOGGER, ERROR_REPORTS],
     useFactory: (
       trails: RunTrailsPort,
       digests: RunDigestRepository,
       clock: ClockPort,
       logger: LoggerPort,
-    ) => new DigestRuns(trails, digests, clock, logger, DIGEST_SHAPE),
+      reports: ErrorReportsPort,
+    ) => new DigestRuns(trails, digests, clock, logger, reports, DIGEST_SHAPE),
   },
   {
     provide: PurgeRunDigests,

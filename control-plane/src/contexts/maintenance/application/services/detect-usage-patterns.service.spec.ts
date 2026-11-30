@@ -160,6 +160,7 @@ const detection = (input: {
   checkReads?: Pick<FailedChecksRead, 'after' | 'until'>[];
   toolFailures?: Readonly<Record<string, readonly FailedToolCall[]>>;
   toolCallsCut?: boolean | 'runs without a digest';
+  toolCallsUnread?: number;
   toolCallReads?: FailedToolCallsRead[];
   line?: MaintainedLine;
   reported?: unknown[];
@@ -285,8 +286,10 @@ const detection = (input: {
         ? { kind: 'cut', cap: { most: read.runs, of: 'runs' } }
         : {
             kind: 'read',
-            attempts: input.toolFailures?.[place.stationId.value]?.length ?? 0,
-            unread: 0,
+            attempts:
+              (input.toolFailures?.[place.stationId.value]?.length ?? 0) +
+              (input.toolCallsUnread ?? 0),
+            unread: input.toolCallsUnread ?? 0,
             failures: (
               input.toolFailures?.[place.stationId.value] ?? []
             ).filter(
@@ -1496,6 +1499,29 @@ describe('detecting failing tool calls', () => {
         lineId: 'line_1',
         stationId: 'station_build',
         cap: { most: 0, of: 'runs without a digest' },
+      }),
+    ]);
+  });
+
+  it('reports a station where more than a quarter of the run attempts could not be read as cut, and measures nothing there', async () => {
+    const reported: unknown[] = [];
+    const patterns = new Patterns();
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      toolFailures: { station_build: three() },
+      toolCallsUnread: 2,
+      reported,
+    }).sweep();
+
+    expect(toolCallPatterns(patterns)).toEqual([]);
+    expect(reported).toEqual([
+      new UsageReadCutError({
+        detector: 'failing-tool-call',
+        lineId: 'line_1',
+        stationId: 'station_build',
+        cap: { most: 1, of: 'unread run attempts' },
       }),
     ]);
   });

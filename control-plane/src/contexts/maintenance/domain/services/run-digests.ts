@@ -35,7 +35,20 @@ const BANNERS = [
   /^(?:process )?exit(?:ed with)? code:? -?\d+\.?$/i,
   /^> \S/,
   /^RUN\s+v\d/,
+  /^… \d+ lines? omitted …$/,
 ];
+
+const EXCEPTION = /^(?:[A-Za-z_][\w.]*)?(?:Error|Exception)(?::|$)/;
+
+const FAILED_TEST = /^FAIL(?:ED)?\s+\S/;
+
+const NPM_CODE = /^npm (?:error|ERR!) code \S+$/;
+
+const NPM_PREFIX = /^npm ERR!/;
+
+const SUMMARY = /\b\d+ (?:failed|passed|skipped|errors?|warnings?|todo)\b/i;
+
+const SUMMARY_LABEL = /^[^\d]*/;
 
 const ERROR_LIKE =
   /error|exception|fail|fatal|panic|denied|refused|not found|\bE[A-Z]{3,}\b|\b[A-Z]{1,4}\d{3,}\b/i;
@@ -94,18 +107,54 @@ const linesOf = (output: string): string[] =>
     .map((each) => each.replace(/\s+/g, ' ').trim())
     .filter((each) => each.length > 0 && !FENCE.test(each));
 
+const isGeneric = (line: string): boolean =>
+  ERROR_LIKE.test(line) && !WRAPPER.test(line) && !SUMMARY.test(line);
+
+const RANKED: readonly ((line: string) => boolean)[] = [
+  (line) => EXCEPTION.test(line),
+  (line) => FAILED_TEST.test(line),
+  isGeneric,
+  (line) => NPM_CODE.test(line),
+  (line) => SUMMARY.test(line),
+];
+
+const lastOf = (lines: readonly string[]): string | undefined =>
+  itemAt(lines, lines.length - 1);
+
 const lineOf = (lines: readonly string[]): string | undefined => {
   const plain = lines.filter(
     (each) => !BANNERS.some((banner) => banner.test(each)),
   );
-  const errors = plain.filter(
-    (each) => ERROR_LIKE.test(each) && !WRAPPER.test(each),
-  );
 
-  return itemAt(errors, errors.length - 1) ?? firstOf(plain) ?? firstOf(lines);
+  for (const ranked of RANKED) {
+    const found = lastOf(plain.filter(ranked));
+
+    if (found !== undefined) {
+      return found;
+    }
+  }
+
+  return firstOf(plain) ?? firstOf(lines);
+};
+
+const summaryKindOf = (line: string): string => {
+  const label = (SUMMARY_LABEL.exec(line)?.[0] ?? '')
+    .replace(/[^\w\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return `${label} failed`.trim();
 };
 
 const kindOf = (line: string): string =>
+  !EXCEPTION.test(line) &&
+  !FAILED_TEST.test(line) &&
+  !isGeneric(line) &&
+  SUMMARY.test(line)
+    ? summaryKindOf(line)
+    : spelledKindOf(line.replace(NPM_PREFIX, 'npm error'));
+
+const spelledKindOf = (line: string): string =>
   line
     .replace(ISO_TIME, 'TIME')
     .replace(UUID, 'ID')
@@ -239,10 +288,22 @@ const toolOf = (call: TrailCall): string => {
   return cut(nonEmpty(server) ? `${server}/${tool}` : tool, DIGEST_LIMITS.tool);
 };
 
-const outputOf = (output: string | null): string | null => {
-  const head = output?.trim().slice(0, DIGEST_LIMITS.output).trim();
+const CUT_MARK = '…';
 
-  return nonEmpty(head) ? head : null;
+const outputOf = (output: string | null): string | null => {
+  const text = output?.trim() ?? '';
+
+  if (text.length <= DIGEST_LIMITS.output) {
+    return nonEmpty(text) ? text : null;
+  }
+
+  const most = DIGEST_LIMITS.output - CUT_MARK.length - 1;
+  const lineStart = text.indexOf('\n', text.length - most - 1) + 1;
+  const tail = text.slice(
+    lineStart > 0 && lineStart < text.length ? lineStart : text.length - most,
+  );
+
+  return `${CUT_MARK}\n${tail.trim()}`;
 };
 
 const isTime = (at: Date): boolean => !Number.isNaN(at.getTime());

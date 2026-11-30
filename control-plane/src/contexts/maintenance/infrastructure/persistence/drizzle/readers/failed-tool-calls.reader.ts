@@ -1,9 +1,9 @@
-import type { StationWindowRunsPort } from '@insights/application/ports/station-window-runs.port';
 import type {
   FailedToolCallsPort,
   FailedToolCallsRead,
 } from '@maintenance/application/ports/failed-tool-calls.port';
 import type { RunTrailsPort } from '@maintenance/application/ports/run-trails.port';
+import type { StationRunsPort } from '@maintenance/application/ports/station-runs.port';
 import type { UsageRunsPlace } from '@maintenance/application/ports/usage-runs.port';
 import {
   type RunDigest,
@@ -14,14 +14,12 @@ import type { ToolCallsRead } from '@maintenance/domain/value-objects/failed-too
 import { runDigestOfRow } from '@maintenance/infrastructure/persistence/drizzle/mappers/run-digest.mapper';
 import { runDigest } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
-import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
-import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { inArray } from 'drizzle-orm';
 
 export class DrizzleFailedToolCalls implements FailedToolCallsPort {
   constructor(
     private readonly context: DrizzleContext,
-    private readonly runs: StationWindowRunsPort,
+    private readonly runs: StationRunsPort,
     private readonly trails: RunTrailsPort,
   ) {}
 
@@ -29,23 +27,20 @@ export class DrizzleFailedToolCalls implements FailedToolCallsPort {
     place: UsageRunsPlace,
     read: FailedToolCallsRead,
   ): Promise<ToolCallsRead> {
-    const runs = await this.runs.between(
-      {
-        workspaceId: place.workspaceId.value,
-        teamId: place.teamId.value,
-        stationId: place.stationId.value,
-      },
-      { after: read.after, until: read.until, count: read.runs + 1 },
-    );
+    const runs = await this.runs.between(place, {
+      after: read.after,
+      until: read.until,
+      count: read.runs + 1,
+    });
 
     if (runs.length > read.runs) {
       return { kind: 'cut', cap: { most: read.runs, of: 'runs' } };
     }
 
-    const runIds = runs.map((each) => RunId.of(each.runId));
+    const runIds = runs.map((each) => each.runId);
     const [recorded, digests] = await Promise.all([
       this.trails.recordedAttemptsOf(runIds),
-      this.digestsOf(runs.map((each) => each.runId)),
+      this.digestsOf(runIds.map((each) => each.value)),
     ]);
     const keys = new Set(digests.map((each) => each.key));
     const undigested = runIds.some((runId) =>
@@ -72,14 +67,7 @@ export class DrizzleFailedToolCalls implements FailedToolCallsPort {
       attempts: digests.length,
       unread: digests.filter((each) => each.state !== 'digested').length,
       failures: runs.flatMap((run) =>
-        runFailuresOf(
-          {
-            runId: RunId.of(run.runId),
-            taskId: TaskId.of(run.taskId),
-            beganAt: run.beganAt,
-          },
-          byRun.get(run.runId) ?? [],
-        ),
+        runFailuresOf(run, byRun.get(run.runId.value) ?? []),
       ),
     };
   }

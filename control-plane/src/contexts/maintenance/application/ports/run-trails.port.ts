@@ -1,7 +1,7 @@
 import type { RunAttempt } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import type {
   RecordedTaskAttempt,
-  TrailAttempt,
+  TrailRead,
 } from '@maintenance/domain/value-objects/run-trail';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
@@ -19,7 +19,7 @@ export interface RunTrailsPort {
     attempt: number,
   ): Promise<RecordedTaskAttempt | null>;
 
-  trailOf(runId: RunId, attempt: number): Promise<TrailAttempt | null>;
+  trailOf(runId: RunId, attempt: number): Promise<TrailRead>;
 
   recordedAttemptsOf(
     runIds: readonly RunId[],

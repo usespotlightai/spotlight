@@ -1,6 +1,6 @@
 import type {
   RecordedAttempt,
-  RunTrail,
+  RunTrailRead,
 } from '@runs/application/contracts/run-journal.contract';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -35,7 +35,7 @@ export interface TaskRunTrailsPort {
     attempt: number,
   ): Promise<RecordedTaskAttempt | null>;
 
-  trailOf(runId: RunId, attempt: number): Promise<RunTrail | null>;
+  trailOf(runId: RunId, attempt: number): Promise<RunTrailRead>;
 
   recordedAttemptsOf(runIds: readonly RunId[]): Promise<RecordedAttempt[]>;
 

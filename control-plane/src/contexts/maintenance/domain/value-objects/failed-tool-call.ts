@@ -19,7 +19,7 @@ export interface FailedToolCall {
 
 interface ToolCallsReadCap {
   readonly most: number;
-  readonly of: 'runs' | 'runs without a digest';
+  readonly of: 'runs' | 'runs without a digest' | 'unread run attempts';
 }
 
 export type ToolCallsRead =

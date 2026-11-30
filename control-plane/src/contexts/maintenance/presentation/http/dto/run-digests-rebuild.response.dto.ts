@@ -12,21 +12,21 @@ export class RebuildRunDigestsResponseDto {
   @ApiProperty({
     example: 12,
     description:
-      'How many task run attempts it digested now from a readable journal. An attempt whose digest has the current shape already is not counted',
+      'How many task run attempts it digested now from a readable journal. An attempt whose digest did not change is not counted',
   })
   readonly digested: number;
 
   @ApiProperty({
     example: 1,
     description:
-      'How many task run attempts it digested now as unreadable, as their journal cannot be read. Usage patterns count them as not failing',
+      'How many task run attempts it digested now as unreadable, as their journal cannot be read. An attempt that was unreadable already is not counted. Usage patterns count them as not failing',
   })
   readonly unreadable: number;
 
   @ApiProperty({
     example: 0,
     description:
-      'How many task run attempts it digested now as undigestible, as their journal can be read but not digested. Spotlight logs each of them, and usage patterns count them as not failing',
+      'How many task run attempts it digested now as undigestible, as their journal can be read but not digested. An attempt that was undigestible already is not counted. Spotlight logs and reports each of them, and usage patterns count them as not failing',
   })
   readonly undigestible: number;
 

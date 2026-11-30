@@ -46,10 +46,11 @@ const isFailure = (value: unknown): value is ToolFailureColumn =>
   isCost(value.costAfter);
 
 export const storedRunDigestOfRow = (
-  row: Pick<Row, 'runId' | 'attempt' | 'shape' | 'version'>,
+  row: Pick<Row, 'runId' | 'attempt' | 'state' | 'shape' | 'version'>,
 ): StoredRunDigest => ({
   runId: RunId.of(row.runId),
   attempt: row.attempt,
+  state: row.state,
   shape: row.shape,
   version: row.version,
 });

@@ -326,7 +326,185 @@ describe('the digest of a run attempt', () => {
   });
 });
 
+const passingCases = (count: number): string[] =>
+  Array.from(
+    { length: count },
+    (_, index) => ` ✓ src/case-${index}.test.ts (3 tests) ${index + 2}ms`,
+  );
+
+const vitestRun = (input: {
+  passing: number;
+  failure: string;
+  file?: string;
+}): string =>
+  [
+    '> api@1.0.0 test',
+    '> vitest run',
+    '',
+    ' RUN  v3.2.4 /work/api',
+    '',
+    ...passingCases(input.passing),
+    ` ❯ ${input.file ?? 'src/sum.test.ts'} (2 tests | 1 failed) 5ms`,
+    '   × adds 4ms',
+    '',
+    '⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯',
+    '',
+    ` FAIL  ${input.file ?? 'src/sum.test.ts'} > adds`,
+    input.failure,
+    '',
+    ` ❯ ${input.file ?? 'src/sum.test.ts'}:5:17`,
+    '      5|   expect(sum(1, 1)).toBe(3);',
+    '',
+    ` Test Files  1 failed | ${input.passing} passed (${input.passing + 1})`,
+    `      Tests  1 failed | ${input.passing * 3 + 1} passed (${input.passing * 3 + 2})`,
+    '   Start at  10:00:00',
+    `   Duration  ${input.passing * 7 + 300}ms`,
+    '',
+    'npm error Lifecycle script `test` failed with error:',
+    'npm error code 1',
+    'npm error path /work/api',
+    'npm error command failed',
+    'npm error command sh -c vitest run',
+  ].join('\n');
+
+const pytestRun = (input: { passing: number; test: string }): string =>
+  [
+    '============================= test session starts ==============================',
+    'platform linux -- Python 3.12.1, pytest-8.3.2, pluggy-1.5.0',
+    'rootdir: /work/api',
+    `collected ${input.passing + 1} items`,
+    '',
+    ...Array.from(
+      { length: Math.ceil(input.passing / 50) },
+      (_, index) => `tests/test_${index}.py ${'.'.repeat(50)} [${index}%]`,
+    ),
+    'tests/test_sum.py F                                                      [100%]',
+    '',
+    '=================================== FAILURES ===================================',
+    `___________________________________ ${input.test} ___________________________________`,
+    '',
+    `    def ${input.test}():`,
+    '>       assert add(1, 1) == 3',
+    'E       assert 2 == 3',
+    '',
+    'tests/test_sum.py:4: AssertionError',
+    '=========================== short test summary info ============================',
+    `FAILED tests/test_sum.py::${input.test} - assert 2 == 3`,
+    `========================= 1 failed, ${input.passing} passed in ${(input.passing / 100).toFixed(2)}s ==========================`,
+  ].join('\n');
+
+const trailed = (output: string, most = 2_000): string => {
+  if (output.length <= most) {
+    return output;
+  }
+
+  const tail = output.slice(output.indexOf('\n', output.length - 1_600) + 1);
+  const head = output.slice(0, output.lastIndexOf('\n', 300) + 1);
+
+  return `${head}… 99 lines omitted …\n${tail}`;
+};
+
 describe('the error of a failed call', () => {
+  it('gives one kind to one failing vitest suite, however long its output and whatever its counts', () => {
+    const failure = 'AssertionError: expected 2 to be 3 // Object.is equality';
+    const outputs = [2, 40, 400].map((passing) =>
+      trailed(vitestRun({ passing, failure })),
+    );
+
+    expect(vitestRun({ passing: 400, failure }).length).toBeGreaterThan(4_000);
+    expect(new Set(outputs.map((each) => errorOf(each).kind))).toEqual(
+      new Set(['AssertionError: expected N to be N … Object.is equality']),
+    );
+    expect(
+      errorOf(
+        trailed(
+          vitestRun({
+            passing: 400,
+            failure: 'Error: Cannot find module "vitest"',
+          }),
+        ),
+      ).kind,
+    ).toBe('Error: Cannot find module "…"');
+  });
+
+  it('gives one kind to one failing pytest test, however many tests passed, and keeps other tests apart', () => {
+    const kinds = [3, 120, 5_000].map(
+      (passing) =>
+        errorOf(trailed(pytestRun({ passing, test: 'test_add' }))).kind,
+    );
+
+    expect(
+      pytestRun({ passing: 5_000, test: 'test_add' }).length,
+    ).toBeGreaterThan(4_000);
+    expect(new Set(kinds)).toEqual(
+      new Set(['FAILED …::test_add - assert N == N']),
+    );
+    expect(errorOf(pytestRun({ passing: 3, test: 'test_sub' })).kind).toBe(
+      'FAILED …::test_sub - assert N == N',
+    );
+  });
+
+  it('gives one kind to the same npm failure from npm 6 and npm 10, and keeps other codes apart', () => {
+    const today = [
+      'npm error code E404',
+      'npm error 404 Not Found - GET https://registry.npmjs.org/left-padd - Not found',
+      "npm error 404  'left-padd@*' is not in this registry.",
+      'npm error A complete log of this run can be found in: /root/.npm/_logs/2026-11-30T10_00_00_000Z-debug-0.log',
+    ].join('\n');
+    const before = today.replaceAll('npm error', 'npm ERR!');
+
+    expect(errorOf(today).kind).toBe('npm error code E404');
+    expect(errorOf(before).kind).toBe('npm error code E404');
+    expect(
+      errorOf('npm error code ERESOLVE\nnpm error ERESOLVE could not resolve')
+        .kind,
+    ).toBe('npm error code ERESOLVE');
+  });
+
+  it('reads a test summary as one kind whatever its counts, below any error line', () => {
+    const kinds = [
+      'Tests 3 failed (5)',
+      'Tests 1 failed | 4 passed (5)',
+      '      Tests  2 failed | 10 passed | 1 skipped (13)',
+    ].map((each) => errorOf(each).kind);
+
+    expect(new Set(kinds)).toEqual(new Set(['Tests failed']));
+    expect(
+      new Set(
+        [
+          '2 failed, 3 passed in 1.2s',
+          '=== 1 failed, 40 passed in 0.50s ===',
+        ].map((each) => errorOf(each).kind),
+      ),
+    ).toEqual(new Set(['failed']));
+    expect(errorOf('Error: boom\nTests 1 failed (1)').kind).toBe('Error: boom');
+  });
+
+  it('never takes the omitted-lines mark of a cut output', () => {
+    expect(errorOf('starting\n… 120 lines omitted …\ndone').kind).toBe(
+      'starting',
+    );
+  });
+
+  it('keeps the tail of a long output, from a whole line, as the example', () => {
+    const output = trailed(
+      vitestRun({
+        passing: 400,
+        failure: 'AssertionError: expected 2 to be 3',
+      }),
+    );
+    const digest = digestOf(attempt({ calls: [call({ output })] }));
+    const kept = digest.failures[0]?.output ?? '';
+
+    expect(kept.length).toBeLessThanOrEqual(DIGEST_LIMITS.output);
+    expect(kept).toContain('AssertionError: expected 2 to be 3');
+    expect(kept.endsWith('npm error command sh -c vitest run')).toBe(true);
+    expect(kept.startsWith('…\n')).toBe(true);
+    expect(output.split('\n').map((each) => each.trim())).toContain(
+      kept.split('\n')[1],
+    );
+  });
+
   it('takes the last exception line of a Python traceback', () => {
     expect(
       errorOf(

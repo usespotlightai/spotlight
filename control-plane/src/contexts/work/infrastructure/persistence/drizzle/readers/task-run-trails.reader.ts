@@ -3,7 +3,7 @@ import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.clie
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import type {
   RecordedAttempt,
-  RunTrail,
+  RunTrailRead,
 } from '@runs/application/contracts/run-journal.contract';
 import {
   RUN_JOURNALS,
@@ -69,7 +69,7 @@ export class DrizzleTaskRunTrails implements TaskRunTrailsPort {
     };
   }
 
-  trailOf(runId: RunId, attempt: number): Promise<RunTrail | null> {
+  trailOf(runId: RunId, attempt: number): Promise<RunTrailRead> {
     return this.journals.trailOf(runId, attempt);
   }
 

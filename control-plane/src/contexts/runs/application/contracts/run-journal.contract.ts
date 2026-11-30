@@ -130,13 +130,18 @@ export interface TrailSpend {
   readonly cost: SpentCost | null;
 }
 
-export interface RunTrail {
+interface RunTrail {
   readonly runId: string;
   readonly attempt: number;
   readonly steps: number;
   readonly calls: readonly TrailCall[];
   readonly spending: readonly TrailSpend[];
 }
+
+export type RunTrailRead =
+  | { readonly kind: 'read'; readonly trail: RunTrail }
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'unbuilt'; readonly error: unknown };
 
 export interface RecordedAttempt {
   readonly runId: string;

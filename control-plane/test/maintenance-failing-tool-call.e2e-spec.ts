@@ -20,13 +20,13 @@ import {
   type WorkPort,
 } from '@maintenance/application/ports/work.port';
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
+import { DigestRuns } from '@maintenance/application/services/digest-runs.service';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { PurgeRunDigests } from '@maintenance/application/services/purge-run-digests.service';
 import {
   DIGEST_SHAPE,
   RunDigest,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
-import { InvalidRunDigestError } from '@maintenance/domain/exceptions/invalid-run-digest.error';
 import {
   RUN_DIGESTS,
   type RunDigestRepository,
@@ -37,11 +37,14 @@ import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { SystemClock } from '@platform/time/system-clock';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
+import { JournalBuilder } from '@runs/infrastructure/journal/journal-builder';
 import { DrizzleRunJournal } from '@runs/infrastructure/persistence/drizzle/ledgers/run-journal.ledger';
 import {
   CLOCK,
   type ClockPort,
 } from '@shared-kernel/application/ports/clock.port';
+import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -203,6 +206,7 @@ const ranTask = async (input: {
   events?: readonly HarnessEvent[];
   attempts?: readonly (readonly HarnessEvent[] | null)[];
   recordedAt?: Date;
+  suspended?: boolean;
 }): Promise<string> => {
   const runId = `run_${randomUUID()}`;
   const endedAt = new Date(input.beganAt.getTime() + 10 * 60 * 1000);
@@ -216,7 +220,10 @@ const ranTask = async (input: {
     state: 'completed',
     ...outcomeOf('completed'),
     attempt: attempts.length,
-    suspendedAttempts: attempts.slice(0, -1).map((_, index) => index + 1),
+    suspendedAttempts:
+      input.suspended === false
+        ? []
+        : attempts.slice(0, -1).map((_, index) => index + 1),
     spec: {
       command: { executable: 'sh', args: [] },
       briefing: 'do the thing',
@@ -715,8 +722,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
     }
     expect(await digestsOf([runId])).toEqual([]);
   });
-  it('keeps an undigestible digest of an attempt it cannot digest, counts it as not read and reads its station', async () => {
-    const trails = app.get<RunTrailsPort>(RUN_TRAILS);
+  it('keeps an undigestible digest of an attempt whose trail cannot be built, counts it as not read, and digests it once it can be built', async () => {
     const calls = app.get<FailedToolCallsPort>(FAILED_TOOL_CALLS);
     const place = {
       workspaceId: team.workspaceId,
@@ -727,6 +733,13 @@ describe('maintenance from a tool call that fails in the runs', () => {
       after: new Date(clock.now().getTime() - 2 * HOUR_MS),
       until: clock.now(),
     };
+
+    for (const each of ['task_ok_1', 'task_ok_2', 'task_ok_3']) {
+      await ranTask({
+        taskId: each,
+        beganAt: new Date(clock.now().getTime() - HOUR_MS),
+      });
+    }
 
     await rebuiltAll(200);
     const before = await calls.failedBetween(place, { ...window, runs: 100 });
@@ -741,8 +754,12 @@ describe('maintenance from a tool call that fails in the runs', () => {
       events: failingMigration(),
     });
     const reading = vi
-      .spyOn(trails, 'trailOf')
-      .mockRejectedValueOnce(new InvalidRunDigestError('cannot be read'));
+      .spyOn(JournalBuilder.prototype, 'trail')
+      .mockImplementationOnce(() => {
+        throw new TypeError(
+          "Cannot read properties of undefined (reading 'id')",
+        );
+      });
 
     try {
       const pages = await rebuiltAll(200);
@@ -763,10 +780,60 @@ describe('maintenance from a tool call that fails in the runs', () => {
       unread: before.unread + 1,
     });
     expect(
+      (await rebuiltAll(200)).reduce((sum, each) => sum + each.digested, 0),
+    ).toBe(1);
+    expect(await digestsOf([broken])).toMatchObject([
+      { attempt: 1, state: 'digested', failures: [{ calls: 2 }] },
+    ]);
+    expect(
       (await rebuiltAll(200)).reduce(
         (sum, each) => sum + each.digested + each.undigestible,
         0,
       ),
     ).toBe(0);
+  });
+
+  it('digests an attempt the run retried before its usage reached maintenance, and keeps its failures when the shape changes', async () => {
+    const runId = await ranTask({
+      taskId: 'task_retried',
+      beganAt: new Date(clock.now().getTime() - HOUR_MS),
+      attempts: [failingMigration(), []],
+      suspended: false,
+    });
+    const digesting = app.get(DigestRuns);
+
+    await digesting.usageRecorded(RunId.of(runId), 1);
+    await digesting.usageRecorded(RunId.of(runId), 2);
+    expect(await digestsOf([runId])).toMatchObject([
+      { attempt: 1, state: 'digested', failures: [{ calls: 2 }] },
+      { attempt: 2, state: 'digested', failures: [] },
+    ]);
+
+    const reshaped = new DigestRuns(
+      app.get<RunTrailsPort>(RUN_TRAILS),
+      app.get<RunDigestRepository>(RUN_DIGESTS),
+      clock,
+      partial<LoggerPort>({ error: () => {} }),
+      partial<ErrorReportsPort>({ report: () => {} }),
+      DIGEST_SHAPE + 1,
+    );
+
+    await reshaped.usageRecorded(RunId.of(runId), 1);
+    const [first] = await db
+      .select({
+        state: schema.runDigest.state,
+        shape: schema.runDigest.shape,
+        failures: schema.runDigest.failures,
+      })
+      .from(schema.runDigest)
+      .where(
+        and(eq(schema.runDigest.runId, runId), eq(schema.runDigest.attempt, 1)),
+      );
+
+    expect(first).toMatchObject({
+      state: 'digested',
+      shape: DIGEST_SHAPE + 1,
+      failures: [{ calls: 2 }],
+    });
   });
 });

@@ -2,12 +2,13 @@ import type { RunTrailsPort } from '@maintenance/application/ports/run-trails.po
 import { DigestRuns } from '@maintenance/application/services/digest-runs.service';
 import {
   type RunDigest,
+  type RunDigestState,
   runDigestKeyOf,
   type StoredRunDigest,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
-import { InvalidRunDigestError } from '@maintenance/domain/exceptions/invalid-run-digest.error';
 import type { RunDigestRepository } from '@maintenance/domain/repositories/run-digest.repository';
 import type { AttemptTrail } from '@maintenance/domain/value-objects/run-trail';
+import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -62,17 +63,26 @@ const world = (input: {
   attempts: readonly Attempt[];
   unreadable?: readonly string[];
   broken?: readonly string[];
-  stored?: readonly (readonly [Attempt, number])[];
+  down?: readonly string[];
+  stored?: readonly (readonly [Attempt, number, RunDigestState?])[];
 }) => {
+  const unreadable = new Set(input.unreadable);
+  const reported: unknown[] = [];
   const added = new Map<string, RunDigest>();
   const saved: RunDigest[] = [];
   const read: string[] = [];
   const sinces: Date[] = [];
   const logged: unknown[] = [];
   const stored = new Map<string, StoredRunDigest>(
-    (input.stored ?? []).map(([attempt, shape]) => [
+    (input.stored ?? []).map(([attempt, shape, state = 'digested']) => [
       keyOf(attempt),
-      { runId: RunId.of(attempt[0]), attempt: attempt[1], shape, version: 3 },
+      {
+        runId: RunId.of(attempt[0]),
+        attempt: attempt[1],
+        state,
+        shape,
+        version: 3,
+      },
     ]),
   );
   const trails: RunTrailsPort = {
@@ -88,12 +98,22 @@ const world = (input: {
       const key = runDigestKeyOf(runId, attempt);
       read.push(key);
 
-      if (input.broken?.includes(key)) {
-        throw new InvalidRunDigestError('cannot be read');
+      if (input.down?.includes(key)) {
+        throw new Error('the database is down');
       }
 
-      return trailOf([runId.value, attempt], !input.unreadable?.includes(key))
-        .trail;
+      if (input.broken?.includes(key)) {
+        return {
+          kind: 'unbuilt',
+          error: new TypeError(
+            "Cannot read properties of undefined (reading 'id')",
+          ),
+        };
+      }
+
+      const { trail } = trailOf([runId.value, attempt], !unreadable.has(key));
+
+      return trail ? { kind: 'read', trail } : { kind: 'missing' };
     },
     recordedAttemptsOf: async () => new Map(),
     recordedTaskAttemptsSince: async (since, after, max) => {
@@ -120,6 +140,7 @@ const world = (input: {
     },
     save: async (digest) => {
       saved.push(digest);
+      stored.set(digest.key, { ...digest, version: digest.version + 1 });
     },
     storedOf: async (attempts) =>
       new Map(
@@ -130,6 +151,11 @@ const world = (input: {
             : [];
         }),
       ),
+  });
+  const reports = partial<ErrorReportsPort>({
+    report: (error: unknown) => {
+      reported.push(error);
+    },
   });
   const logger = partial<LoggerPort>({
     error: (fields: unknown) => {
@@ -143,11 +169,15 @@ const world = (input: {
     read,
     sinces,
     logged,
+    reported,
+    unreadable,
+    stored,
     digesting: new DigestRuns(
       trails,
       digests,
       { now: () => NOW, sleep: async () => {} },
       logger,
+      reports,
       SHAPE,
     ),
   };
@@ -182,8 +212,8 @@ describe('digesting run attempts', () => {
     ]).toEqual(['unreadable', []]);
   });
 
-  it('logs an attempt it cannot digest, keeps an undigestible digest of it and goes on', async () => {
-    const { added, logged, digesting } = world({
+  it('logs and reports an attempt whose trail cannot be built, keeps an undigestible digest of it and goes on', async () => {
+    const { added, logged, reported, digesting } = world({
       attempts: [
         ['run_1', 1],
         ['run_2', 1],
@@ -210,6 +240,7 @@ describe('digesting run attempts', () => {
     expect(logged).toEqual([
       expect.objectContaining({ runId: 'run_2', attempt: 1 }),
     ]);
+    expect(reported).toEqual([expect.any(TypeError)]);
 
     const again = await digesting.page({ after: null, limit: 10 });
     expect([again.digested, again.unreadable, again.undigestible]).toEqual([
@@ -220,7 +251,7 @@ describe('digesting run attempts', () => {
   it('digests an undigestible attempt again once the shape of the digests changes', async () => {
     const { added, saved, digesting } = world({
       attempts: [['run_2', 1]],
-      stored: [[['run_2', 1], SHAPE - 1]],
+      stored: [[['run_2', 1], SHAPE - 1, 'undigestible']],
     });
 
     expect(await digesting.page({ after: null, limit: 10 })).toMatchObject({
@@ -231,6 +262,106 @@ describe('digesting run attempts', () => {
     expect(saved.map((each) => [each.key, each.state, each.shape])).toEqual([
       ['run_2:1', 'digested', SHAPE],
     ]);
+  });
+
+  it('keeps an undigestible digest of an attempt whose trail cannot be built when its usage is recorded, and reports it', async () => {
+    const { added, reported, digesting } = world({
+      attempts: [],
+      broken: ['run_1:1'],
+    });
+
+    await expect(
+      digesting.usageRecorded(RunId.of('run_1'), 1),
+    ).resolves.toBeUndefined();
+    expect(added.get('run_1:1')?.state).toBe('undigestible');
+    expect(reported).toHaveLength(1);
+  });
+
+  it('pages past an attempt whose trail cannot be built', async () => {
+    const { digesting } = world({
+      attempts: [
+        ['run_1', 1],
+        ['run_2', 1],
+        ['run_3', 1],
+      ],
+      broken: ['run_1:1', 'run_2:1'],
+    });
+
+    const first = await digesting.page({ after: null, limit: 2 });
+    const second = await digesting.page({ after: first.next, limit: 2 });
+
+    expect([first.undigestible, first.next]).toEqual([2, '2']);
+    expect([second.digested, second.next]).toEqual([1, null]);
+  });
+
+  it('throws when the trails cannot be read, and keeps no digest', async () => {
+    const { added, reported, digesting } = world({
+      attempts: [['run_1', 1]],
+      down: ['run_1:1'],
+    });
+
+    await expect(digesting.page({ after: null, limit: 10 })).rejects.toThrow(
+      'the database is down',
+    );
+    await expect(digesting.usageRecorded(RunId.of('run_1'), 1)).rejects.toThrow(
+      'the database is down',
+    );
+    expect(added.size).toBe(0);
+    expect(reported).toEqual([]);
+  });
+
+  it('reads an unreadable or undigestible attempt again at the current shape, and saves only a changed outcome', async () => {
+    const { saved, unreadable, digesting } = world({
+      attempts: [
+        ['run_1', 1],
+        ['run_2', 1],
+      ],
+      unreadable: ['run_1:1'],
+      broken: ['run_2:1'],
+      stored: [
+        [['run_1', 1], SHAPE, 'unreadable'],
+        [['run_2', 1], SHAPE, 'undigestible'],
+      ],
+    });
+
+    const unchanged = await digesting.page({ after: null, limit: 10 });
+    expect([
+      unchanged.digested,
+      unchanged.unreadable,
+      unchanged.undigestible,
+      saved.length,
+    ]).toEqual([0, 0, 0, 0]);
+
+    unreadable.delete('run_1:1');
+    const repaired = await digesting.page({ after: null, limit: 10 });
+
+    expect(repaired.digested).toBe(1);
+    expect(saved.map((each) => [each.key, each.state])).toEqual([
+      ['run_1:1', 'digested'],
+    ]);
+    expect((await digesting.page({ after: null, limit: 10 })).digested).toBe(0);
+  });
+
+  it('keeps a digested digest of an older shape when its trail can no longer be read', async () => {
+    const { saved, digesting } = world({
+      attempts: [
+        ['run_1', 1],
+        ['run_2', 1],
+      ],
+      unreadable: ['run_1:1'],
+      broken: ['run_2:1'],
+      stored: [
+        [['run_1', 1], SHAPE - 1],
+        [['run_2', 1], SHAPE - 1],
+      ],
+    });
+
+    expect(await digesting.page({ after: null, limit: 10 })).toMatchObject({
+      digested: 0,
+      unreadable: 0,
+      undigestible: 0,
+    });
+    expect(saved).toEqual([]);
   });
 
   it('pages through the attempts of the last 30 days, digests the new and the older shapes, and skips the current ones', async () => {
@@ -268,7 +399,7 @@ describe('digesting run attempts', () => {
 
     const again = await digesting.page({ after: null, limit: 10 });
     expect([again.digested, again.unreadable, again.undigestible]).toEqual([
-      1, 0, 0,
+      0, 0, 0,
     ]);
   });
 });

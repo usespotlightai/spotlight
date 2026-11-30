@@ -56,9 +56,15 @@ export interface RunAttempt {
 }
 
 export interface StoredRunDigest extends RunAttempt {
+  readonly state: RunDigestState;
   readonly shape: number;
   readonly version: number;
 }
+
+export const isCurrentDigest = (
+  stored: StoredRunDigest,
+  shape: number,
+): boolean => stored.state === 'digested' && stored.shape >= shape;
 
 export const runDigestKeyOf = (runId: RunId, attempt: number): string =>
   `${runId.value}:${attempt}`;
@@ -169,6 +175,14 @@ export class RunDigest implements RunDigestParts {
 
   get key(): string {
     return runDigestKeyOf(this.runId, this.attempt);
+  }
+
+  supersedes(stored: StoredRunDigest): boolean {
+    if (stored.state === 'digested' && this.state !== 'digested') {
+      return false;
+    }
+
+    return stored.shape < this.shape || stored.state !== this.state;
   }
 
   replacing(stored: { readonly version: number }): RunDigest {

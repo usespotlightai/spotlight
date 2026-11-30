@@ -19,6 +19,7 @@ export type UsageDetector = (typeof USAGE_DETECTORS)[number];
 interface UsageEvidenceMinimum {
   readonly runs: number;
   readonly tasks: number;
+  readonly mostUnread?: number;
 }
 
 export interface RunsSettleWindow {
@@ -88,7 +89,7 @@ export const USAGE_DETECTOR_RULES = {
   'failing-tool-call': {
     type: 'codebase',
     subject: 'tool',
-    evidence: { runs: 3, tasks: 3 },
+    evidence: { runs: 3, tasks: 3, mostUnread: 0.25 },
     settle: { kind: 'time', withinMs: 14 * DAY_MS },
   },
   'ineffective-memory': {

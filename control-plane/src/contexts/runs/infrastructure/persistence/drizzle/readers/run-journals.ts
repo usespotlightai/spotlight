@@ -14,7 +14,7 @@ import type {
   RunChanges,
   RunJournal,
   RunStepCounts,
-  RunTrail,
+  RunTrailRead,
 } from '@runs/application/contracts/run-journal.contract';
 import type { RunJournalsPort } from '@runs/application/ports/run-journals.port';
 import { stepNumber } from '@runs/domain/services/journal-step-numbers';
@@ -215,17 +215,43 @@ export class DrizzleRunJournals implements RunJournalsPort {
     });
   }
 
-  async trailOf(runId: RunId, attempt: number): Promise<RunTrail | null> {
-    const [journals, recorded] = await Promise.all([
-      this.readings([runId.value]),
+  async trailOf(runId: RunId, attempt: number): Promise<RunTrailRead> {
+    const [entries, recorded] = await Promise.all([
+      this.entries(
+        and(
+          eq(runJournalEntry.runId, runId.value),
+          eq(runJournalEntry.attempt, attempt),
+          ne(runJournalEntry.type, HARNESS_FRAME),
+        ),
+        [asc(runJournalEntry.seq)],
+      ),
       this.recordedAttemptsOf([runId]),
     ]);
-    const reading = journals.get(`${runId.value}:${attempt}`);
+    const first = itemAt(entries, 0);
 
-    return reading?.journalled &&
-      recorded.some((each) => each.attempt === attempt)
-      ? { runId: runId.value, attempt, ...reading.journal.trail() }
-      : null;
+    if (!first || !recorded.some((each) => each.attempt === attempt)) {
+      return { kind: 'missing' };
+    }
+
+    try {
+      const journal = new JournalBuilder(first.createdAt);
+
+      for (const row of entries) {
+        journal.take({
+          type: row.type,
+          at: row.at,
+          message: row.message,
+          data: row.data,
+        });
+      }
+
+      return {
+        kind: 'read',
+        trail: { runId: runId.value, attempt, ...journal.trail() },
+      };
+    } catch (error) {
+      return { kind: 'unbuilt', error };
+    }
   }
 
   async recordedAttemptsOf(

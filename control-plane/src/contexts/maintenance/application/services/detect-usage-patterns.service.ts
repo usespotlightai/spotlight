@@ -37,6 +37,7 @@ import {
   failingToolCallFindings,
   failingToolCallSettling,
   TOOL_CALLS_READ,
+  toolCallsReadOf,
   toolCallsReadSince,
   toolCallTasksToName,
 } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
@@ -594,20 +595,22 @@ export class DetectUsagePatterns implements PendingJobsPort {
   ): Promise<void> {
     const now = this.clock.now();
     const fixing = fixingOf(known);
-    const read = await this.toolCalls.failedBetween(
-      {
-        workspaceId: line.workspaceId,
-        teamId: line.teamId,
-        stationId: station.id,
-      },
-      {
-        after: toolCallsReadSince(
-          now,
-          fixing.map((each) => each.fixingSince),
-        ),
-        until: now,
-        ...TOOL_CALLS_READ,
-      },
+    const read = toolCallsReadOf(
+      await this.toolCalls.failedBetween(
+        {
+          workspaceId: line.workspaceId,
+          teamId: line.teamId,
+          stationId: station.id,
+        },
+        {
+          after: toolCallsReadSince(
+            now,
+            fixing.map((each) => each.fixingSince),
+          ),
+          until: now,
+          ...TOOL_CALLS_READ,
+        },
+      ),
     );
 
     if (read.kind === 'cut') {

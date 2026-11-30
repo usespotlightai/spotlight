@@ -32,6 +32,11 @@ export interface TrailAttempt {
   readonly spending: readonly TrailSpend[];
 }
 
+export type TrailRead =
+  | { readonly kind: 'read'; readonly trail: TrailAttempt }
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'unbuilt'; readonly error: unknown };
+
 export interface RecordedTaskAttempt {
   readonly runId: RunId;
   readonly attempt: number;

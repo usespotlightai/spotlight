@@ -355,6 +355,17 @@ const afterFixOf = (
   );
 };
 
+export const toolCallsReadOf = (read: ToolCallsRead): ToolCallsRead =>
+  read.kind === 'read' && read.unread > read.attempts * RULE.evidence.mostUnread
+    ? {
+        kind: 'cut',
+        cap: {
+          most: Math.floor(read.attempts * RULE.evidence.mostUnread),
+          of: 'unread run attempts',
+        },
+      }
+    : read;
+
 export const toolCallsReadSince = (
   now: Date,
   fixingSince: readonly Date[],
@@ -371,11 +382,13 @@ export const toolCallTasksToName = (input: {
   now: Date;
   settling: readonly SettleInput[];
 }): string[] => {
-  if (input.read.kind === 'cut') {
+  const read = toolCallsReadOf(input.read);
+
+  if (read.kind === 'cut') {
     return [];
   }
 
-  const { failures } = input.read;
+  const { failures } = read;
   const groups = [
     ...foundGroups(failures, input.now),
     ...input.settling
@@ -400,7 +413,7 @@ export const failingToolCallFindings = (input: {
   names: ReadonlyMap<string, string>;
   now: Date;
 }): ToolCallFindings => {
-  const { read } = input;
+  const read = toolCallsReadOf(input.read);
 
   return read.kind === 'cut'
     ? { kind: 'unmeasured' }
@@ -429,14 +442,15 @@ export const failingToolCallSettling = (input: {
 }): UsageSettling => {
   const over =
     input.now.getTime() >= settlesAt(RULE.settle, input.fixingSince).getTime();
+  const read = toolCallsReadOf(input.read);
 
-  if (input.read.kind === 'cut') {
+  if (read.kind === 'cut') {
     return over
       ? { kind: 'incomparable' }
       : { kind: 'waiting', progress: input.progress };
   }
 
-  const counted = afterFixOf(input.read.failures, {
+  const counted = afterFixOf(read.failures, {
     subject: input.finding.subject,
     fixingSince: input.fixingSince,
   });
@@ -449,7 +463,7 @@ export const failingToolCallSettling = (input: {
         failures: counted,
         names: input.names,
         afterFix: true,
-        counts: input.read,
+        counts: read,
       }),
     };
   }
