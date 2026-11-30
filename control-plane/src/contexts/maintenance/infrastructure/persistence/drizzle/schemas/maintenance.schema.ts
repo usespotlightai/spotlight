@@ -59,6 +59,7 @@ export interface UsageFindingColumn {
   readonly examples: readonly {
     readonly runId: string;
     readonly taskId: string;
+    readonly beganAt: string;
     readonly note: string;
     readonly output: string | null;
   }[];
@@ -135,6 +136,7 @@ export const pattern = pgTable(
     routeKind: patternRouteKind('route_kind'),
     routeTaskId: text('route_task_id'),
     routeMemoryId: text('route_memory_id'),
+    routeUpkeepId: text('route_upkeep_id'),
     surfacedAt: timestamptz('surfaced_at'),
     fixingSince: timestamptz('fixing_since'),
     searchClaimedAt: timestamptz('search_claimed_at'),
@@ -173,7 +175,7 @@ export const pattern = pgTable(
     ),
     check(
       'pattern_settling_while_fixing',
-      sql`(${table.settlingRuns} is null) = (${table.settlingWaitingFor} is null) and (${table.settlingRuns} is not null) = (${table.source} = 'usage' and ${table.state} = 'fixing') and (${table.settlingRuns} is null or ${table.settlingRuns} >= 0)`,
+      sql`(${table.settlingRuns} is null) = (${table.settlingWaitingFor} is null) and (${table.settlingRuns} is not null) = (${table.source} = 'usage' and ${table.state} = 'fixing' and ${table.detector}::text <> 'ineffective-memory') and (${table.settlingRuns} is null or ${table.settlingRuns} >= 0)`,
     ),
     check(
       'pattern_settling_tasks_of_runs',

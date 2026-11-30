@@ -30,6 +30,7 @@ export interface UsageFact {
 export interface UsageExample {
   readonly runId: RunId;
   readonly taskId: TaskId;
+  readonly beganAt: Date;
   readonly note: string;
   readonly output: string | null;
 }
@@ -80,6 +81,7 @@ const subjectFits = (parts: UsageFindingParts): boolean => {
     case 'skill':
     case 'check':
     case 'tool':
+    case 'memory':
       return parts.subject !== null;
     case 'station':
       return parts.subject !== null && parts.subject !== parts.stationId.value;
@@ -98,6 +100,7 @@ const sameExamples = (
     (each, index) =>
       each.runId.equals(b[index].runId) &&
       each.taskId.equals(b[index].taskId) &&
+      each.beganAt.getTime() === b[index].beganAt.getTime() &&
       each.note === b[index].note &&
       each.output === b[index].output,
   );

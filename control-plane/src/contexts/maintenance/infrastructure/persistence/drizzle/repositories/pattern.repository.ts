@@ -60,6 +60,17 @@ const routeOf = (row: Row): PatternRoute | null => {
       return { kind: 'memory', memoryId: row.routeMemoryId };
     case 'team':
       return { kind: 'team' };
+    case 'memory-change':
+      if (!nonEmpty(row.routeMemoryId) || !nonEmpty(row.routeUpkeepId)) {
+        throw inconsistent(
+          'is routed to a memory change it does not name, or of a memory it does not name',
+        );
+      }
+      return {
+        kind: 'memory-change',
+        memoryId: row.routeMemoryId,
+        upkeepId: row.routeUpkeepId,
+      };
   }
 };
 
@@ -233,7 +244,11 @@ const columnsOf = (written: Pattern) => {
     state: written.state,
     routeKind: route?.kind ?? null,
     routeTaskId: route?.kind === 'task' ? route.taskId.value : null,
-    routeMemoryId: route?.kind === 'memory' ? route.memoryId : null,
+    routeMemoryId:
+      route?.kind === 'memory' || route?.kind === 'memory-change'
+        ? route.memoryId
+        : null,
+    routeUpkeepId: route?.kind === 'memory-change' ? route.upkeepId : null,
     surfacedAt: written.surfacedAt,
     fixingSince: written.fixingSince,
     searchClaimedAt: written.searchClaimedAt,

@@ -723,7 +723,12 @@ describe('maintenance from a tool call that fails in the runs', () => {
       teamId: team.teamId,
       stationId: StationId.of(stationId),
     };
-    const window = { after: new Date(0), until: clock.now() };
+    const window = {
+      after: new Date(clock.now().getTime() - 2 * HOUR_MS),
+      until: clock.now(),
+    };
+
+    await rebuiltAll(200);
     const before = await calls.failedBetween(place, { ...window, runs: 100 });
 
     if (before.kind !== 'read') {

@@ -10,12 +10,17 @@ import type {
   MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
 import type {
+  MemoryOwner,
+  UsageMemoriesPort,
+} from '@maintenance/application/ports/usage-memories.port';
+import type {
   UsageRunsPlace,
   UsageRunsPort,
 } from '@maintenance/application/ports/usage-runs.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import {
   Pattern,
+  type MemoryHold,
   type UsageSettling,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
@@ -47,6 +52,13 @@ import {
   handOffSettleWindow,
 } from '@maintenance/domain/services/usage-detectors/hand-off-bounce';
 import {
+  INEFFECTIVE_MEMORY_WINDOW_RUNS,
+  ineffectiveMemoryFinding,
+  ineffectiveMemorySettling,
+  memoriesBriefingRuns,
+  memoryHoldOf,
+} from '@maintenance/domain/services/usage-detectors/ineffective-memory';
+import {
   type SettleScope,
   settleScopeOf,
   type UsageDetection,
@@ -63,6 +75,8 @@ import {
 } from '@maintenance/domain/value-objects/usage-detector';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type {
+  MemoryReview,
+  UsageMemory,
   UsageRun,
   UsageStation,
 } from '@maintenance/domain/value-objects/usage-run';
@@ -82,6 +96,11 @@ interface DetectedPattern {
   readonly detector: UsageRunsDetector;
 }
 
+const NO_HOLD: MemoryHold = { kind: 'none' };
+
+const subjectOf = (pattern: Pattern): string | null =>
+  pattern.evidence.source === 'usage' ? pattern.evidence.finding.subject : null;
+
 interface FixingPattern {
   readonly pattern: Pattern;
   readonly finding: UsageFinding;
@@ -89,17 +108,18 @@ interface FixingPattern {
   readonly fixingSince: Date;
 }
 
-const STATION_TIME_DETECTORS = [
+const STATION_SWEPT_DETECTORS = [
   'checks-after-hand-over',
   'failing-tool-call',
+  'ineffective-memory',
 ] as const;
 
-type StationTimeDetector = (typeof STATION_TIME_DETECTORS)[number];
+type StationSweptDetector = (typeof STATION_SWEPT_DETECTORS)[number];
 
-const isStationTimeDetector = (
+const isStationSweptDetector = (
   detector: UsageDetector,
-): detector is StationTimeDetector =>
-  STATION_TIME_DETECTORS.some((each) => each === detector);
+): detector is StationSweptDetector =>
+  STATION_SWEPT_DETECTORS.some((each) => each === detector);
 
 const fixingOf = (known: readonly Pattern[]): FixingPattern[] =>
   known.flatMap((pattern) => {
@@ -148,6 +168,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
     private readonly handOffs: HandOffsPort,
     private readonly checks: HandedOverChecksPort,
     private readonly toolCalls: FailedToolCallsPort,
+    private readonly memories: UsageMemoriesPort,
     private readonly corrections: CorrectionRepository,
     private readonly work: WorkPort,
     private readonly lines: LinesPort,
@@ -187,9 +208,10 @@ export class DetectUsagePatterns implements PendingJobsPort {
   private async sweptLine(line: MaintainedLine): Promise<void> {
     const known = new Map<string, readonly DetectedPattern[]>();
     const handOffs: Pattern[] = [];
-    const byTime: Record<StationTimeDetector, Map<string, Pattern[]>> = {
+    const byStation: Record<StationSweptDetector, Map<string, Pattern[]>> = {
       'checks-after-hand-over': new Map(),
       'failing-tool-call': new Map(),
+      'ineffective-memory': new Map(),
     };
 
     for (const pattern of await this.patterns.ofLine(line.id)) {
@@ -205,8 +227,8 @@ export class DetectUsagePatterns implements PendingJobsPort {
         each.id.equals(evidence.stationId),
       );
 
-      if (isStationTimeDetector(detector)) {
-        const known = byTime[detector];
+      if (isStationSweptDetector(detector)) {
+        const known = byStation[detector];
 
         if (onLine) {
           known.set(evidence.stationId.value, [
@@ -240,19 +262,22 @@ export class DetectUsagePatterns implements PendingJobsPort {
         this.sweptChecks(
           line,
           station,
-          byTime['checks-after-hand-over'].get(station.id.value) ?? [],
+          byStation['checks-after-hand-over'].get(station.id.value) ?? [],
         ),
       );
       await this.reported(() =>
         this.sweptToolCalls(
           line,
           station,
-          byTime['failing-tool-call'].get(station.id.value) ?? [],
+          byStation['failing-tool-call'].get(station.id.value) ?? [],
         ),
       );
     }
 
     await this.reported(() => this.handOffsSwept(line, handOffs));
+    await this.reported(() =>
+      this.memoriesSwept(line, byStation['ineffective-memory']),
+    );
   }
 
   private async handOffsSwept(
@@ -304,20 +329,27 @@ export class DetectUsagePatterns implements PendingJobsPort {
     measures: (pattern: Pattern) => boolean;
     findings: readonly UsageFinding[];
     now: Date;
+    holdOf?: (key: string) => MemoryHold;
   }): Promise<void> {
-    const { line, known, now } = input;
+    const { line, known, now, holdOf } = input;
     const findings = new Map(
       input.findings.map((each) => [each.key, each] as const),
     );
+    const surfaces = (key: string): boolean =>
+      line.enabled && (holdOf?.(key).kind ?? 'none') === 'none';
+    const held = (pattern: Pattern): Pattern =>
+      holdOf ? pattern.heldBy(holdOf(pattern.key), now) : pattern;
 
     for (const pattern of known.filter(input.measures)) {
       await this.reported(() =>
         this.savedWhenChanged(
           pattern,
-          pattern.measured(
-            findings.get(pattern.key) ?? null,
-            now,
-            line.enabled,
+          held(
+            pattern.measured(
+              findings.get(pattern.key) ?? null,
+              now,
+              surfaces(pattern.key),
+            ),
           ),
         ),
       );
@@ -327,12 +359,14 @@ export class DetectUsagePatterns implements PendingJobsPort {
       if (!known.some((each) => each.key === finding.key)) {
         await this.reported(() =>
           this.patterns.add(
-            Pattern.ofFinding({
-              ...this.placeOf(line),
-              finding,
-              now,
-              surfaces: line.enabled,
-            }),
+            held(
+              Pattern.ofFinding({
+                ...this.placeOf(line),
+                finding,
+                now,
+                surfaces: surfaces(finding.key),
+              }),
+            ),
           ),
         );
       }
@@ -627,6 +661,115 @@ export class DetectUsagePatterns implements PendingJobsPort {
         now,
       });
     }
+  }
+
+  private async memoriesSwept(
+    line: MaintainedLine,
+    known: ReadonlyMap<string, readonly Pattern[]>,
+  ): Promise<void> {
+    const reads: {
+      readonly station: UsageStation;
+      readonly runs: readonly UsageRun[];
+      readonly known: readonly Pattern[];
+    }[] = [];
+
+    for (const station of line.stations) {
+      const runs = await this.runs.latest(
+        {
+          workspaceId: line.workspaceId,
+          teamId: line.teamId,
+          stationId: station.id,
+        },
+        { count: INEFFECTIVE_MEMORY_WINDOW_RUNS, kept: 'any' },
+      );
+      reads.push({ station, runs, known: known.get(station.id.value) ?? [] });
+    }
+
+    const subjects = reads.flatMap((each) => [
+      ...memoriesBriefingRuns(each.runs),
+      ...each.known.flatMap((pattern) => subjectOf(pattern) ?? []),
+    ]);
+    const memoryIds = [...new Set(subjects)];
+    const memories = new Map(
+      (memoryIds.length === 0
+        ? []
+        : await this.memories.ofTeam(line, memoryIds)
+      ).map((each) => [each.id, each] as const),
+    );
+    const now = this.clock.now();
+    const active = [...memories.values()].filter((each) => each.active);
+    const reviews: ReadonlyMap<string, MemoryReview> =
+      active.length === 0
+        ? new Map()
+        : await this.memories.latestReviewsOf(
+            line,
+            active.map((each) => each.id),
+          );
+    const holds = new Map(
+      active.map(
+        (each) =>
+          [each.id, memoryHoldOf(reviews.get(each.id) ?? null, now)] as const,
+      ),
+    );
+
+    for (const { station, runs, known: atStation } of reads) {
+      for (const pattern of atStation.filter(
+        (each) => each.state === 'fixing',
+      )) {
+        await this.reported(() => this.memorySettled(line, pattern, memories));
+      }
+
+      const findings = [...memories.values()].flatMap((memory) => {
+        const finding = ineffectiveMemoryFinding({ station, memory, runs });
+
+        return finding ? [finding] : [];
+      });
+      const subjectsByKey = new Map([
+        ...atStation.map((each) => [each.key, subjectOf(each)] as const),
+        ...findings.map((each) => [each.key, each.subject] as const),
+      ]);
+
+      await this.measuredAndAdded({
+        line,
+        known: atStation,
+        measures: (pattern) => pattern.state !== 'fixing',
+        findings,
+        now,
+        holdOf: (key) => {
+          const subject = subjectsByKey.get(key) ?? null;
+
+          return (subject === null ? undefined : holds.get(subject)) ?? NO_HOLD;
+        },
+      });
+    }
+  }
+
+  private async memorySettled(
+    owner: MemoryOwner,
+    pattern: Pattern,
+    memories: ReadonlyMap<string, UsageMemory>,
+  ): Promise<void> {
+    const { route } = pattern;
+
+    if (route?.kind !== 'memory-change') {
+      return;
+    }
+
+    const memory = memories.get(route.memoryId) ?? null;
+    const settling = ineffectiveMemorySettling({
+      memory,
+      review: memory?.active
+        ? await this.memories.reviewIn(owner, {
+            memoryId: route.memoryId,
+            upkeepId: route.upkeepId,
+          })
+        : null,
+    });
+
+    await this.savedWhenChanged(
+      pattern,
+      pattern.settledBy(settling, this.clock.now()),
+    );
   }
 
   private async sweptStation(

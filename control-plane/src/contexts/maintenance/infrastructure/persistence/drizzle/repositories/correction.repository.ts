@@ -8,6 +8,7 @@ import {
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
+import { isCorrectionPatternType } from '@maintenance/domain/value-objects/pattern-type';
 import { correction } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
@@ -38,7 +39,8 @@ const classificationOf = (row: Row): CorrectionClassification | null => {
   if (
     !nonEmpty(row.patternKey) ||
     !nonEmpty(row.patternSummary) ||
-    row.patternType === null
+    row.patternType === null ||
+    !isCorrectionPatternType(row.patternType)
   ) {
     throw new InconsistentStateError(
       'correction',

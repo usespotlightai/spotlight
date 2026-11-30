@@ -6,6 +6,7 @@ import {
   CHECKS_PATTERN_ID,
   FIXING_PATTERN_ID,
   HAND_OFF_PATTERN_ID,
+  MEMORY_PATTERN_ID,
   PATTERN_ID,
   TOOL_CALL_PATTERN_ID,
   USAGE_PATTERN_ID,
@@ -58,4 +59,9 @@ export const ChecksFailAfterHandOver: StoryObj<typeof meta> = {
 export const FailingToolCall: StoryObj<typeof meta> = {
   name: 'Failing tool call',
   args: { pattern: TOOL_CALL_PATTERN_ID },
+};
+
+export const AboutAMemory: StoryObj<typeof meta> = {
+  name: 'About a memory',
+  args: { pattern: MEMORY_PATTERN_ID },
 };

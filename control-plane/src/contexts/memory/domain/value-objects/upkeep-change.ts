@@ -7,6 +7,7 @@ export const UPKEEP_FINDINGS = [
   'repository-gone',
   'unused',
   'wrong',
+  'no-effect',
   'overlap',
 ] as const;
 
@@ -15,6 +16,7 @@ export type UpkeepFinding = (typeof UPKEEP_FINDINGS)[number];
 export const UPKEEP_PROPOSAL_STATES = [
   'pending',
   'approved',
+  'applied',
   'rejected',
   'lapsed',
 ] as const;

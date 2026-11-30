@@ -1,6 +1,6 @@
 {
-  "id": "017f8540-2c8a-41f2-a451-5bd96a251078",
-  "prevId": "9d361478-8012-40ec-bb51-489f9ed871e3",
+  "id": "24fc0e49-fb56-46b8-973e-4d914f90a60c",
+  "prevId": "7bb3f8d4-386c-4a90-830e-0fcf3b2b2266",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -10819,6 +10819,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "route_upkeep_id": {
+          "name": "route_upkeep_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "surfaced_at": {
           "name": "surfaced_at",
           "type": "timestamp (3) with time zone",
@@ -11002,7 +11008,7 @@
         },
         "pattern_settling_while_fixing": {
           "name": "pattern_settling_while_fixing",
-          "value": "(\"pattern\".\"settling_runs\" is null) = (\"pattern\".\"settling_waiting_for\" is null) and (\"pattern\".\"settling_runs\" is not null) = (\"pattern\".\"source\" = 'usage' and \"pattern\".\"state\" = 'fixing') and (\"pattern\".\"settling_runs\" is null or \"pattern\".\"settling_runs\" >= 0)"
+          "value": "(\"pattern\".\"settling_runs\" is null) = (\"pattern\".\"settling_waiting_for\" is null) and (\"pattern\".\"settling_runs\" is not null) = (\"pattern\".\"source\" = 'usage' and \"pattern\".\"state\" = 'fixing' and \"pattern\".\"detector\"::text <> 'ineffective-memory') and (\"pattern\".\"settling_runs\" is null or \"pattern\".\"settling_runs\" >= 0)"
         },
         "pattern_settling_tasks_of_runs": {
           "name": "pattern_settling_tasks_of_runs",
@@ -23147,7 +23153,8 @@
         "task",
         "search",
         "memory",
-        "team"
+        "team",
+        "memory-change"
       ]
     },
     "public.pattern_source": {
@@ -23176,7 +23183,8 @@
       "values": [
         "codebase",
         "station",
-        "process"
+        "process",
+        "memory"
       ]
     },
     "public.run_digest_state": {
@@ -23196,7 +23204,8 @@
         "unused-skill",
         "hand-off-bounce",
         "checks-after-hand-over",
-        "failing-tool-call"
+        "failing-tool-call",
+        "ineffective-memory"
       ]
     },
     "public.usage_waiting_for": {
@@ -23274,6 +23283,7 @@
         "repository-gone",
         "unused",
         "wrong",
+        "no-effect",
         "overlap"
       ]
     },
@@ -23283,6 +23293,7 @@
       "values": [
         "pending",
         "approved",
+        "applied",
         "rejected",
         "lapsed"
       ]

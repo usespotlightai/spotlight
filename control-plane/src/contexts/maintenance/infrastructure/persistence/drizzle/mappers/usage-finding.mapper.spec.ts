@@ -31,6 +31,7 @@ const bounce = UsageFinding.of({
     {
       runId: RunId.of('run_1'),
       taskId: TaskId.of('task_1'),
+      beganAt: new Date('2026-11-24T10:00:00.000Z'),
       note: '“The migration is missing.”',
       output: null,
     },

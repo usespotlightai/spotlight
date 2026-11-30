@@ -4945,16 +4945,26 @@ export type PushUnsubscriptionRequestDto = {
   endpoint: string;
 };
 
-export type PatternType = 'codebase' | 'station' | 'process';
+export type PatternType = 'codebase' | 'station' | 'process' | 'memory';
 
 export type PatternState = 'watching' | 'surfaced' | 'filed' | 'fixing' | 'resolved' | 'dismissed';
 
-export type PatternRouteKind = 'task' | 'search' | 'memory' | 'team';
+/**
+ * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about
+ */
+export type PatternRouteKind = 'task' | 'search' | 'memory' | 'team' | 'memory-change';
 
 export type PatternRouteResponseDto = {
+  /**
+   * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about
+   */
   kind: PatternRouteKind;
   taskId: string | null;
   memoryId: string | null;
+  /**
+   * The memory review the change waits in
+   */
+  upkeepId: string | null;
 };
 
 export type HistoryCheckResponseDto = {
@@ -5124,7 +5134,7 @@ export type UsageSettlingByTimeResponseDto = {
   settlesAt: string;
 };
 
-export type UsageDetector = 'cost-outlier' | 'unused-skill' | 'hand-off-bounce' | 'checks-after-hand-over' | 'failing-tool-call';
+export type UsageDetector = 'cost-outlier' | 'unused-skill' | 'hand-off-bounce' | 'checks-after-hand-over' | 'failing-tool-call' | 'ineffective-memory';
 
 export type UsageFactResponseDto = {
   label: string;
@@ -5133,6 +5143,7 @@ export type UsageFactResponseDto = {
 
 export type UsageExampleResponseDto = {
   runId: string;
+  beganAt: string;
   note: string;
 };
 
@@ -5201,7 +5212,7 @@ export type PatternFromUsageResponseDto = {
   stationId: string;
   finding: UsageFindingResponseDto;
   /**
-   * How far the fix is from settling. Null when it is not fixing
+   * How far the fix is from settling. Null when it is not fixing, or when it settles by a memory review instead
    */
   settling: UsageSettlingByRunsResponseDto | UsageSettlingByTimeResponseDto | null;
 };
@@ -5373,9 +5384,9 @@ export type RebuildRunDigestsResponseDto = {
    */
   unreadable: number;
   /**
-   * How many task run attempts it could not digest. Spotlight logs each of them, and usage patterns read their station as cut until they are digested
+   * How many task run attempts it digested now as undigestible, as their journal can be read but not digested. Spotlight logs each of them, and usage patterns count them as not failing
    */
-  skipped: number;
+  undigestible: number;
   /**
    * Pass as `after` to digest the next run attempts; null after the last
    */
@@ -5854,9 +5865,9 @@ export type UpkeepProposalResponseDto = {
   /**
    * Which check found it
    */
-  finding: 'path-gone' | 'repository-gone' | 'unused' | 'wrong' | 'overlap';
+  finding: 'path-gone' | 'repository-gone' | 'unused' | 'wrong' | 'no-effect' | 'overlap';
   reason: string;
-  state: 'pending' | 'approved' | 'rejected' | 'lapsed';
+  state: 'pending' | 'approved' | 'applied' | 'rejected' | 'lapsed';
   /**
    * The body of the memory a merge writes
    */

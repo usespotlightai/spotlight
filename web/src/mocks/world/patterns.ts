@@ -25,6 +25,7 @@ export const HAND_OFF_PATTERN_ID = 'pattern_review_bounce';
 export const CHECKS_PATTERN_ID = 'pattern_build_checks';
 
 export const TOOL_CALL_PATTERN_ID = 'pattern_build_tool_call';
+export const MEMORY_PATTERN_ID = 'pattern_billing_memory';
 
 const BUILD_STATION_ID = 'station_build';
 
@@ -36,6 +37,7 @@ const FILES_TO = {
   codebase: 'task',
   station: 'search',
   process: 'memory',
+  memory: 'memory-change',
 } as const;
 
 export type PatternRecord = {
@@ -187,7 +189,12 @@ const seed = (): Record<string, PatternRecord> => ({
       tasks: 3,
       surfacedAt: daysAgo(12),
       fixingSince: daysAgo(4),
-      route: { kind: 'task', taskId: FIX_TASK_ID, memoryId: null },
+      route: {
+        kind: 'task',
+        taskId: FIX_TASK_ID,
+        memoryId: null,
+        upkeepId: null,
+      },
       historyCheck: {
         command: 'npm run lint',
         at: daysAgo(5),
@@ -239,14 +246,17 @@ const seed = (): Record<string, PatternRecord> => ({
         examples: [
           {
             runId: 'run_build_costly',
+            beganAt: hoursAgo(3),
             note: '$3.10, accepted',
           },
           {
             runId: 'run_build_retry',
+            beganAt: hoursAgo(5),
             note: '$1.42, accepted',
           },
           {
             runId: 'run_build_docs',
+            beganAt: hoursAgo(9),
             note: '$0.97, accepted',
           },
         ],
@@ -276,10 +286,12 @@ const seed = (): Record<string, PatternRecord> => ({
         examples: [
           {
             runId: 'run_build_costly',
+            beganAt: hoursAgo(3),
             note: 'Accepted, did not read our-migrations',
           },
           {
             runId: 'run_build_retry',
+            beganAt: hoursAgo(7),
             note: 'Not accepted, did not read our-migrations',
           },
         ],
@@ -314,14 +326,17 @@ const seed = (): Record<string, PatternRecord> => ({
         examples: [
           {
             runId: 'run_review_migration',
+            beganAt: hoursAgo(11),
             note: '“The migration is missing, so the new column never ships.”',
           },
           {
             runId: 'run_review_tests',
+            beganAt: hoursAgo(15),
             note: '“No tests for the new endpoint.”',
           },
           {
             runId: 'run_review_billing',
+            beganAt: hoursAgo(19),
             note: 'Sent back with no reason given',
           },
         ],
@@ -362,10 +377,12 @@ const seed = (): Record<string, PatternRecord> => ({
         examples: [
           {
             runId: 'run_build_webhooks',
+            beganAt: hoursAgo(23),
             note: 'Failed after hand-over on Nov 28',
           },
           {
             runId: 'run_build_billing',
+            beganAt: hoursAgo(27),
             note: 'Failed after hand-over on Nov 26',
           },
         ],
@@ -408,7 +425,8 @@ const seed = (): Record<string, PatternRecord> => ({
           { label: 'Cost after the first failure', value: '$1.86 over 4 runs' },
           {
             label: 'Attempts not read',
-            value: '1 of 5 run attempts could not be read, counted as not failing',
+            value:
+              '1 of 5 run attempts could not be read, counted as not failing',
           },
           {
             label: 'Tasks',
@@ -418,11 +436,67 @@ const seed = (): Record<string, PatternRecord> => ({
         examples: [
           {
             runId: 'run_build_webhooks',
+            beganAt: hoursAgo(31),
             note: 'Failed on Nov 28, then 17 more steps and $0.62',
           },
           {
             runId: 'run_build_billing',
+            beganAt: hoursAgo(80),
             note: 'Failed on Nov 26, then 11 more steps and $0.41',
+          },
+        ],
+      },
+    }),
+    corrections: [],
+  },
+  [MEMORY_PATTERN_ID]: {
+    pattern: usagePattern({
+      id: MEMORY_PATTERN_ID,
+      key: `usage:ineffective-memory:${BUILD_STATION_ID}:memory_billing`,
+      summary: 'M-41 does not help runs at Implementation',
+      type: 'memory',
+      detector: 'ineffective-memory',
+      filesTo: 'memory-change',
+      stationId: BUILD_STATION_ID,
+      state: 'surfaced',
+      rank: 2,
+      seen: 20,
+      tasks: 5,
+      finding: {
+        proposal: null,
+        facts: [
+          {
+            label: 'Memory',
+            value: 'M-41: Leave billing-retries alone while billing is being…',
+          },
+          {
+            label: 'Accepted when briefed with it',
+            value: '4 of 20 runs (20%)',
+          },
+          {
+            label: 'Accepted without it',
+            value: '28 of 37 runs since it was approved (76%)',
+          },
+          { label: 'Difference', value: '56 points lower' },
+          { label: 'At best', value: '28.9 points lower, with 95% confidence' },
+          { label: 'Briefed', value: 'In 20 of the last 60 runs' },
+          { label: 'Read during the run', value: 'In 3 of the last 60 runs' },
+        ],
+        examples: [
+          {
+            runId: 'run_retries_2',
+            beganAt: hoursAgo(2),
+            note: 'Not accepted, briefed with it',
+          },
+          {
+            runId: 'run_build_retry',
+            beganAt: hoursAgo(5),
+            note: 'Not accepted, briefed with it',
+          },
+          {
+            runId: 'run_build_docs',
+            beganAt: hoursAgo(9),
+            note: 'Not accepted, briefed with it',
           },
         ],
       },

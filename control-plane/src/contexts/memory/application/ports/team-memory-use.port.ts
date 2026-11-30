@@ -27,6 +27,11 @@ export interface DescribedMemory {
   readonly body: string;
 }
 
+export interface TeamMemoryStanding extends DescribedMemory {
+  readonly active: boolean;
+  readonly activeSince: Date;
+}
+
 export interface TeamMemoryUsePort {
   between(window: MemoryUseWindow): Promise<TeamMemoryUse>;
 
@@ -34,4 +39,10 @@ export interface TeamMemoryUsePort {
     workspaceId: string,
     memories: readonly string[],
   ): Promise<readonly DescribedMemory[]>;
+
+  standing(
+    workspaceId: string,
+    teamId: string,
+    memories: readonly string[],
+  ): Promise<readonly TeamMemoryStanding[]>;
 }

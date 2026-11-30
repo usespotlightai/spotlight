@@ -69,6 +69,8 @@ class PatternRouteResponseDto {
   @ApiProperty({
     enum: PATTERN_ROUTE_KINDS,
     enumName: 'PatternRouteKind',
+    description:
+      'task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about',
   })
   readonly kind: PatternRouteDto['kind'];
 
@@ -78,10 +80,19 @@ class PatternRouteResponseDto {
   @ApiProperty({ type: String, nullable: true, example: 'memory_1' })
   readonly memoryId: string | null;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'upkeep_1',
+    description: 'The memory review the change waits in',
+  })
+  readonly upkeepId: string | null;
+
   constructor(route: PatternRouteDto) {
     this.kind = route.kind;
     this.taskId = route.taskId;
     this.memoryId = route.memoryId;
+    this.upkeepId = route.upkeepId;
   }
 }
 
@@ -131,11 +142,15 @@ export class UsageExampleResponseDto {
   @ApiProperty({ example: 'run_1' })
   readonly runId: string;
 
+  @ApiProperty({ example: '2026-11-20T10:00:00.000Z' })
+  readonly beganAt: string;
+
   @ApiProperty({ example: '$2.10, accepted' })
   readonly note: string;
 
   constructor(example: UsageFindingDto['examples'][number]) {
     this.runId = example.runId;
+    this.beganAt = example.beganAt;
     this.note = example.note;
   }
 }
@@ -418,7 +433,8 @@ class PatternFromUsageResponseDto extends PatternBaseResponseDto {
       { $ref: getSchemaPath(UsageSettlingByTimeResponseDto) },
     ],
     nullable: true,
-    description: 'How far the fix is from settling. Null when it is not fixing',
+    description:
+      'How far the fix is from settling. Null when it is not fixing, or when it settles by a memory review instead',
   })
   readonly settling: UsageSettlingResponseDto | null;
 

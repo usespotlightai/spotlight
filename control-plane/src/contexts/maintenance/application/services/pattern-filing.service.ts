@@ -19,6 +19,7 @@ import {
   ensureSlotFree,
   slotsFull,
 } from '@maintenance/domain/services/maintenance-slots';
+import { retirementReasonOf } from '@maintenance/domain/services/retirement-reason';
 import { searchHypothesisOf } from '@maintenance/domain/services/search-hypothesis';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { PatternRoute } from '@maintenance/domain/value-objects/pattern-route';
@@ -100,6 +101,14 @@ export class PatternFiling {
             return {
               kind: 'filed',
               pattern: await this.filedTo(pattern, { kind: 'team' }),
+            };
+          case 'memory-change':
+            return {
+              kind: 'filed',
+              pattern: await this.filedTo(
+                pattern,
+                await this.retirementProposed(pattern),
+              ),
             };
         }
       },
@@ -311,6 +320,31 @@ export class PatternFiling {
     });
 
     return { kind: 'memory', memoryId };
+  }
+
+  private async retirementProposed(pattern: Pattern): Promise<PatternRoute> {
+    const { evidence } = pattern;
+    const memoryId =
+      evidence.source === 'usage' ? evidence.finding.subject : null;
+
+    if (memoryId === null) {
+      throw new PatternNotRoutableError(
+        'a memory change names the memory, and this pattern names none',
+      );
+    }
+
+    const outcome = await this.routes.retire({
+      workspaceId: pattern.workspaceId,
+      teamId: pattern.teamId,
+      memoryId,
+      reason: retirementReasonOf(pattern),
+    });
+
+    if (outcome.outcome === 'refused') {
+      throw new PatternNotRoutableError(outcome.reason);
+    }
+
+    return { kind: 'memory-change', memoryId, upkeepId: outcome.upkeepId };
   }
 
   private async filedTo(

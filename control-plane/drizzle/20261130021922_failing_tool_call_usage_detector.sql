@@ -1,5 +1,5 @@
 CREATE TYPE "public"."run_digest_state" AS ENUM('digested', 'unreadable', 'undigestible');--> statement-breakpoint
-ALTER TYPE "public"."usage_detector" ADD VALUE 'failing-tool-call';--> statement-breakpoint
+ALTER TYPE "public"."usage_detector" ADD VALUE 'failing-tool-call' BEFORE 'ineffective-memory';--> statement-breakpoint
 CREATE TABLE "run_digest" (
 	"run_id" text NOT NULL,
 	"attempt" integer NOT NULL,

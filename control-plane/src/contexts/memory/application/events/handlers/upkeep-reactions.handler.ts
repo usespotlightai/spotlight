@@ -1,8 +1,10 @@
 import type { UpkeepNoticesPort } from '@memory/application/ports/upkeep-notices.port';
 import { MemoryUpkeepSchedule } from '@memory/domain/aggregates/memory-upkeep-schedule.aggregate';
+import type { MemoryUpkeep } from '@memory/domain/aggregates/memory-upkeep.aggregate';
 import { Memory } from '@memory/domain/aggregates/memory.aggregate';
 import type { MemoryCreated } from '@memory/domain/events/memory-created.event';
 import type { MemoryMerged } from '@memory/domain/events/memory-merged.event';
+import type { MemoryUpkeepProposed } from '@memory/domain/events/memory-upkeep-proposed.event';
 import type { MemoryUpkeepSettled } from '@memory/domain/events/memory-upkeep-settled.event';
 import type { MemoryUpkeepSwept } from '@memory/domain/events/memory-upkeep-swept.event';
 import type { UpkeepProposalApproved } from '@memory/domain/events/upkeep-proposal-approved.event';
@@ -31,7 +33,9 @@ export class UpkeepReactions {
     private readonly clock: ClockPort,
   ) {}
 
-  async onSwept(event: MemoryUpkeepSwept): Promise<void> {
+  async onOpened(
+    event: MemoryUpkeepSwept | MemoryUpkeepProposed,
+  ): Promise<void> {
     if (!(await this.upkeeps.find(event.upkeepId))?.awaitsDecision) {
       return;
     }
@@ -48,19 +52,25 @@ export class UpkeepReactions {
   }
 
   async onApproved(event: UpkeepProposalApproved): Promise<void> {
-    const applied = await this.transaction.inTransaction(() =>
-      event.change === 'merge' ? this.merged(event) : this.retired(event),
-    );
+    const applied = await this.transaction.inTransaction(async () => {
+      const done =
+        event.change === 'merge'
+          ? await this.merged(event)
+          : await this.retired(event);
+
+      if (done) {
+        await this.approvalSettled(event, (upkeep) =>
+          upkeep.applied(event.proposalId),
+        );
+      }
+
+      return done;
+    });
 
     if (!applied) {
-      await this.transaction.inTransaction(async () => {
-        const upkeep = await this.upkeeps.find(event.upkeepId);
-        const proposal = upkeep?.proposal(event.proposalId);
-
-        if (upkeep && proposal?.state === 'approved') {
-          await this.upkeeps.save(upkeep.lapse(event.proposalId));
-        }
-      });
+      await this.transaction.inTransaction(() =>
+        this.approvalSettled(event, (upkeep) => upkeep.lapse(event.proposalId)),
+      );
     }
   }
 
@@ -211,5 +221,16 @@ export class UpkeepReactions {
       }),
     );
     return true;
+  }
+
+  private async approvalSettled(
+    event: UpkeepProposalApproved,
+    settle: (upkeep: MemoryUpkeep) => MemoryUpkeep,
+  ): Promise<void> {
+    const upkeep = await this.upkeeps.find(event.upkeepId);
+
+    if (upkeep?.proposal(event.proposalId).state === 'approved') {
+      await this.upkeeps.save(settle(upkeep));
+    }
   }
 }

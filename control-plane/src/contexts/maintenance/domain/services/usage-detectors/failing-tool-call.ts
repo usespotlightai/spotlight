@@ -206,6 +206,7 @@ const examplesOf = (failures: readonly FailedToolCall[]): UsageExample[] =>
     .map((each) => ({
       runId: each.runId,
       taskId: each.taskId,
+      beganAt: each.beganAt,
       note: noteOf(each),
       output: each.output,
     }));

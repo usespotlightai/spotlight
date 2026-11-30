@@ -1,6 +1,7 @@
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 export type UsageRunsKept = 'any' | 'priced' | 'reads-known';
 
@@ -16,6 +17,11 @@ export interface RunTokens {
   readonly cacheWrite: number | null;
 }
 
+interface RunMemoryReach {
+  readonly briefed: readonly string[];
+  readonly duringRun: readonly string[];
+}
+
 export interface UsageRun {
   readonly runId: RunId;
   readonly taskId: TaskId;
@@ -28,9 +34,27 @@ export interface UsageRun {
   readonly agentFingerprint: string | null;
   readonly skills: readonly string[];
   readonly skillsRead: readonly string[] | null;
+  readonly memories: RunMemoryReach;
 }
 
 export interface UsageStation {
   readonly id: StationId;
   readonly name: string;
 }
+
+export interface UsageMemory {
+  readonly id: string;
+  readonly handle: string;
+  readonly body: string;
+  readonly active: boolean;
+  readonly activeSince: Date;
+}
+
+export type MemoryReview =
+  | { readonly state: 'pending' | 'approved' | 'applied' | 'lapsed' }
+  | {
+      readonly state: 'rejected';
+      readonly decidedAt: Date;
+      readonly decidedBy: UserId;
+      readonly heldUntil: Date;
+    };

@@ -130,6 +130,19 @@ describe('MemoryUpkeepReview', () => {
     expect(screen.getByText('Each change is decided.')).toBeTruthy();
   });
 
+  it('names an applied change by what it did', () => {
+    showing([
+      proposal({
+        state: 'applied',
+        decidedBy: { id: 'user_1', name: 'Ada' },
+      }),
+    ]);
+
+    expect(screen.getByText('Retired M-1')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Retire M-1' })).toBeNull();
+    expect(screen.getByText('Each change is decided.')).toBeTruthy();
+  });
+
   it('names an approved change that a later change made no longer apply', () => {
     showing([
       proposal({

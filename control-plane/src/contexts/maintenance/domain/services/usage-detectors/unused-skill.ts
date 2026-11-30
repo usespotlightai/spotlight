@@ -99,6 +99,7 @@ const findingOf = (input: {
       .map((each) => ({
         runId: each.runId,
         taskId: each.taskId,
+        beganAt: each.beganAt,
         note: `${each.accepted ? 'Accepted' : 'Not accepted'}, did not read ${skill}`,
         output: null,
       })),
