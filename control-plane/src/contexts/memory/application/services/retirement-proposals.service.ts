@@ -6,7 +6,10 @@ import type {
   RetirementReview,
 } from '@memory/application/ports/retirement-proposals.port';
 import { MemoryUpkeep } from '@memory/domain/aggregates/memory-upkeep.aggregate';
-import type { MemoryUpkeepRepository } from '@memory/domain/repositories/memory-upkeep.repository';
+import type {
+  LatestRetirement,
+  MemoryUpkeepRepository,
+} from '@memory/domain/repositories/memory-upkeep.repository';
 import type { MemoryRepository } from '@memory/domain/repositories/memory.repository';
 import { HeldBack } from '@memory/domain/services/held-back';
 import {
@@ -31,6 +34,26 @@ const REFUSALS: Readonly<Record<RetirementRefusal, string>> = {
   'under-review': 'a change to this memory already waits for the team',
   dismissed:
     'the team kept this memory against the same finding in the last 90 days',
+};
+
+const reviewOf = (latest: LatestRetirement): RetirementReview => {
+  if (latest.state !== 'rejected') {
+    return { state: latest.state };
+  }
+
+  if (!latest.decision) {
+    throw new InconsistentStateError(
+      'memory upkeep proposal',
+      'is rejected without a decision',
+    );
+  }
+
+  return {
+    state: 'rejected',
+    decidedAt: latest.decision.at,
+    decidedBy: latest.decision.by.value,
+    heldUntil: HeldBack.heldUntil(latest.decision.at),
+  };
 };
 
 export class RetirementProposals implements RetirementProposalsPort {
@@ -79,44 +102,32 @@ export class RetirementProposals implements RetirementProposalsPort {
     });
   }
 
-  latestReviewOf(memory: OwnedMemory): Promise<RetirementReview | null> {
-    return this.reviewOf(memory, null);
+  async latestReviewsOf(
+    teamId: string,
+    memoryIds: readonly string[],
+  ): Promise<ReadonlyMap<string, RetirementReview>> {
+    const latest = await this.upkeeps.latestRetirementsOf(
+      TeamId.of(teamId),
+      memoryIds.map((each) => MemoryId.of(each)),
+      OUTCOME_FINDING,
+    );
+
+    return new Map(
+      [...latest].map(([memoryId, each]) => [memoryId, reviewOf(each)]),
+    );
   }
 
-  reviewIn(
+  async reviewIn(
     memory: OwnedMemory,
     upkeepId: string,
   ): Promise<RetirementReview | null> {
-    return this.reviewOf(memory, MemoryUpkeepId.of(upkeepId));
-  }
-
-  private async reviewOf(
-    memory: OwnedMemory,
-    inUpkeep: MemoryUpkeepId | null,
-  ): Promise<RetirementReview | null> {
-    const latest = await this.upkeeps.latestRetirementOf(
+    const found = await this.upkeeps.retirementIn(
+      MemoryUpkeepId.of(upkeepId),
       TeamId.of(memory.teamId),
       MemoryId.of(memory.memoryId),
       OUTCOME_FINDING,
-      inUpkeep,
     );
 
-    if (latest?.state !== 'rejected') {
-      return latest && { state: latest.state };
-    }
-
-    if (!latest.decision) {
-      throw new InconsistentStateError(
-        'memory upkeep proposal',
-        'is rejected without a decision',
-      );
-    }
-
-    return {
-      state: 'rejected',
-      decidedAt: latest.decision.at,
-      decidedBy: latest.decision.by.value,
-      heldUntil: HeldBack.heldUntil(latest.decision.at),
-    };
+    return found && reviewOf(found);
   }
 }

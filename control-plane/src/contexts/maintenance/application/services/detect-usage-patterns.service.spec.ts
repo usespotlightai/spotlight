@@ -192,9 +192,13 @@ const detection = (input: {
       (input.memories ?? []).filter(
         (each) => team.teamId.equals(line.teamId) && ids.includes(each.id),
       ),
-    latestReviewOf: async (_team, memoryId) => {
-      input.reviewed?.push(`latest of ${memoryId}`);
-      return input.latest ?? null;
+    latestReviewsOf: async (_team, memoryIds) => {
+      input.reviewed?.push(`latest of ${memoryIds.join(', ')}`);
+      const { latest } = input;
+
+      return new Map(
+        latest ? memoryIds.map((each) => [each, latest] as const) : [],
+      );
     },
     reviewIn: async (_team, change) => {
       input.reviewed?.push(`${change.memoryId} in ${change.upkeepId}`);

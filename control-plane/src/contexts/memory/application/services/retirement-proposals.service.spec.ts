@@ -55,7 +55,7 @@ const proposals = (
   const added: MemoryUpkeep[] = [];
   const asked: {
     teamId: TeamId;
-    memoryId: MemoryId;
+    memoryIds: readonly MemoryId[];
     finding: UpkeepFinding;
     inUpkeep: MemoryUpkeepId | null;
   }[] = [];
@@ -72,8 +72,21 @@ const proposals = (
       add: async (upkeep) => {
         added.push(upkeep);
       },
-      latestRetirementOf: async (teamId, memoryId, finding, inUpkeep) => {
-        asked.push({ teamId, memoryId, finding, inUpkeep });
+      latestRetirementsOf: async (teamId, memoryIds, finding) => {
+        asked.push({ teamId, memoryIds, finding, inUpkeep: null });
+        const { latest } = input;
+
+        return new Map(
+          latest ? memoryIds.map((each) => [each.value, latest] as const) : [],
+        );
+      },
+      retirementIn: async (upkeepId, teamId, memoryId, finding) => {
+        asked.push({
+          teamId,
+          memoryIds: [memoryId],
+          finding,
+          inUpkeep: upkeepId,
+        });
         return input.latest ?? null;
       },
     }),
@@ -162,21 +175,24 @@ describe('proposing to retire a memory with no effect', () => {
 describe('the review of a retirement for no effect', () => {
   const OWNED = { teamId: 'team_1', memoryId: 'memory_12' };
 
-  it('reads the latest retirement of the memory for no effect, or the one in a named memory review', async () => {
+  it('reads the latest retirement for no effect of every memory at once, or the one in a named memory review', async () => {
     const { service, asked } = proposals();
+    const other = MemoryId.of('memory_13');
 
-    expect(await service.latestReviewOf(OWNED)).toBeNull();
+    expect(
+      await service.latestReviewsOf('team_1', [MEMORY_ID.value, other.value]),
+    ).toEqual(new Map());
     expect(await service.reviewIn(OWNED, 'upkeep_1')).toBeNull();
     expect(asked).toEqual([
       {
         teamId: TEAM,
-        memoryId: MEMORY_ID,
+        memoryIds: [MEMORY_ID, other],
         finding: 'no-effect',
         inUpkeep: null,
       },
       {
         teamId: TEAM,
-        memoryId: MEMORY_ID,
+        memoryIds: [MEMORY_ID],
         finding: 'no-effect',
         inUpkeep: MemoryUpkeepId.of('upkeep_1'),
       },
@@ -195,7 +211,9 @@ describe('the review of a retirement for no effect', () => {
         },
       });
 
-      expect(await service.latestReviewOf(OWNED)).toEqual({ state });
+      expect(
+        await service.latestReviewsOf('team_1', [MEMORY_ID.value]),
+      ).toEqual(new Map([[MEMORY_ID.value, { state }]]));
     }
   });
 
@@ -207,7 +225,7 @@ describe('the review of a retirement for no effect', () => {
       },
     });
 
-    expect(await service.latestReviewOf(OWNED)).toEqual({
+    expect(await service.reviewIn(OWNED, 'upkeep_1')).toEqual({
       state: 'rejected',
       decidedAt: NOW,
       decidedBy: 'user_maya',

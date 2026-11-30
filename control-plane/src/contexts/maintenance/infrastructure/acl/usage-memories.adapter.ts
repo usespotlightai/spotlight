@@ -13,8 +13,8 @@ import type {
 import type { TeamMemoryUsePort } from '@memory/application/ports/team-memory-use.port';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
-const reviewOf = (review: RetirementReview | null): MemoryReview | null => {
-  if (review?.state !== 'rejected') {
+const reviewOf = (review: RetirementReview): MemoryReview => {
+  if (review.state !== 'rejected') {
     return review;
   }
 
@@ -51,15 +51,17 @@ export class UsageMemories implements UsageMemoriesPort {
     }));
   }
 
-  async latestReviewOf(
+  async latestReviewsOf(
     owner: MemoryOwner,
-    memoryId: string,
-  ): Promise<MemoryReview | null> {
-    return reviewOf(
-      await this.retirements.latestReviewOf({
-        teamId: owner.teamId.value,
-        memoryId,
-      }),
+    memoryIds: readonly string[],
+  ): Promise<ReadonlyMap<string, MemoryReview>> {
+    const latest = await this.retirements.latestReviewsOf(
+      owner.teamId.value,
+      memoryIds,
+    );
+
+    return new Map(
+      [...latest].map(([memoryId, each]) => [memoryId, reviewOf(each)]),
     );
   }
 
@@ -67,11 +69,11 @@ export class UsageMemories implements UsageMemoriesPort {
     owner: MemoryOwner,
     change: { readonly memoryId: string; readonly upkeepId: string },
   ): Promise<MemoryReview | null> {
-    return reviewOf(
-      await this.retirements.reviewIn(
-        { teamId: owner.teamId.value, memoryId: change.memoryId },
-        change.upkeepId,
-      ),
+    const review = await this.retirements.reviewIn(
+      { teamId: owner.teamId.value, memoryId: change.memoryId },
+      change.upkeepId,
     );
+
+    return review && reviewOf(review);
   }
 }

@@ -84,22 +84,16 @@ const briefedWith = (run: UsageRun, memoryId: string): boolean =>
 const readDuringRun = (run: UsageRun, memoryId: string): boolean =>
   run.memories.duringRun.includes(memoryId);
 
-const reached = (run: UsageRun, memoryId: string): boolean =>
-  briefedWith(run, memoryId) || readDuringRun(run, memoryId);
-
 const shareOf = (runs: readonly UsageRun[]): Share => ({
   accepted: runs.filter((each) => each.accepted).length,
   runs: runs.length,
 });
 
-export const memoriesReachingRuns = (runs: readonly UsageRun[]): string[] => {
+export const memoriesBriefingRuns = (runs: readonly UsageRun[]): string[] => {
   const counts = new Map<string, number>();
 
   for (const run of lastWindowOf(runs)) {
-    for (const memoryId of new Set([
-      ...run.memories.briefed,
-      ...run.memories.duringRun,
-    ])) {
+    for (const memoryId of new Set(run.memories.briefed)) {
       counts.set(memoryId, (counts.get(memoryId) ?? 0) + 1);
     }
   }
@@ -121,10 +115,11 @@ const comparisonOf = (
   memory: UsageMemory,
   window: readonly UsageRun[],
 ): Comparison | null => {
-  const withIt = window.filter((each) => reached(each, memory.id));
+  const withIt = window.filter((each) => briefedWith(each, memory.id));
   const without = window.filter(
     (each) =>
-      !reached(each, memory.id) &&
+      !briefedWith(each, memory.id) &&
+      !readDuringRun(each, memory.id) &&
       each.beganAt.getTime() >= memory.activeSince.getTime(),
   );
   const withoutShare = shareOf(without);
@@ -174,7 +169,7 @@ const pointsOf = (points: number): string => {
 };
 
 export const bestCaseOf = (upper: number): string => {
-  const tenths = Math.floor(upper * 1000);
+  const tenths = Math.trunc(upper * 1000);
 
   if (tenths === 0) {
     return 'No difference';
@@ -183,8 +178,8 @@ export const bestCaseOf = (upper: number): string => {
   return `${(Math.abs(tenths) / 10).toFixed(1)} points ${tenths > 0 ? 'higher' : 'lower'}`;
 };
 
-const exampleNoteOf = (run: UsageRun, memoryId: string): string =>
-  `${run.accepted ? 'Accepted' : 'Not accepted'}, ${briefedWith(run, memoryId) ? 'briefed with it' : 'read it during the run'}`;
+const exampleNoteOf = (run: UsageRun): string =>
+  `${run.accepted ? 'Accepted' : 'Not accepted'}, briefed with it`;
 
 const findingOf = (input: {
   station: UsageStation;
@@ -215,7 +210,7 @@ const findingOf = (input: {
     measure: {
       value: withIt.length,
       threshold: EVIDENCE.runs,
-      unit: 'runs reached',
+      unit: 'runs briefed',
       currency: null,
     },
     runs: withIt.length,
@@ -228,7 +223,10 @@ const findingOf = (input: {
         label: 'Memory',
         value: `${memory.handle}: ${firstLineOf(memory.body)}`,
       },
-      { label: 'Accepted with it', value: acceptedOf(withShare, '') },
+      {
+        label: 'Accepted when briefed with it',
+        value: acceptedOf(withShare, ''),
+      },
       {
         label: 'Accepted without it',
         value: acceptedOf(withoutShare, ' since it was approved'),
@@ -258,7 +256,7 @@ const findingOf = (input: {
       runId: each.runId,
       taskId: each.taskId,
       beganAt: each.beganAt,
-      note: exampleNoteOf(each, memory.id),
+      note: exampleNoteOf(each),
       output: null,
     })),
     namedTasks: [],

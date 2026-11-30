@@ -409,14 +409,17 @@ const seed = (): Record<string, PatternRecord> => ({
             label: 'Memory',
             value: 'M-41: Leave billing-retries alone while billing is being…',
           },
-          { label: 'Accepted with it', value: '4 of 20 runs (20%)' },
+          {
+            label: 'Accepted when briefed with it',
+            value: '4 of 20 runs (20%)',
+          },
           {
             label: 'Accepted without it',
-            value: '30 of 40 runs since it was approved (75%)',
+            value: '28 of 37 runs since it was approved (76%)',
           },
-          { label: 'Difference', value: '55 points lower' },
-          { label: 'At best', value: '28.6 points lower, with 95% confidence' },
-          { label: 'Briefed', value: 'In 17 of the last 60 runs' },
+          { label: 'Difference', value: '56 points lower' },
+          { label: 'At best', value: '28.9 points lower, with 95% confidence' },
+          { label: 'Briefed', value: 'In 20 of the last 60 runs' },
           { label: 'Read during the run', value: 'In 3 of the last 60 runs' },
         ],
         examples: [
@@ -428,7 +431,7 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_build_retry',
             beganAt: hoursAgo(5),
-            note: 'Not accepted, read it during the run',
+            note: 'Not accepted, briefed with it',
           },
           {
             runId: 'run_build_docs',

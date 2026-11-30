@@ -5,7 +5,7 @@ import {
   ineffectiveMemoryFinding,
   ineffectiveMemorySettling,
   MIN_EFFECT,
-  memoriesReachingRuns,
+  memoriesBriefingRuns,
   memoryHoldOf,
   wilsonInterval,
 } from '@maintenance/domain/services/usage-detectors/ineffective-memory';
@@ -144,7 +144,7 @@ describe('the ineffective memory detector', () => {
     expect(finding.measure).toEqual({
       value: 20,
       threshold: 10,
-      unit: 'runs reached',
+      unit: 'runs briefed',
       currency: null,
     });
     expect(finding).toMatchObject({
@@ -157,10 +157,10 @@ describe('the ineffective memory detector', () => {
   it('quotes the memory, both accepted shares, the difference, its best case, and how it reached the runs', () => {
     const all = [
       ...window({
-        withIt: 18,
+        withIt: 20,
         acceptedWith: 4,
-        without: 40,
-        acceptedWithout: 30,
+        without: 38,
+        acceptedWithout: 28,
       }),
       ...runs(2, 0, 'during-run'),
     ];
@@ -170,14 +170,14 @@ describe('the ineffective memory detector', () => {
         label: 'Memory',
         value: 'M-12: Use pnpm, not npm, in the web folder.',
       },
-      { label: 'Accepted with it', value: '4 of 20 runs (20%)' },
+      { label: 'Accepted when briefed with it', value: '4 of 20 runs (20%)' },
       {
         label: 'Accepted without it',
-        value: '30 of 40 runs since it was approved (75%)',
+        value: '28 of 38 runs since it was approved (74%)',
       },
-      { label: 'Difference', value: '55 points lower' },
-      { label: 'At best', value: '28.6 points lower, with 95% confidence' },
-      { label: 'Briefed', value: 'In 18 of the last 60 runs' },
+      { label: 'Difference', value: '54 points lower' },
+      { label: 'At best', value: '26.9 points lower, with 95% confidence' },
+      { label: 'Briefed', value: 'In 20 of the last 60 runs' },
       { label: 'Read during the run', value: 'In 2 of the last 60 runs' },
     ]);
   });
@@ -236,6 +236,32 @@ describe('the ineffective memory detector', () => {
         }),
       ),
     ).not.toBeNull();
+  });
+
+  it('counts as with it only the runs briefed with it, and a run that only read it during the run in neither group', () => {
+    const readOnly = [
+      ...window({
+        withIt: 9,
+        acceptedWith: 0,
+        without: 40,
+        acceptedWithout: 30,
+      }),
+      ...runs(11, 0, 'during-run'),
+    ];
+
+    expect(found(readOnly)).toBeNull();
+
+    const briefed = window({
+      withIt: 20,
+      acceptedWith: 4,
+      without: 37,
+      acceptedWithout: 28,
+    });
+
+    expect(found([...briefed, ...runs(3, 0, 'during-run')])?.facts[2]).toEqual({
+      label: 'Accepted without it',
+      value: '28 of 37 runs since it was approved (76%)',
+    });
   });
 
   it('counts as without it only the runs that began once the memory was approved', () => {
@@ -302,7 +328,7 @@ describe('the ineffective memory detector', () => {
     ).toBeNull();
   });
 
-  it('names the memories that reached at least 10 of the last 60 runs', () => {
+  it('names the memories briefed in at least 10 of the last 60 runs', () => {
     const all = window({
       withIt: 12,
       acceptedWith: 0,
@@ -310,8 +336,9 @@ describe('the ineffective memory detector', () => {
       acceptedWithout: 0,
     });
 
-    expect(memoriesReachingRuns(all)).toEqual(['memory_other', 'memory_pnpm']);
-    expect(memoriesReachingRuns(all.slice(3))).toEqual([]);
+    expect(memoriesBriefingRuns(all)).toEqual(['memory_other', 'memory_pnpm']);
+    expect(memoriesBriefingRuns(all.slice(3))).toEqual([]);
+    expect(memoriesBriefingRuns(runs(12, 0, 'during-run'))).toEqual([]);
   });
 
   const runOf = fc.record({
@@ -353,18 +380,21 @@ describe('the ineffective memory detector', () => {
               a.runId.value.localeCompare(b.runId.value),
           )
           .slice(-60);
-        const reached = (each: UsageRun) =>
-          each.memories.briefed.includes(MEMORY.id) ||
-          each.memories.duringRun.includes(MEMORY.id);
+        const briefed = (each: UsageRun) =>
+          each.memories.briefed.includes(MEMORY.id);
+        const readOnly = (each: UsageRun) =>
+          !briefed(each) && each.memories.duringRun.includes(MEMORY.id);
         const share = (of: readonly UsageRun[]) => ({
           accepted: of.filter((each) => each.accepted).length,
           runs: of.length,
         });
-        const withIt = share(last.filter(reached));
-        const without = share(last.filter((each) => !reached(each)));
+        const withIt = share(last.filter(briefed));
+        const without = share(
+          last.filter((each) => !briefed(each) && !readOnly(each)),
+        );
         const reportable =
           withIt.runs >= 10 &&
-          new Set(last.filter(reached).map((each) => each.taskId.value)).size >=
+          new Set(last.filter(briefed).map((each) => each.taskId.value)).size >=
             2 &&
           without.runs - without.accepted >= 3 &&
           differenceInterval(withIt, without).upper < MIN_EFFECT;
@@ -449,18 +479,25 @@ describe('the best case of a memory', () => {
     expect(bestCaseOf(0.09999)).toBe('9.9 points higher');
     expect(bestCaseOf(0.0001)).toBe('No difference');
     expect(bestCaseOf(0)).toBe('No difference');
-    expect(bestCaseOf(-0.0001)).toBe('0.1 points lower');
-    expect(bestCaseOf(-0.2853)).toBe('28.6 points lower');
+    expect(bestCaseOf(-0.0001)).toBe('No difference');
+    expect(bestCaseOf(-0.0305)).toBe('3.0 points lower');
+    expect(bestCaseOf(-0.2853)).toBe('28.5 points lower');
   });
 
-  it('never shows the threshold or more while the rule holds, and understates the bound by at most 0.1 point', () => {
+  it('never claims more than the bound, and understates it by at most 0.1 point, on either side', () => {
     fc.assert(
       fc.property(
         fc.double({ min: -1, max: MIN_EFFECT, maxExcluded: true, noNaN: true }),
         (upper) => {
           const shown = shownPointsOf(bestCaseOf(upper));
+          const bound = upper * 100;
 
-          return shown < 10 && upper * 100 - shown <= 0.1 + 1e-9;
+          return (
+            shown < 10 &&
+            Math.abs(shown) <= Math.abs(bound) + 1e-9 &&
+            Math.abs(bound) - Math.abs(shown) <= 0.1 + 1e-9 &&
+            shown * bound >= 0
+          );
         },
       ),
     );

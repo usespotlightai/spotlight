@@ -1435,7 +1435,7 @@ const memoryFinding = (change: Partial<UsageFindingParts> = {}) =>
     detector: 'ineffective-memory',
     subject: MEMORY_ID,
     summary: 'M-12 does not help runs at Implementation',
-    measure: { value: 14, threshold: 10, unit: 'runs reached', currency: null },
+    measure: { value: 14, threshold: 10, unit: 'runs briefed', currency: null },
     runs: 14,
     tasks: 4,
     agentFingerprint: null,
@@ -1566,7 +1566,7 @@ describe('a pattern about a memory', () => {
       measure: {
         value: 60,
         threshold: 10,
-        unit: 'runs reached',
+        unit: 'runs briefed',
         currency: null,
       },
     });
@@ -1584,7 +1584,7 @@ describe('a pattern about a memory', () => {
       measure: {
         value: 60,
         threshold: 10,
-        unit: 'runs reached',
+        unit: 'runs briefed',
         currency: null,
       },
     });

@@ -339,12 +339,12 @@ describe('maintenance of a memory with no effect', () => {
     );
     expect(surfaced.finding?.facts).toEqual(
       expect.arrayContaining([
-        { label: 'Accepted with it', value: '4 of 20 runs (20%)' },
+        { label: 'Accepted when briefed with it', value: '4 of 20 runs (20%)' },
         {
           label: 'Accepted without it',
           value: '30 of 40 runs since it was approved (75%)',
         },
-        { label: 'At best', value: '28.6 points lower, with 95% confidence' },
+        { label: 'At best', value: '28.5 points lower, with 95% confidence' },
       ]),
     );
     expect(surfaced.finding?.examples).toHaveLength(3);

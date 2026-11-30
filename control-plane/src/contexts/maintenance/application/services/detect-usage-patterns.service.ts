@@ -47,7 +47,7 @@ import {
   INEFFECTIVE_MEMORY_WINDOW_RUNS,
   ineffectiveMemoryFinding,
   ineffectiveMemorySettling,
-  memoriesReachingRuns,
+  memoriesBriefingRuns,
   memoryHoldOf,
 } from '@maintenance/domain/services/usage-detectors/ineffective-memory';
 import {
@@ -67,6 +67,7 @@ import {
 } from '@maintenance/domain/value-objects/usage-detector';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type {
+  MemoryReview,
   UsageMemory,
   UsageRun,
   UsageStation,
@@ -564,7 +565,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
     }
 
     const subjects = reads.flatMap((each) => [
-      ...memoriesReachingRuns(each.runs),
+      ...memoriesBriefingRuns(each.runs),
       ...each.known.flatMap((pattern) => subjectOf(pattern) ?? []),
     ]);
     const memoryIds = [...new Set(subjects)];
@@ -575,19 +576,20 @@ export class DetectUsagePatterns implements PendingJobsPort {
       ).map((each) => [each.id, each] as const),
     );
     const now = this.clock.now();
-    const holds = new Map<string, MemoryHold>();
-
-    for (const memory of memories.values()) {
-      holds.set(
-        memory.id,
-        memory.active
-          ? memoryHoldOf(
-              await this.memories.latestReviewOf(line, memory.id),
-              now,
-            )
-          : NO_HOLD,
-      );
-    }
+    const active = [...memories.values()].filter((each) => each.active);
+    const reviews: ReadonlyMap<string, MemoryReview> =
+      active.length === 0
+        ? new Map()
+        : await this.memories.latestReviewsOf(
+            line,
+            active.map((each) => each.id),
+          );
+    const holds = new Map(
+      active.map(
+        (each) =>
+          [each.id, memoryHoldOf(reviews.get(each.id) ?? null, now)] as const,
+      ),
+    );
 
     for (const { station, runs, known: atStation } of reads) {
       for (const pattern of atStation.filter(

@@ -22,6 +22,7 @@ import {
 } from '@memory/infrastructure/persistence/drizzle/schemas/memory.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { inList } from '@platform/persistence/drizzle/in-list';
 import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
@@ -223,13 +224,60 @@ export class DrizzleMemoryUpkeepRepository implements MemoryUpkeepRepository {
     }));
   }
 
-  async latestRetirementOf(
+  async latestRetirementsOf(
+    teamId: TeamId,
+    memoryIds: readonly MemoryId[],
+    finding: UpkeepFinding,
+  ): Promise<ReadonlyMap<string, LatestRetirement>> {
+    if (memoryIds.length === 0) {
+      return new Map();
+    }
+
+    const reviewed = sql<string>`reviewed.memory_id`;
+    const rows = await this.context.db
+      .selectDistinctOn([reviewed], {
+        memoryId: reviewed,
+        state: memoryUpkeepProposal.state,
+        decidedById: memoryUpkeepProposal.decidedById,
+        decidedAt: memoryUpkeepProposal.decidedAt,
+      })
+      .from(memoryUpkeepProposal)
+      .innerJoin(
+        memoryUpkeep,
+        eq(memoryUpkeep.id, memoryUpkeepProposal.upkeepId),
+      )
+      .innerJoin(
+        sql`jsonb_array_elements_text(${memoryUpkeepProposal.memoryIds}) as reviewed(memory_id)`,
+        sql`true`,
+      )
+      .where(
+        and(
+          eq(memoryUpkeep.teamId, teamId.value),
+          eq(memoryUpkeepProposal.change, 'retire'),
+          eq(memoryUpkeepProposal.finding, finding),
+          inList(
+            reviewed,
+            memoryIds.map((each) => each.value),
+          ),
+        ),
+      )
+      .orderBy(reviewed, desc(memoryUpkeep.sweptAt));
+
+    return new Map(
+      rows.map((row) => [
+        row.memoryId,
+        { state: row.state, decision: decisionOf(row) },
+      ]),
+    );
+  }
+
+  async retirementIn(
+    upkeepId: MemoryUpkeepId,
     teamId: TeamId,
     memoryId: MemoryId,
     finding: UpkeepFinding,
-    inUpkeep: MemoryUpkeepId | null,
   ): Promise<LatestRetirement | null> {
-    const latest = firstOf(
+    const found = firstOf(
       await this.context.db
         .select({
           state: memoryUpkeepProposal.state,
@@ -243,25 +291,17 @@ export class DrizzleMemoryUpkeepRepository implements MemoryUpkeepRepository {
         )
         .where(
           and(
+            eq(memoryUpkeep.id, upkeepId.value),
             eq(memoryUpkeep.teamId, teamId.value),
-            inUpkeep ? eq(memoryUpkeep.id, inUpkeep.value) : undefined,
             eq(memoryUpkeepProposal.change, 'retire'),
             eq(memoryUpkeepProposal.finding, finding),
             sql`${memoryUpkeepProposal.memoryIds} @> ${JSON.stringify([memoryId.value])}::jsonb`,
           ),
         )
-        .orderBy(desc(memoryUpkeep.sweptAt))
         .limit(1),
     );
 
-    if (!latest) {
-      return null;
-    }
-
-    return {
-      state: latest.state,
-      decision: decisionOf(latest),
-    };
+    return found ? { state: found.state, decision: decisionOf(found) } : null;
   }
 
   private async withProposals(row: UpkeepRow): Promise<MemoryUpkeep> {

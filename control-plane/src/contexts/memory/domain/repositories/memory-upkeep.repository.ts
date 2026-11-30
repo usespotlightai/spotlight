@@ -32,11 +32,17 @@ export interface MemoryUpkeepRepository {
 
   historySince(teamId: TeamId, since: Date): Promise<readonly UpkeepHistory[]>;
 
-  latestRetirementOf(
+  latestRetirementsOf(
+    teamId: TeamId,
+    memoryIds: readonly MemoryId[],
+    finding: UpkeepFinding,
+  ): Promise<ReadonlyMap<string, LatestRetirement>>;
+
+  retirementIn(
+    upkeepId: MemoryUpkeepId,
     teamId: TeamId,
     memoryId: MemoryId,
     finding: UpkeepFinding,
-    inUpkeep: MemoryUpkeepId | null,
   ): Promise<LatestRetirement | null>;
 }
 
