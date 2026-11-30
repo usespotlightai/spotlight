@@ -35,6 +35,8 @@ const usageOf = (row: RunFactRow): StationRunUsage | null => {
   }
 
   const tokens = fact.usage?.tokens;
+  const contextTokens = fact.usage?.contextTokens ?? null;
+  const contextWindow = fact.usage?.contextWindow ?? null;
 
   return {
     runId: fact.runId.value,
@@ -48,6 +50,10 @@ const usageOf = (row: RunFactRow): StationRunUsage | null => {
       cacheRead: tokens?.cacheRead ?? null,
       cacheWrite: tokens?.cacheWrite ?? null,
     },
+    context:
+      contextTokens !== null && contextWindow !== null && contextWindow > 0
+        ? { tokens: contextTokens, window: contextWindow }
+        : null,
     model: fact.end.agentConfig.model,
     effort: fact.end.agentConfig.effort,
     agentFingerprint: fact.end.agentFingerprint,
@@ -78,6 +84,10 @@ const KEPT: Readonly<
   'reads-known': {
     where: sql`${runFact.usageRecorded} and ${runFact.tools} is not null`,
     kept: (usage) => usage.skillsRead !== null,
+  },
+  'context-known': {
+    where: sql`${runFact.usageRecorded} and ${runFact.contextTokens} is not null and ${runFact.contextWindow} > 0`,
+    kept: (usage) => usage.context !== null,
   },
 };
 

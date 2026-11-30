@@ -54,6 +54,7 @@ const run = (described: Described): UsageRun => {
     accepted: described.accepted,
     cost: null,
     tokens: { input: null, output: null, cacheRead: null, cacheWrite: null },
+    context: null,
     model: null,
     effort: null,
     agentFingerprint: null,

@@ -22,6 +22,7 @@ const run = (index: number, accepted: boolean, reached: boolean): UsageRun => ({
   accepted,
   cost: null,
   tokens: { input: null, output: null, cacheRead: null, cacheWrite: null },
+  context: null,
   model: null,
   effort: null,
   agentFingerprint: null,
