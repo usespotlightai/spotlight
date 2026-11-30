@@ -85,7 +85,11 @@ const historyCheckOf = (row: Row): HistoryCheck | null =>
     : null;
 
 const settlingOf = (row: Row): UsageSettlingProgress | null => {
-  if (row.settlingRuns === null && row.settlingWaitingFor === null) {
+  if (
+    row.settlingRuns === null &&
+    row.settlingTasks === null &&
+    row.settlingWaitingFor === null
+  ) {
     return null;
   }
 
@@ -93,7 +97,11 @@ const settlingOf = (row: Row): UsageSettlingProgress | null => {
     throw inconsistent('keeps half of how far its fix settled');
   }
 
-  return { runs: row.settlingRuns, waitingFor: row.settlingWaitingFor };
+  return {
+    runs: row.settlingRuns,
+    tasks: row.settlingTasks,
+    waitingFor: row.settlingWaitingFor,
+  };
 };
 
 const evidenceOf = (
@@ -106,6 +114,7 @@ const evidenceOf = (
       row.stationId !== null ||
       row.finding !== null ||
       row.settlingRuns !== null ||
+      row.settlingTasks !== null ||
       row.settlingWaitingFor !== null
     ) {
       throw inconsistent('comes from corrections and carries a usage finding');
@@ -180,6 +189,7 @@ const evidenceColumnsOf = (evidence: PatternEvidence) => {
       stationId: evidence.stationId.value,
       finding: findingColumnOf(evidence.finding),
       settlingRuns: evidence.settling?.runs ?? null,
+      settlingTasks: evidence.settling?.tasks ?? null,
       settlingWaitingFor: evidence.settling?.waitingFor ?? null,
       checkCommand: null,
       checkedAt: null,
@@ -195,6 +205,7 @@ const evidenceColumnsOf = (evidence: PatternEvidence) => {
     stationId: null,
     finding: null,
     settlingRuns: null,
+    settlingTasks: null,
     settlingWaitingFor: null,
     checkCommand: check?.command ?? null,
     checkedAt: check?.at ?? null,
@@ -236,8 +247,11 @@ const columnsOf = (written: Pattern) => {
   };
 };
 
-const exampleOfTask = (taskId: TaskId): SQL =>
-  sql`${pattern.finding} -> 'examples' @> ${JSON.stringify([{ taskId: taskId.value }])}::jsonb`;
+const exampleOfTask = (taskId: TaskId): SQL => {
+  const ofTask = JSON.stringify([{ taskId: taskId.value }]);
+
+  return sql`(${pattern.finding} -> 'examples' @> ${ofTask}::jsonb or ${pattern.finding} -> 'namedTasks' @> ${ofTask}::jsonb)`;
+};
 
 @Injectable()
 export class DrizzlePatternRepository implements PatternRepository {

@@ -3,6 +3,10 @@ import {
   type AssistSessionsPort,
 } from '@assist/application/ports/assist-sessions.port';
 import {
+  RUN_CHECK_FAILURES,
+  type RunCheckFailuresPort,
+} from '@change-review/application/ports/run-check-failures.port';
+import {
   WORKSPACE_ACCESS,
   type WorkspaceAccessPort,
 } from '@identity/application/ports/workspace-access.port';
@@ -18,6 +22,10 @@ import {
   STATION_RUN_USAGE,
   type StationRunUsagePort,
 } from '@insights/application/ports/station-run-usage.port';
+import {
+  STATION_WINDOW_RUNS,
+  type StationWindowRunsPort,
+} from '@insights/application/ports/station-window-runs.port';
 import {
   LINES as LINES_VIEW,
   type LinesPort as LinesViewPort,
@@ -37,6 +45,10 @@ import {
   HAND_OFFS,
   type HandOffsPort,
 } from '@maintenance/application/ports/hand-offs.port';
+import {
+  HANDED_OVER_CHECKS,
+  type HandedOverChecksPort,
+} from '@maintenance/application/ports/handed-over-checks.port';
 import {
   HELD_RUNS,
   type HeldRunsPort,
@@ -101,6 +113,7 @@ import {
   type TaskGroupingRepository,
 } from '@maintenance/domain/repositories/task-grouping.repository';
 import { HandOffs } from '@maintenance/infrastructure/acl/hand-offs.adapter';
+import { HandedOverChecks } from '@maintenance/infrastructure/acl/handed-over-checks.adapter';
 import { HeldRuns } from '@maintenance/infrastructure/acl/held-runs.adapter';
 import { Lines } from '@maintenance/infrastructure/acl/lines.adapter';
 import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.adapter';
@@ -236,6 +249,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: HAND_OFFS,
     inject: [LINE_HAND_OFFS],
     useFactory: (runs: LineHandOffsPort) => new HandOffs(runs),
+  },
+  {
+    provide: HANDED_OVER_CHECKS,
+    inject: [STATION_WINDOW_RUNS, RUN_CHECK_FAILURES],
+    useFactory: (runs: StationWindowRunsPort, checks: RunCheckFailuresPort) =>
+      new HandedOverChecks(runs, checks),
   },
   {
     provide: CORRECTION_GROUPER,
@@ -395,7 +414,9 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       PATTERNS,
       USAGE_RUNS,
       HAND_OFFS,
+      HANDED_OVER_CHECKS,
       CORRECTIONS,
+      WORK,
       LINES,
       ID_GENERATOR,
       CLOCK,
@@ -405,7 +426,9 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       patterns: PatternRepository,
       runs: UsageRunsPort,
       handOffs: HandOffsPort,
+      checks: HandedOverChecksPort,
       corrections: CorrectionRepository,
+      work: WorkPort,
       lines: LinesPort,
       ids: IdGeneratorPort,
       clock: ClockPort,
@@ -415,7 +438,9 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         patterns,
         runs,
         handOffs,
+        checks,
         corrections,
+        work,
         lines,
         ids,
         clock,

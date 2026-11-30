@@ -5,6 +5,10 @@ import type {
   TaskRunsRead,
 } from '@maintenance/application/ports/hand-offs.port';
 import type {
+  FailedChecksRead,
+  HandedOverChecksPort,
+} from '@maintenance/application/ports/handed-over-checks.port';
+import type {
   LinesPort,
   MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
@@ -13,6 +17,7 @@ import type {
   UsageRunsPlace,
   UsageRunsPort,
 } from '@maintenance/application/ports/usage-runs.port';
+import type { WorkPort } from '@maintenance/application/ports/work.port';
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
@@ -20,6 +25,7 @@ import { PatternVersionConflictError } from '@maintenance/domain/exceptions/patt
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import type { FailedCheck } from '@maintenance/domain/value-objects/failed-check';
 import type { HandOffRun } from '@maintenance/domain/value-objects/hand-off-run';
 import type {
   UsageRun,
@@ -138,6 +144,9 @@ const detection = (input: {
     readonly read: 'sent-back' | 'task-runs';
   };
   corrections?: readonly Correction[];
+  failed?: Readonly<Record<string, readonly FailedCheck[]>>;
+  checksCut?: boolean;
+  checkReads?: Pick<FailedChecksRead, 'after' | 'until'>[];
   line?: MaintainedLine;
   reported?: unknown[];
   reads?: [UsageRunsPlace, LatestRunsRead][];
@@ -208,11 +217,36 @@ const detection = (input: {
       ),
   });
 
+  const checks: HandedOverChecksPort = {
+    failedBetween: async (place, read) => {
+      input.checkReads?.push({ after: read.after, until: read.until });
+      return input.checksCut === true
+        ? {
+            kind: 'cut',
+            cap: { most: read.perCheck, of: 'failures of one check' },
+          }
+        : {
+            kind: 'read',
+            failures: (input.failed?.[place.stationId.value] ?? []).filter(
+              (each) =>
+                each.beganAt.getTime() > read.after.getTime() &&
+                each.beganAt.getTime() <= read.until.getTime(),
+            ),
+          };
+    },
+  };
+  const work = partial<WorkPort>({
+    taskNames: async (taskIds) =>
+      new Map(taskIds.map((each) => [each.value, `Title of ${each.value}`])),
+  });
+
   return new DetectUsagePatterns(
     input.patterns.port,
     runs,
     handOffs,
+    checks,
     corrections,
+    work,
     lines,
     {
       generate: () => {
@@ -222,7 +256,7 @@ const detection = (input: {
     },
     { now: () => now, sleep: async () => {} },
     {
-      report: (error) => {
+      report: (error: unknown) => {
         input.reported?.push(error);
       },
     },
@@ -422,6 +456,7 @@ describe('detecting usage patterns', () => {
 
     expect(progressOf(patterns.stored.get(found.key))).toEqual({
       runs: 30,
+      tasks: null,
       waitingFor: 'another-task',
     });
   });
@@ -474,6 +509,7 @@ describe('detecting usage patterns', () => {
     expect(patterns.stored.get(known.key)?.state).toBe('fixing');
     expect(progressOf(patterns.stored.get(known.key))).toEqual({
       runs: 9,
+      tasks: null,
       waitingFor: 'runs-on-new-config',
     });
 
@@ -502,6 +538,7 @@ describe('detecting usage patterns', () => {
     expect(patterns.stored.get(known.key)?.state).toBe('fixing');
     expect(progressOf(patterns.stored.get(known.key))).toEqual({
       runs: 0,
+      tasks: null,
       waitingFor: 'runs-on-new-config',
     });
 
@@ -547,6 +584,7 @@ describe('detecting usage patterns', () => {
     expect(capped?.state).toBe('fixing');
     expect(progressOf(capped)).toEqual({
       runs: 10,
+      tasks: null,
       waitingFor: 'another-task',
     });
   });
@@ -646,6 +684,38 @@ describe('detecting usage patterns', () => {
 });
 
 const DAY_MS = 24 * HOUR_MS;
+
+const failedCheck = (input: {
+  task: string;
+  hoursAgo: number;
+  command?: string;
+}): FailedCheck => {
+  made += 1;
+  return {
+    runId: RunId.of(`run_${String(made).padStart(4, '0')}`),
+    taskId: TaskId.of(input.task),
+    beganAt: new Date(NOW.getTime() - input.hoursAgo * HOUR_MS),
+    repository: 'acme/api',
+    command: input.command ?? 'npm test',
+    output: 'FAIL src/settings.spec.ts',
+  };
+};
+
+const failingOn = (
+  tasks: readonly string[],
+  hoursAgo: (index: number) => number,
+  command?: string,
+): FailedCheck[] =>
+  tasks.map((task, index) =>
+    failedCheck({ task, hoursAgo: hoursAgo(index), command }),
+  );
+
+const checkPatterns = (patterns: Patterns): Pattern[] =>
+  [...patterns.stored.values()].filter(
+    (each) =>
+      each.evidence.source === 'usage' &&
+      each.evidence.detector === 'checks-after-hand-over',
+  );
 
 let handedOff = 0;
 
@@ -803,6 +873,7 @@ describe('detecting hand-off bounces', () => {
     });
     expect(progressOf(patterns.stored.get(HAND_OFF_KEY))).toEqual({
       runs: 1,
+      tasks: 1,
       waitingFor: 'window-end',
     });
 
@@ -905,7 +976,7 @@ describe('detecting hand-off bounces', () => {
         detector: 'hand-off-bounce',
         lineId: 'line_1',
         stationId: 'station_review',
-        cap: 5_000,
+        cap: { most: 5_000, of: 'runs' },
       }),
     ]);
     expect(String(reported[0])).toContain(
@@ -961,5 +1032,243 @@ describe('detecting hand-off bounces', () => {
 
     expect(patterns.stored.has(HAND_OFF_KEY)).toBe(false);
     expect(patterns.saved.map((each) => each.isWithdrawn)).toEqual([true]);
+  });
+});
+
+describe('detecting checks that fail after hand-over', () => {
+  const three = (hoursAgo = (index: number) => 10 + index) =>
+    failingOn(['task_a', 'task_b', 'task_c'], hoursAgo);
+
+  it('adds one codebase pattern per failing check of a station', async () => {
+    const patterns = new Patterns();
+
+    await detection({
+      patterns,
+      runs: {},
+      failed: {
+        station_build: [
+          ...three(),
+          ...failingOn(
+            ['task_a', 'task_b', 'task_c'],
+            (i) => 20 + i,
+            'npm run lint',
+          ),
+          ...failingOn(['task_a', 'task_b'], (i) => 30 + i, 'npm run build'),
+        ],
+      },
+    }).sweep();
+
+    const found = checkPatterns(patterns);
+    expect(found.map((each) => [each.type, each.state])).toEqual([
+      ['codebase', 'surfaced'],
+      ['codebase', 'surfaced'],
+    ]);
+    expect(found.map((each) => each.summary).sort()).toEqual([
+      'Implementation hands over work that fails npm run lint in acme/api, on 3 tasks in 14 days',
+      'Implementation hands over work that fails npm test in acme/api, on 3 tasks in 14 days',
+    ]);
+  });
+
+  it('reads the failures of each station once, back to its oldest fix, and names tasks by title', async () => {
+    const patterns = new Patterns();
+    await detection({
+      patterns,
+      runs: {},
+      failed: { station_build: three() },
+    }).sweep();
+    const [found] = checkPatterns(patterns);
+    const fixedAt = new Date(NOW.getTime() - 20 * DAY_MS);
+    patterns.stored.set(
+      found.key,
+      found
+        .filed({ kind: 'task', taskId: TaskId.of('task_fix') }, fixedAt)
+        .merged(fixedAt),
+    );
+    const checkReads: { after: Date; until: Date }[] = [];
+
+    await detection({
+      patterns,
+      runs: {},
+      failed: { station_build: three() },
+      checkReads,
+    }).sweep();
+
+    expect(checkReads).toEqual([
+      { after: fixedAt, until: NOW },
+      { after: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW },
+    ]);
+    const [other] = checkPatterns(patterns).filter(
+      (each) => each.key !== found.key,
+    );
+    expect(other).toBeUndefined();
+    expect(
+      found.evidence.source === 'usage'
+        ? found.evidence.finding.shownFacts
+        : [],
+    ).toContainEqual({
+      label: 'Tasks',
+      value: 'Title of task_a, Title of task_b, Title of task_c',
+    });
+  });
+
+  it('reports a checks read cut at its cap, naming the line, the station and the cap', async () => {
+    const reported: unknown[] = [];
+
+    await detection({
+      patterns: new Patterns(),
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      checksCut: true,
+      reported,
+    }).sweep();
+
+    expect(reported).toEqual([
+      new UsageReadCutError({
+        detector: 'checks-after-hand-over',
+        lineId: 'line_1',
+        stationId: 'station_build',
+        cap: { most: 100, of: 'failures of one check' },
+      }),
+    ]);
+    expect(String(reported[0])).toContain(
+      'checks-after-hand-over read of line line_1 at station station_build reached its cap of 100 failures of one check, so it measures nothing there',
+    );
+  });
+
+  it('adds and measures nothing on a read cut at its cap, and a fixed pattern waits, then cannot be compared', async () => {
+    const patterns = new Patterns();
+    await detection({
+      patterns,
+      runs: {},
+      failed: { station_build: three() },
+      checksCut: true,
+    }).sweep();
+    expect(checkPatterns(patterns)).toEqual([]);
+
+    await detection({
+      patterns,
+      runs: {},
+      failed: { station_build: three() },
+    }).sweep();
+    const [found] = checkPatterns(patterns);
+    await detection({
+      patterns,
+      runs: {},
+      checksCut: true,
+    }).sweep();
+    expect(patterns.stored.get(found.key)).toBe(found);
+
+    patterns.stored.set(
+      found.key,
+      found
+        .filed({ kind: 'task', taskId: TaskId.of('task_fix') }, NOW)
+        .merged(NOW),
+    );
+    const fixing = patterns.stored.get(found.key);
+    await detection({
+      patterns,
+      runs: {},
+      checksCut: true,
+      now: new Date(NOW.getTime() + 5 * DAY_MS),
+    }).sweep();
+    expect(patterns.stored.get(found.key)).toBe(fixing);
+
+    await detection({
+      patterns,
+      runs: {},
+      checksCut: true,
+      now: new Date(NOW.getTime() + 14 * DAY_MS),
+    }).sweep();
+    expect(patterns.stored.has(found.key)).toBe(false);
+  });
+
+  it('changes nothing when it sweeps the same failures again', async () => {
+    const patterns = new Patterns();
+    const failed = { station_build: three() };
+
+    await detection({ patterns, runs: {}, failed }).sweep();
+    const [found] = checkPatterns(patterns);
+    const events = found.pullEvents().length;
+    await detection({ patterns, runs: {}, failed }).sweep();
+
+    expect(events).toBe(1);
+    expect(patterns.saved).toEqual([]);
+    expect(checkPatterns(patterns)).toEqual([found]);
+  });
+
+  it('waits the days after the fix, counting the failing runs since, then settles', async () => {
+    const patterns = new Patterns();
+    await detection({
+      patterns,
+      runs: {},
+      failed: { station_build: three() },
+    }).sweep();
+    const [found] = checkPatterns(patterns);
+    const fixedAt = NOW;
+    patterns.stored.set(
+      found.key,
+      found
+        .filed({ kind: 'task', taskId: TaskId.of('task_fix') }, fixedAt)
+        .merged(fixedAt),
+    );
+    const later = (days: number) => new Date(fixedAt.getTime() + days * DAY_MS);
+    const afterFix = [
+      ...three(),
+      ...failingOn(['task_d', 'task_e'], (index) => -24 * (index + 1)),
+    ];
+
+    await detection({
+      patterns,
+      runs: {},
+      failed: { station_build: afterFix },
+      now: later(5),
+    }).sweep();
+    expect(progressOf(patterns.stored.get(found.key))).toEqual({
+      runs: 2,
+      tasks: 2,
+      waitingFor: 'window-end',
+    });
+
+    await detection({
+      patterns,
+      runs: {},
+      failed: { station_build: afterFix },
+      now: later(14),
+    }).sweep();
+    expect(patterns.stored.get(found.key)?.state).toBe('resolved');
+  });
+
+  it('opens again once the check fails on 3 tasks after the fix, before the days are up', async () => {
+    const patterns = new Patterns();
+    await detection({
+      patterns,
+      runs: {},
+      failed: { station_build: three() },
+    }).sweep();
+    const [found] = checkPatterns(patterns);
+    patterns.stored.set(
+      found.key,
+      found
+        .filed({ kind: 'task', taskId: TaskId.of('task_fix') }, NOW)
+        .merged(NOW),
+    );
+
+    await detection({
+      patterns,
+      runs: {},
+      failed: {
+        station_build: [
+          ...three(),
+          ...failingOn(['task_d', 'task_e', 'task_f'], (i) => -24 * (i + 1)),
+        ],
+      },
+      now: new Date(NOW.getTime() + 4 * DAY_MS),
+    }).sweep();
+
+    const reopened = patterns.stored.get(found.key);
+    expect(reopened?.state).toBe('surfaced');
+    expect(reopened?.summary).toBe(
+      'Implementation hands over work that fails npm test in acme/api, on 3 tasks since the fix',
+    );
   });
 });

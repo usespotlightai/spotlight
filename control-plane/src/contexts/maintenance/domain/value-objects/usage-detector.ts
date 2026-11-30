@@ -2,16 +2,14 @@ import type { PatternType } from '@maintenance/domain/value-objects/pattern-type
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export const STATION_USAGE_DETECTORS = [
-  'cost-outlier',
-  'unused-skill',
-] as const;
+export const USAGE_RUNS_DETECTORS = ['cost-outlier', 'unused-skill'] as const;
 
-export type StationUsageDetector = (typeof STATION_USAGE_DETECTORS)[number];
+export type UsageRunsDetector = (typeof USAGE_RUNS_DETECTORS)[number];
 
 export const USAGE_DETECTORS = [
-  ...STATION_USAGE_DETECTORS,
+  ...USAGE_RUNS_DETECTORS,
   'hand-off-bounce',
+  'checks-after-hand-over',
 ] as const;
 
 export type UsageDetector = (typeof USAGE_DETECTORS)[number];
@@ -34,7 +32,7 @@ export interface TimeSettleWindow {
 
 export type UsageSettleWindow = RunsSettleWindow | TimeSettleWindow;
 
-export type UsageSubject = 'none' | 'skill' | 'station';
+export type UsageSubject = 'none' | 'skill' | 'station' | 'check';
 
 export interface UsageDetectorRule {
   readonly type: PatternType;
@@ -43,7 +41,7 @@ export interface UsageDetectorRule {
   readonly settle: UsageSettleWindow;
 }
 
-interface StationUsageDetectorRule extends UsageDetectorRule {
+interface UsageRunsDetectorRule extends UsageDetectorRule {
   readonly settle: RunsSettleWindow;
 }
 
@@ -66,13 +64,30 @@ export const USAGE_DETECTOR_RULES = {
     evidence: { runs: 3, tasks: 3 },
     settle: { kind: 'time', withinMs: 14 * DAY_MS },
   },
+  'checks-after-hand-over': {
+    type: 'codebase',
+    subject: 'check',
+    evidence: { runs: 3, tasks: 3 },
+    settle: { kind: 'time', withinMs: 14 * DAY_MS },
+  },
 } as const satisfies Readonly<Record<UsageDetector, UsageDetectorRule>> &
-  Readonly<Record<StationUsageDetector, StationUsageDetectorRule>>;
+  Readonly<Record<UsageRunsDetector, UsageRunsDetectorRule>>;
 
-export const isStationUsageDetector = (
+type RulesOf = typeof USAGE_DETECTOR_RULES;
+
+export type TaskDetector = {
+  [Detector in UsageDetector]: RulesOf[Detector]['type'] extends 'codebase'
+    ? Detector
+    : never;
+}[UsageDetector];
+
+export const filesTasks = (detector: UsageDetector): detector is TaskDetector =>
+  USAGE_DETECTOR_RULES[detector].type === 'codebase';
+
+export const isUsageRunsDetector = (
   detector: UsageDetector,
-): detector is StationUsageDetector =>
-  STATION_USAGE_DETECTORS.some((each) => each === detector);
+): detector is UsageRunsDetector =>
+  USAGE_RUNS_DETECTORS.some((each) => each === detector);
 
 export const everyRunCountsAt = (
   window: RunsSettleWindow,

@@ -22,6 +22,8 @@ export const USAGE_PATTERN_ID = 'pattern_build_cost';
 const UNUSED_SKILL_PATTERN_ID = 'pattern_build_unused_skill';
 export const HAND_OFF_PATTERN_ID = 'pattern_review_bounce';
 
+export const CHECKS_PATTERN_ID = 'pattern_build_checks';
+
 const BUILD_STATION_ID = 'station_build';
 
 const REVIEW_STATION_ID = 'station_review';
@@ -319,6 +321,50 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_review_billing',
             note: 'Sent back with no reason given',
+          },
+        ],
+      },
+    }),
+    corrections: [],
+  },
+  [CHECKS_PATTERN_ID]: {
+    pattern: usagePattern({
+      id: CHECKS_PATTERN_ID,
+      key: `usage:checks-after-hand-over:${BUILD_STATION_ID}:["acme/api","npm test"]`,
+      summary:
+        'Implementation hands over work that fails npm test in acme/api, on 4 tasks in 14 days',
+      type: 'codebase',
+      detector: 'checks-after-hand-over',
+      filesTo: 'task',
+      stationId: BUILD_STATION_ID,
+      state: 'surfaced',
+      rank: 4 / 3,
+      seen: 5,
+      tasks: 4,
+      finding: {
+        proposal:
+          'Make the agents pass npm test before they hand over their work',
+        facts: [
+          { label: 'Check', value: 'npm test' },
+          { label: 'Repository', value: 'acme/api' },
+          {
+            label: 'Failed after hand-over',
+            value: '5 runs on 4 tasks in 14 days',
+          },
+          {
+            label: 'Tasks',
+            value:
+              'Retry webhook deliveries, Billing export, Settings page and 1 more',
+          },
+        ],
+        examples: [
+          {
+            runId: 'run_build_webhooks',
+            note: 'Failed after hand-over on Nov 28',
+          },
+          {
+            runId: 'run_build_billing',
+            note: 'Failed after hand-over on Nov 26',
           },
         ],
       },

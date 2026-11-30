@@ -32,8 +32,10 @@ const bounce = UsageFinding.of({
       runId: RunId.of('run_1'),
       taskId: TaskId.of('task_1'),
       note: '“The migration is missing.”',
+      output: null,
     },
   ],
+  namedTasks: [],
 });
 
 const stored = (

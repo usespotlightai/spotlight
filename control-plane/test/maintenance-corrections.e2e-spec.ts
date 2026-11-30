@@ -124,6 +124,10 @@ class FakeWork implements WorkPort {
     return null;
   }
 
+  async taskNames(): Promise<ReadonlyMap<string, string>> {
+    return new Map();
+  }
+
   async agentRunBefore(taskId: TaskId) {
     return this.tasks.has(taskId.value)
       ? {

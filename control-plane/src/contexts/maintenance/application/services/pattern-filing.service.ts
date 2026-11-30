@@ -12,6 +12,8 @@ import type { PatternRepository } from '@maintenance/domain/repositories/pattern
 import {
   maintenanceBrief,
   maintenanceTitle,
+  usageMaintenanceBrief,
+  usageMaintenanceTitle,
 } from '@maintenance/domain/services/maintenance-brief';
 import {
   ensureSlotFree,
@@ -20,6 +22,7 @@ import {
 import { searchHypothesisOf } from '@maintenance/domain/services/search-hypothesis';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { PatternRoute } from '@maintenance/domain/value-objects/pattern-route';
+import { filesTasks } from '@maintenance/domain/value-objects/usage-detector';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -168,12 +171,6 @@ export class PatternFiling {
   ): Promise<Pattern> {
     const station = line.station;
 
-    if (pattern.source !== 'corrections') {
-      throw new PatternNotRoutableError(
-        'a pattern from the runs goes to a station search, not a task',
-      );
-    }
-
     if (!station) {
       throw new PatternNotRoutableError(
         'the line has no work station to file it at',
@@ -182,18 +179,46 @@ export class PatternFiling {
 
     ensureSlotFree(onLine, line.maxOpen);
 
-    const corrections = await this.corrections.find(
-      pattern.members.map((each) => each.correctionId),
-    );
+    const brief = await this.briefOf(pattern);
     const taskId = await this.work.file({
       lineId: pattern.lineId,
       stationId: station.id,
-      title: maintenanceTitle(pattern),
-      description: maintenanceBrief(pattern, corrections),
+      title: brief.title,
+      description: brief.description,
       filedBy: by,
     });
 
     return this.filedTo(pattern, { kind: 'task', taskId });
+  }
+
+  private async briefOf(
+    pattern: Pattern,
+  ): Promise<{ title: string; description: string }> {
+    const { evidence } = pattern;
+
+    if (evidence.source === 'usage') {
+      const { detector, finding } = evidence;
+
+      if (!filesTasks(detector)) {
+        throw new PatternNotRoutableError(
+          'a pattern from the runs goes to a task only when its cause is in the code',
+        );
+      }
+
+      return {
+        title: usageMaintenanceTitle(detector, finding),
+        description: usageMaintenanceBrief(detector, finding),
+      };
+    }
+
+    const corrections = await this.corrections.find(
+      pattern.members.map((each) => each.correctionId),
+    );
+
+    return {
+      title: maintenanceTitle(pattern),
+      description: maintenanceBrief(pattern, corrections),
+    };
   }
 
   private async claimedForSearch(

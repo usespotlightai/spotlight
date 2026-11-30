@@ -76,6 +76,7 @@ export interface UsageSettlingByRunsDto {
 export interface UsageSettlingByTimeDto {
   readonly window: 'time';
   readonly runs: number;
+  readonly tasks: number;
   readonly settlesAt: string;
 }
 

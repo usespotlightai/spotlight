@@ -44,7 +44,14 @@ const isExample = (
   isFields(value) &&
   isText(value.runId) &&
   isText(value.taskId) &&
-  isText(value.note);
+  isText(value.note) &&
+  'output' in value &&
+  isTextOrNone(value.output);
+
+const isNamedTask = (
+  value: unknown,
+): value is UsageFindingColumn['namedTasks'][number] =>
+  isFields(value) && isText(value.taskId) && isText(value.name);
 
 const isFindingColumn = (value: unknown): value is UsageFindingColumn =>
   isFields(value) &&
@@ -60,7 +67,8 @@ const isFindingColumn = (value: unknown): value is UsageFindingColumn =>
   'agentFingerprint' in value &&
   isTextOrNone(value.agentFingerprint) &&
   isListOf(value.facts, isFact) &&
-  isListOf(value.examples, isExample);
+  isListOf(value.examples, isExample) &&
+  isListOf(value.namedTasks, isNamedTask);
 
 const inconsistent = (reason: string): InconsistentStateError =>
   new InconsistentStateError('pattern', reason);
@@ -97,6 +105,11 @@ export const findingOfColumn = (stored: StoredFinding): UsageFinding => {
         runId: RunId.of(each.runId),
         taskId: TaskId.of(each.taskId),
         note: each.note,
+        output: each.output,
+      })),
+      namedTasks: finding.namedTasks.map((each) => ({
+        taskId: TaskId.of(each.taskId),
+        name: each.name,
       })),
     });
   } catch (error) {
@@ -127,5 +140,10 @@ export const findingColumnOf = (finding: UsageFinding): UsageFindingColumn => ({
     runId: each.runId.value,
     taskId: each.taskId.value,
     note: each.note,
+    output: each.output,
+  })),
+  namedTasks: finding.namedTasks.map((each) => ({
+    taskId: each.taskId.value,
+    name: each.name,
   })),
 });

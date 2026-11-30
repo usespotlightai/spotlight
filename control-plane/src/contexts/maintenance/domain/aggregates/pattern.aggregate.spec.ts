@@ -478,13 +478,16 @@ const findingOf = (change: Partial<UsageFindingParts> = {}): UsageFinding =>
         runId: RunId.of('run_1'),
         taskId: TaskId.of('task_1'),
         note: '$2.10, accepted',
+        output: null,
       },
       {
         runId: RunId.of('run_2'),
         taskId: TaskId.of('task_2'),
         note: '$1.90, accepted',
+        output: null,
       },
     ],
+    namedTasks: [],
     ...change,
   });
 
@@ -696,7 +699,7 @@ describe('a pattern from usage', () => {
     const counting = fixing.settledBy(
       {
         kind: 'waiting',
-        progress: { runs: 3, waitingFor: 'runs-on-new-config' },
+        progress: { runs: 3, tasks: null, waitingFor: 'runs-on-new-config' },
       },
       at(1),
     );
@@ -704,19 +707,21 @@ describe('a pattern from usage', () => {
     expect(settlingIn(found())).toBeNull();
     expect(settlingIn(fixing)).toEqual({
       runs: 0,
+      tasks: null,
       waitingFor: 'runs-on-new-config',
     });
     expect(
       fixing.settledBy(
         {
           kind: 'waiting',
-          progress: { runs: 0, waitingFor: 'runs-on-new-config' },
+          progress: { runs: 0, tasks: null, waitingFor: 'runs-on-new-config' },
         },
         at(1),
       ),
     ).toBe(fixing);
     expect(settlingIn(counting)).toEqual({
       runs: 3,
+      tasks: null,
       waitingFor: 'runs-on-new-config',
     });
     expect(settlingIn(counting.settledBy({ kind: 'under' }, at(2)))).toBeNull();
@@ -727,7 +732,7 @@ describe('a pattern from usage', () => {
           NOW,
         ),
       ),
-    ).toEqual({ runs: 0, waitingFor: 'time' });
+    ).toEqual({ runs: 0, tasks: null, waitingFor: 'time' });
   });
 
   it('is withdrawn when the runs after its fix are priced in another currency', () => {
@@ -745,6 +750,7 @@ describe('a pattern from usage', () => {
       runId: RunId.of(`run_${index}`),
       taskId: TaskId.of(`task_${index}`),
       note: '$2.10, accepted',
+      output: null,
     }));
     const parts = (change: Partial<UsageFindingParts>) => ({
       ...findingOf(),
@@ -979,7 +985,10 @@ describe('a pattern from usage', () => {
     expect(() =>
       Pattern.rehydrate({
         ...fields,
-        evidence: { ...usage, settling: { runs: 0, waitingFor: 'runs' } },
+        evidence: {
+          ...usage,
+          settling: { runs: 0, tasks: null, waitingFor: 'runs' },
+        },
       }),
     ).toThrow(InconsistentStateError);
     expect(() =>
@@ -1025,8 +1034,10 @@ const bounceOf = (change: Partial<UsageFindingParts> = {}): UsageFinding =>
         runId: RunId.of('run_9'),
         taskId: TaskId.of('task_9'),
         note: '“The tests do not pass.”',
+        output: null,
       },
     ],
+    namedTasks: [],
     ...change,
   });
 
@@ -1097,7 +1108,11 @@ describe('a hand-off bounce pattern', () => {
     expect(taken.fixingSince).toEqual(NOW);
     expect(taken.holdsSlot).toBe(false);
     expect(taken.fixedIn).toBeNull();
-    expect(settlingIn(taken)).toEqual({ runs: 0, waitingFor: 'window-end' });
+    expect(settlingIn(taken)).toEqual({
+      runs: 0,
+      tasks: 0,
+      waitingFor: 'window-end',
+    });
     expect(kinds(taken)).toContain('pattern.settled');
   });
 
@@ -1131,7 +1146,7 @@ describe('a hand-off bounce pattern', () => {
         ...fieldsOf(takenByTeam()),
         evidence: {
           ...usageIn(takenByTeam()),
-          settling: { runs: 0, waitingFor: 'runs' },
+          settling: { runs: 0, tasks: null, waitingFor: 'runs' },
         },
       }),
     ).toThrow(InconsistentStateError);
@@ -1140,7 +1155,7 @@ describe('a hand-off bounce pattern', () => {
         ...fieldsOf(searched()),
         evidence: {
           ...usageIn(searched()),
-          settling: { runs: 0, waitingFor: 'window-end' },
+          settling: { runs: 0, tasks: 0, waitingFor: 'window-end' },
         },
       }),
     ).toThrow(InconsistentStateError);
@@ -1149,14 +1164,24 @@ describe('a hand-off bounce pattern', () => {
   it('settles by the bounces after the team took it', () => {
     const taken = takenByTeam();
     const waiting = taken.settledBy(
-      { kind: 'waiting', progress: { runs: 1, waitingFor: 'window-end' } },
+      {
+        kind: 'waiting',
+        progress: { runs: 1, tasks: 1, waitingFor: 'window-end' },
+      },
       at(3),
     );
 
-    expect(settlingIn(waiting)).toEqual({ runs: 1, waitingFor: 'window-end' });
+    expect(settlingIn(waiting)).toEqual({
+      runs: 1,
+      tasks: 1,
+      waitingFor: 'window-end',
+    });
     expect(
       waiting.settledBy(
-        { kind: 'waiting', progress: { runs: 1, waitingFor: 'window-end' } },
+        {
+          kind: 'waiting',
+          progress: { runs: 1, tasks: 1, waitingFor: 'window-end' },
+        },
         at(4),
       ),
     ).toBe(waiting);
@@ -1173,5 +1198,225 @@ describe('a hand-off bounce pattern', () => {
     expect(() =>
       waiting.settledBy({ kind: 'over', finding: bounceOf() }, at(5)),
     ).toThrow(InvalidPatternError);
+  });
+});
+
+const CHECK_SUBJECT = '["acme/api","npm test"]';
+
+const checksFindingOf = (
+  change: Partial<UsageFindingParts> = {},
+): UsageFinding =>
+  UsageFinding.of({
+    detector: 'checks-after-hand-over',
+    stationId: STATION,
+    subject: CHECK_SUBJECT,
+    summary:
+      'Implementation hands over work that fails npm test in acme/api, on 3 tasks in 14 days',
+    proposal: 'Make the agents pass npm test before they hand over their work',
+    measure: { value: 3, threshold: 3, unit: 'tasks', currency: null },
+    runs: 3,
+    tasks: 3,
+    from: at(-3),
+    to: at(-1),
+    agentFingerprint: null,
+    facts: [{ label: 'Check', value: 'npm test' }],
+    examples: [
+      {
+        runId: RunId.of('run_3'),
+        taskId: TaskId.of('task_3'),
+        note: 'Failed after hand-over on Nov 28',
+        output: 'FAIL src/settings.spec.ts',
+      },
+      {
+        runId: RunId.of('run_2'),
+        taskId: TaskId.of('task_2'),
+        note: 'Failed after hand-over on Nov 27',
+        output: null,
+      },
+    ],
+    namedTasks: [
+      { taskId: TaskId.of('task_3'), name: 'Login redirect' },
+      { taskId: TaskId.of('task_2'), name: 'Billing export' },
+    ],
+    ...change,
+  });
+
+const checksFound = (finding = checksFindingOf()) => found(finding);
+
+const checksFixing = () => checksFound().filed(TASK_ROUTE, NOW).merged(NOW);
+
+describe('a pattern from checks that fail after hand-over', () => {
+  it('is a codebase pattern keyed by its station and check', () => {
+    const pattern = checksFound();
+
+    expect(pattern.key).toBe(
+      `usage:checks-after-hand-over:station_build:${CHECK_SUBJECT}`,
+    );
+    expect(pattern.type).toBe('codebase');
+    expect(findingIn(pattern)?.shownFacts).toEqual([
+      { label: 'Check', value: 'npm test' },
+      { label: 'Tasks', value: 'Login redirect, Billing export and 1 more' },
+    ]);
+  });
+
+  it('starts settling on the time window after its fix, counting tasks', () => {
+    expect(settlingIn(checksFixing())).toEqual({
+      runs: 0,
+      tasks: 0,
+      waitingFor: 'window-end',
+    });
+  });
+
+  it('keeps the runs and tasks it counted while it waits for the window to end', () => {
+    const counted = checksFixing().settledBy(
+      {
+        kind: 'waiting',
+        progress: { runs: 2, tasks: 1, waitingFor: 'window-end' },
+      },
+      at(2),
+    );
+
+    expect(settlingIn(counted)).toEqual({
+      runs: 2,
+      tasks: 1,
+      waitingFor: 'window-end',
+    });
+    expect(() =>
+      checksFixing().settledBy(
+        {
+          kind: 'waiting',
+          progress: { runs: 2, tasks: null, waitingFor: 'runs' },
+        },
+        at(2),
+      ),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('rehydrates only settling its time window gives', () => {
+    const pattern = checksFixing();
+    const fields = fieldsOf(pattern);
+    const usage = pattern.evidence;
+
+    if (usage.source !== 'usage') {
+      throw new Error('the pattern does not come from usage');
+    }
+
+    expect(Pattern.rehydrate(fields).evidence).toEqual(usage);
+
+    for (const settling of [
+      { runs: 0, tasks: null, waitingFor: 'window-end' },
+      { runs: 0, tasks: 0, waitingFor: 'runs' },
+      { runs: 1, tasks: 2, waitingFor: 'window-end' },
+    ] as const) {
+      expect(() =>
+        Pattern.rehydrate({ ...fields, evidence: { ...usage, settling } }),
+      ).toThrow(InconsistentStateError);
+    }
+
+    const costly = searched();
+    const costUsage = costly.evidence;
+
+    if (costUsage.source !== 'usage') {
+      throw new Error('the pattern does not come from usage');
+    }
+
+    expect(() =>
+      Pattern.rehydrate({
+        ...fieldsOf(costly),
+        evidence: {
+          ...costUsage,
+          settling: { runs: 0, tasks: 0, waitingFor: 'window-end' },
+        },
+      }),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('refuses a finding with a blank subject, a blank quote or tasks it cannot name', () => {
+    expect(() => checksFindingOf({ subject: ' ' })).toThrow(
+      InvalidPatternError,
+    );
+    expect(() =>
+      checksFindingOf({
+        examples: [
+          {
+            runId: RunId.of('run_3'),
+            taskId: TaskId.of('task_3'),
+            note: 'Failed after hand-over on Nov 28',
+            output: '  ',
+          },
+        ],
+      }),
+    ).toThrow(InvalidPatternError);
+    expect(() =>
+      checksFindingOf({
+        namedTasks: [
+          { taskId: TaskId.of('task_3'), name: 'Login redirect' },
+          { taskId: TaskId.of('task_3'), name: 'Login redirect' },
+        ],
+      }),
+    ).toThrow(InvalidPatternError);
+    expect(() =>
+      checksFindingOf({
+        namedTasks: [{ taskId: TaskId.of('task_3'), name: ' ' }],
+      }),
+    ).toThrow(InvalidPatternError);
+    expect(() =>
+      checksFindingOf({
+        tasks: 1,
+        runs: 1,
+        namedTasks: [
+          { taskId: TaskId.of('task_3'), name: 'Login redirect' },
+          { taskId: TaskId.of('task_2'), name: 'Billing export' },
+        ],
+      }),
+    ).toThrow(InvalidPatternError);
+  });
+
+  it('forgets the name and examples of a deleted task', () => {
+    const forgot = checksFound().forgot(TaskId.of('task_3'));
+
+    expect(
+      findingIn(forgot)?.examples.map((each) => each.taskId.value),
+    ).toEqual(['task_2']);
+    expect(findingIn(forgot)?.shownFacts).toContainEqual({
+      label: 'Tasks',
+      value: 'Billing export and 2 more',
+    });
+  });
+
+  it('comes back from a dismissal on twice its threshold in tasks after it, or once the dismissal ends', () => {
+    const dismissed = checksFound().dismissed(UserId.of('user_1'), NOW);
+    const onTasks = (tasks: number, from = at(1)) =>
+      checksFindingOf({
+        measure: { value: tasks, threshold: 3, unit: 'tasks', currency: null },
+        runs: tasks,
+        tasks,
+        from,
+        to: at(2),
+      });
+
+    expect(dismissed.measured(onTasks(5), at(2), true).state).toBe('dismissed');
+    expect(dismissed.measured(onTasks(6), at(2), true).state).toBe('surfaced');
+    expect(dismissed.measured(onTasks(8, at(-3)), at(2), true).state).toBe(
+      'dismissed',
+    );
+    expect(
+      dismissed.measured(checksFindingOf(), at(DISMISSED_FOR_MS / DAY_MS), true)
+        .state,
+    ).toBe('surfaced');
+  });
+
+  it('opens again once resolved only on failures after its fix', () => {
+    const resolved = checksFixing().settledBy({ kind: 'under' }, at(14));
+
+    expect(resolved.state).toBe('resolved');
+    expect(resolved.measured(checksFindingOf(), at(15), true)).toBe(resolved);
+    expect(
+      resolved.measured(
+        checksFindingOf({ from: at(14.5), to: at(15) }),
+        at(15),
+        true,
+      ).state,
+    ).toBe('surfaced');
   });
 });

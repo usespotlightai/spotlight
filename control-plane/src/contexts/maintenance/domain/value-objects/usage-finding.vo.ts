@@ -13,6 +13,8 @@ export const MAX_FINDING_EXAMPLES = 3;
 
 const MAX_FINDING_FACTS = 12;
 
+export const MAX_NAMED_TASKS = 10;
+
 export interface UsageMeasure {
   readonly value: number;
   readonly threshold: number;
@@ -29,6 +31,12 @@ export interface UsageExample {
   readonly runId: RunId;
   readonly taskId: TaskId;
   readonly note: string;
+  readonly output: string | null;
+}
+
+export interface NamedTask {
+  readonly taskId: TaskId;
+  readonly name: string;
 }
 
 interface UsageFindingAbout {
@@ -50,6 +58,7 @@ export interface UsageFindingParts {
   readonly agentFingerprint: string | null;
   readonly facts: readonly UsageFact[];
   readonly examples: readonly UsageExample[];
+  readonly namedTasks: readonly NamedTask[];
 }
 
 export const usageKeyOf = (
@@ -69,6 +78,7 @@ const subjectFits = (parts: UsageFindingParts): boolean => {
     case 'none':
       return parts.subject === null;
     case 'skill':
+    case 'check':
       return parts.subject !== null;
     case 'station':
       return parts.subject !== null && parts.subject !== parts.stationId.value;
@@ -87,7 +97,8 @@ const sameExamples = (
     (each, index) =>
       each.runId.equals(b[index].runId) &&
       each.taskId.equals(b[index].taskId) &&
-      each.note === b[index].note,
+      each.note === b[index].note &&
+      each.output === b[index].output,
   );
 
 const sameFacts = (a: readonly UsageFact[], b: readonly UsageFact[]): boolean =>
@@ -95,6 +106,16 @@ const sameFacts = (a: readonly UsageFact[], b: readonly UsageFact[]): boolean =>
   a.every(
     (each, index) =>
       each.label === b[index].label && each.value === b[index].value,
+  );
+
+const sameNamedTasks = (
+  a: readonly NamedTask[],
+  b: readonly NamedTask[],
+): boolean =>
+  a.length === b.length &&
+  a.every(
+    (each, index) =>
+      each.taskId.equals(b[index].taskId) && each.name === b[index].name,
   );
 
 export class UsageFinding implements UsageFindingParts {
@@ -112,6 +133,7 @@ export class UsageFinding implements UsageFindingParts {
     readonly agentFingerprint: string | null,
     readonly facts: readonly UsageFact[],
     readonly examples: readonly UsageExample[],
+    readonly namedTasks: readonly NamedTask[],
   ) {}
 
   static of(parts: UsageFindingParts): UsageFinding {
@@ -184,6 +206,28 @@ export class UsageFinding implements UsageFindingParts {
       );
     }
 
+    if (
+      parts.examples.some(
+        (each) => each.output !== null && !nonEmpty(each.output.trim()),
+      )
+    ) {
+      throw new InvalidPatternError(
+        'finding quotes the output of an example run, or none at all',
+      );
+    }
+
+    if (
+      parts.namedTasks.length > MAX_NAMED_TASKS ||
+      parts.namedTasks.length > parts.tasks ||
+      parts.namedTasks.some((each) => !nonEmpty(each.name.trim())) ||
+      new Set(parts.namedTasks.map((each) => each.taskId.value)).size !==
+        parts.namedTasks.length
+    ) {
+      throw new InvalidPatternError(
+        `finding names at most ${MAX_NAMED_TASKS} of its tasks, each once and by a name`,
+      );
+    }
+
     return new UsageFinding(
       parts.detector,
       parts.stationId,
@@ -198,6 +242,7 @@ export class UsageFinding implements UsageFindingParts {
       parts.agentFingerprint,
       parts.facts.map((each) => ({ ...each })),
       parts.examples.map((each) => ({ ...each })),
+      parts.namedTasks.map((each) => ({ ...each })),
     );
   }
 
@@ -225,14 +270,33 @@ export class UsageFinding implements UsageFindingParts {
       : { kind, name: this.subject };
   }
 
+  get shownFacts(): readonly UsageFact[] {
+    if (this.namedTasks.length === 0) {
+      return this.facts;
+    }
+
+    const names = this.namedTasks.map((each) => each.name).join(', ');
+    const more = this.tasks - this.namedTasks.length;
+
+    return [
+      ...this.facts,
+      {
+        label: 'Tasks',
+        value: more > 0 ? `${names} and ${more} more` : names,
+      },
+    ];
+  }
+
   get key(): string {
     return usageKeyOf(this.detector, this.stationId, this.subject);
   }
 
   withoutTask(taskId: TaskId): UsageFinding {
     const kept = this.examples.filter((each) => !each.taskId.equals(taskId));
+    const named = this.namedTasks.filter((each) => !each.taskId.equals(taskId));
 
-    return kept.length === this.examples.length
+    return kept.length === this.examples.length &&
+      named.length === this.namedTasks.length
       ? this
       : UsageFinding.of({
           detector: this.detector,
@@ -248,6 +312,7 @@ export class UsageFinding implements UsageFindingParts {
           agentFingerprint: this.agentFingerprint,
           facts: this.facts,
           examples: kept,
+          namedTasks: named,
         });
   }
 
@@ -266,7 +331,8 @@ export class UsageFinding implements UsageFindingParts {
       this.to.getTime() === other.to.getTime() &&
       this.agentFingerprint === other.agentFingerprint &&
       sameFacts(this.facts, other.facts) &&
-      sameExamples(this.examples, other.examples)
+      sameExamples(this.examples, other.examples) &&
+      sameNamedTasks(this.namedTasks, other.namedTasks)
     );
   }
 }

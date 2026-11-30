@@ -13,5 +13,6 @@ type UsageWaitingFor = (typeof USAGE_WAITING_FOR)[number];
 
 export interface UsageSettlingProgress {
   readonly runs: number;
+  readonly tasks: number | null;
   readonly waitingFor: UsageWaitingFor;
 }
