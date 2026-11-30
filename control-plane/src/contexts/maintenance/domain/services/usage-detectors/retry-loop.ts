@@ -60,10 +60,9 @@ export const runLoopsOf = (
           ? {
               ...known,
               input: loop.longest > known.longest ? loop.input : known.input,
-              loops: known.loops + loop.loops,
+              occurrences: known.occurrences + loop.occurrences,
               longest: Math.max(known.longest, loop.longest),
               calls: known.calls + loop.calls,
-              steps: known.steps + loop.steps,
               cost: addedCosts([known.cost, loop.cost]),
             }
           : {
@@ -74,10 +73,9 @@ export const runLoopsOf = (
               tool: loop.tool,
               command: loop.command,
               input: loop.input,
-              loops: loop.loops,
+              occurrences: loop.occurrences,
               longest: loop.longest,
               calls: loop.calls,
-              steps: loop.steps,
               cost: loop.cost,
             },
       );
@@ -136,7 +134,7 @@ const noteOf = (loop: LoopedToolCall): string => {
     ? ` and ${moneyOf(loop.cost.amount, loop.cost.currency)}`
     : '';
 
-  return `Called ${calledOf(loop)} ${loop.longest} times in a row on ${DAY_FORMAT.format(loop.loopedAt)}, ${counted(loop.loops, 'loop', 'loops')} with ${counted(loop.steps, 'step', 'steps')}${cost}`;
+  return `Called ${calledOf(loop)} ${loop.longest} times in a row on ${DAY_FORMAT.format(loop.loopedAt)}, ${counted(loop.calls, 'call', 'calls')} in ${counted(loop.occurrences, 'loop', 'loops')}${cost}`;
 };
 
 const examplesOf = (loops: readonly LoopedToolCall[]): UsageExample[] =>
@@ -147,7 +145,7 @@ const examplesOf = (loops: readonly LoopedToolCall[]): UsageExample[] =>
       taskId: each.taskId,
       beganAt: each.beganAt,
       note: noteOf(each),
-      output: each.input,
+      quote: each.input,
     }));
 
 const findingOf = ({
@@ -164,7 +162,7 @@ const findingOf = ({
   const which = windowOf(afterFix);
   const longest = longestOf(loops).longest;
   const lengths = loops.map((each) => each.longest).sort((a, b) => b - a);
-  const steps = loops.map((each) => each.steps);
+  const calls = loops.map((each) => each.calls);
 
   return UsageFinding.found({
     detector: DETECTOR,
@@ -191,15 +189,15 @@ const findingOf = ({
       ...repeatedInputOf(loops),
       {
         label: 'Loops',
-        value: `${loops.reduce((sum, each) => sum + each.loops, 0)} of ${LOOP_LENGTH} or more calls in a row, in ${loops.length} runs on ${tasks} tasks ${which}`,
+        value: `${loops.reduce((sum, each) => sum + each.occurrences, 0)} of ${LOOP_LENGTH} or more calls in a row, in ${loops.length} runs on ${tasks} tasks ${which}`,
       },
       {
         label: 'Calls in a row',
         value: `${listed(lengths)}, the longest loop of each run`,
       },
       {
-        label: 'Steps in the loops',
-        value: `${steps.reduce((sum, each) => sum + each, 0)} in ${counted(loops.length, 'run', 'runs')}, ${medianOf(steps)} per run, median`,
+        label: 'Calls in the loops',
+        value: `${calls.reduce((sum, each) => sum + each, 0)} in ${counted(loops.length, 'run', 'runs')}, ${medianOf(calls)} per run, median`,
       },
       ...costFactOf(loops),
       ...unreadFactOf(counts, 'without loops'),
@@ -213,6 +211,7 @@ export const RETRY_LOOP_DETECTION = digestDetection<LoopedToolCall>({
   detector: DETECTOR,
   subjectOf,
   findingOf,
+  itemsOf: runLoopsOf,
 });
 
 export const RETRY_LOOP_TASK = {

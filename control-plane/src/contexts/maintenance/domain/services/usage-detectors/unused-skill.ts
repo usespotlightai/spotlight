@@ -101,7 +101,7 @@ const findingOf = (input: {
         taskId: each.taskId,
         beganAt: each.beganAt,
         note: `${each.accepted ? 'Accepted' : 'Not accepted'}, did not read ${skill}`,
-        output: null,
+        quote: null,
       })),
     namedTasks: [],
   });

@@ -146,7 +146,7 @@ describe('the cost outlier detector', () => {
       taskId: costly.taskId,
       beganAt: costly.beganAt,
       note: '$3.10, accepted',
-      output: null,
+      quote: null,
     });
   });
 

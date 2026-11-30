@@ -40,11 +40,10 @@ const isLoop = (value: unknown): value is ToolLoopColumn =>
   'input' in value &&
   isTextOrNone(value.input) &&
   isText(value.inputKey) &&
-  isNumber(value.loops) &&
+  isNumber(value.occurrences) &&
   isNumber(value.longest) &&
   isNumber(value.calls) &&
   isText(value.at) &&
-  isNumber(value.steps) &&
   'cost' in value &&
   isCost(value.cost);
 

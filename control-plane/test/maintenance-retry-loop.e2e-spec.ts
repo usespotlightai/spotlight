@@ -477,7 +477,7 @@ describe('maintenance from a tool call the agents repeat in a loop', () => {
           loop.tool,
           loop.command,
           loop.inputKey,
-          loop.loops,
+          loop.occurrences,
           loop.longest,
         ]),
       ),
@@ -552,9 +552,9 @@ describe('maintenance from a tool call the agents repeat in a loop', () => {
     );
     expect(
       surfaced.finding?.facts.find(
-        (each) => each.label === 'Steps in the loops',
+        (each) => each.label === 'Calls in the loops',
       )?.value,
-    ).toMatch(/^\d+ in 3 runs, \d+ per run, median$/);
+    ).toBe('11 in 3 runs, 4 per run, median');
     expect(surfaced.finding?.examples).toHaveLength(3);
     expect(surfaced.finding?.examples[0]?.note).toMatch(
       /^Called npm test 3 times in a row on /,

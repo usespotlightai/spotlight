@@ -1265,11 +1265,13 @@ describe('the trail of a journal', () => {
     expect(calls.map(({ startedAt: _startedAt, ...call }) => call)).toEqual([
       {
         step: 0,
+        agent: null,
         server: null,
         tool: 'Bash',
         kind: 'execute',
         title: 'npm test',
         input: JSON.stringify({ command: 'npm test' }, null, 2),
+        inputCut: false,
         output: {
           head: 'Error: Cannot find module "vitest"',
           omittedLines: 0,
@@ -1280,18 +1282,20 @@ describe('the trail of a journal', () => {
       },
       {
         step: 2,
+        agent: null,
         server: 'linear',
         tool: 'get_issue',
         kind: null,
         title: 'get_issue',
         input: null,
+        inputCut: false,
         output: null,
         ending: 'completed',
       },
     ]);
   });
 
-  it('places a subagent call at the subagent step, and keeps every cost reading with its time and session', () => {
+  it('places a subagent call at the subagent step under the subagent, and keeps every cost reading with its time and session', () => {
     const cost = (amount: number) => ({ amount, currency: 'USD' });
     const builder = read(
       event('context.changed', { used: 10, size: 200, cost: cost(0.1) }),
@@ -1314,9 +1318,9 @@ describe('the trail of a journal', () => {
     const { steps, calls, spending } = builder.trail();
 
     expect(steps).toBe(1);
-    expect(calls.map((each) => [each.step, each.tool, each.ending])).toEqual([
-      [0, 'Read', 'failed'],
-    ]);
+    expect(
+      calls.map((each) => [each.step, each.agent, each.tool, each.ending]),
+    ).toEqual([[0, 'child_1', 'Read', 'failed']]);
     expect(spending).toEqual([
       { at: clock(0), session: 'session_1', cost: cost(0.1) },
       { at: clock(3), session: 'child_1', cost: cost(0.02) },
@@ -1335,6 +1339,7 @@ describe('the trail of a journal', () => {
     );
 
     expect(builder.trail().calls[0]?.input).toHaveLength(2_000);
+    expect(builder.trail().calls[0]?.inputCut).toBe(true);
   });
 
   it('keeps the head and the tail of a long output on whole lines, so the error at its end survives', () => {

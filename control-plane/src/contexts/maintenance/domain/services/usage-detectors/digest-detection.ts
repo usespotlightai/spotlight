@@ -1,7 +1,13 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
+import {
+  type RunDigest,
+  runDigestKeyOf,
+} from '@maintenance/domain/aggregates/run-digest.aggregate';
 import type {
   DigestedRun,
   ReadRun,
+  RecordedRun,
+  RecordedRunsRead,
   UsageDigestRead,
 } from '@maintenance/domain/value-objects/digest-read';
 import type { SpentCost } from '@maintenance/domain/value-objects/run-trail';
@@ -156,9 +162,69 @@ interface SettleInput {
   readonly fixingSince: Date;
 }
 
+type ItemsOf<Item> = (
+  run: DigestedRun,
+  digests: readonly RunDigest[],
+) => readonly Item[];
+
+const currentDigestsOf = (
+  run: RecordedRun,
+  shape: number,
+): readonly RunDigest[] | null => {
+  const digests = run.digests.filter((each) => each.shape >= shape);
+  const keys = new Set(digests.map((each) => each.key));
+
+  return run.attempts.every((attempt) =>
+    keys.has(runDigestKeyOf(run.runId, attempt)),
+  )
+    ? digests
+    : null;
+};
+
+const usageDigestReadOf = <Item>(
+  read: RecordedRunsRead,
+  input: {
+    readonly since: Date;
+    readonly shape: number;
+    readonly itemsOf: ItemsOf<Item>;
+  },
+): UsageDigestRead<Item> => {
+  if (read.kind === 'cut') {
+    return read;
+  }
+
+  const runs: { run: RecordedRun; digests: readonly RunDigest[] }[] = [];
+
+  for (const run of read.runs.filter(
+    (each) => each.beganAt.getTime() >= input.since.getTime(),
+  )) {
+    const digests = currentDigestsOf(run, input.shape);
+
+    if (digests === null) {
+      return { kind: 'undigested' };
+    }
+
+    runs.push({ run, digests });
+  }
+
+  return {
+    kind: 'read',
+    runs: runs.map(({ run, digests }) => ({
+      beganAt: run.beganAt,
+      attempts: digests.length,
+      unread: digests.filter((each) => each.state !== 'digested').length,
+    })),
+    items: runs.flatMap(({ run, digests }) => input.itemsOf(run, digests)),
+  };
+};
+
 export interface DigestDetection<Item> {
   readonly detector: DigestDetector;
   readonly readSince: (now: Date, fixingSince: readonly Date[]) => Date;
+  readonly readOf: (
+    read: RecordedRunsRead,
+    since: Date,
+  ) => UsageDigestRead<Item>;
   readonly tasksToName: (input: {
     read: UsageDigestRead<Item>;
     now: Date;
@@ -206,9 +272,10 @@ export const digestDetection = <Item extends DigestedRun>(input: {
   readonly detector: DigestDetector;
   readonly subjectOf: (item: Item) => string;
   readonly findingOf: (finding: DigestFindingInput<Item>) => UsageFinding;
+  readonly itemsOf: ItemsOf<Item>;
 }): DigestDetection<Item> => {
   const rule = USAGE_DETECTOR_RULES[input.detector];
-  const { subjectOf, findingOf } = input;
+  const { subjectOf, findingOf, itemsOf } = input;
 
   const afterFixWindowOf = (fixingSince: Date): JudgedWindow => {
     const bound = settlesAt(rule.settle, fixingSince).getTime();
@@ -266,6 +333,8 @@ export const digestDetection = <Item extends DigestedRun>(input: {
           ...fixingSince.map((each) => each.getTime()),
         ),
       ),
+    readOf: (read, since) =>
+      usageDigestReadOf(read, { since, shape: rule.digestShape, itemsOf }),
     tasksToName: ({ read, now, settling }) => {
       if (read.kind !== 'read') {
         return [];

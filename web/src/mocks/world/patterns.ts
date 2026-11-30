@@ -486,8 +486,8 @@ const seed = (): Record<string, PatternRecord> => ({
             value: '7, 5, 4 and 3, the longest loop of each run',
           },
           {
-            label: 'Steps in the loops',
-            value: '23 in 4 runs, 5 per run, median',
+            label: 'Calls in the loops',
+            value: '25 in 4 runs, 6 per run, median',
           },
           { label: 'Cost in the loops', value: '$0.94 over 4 runs' },
           {
@@ -499,12 +499,12 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_build_webhooks',
             beganAt: hoursAgo(31),
-            note: 'Called gh run view 7 times in a row on Nov 28, 2 loops with 9 steps and $0.37',
+            note: 'Called gh run view 7 times in a row on Nov 28, 10 calls in 2 loops and $0.37',
           },
           {
             runId: 'run_build_billing',
             beganAt: hoursAgo(80),
-            note: 'Called gh run view 4 times in a row on Nov 26, 1 loop with 4 steps and $0.18',
+            note: 'Called gh run view 4 times in a row on Nov 26, 4 calls in 1 loop and $0.18',
           },
         ],
       },

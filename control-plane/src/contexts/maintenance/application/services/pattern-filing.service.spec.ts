@@ -65,7 +65,7 @@ const bounced = (): Pattern =>
           taskId: TaskId.of('task_1'),
           beganAt: NOW,
           note: 'Sent back with no reason given',
-          output: null,
+          quote: null,
         },
       ],
       namedTasks: [],

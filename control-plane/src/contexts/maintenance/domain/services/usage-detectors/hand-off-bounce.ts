@@ -250,7 +250,7 @@ const findingOf = (input: {
           reason === undefined
             ? 'Sent back with no reason given'
             : quoted(reason),
-        output: null,
+        quote: null,
       };
     }),
     namedTasks: [],

@@ -9,10 +9,9 @@ export interface LoopedToolCall extends DigestedRun {
   readonly tool: string;
   readonly command: string | null;
   readonly input: string | null;
-  readonly loops: number;
+  readonly occurrences: number;
   readonly longest: number;
   readonly calls: number;
-  readonly steps: number;
   readonly cost: SpentCost | null;
 }
 

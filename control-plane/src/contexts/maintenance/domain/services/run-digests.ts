@@ -381,30 +381,47 @@ const failuresOf = (
 interface TimedCall {
   readonly call: TrailCall;
   readonly tool: string;
-  readonly inputKey: string;
+  readonly inputKey: string | null;
   readonly startedAt: Date;
 }
 
 interface FoundLoop {
   readonly first: TimedCall;
-  readonly last: TimedCall;
   readonly length: number;
   readonly until: Date | null;
 }
 
-const timedCallsOf = (attempt: TrailAttempt, fallback: Date): TimedCall[] =>
-  attempt.calls
-    .map((call, index) => ({ call, index }))
-    .sort(
-      (a, b) =>
-        countOf(a.call.step) - countOf(b.call.step) || a.index - b.index,
-    )
-    .map(({ call }) => ({
-      call,
-      tool: toolOf(call),
-      inputKey: inputKeyOf(call.input),
-      startedAt: isTime(call.startedAt) ? call.startedAt : fallback,
-    }));
+const timedCallOf = (call: TrailCall, fallback: Date): TimedCall => ({
+  call,
+  tool: toolOf(call),
+  inputKey: inputKeyOf({
+    input: call.input,
+    inputCut: call.inputCut,
+    shell: call.kind === SHELL_KIND,
+  }),
+  startedAt: isTime(call.startedAt) ? call.startedAt : fallback,
+});
+
+const callsByAgentOf = (
+  attempt: TrailAttempt,
+  fallback: Date,
+): TimedCall[][] => {
+  const byAgent = new Map<string | null, TimedCall[]>();
+
+  for (const call of attempt.calls) {
+    byAgent.set(call.agent, [
+      ...(byAgent.get(call.agent) ?? []),
+      timedCallOf(call, fallback),
+    ]);
+  }
+
+  return [...byAgent.values()];
+};
+
+const repeats = (call: TimedCall, first: TimedCall): boolean =>
+  call.inputKey !== null &&
+  call.tool === first.tool &&
+  call.inputKey === first.inputKey;
 
 const foundLoopsOf = (calls: readonly TimedCall[]): FoundLoop[] => {
   const found: FoundLoop[] = [];
@@ -412,18 +429,12 @@ const foundLoopsOf = (calls: readonly TimedCall[]): FoundLoop[] => {
 
   for (let index = 1; index <= calls.length; index += 1) {
     const first = itemAt(calls, start);
-    const last = itemAt(calls, index - 1);
     const next = itemAt(calls, index);
 
-    if (
-      first !== undefined &&
-      last !== undefined &&
-      (next === undefined || toolLoopKeyOf(next) !== toolLoopKeyOf(first))
-    ) {
+    if (first !== undefined && (next === undefined || !repeats(next, first))) {
       if (index - start >= LOOP_LENGTH) {
         found.push({
           first,
-          last,
           length: index - start,
           until: next?.startedAt ?? null,
         });
@@ -436,8 +447,11 @@ const foundLoopsOf = (calls: readonly TimedCall[]): FoundLoop[] => {
   return found;
 };
 
-const toolLoopOf = (loop: FoundLoop, attempt: TrailAttempt): ToolLoop => {
-  const { first, last } = loop;
+const toolLoopOf = (
+  loop: FoundLoop & { readonly first: { readonly inputKey: string } },
+  attempt: TrailAttempt,
+): ToolLoop => {
+  const { first } = loop;
 
   return {
     tool: first.tool,
@@ -445,14 +459,18 @@ const toolLoopOf = (loop: FoundLoop, attempt: TrailAttempt): ToolLoop => {
       first.call.kind === SHELL_KIND ? commandOf(first.call.input) : null,
     input: shownInputOf(first.call.input),
     inputKey: first.inputKey,
-    loops: 1,
+    occurrences: 1,
     longest: loop.length,
     calls: loop.length,
     at: first.startedAt,
-    steps: countOf(last.call.step) - countOf(first.call.step) + 1,
     cost: costBetween(attempt.spending, first.startedAt, loop.until),
   };
 };
+
+const isKeyed = (
+  loop: FoundLoop,
+): loop is FoundLoop & { readonly first: { readonly inputKey: string } } =>
+  loop.first.inputKey !== null;
 
 interface DigestedLoops {
   readonly loops: readonly ToolLoop[];
@@ -462,19 +480,22 @@ interface DigestedLoops {
 const loopsOf = (attempt: TrailAttempt, fallback: Date): DigestedLoops => {
   const loops = new Map<string, ToolLoop>();
   const dropped = new Set<string>();
+  const found = callsByAgentOf(attempt, fallback)
+    .flatMap(foundLoopsOf)
+    .filter(isKeyed)
+    .sort((a, b) => a.first.startedAt.getTime() - b.first.startedAt.getTime());
 
-  for (const found of foundLoopsOf(timedCallsOf(attempt, fallback))) {
-    const loop = toolLoopOf(found, attempt);
+  for (const each of found) {
+    const loop = toolLoopOf(each, attempt);
     const key = toolLoopKeyOf(loop);
     const known = loops.get(key);
 
     if (known) {
       loops.set(key, {
         ...known,
-        loops: known.loops + 1,
+        occurrences: known.occurrences + 1,
         longest: Math.max(known.longest, loop.longest),
         calls: known.calls + loop.calls,
-        steps: known.steps + loop.steps,
         cost: addedCosts([known.cost, loop.cost]),
       });
     } else if (loops.size < DIGEST_LIMITS.loops) {

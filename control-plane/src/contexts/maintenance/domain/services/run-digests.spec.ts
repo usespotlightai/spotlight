@@ -52,11 +52,13 @@ const call = (
 
   return {
     step: 0,
+    agent: null,
     server: null,
     tool: 'Bash',
     kind: 'execute',
     title: 'npm test',
     input: JSON.stringify({ command: 'npm test' }),
+    inputCut: false,
     failed: true,
     startedAt: at(0),
     ...change,
@@ -338,6 +340,7 @@ describe('the digest of a run attempt', () => {
     const text = fc.oneof(fc.string(), fc.string({ unit: 'binary' }));
     const drawnCall = fc.record({
       step: fc.integer({ min: -5, max: 60 }),
+      agent: fc.constantFrom(null, 'child_1'),
       server: fc.option(text),
       tool: text,
       kind: fc.option(fc.oneof(fc.constant('execute'), text)),
@@ -348,6 +351,7 @@ describe('the digest of a run attempt', () => {
           text.map((command) => JSON.stringify({ command })),
         ),
       ),
+      inputCut: fc.boolean(),
       output: fc.option(
         fc.record({
           head: text,
@@ -614,7 +618,7 @@ const inSteps = (calls: readonly TrailCall[]): TrailCall[] =>
   }));
 
 describe('the loops of a run attempt', () => {
-  it('keeps a loop of 3 or more calls in a row of one tool with one input, with its steps and cost', () => {
+  it('keeps a loop of 3 or more calls in a row of one tool with one input, with its calls and cost', () => {
     const loops = loopsIn(
       inSteps([
         ran('npm ci'),
@@ -636,11 +640,10 @@ describe('the loops of a run attempt', () => {
         command: 'npm test',
         input: JSON.stringify({ command: 'npm test' }),
         inputKey: JSON.stringify({ command: 'npm test' }),
-        loops: 1,
+        occurrences: 1,
         longest: 4,
         calls: 4,
         at: at(20),
-        steps: 4,
         cost: { amount: 0.35, currency: 'USD' },
       },
     ]);
@@ -699,31 +702,68 @@ describe('the loops of a run attempt', () => {
       ]),
     );
 
-    expect([loop.loops, loop.longest, loop.calls, loop.steps, loop.at]).toEqual(
-      [2, 5, 8, 8, at(10)],
-    );
-  });
-
-  it('counts failed and finished calls alike, and orders calls by their step', () => {
-    const loop = onlyLoopIn([
-      ran('npm test', { step: 3, failed: true }),
-      ran('npm test', { step: 1 }),
-      ran('git diff', { step: 4 }),
-      ran('npm test', { step: 2, failed: true }),
+    expect([loop.occurrences, loop.longest, loop.calls, loop.at]).toEqual([
+      2,
+      5,
+      8,
+      at(10),
     ]);
-
-    expect([loop.longest, loop.steps]).toEqual([3, 3]);
   });
 
-  it('joins calls whose inputs differ only in volatile tokens into one loop, but not genuinely different inputs', () => {
+  it('counts failed and finished calls alike, in the order of the trail', () => {
     const loop = onlyLoopIn(
       inSteps([
-        ran('gh run view 1795000001 --log'),
-        ran('gh  run view 1795000002 --log '),
-        ran('gh run view 1795000003 --log', {
+        ran('npm test', { failed: true }),
+        ran('npm test'),
+        ran('npm test', { failed: true }),
+        ran('git diff'),
+      ]),
+    );
+
+    expect([loop.longest, loop.calls]).toEqual([3, 3]);
+  });
+
+  it('breaks loops per agent, so a subagent loop under one parent step stays apart from the root loop around it', () => {
+    const child = (command: string) => ran(command, { agent: 'child_1' });
+    const loops = loopsIn(
+      inSteps([
+        ran('npm test'),
+        child('npm test'),
+        ran('npm test'),
+        child('npm test'),
+        child('cat a.ts'),
+        ran('npm test'),
+        child('npm test'),
+      ]).map((each, index) =>
+        each.agent === null ? each : { ...each, step: 2 + (index % 2) },
+      ),
+    );
+
+    expect(
+      loops.map((each) => [each.occurrences, each.longest, each.calls]),
+    ).toEqual([[1, 3, 3]]);
+    expect(
+      loopsIn(
+        inSteps([
+          child('npm test'),
+          ran('git diff'),
+          child('npm test'),
+          ran('git diff'),
+          child('npm test'),
+        ]),
+      ).map((each) => [each.command, each.occurrences, each.longest]),
+    ).toEqual([['npm test', 1, 3]]);
+  });
+
+  it('joins calls whose inputs differ only in spaces, a shell description or a timestamp, but keeps different ids, commits and offsets apart', () => {
+    const loop = onlyLoopIn(
+      inSteps([
+        ran('gh run list --created 2026-11-29T10:00:00Z'),
+        ran('gh  run list --created 2026-11-29T10:04:31Z '),
+        ran('gh run list --created 2026-11-29T10:09:02Z', {
           input: JSON.stringify({
             description: 'Look again',
-            command: 'gh run view 1795000003 --log',
+            command: 'gh run list --created 2026-11-29T10:09:02Z',
           }),
         }),
       ]),
@@ -731,17 +771,50 @@ describe('the loops of a run attempt', () => {
 
     expect([loop.longest, loop.inputKey]).toEqual([
       3,
-      JSON.stringify({ command: 'gh run view <n> --log' }),
+      JSON.stringify({ command: 'gh run list --created <time>' }),
     ]);
     expect(loop.input).toBe(
-      JSON.stringify({ command: 'gh run view 1795000001 --log' }),
+      JSON.stringify({ command: 'gh run list --created 2026-11-29T10:00:00Z' }),
     );
+
+    const read = (offset: number) =>
+      ran('', {
+        tool: 'Read',
+        kind: 'read',
+        input: JSON.stringify({ file_path: 'api/big.ts', offset, limit: 2000 }),
+      });
+
+    for (const different of [
+      [
+        ran('gh run view 1795000001 --log'),
+        ran('gh run view 1795000002 --log'),
+        ran('gh run view 1795000003 --log'),
+      ],
+      [
+        ran('git show 3f2a9c1e'),
+        ran('git show a79555f28'),
+        ran('git show 0b1c2d3e4'),
+      ],
+      [read(10_000), read(12_000), read(14_000)],
+      [
+        ran('sed -n 1,40p src/a.ts'),
+        ran('sed -n 41,80p src/a.ts'),
+        ran('sed -n 81,120p src/a.ts'),
+      ],
+    ]) {
+      expect(loopsIn(inSteps(different))).toEqual([]);
+    }
+  });
+
+  it('never joins a call whose input the trail cut at its limit', () => {
+    const long = `cat ${'x'.repeat(3_000)}`;
+
     expect(
       loopsIn(
         inSteps([
-          ran('sed -n 1,40p src/a.ts'),
-          ran('sed -n 41,80p src/a.ts'),
-          ran('sed -n 81,120p src/a.ts'),
+          ran(long, { inputCut: true }),
+          ran(long, { inputCut: true }),
+          ran(long, { inputCut: true }),
         ]),
       ),
     ).toEqual([]);
@@ -769,7 +842,7 @@ describe('the loops of a run attempt', () => {
     );
 
     expect(digest.loops).toHaveLength(DIGEST_LIMITS.loops);
-    expect(firstOf(digest.loops)?.loops).toBe(2);
+    expect(firstOf(digest.loops)?.occurrences).toBe(2);
     expect(digest.droppedLoopKinds).toBe(4);
   });
 
@@ -783,7 +856,7 @@ describe('the loops of a run attempt', () => {
         state: 'digested' | 'unreadable';
         dropped: number;
       }> = {},
-    ) =>
+    ): RunDigest =>
       RunDigest.of({
         ...attemptTrail(null),
         state: change.state ?? 'digested',
@@ -803,11 +876,24 @@ describe('the loops of a run attempt', () => {
       InvalidRunDigestError,
     );
     expect(() => digested([loop, loop])).toThrow(InvalidRunDigestError);
+    expect(() => digested([loop], { dropped: -1 })).toThrow(
+      InvalidRunDigestError,
+    );
+    expect(() =>
+      digested(
+        Array.from({ length: DIGEST_LIMITS.loops + 1 }, (_, index) => ({
+          ...loop,
+          inputKey: `npm test ${index}`,
+        })),
+      ),
+    ).toThrow(InvalidRunDigestError);
     for (const broken of [
       { longest: LOOP_LENGTH - 1, calls: LOOP_LENGTH - 1 },
-      { loops: 2, calls: LOOP_LENGTH + 1 },
+      { occurrences: 0 },
+      { occurrences: 2, calls: LOOP_LENGTH + 1 },
       { calls: LOOP_LENGTH + 1 },
-      { steps: -1 },
+      { at: new Date(Number.NaN) },
+      { command: 'c'.repeat(DIGEST_LIMITS.command + 1) },
       { cost: { amount: -1, currency: 'USD' } },
       { inputKey: 'k'.repeat(DIGEST_LIMITS.inputKey + 1) },
       { input: 'i'.repeat(DIGEST_LIMITS.input + 1) },
@@ -847,7 +933,7 @@ describe('the loops of a run attempt', () => {
           ),
         );
 
-        expect(loops.reduce((sum, each) => sum + each.loops, 0)).toBe(
+        expect(loops.reduce((sum, each) => sum + each.occurrences, 0)).toBe(
           lengths.length,
         );
         expect(loops.reduce((sum, each) => sum + each.calls, 0)).toBe(
@@ -857,6 +943,57 @@ describe('the loops of a run attempt', () => {
           Math.max(0, ...lengths),
         );
       }),
+    );
+  });
+
+  it('restores any digest of drawn repeated calls as it was', () => {
+    const drawnCall = fc.record({
+      tool: fc.constantFrom('Bash', 'Read', ''),
+      server: fc.option(fc.constantFrom('github', 'linear')),
+      kind: fc.option(fc.constantFrom('execute', 'read', 'fetch')),
+      input: fc.option(
+        fc.oneof(
+          fc.constantFrom('npm test', 'git status', 'cat a.ts'),
+          fc
+            .constantFrom('npm test', 'gh run view 1', 'cat /tmp/x1')
+            .map((command) => JSON.stringify({ command })),
+          fc.string({ maxLength: 400 }),
+        ),
+      ),
+      agent: fc.constantFrom(null, 'child_1'),
+      inputCut: fc.boolean(),
+      step: fc.integer({ min: -2, max: 30 }),
+      startedAt: fc.date(),
+      failed: fc.boolean(),
+      repeat: fc.integer({ min: 1, max: 6 }),
+    });
+    const drawnSpend = fc.record({
+      at: fc.date(),
+      session: fc.constantFrom('root', 'child'),
+      cost: fc.option(
+        fc.record({
+          amount: fc.oneof(fc.double(), fc.double({ min: 0, max: 5 })),
+          currency: fc.constantFrom('USD', 'EUR'),
+        }),
+      ),
+    });
+
+    fc.assert(
+      fc.property(
+        fc.array(drawnCall, { maxLength: 30 }),
+        fc.array(drawnSpend, { maxLength: 8 }),
+        (drawn, spending) => {
+          const calls = drawn.flatMap(({ repeat, ...each }) =>
+            Array.from({ length: repeat }, () =>
+              call({ ...each, title: '', output: null }),
+            ),
+          );
+          const digest = digestOf(attempt({ calls, spending }));
+
+          expect(RunDigest.restored(digest)).toEqual(digest);
+          expect(digest.loops.length).toBeLessThanOrEqual(DIGEST_LIMITS.loops);
+        },
+      ),
     );
   });
 });

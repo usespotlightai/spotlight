@@ -246,7 +246,7 @@ describe('the failing tool call detector', () => {
       finding.examples.map((each) => [
         each.taskId.value,
         each.note,
-        each.output,
+        each.quote,
       ]),
     ).toEqual([
       [
@@ -283,7 +283,7 @@ describe('the failing tool call detector', () => {
       'Failed calls',
       'Steps after the first failure',
     ]);
-    expect(finding.examples.map((each) => [each.note, each.output])).toEqual([
+    expect(finding.examples.map((each) => [each.note, each.quote])).toEqual([
       ['Failed on Nov 28, then 10 more steps', null],
       ['Failed on Nov 28, then 10 more steps', null],
     ]);

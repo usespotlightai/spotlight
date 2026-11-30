@@ -17,15 +17,17 @@ export const addedCosts = (
   const currencies = new Set(costs.map((each) => each?.currency ?? null));
   const currency = firstOf([...currencies]);
 
-  return currencies.size !== 1 || currency === null || currency === undefined
+  const amount =
+    Math.round(
+      costs.reduce((sum, each) => sum + (each?.amount ?? 0), 0) * MICRO,
+    ) / MICRO;
+
+  return currencies.size !== 1 ||
+    currency === null ||
+    currency === undefined ||
+    !Number.isFinite(amount)
     ? null
-    : {
-        amount:
-          Math.round(
-            costs.reduce((sum, each) => sum + (each?.amount ?? 0), 0) * MICRO,
-          ) / MICRO,
-        currency,
-      };
+    : { amount, currency };
 };
 
 export interface CallOutput {
@@ -37,11 +39,13 @@ export interface CallOutput {
 
 export interface TrailCall {
   readonly step: number;
+  readonly agent: string | null;
   readonly server: string | null;
   readonly tool: string;
   readonly kind: string | null;
   readonly title: string;
   readonly input: string | null;
+  readonly inputCut: boolean;
   readonly output: CallOutput | null;
   readonly failed: boolean;
   readonly startedAt: Date;

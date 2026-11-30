@@ -1,10 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
 import {
-  FAILED_TOOL_CALLS,
-  type FailedToolCallsPort,
-} from '@maintenance/application/ports/failed-tool-calls.port';
-import {
   LINES,
   type LinesPort,
   type MaintainedLine,
@@ -13,6 +9,12 @@ import {
   RUN_TRAILS,
   type RunTrailsPort,
 } from '@maintenance/application/ports/run-trails.port';
+import {
+  USAGE_DIGESTS,
+  type UsageDigestsPort,
+  type UsageDigestsRead,
+} from '@maintenance/application/ports/usage-digests.port';
+import type { UsageRunsPlace } from '@maintenance/application/ports/usage-runs.port';
 import {
   type CorrectedTask,
   type FiledMaintenanceTask,
@@ -31,7 +33,11 @@ import {
   RUN_DIGESTS,
   type RunDigestRepository,
 } from '@maintenance/domain/repositories/run-digest.repository';
+import type { DigestDetection } from '@maintenance/domain/services/usage-detectors/digest-detection';
+import { FAILING_TOOL_CALL_DETECTION } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
+import { RETRY_LOOP_DETECTION } from '@maintenance/domain/services/usage-detectors/retry-loop';
 import type { ToolCallsRead } from '@maintenance/domain/value-objects/failed-tool-call';
+import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
@@ -76,6 +82,14 @@ const ADMIN_TOKEN = `admin.${randomUUID()}`;
 const HOUR_MS = 60 * 60 * 1000;
 
 const DAY_MS = 24 * HOUR_MS;
+
+const readerOf = <Item>(
+  digests: UsageDigestsPort,
+  detection: DigestDetection<Item>,
+) => ({
+  between: async (place: UsageRunsPlace, read: UsageDigestsRead) =>
+    detection.readOf(await digests.between(place, read), read.after),
+});
 
 const countsOf = (read: ToolCallsRead) =>
   read.kind === 'read'
@@ -633,7 +647,10 @@ describe('maintenance from a tool call that fails in the runs', () => {
   }, 120_000);
 
   it('reads a station as cut once the window holds more runs than it reads, and as undigested while a run attempt with recorded usage has no digest yet', async () => {
-    const calls = app.get<FailedToolCallsPort>(FAILED_TOOL_CALLS);
+    const calls = readerOf(
+      app.get<UsageDigestsPort>(USAGE_DIGESTS),
+      FAILING_TOOL_CALL_DETECTION,
+    );
     const place = {
       workspaceId: team.workspaceId,
       teamId: team.teamId,
@@ -738,7 +755,10 @@ describe('maintenance from a tool call that fails in the runs', () => {
     expect(await digestsOf([runId])).toEqual([]);
   });
   it('keeps an undigestible digest of an attempt whose trail cannot be built, counts it as not read, and digests it once it can be built', async () => {
-    const calls = app.get<FailedToolCallsPort>(FAILED_TOOL_CALLS);
+    const calls = readerOf(
+      app.get<UsageDigestsPort>(USAGE_DIGESTS),
+      FAILING_TOOL_CALL_DETECTION,
+    );
     const place = {
       workspaceId: team.workspaceId,
       teamId: team.teamId,
@@ -809,8 +829,11 @@ describe('maintenance from a tool call that fails in the runs', () => {
     ).toBe(0);
   });
 
-  it('reads a digest of an older shape as not yet digested, so no failure counts under two kinds while the digests are rebuilt', async () => {
-    const calls = app.get<FailedToolCallsPort>(FAILED_TOOL_CALLS);
+  it('reads a digest below the shape a detector needs as not yet digested, so no failure counts under two kinds while the digests are rebuilt', async () => {
+    const calls = readerOf(
+      app.get<UsageDigestsPort>(USAGE_DIGESTS),
+      FAILING_TOOL_CALL_DETECTION,
+    );
     const place = {
       workspaceId: team.workspaceId,
       teamId: team.teamId,
@@ -831,9 +854,26 @@ describe('maintenance from a tool call that fails in the runs', () => {
       'read',
     );
 
+    const loops = readerOf(
+      app.get<UsageDigestsPort>(USAGE_DIGESTS),
+      RETRY_LOOP_DETECTION,
+    );
+    const failingShape = USAGE_DETECTOR_RULES['failing-tool-call'].digestShape;
+
     await db
       .update(schema.runDigest)
-      .set({ shape: DIGEST_SHAPE - 1 })
+      .set({ shape: failingShape })
+      .where(eq(schema.runDigest.runId, runId));
+    expect((await calls.between(place, { ...window, runs: 100 })).kind).toBe(
+      'read',
+    );
+    expect(await loops.between(place, { ...window, runs: 100 })).toEqual({
+      kind: 'undigested',
+    });
+
+    await db
+      .update(schema.runDigest)
+      .set({ shape: failingShape - 1 })
       .where(eq(schema.runDigest.runId, runId));
     expect(await calls.between(place, { ...window, runs: 100 })).toEqual({
       kind: 'undigested',

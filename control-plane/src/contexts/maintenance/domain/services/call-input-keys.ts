@@ -1,5 +1,5 @@
 import { DIGEST_LIMITS } from '@maintenance/domain/aggregates/run-digest.aggregate';
-import { ISO_TIME, UUID } from '@maintenance/domain/services/volatile-tokens';
+import { ISO_TIME } from '@maintenance/domain/services/volatile-tokens';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const TIME_OF_DAY = /(?<![\d:])\d{1,2}:\d{2}:\d{2}(?:\.\d+)?(?![\d:])/g;
@@ -7,12 +7,9 @@ const TIME_OF_DAY = /(?<![\d:])\d{1,2}:\d{2}:\d{2}(?:\.\d+)?(?![\d:])/g;
 const TEMP_PATH =
   /(?:\/private)?\/(?:tmp|var\/tmp|var\/folders\/[^\s/"'`]+\/[^\s/"'`]+\/T)\/[^\s/"'`]*\d[^\s/"'`]*/g;
 
-const HEX_ID =
-  /(?<![0-9a-z])(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,}(?![0-9a-z])/gi;
+const SHELL_PROSE_KEYS: ReadonlySet<string> = new Set(['description']);
 
-const LONG_DIGITS = /(?<!\d)\d{5,}(?!\d)/g;
-
-const PROSE_KEYS: ReadonlySet<string> = new Set(['description']);
+const NO_KEYS: ReadonlySet<string> = new Set();
 
 const HASHED = ' #';
 
@@ -36,36 +33,26 @@ const steadied = (text: string): string =>
     .replace(/\s+/g, ' ')
     .replace(ISO_TIME, '<time>')
     .replace(TIME_OF_DAY, '<time>')
-    .replace(UUID, '<id>')
-    .replace(TEMP_PATH, '<tmp>')
-    .replace(HEX_ID, '<hex>')
-    .replace(LONG_DIGITS, '<n>');
+    .replace(TEMP_PATH, '<tmp>');
 
 const isFields = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const canonical = (value: unknown, top: boolean): unknown => {
+const canonical = (value: unknown, prose: ReadonlySet<string>): unknown => {
   if (typeof value === 'string') {
     return steadied(value);
   }
 
-  if (typeof value === 'number') {
-    const shown = String(value);
-    const steady = steadied(shown);
-
-    return steady === shown ? value : steady;
-  }
-
   if (Array.isArray(value)) {
-    return value.map((each) => canonical(each, false));
+    return value.map((each) => canonical(each, NO_KEYS));
   }
 
   if (isFields(value)) {
     return Object.fromEntries(
       Object.keys(value)
-        .filter((key) => !(top && PROSE_KEYS.has(key)))
+        .filter((key) => !prose.has(key))
         .sort()
-        .map((key) => [key, canonical(value[key], false)]),
+        .map((key) => [key, canonical(value[key], NO_KEYS)]),
     );
   }
 
@@ -90,17 +77,29 @@ const within = (key: string): string => {
   return `${key.slice(0, DIGEST_LIMITS.inputKey - hash.length)}${hash}`;
 };
 
-export const inputKeyOf = (input: string | null): string => {
-  if (input === null) {
+export interface KeyedInput {
+  readonly input: string | null;
+  readonly inputCut: boolean;
+  readonly shell: boolean;
+}
+
+export const inputKeyOf = (call: KeyedInput): string | null => {
+  if (call.inputCut) {
+    return null;
+  }
+
+  if (call.input === null) {
     return '';
   }
 
-  const parsed = parsedOf(input);
+  const parsed = parsedOf(call.input);
 
   return within(
     parsed === null
-      ? steadied(input)
-      : JSON.stringify(canonical(parsed.value, true)),
+      ? steadied(call.input)
+      : JSON.stringify(
+          canonical(parsed.value, call.shell ? SHELL_PROSE_KEYS : NO_KEYS),
+        ),
   );
 };
 

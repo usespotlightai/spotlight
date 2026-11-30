@@ -44,10 +44,6 @@ import {
   type CorrectionGrouperPort,
 } from '@maintenance/application/ports/correction-grouper.port';
 import {
-  FAILED_TOOL_CALLS,
-  type FailedToolCallsPort,
-} from '@maintenance/application/ports/failed-tool-calls.port';
-import {
   HAND_OFFS,
   type HandOffsPort,
 } from '@maintenance/application/ports/hand-offs.port';
@@ -63,10 +59,6 @@ import {
   LINES,
   type LinesPort,
 } from '@maintenance/application/ports/lines.port';
-import {
-  LOOPED_TOOL_CALLS,
-  type LoopedToolCallsPort,
-} from '@maintenance/application/ports/looped-tool-calls.port';
 import {
   PATTERN_NOTICES,
   type PatternNoticesPort,
@@ -91,6 +83,10 @@ import {
   STATION_RUNS,
   type StationRunsPort,
 } from '@maintenance/application/ports/station-runs.port';
+import {
+  USAGE_DIGESTS,
+  type UsageDigestsPort,
+} from '@maintenance/application/ports/usage-digests.port';
 import {
   USAGE_MEMORIES,
   type UsageMemoriesPort,
@@ -141,8 +137,6 @@ import {
   TASK_GROUPINGS,
   type TaskGroupingRepository,
 } from '@maintenance/domain/repositories/task-grouping.repository';
-import { runFailuresOf } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
-import { runLoopsOf } from '@maintenance/domain/services/usage-detectors/retry-loop';
 import { HandOffs } from '@maintenance/infrastructure/acl/hand-offs.adapter';
 import { HandedOverChecks } from '@maintenance/infrastructure/acl/handed-over-checks.adapter';
 import { HeldRuns } from '@maintenance/infrastructure/acl/held-runs.adapter';
@@ -319,30 +313,13 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     useFactory: (runs: StationWindowRunsPort) => new StationRuns(runs),
   },
   {
-    provide: FAILED_TOOL_CALLS,
+    provide: USAGE_DIGESTS,
     inject: [DrizzleContext, STATION_RUNS, RUN_TRAILS],
     useFactory: (
       context: DrizzleContext,
       runs: StationRunsPort,
       trails: RunTrailsPort,
-    ) =>
-      new DrizzleUsageDigests(
-        context,
-        runs,
-        trails,
-        DIGEST_SHAPE,
-        runFailuresOf,
-      ),
-  },
-  {
-    provide: LOOPED_TOOL_CALLS,
-    inject: [DrizzleContext, STATION_RUNS, RUN_TRAILS],
-    useFactory: (
-      context: DrizzleContext,
-      runs: StationRunsPort,
-      trails: RunTrailsPort,
-    ) =>
-      new DrizzleUsageDigests(context, runs, trails, DIGEST_SHAPE, runLoopsOf),
+    ) => new DrizzleUsageDigests(context, runs, trails),
   },
   {
     provide: USAGE_MEMORIES,
@@ -532,8 +509,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       USAGE_RUNS,
       HAND_OFFS,
       HANDED_OVER_CHECKS,
-      FAILED_TOOL_CALLS,
-      LOOPED_TOOL_CALLS,
+      USAGE_DIGESTS,
       USAGE_MEMORIES,
       CORRECTIONS,
       WORK,
@@ -547,8 +523,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       runs: UsageRunsPort,
       handOffs: HandOffsPort,
       checks: HandedOverChecksPort,
-      toolCalls: FailedToolCallsPort,
-      loops: LoopedToolCallsPort,
+      digests: UsageDigestsPort,
       memories: UsageMemoriesPort,
       corrections: CorrectionRepository,
       work: WorkPort,
@@ -562,8 +537,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         runs,
         handOffs,
         checks,
-        toolCalls,
-        loops,
+        digests,
         memories,
         corrections,
         work,

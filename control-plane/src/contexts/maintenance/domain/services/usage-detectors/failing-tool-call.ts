@@ -115,7 +115,7 @@ const examplesOf = (failures: readonly FailedToolCall[]): UsageExample[] =>
       taskId: each.taskId,
       beganAt: each.beganAt,
       note: noteOf(each),
-      output: each.output,
+      quote: each.output,
     }));
 
 const findingOf = ({
@@ -176,6 +176,7 @@ export const FAILING_TOOL_CALL_DETECTION = digestDetection<FailedToolCall>({
   detector: DETECTOR,
   subjectOf,
   findingOf,
+  itemsOf: runFailuresOf,
 });
 
 export const FAILING_TOOL_CALL_TASK = {

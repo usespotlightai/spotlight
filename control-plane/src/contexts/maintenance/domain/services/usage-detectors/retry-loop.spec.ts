@@ -3,14 +3,19 @@ import {
   DIGEST_SHAPE,
   RunDigest,
   type RunDigestState,
+  type ToolFailure,
   type ToolLoop,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { usageMaintenanceBrief } from '@maintenance/domain/services/maintenance-brief';
+import { FAILING_TOOL_CALL_DETECTION } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
 import {
   RETRY_LOOP_DETECTION,
   runLoopsOf,
 } from '@maintenance/domain/services/usage-detectors/retry-loop';
-import type { ReadRun } from '@maintenance/domain/value-objects/digest-read';
+import type {
+  ReadRun,
+  RecordedRunsRead,
+} from '@maintenance/domain/value-objects/digest-read';
 import type {
   LoopedToolCall,
   ToolLoopsRead,
@@ -66,10 +71,9 @@ const looped = (
     tool: 'Bash',
     command: 'npm test',
     input: INPUT,
-    loops: 1,
+    occurrences: 1,
     longest: 4,
     calls: 4,
-    steps: 4,
     cost: { amount: 0.1, currency: 'USD' },
     ...change,
   };
@@ -158,14 +162,13 @@ const settled = (input: {
   });
 
 describe('the retry loop detector', () => {
-  it('finds one tool call repeated 3 or more times in a row on 3 tasks within 14 days, with the input, the loop lengths, steps and cost', () => {
+  it('finds one tool call repeated 3 or more times in a row on 3 tasks within 14 days, with the input, the loop lengths, calls and cost', () => {
     const finding = foundOn([
       ...onTasks(['task_a', 'task_b']),
       looped('task_c', 1, {
-        loops: 2,
+        occurrences: 2,
         longest: 7,
         calls: 10,
-        steps: 11,
         cost: { amount: 0.42, currency: 'USD' },
       }),
     ]);
@@ -194,7 +197,7 @@ describe('the retry loop detector', () => {
         label: 'Calls in a row',
         value: '7, 4 and 4, the longest loop of each run',
       },
-      { label: 'Steps in the loops', value: '19 in 3 runs, 4 per run, median' },
+      { label: 'Calls in the loops', value: '18 in 3 runs, 4 per run, median' },
       { label: 'Cost in the loops', value: '$0.62 over 3 runs' },
     ]);
     expect(factOf(finding, 'Tasks')).toBe('Task C, Task B, Task A');
@@ -202,22 +205,22 @@ describe('the retry loop detector', () => {
       finding.examples.map((each) => [
         each.taskId.value,
         each.note,
-        each.output,
+        each.quote,
       ]),
     ).toEqual([
       [
         'task_c',
-        'Called npm test 7 times in a row on Nov 29, 2 loops with 11 steps and $0.42',
+        'Called npm test 7 times in a row on Nov 29, 10 calls in 2 loops and $0.42',
         INPUT,
       ],
       [
         'task_b',
-        'Called npm test 4 times in a row on Nov 28, 1 loop with 4 steps and $0.10',
+        'Called npm test 4 times in a row on Nov 28, 4 calls in 1 loop and $0.10',
         INPUT,
       ],
       [
         'task_a',
-        'Called npm test 4 times in a row on Nov 28, 1 loop with 4 steps and $0.10',
+        'Called npm test 4 times in a row on Nov 28, 4 calls in 1 loop and $0.10',
         INPUT,
       ],
     ]);
@@ -240,9 +243,9 @@ describe('the retry loop detector', () => {
       'Tool',
       'Loops',
       'Calls in a row',
-      'Steps in the loops',
+      'Calls in the loops',
     ]);
-    expect(finding.examples[0]?.output).toBeNull();
+    expect(finding.examples[0]?.quote).toBeNull();
   });
 
   it('shows the input of the longest loop, cut to 120 characters, and lists at most 10 loop lengths', () => {
@@ -271,7 +274,11 @@ describe('the retry loop detector', () => {
     ).toEqual([]);
     expect(
       found([
-        ...onTasks(['task_a', 'task_b'], { longest: 40, calls: 80, loops: 2 }),
+        ...onTasks(['task_a', 'task_b'], {
+          longest: 40,
+          calls: 80,
+          occurrences: 2,
+        }),
         ...onTasks(['task_a', 'task_b'], { longest: 40, calls: 40 }),
       ]),
     ).toEqual([]);
@@ -333,7 +340,7 @@ describe('the retry loop detector', () => {
       task: fc.constantFrom('a', 'b', 'c', 'd'),
       hoursAgo: fc.integer({ min: 0, max: 500 }),
       command: fc.constantFrom('npm test', 'git status'),
-      loops: fc.integer({ min: 1, max: 4 }),
+      occurrences: fc.integer({ min: 1, max: 4 }),
       longest: fc.integer({ min: 3, max: 9 }),
     });
 
@@ -342,9 +349,9 @@ describe('the retry loop detector', () => {
         const loops = drawn.map((each) =>
           looped(`task_${each.task}`, each.hoursAgo, {
             command: each.command,
-            loops: each.loops,
+            occurrences: each.occurrences,
             longest: each.longest,
-            calls: each.loops * each.longest,
+            calls: each.occurrences * each.longest,
           }),
         );
 
@@ -476,11 +483,10 @@ describe('the looped tool calls of a run', () => {
     command: 'npm test',
     input: INPUT,
     inputKey: INPUT,
-    loops: 1,
+    occurrences: 1,
     longest: 3,
     calls: 3,
     at: NOW,
-    steps: 3,
     cost: { amount: 0.1, currency: 'USD' },
     ...change,
   });
@@ -511,13 +517,13 @@ describe('the looped tool calls of a run', () => {
 
     expect(
       runLoopsOf(RUN, [
-        digestOf(2, [toolLoop({ longest: 5, calls: 5, steps: 6 })]),
+        digestOf(2, [toolLoop({ longest: 5, calls: 5 })]),
         digestOf(1, [
           toolLoop(),
           toolLoop({
             input: other,
             inputKey: other,
-            loops: 2,
+            occurrences: 2,
             longest: 6,
             calls: 9,
             cost: null,
@@ -533,10 +539,9 @@ describe('the looped tool calls of a run', () => {
         tool: 'Bash',
         command: 'npm test',
         input: other,
-        loops: 4,
+        occurrences: 4,
         longest: 6,
         calls: 17,
-        steps: 12,
         cost: null,
       },
       {
@@ -545,12 +550,98 @@ describe('the looped tool calls of a run', () => {
         tool: 'Bash',
         command: 'git status',
         input: status,
-        loops: 1,
+        occurrences: 1,
         longest: 3,
         calls: 3,
-        steps: 3,
         cost: { amount: 0.1, currency: 'USD' },
       },
     ]);
+  });
+});
+
+describe('reading the digests of a station', () => {
+  const RUN = {
+    runId: RunId.of('run_1'),
+    taskId: TaskId.of('task_a'),
+    beganAt: NOW,
+  };
+  const failure: ToolFailure = {
+    tool: 'Bash',
+    command: 'npm test',
+    errorKind: 'Timed out',
+    errorLine: 'Timed out',
+    calls: 1,
+    at: NOW,
+    output: null,
+    stepsAfter: 2,
+    costAfter: null,
+  };
+  const digestOf = (
+    attempt: number,
+    shape: number,
+    state: RunDigestState = 'digested',
+  ): RunDigest =>
+    RunDigest.of({
+      runId: RUN.runId,
+      attempt,
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      taskId: RUN.taskId,
+      recordedAt: NOW,
+      state,
+      shape,
+      failures: state === 'digested' ? [failure] : [],
+      droppedKinds: 0,
+      loops: [],
+      droppedLoopKinds: 0,
+      digestedAt: NOW,
+    });
+  const recorded = (digests: readonly RunDigest[]): RecordedRunsRead => ({
+    kind: 'read',
+    runs: [{ ...RUN, attempts: [1, 2], digests }],
+  });
+  const SINCE = daysAfter(-14);
+
+  it('gives each detector its own minimum digest shape, so an older digest still counts where its shape is enough', () => {
+    const older = recorded([digestOf(1, 5), digestOf(2, 5, 'unreadable')]);
+
+    expect(USAGE_DETECTOR_RULES['failing-tool-call'].digestShape).toBe(5);
+    expect(USAGE_DETECTOR_RULES['retry-loop'].digestShape).toBe(DIGEST_SHAPE);
+    expect(FAILING_TOOL_CALL_DETECTION.readOf(older, SINCE)).toMatchObject({
+      kind: 'read',
+      runs: [{ beganAt: NOW, attempts: 2, unread: 1 }],
+      items: [{ errorKind: 'Timed out', calls: 1 }],
+    });
+    expect(RETRY_LOOP_DETECTION.readOf(older, SINCE)).toEqual({
+      kind: 'undigested',
+    });
+    expect(
+      RETRY_LOOP_DETECTION.readOf(
+        recorded([digestOf(1, DIGEST_SHAPE), digestOf(2, DIGEST_SHAPE)]),
+        SINCE,
+      ),
+    ).toEqual({
+      kind: 'read',
+      runs: [{ beganAt: NOW, attempts: 2, unread: 0 }],
+      items: [],
+    });
+  });
+
+  it('reads an attempt with no digest as undigested, leaves out runs before its own window, and passes a cut on', () => {
+    expect(
+      FAILING_TOOL_CALL_DETECTION.readOf(recorded([digestOf(1, 5)]), SINCE),
+    ).toEqual({ kind: 'undigested' });
+    expect(
+      FAILING_TOOL_CALL_DETECTION.readOf(
+        recorded([digestOf(1, 5)]),
+        daysAfter(1),
+      ),
+    ).toEqual({ kind: 'read', runs: [], items: [] });
+    expect(
+      RETRY_LOOP_DETECTION.readOf(
+        { kind: 'cut', cap: { most: 2_000, of: 'runs' } },
+        SINCE,
+      ),
+    ).toEqual({ kind: 'cut', cap: { most: 2_000, of: 'runs' } });
   });
 });

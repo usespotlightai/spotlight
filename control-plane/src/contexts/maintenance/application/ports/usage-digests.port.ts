@@ -1,5 +1,7 @@
 import type { UsageRunsPlace } from '@maintenance/application/ports/usage-runs.port';
-import type { UsageDigestRead } from '@maintenance/domain/value-objects/digest-read';
+import type { RecordedRunsRead } from '@maintenance/domain/value-objects/digest-read';
+
+export const USAGE_DIGESTS = Symbol('MAINTENANCE_USAGE_DIGESTS');
 
 export interface UsageDigestsRead {
   readonly after: Date;
@@ -7,9 +9,9 @@ export interface UsageDigestsRead {
   readonly runs: number;
 }
 
-export interface UsageDigestsPort<Item> {
+export interface UsageDigestsPort {
   between(
     place: UsageRunsPlace,
     read: UsageDigestsRead,
-  ): Promise<UsageDigestRead<Item>>;
+  ): Promise<RecordedRunsRead>;
 }

@@ -257,7 +257,7 @@ const findingOf = (input: {
       taskId: each.taskId,
       beganAt: each.beganAt,
       note: exampleNoteOf(each),
-      output: null,
+      quote: null,
     })),
     namedTasks: [],
   });

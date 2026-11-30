@@ -236,8 +236,8 @@ describe('the checks after hand-over detector', () => {
       'task_c',
       'task_b',
     ]);
-    expect(finding.examples[0].output).toBeNull();
-    expect(finding.examples[1].output).toBe(
+    expect(finding.examples[0].quote).toBeNull();
+    expect(finding.examples[1].quote).toBe(
       'FAIL src/settings.spec.ts on task_b',
     );
   });

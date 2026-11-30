@@ -1,3 +1,4 @@
+import type { RunDigest } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
@@ -6,6 +7,20 @@ export interface DigestedRun {
   readonly taskId: TaskId;
   readonly beganAt: Date;
 }
+
+export interface RecordedRun extends DigestedRun {
+  readonly attempts: readonly number[];
+  readonly digests: readonly RunDigest[];
+}
+
+interface DigestCap {
+  readonly most: number;
+  readonly of: 'runs';
+}
+
+export type RecordedRunsRead =
+  | { readonly kind: 'read'; readonly runs: readonly RecordedRun[] }
+  | { readonly kind: 'cut'; readonly cap: DigestCap };
 
 export interface ReadRun {
   readonly beganAt: Date;
@@ -19,8 +34,5 @@ export type UsageDigestRead<Item> =
       readonly runs: readonly ReadRun[];
       readonly items: readonly Item[];
     }
-  | {
-      readonly kind: 'cut';
-      readonly cap: { readonly most: number; readonly of: 'runs' };
-    }
+  | { readonly kind: 'cut'; readonly cap: DigestCap }
   | { readonly kind: 'undigested' };

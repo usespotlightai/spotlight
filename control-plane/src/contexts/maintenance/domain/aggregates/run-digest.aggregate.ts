@@ -47,11 +47,10 @@ export interface ToolLoop {
   readonly command: string | null;
   readonly input: string | null;
   readonly inputKey: string;
-  readonly loops: number;
+  readonly occurrences: number;
   readonly longest: number;
   readonly calls: number;
   readonly at: Date;
-  readonly steps: number;
   readonly cost: SpentCost | null;
 }
 
@@ -119,12 +118,11 @@ const loopFits = (loop: ToolLoop): boolean =>
   (loop.command === null || named(loop.command, DIGEST_LIMITS.command)) &&
   (loop.input === null || named(loop.input, DIGEST_LIMITS.input)) &&
   loop.inputKey.length <= DIGEST_LIMITS.inputKey &&
-  counted(loop.loops, 1) &&
+  counted(loop.occurrences, 1) &&
   counted(loop.longest, LOOP_LENGTH) &&
   counted(loop.calls, loop.longest) &&
-  loop.calls >= loop.loops * LOOP_LENGTH &&
-  loop.calls <= loop.longest * loop.loops &&
-  counted(loop.steps, 0) &&
+  loop.calls >= loop.occurrences * LOOP_LENGTH &&
+  loop.calls <= loop.longest * loop.occurrences &&
   !Number.isNaN(loop.at.getTime()) &&
   isCost(loop.cost);
 
@@ -230,7 +228,7 @@ export class RunDigest implements RunDigestParts {
 
     if (!parts.loops.every(loopFits)) {
       throw new InvalidRunDigestError(
-        `names the tool and input of each loop within their limits, counts loops of ${LOOP_LENGTH} or more calls, and spends no negative steps or cost in them`,
+        `names the tool and input of each loop within their limits, counts loops of ${LOOP_LENGTH} or more calls, and spends no negative cost in them`,
       );
     }
 
@@ -267,11 +265,11 @@ export class RunDigest implements RunDigestParts {
   }
 
   supersedes(stored: StoredRunDigest): boolean {
-    if (stored.state === 'digested' && this.state !== 'digested') {
-      return false;
+    if (stored.shape !== this.shape) {
+      return stored.shape < this.shape;
     }
 
-    return stored.shape < this.shape || stored.state !== this.state;
+    return stored.state !== 'digested' && stored.state !== this.state;
   }
 
   replacing(stored: { readonly version: number }): RunDigest {

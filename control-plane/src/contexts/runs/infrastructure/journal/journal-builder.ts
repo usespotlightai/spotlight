@@ -810,11 +810,13 @@ export class JournalBuilder {
         ? [this.trailCallOf(step, itemAt(positions, index) ?? 0)]
         : [],
     );
-    const delegated = [...this.#subagents.values()].flatMap(({ at, journal }) =>
-      journal.trail().calls.map((call) => ({
-        ...call,
-        step: itemAt(positions, at) ?? 0,
-      })),
+    const delegated = [...this.#subagents.entries()].flatMap(
+      ([agent, { at, journal }]) =>
+        journal.trail().calls.map((call) => ({
+          ...call,
+          agent: call.agent ?? agent,
+          step: itemAt(positions, at) ?? 0,
+        })),
     );
 
     return {
@@ -840,11 +842,13 @@ export class JournalBuilder {
 
     return {
       step: position,
+      agent: null,
       server: tool.server,
       tool: tool.tool,
       kind: step.tool,
       title: step.text,
       input: trailInput(step.input),
+      inputCut: step.input !== null && step.input.length > TRAIL_CUT.limit,
       output: step.trailDetail ?? step.trailOutput,
       ending: callEndingOf(
         step.status,

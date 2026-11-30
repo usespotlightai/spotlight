@@ -61,7 +61,7 @@ export interface UsageFindingColumn {
     readonly taskId: string;
     readonly beganAt: string;
     readonly note: string;
-    readonly output: string | null;
+    readonly quote: string | null;
   }[];
   readonly namedTasks: readonly {
     readonly taskId: string;
@@ -273,11 +273,10 @@ export interface ToolLoopColumn {
   readonly command: string | null;
   readonly input: string | null;
   readonly inputKey: string;
-  readonly loops: number;
+  readonly occurrences: number;
   readonly longest: number;
   readonly calls: number;
   readonly at: string;
-  readonly steps: number;
   readonly cost: {
     readonly amount: number;
     readonly currency: string;

@@ -69,6 +69,7 @@ export type DigestDetector = (typeof DIGEST_DETECTORS)[number];
 interface DigestDetectorRule extends UsageDetectorRule {
   readonly evidence: Required<UsageEvidenceMinimum>;
   readonly settle: TimeSettleWindow;
+  readonly digestShape: number;
 }
 
 export const USAGE_DETECTOR_RULES = {
@@ -101,6 +102,7 @@ export const USAGE_DETECTOR_RULES = {
     subject: 'tool',
     evidence: { runs: 3, tasks: 3, mostUnread: 0.25 },
     settle: { kind: 'time', withinMs: 14 * DAY_MS },
+    digestShape: 5,
   },
   'ineffective-memory': {
     type: 'memory',
@@ -113,6 +115,7 @@ export const USAGE_DETECTOR_RULES = {
     subject: 'tool',
     evidence: { runs: 3, tasks: 3, mostUnread: 0.25 },
     settle: { kind: 'time', withinMs: 14 * DAY_MS },
+    digestShape: 6,
   },
 } as const satisfies Readonly<Record<UsageDetector, UsageDetectorRule>> &
   Readonly<Record<UsageRunsDetector, UsageRunsDetectorRule>> &
