@@ -1,5 +1,6 @@
 import type { CompleteRunCommand } from '@runs/application/commands/runner.commands';
 import type { RunFileFacts } from '@runs/application/ports/run-files.port';
+import type { UsageLimitHoldsPort } from '@runs/application/ports/usage-limit-holds.port';
 import type { RunFileSources } from '@runs/application/services/run-file-sources.service';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
@@ -11,6 +12,7 @@ import { HandoverReport } from '@runs/domain/value-objects/handover-report.vo';
 import { Handover } from '@runs/domain/value-objects/handover.vo';
 import { HarnessSession } from '@runs/domain/value-objects/harness-session.vo';
 import { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
+import { UsageLimit } from '@runs/domain/value-objects/usage-limit.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
@@ -31,6 +33,7 @@ export class CompleteRunHandler implements CommandHandlerPort<
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
     private readonly files: RunFileSources,
+    private readonly usageLimits: UsageLimitHoldsPort,
   ) {}
 
   async execute(command: CompleteRunCommand): Promise<void> {
@@ -53,6 +56,17 @@ export class CompleteRunHandler implements CommandHandlerPort<
             setupFailed: command.setupFailed,
             detail: command.message,
           });
+      const now = this.clock.now();
+      const limit =
+        outcome.failure?.code === 'exited'
+          ? UsageLimit.foundIn(outcome.detail, now)
+          : null;
+
+      if (limit) {
+        await this.heldForUsageLimit(runId, runnerId, limit, now);
+        return;
+      }
+
       const run = await this.found(runId);
       const files = outcome.handsOver
         ? await this.handedOverBy(run, command.handover?.attachments ?? [])
@@ -84,6 +98,28 @@ export class CompleteRunHandler implements CommandHandlerPort<
     }
   }
 
+  // The harness account hit its usage limit. The run waits for the reset instead of failing, and so does every other run of the harness in the workspace. A run that was asked to stop ends, but the limit holds the others all the same.
+  private async heldForUsageLimit(
+    runId: RunId,
+    runnerId: RunnerId,
+    limit: UsageLimit,
+    now: Date,
+  ): Promise<void> {
+    await this.changed(
+      runId,
+      (current) => current.heldForUsageLimit(runnerId, limit, now),
+      async (held) => {
+        await this.usageLimits.hold({
+          workspaceId: held.workspaceId,
+          harness: held.harness,
+          limit,
+          runId: held.id,
+          at: now,
+        });
+      },
+    );
+  }
+
   private async handedOverBy(
     run: Run,
     ids: readonly string[],
@@ -105,13 +141,18 @@ export class CompleteRunHandler implements CommandHandlerPort<
     return run;
   }
 
-  private async changed(runId: RunId, change: (run: Run) => Run): Promise<Run> {
+  private async changed(
+    runId: RunId,
+    change: (run: Run) => Run,
+    after: (run: Run) => Promise<void> = async () => {},
+  ): Promise<Run> {
     for (let attempt = 1; ; attempt++) {
       try {
         return await this.transaction.inTransaction(async () => {
           const changed = change(await this.found(runId));
 
           await this.runs.save(changed);
+          await after(changed);
 
           return changed;
         });

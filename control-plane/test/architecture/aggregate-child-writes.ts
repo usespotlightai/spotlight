@@ -243,6 +243,12 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
       'contexts/work/infrastructure/persistence/drizzle/ledgers/turn-retakes.ledger.ts',
     ],
   },
+  usage_limit_hold: {
+    why: 'Runs ledger of the harness accounts of a workspace that hit their usage limit, which holds their runs off the queue until the limit resets',
+    writers: [
+      'contexts/runs/infrastructure/persistence/drizzle/ledgers/usage-limit-holds.ledger.ts',
+    ],
+  },
   used_token: {
     why: 'Runners ledger of spent single-use tokens',
     writers: [

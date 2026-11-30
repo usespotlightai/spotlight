@@ -48,6 +48,9 @@ export const WAIT_REASONS = [
 
 export type WaitReason = (typeof WAIT_REASONS)[number];
 
+// Why a queued run waits, as people see it: one of the reasons Spotlight provisions no runner, or that the harness account of its workspace hit its usage limit (usage-limit), which no runner can help.
+type RunWaitReason = WaitReason | 'usage-limit';
+
 // The hosts that a run waits for while none of them reports in.
 export interface QuietHosts {
   readonly hosts: readonly string[];
@@ -55,21 +58,30 @@ export interface QuietHosts {
   readonly since: Date | null;
 }
 
-// Why a queued run waits. Quiet names the hosts for hosts-offline, and only for it.
+// Why Spotlight provisions no runner for a queued run.
+export type RunnerWaitCause = WaitCause & { readonly reason: WaitReason };
+
+// Why a queued run waits. Quiet names the hosts for hosts-offline, and only for it; resumesAt says when a usage limit resets, and only for usage-limit.
 export interface WaitCause {
-  readonly reason: WaitReason;
+  readonly reason: RunWaitReason;
   readonly quiet: QuietHosts | null;
+  readonly resumesAt: Date | null;
 }
 
 export const WaitCauses = {
   // The run waits for hosts that are all offline.
-  hostsOffline(quiet: QuietHosts): WaitCause {
-    return { reason: 'hosts-offline', quiet };
+  hostsOffline(quiet: QuietHosts): RunnerWaitCause {
+    return { reason: 'hosts-offline', quiet, resumesAt: null };
   },
 
   // The run waits for another reason, which names no hosts.
-  of(reason: Exclude<WaitReason, 'hosts-offline'>): WaitCause {
-    return { reason, quiet: null };
+  of(reason: Exclude<WaitReason, 'hosts-offline'>): RunnerWaitCause {
+    return { reason, quiet: null, resumesAt: null };
+  },
+
+  // The harness account of the run's workspace hit its usage limit, which resets at a time.
+  usageLimit(resumesAt: Date): WaitCause {
+    return { reason: 'usage-limit', quiet: null, resumesAt };
   },
 
   // A cause as Spotlight kept it. A hosts-offline wait kept without its hosts names none.
@@ -77,7 +89,7 @@ export const WaitCauses = {
     readonly reason: WaitReason;
     readonly hosts: readonly string[] | null;
     readonly since: Date | null;
-  }): WaitCause {
+  }): RunnerWaitCause {
     return input.reason === 'hosts-offline'
       ? WaitCauses.hostsOffline({
           hosts: input.hosts ?? [],
@@ -112,5 +124,10 @@ export const currentWait = (
   run.state === 'queued' &&
   !run.reserved &&
   wait.queuedAt.getTime() === run.queuedAt.getTime()
-    ? { reason: wait.reason, quiet: wait.quiet, since: wait.since }
+    ? {
+        reason: wait.reason,
+        quiet: wait.quiet,
+        resumesAt: wait.resumesAt,
+        since: wait.since,
+      }
     : null;

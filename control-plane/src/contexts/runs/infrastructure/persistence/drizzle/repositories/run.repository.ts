@@ -48,6 +48,7 @@ import {
   claimedAfter,
   keyOf,
   leasedRequestersAmong,
+  notHeldForUsageLimitAt,
   withLeasedRequesters,
 } from '@runs/infrastructure/persistence/drizzle/run-queue.sql';
 import { RunRequesterPersistence } from '@runs/infrastructure/persistence/drizzle/run-requester.persistence';
@@ -200,6 +201,7 @@ export class DrizzleRunRepository implements RunRepository {
                 lte(run.reservedUntil, now),
               ),
           or(isNull(run.claimableFrom), lte(run.claimableFrom, now)),
+          notHeldForUsageLimitAt(now),
           placementMatches(run.placement, run.placementImage, by.offer),
           routedBy(by.sandbox),
           page.after ? claimedAfter(page.after) : undefined,

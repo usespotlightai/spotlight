@@ -6,7 +6,7 @@ import {
 } from '@runs/domain/services/pool-fit';
 import {
   type QuietHosts,
-  type WaitCause,
+  type RunnerWaitCause,
   WaitCauses,
 } from '@runs/domain/value-objects/run-waiting';
 import type { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
@@ -108,7 +108,7 @@ export const waitReasonFor = (
   pools: readonly PoolOnOffer[],
   hostOffers: readonly HostOffer[],
   needs: WorkNeeds,
-): WaitCause => {
+): RunnerWaitCause => {
   const fits = (offer: Offer): boolean => poolFits(placement, offer, needs);
   const hosts = hostOffers.filter(fits);
 

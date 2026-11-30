@@ -66,6 +66,7 @@ import {
   StartingPoint,
 } from '@runs/domain/value-objects/starting-point.vo';
 import { TimeSpent } from '@runs/domain/value-objects/time-spent.vo';
+import type { UsageLimit } from '@runs/domain/value-objects/usage-limit.vo';
 import { WarmFingerprint } from '@runs/domain/value-objects/warm-fingerprint.vo';
 import type { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-copy-archive-id.vo';
 import type {
@@ -1128,6 +1129,26 @@ export class Run extends EventRecorder {
     asked.record(new RunAskedAPerson(this.id, this.workspaceId, by));
 
     return asked;
+  }
+
+  // The harness account hit its usage limit: the run did nothing wrong, so it waits on the queue until the limit resets and then runs again, instead of failing.
+  heldForUsageLimit(by: RunnerId, limit: UsageLimit, now: Date): Run {
+    this.requireLeasedBy(by, 'hold');
+
+    if (this.stopRequested) {
+      return this.endedAsStopped(by, now);
+    }
+
+    // The attempt reported its end, like a turn: its journal stays the run's, and it does not count as a lost lease.
+    const held = this.with({
+      suspendedAttempts: [...this.suspendedAttempts, this.attempt],
+    })
+      .backOnTheQueue(now)
+      .with({ requeueCount: RequeueCount.heldUntil(limit.resetsAt) });
+
+    held.record(new RunRequeued(this.id, this.workspaceId, by));
+
+    return held;
   }
 
   reportTurn(

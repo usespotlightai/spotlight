@@ -7715,6 +7715,47 @@
         ]
       }
     },
+    "/workspaces/{slug}/usage-limits": {
+      "get": {
+        "operationId": "listUsageLimits",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "acme",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UsageLimitResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such workspace for this caller"
+          }
+        },
+        "summary": "List the harness accounts whose usage limit paused agent work in the workspace, until they reset",
+        "tags": [
+          "harnesses"
+        ]
+      }
+    },
     "/admin/run-usage/announce": {
       "post": {
         "description": "Spotlight announces the usage of each ended run once, when it records it. Replays, searches and Insights count the usage from that announcement. This announces again the usage of the ended runs that Spotlight recorded at or after since, at most limit runs a call, in the order Spotlight recorded their usage, then by run ID. A run whose stored row cannot be read is skipped, logged and not counted in announced. Pass the next of the answer as after to announce the next runs, until next is null. Each of them counts a run once, so a run that they counted before stays as it is. The event webhook gets each announcement too: a receiver drops a repeat by its runId and attempt. Use it after a deploy that changed how Spotlight announces usage, with since a little before the deploy started. Use it too after repairing a stored run that Spotlight could not read: Spotlight recorded that run’s usage as unknown without announcing it, and its replay waits until it is announced. Give since a little before the time of the error that Spotlight logged for the run.",
@@ -29216,6 +29257,46 @@
           "efforts"
         ]
       },
+      "UsageLimitResponseDto": {
+        "type": "object",
+        "properties": {
+          "harness": {
+            "type": "string",
+            "example": "claude-code"
+          },
+          "harnessName": {
+            "type": "string",
+            "example": "Claude Code"
+          },
+          "message": {
+            "type": "string",
+            "example": "You've hit your weekly limit · resets 3pm (UTC)",
+            "description": "What the harness said when a run hit the limit"
+          },
+          "resetsAt": {
+            "type": "string",
+            "example": "2026-11-30T15:00:00.000Z",
+            "description": "When the limit resets. Runs of this harness in the workspace wait until then, and start again on their own."
+          },
+          "resetKnown": {
+            "type": "boolean",
+            "description": "Whether the harness named the reset time; when it did not, Spotlight tries again after a short hold"
+          },
+          "since": {
+            "type": "string",
+            "example": "2026-11-30T03:11:12.875Z",
+            "description": "When a run first hit the limit"
+          }
+        },
+        "required": [
+          "harness",
+          "harnessName",
+          "message",
+          "resetsAt",
+          "resetKnown",
+          "since"
+        ]
+      },
       "AnnounceRunUsageRequestDto": {
         "type": "object",
         "properties": {
@@ -31745,10 +31826,11 @@
               "hosts-offline",
               "no-pool-has-room",
               "platform-pool-not-allowed",
-              "no-pool-matches"
+              "no-pool-matches",
+              "usage-limit"
             ],
             "example": "no-pool-has-room",
-            "description": "Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), or no pool fits it (no-pool-matches)"
+            "description": "Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), no pool fits it (no-pool-matches), or the harness account of the workspace hit its usage limit and the run starts once it resets (usage-limit)"
           },
           "since": {
             "type": "string",
@@ -31764,12 +31846,19 @@
                 "$ref": "#/components/schemas/QuietHostsResponseDto"
               }
             ]
+          },
+          "resumesAt": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-11-30T15:00:00.000Z",
+            "description": "When the usage limit it waits for resets, after which it starts on its own; set for usage-limit"
           }
         },
         "required": [
           "reason",
           "since",
-          "quiet"
+          "quiet",
+          "resumesAt"
         ]
       },
       "InboxChatResponseDto": {

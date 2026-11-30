@@ -5,8 +5,11 @@ import type {
   RunFileFacts,
   RunFileSource,
 } from '@runs/application/ports/run-files.port';
+import type { UsageLimitHoldsPort } from '@runs/application/ports/usage-limit-holds.port';
 import { Run } from '@runs/domain/aggregates/run.aggregate';
 import { claimer, orderedFor } from '@runs/domain/aggregates/run.fake-spec';
+import { RunEnded } from '@runs/domain/events/run-ended.event';
+import { RunRequeued } from '@runs/domain/events/run-requeued.event';
 import { RunSuspended } from '@runs/domain/events/run-suspended.event';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
@@ -15,6 +18,7 @@ import { HandoverReport } from '@runs/domain/value-objects/handover-report.vo';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
 import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
+import { UsageLimit } from '@runs/domain/value-objects/usage-limit.vo';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -70,9 +74,19 @@ const attaching = (owner = 'requester') => {
   };
 };
 
+const holdsNoLimit = partial<UsageLimitHoldsPort>({
+  hold: async () => {
+    throw new Error('no usage limit was hit');
+  },
+});
+
 const completing = (
   save: (run: Run) => Promise<void>,
-  stored: { run?: () => Run; files?: RunFileSource } = {},
+  stored: {
+    run?: () => Run;
+    files?: RunFileSource;
+    usageLimits?: UsageLimitHoldsPort;
+  } = {},
 ) =>
   new CompleteRunHandler(
     partial<RunRepository>({
@@ -84,6 +98,7 @@ const completing = (
     }),
     { now: () => NOW, sleep: async () => {} },
     stored.files ? runFilesFrom(stored.files) : runFilesFrom(),
+    stored.usageLimits ?? holdsNoLimit,
   );
 
 const chatRun = () =>
@@ -317,5 +332,127 @@ describe('CompleteRunHandler', () => {
         }),
       ),
     ).rejects.toMatchObject({ kind: 'conflict' });
+  });
+
+  describe('when the harness account hits its usage limit', () => {
+    const limited = new CompleteRunCommand(
+      'run_1',
+      'runner_1',
+      1,
+      true,
+      "Internal error: You've hit your weekly limit · resets 3pm (UTC)",
+    );
+
+    const holding = () => {
+      const holds: Parameters<UsageLimitHoldsPort['hold']>[0][] = [];
+
+      return {
+        holds,
+        port: partial<UsageLimitHoldsPort>({
+          hold: async (input) => void holds.push(input),
+        }),
+      };
+    };
+
+    it('puts the run back on the queue until the limit resets, without ending it or asking anyone', async () => {
+      const saved: Run[] = [];
+      const { port } = holding();
+
+      await completing(async (run) => void saved.push(run), {
+        usageLimits: port,
+      }).execute(limited);
+
+      expect(saved).toHaveLength(1);
+      const run = saved[0];
+      expect(run.state).toBe('queued');
+      expect(run.hasEnded).toBe(false);
+      expect(run.outcome).toBeNull();
+      expect(run.claimedBy).toBeNull();
+      expect(run.claimableAt(new Date('2026-09-17T14:59:59.000Z'))).toBe(false);
+      expect(run.claimableAt(new Date('2026-09-17T15:00:00.000Z'))).toBe(true);
+      expect(run.attempt.number).toBe(2);
+      const events = run.pullEvents();
+      expect(events.some((each) => each instanceof RunEnded)).toBe(false);
+      expect(events.some((each) => each instanceof RunRequeued)).toBe(true);
+    });
+
+    it('holds every run of the harness in the workspace until the reset', async () => {
+      const { holds, port } = holding();
+
+      await completing(async () => {}, { usageLimits: port }).execute(limited);
+
+      expect(holds).toHaveLength(1);
+      expect(holds[0].workspaceId.value).toBe('ws_1');
+      expect(holds[0].harness.value).toBe('dev');
+      expect(holds[0].runId.value).toBe('run_1');
+      expect(holds[0].at).toEqual(NOW);
+      expect(holds[0].limit.resetsAt.toISOString()).toBe(
+        '2026-09-17T15:00:00.000Z',
+      );
+    });
+
+    it('holds a chat’s run the same way, which would otherwise end at once', async () => {
+      const saved: Run[] = [];
+      const { holds, port } = holding();
+
+      await completing(async (run) => void saved.push(run), {
+        run: chatRun,
+        usageLimits: port,
+      }).execute(limited);
+
+      expect(saved[0]?.state).toBe('queued');
+      expect(holds).toHaveLength(1);
+    });
+
+    it('does not count the attempts it held as lost leases', () => {
+      const limit = UsageLimit.foundIn(limited.message, NOW);
+      const runner = RunnerId.of('runner_1');
+      const reset = new Date('2026-09-17T15:00:00.000Z');
+
+      if (!limit) {
+        throw new Error('the limit was not recognised');
+      }
+
+      let run = leased();
+      for (let each = 0; each < 3; each++) {
+        run = run
+          .heldForUsageLimit(runner, limit, NOW)
+          .claim(claimer(runner), reset);
+      }
+
+      expect(run.attempt.number).toBe(4);
+      expect(run.expireLease(new Date('2026-09-18T00:00:00.000Z')).state).toBe(
+        'queued',
+      );
+    });
+
+    it('still fails a run whose agent failed for another reason', async () => {
+      const saved: Run[] = [];
+
+      await completing(async (run) => void saved.push(run)).execute(
+        new CompleteRunCommand(
+          'run_1',
+          'runner_1',
+          1,
+          true,
+          'Internal error: API Error: 429 rate limit exceeded',
+        ),
+      );
+
+      expect(saved[0]?.state).toBe('failed');
+    });
+
+    it('ends a run that was asked to stop, and still holds the others', async () => {
+      const saved: Run[] = [];
+      const { holds, port } = holding();
+
+      await completing(async (run) => void saved.push(run), {
+        run: () => leased().requestStop(NOW),
+        usageLimits: port,
+      }).execute(limited);
+
+      expect(saved[0]?.hasEnded).toBe(true);
+      expect(holds).toHaveLength(1);
+    });
   });
 });

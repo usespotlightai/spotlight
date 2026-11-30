@@ -21,6 +21,7 @@ import { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import { RunEnded } from '@runs/domain/events/run-ended.event';
 import { RunExhausted } from '@runs/domain/events/run-exhausted.event';
 import { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
+import { DrizzleUsageLimitHolds } from '@runs/infrastructure/persistence/drizzle/ledgers/usage-limit-holds.ledger';
 import { DrizzleRunRepository } from '@runs/infrastructure/persistence/drizzle/repositories/run.repository';
 import { TranslatedDomainError } from '@shared-kernel/application/errors/translated-domain-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -158,6 +159,7 @@ const performed = async (runId: string, each: Action): Promise<void> => {
     context,
     clock,
     partial<RunFileSources>({}),
+    new DrizzleUsageLimitHolds(context),
   );
 
   switch (each.kind) {

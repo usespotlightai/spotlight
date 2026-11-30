@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useMatch, useParams } from 'react-router';
 
 import { SettingUpWorkspace } from '@/components/features/onboarding/SettingUpWorkspace';
+import { AgentWorkPaused } from '@/components/features/runs/AgentWorkPaused';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { PageNotice } from '@/components/shared/PageNotice';
 import { CommandPalette } from '@/components/shell/command/CommandPalette';
@@ -156,6 +157,7 @@ export function Workspace({ pages }: WorkspaceProps) {
             )
           }
           tabs={strip}
+          notice={<AgentWorkPaused slug={slug} />}
           focused={tabs.panes.left === tabs.activeId ? 'main' : 'split'}
           onCollapse={(section) =>
             tabs.hidePane(section === 'main' ? 'left' : 'right')

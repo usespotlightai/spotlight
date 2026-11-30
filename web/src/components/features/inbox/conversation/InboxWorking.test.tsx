@@ -11,6 +11,7 @@ vi.mock('@/hooks/api/useWorkspace', () => ({
 
 const OFFLINE: RunWaiting = {
   reason: 'hosts-offline',
+  resumesAt: null,
   since: '2026-09-14T08:31:00.000Z',
   quiet: { hosts: ['dev-host'], since: '2026-09-14T08:30:00.000Z' },
 };
@@ -64,6 +65,7 @@ describe('InboxWorking', () => {
   it('waits for a free runner while the hosts are only busy', () => {
     working('queued', {
       reason: 'hosts-pull',
+      resumesAt: null,
       since: OFFLINE.since,
       quiet: null,
     });
@@ -71,6 +73,22 @@ describe('InboxWorking', () => {
     expect(
       screen.getByText('Queued. Triage starts when a runner is free.'),
     ).toBeInTheDocument();
+  });
+
+  it('says the task waits for the usage limit to reset, not that it failed', () => {
+    working('queued', {
+      reason: 'usage-limit',
+      resumesAt: '2026-09-14T15:00:00.000Z',
+      since: OFFLINE.since,
+      quiet: null,
+    });
+
+    expect(
+      screen.getByText(
+        /^Waiting for the usage limit to reset\. Starts again at (Sep 14, )?15:00 UTC\.$/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/when a runner is free/)).not.toBeInTheDocument();
   });
 
   it('says nothing of the hosts once the run is under way', () => {

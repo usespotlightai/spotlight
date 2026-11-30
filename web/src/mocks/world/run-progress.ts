@@ -46,7 +46,7 @@ export const waitingFor = (
           state: 'queued',
           progress: 'queued',
           exitCode: null,
-          waiting: { reason, since, quiet: null },
+          waiting: { reason, since, quiet: null, resumesAt: null },
         },
         ...before,
       ]

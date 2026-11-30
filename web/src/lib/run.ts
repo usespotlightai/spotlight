@@ -107,6 +107,8 @@ const WAIT_REASONS: Readonly<Record<WaitReason, string>> = {
     'Only the platform pool can take this run, and the operator of this deployment does not let it take this kind of run.',
   'no-pool-matches':
     'No pool can take this run. Add a pool that has the labels and the image that the run needs.',
+  'usage-limit':
+    'The agent account of this workspace hit its usage limit. The run starts again on its own when the limit resets.',
 };
 
 export const waitReason = (

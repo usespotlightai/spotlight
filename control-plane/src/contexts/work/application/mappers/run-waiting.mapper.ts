@@ -11,6 +11,7 @@ export const RunWaitingMapper = {
           hosts: waiting.quiet.hosts,
           since: waiting.quiet.since?.toISOString() ?? null,
         },
+        resumesAt: waiting.resumesAt?.toISOString() ?? null,
       }
     );
   },

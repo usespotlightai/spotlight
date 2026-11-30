@@ -16,6 +16,7 @@ import {
   run,
   runWait,
 } from '@runs/infrastructure/persistence/drizzle/schemas/run.schema';
+import { usageLimitHold } from '@runs/infrastructure/persistence/drizzle/schemas/usage-limit-hold.schema';
 import { workingCopyArchive } from '@runs/infrastructure/persistence/drizzle/schemas/working-copy-archive.schema';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -30,6 +31,7 @@ import {
   isNotNull,
   lt,
   or,
+  sql,
 } from 'drizzle-orm';
 
 @Injectable()
@@ -61,16 +63,58 @@ export class DrizzleRunFactsReader implements RunFactsReaderPort {
       .select()
       .from(runWait)
       .where(inArray(runWait.runId, wanted));
+    const held = await this.heldForUsageLimit(wanted);
+
+    return [
+      ...held,
+      ...rows
+        .filter((row) => !held.some((each) => each.runId.value === row.runId))
+        .map((row) => ({
+          runId: RunId.of(row.runId),
+          ...WaitCauses.restored({
+            reason: row.reason,
+            hosts: row.quietHosts,
+            since: row.quietSince,
+          }),
+          queuedAt: row.queuedAt,
+          since: row.since,
+        })),
+    ];
+  }
+
+  // Queued runs whose harness account hit a usage limit that has not reset: they wait for it whatever else they would wait for.
+  private async heldForUsageLimit(
+    wanted: readonly string[],
+  ): Promise<readonly (QueuedRunWait & { readonly runId: RunId })[]> {
+    const rows = await this.context.db
+      .select({
+        runId: run.id,
+        queuedAt: run.queuedAt,
+        resetsAt: usageLimitHold.resetsAt,
+        hitAt: usageLimitHold.hitAt,
+      })
+      .from(run)
+      .innerJoin(
+        usageLimitHold,
+        and(
+          eq(usageLimitHold.workspaceId, run.workspaceId),
+          eq(usageLimitHold.harness, run.harness),
+        ),
+      )
+      .where(
+        and(
+          inArray(run.id, [...wanted]),
+          eq(run.state, 'queued'),
+          gt(usageLimitHold.resetsAt, sql`now()`),
+        ),
+      );
 
     return rows.map((row) => ({
       runId: RunId.of(row.runId),
-      ...WaitCauses.restored({
-        reason: row.reason,
-        hosts: row.quietHosts,
-        since: row.quietSince,
-      }),
+      ...WaitCauses.usageLimit(row.resetsAt),
       queuedAt: row.queuedAt,
-      since: row.since,
+      since:
+        row.hitAt.getTime() > row.queuedAt.getTime() ? row.hitAt : row.queuedAt,
     }));
   }
 

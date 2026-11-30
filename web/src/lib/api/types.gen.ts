@@ -1998,6 +1998,27 @@ export type HarnessResponseDto = {
   efforts: Array<string>;
 };
 
+export type UsageLimitResponseDto = {
+  harness: string;
+  harnessName: string;
+  /**
+   * What the harness said when a run hit the limit
+   */
+  message: string;
+  /**
+   * When the limit resets. Runs of this harness in the workspace wait until then, and start again on their own.
+   */
+  resetsAt: string;
+  /**
+   * Whether the harness named the reset time; when it did not, Spotlight tries again after a short hold
+   */
+  resetKnown: boolean;
+  /**
+   * When a run first hit the limit
+   */
+  since: string;
+};
+
 export type AnnounceRunUsageRequestDto = {
   /**
    * Announce the usage of the ended runs whose usage Spotlight recorded at or after this time, as an ISO 8601 time
@@ -3091,9 +3112,9 @@ export type QuietHostsResponseDto = {
 
 export type RunWaitingResponseDto = {
   /**
-   * Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), or no pool fits it (no-pool-matches)
+   * Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), no pool fits it (no-pool-matches), or the harness account of the workspace hit its usage limit and the run starts once it resets (usage-limit)
    */
-  reason: 'hosts-pull' | 'hosts-offline' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-matches';
+  reason: 'hosts-pull' | 'hosts-offline' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-matches' | 'usage-limit';
   /**
    * When Spotlight first saw this reason since the run was last queued
    */
@@ -3102,6 +3123,10 @@ export type RunWaitingResponseDto = {
    * The offline hosts it waits for; set for hosts-offline
    */
   quiet: QuietHostsResponseDto | null;
+  /**
+   * When the usage limit it waits for resets, after which it starts on its own; set for usage-limit
+   */
+  resumesAt: string | null;
 };
 
 export type InboxChatResponseDto = {
@@ -14880,6 +14905,32 @@ export type ListHarnessesResponses = {
 };
 
 export type ListHarnessesResponse = ListHarnessesResponses[keyof ListHarnessesResponses];
+
+export type ListUsageLimitsData = {
+  body?: never;
+  path: {
+    slug: string;
+  };
+  query?: never;
+  url: '/workspaces/{slug}/usage-limits';
+};
+
+export type ListUsageLimitsErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such workspace for this caller
+   */
+  404: unknown;
+};
+
+export type ListUsageLimitsResponses = {
+  200: Array<UsageLimitResponseDto>;
+};
+
+export type ListUsageLimitsResponse = ListUsageLimitsResponses[keyof ListUsageLimitsResponses];
 
 export type AnnounceRunUsageData = {
   body: AnnounceRunUsageRequestDto;

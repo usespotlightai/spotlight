@@ -27,6 +27,8 @@ export type Pane = { key: string; content: ReactNode };
 type DashboardLayoutProps = {
   sidebar?: ReactNode;
   tabs?: ReactNode;
+  // A line for the whole workspace, above its panes.
+  notice?: ReactNode;
   panes?: Pane[];
   focused?: SectionName;
   onCollapse?: (section: SectionName) => void;
@@ -94,6 +96,7 @@ const withLeaving = (panes: Pane[], leaving: Leaving | null) => {
 export function DashboardLayout({
   sidebar,
   tabs,
+  notice,
   panes,
   focused = 'main',
   onCollapse,
@@ -191,6 +194,8 @@ export function DashboardLayout({
         >
           <div className="min-w-0 flex-1">{tabs}</div>
         </div>
+
+        {notice}
 
         <div
           ref={paneRef}

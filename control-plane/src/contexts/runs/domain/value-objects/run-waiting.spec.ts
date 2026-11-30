@@ -83,6 +83,7 @@ describe('a waiting run', () => {
     const wait = {
       reason: 'no-pool-has-room' as const,
       quiet: null,
+      resumesAt: null,
       since: NOW,
       queuedAt: EARLIER,
     };
@@ -95,6 +96,7 @@ describe('a waiting run', () => {
     expect(currentWait(facts, wait)).toEqual({
       reason: 'no-pool-has-room',
       quiet: null,
+      resumesAt: null,
       since: NOW,
     });
     expect(currentWait(facts, null)).toBeNull();

@@ -448,6 +448,11 @@ const workspaceHandlers = [
     ofWorkspace(params.slug) ? json(HARNESSES) : notFound(),
   ),
 
+  // No agent account of the mock workspace has hit its usage limit.
+  api.get('/workspaces/:slug/usage-limits', ({ params }) =>
+    ofWorkspace(params.slug) ? json([]) : notFound(),
+  ),
+
   api.get('/workspaces/:slug/repositories', ({ params }) => {
     if (!ofWorkspace(params.slug)) {
       return notFound();

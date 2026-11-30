@@ -14,6 +14,7 @@ import { RunEnded } from '@runs/domain/events/run-ended.event';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import { DrizzleRunJournal } from '@runs/infrastructure/persistence/drizzle/ledgers/run-journal.ledger';
 import { DrizzleRunUsages } from '@runs/infrastructure/persistence/drizzle/ledgers/run-usages.ledger';
+import { DrizzleUsageLimitHolds } from '@runs/infrastructure/persistence/drizzle/ledgers/usage-limit-holds.ledger';
 import { DrizzleRunRepository } from '@runs/infrastructure/persistence/drizzle/repositories/run.repository';
 import type { RunEndedIntegrationEvent } from '@shared-kernel/application/integration-events/run-ended.integration-event';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -154,6 +155,7 @@ const runsAt = (at: number) => {
       context,
       clockAt(at),
       partial<RunFileSources>({}),
+      new DrizzleUsageLimitHolds(context),
     ),
   };
 };

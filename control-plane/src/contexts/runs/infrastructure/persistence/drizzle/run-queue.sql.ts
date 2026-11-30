@@ -7,7 +7,12 @@ import { RunRequester } from '@runs/domain/value-objects/run-requester.vo';
 import { LEASED_RUN_STATES } from '@runs/domain/value-objects/run-state';
 import type { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import { run } from '@runs/infrastructure/persistence/drizzle/schemas/run.schema';
+import { usageLimitHold } from '@runs/infrastructure/persistence/drizzle/schemas/usage-limit-hold.schema';
 import { and, eq, gt, inArray, lt, or, type SQL, sql } from 'drizzle-orm';
+
+// A run whose harness in its workspace has no usage limit still in force: until the limit resets, it would only hit it again. Both the claim and the provision tick skip a held run.
+export const notHeldForUsageLimitAt = (now: Date): SQL =>
+  sql`not exists (select 1 from ${usageLimitHold} where ${usageLimitHold.workspaceId} = ${run.workspaceId} and ${usageLimitHold.harness} = ${run.harness} and ${usageLimitHold.resetsAt} > ${now.toISOString()}::timestamptz)`;
 
 export const keyOf = sql`coalesce(${run.workingCopyKey}, '')`;
 

@@ -213,6 +213,7 @@ import {
 import { STARTING_POINT_HOLDS } from '@runs/application/ports/starting-point-holds.port';
 import { TEAM_RUNS } from '@runs/application/ports/team-runs.port';
 import { TOOL_METERS } from '@runs/application/ports/tool-meters.port';
+import { USAGE_LIMIT_HOLDS } from '@runs/application/ports/usage-limit-holds.port';
 import {
   WARM_LINES,
   type WarmLinesPort,
@@ -244,6 +245,7 @@ import { RunStopRequestedHandler } from '@runs/application/queries/handlers/run-
 import { SnapshotRemovalsHandler } from '@runs/application/queries/handlers/snapshot-removals.handler';
 import { StoredSandboxArchiveHandler } from '@runs/application/queries/handlers/stored-sandbox-archive.handler';
 import { StoredWorkingCopyArchiveHandler } from '@runs/application/queries/handlers/stored-working-copy-archive.handler';
+import { ListUsageLimitsHandler } from '@runs/application/queries/handlers/usage-limits.handler';
 import {
   SnapshotRemovalsQuery,
   HarnessKeysQuery,
@@ -261,6 +263,7 @@ import {
   StoredSandboxArchiveQuery,
   StoredWorkingCopyArchiveQuery,
 } from '@runs/application/queries/stored-working-copy-archive.query';
+import { ListUsageLimitsQuery } from '@runs/application/queries/usage-limits.query';
 import { ArchiveGrants } from '@runs/application/services/archive-grants.service';
 import { ArchiveHolders } from '@runs/application/services/archive-holders.service';
 import { BriefingMarks } from '@runs/application/services/briefing-marks.service';
@@ -330,6 +333,7 @@ import { DrizzleRunJournal } from '@runs/infrastructure/persistence/drizzle/ledg
 import { DrizzleRunUsages } from '@runs/infrastructure/persistence/drizzle/ledgers/run-usages.ledger';
 import { DrizzleRunWaits } from '@runs/infrastructure/persistence/drizzle/ledgers/run-waits.ledger';
 import { DrizzleSnapshotRemovals } from '@runs/infrastructure/persistence/drizzle/ledgers/snapshot-removals.ledger';
+import { DrizzleUsageLimitHolds } from '@runs/infrastructure/persistence/drizzle/ledgers/usage-limit-holds.ledger';
 import { DrizzleArchiveReferences } from '@runs/infrastructure/persistence/drizzle/readers/archive-references.reader';
 import { DrizzleAwaitingProvision } from '@runs/infrastructure/persistence/drizzle/readers/awaiting-provision.reader';
 import { DrizzleQueuedPlacements } from '@runs/infrastructure/persistence/drizzle/readers/queued-placements.reader';
@@ -367,6 +371,7 @@ import { RunnerActivityController } from '@runs/presentation/http/controllers/ru
 import { RunnerController } from '@runs/presentation/http/controllers/runner.controller';
 import { SandboxArchiveLeaseController } from '@runs/presentation/http/controllers/sandbox-archive-lease.controller';
 import { SandboxArchiveController } from '@runs/presentation/http/controllers/sandbox-archive.controller';
+import { UsageLimitController } from '@runs/presentation/http/controllers/usage-limit.controller';
 import { WorkingCopyArchiveController } from '@runs/presentation/http/controllers/working-copy-archive.controller';
 import { LongPollShutdown } from '@runs/presentation/http/long-poll-shutdown';
 import { RUNS_CHANGE_NOTICES } from '@runs/presentation/live/runs.change-notices';
@@ -441,6 +446,7 @@ export const RUNS_CONTROLLERS: readonly Type[] = [
   EgressController,
   RunnerActivityController,
   HarnessController,
+  UsageLimitController,
   AdminRunUsageController,
 ];
 
@@ -739,6 +745,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
   },
 
   { provide: RUN_WAITS, useClass: DrizzleRunWaits },
+  { provide: USAGE_LIMIT_HOLDS, useClass: DrizzleUsageLimitHolds },
 
   {
     provide: RUNS_EVENTS,
@@ -1062,6 +1069,13 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     RUNNER_READER,
   ]),
 
+  ...bindQueryHandler(ListUsageLimitsQuery, ListUsageLimitsHandler, [
+    WORKSPACE_ACCESS,
+    USAGE_LIMIT_HOLDS,
+    HARNESS_LAUNCH,
+    CLOCK,
+  ]),
+
   ...bindQueryHandler(HarnessCatalogueQuery, HarnessCatalogueHandler, [
     HARNESS_LAUNCH,
   ]),
@@ -1376,6 +1390,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     TRANSACTION,
     CLOCK,
     RunFileSources,
+    USAGE_LIMIT_HOLDS,
   ]),
 
   ...bindCommandHandler(EnqueueRunCommand, EnqueueRunHandler, [

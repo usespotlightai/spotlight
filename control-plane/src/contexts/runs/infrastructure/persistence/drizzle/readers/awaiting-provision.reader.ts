@@ -12,6 +12,7 @@ import type { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key
 import {
   avoidingKeys,
   claimedAfter,
+  notHeldForUsageLimitAt,
   withLeasedRequesters,
 } from '@runs/infrastructure/persistence/drizzle/run-queue.sql';
 import { RunRequesterPersistence } from '@runs/infrastructure/persistence/drizzle/run-requester.persistence';
@@ -34,6 +35,7 @@ const awaitingAt = (now: Date) =>
       lte(run.nextProvisionAttemptAt, now),
     ),
     or(isNull(run.claimableFrom), lte(run.claimableFrom, now)),
+    notHeldForUsageLimitAt(now),
   );
 
 // The tick reads these each second, so they leave out the order, the turn and the outcome. The SQL narrows the rows; ClaimOrder applies the domain rule.

@@ -16,7 +16,11 @@ import { formatDate } from '@/lib/date-format';
 import { nonEmpty } from '@/lib/non-empty';
 import type { Person } from '@/lib/person';
 import type { ShownProgress } from '@/lib/run';
-import { offlineWordsOf, quietHostsOf } from '@/lib/run-waiting';
+import {
+  offlineWordsOf,
+  quietHostsOf,
+  usageLimitWordsOf,
+} from '@/lib/run-waiting';
 import { teamPath } from '@/lib/team';
 import { workspacePath } from '@/lib/workspace';
 
@@ -416,6 +420,13 @@ export const entryKey = (entry: InboxEntry): string =>
   `${entry.kind}:${entry.id}`;
 
 export const runPreviewOf = (run: InboxRun): string => {
+  const limited =
+    run.progress === 'queued' ? usageLimitWordsOf(run.waiting) : null;
+
+  if (nonEmpty(limited)) {
+    return limited;
+  }
+
   const quiet = run.progress === 'queued' ? quietHostsOf(run.waiting) : null;
 
   return quiet
@@ -424,6 +435,13 @@ export const runPreviewOf = (run: InboxRun): string => {
 };
 
 export const chatPreviewOf = (chat: InboxChat): string => {
+  const limited =
+    chat.progress === 'queued' ? usageLimitWordsOf(chat.waiting) : null;
+
+  if (nonEmpty(limited)) {
+    return limited;
+  }
+
   const quiet = chat.progress === 'queued' ? quietHostsOf(chat.waiting) : null;
 
   if (quiet) {

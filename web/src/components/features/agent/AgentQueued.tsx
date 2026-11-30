@@ -2,8 +2,13 @@ import { QueuedForOfflineHosts } from '@/components/features/runners/QueuedForOf
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useRunners } from '@/hooks/api/useRunners';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
+import { nonEmpty } from '@/lib/non-empty';
 import { isAdmin } from '@/lib/role';
-import { quietHostsOf, type RunWaiting } from '@/lib/run-waiting';
+import {
+  quietHostsOf,
+  type RunWaiting,
+  usageLimitWordsOf,
+} from '@/lib/run-waiting';
 import { addHostPath } from '@/lib/runner';
 
 type AgentQueuedProps = {
@@ -15,6 +20,11 @@ export function AgentQueued({ slug, waiting }: AgentQueuedProps) {
   const { data: fleet } = useRunners(slug);
   const { data: workspace } = useWorkspace(slug);
   const quiet = quietHostsOf(waiting);
+  const limited = usageLimitWordsOf(waiting);
+
+  if (nonEmpty(limited)) {
+    return <span className="text-muted-foreground">{limited}</span>;
+  }
 
   if (quiet) {
     return <QueuedForOfflineHosts slug={slug} quiet={quiet} what="chat" />;

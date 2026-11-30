@@ -272,6 +272,7 @@ describe('shownProgress', () => {
 describe('waitReason', () => {
   const waiting = {
     reason: 'no-pool-has-room',
+    resumesAt: null,
     since: '2026-08-30T12:00:00.000Z',
     quiet: null,
   } as const;
@@ -297,6 +298,7 @@ describe('waitReason', () => {
         state: 'queued',
         waiting: {
           reason: 'hosts-offline',
+          resumesAt: null,
           since: waiting.since,
           quiet: { hosts: ['dev-host'], since: waiting.since },
         },

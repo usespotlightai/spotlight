@@ -13,6 +13,11 @@ export class RequeueCount {
     return new RequeueCount(0, null);
   }
 
+  // Not requeued for want of an answer, but held off the queue until a time, such as when a harness usage limit resets.
+  static heldUntil(until: Date): RequeueCount {
+    return new RequeueCount(0, until);
+  }
+
   static rehydrate(count: number, claimableFrom: Date | null): RequeueCount {
     if (!Number.isInteger(count) || count < 0) {
       throw new InconsistentStateError(

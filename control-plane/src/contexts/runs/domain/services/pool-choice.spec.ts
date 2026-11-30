@@ -279,6 +279,7 @@ describe('waitReasonFor', () => {
     ).toEqual({
       reason: 'hosts-offline',
       quiet: { hosts: ['dev-host'], since: QUIET_SINCE },
+      resumesAt: null,
     });
   });
 
@@ -295,7 +296,7 @@ describe('waitReasonFor', () => {
         [offline, hostsServing(['gpu'])],
         RUN,
       ),
-    ).toEqual({ reason: 'hosts-pull', quiet: null });
+    ).toEqual({ reason: 'hosts-pull', quiet: null, resumesAt: null });
     expect(
       waitReasonFor(
         RunnerPlacement.of(['gpu']),
@@ -303,7 +304,7 @@ describe('waitReasonFor', () => {
         [offline],
         RUN,
       ),
-    ).toEqual({ reason: 'hosts-pull', quiet: null });
+    ).toEqual({ reason: 'hosts-pull', quiet: null, resumesAt: null });
   });
 
   it('says the hosts pull work that they fit', () => {
@@ -314,7 +315,7 @@ describe('waitReasonFor', () => {
         [hostsServing(['gpu'])],
         RUN,
       ),
-    ).toEqual({ reason: 'hosts-pull', quiet: null });
+    ).toEqual({ reason: 'hosts-pull', quiet: null, resumesAt: null });
   });
 
   it('says the pools are full when a pool fits the work', () => {
@@ -325,7 +326,7 @@ describe('waitReasonFor', () => {
         [],
         RUN,
       ),
-    ).toEqual({ reason: 'no-pool-has-room', quiet: null });
+    ).toEqual({ reason: 'no-pool-has-room', quiet: null, resumesAt: null });
   });
 
   it('says the operator does not allow the platform pool the work when only that keeps it off', () => {
@@ -333,12 +334,17 @@ describe('waitReasonFor', () => {
 
     expect(
       waitReasonFor(RunnerPlacement.anywhere(), refusing, [], SECRET_RUN),
-    ).toEqual({ reason: 'platform-pool-not-allowed', quiet: null });
+    ).toEqual({
+      reason: 'platform-pool-not-allowed',
+      quiet: null,
+      resumesAt: null,
+    });
     expect(
       waitReasonFor(RunnerPlacement.anywhere(), refusing, [], CHECK),
     ).toEqual({
       reason: 'platform-pool-not-allowed',
       quiet: null,
+      resumesAt: null,
     });
   });
 
@@ -350,9 +356,9 @@ describe('waitReasonFor', () => {
         [hostsServing(['arm'])],
         RUN,
       ),
-    ).toEqual({ reason: 'no-pool-matches', quiet: null });
+    ).toEqual({ reason: 'no-pool-matches', quiet: null, resumesAt: null });
     expect(
       waitReasonFor(RunnerPlacement.anywhere(), [aPool(BURST)], [], SECRET_RUN),
-    ).toEqual({ reason: 'no-pool-matches', quiet: null });
+    ).toEqual({ reason: 'no-pool-matches', quiet: null, resumesAt: null });
   });
 });

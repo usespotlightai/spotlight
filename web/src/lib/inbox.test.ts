@@ -625,6 +625,7 @@ describe('chatPreviewOf', () => {
           progress: 'queued',
           waiting: {
             reason: 'hosts-offline',
+            resumesAt: null,
             since: '2026-10-01T10:00:00.000Z',
             quiet: { hosts: ['dev-host'], since: null },
           },

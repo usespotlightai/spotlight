@@ -31,6 +31,7 @@ export const RUN_WAIT_REASON_FACTS = [
   'no-pool-has-room',
   'platform-pool-not-allowed',
   'no-pool-matches',
+  'usage-limit',
 ] as const;
 
 type RunWaitReasonFact = (typeof RUN_WAIT_REASON_FACTS)[number];
@@ -56,6 +57,8 @@ export interface RunWaitFact {
   readonly reason: RunWaitReasonFact;
   readonly since: Date;
   readonly quiet: QuietHostsFact | null;
+  // When the usage limit the run waits for resets; set for usage-limit.
+  readonly resumesAt: Date | null;
 }
 
 export interface RunFacts {

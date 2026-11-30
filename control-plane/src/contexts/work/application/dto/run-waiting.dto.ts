@@ -13,4 +13,5 @@ export interface RunWaitingDto {
   readonly reason: (typeof RUN_WAIT_REASON_NAMES)[number];
   readonly since: string;
   readonly quiet: QuietHostsDto | null;
+  readonly resumesAt: string | null;
 }
