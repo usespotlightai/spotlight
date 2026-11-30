@@ -24,6 +24,8 @@ export const DIGEST_LIMITS = {
   setupStep: 80,
   earlyReads: 30,
   readTarget: 300,
+  wastedLookups: 20,
+  lookupExample: 200,
 } as const;
 
 export const EARLY_READ_KINDS = ['read', 'search'] as const;
@@ -78,6 +80,24 @@ export interface EarlyReads {
   readonly changed: boolean;
 }
 
+export interface WastedLookup {
+  readonly lookupKind: EarlyReadKind;
+  readonly lookupTool: string;
+  readonly lookupTarget: string;
+  readonly lookupStep: number;
+  readonly laterTool: string;
+  readonly laterKey: string | null;
+  readonly laterStep: number;
+  readonly calls: number;
+  readonly cost: SpentCost | null;
+  readonly example: string;
+}
+
+export interface WastedLookups {
+  readonly pairs: readonly WastedLookup[];
+  readonly droppedPairs: number;
+}
+
 export interface RunDigestParts {
   readonly runId: RunId;
   readonly attempt: number;
@@ -93,6 +113,7 @@ export interface RunDigestParts {
   readonly droppedLoopKinds: number;
   readonly setup: SetupTime | null;
   readonly earlyReads: EarlyReads | null;
+  readonly wastedLookups: WastedLookups | null;
   readonly digestedAt: Date;
 }
 
@@ -127,16 +148,39 @@ export const toolLoopKeyOf = (loop: {
   readonly inputKey: string;
 }): string => JSON.stringify([loop.tool, loop.inputKey]);
 
+const earlyReadKeyPartsOf = (read: {
+  readonly kind: EarlyReadKind;
+  readonly tool: string;
+  readonly target: string;
+}): string[] =>
+  read.kind === 'read'
+    ? [read.kind, read.target]
+    : [read.kind, read.tool, read.target];
+
 export const earlyReadKeyOf = (read: {
   readonly kind: EarlyReadKind;
   readonly tool: string;
   readonly target: string;
-}): string =>
-  JSON.stringify(
-    read.kind === 'read'
-      ? [read.kind, read.target]
-      : [read.kind, read.tool, read.target],
-  );
+}): string => JSON.stringify(earlyReadKeyPartsOf(read));
+
+const lookupOfPair = (
+  pair: WastedLookup,
+): {
+  readonly kind: EarlyReadKind;
+  readonly tool: string;
+  readonly target: string;
+} => ({
+  kind: pair.lookupKind,
+  tool: pair.lookupTool,
+  target: pair.lookupTarget,
+});
+
+export const wastedLookupKeyOf = (pair: WastedLookup): string =>
+  JSON.stringify([
+    ...earlyReadKeyPartsOf(lookupOfPair(pair)),
+    pair.laterTool,
+    pair.laterKey,
+  ]);
 
 const named = (text: string, most: number): boolean =>
   nonEmpty(text.trim()) && text.length <= most;
@@ -193,6 +237,27 @@ const earlyReadsFit = (early: EarlyReads): boolean =>
   isCost(early.cost) &&
   typeof early.changed === 'boolean';
 
+const pairFits = (pair: WastedLookup): boolean =>
+  EARLY_READ_KINDS.includes(pair.lookupKind) &&
+  named(pair.lookupTool, DIGEST_LIMITS.tool) &&
+  named(pair.lookupTarget, DIGEST_LIMITS.readTarget) &&
+  counted(pair.lookupStep, 0) &&
+  named(pair.laterTool, DIGEST_LIMITS.tool) &&
+  (pair.laterKey === null || named(pair.laterKey, DIGEST_LIMITS.inputKey)) &&
+  counted(pair.laterStep, pair.lookupStep + 1) &&
+  counted(pair.calls, 1) &&
+  isCost(pair.cost) &&
+  named(pair.example, DIGEST_LIMITS.lookupExample);
+
+const wastedLookupsFit = (wasted: WastedLookups): boolean =>
+  wasted.pairs.length <= DIGEST_LIMITS.wastedLookups &&
+  counted(wasted.droppedPairs, 0) &&
+  (wasted.droppedPairs === 0 ||
+    wasted.pairs.length === DIGEST_LIMITS.wastedLookups) &&
+  wasted.pairs.every(pairFits) &&
+  new Set(wasted.pairs.map((each) => earlyReadKeyOf(lookupOfPair(each))))
+    .size === wasted.pairs.length;
+
 const timed = (setup: SetupTime): boolean =>
   counted(setup.setupMs, 0) &&
   counted(setup.wallMs, 1) &&
@@ -219,6 +284,7 @@ export class RunDigest implements RunDigestParts {
     readonly droppedLoopKinds: number,
     readonly setup: SetupTime | null,
     readonly earlyReads: EarlyReads | null,
+    readonly wastedLookups: WastedLookups | null,
     readonly digestedAt: Date,
     readonly version: number,
   ) {}
@@ -245,10 +311,30 @@ export class RunDigest implements RunDigestParts {
       (parts.failures.length > 0 ||
         parts.setup !== null ||
         parts.loops.length > 0 ||
-        parts.earlyReads !== null)
+        parts.earlyReads !== null ||
+        parts.wastedLookups !== null)
     ) {
       throw new InvalidRunDigestError(
-        'keeps no failed tool calls, no setup time, no loops and no early reads when it could not read the attempt',
+        'keeps no failed tool calls, no setup time, no loops, no early reads and no wasted lookups when it could not read the attempt',
+      );
+    }
+
+    if (
+      (parts.wastedLookups !== null) !==
+      (parts.state === 'digested' &&
+        parts.shape >= DIGEST_PART_SHAPES.wastedLookups)
+    ) {
+      throw new InvalidRunDigestError(
+        `keeps its wasted lookups exactly when it read the attempt at shape ${DIGEST_PART_SHAPES.wastedLookups} or later`,
+      );
+    }
+
+    if (
+      parts.wastedLookups !== null &&
+      !wastedLookupsFit(parts.wastedLookups)
+    ) {
+      throw new InvalidRunDigestError(
+        `keeps at most ${DIGEST_LIMITS.wastedLookups} wasted lookups with one pair for each lookup, drops pairs only once it keeps ${DIGEST_LIMITS.wastedLookups}, names each lookup and later call within their limits, puts the later call after the lookup with at least one call between them, quotes an example line, and spends no negative cost`,
       );
     }
 
@@ -369,6 +455,13 @@ export class RunDigest implements RunDigestParts {
         reads: parts.earlyReads.reads.map((each) => ({ ...each })),
         cost: parts.earlyReads.cost && { ...parts.earlyReads.cost },
       },
+      parts.wastedLookups && {
+        ...parts.wastedLookups,
+        pairs: parts.wastedLookups.pairs.map((each) => ({
+          ...each,
+          cost: each.cost && { ...each.cost },
+        })),
+      },
       parts.digestedAt,
       parts.version,
     );
@@ -402,6 +495,7 @@ export class RunDigest implements RunDigestParts {
       this.droppedLoopKinds,
       this.setup,
       this.earlyReads,
+      this.wastedLookups,
       this.digestedAt,
       stored.version,
     );

@@ -25,6 +25,7 @@ import {
   SHELL_KIND,
   toolOf,
 } from '@maintenance/domain/services/trail-calls';
+import { wastedLookupsOf } from '@maintenance/domain/services/wasted-lookups';
 import { DIGEST_PART_SHAPES } from '@maintenance/domain/value-objects/digest-shape';
 import {
   addedCosts,
@@ -390,6 +391,7 @@ export const undigestibleDigestOf = (
     droppedLoopKinds: 0,
     setup: null,
     earlyReads: null,
+    wastedLookups: null,
     digestedAt: digesting.digestedAt,
   });
 
@@ -414,6 +416,7 @@ export const runDigestOf = (
           loops: [],
           droppedLoopKinds: 0,
           earlyReads: null,
+          wastedLookups: null,
         }
       : {
           ...failuresOf(attempt.trail, attempt.recordedAt),
@@ -422,6 +425,10 @@ export const runDigestOf = (
           earlyReads:
             digesting.shape >= DIGEST_PART_SHAPES.earlyReads
               ? earlyReadsOf(attempt.trail)
+              : null,
+          wastedLookups:
+            digesting.shape >= DIGEST_PART_SHAPES.wastedLookups
+              ? wastedLookupsOf(attempt.trail)
               : null,
         }),
     digestedAt: digesting.digestedAt,

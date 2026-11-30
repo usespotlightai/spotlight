@@ -5,6 +5,7 @@ import {
   type StoredRunDigest,
   type ToolFailure,
   type ToolLoop,
+  type WastedLookup,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import type {
   EarlyReadsColumn,
@@ -12,6 +13,7 @@ import type {
   SetupTimeColumn,
   ToolFailureColumn,
   ToolLoopColumn,
+  WastedLookupsColumn,
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -99,6 +101,28 @@ const isEarlyReads = (value: unknown): value is EarlyReadsColumn | null =>
     'cost' in value &&
     isCost(value.cost));
 
+const isPair = (value: unknown): boolean =>
+  isFields(value) &&
+  isReadKind(value.lookupKind) &&
+  isText(value.lookupTool) &&
+  isText(value.lookupTarget) &&
+  isNumber(value.lookupStep) &&
+  isText(value.laterTool) &&
+  'laterKey' in value &&
+  isTextOrNone(value.laterKey) &&
+  isNumber(value.laterStep) &&
+  isNumber(value.calls) &&
+  'cost' in value &&
+  isCost(value.cost) &&
+  isText(value.example);
+
+const isWastedLookups = (value: unknown): value is WastedLookupsColumn | null =>
+  value === null ||
+  (isFields(value) &&
+    Array.isArray(value.pairs) &&
+    value.pairs.every(isPair) &&
+    isNumber(value.droppedPairs));
+
 export const storedRunDigestOfRow = (
   row: Pick<Row, 'runId' | 'attempt' | 'state' | 'shape' | 'version'>,
 ): StoredRunDigest => ({
@@ -107,6 +131,21 @@ export const storedRunDigestOfRow = (
   state: row.state,
   shape: row.shape,
   version: row.version,
+});
+
+const pairOfColumn = (
+  pair: WastedLookupsColumn['pairs'][number],
+): WastedLookup => ({
+  lookupKind: pair.lookupKind,
+  lookupTool: pair.lookupTool,
+  lookupTarget: pair.lookupTarget,
+  lookupStep: pair.lookupStep,
+  laterTool: pair.laterTool,
+  laterKey: pair.laterKey,
+  laterStep: pair.laterStep,
+  calls: pair.calls,
+  cost: pair.cost && { amount: pair.cost.amount, currency: pair.cost.currency },
+  example: pair.example,
 });
 
 export const runDigestOfRow = (row: Row): RunDigest => {
@@ -142,6 +181,15 @@ export const runDigestOfRow = (row: Row): RunDigest => {
     throw new InconsistentStateError(
       'run digest',
       `of run ${row.runId} attempt ${row.attempt} has early reads in a shape it cannot read`,
+    );
+  }
+
+  const wastedLookups: unknown = row.wastedLookups;
+
+  if (!isWastedLookups(wastedLookups)) {
+    throw new InconsistentStateError(
+      'run digest',
+      `of run ${row.runId} attempt ${row.attempt} has wasted lookups in a shape it cannot read`,
     );
   }
 
@@ -205,6 +253,10 @@ export const runDigestOfRow = (row: Row): RunDigest => {
         currency: earlyReads.cost.currency,
       },
     },
+    wastedLookups: wastedLookups && {
+      pairs: wastedLookups.pairs.map(pairOfColumn),
+      droppedPairs: wastedLookups.droppedPairs,
+    },
     digestedAt: row.digestedAt,
     version: row.version,
   });
@@ -255,6 +307,10 @@ export const rowOfRunDigest = (digest: RunDigest): Row => ({
       amount: digest.earlyReads.cost.amount,
       currency: digest.earlyReads.cost.currency,
     },
+  },
+  wastedLookups: digest.wastedLookups && {
+    pairs: digest.wastedLookups.pairs.map(pairOfColumn),
+    droppedPairs: digest.wastedLookups.droppedPairs,
   },
   digestedAt: digest.digestedAt,
   version: digest.version,

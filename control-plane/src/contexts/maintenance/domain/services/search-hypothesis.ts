@@ -5,9 +5,13 @@ const thresholdOf = (finding: UsageFinding): string =>
   `${Number(finding.measure.threshold.toFixed(6))} ${finding.measure.unit}`;
 
 const askOf = (finding: UsageFinding): string => {
-  const { about } = finding;
+  const { about, proposal } = finding;
 
-  return about === null
+  if (about?.kind === 'sequence' && proposal !== null) {
+    return `${proposal}, and find a station config that brings it under ${thresholdOf(finding)}.`;
+  }
+
+  return about === null || about.kind === 'sequence'
     ? `Find a station config that brings it under ${thresholdOf(finding)}.`
     : `Try the station config without the ${about.kind} ${about.name}.`;
 };

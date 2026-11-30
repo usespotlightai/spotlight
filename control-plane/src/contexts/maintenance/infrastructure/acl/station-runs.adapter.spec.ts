@@ -11,12 +11,19 @@ import { describe, expect, it } from 'vitest';
 const NOW = new Date('2026-11-29T12:00:00.000Z');
 
 describe('the runs of a station, as maintenance reads them', () => {
-  it('asks the window of the station and gives each run its identities', async () => {
+  it('asks the window of the station and gives each run its identities and agent config', async () => {
     const asked: unknown[] = [];
     const window: StationWindowRunsPort = {
       between: async (place, read: WindowRunsRead) => {
         asked.push([place, read]);
-        return [{ runId: 'run_1', taskId: 'task_1', beganAt: NOW }];
+        return [
+          {
+            runId: 'run_1',
+            taskId: 'task_1',
+            beganAt: NOW,
+            agentFingerprint: 'agent_a',
+          },
+        ];
       },
     };
     const read = { after: new Date(0), until: NOW, count: 11 };
@@ -37,7 +44,12 @@ describe('the runs of a station, as maintenance reads them', () => {
       ],
     ]);
     expect(
-      runs.map((each) => [each.runId.value, each.taskId.value, each.beganAt]),
-    ).toEqual([['run_1', 'task_1', NOW]]);
+      runs.map((each) => [
+        each.runId.value,
+        each.taskId.value,
+        each.beganAt,
+        each.agentFingerprint,
+      ]),
+    ).toEqual([['run_1', 'task_1', NOW, 'agent_a']]);
   });
 });

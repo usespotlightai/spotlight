@@ -6,6 +6,7 @@ export interface StationWindowRun {
   readonly runId: string;
   readonly taskId: string;
   readonly beganAt: Date;
+  readonly agentFingerprint: string | null;
 }
 
 export interface WindowRunsRead {

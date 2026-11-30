@@ -21,6 +21,7 @@ export const USAGE_DETECTORS = [
   'retry-loop',
   'slow-setup',
   'rediscovery',
+  'wasted-order',
 ] as const;
 
 export type UsageDetector = (typeof USAGE_DETECTORS)[number];
@@ -57,7 +58,8 @@ export type UsageSubject =
   | 'station'
   | 'check'
   | 'tool'
-  | 'memory';
+  | 'memory'
+  | 'sequence';
 
 export interface UsageDetectorRule {
   readonly type: PatternType;
@@ -93,6 +95,7 @@ export const DIGEST_READERS = [
   ...DIGEST_DETECTORS,
   'slow-setup',
   'rediscovery',
+  'wasted-order',
 ] as const;
 
 type DigestReader = (typeof DIGEST_READERS)[number];
@@ -169,6 +172,14 @@ export const USAGE_DETECTOR_RULES = {
     comebackAt: 90,
     digestShape: DIGEST_PART_SHAPES.earlyReads,
     files: 'memory',
+  },
+  'wasted-order': {
+    type: 'station',
+    subject: 'sequence',
+    evidence: { runs: 10, tasks: 3 },
+    settle: { kind: 'runs', runs: 10, onNewConfigWithinMs: 0 },
+    comebackAt: 90,
+    digestShape: DIGEST_PART_SHAPES.wastedLookups,
   },
 } as const satisfies Readonly<Record<UsageDetector, UsageDetectorRule>> &
   Readonly<Record<UsageRunsDetector, UsageRunsDetectorRule>> &

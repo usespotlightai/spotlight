@@ -24,6 +24,7 @@ const runOf = (index: number): StationWindowRun => ({
   runId: `run_${index}`,
   taskId: `task_${index}`,
   beganAt: new Date(NOW.getTime() - index * 60_000),
+  agentFingerprint: null,
 });
 
 const failureOf = (index: number, command = 'npm test'): RunCheckFailure => ({

@@ -33,6 +33,8 @@ import {
   type RunDigestState,
   type EarlyRead,
   type EarlyReads,
+  type WastedLookup,
+  type WastedLookups,
   type ToolFailure,
   type ToolLoop,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
@@ -183,6 +185,7 @@ const detection = (input: {
   digestReads?: UsageDigestsRead[];
   toolLoops?: Readonly<Record<string, readonly LoopedToolCall[]>>;
   earlyReadRuns?: Readonly<Record<string, readonly EarlyReadRun[]>>;
+  wastedLookupRuns?: Readonly<Record<string, readonly WastedLookupRun[]>>;
   line?: MaintainedLine;
   reported?: unknown[];
   reads?: [UsageRunsPlace, LatestRunsRead][];
@@ -334,11 +337,26 @@ const detection = (input: {
               },
             }),
           ),
+        ...(input.wastedLookupRuns?.[station] ?? [])
+          .filter((each) => within(each.run))
+          .map((each) =>
+            recordedRunOf(each.run, {
+              wastedLookups: { pairs: each.pairs, droppedPairs: 0 },
+              agentFingerprint: each.agentFingerprint,
+            }),
+          ),
         ...Array.from({ length: input.digestsUnread ?? 0 }, (_, index) =>
           recordedRunOf(unread(index), { state: 'unreadable' }),
         ),
         ...(input.digestsCut === 'runs without a digest'
-          ? [{ ...unread(-1), attempts: [1], digests: [] }]
+          ? [
+              {
+                ...unread(-1),
+                agentFingerprint: null,
+                attempts: [1],
+                digests: [],
+              },
+            ]
           : []),
       ];
 
@@ -1509,6 +1527,7 @@ describe('detecting failing tool calls', () => {
           'retry-loop',
           'slow-setup',
           'rediscovery',
+          'wasted-order',
         ] as const
       ).map(
         (detector) =>
@@ -2058,11 +2077,14 @@ const recordedRunOf = (
     readonly loops?: readonly ToolLoop[];
     readonly setup?: SetupTime;
     readonly earlyReads?: EarlyReads;
+    readonly wastedLookups?: WastedLookups;
+    readonly agentFingerprint?: string;
   },
 ): RecordedRun => ({
   runId: run.runId,
   taskId: run.taskId,
   beganAt: run.beganAt,
+  agentFingerprint: change.agentFingerprint ?? null,
   attempts: [1],
   digests: [
     RunDigest.of({
@@ -2088,6 +2110,10 @@ const recordedRunOf = (
               calls: 0,
               cost: null,
             })
+          : null,
+      wastedLookups:
+        (change.state ?? 'digested') === 'digested'
+          ? (change.wastedLookups ?? { pairs: [], droppedPairs: 0 })
           : null,
       digestedAt: run.beganAt,
     }),
@@ -2216,6 +2242,12 @@ describe('detecting retry loops', () => {
     );
   });
 });
+
+interface WastedLookupRun {
+  readonly run: RunIdentity;
+  readonly pairs: readonly WastedLookup[];
+  readonly agentFingerprint: string;
+}
 
 interface EarlyReadRun {
   readonly run: RunIdentity;
@@ -2396,5 +2428,133 @@ describe('detecting rediscovery', () => {
     }).sweep();
 
     expect(patterns.stored.get(found.key)?.state).toBe('surfaced');
+  });
+});
+
+const SEARCHED_SERVICE: WastedLookup = {
+  lookupKind: 'search',
+  lookupTool: 'Grep',
+  lookupTarget: 'UserService',
+  lookupStep: 4,
+  laterTool: 'Read',
+  laterKey: 'repo/AGENTS.md',
+  laterStep: 19,
+  calls: 14,
+  cost: { amount: 0.12, currency: 'USD' },
+  example: 'UserService lives in repo/src/services/user.ts',
+};
+
+const wastedLookupRunsOf = (input: {
+  count: number;
+  from: Date;
+  pairs: (index: number) => readonly WastedLookup[];
+  agentFingerprint: string;
+}): WastedLookupRun[] =>
+  Array.from({ length: input.count }, (_, index) => {
+    made += 1;
+    return {
+      run: {
+        runId: RunId.of(`run_${String(made).padStart(4, '0')}`),
+        taskId: TaskId.of(`task_${index % 4}`),
+        beganAt: new Date(input.from.getTime() + (index + 1) * HOUR_MS),
+      },
+      pairs: input.pairs(index),
+      agentFingerprint: input.agentFingerprint,
+    };
+  });
+
+const wastedOrderPatterns = (patterns: Patterns): Pattern[] =>
+  [...patterns.stored.values()].filter(
+    (each) =>
+      each.evidence.source === 'usage' &&
+      each.evidence.detector === 'wasted-order',
+  );
+
+describe('detecting a wasted order', () => {
+  const BEFORE = wastedLookupRunsOf({
+    count: 12,
+    from: new Date(NOW.getTime() - 2 * DAY_MS),
+    pairs: (index) => (index < 8 ? [SEARCHED_SERVICE] : []),
+    agentFingerprint: 'config_old',
+  });
+
+  it('surfaces a station pattern that files a config search for a lookup that a later call names in most runs, from the one digest read of the station', async () => {
+    const patterns = new Patterns();
+    const digestReads: UsageDigestsRead[] = [];
+
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      wastedLookupRuns: { station_build: BEFORE },
+      digestReads,
+    }).sweep();
+
+    expect(
+      wastedOrderPatterns(patterns).map((each) => [
+        each.type,
+        each.filesTo,
+        each.state,
+        each.summary,
+      ]),
+    ).toEqual([
+      [
+        'station',
+        'search',
+        'surfaced',
+        'Implementation runs search Grep "UserService" before Read repo/AGENTS.md names it, in 67% of the last 12 runs',
+      ],
+    ]);
+    expect(digestReads).toEqual([
+      { after: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW, runs: 2_000 },
+    ]);
+  });
+
+  it('waits for runs on a new station config after the search, and resolves once fewer than half of them show the pair', async () => {
+    const patterns = new Patterns();
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      wastedLookupRuns: { station_build: BEFORE },
+    }).sweep();
+    const [found] = wastedOrderPatterns(patterns);
+
+    patterns.stored.set(found.key, found.filed({ kind: 'search' }, NOW));
+    const stillOld = wastedLookupRunsOf({
+      count: 12,
+      from: NOW,
+      pairs: () => [SEARCHED_SERVICE],
+      agentFingerprint: 'config_old',
+    });
+
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      wastedLookupRuns: { station_build: [...BEFORE, ...stillOld] },
+      now: new Date(NOW.getTime() + DAY_MS),
+    }).sweep();
+    expect(patterns.stored.get(found.key)?.state).toBe('fixing');
+
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      wastedLookupRuns: {
+        station_build: [
+          ...BEFORE,
+          ...stillOld,
+          ...wastedLookupRunsOf({
+            count: 10,
+            from: NOW,
+            pairs: (index) => (index < 4 ? [SEARCHED_SERVICE] : []),
+            agentFingerprint: 'config_new',
+          }),
+        ],
+      },
+      now: new Date(NOW.getTime() + DAY_MS),
+    }).sweep();
+    expect(patterns.stored.get(found.key)?.state).toBe('resolved');
   });
 });

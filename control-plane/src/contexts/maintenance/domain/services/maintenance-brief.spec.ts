@@ -180,6 +180,49 @@ describe('the hypothesis of a station search for a pattern', () => {
     );
   });
 
+  it('asks a search for a wasted order to try the station prompt with the later call first', () => {
+    const wastedOrder = Pattern.ofFinding({
+      id: PatternId.of('pattern_4'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      lineId: LineId.of('line_1'),
+      now: NOW,
+      surfaces: true,
+      finding: UsageFinding.of({
+        detector: 'wasted-order',
+        stationId: StationId.of('station_build'),
+        subject: '["search","Grep","UserService","Read","repo/AGENTS.md"]',
+        proposal:
+          'Change the station prompt so that the agents call Read repo/AGENTS.md first, before they search Grep "UserService"',
+        summary:
+          'Implementation runs search Grep "UserService" before Read repo/AGENTS.md names it, in 80% of the last 30 runs',
+        measure: {
+          value: 80,
+          threshold: 50,
+          unit: '% of runs',
+          currency: null,
+        },
+        runs: 30,
+        tasks: 4,
+        from: NOW,
+        to: NOW,
+        agentFingerprint: 'config_found',
+        facts: [{ label: 'Lookup', value: 'Grep "UserService"' }],
+        examples: [],
+        namedTasks: [],
+      }),
+    });
+
+    expect(searchHypothesisOf(wastedOrder)).toBe(
+      [
+        'The runs at this station show a usage pattern: Implementation runs search Grep "UserService" before Read repo/AGENTS.md names it, in 80% of the last 30 runs. Change the station prompt so that the agents call Read repo/AGENTS.md first, before they search Grep "UserService", and find a station config that brings it under 50 % of runs.',
+        '',
+        'What the runs show:',
+        '- Lookup: Grep "UserService"',
+      ].join('\n'),
+    );
+  });
+
   it('says what people keep correcting for a pattern from corrections', () => {
     expect(searchHypothesisOf(PATTERN)).toBe(
       'People keep correcting the agents at this station for the same thing: Agents forget the null check on optional settings',

@@ -206,6 +206,7 @@ describe('the digest of a run attempt', () => {
           droppedLoopKinds: 0,
           setup: null,
           earlyReads: null,
+          wastedLookups: null,
           digestedAt: NOW,
         }),
       ).toThrow(InvalidRunDigestError);
@@ -230,6 +231,7 @@ describe('the digest of a run attempt', () => {
           calls: 0,
           cost: null,
         },
+        wastedLookups: { pairs: [], droppedPairs: 0 },
         digestedAt: NOW,
       });
     const kept = digestOf(
@@ -986,6 +988,10 @@ describe('the loops of a run attempt', () => {
             : null,
         loops,
         droppedLoopKinds: change.dropped ?? 0,
+        wastedLookups:
+          (change.state ?? 'digested') === 'digested'
+            ? { pairs: [], droppedPairs: 0 }
+            : null,
         digestedAt: NOW,
       });
 
@@ -1197,6 +1203,7 @@ describe('the setup time of a run attempt', () => {
         earlyReads: null,
         loops: [],
         droppedLoopKinds: 0,
+        wastedLookups: null,
         digestedAt: NOW,
       }),
     ).toThrow(InvalidRunDigestError);
@@ -1217,6 +1224,7 @@ describe('the setup time of a run attempt', () => {
         },
         loops: [],
         droppedLoopKinds: 0,
+        wastedLookups: { pairs: [], droppedPairs: 0 },
         digestedAt: NOW,
       }),
     ).toThrow(InvalidRunDigestError);

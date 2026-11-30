@@ -8,6 +8,7 @@ export interface StationRun {
   readonly runId: RunId;
   readonly taskId: TaskId;
   readonly beganAt: Date;
+  readonly agentFingerprint: string | null;
 }
 
 export interface StationRunsRead {

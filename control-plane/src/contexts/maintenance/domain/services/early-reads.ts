@@ -196,7 +196,7 @@ const textIn = (
   return null;
 };
 
-const targetsOf = (
+export const lookupTargetsOf = (
   call: TrailCall,
 ): { readonly kind: EarlyReadKind; readonly targets: readonly string[] } => {
   const fields = fieldsOf(call.input);
@@ -226,7 +226,7 @@ const targetsOf = (
   };
 };
 
-const isRead = (call: TrailCall): boolean =>
+export const isLookup = (call: TrailCall): boolean =>
   !call.failed && (call.kind === READ_KIND || call.kind === SEARCH_KIND);
 
 const costUntil = (
@@ -259,8 +259,8 @@ export const earlyReadsOf = (attempt: TrailAttempt): EarlyReads => {
   const reads = new Map<string, EarlyRead>();
   const dropped = new Set<string>();
 
-  for (const call of early.filter(isRead)) {
-    const { kind, targets } = targetsOf(call);
+  for (const call of early.filter(isLookup)) {
+    const { kind, targets } = lookupTargetsOf(call);
     const tool = toolOf(call);
 
     for (const target of targets) {

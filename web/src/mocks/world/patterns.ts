@@ -33,6 +33,8 @@ export const RETRY_LOOP_PATTERN_ID = 'pattern_build_retry_loop';
 
 export const REDISCOVERY_PATTERN_ID = 'pattern_build_rediscovery';
 
+export const WASTED_ORDER_PATTERN_ID = 'pattern_build_wasted_order';
+
 export const MEMORY_PATTERN_ID = 'pattern_billing_memory';
 const SLOW_SETUP_PATTERN_ID = 'pattern_build_slow_setup';
 
@@ -602,6 +604,55 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_build_webhooks',
             beganAt: hoursAgo(52),
             note: 'Read src/billing/invoices.ts and docs/billing.md in 11 calls and $0.17 before its first change',
+          },
+        ],
+      },
+    }),
+    corrections: [],
+  },
+  [WASTED_ORDER_PATTERN_ID]: {
+    pattern: usagePattern({
+      id: WASTED_ORDER_PATTERN_ID,
+      key: `usage:wasted-order:${BUILD_STATION_ID}:["search","Grep","chargeCustomer","Read","docs/billing.md"]`,
+      summary:
+        'Implementation runs search Grep "chargeCustomer" before Read docs/billing.md names it, in 63% of the last 30 runs',
+      type: 'station',
+      detector: 'wasted-order',
+      filesTo: 'search',
+      stationId: BUILD_STATION_ID,
+      state: 'surfaced',
+      rank: 1,
+      seen: 30,
+      tasks: 8,
+      finding: {
+        proposal:
+          'Change the station prompt so that the agents call Read docs/billing.md first, before they search Grep "chargeCustomer"',
+        facts: [
+          { label: 'Lookup', value: 'Grep "chargeCustomer"' },
+          { label: 'Named later by', value: 'Read docs/billing.md' },
+          {
+            label: 'Runs that show it',
+            value: '19 of the last 30 runs, on 7 tasks',
+          },
+          {
+            label: 'Calls the later call made unnecessary',
+            value: '9 per run, median, 181 in all',
+          },
+          {
+            label: 'Cost the later call made unnecessary',
+            value: '$0.11 per run, median over 19 runs, $2.06 in all',
+          },
+        ],
+        examples: [
+          {
+            runId: 'run_build_billing',
+            beganAt: hoursAgo(20),
+            note: 'Searched Grep "chargeCustomer" at step 6, then Read docs/billing.md named it at step 17, after 11 calls and $0.13',
+          },
+          {
+            runId: 'run_build_webhooks',
+            beganAt: hoursAgo(52),
+            note: 'Searched Grep "chargeCustomer" at step 3, then Read docs/billing.md named it at step 10, after 7 calls and $0.08',
           },
         ],
       },

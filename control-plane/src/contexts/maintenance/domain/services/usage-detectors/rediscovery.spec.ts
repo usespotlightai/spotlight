@@ -139,7 +139,7 @@ describe('the rediscovery detector', () => {
       settle: { kind: 'runs', runs: 10 },
       digestShape: DIGEST_PART_SHAPES.earlyReads,
     });
-    expect(RULE.digestShape).toBe(DIGEST_SHAPE);
+    expect(RULE.digestShape).toBeLessThanOrEqual(DIGEST_SHAPE);
     expect(comebackMeasureOf('rediscovery', REDISCOVERY_SHARE_PERCENT)).toBe(
       90,
     );
@@ -382,6 +382,7 @@ describe('the early reads of a run', () => {
       droppedLoopKinds: 0,
       setup: null,
       earlyReads,
+      wastedLookups: earlyReads ? { pairs: [], droppedPairs: 0 } : null,
       digestedAt: NOW,
     });
 
@@ -420,6 +421,7 @@ describe('the early reads of a run', () => {
           runId: RunId.of('run_1'),
           taskId: TaskId.of('task_1'),
           beganAt: NOW,
+          agentFingerprint: null,
           attempts: [1],
           digests: [
             RunDigest.of({
@@ -435,6 +437,10 @@ describe('the early reads of a run', () => {
                       calls: 0,
                       cost: null,
                     }
+                  : null,
+              wastedLookups:
+                shape >= DIGEST_PART_SHAPES.wastedLookups
+                  ? { pairs: [], droppedPairs: 0 }
                   : null,
             }),
           ],

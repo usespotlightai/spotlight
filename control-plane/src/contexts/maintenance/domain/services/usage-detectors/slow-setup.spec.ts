@@ -469,6 +469,7 @@ describe('the setup time of a run', () => {
       earlyReads: null,
       loops: [],
       droppedLoopKinds: 0,
+      wastedLookups: null,
       digestedAt: NOW,
     });
 
@@ -522,6 +523,7 @@ describe('the setup times read from the run digests', () => {
     runId: RunId.of(id),
     taskId: TaskId.of(`task_${id}`),
     beganAt,
+    agentFingerprint: null,
     attempts: [1],
     digests: [
       RunDigest.of({
@@ -548,6 +550,7 @@ describe('the setup times read from the run digests', () => {
             : null,
         loops: [],
         droppedLoopKinds: 0,
+        wastedLookups: shape >= 9 ? { pairs: [], droppedPairs: 0 } : null,
         digestedAt: beganAt,
       }),
     ],

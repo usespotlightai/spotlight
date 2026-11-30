@@ -12,6 +12,7 @@ import {
   RETRY_LOOP_PATTERN_ID,
   TOOL_CALL_PATTERN_ID,
   USAGE_PATTERN_ID,
+  WASTED_ORDER_PATTERN_ID,
 } from '@/mocks/world/patterns';
 import { type PageArgs, pageStory } from '@/stories/application';
 
@@ -71,6 +72,11 @@ export const RetryLoop: StoryObj<typeof meta> = {
 export const Rediscovery: StoryObj<typeof meta> = {
   name: 'Rediscovery',
   args: { pattern: REDISCOVERY_PATTERN_ID },
+};
+
+export const WastedOrder: StoryObj<typeof meta> = {
+  name: 'Wasted order',
+  args: { pattern: WASTED_ORDER_PATTERN_ID },
 };
 
 export const AboutAMemory: StoryObj<typeof meta> = {
