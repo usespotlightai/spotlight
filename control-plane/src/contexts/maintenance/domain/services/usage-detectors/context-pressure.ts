@@ -1,0 +1,237 @@
+import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { tokensOf } from '@maintenance/domain/services/usage-detectors/tokens';
+import {
+  agentConfigOf,
+  inStartOrder,
+  onSettleScope,
+  settleWaitingOf,
+  settleWindowOf,
+  tasksOf,
+  type UsageDetection,
+} from '@maintenance/domain/services/usage-detectors/usage-detection';
+import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
+import {
+  MAX_FINDING_EXAMPLES,
+  UsageFinding,
+} from '@maintenance/domain/value-objects/usage-finding.vo';
+import type {
+  RunContext,
+  UsageRun,
+  UsageStation,
+} from '@maintenance/domain/value-objects/usage-run';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const CONTEXT_PRESSURE_USE = 0.8;
+
+const CONTEXT_PRESSURE_RECENT_RUNS = 10;
+
+export const CONTEXT_PRESSURE_RECENT_WITHIN_MS = 14 * DAY_MS;
+
+const CONTEXT_PRESSURE_SHARE = 0.5;
+
+const CONTEXT_PRESSURE_SETTLE_OVER_RUNS = 3;
+
+const RULE = USAGE_DETECTOR_RULES['context-pressure'];
+
+const EVIDENCE = RULE.evidence;
+
+const CONTEXT_PRESSURE_SETTLE_RUNS = RULE.settle.runs;
+
+const CONTEXT_PRESSURE_SETTLE_READ = {
+  runs: CONTEXT_PRESSURE_SETTLE_RUNS * 5,
+  cap: CONTEXT_PRESSURE_SETTLE_RUNS * 20,
+};
+
+const UNIT = `percent of runs over ${CONTEXT_PRESSURE_USE * 100}% of the context window`;
+
+const PROPOSAL =
+  'Split the station, shorten its prompt, or move detail into a skill';
+
+interface MeasuredRun extends UsageRun {
+  readonly context: RunContext;
+}
+
+const measured = (runs: readonly UsageRun[]): MeasuredRun[] =>
+  runs.flatMap((each) =>
+    each.context !== null && each.context.window > 0
+      ? [{ ...each, context: each.context }]
+      : [],
+  );
+
+const useOf = (run: MeasuredRun): number =>
+  run.context.tokens / run.context.window;
+
+const overOf = (runs: readonly MeasuredRun[]): number =>
+  runs.filter((each) => useOf(each) >= CONTEXT_PRESSURE_USE).length;
+
+const percentOf = (share: number): number => Math.round(share * 100);
+
+const medianOf = (runs: readonly MeasuredRun[]): number => {
+  const uses = runs.map(useOf).sort((a, b) => a - b);
+  const middle = Math.floor(uses.length / 2);
+
+  return uses.length % 2 === 1
+    ? uses[middle]
+    : (uses[middle - 1] + uses[middle]) / 2;
+};
+
+const byUse = (a: MeasuredRun, b: MeasuredRun): number =>
+  useOf(b) - useOf(a) || a.runId.value.localeCompare(b.runId.value);
+
+const windowsOf = (runs: readonly MeasuredRun[]): string =>
+  [...new Set(runs.map((each) => each.context.window))]
+    .sort((a, b) => a - b)
+    .map((each) => `${tokensOf(each)} tokens`)
+    .join(', ');
+
+const modelsOf = (runs: readonly MeasuredRun[]): string => {
+  const models = [
+    ...new Set(
+      runs.flatMap((each) => (each.model === null ? [] : [each.model])),
+    ),
+  ].sort((a, b) => a.localeCompare(b));
+
+  return models.length === 0 ? 'Not reported' : models.join(', ');
+};
+
+interface Measured {
+  readonly runs: readonly MeasuredRun[];
+  readonly threshold: number;
+  readonly afterFix: boolean;
+}
+
+const findingOf = (station: UsageStation, measure: Measured): UsageFinding => {
+  const { runs } = measure;
+  const over = overOf(runs);
+  const median = `${percentOf(medianOf(runs))}%`;
+  const [highest] = [...runs].sort(byUse);
+  const which = measure.afterFix
+    ? `the ${runs.length} runs after the fix`
+    : `the last ${runs.length} runs`;
+
+  return UsageFinding.found({
+    detector: 'context-pressure',
+    stationId: station.id,
+    subject: null,
+    proposal: PROPOSAL,
+    summary: `${station.name} used ${CONTEXT_PRESSURE_USE * 100}% or more of the context window on ${over} of ${which}, with a median of ${median}`,
+    measure: {
+      value: percentOf(over / runs.length),
+      threshold: measure.threshold,
+      unit: UNIT,
+      currency: null,
+    },
+    runs: runs.length,
+    tasks: tasksOf(runs),
+    from: runs[0].beganAt,
+    to: runs[runs.length - 1].beganAt,
+    agentFingerprint: agentConfigOf(runs),
+    facts: [
+      {
+        label: `Runs over ${CONTEXT_PRESSURE_USE * 100}% of the context window`,
+        value: `${over} of ${runs.length}`,
+      },
+      { label: 'Median context use', value: median },
+      {
+        label: 'Highest context use',
+        value: `${percentOf(useOf(highest))}%, ${tokensOf(highest.context.tokens)} of ${tokensOf(highest.context.window)} tokens`,
+      },
+      { label: 'Context window', value: windowsOf(runs) },
+      { label: 'Model', value: modelsOf(runs) },
+    ],
+    examples: [...runs]
+      .sort(byUse)
+      .slice(0, MAX_FINDING_EXAMPLES)
+      .map((each) => ({
+        runId: each.runId,
+        taskId: each.taskId,
+        beganAt: each.beganAt,
+        note: `${percentOf(useOf(each))}% of a ${tokensOf(each.context.window)} token context window, ${each.accepted ? 'accepted' : 'not accepted'}`,
+        output: null,
+      })),
+    namedTasks: [],
+  });
+};
+
+export const contextPressureFinding = (input: {
+  station: UsageStation;
+  runs: readonly UsageRun[];
+  now: Date;
+}): UsageFinding | null => {
+  const since = input.now.getTime() - CONTEXT_PRESSURE_RECENT_WITHIN_MS;
+  const runs = measured(inStartOrder(input.runs))
+    .filter((each) => each.beganAt.getTime() >= since)
+    .slice(-CONTEXT_PRESSURE_RECENT_RUNS);
+
+  if (runs.length < EVIDENCE.runs || tasksOf(runs) < EVIDENCE.tasks) {
+    return null;
+  }
+
+  if (overOf(runs) < runs.length * CONTEXT_PRESSURE_SHARE) {
+    return null;
+  }
+
+  return findingOf(input.station, {
+    runs,
+    threshold: percentOf(CONTEXT_PRESSURE_SHARE),
+    afterFix: false,
+  });
+};
+
+export const contextPressureSettling: UsageDetection['settling'] = (
+  input,
+): UsageSettling => {
+  const { scope } = input;
+  const qualifying =
+    scope === null
+      ? []
+      : onSettleScope(measured(inStartOrder(input.afterFix)), scope);
+  const window = settleWindowOf(qualifying, {
+    runs: CONTEXT_PRESSURE_SETTLE_RUNS,
+    tasks: EVIDENCE.tasks,
+  });
+
+  if (!window) {
+    return {
+      kind: 'waiting',
+      progress: settleWaitingOf(
+        qualifying.length,
+        CONTEXT_PRESSURE_SETTLE_RUNS,
+        scope,
+      ),
+    };
+  }
+
+  const next = window.slice(0, CONTEXT_PRESSURE_SETTLE_RUNS);
+
+  if (overOf(next) < CONTEXT_PRESSURE_SETTLE_OVER_RUNS) {
+    return { kind: 'under' };
+  }
+
+  return {
+    kind: 'over',
+    finding: findingOf(input.station, {
+      runs: next,
+      threshold: percentOf(
+        CONTEXT_PRESSURE_SETTLE_OVER_RUNS / CONTEXT_PRESSURE_SETTLE_RUNS,
+      ),
+      afterFix: true,
+    }),
+  };
+};
+
+export const contextPressure: UsageDetection = {
+  read: {
+    kept: 'context-known',
+    settle: CONTEXT_PRESSURE_SETTLE_READ,
+    latest: () => CONTEXT_PRESSURE_RECENT_RUNS,
+  },
+  findings: (input) => {
+    const finding = contextPressureFinding(input);
+
+    return finding ? [finding] : [];
+  },
+  settling: contextPressureSettling,
+  removed: () => false,
+};

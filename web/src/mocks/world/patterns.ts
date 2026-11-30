@@ -20,6 +20,9 @@ export const FIXING_PATTERN_ID = 'pattern_retry_after';
 export const USAGE_PATTERN_ID = 'pattern_build_cost';
 
 const UNUSED_SKILL_PATTERN_ID = 'pattern_build_unused_skill';
+
+const CONTEXT_PATTERN_ID = 'pattern_build_context';
+
 export const HAND_OFF_PATTERN_ID = 'pattern_review_bounce';
 
 export const CHECKS_PATTERN_ID = 'pattern_build_checks';
@@ -293,6 +296,44 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_build_retry',
             beganAt: hoursAgo(7),
             note: 'Not accepted, did not read our-migrations',
+          },
+        ],
+      },
+    }),
+    corrections: [],
+  },
+  [CONTEXT_PATTERN_ID]: {
+    pattern: usagePattern({
+      id: CONTEXT_PATTERN_ID,
+      key: `usage:context-pressure:${BUILD_STATION_ID}`,
+      detector: 'context-pressure',
+      summary:
+        'Implementation used 80% or more of the context window on 7 of the last 10 runs, with a median of 86%',
+      stationId: BUILD_STATION_ID,
+      state: 'surfaced',
+      rank: 70 / 50,
+      seen: 10,
+      tasks: 6,
+      finding: {
+        proposal:
+          'Split the station, shorten its prompt, or move detail into a skill',
+        facts: [
+          { label: 'Runs over 80% of the context window', value: '7 of 10' },
+          { label: 'Median context use', value: '86%' },
+          { label: 'Highest context use', value: '97%, 194k of 200k tokens' },
+          { label: 'Context window', value: '200k tokens' },
+          { label: 'Model', value: 'claude-sonnet-4-5' },
+        ],
+        examples: [
+          {
+            runId: 'run_build_costly',
+            beganAt: hoursAgo(3),
+            note: '97% of a 200k token context window, accepted',
+          },
+          {
+            runId: 'run_build_retry',
+            beganAt: hoursAgo(7),
+            note: '91% of a 200k token context window, not accepted',
           },
         ],
       },

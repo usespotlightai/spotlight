@@ -2,7 +2,11 @@ import type { PatternType } from '@maintenance/domain/value-objects/pattern-type
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export const USAGE_RUNS_DETECTORS = ['cost-outlier', 'unused-skill'] as const;
+export const USAGE_RUNS_DETECTORS = [
+  'cost-outlier',
+  'unused-skill',
+  'context-pressure',
+] as const;
 
 export type UsageRunsDetector = (typeof USAGE_RUNS_DETECTORS)[number];
 
@@ -73,6 +77,12 @@ export const USAGE_DETECTOR_RULES = {
     subject: 'skill',
     evidence: { runs: 30, tasks: 2 },
     settle: { kind: 'runs', runs: 30, onNewConfigWithinMs: 14 * DAY_MS },
+  },
+  'context-pressure': {
+    type: 'station',
+    subject: 'none',
+    evidence: { runs: 5, tasks: 2 },
+    settle: { kind: 'runs', runs: 10, onNewConfigWithinMs: 14 * DAY_MS },
   },
   'hand-off-bounce': {
     type: 'process',

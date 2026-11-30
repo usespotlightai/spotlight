@@ -26,6 +26,7 @@ const usageRunOf = (run: StationRunUsage): UsageRun => ({
   accepted: run.accepted,
   cost: run.cost,
   tokens: run.tokens,
+  context: run.context,
   model: run.model,
   effort: run.effort,
   agentFingerprint: run.agentFingerprint,
