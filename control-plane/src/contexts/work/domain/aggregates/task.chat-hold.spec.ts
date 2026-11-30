@@ -28,6 +28,7 @@ import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import {
   lineMapOf,
+  repositoryOf,
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
@@ -418,6 +419,50 @@ describe('a task a chat opens a pull request for', () => {
     expect(
       opened()
         .recordChatPullRequest(CHAT, URL, LATER, line)
+        .chatPullRequestStep(CHAT, Repository.of('acme/web'), line),
+    ).toEqual({ kind: 'known', url: URL });
+  });
+
+  it('opens a new pull request where the one it opened was closed without merging, and keeps it beside the old one', () => {
+    const web = Repository.of('acme/web');
+    const onWeb = lineMapOf({
+      id: line.id,
+      workspaceId: line.workspaceId,
+      teamId: line.teamId,
+      key: line.key,
+      name: line.name,
+      stations: line.stations,
+      repositories: [repositoryOf(web)],
+    });
+    const closed = opened()
+      .recordChatPullRequest(CHAT, URL, LATER, onWeb)
+      .pullRequestClosed(URL, LATER, { line: null, ranksAtHeldMove: [] });
+    const next = PullRequestUrl.of('https://github.com/acme/web/pull/8');
+
+    expect(closed.chatPullRequestStep(CHAT, web, onWeb)).toEqual({
+      kind: 'open',
+      line: onWeb,
+    });
+
+    const reopened = closed.recordChatPullRequest(CHAT, next, LATER, onWeb);
+
+    expect(reopened.pullRequests).toEqual([URL, next]);
+    expect(reopened.chatPullRequestStep(CHAT, web, onWeb)).toEqual({
+      kind: 'known',
+      url: next,
+    });
+  });
+
+  it('answers the pull request it opened once it merged', () => {
+    expect(
+      opened()
+        .recordChatPullRequest(CHAT, URL, LATER, line)
+        .pullRequestClosed(
+          URL,
+          LATER,
+          { line: null, ranksAtHeldMove: [] },
+          true,
+        )
         .chatPullRequestStep(CHAT, Repository.of('acme/web'), line),
     ).toEqual({ kind: 'known', url: URL });
   });

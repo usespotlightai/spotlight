@@ -1,7 +1,12 @@
 import type { GitHubDelivery } from '@github/application/dto/github-delivery.dto';
 import type { PullRequestActivity } from '@github/application/dto/pull-request-activity.dto';
+import { CollaboratorRoleUnreadableError } from '@github/application/errors/collaborator-role-unreadable.error';
 import type { CheckRunsPort } from '@github/application/ports/check-runs.port';
 import type { GitHubWebhooksPort } from '@github/application/ports/github-webhooks.port';
+import type {
+  CollaboratorRole,
+  RepositoryCollaboratorsPort,
+} from '@github/application/ports/repository-collaborators.port';
 import type { RecordsRepositoryVisibility } from '@github/application/ports/repository-visibility.port';
 import type {
   WebhookEvent,
@@ -11,12 +16,42 @@ import type { WebhookSignaturePort } from '@github/application/ports/webhook-sig
 import type { PullRequestMergeability } from '@github/application/services/pull-request-mergeability.service';
 import type { PullRequestSync } from '@github/application/services/pull-request-sync.service';
 import type { GitHubConnectionRepository } from '@github/domain/repositories/github-connection.repository';
+import { AuthorAssociation } from '@github/domain/value-objects/author-association.vo';
 import { GitHubInstallation } from '@github/domain/value-objects/github-installation.vo';
 import { PullRequestReview } from '@github/domain/value-objects/pull-request-review.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+// Roles that let a person change what a pull request does. A public
+// repository gives every GitHub user 'read', so read alone is not belonging.
+const BELONGING_ROLES: ReadonlySet<CollaboratorRole> = new Set([
+  'admin',
+  'maintain',
+  'write',
+  'triage',
+]);
+
+const BOT_LOGIN = /\[bot\]$/i;
+
+const repositoryOf = (pullRequest: string | null): Repository | null => {
+  try {
+    return nonEmpty(pullRequest)
+      ? PullRequestUrl.of(pullRequest).repository
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+interface Authored {
+  readonly pullRequest: string | null;
+  readonly login: string | null;
+  readonly byBot: boolean;
+  readonly outside: boolean;
+}
 
 export class GitHubWebhooks implements GitHubWebhooksPort {
   constructor(
@@ -28,6 +63,7 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
     private readonly checkRuns: CheckRunsPort,
     private readonly visibilities: RecordsRepositoryVisibility,
     private readonly mergeability: PullRequestMergeability,
+    private readonly collaborators: RepositoryCollaboratorsPort,
   ) {}
 
   verifies(delivery: GitHubDelivery): boolean {
@@ -59,8 +95,93 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
       );
 
     return Promise.all(
-      activities.map((activity) => this.withFailedChecks(delivery, activity)),
+      activities.map(async (activity) =>
+        this.withAuthorBelonging(
+          delivery,
+          await this.withFailedChecks(delivery, activity),
+        ),
+      ),
     );
+  }
+
+  private async withAuthorBelonging(
+    delivery: GitHubDelivery,
+    activity: PullRequestActivity,
+  ): Promise<PullRequestActivity> {
+    const details = activity.details;
+
+    if (
+      !details ||
+      !nonEmpty(details.author) ||
+      !AuthorAssociation.of(details.authorAssociation).isOutside
+    ) {
+      return activity;
+    }
+
+    const workspaceId = await this.workspaceOf(delivery);
+    const outside =
+      !workspaceId ||
+      (await this.outside(workspaceId, {
+        pullRequest: activity.pullRequest,
+        login: details.author,
+        byBot: BOT_LOGIN.test(details.author),
+        outside: true,
+      }));
+
+    return outside
+      ? activity
+      : {
+          ...activity,
+          details: { ...details, authorAssociation: 'COLLABORATOR' },
+        };
+  }
+
+  // Whether the author is outside the repository. The webhook's
+  // author_association is told from the App's point of view, which cannot see
+  // a private org membership, so an outside answer is checked with GitHub.
+  private async outside(
+    workspaceId: WorkspaceId,
+    authored: Authored,
+  ): Promise<boolean> {
+    if (!authored.outside || authored.byBot || !nonEmpty(authored.login)) {
+      return authored.outside;
+    }
+
+    const repository = repositoryOf(authored.pullRequest);
+
+    if (!repository) {
+      return true;
+    }
+
+    try {
+      const role = await this.collaborators.roleOf(
+        workspaceId,
+        repository,
+        authored.login,
+      );
+
+      return role === null || !BELONGING_ROLES.has(role);
+    } catch (error) {
+      const fields = {
+        repository: repository.value,
+        login: authored.login,
+        reason: error instanceof Error ? error.message : String(error),
+      };
+
+      if (error instanceof CollaboratorRoleUnreadableError) {
+        this.logger.error(
+          { ...fields, cause: 'not-permitted' },
+          'GitHub would not let Spotlight read who belongs to the repository, so authors the webhook calls outside stay outside',
+        );
+      } else {
+        this.logger.warn(
+          fields,
+          'Could not ask GitHub whether an author belongs to the repository',
+        );
+      }
+
+      return true;
+    }
   }
 
   private async withFailedChecks(
@@ -175,7 +296,16 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
     }
 
     if (event.kind === 'review-comment') {
-      const { id, inReplyToId, login, byBot, ...details } = event.comment;
+      const { id, inReplyToId, login, byBot, ...said } = event.comment;
+      const details = {
+        ...said,
+        outside: await this.outside(workspaceId, {
+          pullRequest: event.pullRequest,
+          login,
+          byBot,
+          outside: said.outside,
+        }),
+      };
 
       await this.sync.commented(from, event.pullRequest, event.snapshot, {
         id,
@@ -221,6 +351,17 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
           byBot: event.byBot,
           at: event.submittedAt,
         }),
+        {
+          body: event.body,
+          outside: nonEmpty(event.body.trim())
+            ? await this.outside(workspaceId, {
+                pullRequest: event.pullRequest,
+                login: event.login,
+                byBot: event.byBot,
+                outside: event.outside,
+              })
+            : event.outside,
+        },
       );
     }
 

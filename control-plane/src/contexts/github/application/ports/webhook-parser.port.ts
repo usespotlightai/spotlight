@@ -76,8 +76,10 @@ export type WebhookEvent =
       readonly id: number | null;
       readonly snapshot: PullRequestSnapshot | null;
       readonly state: ReviewState;
+      readonly body: string;
       readonly login: string | null;
       readonly byBot: boolean;
+      readonly outside: boolean;
       readonly submittedAt: Date | null;
     }
   | {

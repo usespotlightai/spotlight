@@ -6,6 +6,7 @@ import {
 import { PullRequestBaseMoved } from '@github/domain/events/pull-request-base-moved.event';
 import { PullRequestClosed } from '@github/domain/events/pull-request-closed.event';
 import { PullRequestConflicted } from '@github/domain/events/pull-request-conflicted.event';
+import { PullRequestReviewSubmitted } from '@github/domain/events/pull-request-review-submitted.event';
 import { PullRequestUpdated } from '@github/domain/events/pull-request-updated.event';
 import { ReviewCommentReceived } from '@github/domain/events/review-comment-received.event';
 import { BotComment } from '@github/domain/value-objects/bot-comment.vo';
@@ -269,6 +270,45 @@ describe('PullRequest', () => {
         review(2, 'approved', 10),
       ]);
       expect(updated(reviewed)?.reviews).toEqual(reviewed.reviews);
+    });
+
+    it('says what a person wrote in a review, once', () => {
+      const said = { body: 'List every page', outside: false };
+      const reviewing = opened().recordReview(
+        review(1, 'changes-requested', 9),
+        said,
+      );
+
+      expect(
+        reviewing
+          .pullEvents()
+          .filter((each) => each instanceof PullRequestReviewSubmitted)
+          .map((each) => each.review),
+      ).toEqual([
+        {
+          id: 1,
+          state: 'changes-requested',
+          body: 'List every page',
+          login: review(1, 'changes-requested', 9).login,
+          byBot: false,
+          outside: false,
+          submittedAt: review(1, 'changes-requested', 9).at,
+        },
+      ]);
+      const reviewed = stored(reviewing);
+
+      expect(
+        reviewed.recordReview(review(1, 'changes-requested', 9), said),
+      ).toBe(reviewed);
+    });
+
+    it('says nothing of a review with an empty body', () => {
+      expect(
+        opened()
+          .recordReview(review(1, 'approved', 9), { body: ' ', outside: false })
+          .pullEvents()
+          .some((each) => each instanceof PullRequestReviewSubmitted),
+      ).toBe(false);
     });
 
     it('says which reviews were dismissed, whichever arrives first', () => {

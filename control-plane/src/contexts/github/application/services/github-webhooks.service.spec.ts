@@ -1,7 +1,12 @@
+import { CollaboratorRoleUnreadableError } from '@github/application/errors/collaborator-role-unreadable.error';
 import type {
   CheckRunsPort,
   FailedCheckDto,
 } from '@github/application/ports/check-runs.port';
+import type {
+  CollaboratorRole,
+  RepositoryCollaboratorsPort,
+} from '@github/application/ports/repository-collaborators.port';
 import type {
   ParsedDelivery,
   WebhookEvent,
@@ -83,6 +88,7 @@ const hooks = (
     signs?: boolean;
     closed?: () => Promise<void>;
     failedInSuite?: () => Promise<readonly FailedCheckDto[]>;
+    roleOf?: () => Promise<CollaboratorRole | null>;
   } = {},
 ) => {
   const connected = over.connected ?? true;
@@ -113,12 +119,17 @@ const hooks = (
     failedInSuite: vi.fn(over.failedInSuite ?? (async () => [BUILD_FAILED])),
   } satisfies CheckRunsPort;
   const visibilities = { record: vi.fn(async () => {}) };
+  const collaborators = {
+    roleOf: vi.fn<RepositoryCollaboratorsPort['roleOf']>(
+      over.roleOf ?? (async () => null),
+    ),
+  } satisfies RepositoryCollaboratorsPort;
   const mergeability = { baseMoved: vi.fn(async () => {}) };
   const sync = {
     updateDetails: vi.fn(async () => {}),
-    reviewed: vi.fn(async () => {}),
+    reviewed: vi.fn<PullRequestSync['reviewed']>(async () => {}),
     reviewDismissed: vi.fn(async () => {}),
-    commented: vi.fn(async () => {}),
+    commented: vi.fn<PullRequestSync['commented']>(async () => {}),
     threadResolved: vi.fn(async () => {}),
     closed: vi.fn(over.closed ?? (async () => {})),
     reopened: vi.fn(async () => {}),
@@ -140,7 +151,9 @@ const hooks = (
       checkRuns,
       visibilities,
       partial<PullRequestMergeability>(mergeability),
+      collaborators,
     ),
+    collaborators,
     checkRuns,
     visibilities,
     mergeability,
@@ -575,8 +588,10 @@ describe('GitHubWebhooks', () => {
             id: 900,
             snapshot: null,
             state: 'approved',
+            body: '',
             login: 'ada',
             byBot: false,
+            outside: false,
             submittedAt,
           },
         ],
@@ -595,7 +610,231 @@ describe('GitHubWebhooks', () => {
           byBot: false,
           at: submittedAt,
         },
+        { body: '', outside: false },
       );
+    });
+
+    describe('deciding whether the author belongs to the repository', () => {
+      const commentedBy = (over: Partial<typeof COMMENT>): ParsedDelivery => ({
+        installation: '42',
+        events: [
+          {
+            kind: 'review-comment',
+            action: 'created',
+            pullRequest: 'https://github.com/acme/api/pull/7',
+            comment: { ...COMMENT, ...over },
+            snapshot: null,
+          },
+        ],
+      });
+
+      const reviewedBy = (body: string): ParsedDelivery => ({
+        installation: '42',
+        events: [
+          {
+            kind: 'pull-request-reviewed',
+            pullRequest: 'https://github.com/acme/api/pull/7',
+            id: 900,
+            snapshot: null,
+            state: 'changes-requested',
+            body,
+            login: 'grace',
+            byBot: false,
+            outside: true,
+            submittedAt: null,
+          },
+        ],
+      });
+
+      const outsideIn = (
+        calls: readonly Parameters<PullRequestSync['commented']>[],
+      ): unknown => calls.map((call) => call[3].details?.outside);
+
+      it('counts an org member whose membership is private as inside, asking GitHub for their role', async () => {
+        const { service, sync, collaborators } = hooks(
+          commentedBy({ outside: true }),
+          { roleOf: async () => 'write' },
+        );
+
+        await service.receive(DELIVERY);
+
+        expect(collaborators.roleOf).toHaveBeenCalledWith(
+          WORKSPACE,
+          Repository.of('acme/api'),
+          'octocat',
+        );
+        expect(outsideIn(sync.commented.mock.calls)).toEqual([false]);
+      });
+
+      it('keeps a person GitHub gives no role on the repository outside', async () => {
+        const { service, sync } = hooks(commentedBy({ outside: true }), {
+          roleOf: async () => null,
+        });
+
+        await service.receive(DELIVERY);
+
+        expect(outsideIn(sync.commented.mock.calls)).toEqual([true]);
+      });
+
+      it('keeps a person who can only read a public repository outside', async () => {
+        const { service, sync } = hooks(commentedBy({ outside: true }), {
+          roleOf: async () => 'read',
+        });
+
+        await service.receive(DELIVERY);
+
+        expect(outsideIn(sync.commented.mock.calls)).toEqual([true]);
+      });
+
+      it('never asks GitHub about a bot', async () => {
+        const { service, sync, collaborators } = hooks(
+          commentedBy({ outside: true, byBot: true }),
+          { roleOf: async () => 'admin' },
+        );
+
+        await service.receive(DELIVERY);
+
+        expect(collaborators.roleOf).not.toHaveBeenCalled();
+        expect(outsideIn(sync.commented.mock.calls)).toEqual([true]);
+      });
+
+      it('trusts a payload that already says the author belongs', async () => {
+        const { service, sync, collaborators } = hooks(
+          commentedBy({ outside: false }),
+        );
+
+        await service.receive(DELIVERY);
+
+        expect(collaborators.roleOf).not.toHaveBeenCalled();
+        expect(outsideIn(sync.commented.mock.calls)).toEqual([false]);
+      });
+
+      it('keeps the author outside when GitHub would not say', async () => {
+        const { service, sync, logger } = hooks(
+          commentedBy({ outside: true }),
+          {
+            roleOf: async () => {
+              throw new Error('Resource not accessible by integration');
+            },
+          },
+        );
+
+        await service.receive(DELIVERY);
+
+        expect(outsideIn(sync.commented.mock.calls)).toEqual([true]);
+        expect(logger.warn).toHaveBeenCalled();
+      });
+
+      it('says loudly when the installation may not read who belongs', async () => {
+        const { service, sync, logger } = hooks(
+          commentedBy({ outside: true }),
+          {
+            roleOf: async () => {
+              throw new CollaboratorRoleUnreadableError(
+                'GitHub would not return the role of octocat on acme/api',
+                'Resource not accessible by integration',
+              );
+            },
+          },
+        );
+
+        await service.receive(DELIVERY);
+
+        expect(outsideIn(sync.commented.mock.calls)).toEqual([true]);
+        expect(logger.error).toHaveBeenCalledWith(
+          expect.objectContaining({ cause: 'not-permitted', login: 'octocat' }),
+          expect.stringContaining('would not let Spotlight read'),
+        );
+        expect(logger.warn).not.toHaveBeenCalled();
+      });
+
+      it('hands a review’s body on with whether its author belongs', async () => {
+        const { service, sync } = hooks(
+          reviewedBy('The README must list every page'),
+          { roleOf: async () => 'maintain' },
+        );
+
+        await service.receive(DELIVERY);
+
+        expect(sync.reviewed.mock.calls[0]?.[4]).toEqual({
+          body: 'The README must list every page',
+          outside: false,
+        });
+      });
+
+      it('asks nothing of GitHub for a review without a body', async () => {
+        const { service, sync, collaborators } = hooks(reviewedBy(''), {
+          roleOf: async () => 'maintain',
+        });
+
+        await service.receive(DELIVERY);
+
+        expect(collaborators.roleOf).not.toHaveBeenCalled();
+        expect(sync.reviewed.mock.calls[0]?.[4]).toEqual({
+          body: '',
+          outside: true,
+        });
+      });
+
+      it('counts a pull request author whose org membership is private as inside', async () => {
+        const { service } = hooks(
+          {
+            installation: '42',
+            events: [
+              {
+                ...MERGED,
+                activity: {
+                  ...MERGED.activity,
+                  activity: 'opened',
+                  details: {
+                    title: 'Add a timeout',
+                    body: null,
+                    author: 'grace',
+                    authorAssociation: 'CONTRIBUTOR',
+                    draft: false,
+                    merged: false,
+                  },
+                },
+              },
+            ],
+          },
+          { roleOf: async () => 'triage' },
+        );
+
+        const read = firstOf(await service.activityIn(DELIVERY));
+
+        expect(read?.details?.authorAssociation).toBe('COLLABORATOR');
+      });
+
+      it('keeps a pull request author GitHub gives no role outside', async () => {
+        const { service } = hooks(
+          {
+            installation: '42',
+            events: [
+              {
+                ...MERGED,
+                activity: {
+                  ...MERGED.activity,
+                  activity: 'opened',
+                  details: {
+                    title: 'Add a timeout',
+                    body: null,
+                    author: 'stranger',
+                    authorAssociation: 'NONE',
+                    draft: false,
+                    merged: false,
+                  },
+                },
+              },
+            ],
+          },
+          { roleOf: async () => null },
+        );
+
+        const read = firstOf(await service.activityIn(DELIVERY));
+
+        expect(read?.details?.authorAssociation).toBe('NONE');
+      });
     });
 
     it('records a review comment on the pull request it was left on', async () => {

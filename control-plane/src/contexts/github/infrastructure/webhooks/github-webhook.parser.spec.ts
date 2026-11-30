@@ -429,8 +429,10 @@ describe('GitHubWebhookParser', () => {
           id: null,
           snapshot: null,
           state: 'approved',
+          body: '',
           login: 'ada',
           byBot: false,
+          outside: true,
           submittedAt: new Date('2026-09-21T09:30:00Z'),
         },
       ]);
@@ -954,6 +956,29 @@ describe('GitHubWebhookParser', () => {
         login: 'bob',
         byBot: false,
         snapshot: { number: 7, state: 'open' },
+      });
+    });
+
+    it('carries what a review says, and whether GitHub calls its author outside', () => {
+      const reviewed = (review: Record<string, unknown>) =>
+        eventsOf('pull_request_review', {
+          action: 'submitted',
+          repository: { full_name: 'acme/api' },
+          pull_request: OPEN,
+          review: {
+            id: 900,
+            state: 'changes_requested',
+            user: { login: 'bob', type: 'User' },
+            ...review,
+          },
+        }).find((each) => each.kind === 'pull-request-reviewed');
+
+      expect(
+        reviewed({ body: 'List every page', author_association: 'MEMBER' }),
+      ).toMatchObject({ body: 'List every page', outside: false });
+      expect(reviewed({ author_association: 'CONTRIBUTOR' })).toMatchObject({
+        body: '',
+        outside: true,
       });
     });
 
