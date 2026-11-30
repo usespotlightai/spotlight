@@ -2,7 +2,11 @@ ARG GO_VERSION=1.26
 
 ARG FFMPEG_IMAGE=mwader/static-ffmpeg:9.0.2-1@sha256:f5d100184884eb3e82b0eb14bb5ebf98da99826ac824989720297fb9ef21c822
 
+ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f
+
 FROM ${FFMPEG_IMAGE} AS ffmpeg
+
+FROM ${UV_IMAGE} AS uv
 
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-bookworm AS build
 WORKDIR /src
@@ -17,13 +21,18 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     go build -ldflags "-X main.version=${SPOTLIGHT_VERSION}" -o /out/spotlight ./cmd/spotlight
 
 # Do not use Alpine. The cursor-agent package that teams install has only a glibc binary.
+#
+# Toolchains: Node.js 24 with npm, Python 3 with venv and pip, uv, make and g++. These are what the setups Spotlight
+# detects from npm, uv and requirements.txt lockfiles need; it also detects pnpm, Yarn and Bun (through Corepack or
+# their own installs), Poetry, Go, Cargo, Bundler and Composer, which a team adds in an image built FROM this one and
+# names as the line's repository image. Setup checks for a step's tool before it runs and names the image to change.
 FROM debian:bookworm-slim AS runner
 ARG TERRAFORM_VERSION=1.16.4
 ARG TARGETARCH
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         git jq curl ca-certificates bash unzip \
-        make g++ python3 \
+        make g++ python3 python3-venv python3-pip \
     && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && curl -fsSL -o /usr/share/keyrings/githubcli-archive-keyring.gpg https://cli.github.com/packages/githubcli-archive-keyring.gpg \
@@ -43,6 +52,7 @@ RUN arch="${TARGETARCH:-$(dpkg --print-architecture)}" \
     && rm "${zip}" \
     && terraform version
 COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/
+COPY --from=uv /uv /uvx /usr/local/bin/
 COPY --from=build /out/spotlight /usr/local/bin/
 ENV SPOTLIGHT_AGENT_USER=agent \
     SPOTLIGHT_WORKSPACE=/workspace \

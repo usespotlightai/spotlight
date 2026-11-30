@@ -1073,6 +1073,9 @@ func (o Options) setUp(
 				log.Warn("could not set up a checkout", "path", checkout.Path, "error", err)
 				failed[i] = &setupFailure{path: checkout.Path, command: checkout.Setup, err: err, output: output}
 				output = strings.TrimSpace(fmt.Sprintf("%s\n\nSetup failed for %s. Error: %v", output, checkout.Path, err))
+				if missing := (*prepare.MissingToolError)(nil); errors.As(err, &missing) {
+					output = fmt.Sprintf("Setup did not run for %s: %v", checkout.Path, missing)
+				}
 			}
 			settingUp.end(ctx, err != nil, output)
 		})
