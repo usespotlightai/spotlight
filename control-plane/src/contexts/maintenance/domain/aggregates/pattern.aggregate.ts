@@ -19,6 +19,8 @@ import {
   type PatternType,
 } from '@maintenance/domain/value-objects/pattern-type';
 import {
+  COMEBACK_TIMES,
+  comebackMeasureOf,
   USAGE_DETECTOR_RULES,
   type UsageDetector,
 } from '@maintenance/domain/value-objects/usage-detector';
@@ -49,8 +51,6 @@ export const RESOLVED_AFTER_MS = 30 * DAY_MS;
 export const DISMISSED_FOR_MS = 90 * DAY_MS;
 
 export const WITHDRAWN_UNSEEN_MS = 30 * DAY_MS;
-
-const COMEBACK_TIMES = 2;
 
 export const SEARCH_CLAIM_MS = 10 * 60 * 1_000;
 
@@ -1040,7 +1040,8 @@ export class Pattern extends EventRecorder {
       dismissal !== null &&
       ((!settlesByReview(finding.detector) &&
         finding.from.getTime() > dismissal.at.getTime() &&
-        finding.measure.value >= finding.measure.threshold * COMEBACK_TIMES) ||
+        finding.measure.value >=
+          comebackMeasureOf(finding.detector, finding.measure.threshold)) ||
         now.getTime() >= dismissal.until.getTime())
     );
   }

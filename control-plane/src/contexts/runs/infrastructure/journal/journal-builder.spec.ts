@@ -949,6 +949,62 @@ describe('JournalBuilder', () => {
       ]);
     });
 
+    it('times setup from the first runner entry, not the run creation, to the end of the agent, and names the runner steps that ended by the ready working copy', () => {
+      const builder = new JournalBuilder(clock(0));
+      builder.take(began('restore', 'r1', 3));
+      builder.take(ended('restore', 5, { id: 'r1' }));
+      builder.take(began('setup', 's1', 5));
+      builder.take(began('setup', 's2', 6));
+      builder.take(ended('setup', 9, { id: 's2' }));
+      builder.take(ended('setup', 20, { id: 's1', failed: true }));
+      builder.take(ended('setup', 20, { output: 'Skipped setup for web' }));
+      builder.take(began('prepare', 'p1', 20));
+      builder.take(began('branch', 'b1', 20));
+      builder.take(ended('branch', 23, { id: 'b1' }));
+      builder.take({
+        type: 'working-copy.ready',
+        at: clock(21),
+        message: '/workspaces/run_1',
+        data: null,
+      });
+      builder.take({ ...connected(), at: clock(21) });
+      builder.take({ ...said('agent', 'Working.'), at: clock(25) });
+      builder.take({ ...said('agent', 'Done.', 'm2'), at: clock(30) });
+      builder.take({
+        type: AGENT_STOPPED,
+        at: clock(32),
+        message: null,
+        data: null,
+      });
+      builder.take(began('archive', 'a1', 40));
+      builder.take(ended('archive', 43, { id: 'a1' }));
+
+      expect(builder.trail().timing).toEqual({
+        startedAt: clock(3),
+        readyAt: clock(21),
+        agentEndedAt: clock(32),
+        setupSteps: [
+          { name: 'restore', ms: 2000 },
+          { name: 'setup', ms: 15_000 },
+          { name: 'setup', ms: 3000 },
+        ],
+      });
+    });
+
+    it('has no setup steps before the working copy is ready, no agent end before the agent works, and no timing without a runner entry', () => {
+      const ready = new JournalBuilder(clock(0));
+      ready.take(began('setup', 's1', 2));
+      ready.take(ended('setup', 8, { id: 's1' }));
+
+      expect(ready.trail().timing).toEqual({
+        startedAt: clock(2),
+        readyAt: null,
+        agentEndedAt: null,
+        setupSteps: [],
+      });
+      expect(new JournalBuilder(clock(0)).trail().timing).toBeNull();
+    });
+
     it('says where the run turned from preparing to working', () => {
       const builder = listening(clock(0));
       builder.take({

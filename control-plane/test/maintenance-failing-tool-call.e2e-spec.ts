@@ -31,6 +31,7 @@ import {
   RUN_DIGESTS,
   type RunDigestRepository,
 } from '@maintenance/domain/repositories/run-digest.repository';
+import { FAILING_TOOL_CALL_DIGEST_SHAPE } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
 import type { ToolCallsRead } from '@maintenance/domain/value-objects/failed-tool-call';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -639,7 +640,11 @@ describe('maintenance from a tool call that fails in the runs', () => {
       teamId: team.teamId,
       stationId: StationId.of(stationId),
     };
-    const window = { after: new Date(0), until: clock.now() };
+    const window = {
+      after: new Date(0),
+      until: clock.now(),
+      shape: FAILING_TOOL_CALL_DIGEST_SHAPE,
+    };
     const all = await calls.failedBetween(place, { ...window, runs: 100 });
 
     expect(all.kind).toBe('read');
@@ -700,6 +705,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
         shape: DIGEST_SHAPE,
         failures: [],
         droppedKinds: 0,
+        setup: null,
         digestedAt: clock.now(),
       }),
     );
@@ -745,6 +751,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
     const window = {
       after: new Date(clock.now().getTime() - 2 * HOUR_MS),
       until: clock.now(),
+      shape: FAILING_TOOL_CALL_DIGEST_SHAPE,
     };
 
     for (const each of ['task_ok_1', 'task_ok_2', 'task_ok_3']) {
@@ -807,7 +814,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
     ).toBe(0);
   });
 
-  it('reads a digest of an older shape as not yet digested, so no failure counts under two kinds while the digests are rebuilt', async () => {
+  it('counts a digest of the shape its failures first had, reads one older than that as not yet digested, and rebuilds it to the current shape', async () => {
     const calls = app.get<FailedToolCallsPort>(FAILED_TOOL_CALLS);
     const place = {
       workspaceId: team.workspaceId,
@@ -817,6 +824,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
     const window = {
       after: new Date(clock.now().getTime() - 2 * HOUR_MS),
       until: clock.now(),
+      shape: FAILING_TOOL_CALL_DIGEST_SHAPE,
     };
     const runId = await ranTask({
       taskId: 'task_reshaped',
@@ -831,7 +839,15 @@ describe('maintenance from a tool call that fails in the runs', () => {
 
     await db
       .update(schema.runDigest)
-      .set({ shape: DIGEST_SHAPE - 1 })
+      .set({ shape: FAILING_TOOL_CALL_DIGEST_SHAPE })
+      .where(eq(schema.runDigest.runId, runId));
+    expect(
+      (await calls.failedBetween(place, { ...window, runs: 100 })).kind,
+    ).toBe('read');
+
+    await db
+      .update(schema.runDigest)
+      .set({ shape: FAILING_TOOL_CALL_DIGEST_SHAPE - 1 })
       .where(eq(schema.runDigest.runId, runId));
     expect(await calls.failedBetween(place, { ...window, runs: 100 })).toEqual({
       kind: 'undigested',

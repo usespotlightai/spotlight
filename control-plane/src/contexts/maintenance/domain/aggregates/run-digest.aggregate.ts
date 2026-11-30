@@ -1,12 +1,13 @@
 import { InvalidRunDigestError } from '@maintenance/domain/exceptions/invalid-run-digest.error';
 import type { SpentCost } from '@maintenance/domain/value-objects/run-trail';
+import type { SetupTime } from '@maintenance/domain/value-objects/setup-time';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-export const DIGEST_SHAPE = 5;
+export const DIGEST_SHAPE = 6;
 
 export const DIGEST_LIMITS = {
   failures: 20,
@@ -15,6 +16,8 @@ export const DIGEST_LIMITS = {
   errorKind: 120,
   errorLine: 200,
   output: 600,
+  setupSteps: 10,
+  setupStep: 80,
 } as const;
 
 export const RUN_DIGEST_STATES = [
@@ -48,6 +51,7 @@ export interface RunDigestParts {
   readonly shape: number;
   readonly failures: readonly ToolFailure[];
   readonly droppedKinds: number;
+  readonly setup: SetupTime | null;
   readonly digestedAt: Date;
 }
 
@@ -97,6 +101,16 @@ const fits = (failure: ToolFailure): boolean =>
       failure.costAfter.amount >= 0 &&
       nonEmpty(failure.costAfter.currency.trim())));
 
+const timed = (setup: SetupTime): boolean =>
+  counted(setup.setupMs, 0) &&
+  counted(setup.wallMs, 1) &&
+  setup.setupMs <= setup.wallMs &&
+  setup.steps.length <= DIGEST_LIMITS.setupSteps &&
+  setup.steps.every(
+    (step) => named(step.name, DIGEST_LIMITS.setupStep) && counted(step.ms, 1),
+  ) &&
+  new Set(setup.steps.map((step) => step.name)).size === setup.steps.length;
+
 export class RunDigest implements RunDigestParts {
   private constructor(
     readonly runId: RunId,
@@ -109,6 +123,7 @@ export class RunDigest implements RunDigestParts {
     readonly shape: number,
     readonly failures: readonly ToolFailure[],
     readonly droppedKinds: number,
+    readonly setup: SetupTime | null,
     readonly digestedAt: Date,
     readonly version: number,
   ) {}
@@ -130,9 +145,18 @@ export class RunDigest implements RunDigestParts {
       );
     }
 
-    if (parts.state !== 'digested' && parts.failures.length > 0) {
+    if (
+      parts.state !== 'digested' &&
+      (parts.failures.length > 0 || parts.setup !== null)
+    ) {
       throw new InvalidRunDigestError(
-        'keeps no failed tool calls when it could not read the attempt',
+        'keeps no failed tool calls and no setup time when it could not read the attempt',
+      );
+    }
+
+    if (parts.setup !== null && !timed(parts.setup)) {
+      throw new InvalidRunDigestError(
+        `times its setup within a wall time of at least 1 ms, and names at most ${DIGEST_LIMITS.setupSteps} setup steps once each, each within ${DIGEST_LIMITS.setupStep} characters and of at least 1 ms`,
       );
     }
 
@@ -180,6 +204,10 @@ export class RunDigest implements RunDigestParts {
         costAfter: each.costAfter && { ...each.costAfter },
       })),
       parts.droppedKinds,
+      parts.setup && {
+        ...parts.setup,
+        steps: parts.setup.steps.map((each) => ({ ...each })),
+      },
       parts.digestedAt,
       parts.version,
     );
@@ -209,6 +237,7 @@ export class RunDigest implements RunDigestParts {
       this.shape,
       this.failures,
       this.droppedKinds,
+      this.setup,
       this.digestedAt,
       stored.version,
     );

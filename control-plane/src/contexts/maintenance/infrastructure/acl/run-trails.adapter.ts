@@ -38,6 +38,15 @@ const trailAttemptOf = (trail: RunTrail): TrailAttempt => ({
     session: each.session,
     cost: each.cost && { ...each.cost },
   })),
+  timing: trail.timing && {
+    startedAt: trail.timing.startedAt,
+    readyAt: trail.timing.readyAt,
+    agentEndedAt: trail.timing.agentEndedAt,
+    setupSteps: trail.timing.setupSteps.map((each) => ({
+      name: each.name,
+      ms: each.ms,
+    })),
+  },
 });
 
 export class RunTrails implements RunTrailsPort {

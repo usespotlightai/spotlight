@@ -80,6 +80,7 @@ const attempt = (change: Partial<TrailAttempt> = {}): TrailAttempt => ({
   steps: 10,
   calls: [],
   spending: [],
+  timing: null,
   ...change,
 });
 
@@ -194,6 +195,7 @@ describe('the digest of a run attempt', () => {
           shape: DIGEST_SHAPE,
           failures,
           droppedKinds: 0,
+          setup: null,
           digestedAt: NOW,
         }),
       ).toThrow(InvalidRunDigestError);
@@ -208,6 +210,7 @@ describe('the digest of a run attempt', () => {
         shape: DIGEST_SHAPE,
         failures,
         droppedKinds,
+        setup: null,
         digestedAt: NOW,
       });
     const kept = digestOf(
@@ -370,6 +373,29 @@ describe('the digest of a run attempt', () => {
           steps: fc.oneof(fc.integer({ min: -5, max: 200 }), fc.double()),
           calls: fc.array(drawnCall, { maxLength: 40 }),
           spending: fc.array(drawnSpend, { maxLength: 10 }),
+          timing: fc.option(
+            fc.record({
+              startedAt: fc.date(),
+              readyAt: fc.option(fc.date()),
+              agentEndedAt: fc.option(fc.date()),
+              setupSteps: fc.array(
+                fc.record({
+                  name: fc.constantFrom(
+                    'setup',
+                    'prepare',
+                    '',
+                    ' ',
+                    'x'.repeat(90),
+                  ),
+                  ms: fc.oneof(
+                    fc.integer({ min: -5, max: 10_000 }),
+                    fc.double(),
+                  ),
+                }),
+                { maxLength: 15 },
+              ),
+            }),
+          ),
         }),
         (drawn) => {
           const digest = digestOf(drawn);
@@ -570,5 +596,96 @@ describe('the command of a shell call', () => {
   it('has no command when there is no program', () => {
     expect(shell('cd web')).toBeNull();
     expect(shell('   ')).toBeNull();
+  });
+});
+
+describe('the setup time of a run attempt', () => {
+  const timedAttempt = (timing: TrailAttempt['timing']): RunDigest =>
+    digestOf(attempt({ timing }));
+
+  it('times setup from the first runner entry to the ready working copy, and the wall time to the end of the agent', () => {
+    const digest = timedAttempt({
+      startedAt: at(0),
+      readyAt: at(90),
+      agentEndedAt: at(300),
+      setupSteps: [
+        { name: 'restore', ms: 20_000 },
+        { name: 'prepare', ms: 6_000 },
+        { name: 'setup', ms: 40_000 },
+        { name: 'setup', ms: 60_000 },
+      ],
+    });
+
+    expect(digest.setup).toEqual({
+      setupMs: 90_000,
+      wallMs: 300_000,
+      steps: [
+        { name: 'setup', ms: 60_000 },
+        { name: 'restore', ms: 20_000 },
+        { name: 'prepare', ms: 6_000 },
+      ],
+    });
+  });
+
+  it('has no setup time when the working copy never got ready, the agent never worked, or the times do not add up', () => {
+    const times = { startedAt: at(0), agentEndedAt: at(300), setupSteps: [] };
+
+    expect(timedAttempt(null).setup).toBeNull();
+    expect(timedAttempt({ ...times, readyAt: null }).setup).toBeNull();
+    expect(timedAttempt({ ...times, readyAt: at(-5) }).setup).toBeNull();
+    expect(
+      timedAttempt({ ...times, readyAt: at(30), agentEndedAt: null }).setup,
+    ).toBeNull();
+    expect(
+      timedAttempt({ ...times, agentEndedAt: at(0), readyAt: at(0) }).setup,
+    ).toBeNull();
+    expect(digestOf({ ...attempt(), timing: null }).setup).toBeNull();
+  });
+
+  it(`keeps the ${DIGEST_LIMITS.setupSteps} longest named setup steps, cut to ${DIGEST_LIMITS.setupStep} characters`, () => {
+    const digest = timedAttempt({
+      startedAt: at(0),
+      readyAt: at(60),
+      agentEndedAt: at(120),
+      setupSteps: [
+        ...Array.from({ length: 14 }, (_, index) => ({
+          name: `step ${index}`,
+          ms: (index + 1) * 1000,
+        })),
+        { name: '  ', ms: 50_000 },
+        { name: 'x'.repeat(100), ms: 0 },
+      ],
+    });
+
+    expect(digest.setup?.steps.map((each) => each.name)).toEqual(
+      Array.from({ length: 10 }, (_, index) => `step ${13 - index}`),
+    );
+  });
+
+  it('keeps no setup time in a digest that could not read the attempt, nor one past its wall time', () => {
+    const setup = { setupMs: 10, wallMs: 20, steps: [] };
+
+    expect(() =>
+      RunDigest.of({
+        ...attemptTrail(null),
+        state: 'unreadable',
+        shape: DIGEST_SHAPE,
+        failures: [],
+        droppedKinds: 0,
+        setup,
+        digestedAt: NOW,
+      }),
+    ).toThrow(InvalidRunDigestError);
+    expect(() =>
+      RunDigest.of({
+        ...attemptTrail(null),
+        state: 'digested',
+        shape: DIGEST_SHAPE,
+        failures: [],
+        droppedKinds: 0,
+        setup: { ...setup, setupMs: 30 },
+        digestedAt: NOW,
+      }),
+    ).toThrow(InvalidRunDigestError);
   });
 });

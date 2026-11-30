@@ -16,6 +16,7 @@ export const USAGE_DETECTORS = [
   'checks-after-hand-over',
   'failing-tool-call',
   'ineffective-memory',
+  'slow-setup',
 ] as const;
 
 export type UsageDetector = (typeof USAGE_DETECTORS)[number];
@@ -59,6 +60,7 @@ export interface UsageDetectorRule {
   readonly subject: UsageSubject;
   readonly evidence: UsageEvidenceMinimum;
   readonly settle: UsageSettleWindow;
+  readonly comebackAt?: number;
 }
 
 interface UsageRunsDetectorRule extends UsageDetectorRule {
@@ -108,6 +110,13 @@ export const USAGE_DETECTOR_RULES = {
     evidence: { runs: 10, tasks: 2 },
     settle: { kind: 'review' },
   },
+  'slow-setup': {
+    type: 'process',
+    subject: 'none',
+    evidence: { runs: 10, tasks: 3 },
+    settle: { kind: 'runs', runs: 10, onNewConfigWithinMs: 0 },
+    comebackAt: 75,
+  },
 } as const satisfies Readonly<Record<UsageDetector, UsageDetectorRule>> &
   Readonly<Record<UsageRunsDetector, UsageRunsDetectorRule>>;
 
@@ -126,6 +135,17 @@ export const isUsageRunsDetector = (
   detector: UsageDetector,
 ): detector is UsageRunsDetector =>
   USAGE_RUNS_DETECTORS.some((each) => each === detector);
+
+export const COMEBACK_TIMES = 2;
+
+export const comebackMeasureOf = (
+  detector: UsageDetector,
+  threshold: number,
+): number => {
+  const rule: UsageDetectorRule = USAGE_DETECTOR_RULES[detector];
+
+  return rule.comebackAt ?? threshold * COMEBACK_TIMES;
+};
 
 export const everyRunCountsAt = (
   window: RunsSettleWindow,

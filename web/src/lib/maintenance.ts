@@ -80,6 +80,7 @@ const DETECTORS: Record<UsageDetector, string> = {
   'checks-after-hand-over': 'Checks fail after hand-over',
   'failing-tool-call': 'Failing tool call',
   'ineffective-memory': 'Memory with no effect',
+  'slow-setup': 'Slow setup',
 };
 
 export const foundByOf = (pattern: Pattern): string =>

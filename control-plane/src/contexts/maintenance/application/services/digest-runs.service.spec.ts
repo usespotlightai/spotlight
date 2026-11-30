@@ -60,6 +60,7 @@ const trailOf = (
           },
         ],
         spending: [],
+        timing: null,
       }
     : null,
 });

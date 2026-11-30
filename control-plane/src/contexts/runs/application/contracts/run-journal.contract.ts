@@ -137,12 +137,25 @@ export interface TrailSpend {
   readonly cost: SpentCost | null;
 }
 
+export interface TrailSetupStep {
+  readonly name: string;
+  readonly ms: number;
+}
+
+export interface TrailTiming {
+  readonly startedAt: Date;
+  readonly readyAt: Date | null;
+  readonly agentEndedAt: Date | null;
+  readonly setupSteps: readonly TrailSetupStep[];
+}
+
 interface RunTrail {
   readonly runId: string;
   readonly attempt: number;
   readonly steps: number;
   readonly calls: readonly TrailCall[];
   readonly spending: readonly TrailSpend[];
+  readonly timing: TrailTiming | null;
 }
 
 export type RunTrailRead =

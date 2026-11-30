@@ -16,6 +16,7 @@ const DETECTOR_NAMES: Readonly<Record<UsageDetector, string>> = {
   'checks-after-hand-over': 'Checks fail after hand-over',
   'failing-tool-call': 'Failing tool call',
   'ineffective-memory': 'Memory with no effect',
+  'slow-setup': 'Slow setup',
 };
 
 const subjectOf = (patternId: PatternId): string =>

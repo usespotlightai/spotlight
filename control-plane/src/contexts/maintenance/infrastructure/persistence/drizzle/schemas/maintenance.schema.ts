@@ -268,6 +268,15 @@ export interface ToolFailureColumn {
   } | null;
 }
 
+export interface SetupTimeColumn {
+  readonly setupMs: number;
+  readonly wallMs: number;
+  readonly steps: readonly {
+    readonly name: string;
+    readonly ms: number;
+  }[];
+}
+
 export const runDigestState = pgEnum('run_digest_state', RUN_DIGEST_STATES);
 
 export const runDigest = pgTable(
@@ -283,6 +292,7 @@ export const runDigest = pgTable(
     shape: integer('shape').notNull(),
     failures: jsonb('failures').$type<readonly ToolFailureColumn[]>().notNull(),
     droppedKinds: integer('dropped_kinds').notNull().default(0),
+    setup: jsonb('setup').$type<SetupTimeColumn>(),
     digestedAt: timestamptz('digested_at').notNull(),
     version: integer('version').notNull().default(0),
   },

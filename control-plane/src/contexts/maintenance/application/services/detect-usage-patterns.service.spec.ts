@@ -17,6 +17,7 @@ import type {
   LinesPort,
   MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
+import type { SetupTimesPort } from '@maintenance/application/ports/setup-times.port';
 import type { UsageMemoriesPort } from '@maintenance/application/ports/usage-memories.port';
 import type {
   LatestRunsRead,
@@ -316,6 +317,9 @@ const detection = (input: {
       };
     },
   };
+  const setupTimes: SetupTimesPort = {
+    timedBetween: async () => ({ kind: 'read', runs: [] }),
+  };
   const work = partial<WorkPort>({
     taskNames: async (taskIds) =>
       new Map(taskIds.map((each) => [each.value, `Title of ${each.value}`])),
@@ -327,6 +331,7 @@ const detection = (input: {
     handOffs,
     checks,
     toolCalls,
+    setupTimes,
     memories,
     corrections,
     work,
@@ -1427,8 +1432,18 @@ describe('detecting failing tool calls', () => {
       'Implementation runs fail npm test on 3 tasks in 14 days: Timed out',
     ]);
     expect(toolCallReads).toEqual([
-      { after: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW, runs: 2_000 },
-      { after: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW, runs: 2_000 },
+      {
+        after: new Date(NOW.getTime() - 14 * DAY_MS),
+        until: NOW,
+        runs: 2_000,
+        shape: 5,
+      },
+      {
+        after: new Date(NOW.getTime() - 14 * DAY_MS),
+        until: NOW,
+        runs: 2_000,
+        shape: 5,
+      },
     ]);
   });
 
