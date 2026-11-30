@@ -1,9 +1,9 @@
 import {
-  type HandOffFindings,
   handOffBounceFindings,
   handOffBounceSettling,
   handOffBounces,
-  handOffReadWindow,
+  handOffDetectionWindow,
+  handOffSettleWindow,
 } from '@maintenance/domain/services/usage-detectors/hand-off-bounce';
 import type {
   HandOffRun,
@@ -80,27 +80,20 @@ const reasonsOf = (runs: readonly HandOffRun[], text: string) =>
     .filter((each) => each.sentBackAt !== null)
     .map((each): SendBackReason => ({ runId: each.runId, text }));
 
-const findingsOf = (result: HandOffFindings) => {
-  if (result.kind !== 'measured') {
-    throw new Error('measured nothing');
-  }
-
-  return result.findings;
-};
+const readAt = (runs: readonly HandOffRun[]) =>
+  STATIONS.map((each) => ({ kind: 'read' as const, to: each.id, runs }));
 
 const found = (
   runs: readonly HandOffRun[],
   reasons: readonly SendBackReason[] = [],
   now = NOW,
 ) =>
-  findingsOf(
-    handOffBounceFindings({
-      stations: STATIONS,
-      read: { kind: 'read', runs },
-      reasons,
-      now,
-    }),
-  );
+  handOffBounceFindings({
+    stations: STATIONS,
+    reads: readAt(runs),
+    reasons,
+    now,
+  }).findings;
 
 describe('a hand-off bounce', () => {
   it('is a hand-off from one station to the next, sent back, with the next run back at the first', () => {
@@ -306,7 +299,11 @@ describe('finding hand-off bounces', () => {
       ...back('task_c'),
     ];
 
-    expect(found(runs).map((each) => each.key)).toEqual([
+    expect(
+      found(runs)
+        .map((each) => each.key)
+        .sort(),
+    ).toEqual([
       'usage:hand-off-bounce:station_build:station_review',
       'usage:hand-off-bounce:station_review:station_build',
     ]);
@@ -316,38 +313,75 @@ describe('finding hand-off bounces', () => {
     expect(
       handOffBounceFindings({
         stations: [BUILD],
-        read: { kind: 'read', runs: bouncesOn(3) },
+        reads: readAt(bouncesOn(3)),
         reasons: [],
         now: NOW,
       }),
-    ).toEqual({ kind: 'measured', findings: [] });
+    ).toEqual({ findings: [], unmeasured: [] });
   });
 
-  it('measures nothing on a read that was cut short', () => {
+  it('measures every other pair when the read of one station was cut short', () => {
+    const at = hoursAgo(48);
+    const toDocs = (task: string) => [
+      runAt(task, BUILD.id, at, {
+        passed: { to: DOCS.id, at: new Date(at + HOUR_MS) },
+      }),
+      runAt(task, DOCS.id, at + 2 * HOUR_MS, {
+        sentBackAt: new Date(at + 3 * HOUR_MS),
+      }),
+      runAt(task, BUILD.id, at + 4 * HOUR_MS),
+    ];
+    const runs = [
+      ...bouncesOn(3),
+      ...toDocs('task_a'),
+      ...toDocs('task_b'),
+      ...toDocs('task_c'),
+    ];
+
+    const result = handOffBounceFindings({
+      stations: STATIONS,
+      reads: [
+        { kind: 'read', to: REVIEW.id, runs },
+        { kind: 'cut', to: DOCS.id },
+      ],
+      reasons: [],
+      now: NOW,
+    });
+
+    expect(result.findings.map((each) => each.key)).toEqual([
+      'usage:hand-off-bounce:station_build:station_review',
+    ]);
+    expect(result.unmeasured).toEqual([DOCS.id]);
+  });
+
+  it('counts a bounce only in the read of the station that sent it back', () => {
     expect(
       handOffBounceFindings({
         stations: STATIONS,
-        read: { kind: 'cut' },
+        reads: [{ kind: 'read', to: DOCS.id, runs: bouncesOn(3) }],
         reasons: [],
         now: NOW,
-      }),
-    ).toEqual({ kind: 'unmeasured' });
+      }).findings,
+    ).toEqual([]);
   });
 
-  it('reads the last 14 days, and back to the earliest fix it settles', () => {
-    expect(handOffReadWindow({ now: NOW, fixingSince: [] })).toEqual({
+  it('reads the last 14 days for new patterns, and the 14 days after its fix for a fixed one', () => {
+    const fixingSince = new Date(NOW.getTime() - 20 * DAY_MS);
+
+    expect(handOffDetectionWindow(NOW)).toEqual({
       from: new Date(NOW.getTime() - 14 * DAY_MS),
       until: NOW,
     });
+    expect(handOffSettleWindow({ fixingSince, now: NOW })).toEqual({
+      from: fixingSince,
+      until: new Date(fixingSince.getTime() + 14 * DAY_MS),
+    });
     expect(
-      handOffReadWindow({
+      handOffSettleWindow({
+        fixingSince: new Date(NOW.getTime() - DAY_MS),
         now: NOW,
-        fixingSince: [
-          new Date(NOW.getTime() - 20 * DAY_MS),
-          new Date(NOW.getTime() - DAY_MS),
-        ],
-      }).from,
-    ).toEqual(new Date(NOW.getTime() - 20 * DAY_MS));
+      }).until,
+    ).toEqual(NOW);
   });
 
   it('quotes at most 3 reasons, cut short, and shows the bounces with a reason first', () => {
@@ -398,7 +432,7 @@ describe('settling a hand-off bounce', () => {
   const settling = (runs: readonly HandOffRun[], now = NOW) =>
     handOffBounceSettling({
       pair: PAIR,
-      read: { kind: 'read', runs },
+      read: { kind: 'read', to: REVIEW.id, runs },
       reasons: [],
       progress,
       fixingSince,
@@ -408,7 +442,7 @@ describe('settling a hand-off bounce', () => {
   const settlingCut = (now: Date) =>
     handOffBounceSettling({
       pair: PAIR,
-      read: { kind: 'cut' },
+      read: { kind: 'cut', to: REVIEW.id },
       reasons: [],
       progress,
       fixingSince,

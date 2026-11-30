@@ -1,3 +1,4 @@
+import { UsageReadCutError } from '@maintenance/application/errors/usage-read-cut.error';
 import type {
   HandOffsPort,
   SentBackRead,
@@ -132,7 +133,10 @@ const detection = (input: {
   afterFix?: readonly UsageRun[];
   handOffs?: readonly HandOffRun[];
   handOffReads?: (SentBackRead | TaskRunsRead)[];
-  handOffsCut?: 'sent-back' | 'task-runs';
+  handOffsCut?: {
+    readonly at: StationId;
+    readonly read: 'sent-back' | 'task-runs';
+  };
   corrections?: readonly Correction[];
   line?: MaintainedLine;
   reported?: unknown[];
@@ -167,17 +171,24 @@ const detection = (input: {
   };
   let id = 0;
 
+  let readingAt: StationId | null = null;
+  const cutAt = (read: 'sent-back' | 'task-runs') =>
+    readingAt !== null &&
+    input.handOffsCut?.read === read &&
+    input.handOffsCut.at.equals(readingAt);
   const handOffs: HandOffsPort = {
     sentBack: async (_place, read) => {
       input.handOffReads?.push(read);
+      readingAt = read.stationId;
       return {
         runs: (input.handOffs ?? []).filter(
           (each) =>
+            each.stationId.equals(read.stationId) &&
             each.sentBackAt !== null &&
             each.sentBackAt.getTime() >= read.from.getTime() &&
             each.sentBackAt.getTime() <= read.until.getTime(),
         ),
-        cut: input.handOffsCut === 'sent-back',
+        cut: cutAt('sent-back'),
       };
     },
     ofTasks: async (_place, read) => {
@@ -186,7 +197,7 @@ const detection = (input: {
         runs: (input.handOffs ?? []).filter((each) =>
           read.taskIds.some((taskId) => taskId.equals(each.taskId)),
         ),
-        cut: input.handOffsCut === 'task-runs',
+        cut: cutAt('task-runs'),
       };
     },
   };
@@ -726,8 +737,11 @@ describe('detecting hand-off bounces', () => {
       'Sent back with no reason given',
       'Sent back with no reason given',
     ]);
+    const window = { from: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW };
     expect(handOffReads).toEqual([
-      { from: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW, cap: 1_000 },
+      { stationId: BUILD.id, ...window, cap: 1_000 },
+      { taskIds: [], cap: 5_000 },
+      { stationId: REVIEW.id, ...window, cap: 1_000 },
       {
         taskIds: ['bounce_0', 'bounce_1', 'bounce_2'].map((each) =>
           TaskId.of(each),
@@ -776,6 +790,13 @@ describe('detecting hand-off bounces', () => {
     }).sweep();
 
     expect(handOffReads[0]).toEqual({
+      stationId: REVIEW.id,
+      from: NOW,
+      until: new Date(NOW.getTime() + DAY_MS),
+      cap: 1_000,
+    });
+    expect(handOffReads[2]).toEqual({
+      stationId: BUILD.id,
       from: new Date(NOW.getTime() - 13 * DAY_MS),
       until: new Date(NOW.getTime() + DAY_MS),
       cap: 1_000,
@@ -820,34 +841,76 @@ describe('detecting hand-off bounces', () => {
     expect(patterns.stored.get(HAND_OFF_KEY)?.state).toBe('surfaced');
   });
 
-  it('neither adds nor measures a pattern on a read cut short', async () => {
-    for (const cut of ['sent-back', 'task-runs'] as const) {
+  it('neither adds nor measures a pair on a read cut short, and measures the other pairs', async () => {
+    const at = NOW.getTime() - 3 * DAY_MS;
+    const back = (task: string) => [
+      handOffRun(task, REVIEW.id, at, {
+        passed: { to: BUILD.id, at: new Date(at + HOUR_MS) },
+      }),
+      handOffRun(task, BUILD.id, at + 2 * HOUR_MS, {
+        sentBackAt: new Date(at + 3 * HOUR_MS),
+      }),
+      handOffRun(task, REVIEW.id, at + 4 * HOUR_MS),
+    ];
+    const handOffs = [
+      ...bouncedOn(3, at),
+      ...back('back_a'),
+      ...back('back_b'),
+      ...back('back_c'),
+    ];
+
+    for (const read of ['sent-back', 'task-runs'] as const) {
       const patterns = new Patterns();
       await detection({
         patterns,
         runs: {},
-        handOffs: bouncedOn(3, NOW.getTime() - 3 * DAY_MS),
-        handOffsCut: cut,
+        handOffs,
+        handOffsCut: { at: REVIEW.id, read },
       }).sweep();
 
-      expect(patterns.stored.has(HAND_OFF_KEY)).toBe(false);
+      expect([...patterns.stored.keys()]).toEqual([
+        'usage:hand-off-bounce:station_review:station_build',
+      ]);
     }
 
     const patterns = new Patterns();
-    const handOffs = bouncedOn(3, NOW.getTime() - 3 * DAY_MS);
     await detection({ patterns, runs: {}, handOffs }).sweep();
     patterns.saved.length = 0;
 
     await detection({
       patterns,
       runs: {},
-      handOffs: [],
-      handOffsCut: 'sent-back',
+      handOffs: back('back_d'),
+      handOffsCut: { at: REVIEW.id, read: 'sent-back' },
       now: new Date(NOW.getTime() + DAY_MS),
     }).sweep();
 
     expect(patterns.saved).toEqual([]);
     expect(patterns.stored.get(HAND_OFF_KEY)?.state).toBe('surfaced');
+  });
+
+  it('reports each read cut short, naming the line, the detector and the cap', async () => {
+    const reported: unknown[] = [];
+
+    await detection({
+      patterns: new Patterns(),
+      runs: {},
+      handOffs: bouncedOn(3, NOW.getTime() - 3 * DAY_MS),
+      handOffsCut: { at: REVIEW.id, read: 'task-runs' },
+      reported,
+    }).sweep();
+
+    expect(reported).toEqual([
+      new UsageReadCutError({
+        detector: 'hand-off-bounce',
+        lineId: 'line_1',
+        stationId: 'station_review',
+        cap: 5_000,
+      }),
+    ]);
+    expect(String(reported[0])).toContain(
+      'hand-off-bounce read of line line_1 at station station_review reached its cap of 5000 runs',
+    );
   });
 
   it('keeps a pattern the team took waiting on a read cut short, and withdraws it once its window ends', async () => {
@@ -869,7 +932,7 @@ describe('detecting hand-off bounces', () => {
         patterns,
         runs: {},
         handOffs: bouncedOn(3, NOW.getTime() + HOUR_MS),
-        handOffsCut: 'task-runs',
+        handOffsCut: { at: REVIEW.id, read: 'task-runs' },
         now,
       }).sweep();
 

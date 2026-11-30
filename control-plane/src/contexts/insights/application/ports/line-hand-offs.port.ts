@@ -21,6 +21,7 @@ export interface LineRunsPlace {
 }
 
 export interface SentBackRunsRead {
+  readonly stationId: string;
   readonly from: Date;
   readonly until: Date;
   readonly cap: number;

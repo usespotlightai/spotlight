@@ -31,25 +31,40 @@ export const HAND_OFF_READ = {
 };
 
 export type HandOffRead =
-  | { readonly kind: 'read'; readonly runs: readonly HandOffRun[] }
-  | { readonly kind: 'cut' };
+  | {
+      readonly kind: 'read';
+      readonly to: StationId;
+      readonly runs: readonly HandOffRun[];
+    }
+  | { readonly kind: 'cut'; readonly to: StationId };
 
-export const handOffReadWindow = (input: {
-  now: Date;
-  fixingSince: readonly Date[];
-}): { readonly from: Date; readonly until: Date } => ({
-  from: new Date(
-    Math.min(
-      input.now.getTime() - HAND_OFF_BOUNCE_WITHIN_MS,
-      ...input.fixingSince.map((each) => each.getTime()),
-    ),
-  ),
-  until: input.now,
+export interface HandOffWindow {
+  readonly from: Date;
+  readonly until: Date;
+}
+
+export const handOffDetectionWindow = (now: Date): HandOffWindow => ({
+  from: new Date(now.getTime() - HAND_OFF_BOUNCE_WITHIN_MS),
+  until: now,
 });
 
-export type HandOffFindings =
-  | { readonly kind: 'measured'; readonly findings: readonly UsageFinding[] }
-  | { readonly kind: 'unmeasured' };
+export const handOffSettleWindow = (input: {
+  fixingSince: Date;
+  now: Date;
+}): HandOffWindow => ({
+  from: input.fixingSince,
+  until: new Date(
+    Math.min(
+      input.now.getTime(),
+      settlesAt(RULE.settle, input.fixingSince).getTime(),
+    ),
+  ),
+});
+
+export interface HandOffFindings {
+  readonly findings: readonly UsageFinding[];
+  readonly unmeasured: readonly StationId[];
+}
 
 const MAX_REASON_CHARS = 160;
 
@@ -171,10 +186,13 @@ const examplesOf = (
       b.sentBackAt.getTime() - a.sentBackAt.getTime() ||
       a.runId.value.localeCompare(b.runId.value),
   );
-  const firstPerTask = latest.filter(
-    (each, index) =>
-      latest.findIndex((other) => other.taskId.equals(each.taskId)) === index,
-  );
+  const seen = new Set<string>();
+  const firstPerTask = latest.filter((each) => {
+    const first = !seen.has(each.taskId.value);
+
+    seen.add(each.taskId.value);
+    return first;
+  });
   const withReason = firstPerTask.filter((each) => said.has(each.runId.value));
   const without = firstPerTask.filter((each) => !said.has(each.runId.value));
 
@@ -257,25 +275,29 @@ const pairsOf = (
   return [...pairs.values()];
 };
 
+const bouncesOf = (read: HandOffRead): HandOffBounce[] =>
+  read.kind === 'read'
+    ? handOffBounces(read.runs).filter((each) => each.to.equals(read.to))
+    : [];
+
+export const handOffBouncesRead = (
+  reads: readonly HandOffRead[],
+): HandOffBounce[] => reads.flatMap(bouncesOf);
+
 export const handOffBounceFindings = (input: {
   stations: readonly UsageStation[];
-  read: HandOffRead;
+  reads: readonly HandOffRead[];
   reasons: readonly SendBackReason[];
   now: Date;
 }): HandOffFindings => {
-  if (input.read.kind === 'cut') {
-    return { kind: 'unmeasured' };
-  }
-
   const since = input.now.getTime() - HAND_OFF_BOUNCE_WITHIN_MS;
-  const recent = handOffBounces(input.read.runs).filter(
+  const recent = handOffBouncesRead(input.reads).filter(
     (each) =>
       each.sentBackAt.getTime() >= since &&
       each.sentBackAt.getTime() <= input.now.getTime(),
   );
 
   return {
-    kind: 'measured',
     findings: pairsOf(recent, input.stations).flatMap((pair) => {
       const bounces = recent.filter(ofPair(pair));
 
@@ -290,6 +312,9 @@ export const handOffBounceFindings = (input: {
           ]
         : [];
     }),
+    unmeasured: input.reads.flatMap((each) =>
+      each.kind === 'cut' ? [each.to] : [],
+    ),
   };
 };
 
@@ -311,7 +336,7 @@ export const handOffBounceSettling = (input: {
       : { kind: 'waiting', progress: input.progress };
   }
 
-  const afterFix = handOffBounces(input.read.runs)
+  const afterFix = bouncesOf(input.read)
     .filter(ofPair(input.pair))
     .filter(
       (each) =>
