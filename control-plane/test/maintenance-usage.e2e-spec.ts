@@ -285,7 +285,7 @@ describe('maintenance from usage', () => {
     });
     expect(surfaced.finding?.facts).toContainEqual({
       label: 'Cache read tokens',
-      value: '40.0k per run',
+      value: '40k per run',
     });
     expect(surfaced.finding?.examples).toHaveLength(3);
 

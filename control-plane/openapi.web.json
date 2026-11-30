@@ -15305,6 +15305,7 @@
         "enum": [
           "cost-outlier",
           "unused-skill",
+          "context-pressure",
           "hand-off-bounce",
           "checks-after-hand-over",
           "failing-tool-call",

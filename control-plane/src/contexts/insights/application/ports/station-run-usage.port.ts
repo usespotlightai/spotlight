@@ -12,6 +12,11 @@ interface StationRunTokens {
   readonly cacheWrite: number | null;
 }
 
+interface StationRunContext {
+  readonly tokens: number;
+  readonly window: number;
+}
+
 interface StationRunMemories {
   readonly briefed: readonly string[];
   readonly duringRun: readonly string[];
@@ -24,6 +29,7 @@ export interface StationRunUsage {
   readonly accepted: boolean;
   readonly cost: StationRunCost | null;
   readonly tokens: StationRunTokens;
+  readonly context: StationRunContext | null;
   readonly model: string | null;
   readonly effort: string | null;
   readonly agentFingerprint: string | null;
@@ -38,7 +44,11 @@ export interface StationRunsPlace {
   readonly stationId: string;
 }
 
-export type StationRunsKept = 'any' | 'priced' | 'reads-known';
+export type StationRunsKept =
+  | 'any'
+  | 'priced'
+  | 'reads-known'
+  | 'context-known';
 
 export interface LatestRunsRead {
   readonly count: number;

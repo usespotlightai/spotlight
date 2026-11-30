@@ -1,6 +1,6 @@
 {
-  "id": "d6208136-039c-4591-b8ac-4563918549c5",
-  "prevId": "5ba48da5-3084-45e7-874f-909a02102a74",
+  "id": "21d6dbe3-c9d2-40dd-98f0-50c7c6fbad36",
+  "prevId": "9dd6c23c-9e4d-4109-83f5-07a40936a8bc",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -23215,6 +23215,7 @@
       "values": [
         "cost-outlier",
         "unused-skill",
+        "context-pressure",
         "hand-off-bounce",
         "checks-after-hand-over",
         "failing-tool-call",

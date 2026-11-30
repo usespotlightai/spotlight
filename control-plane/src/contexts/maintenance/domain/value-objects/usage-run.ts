@@ -3,7 +3,7 @@ import type { StationId } from '@shared-kernel/domain/value-objects/station-id.v
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
-export type UsageRunsKept = 'any' | 'priced' | 'reads-known';
+export type UsageRunsKept = 'any' | 'priced' | 'reads-known' | 'context-known';
 
 interface RunCost {
   readonly amount: number;
@@ -15,6 +15,11 @@ export interface RunTokens {
   readonly output: number | null;
   readonly cacheRead: number | null;
   readonly cacheWrite: number | null;
+}
+
+export interface RunContext {
+  readonly tokens: number;
+  readonly window: number;
 }
 
 interface RunMemoryReach {
@@ -29,6 +34,7 @@ export interface UsageRun {
   readonly accepted: boolean;
   readonly cost: RunCost | null;
   readonly tokens: RunTokens;
+  readonly context: RunContext | null;
   readonly model: string | null;
   readonly effort: string | null;
   readonly agentFingerprint: string | null;
