@@ -84,6 +84,10 @@ import {
   type RunTrailsPort,
 } from '@maintenance/application/ports/run-trails.port';
 import {
+  SETUP_TIMES,
+  type SetupTimesPort,
+} from '@maintenance/application/ports/setup-times.port';
+import {
   STATION_RUNS,
   type StationRunsPort,
 } from '@maintenance/application/ports/station-runs.port';
@@ -153,6 +157,8 @@ import { Work } from '@maintenance/infrastructure/acl/work.adapter';
 import { MAINTENANCE_PAYLOAD_TYPES } from '@maintenance/infrastructure/events/maintenance-payload-types';
 import { AssistCorrectionGrouper } from '@maintenance/infrastructure/grouping/assist-correction-grouper';
 import { DrizzleFailedToolCalls } from '@maintenance/infrastructure/persistence/drizzle/readers/failed-tool-calls.reader';
+import { DrizzleSetupTimes } from '@maintenance/infrastructure/persistence/drizzle/readers/setup-times.reader';
+import { StationDigestsReader } from '@maintenance/infrastructure/persistence/drizzle/readers/station-digests.reader';
 import { DrizzleCorrectionRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/correction.repository';
 import { DrizzleGroupingSpendRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/grouping-spend.repository';
 import { DrizzlePatternRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/pattern.repository';
@@ -313,13 +319,25 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     useFactory: (runs: StationWindowRunsPort) => new StationRuns(runs),
   },
   {
-    provide: FAILED_TOOL_CALLS,
+    provide: StationDigestsReader,
     inject: [DrizzleContext, STATION_RUNS, RUN_TRAILS],
     useFactory: (
       context: DrizzleContext,
       runs: StationRunsPort,
       trails: RunTrailsPort,
-    ) => new DrizzleFailedToolCalls(context, runs, trails, DIGEST_SHAPE),
+    ) => new StationDigestsReader(context, runs, trails, DIGEST_SHAPE),
+  },
+  {
+    provide: FAILED_TOOL_CALLS,
+    inject: [StationDigestsReader],
+    useFactory: (digests: StationDigestsReader) =>
+      new DrizzleFailedToolCalls(digests),
+  },
+  {
+    provide: SETUP_TIMES,
+    inject: [StationDigestsReader],
+    useFactory: (digests: StationDigestsReader) =>
+      new DrizzleSetupTimes(digests),
   },
   {
     provide: USAGE_MEMORIES,
@@ -510,6 +528,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       HAND_OFFS,
       HANDED_OVER_CHECKS,
       FAILED_TOOL_CALLS,
+      SETUP_TIMES,
       USAGE_MEMORIES,
       CORRECTIONS,
       WORK,
@@ -524,6 +543,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       handOffs: HandOffsPort,
       checks: HandedOverChecksPort,
       toolCalls: FailedToolCallsPort,
+      setups: SetupTimesPort,
       memories: UsageMemoriesPort,
       corrections: CorrectionRepository,
       work: WorkPort,
@@ -538,6 +558,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         handOffs,
         checks,
         toolCalls,
+        setups,
         memories,
         corrections,
         work,

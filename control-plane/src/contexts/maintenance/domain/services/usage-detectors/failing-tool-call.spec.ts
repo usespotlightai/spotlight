@@ -687,6 +687,7 @@ describe('the failed tool calls of a run', () => {
       shape: DIGEST_SHAPE,
       failures,
       droppedKinds: 0,
+      setup: null,
       digestedAt: NOW,
     });
 

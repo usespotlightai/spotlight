@@ -10,6 +10,7 @@ import type {
   LinesPort,
   MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
+import type { SetupTimesPort } from '@maintenance/application/ports/setup-times.port';
 import type {
   MemoryOwner,
   UsageMemoriesPort,
@@ -59,6 +60,12 @@ import {
   memoriesBriefingRuns,
   memoryHoldOf,
 } from '@maintenance/domain/services/usage-detectors/ineffective-memory';
+import {
+  SETUP_TIMES_READ,
+  setupTimesReadSince,
+  slowSetupFindings,
+  slowSetupSettling,
+} from '@maintenance/domain/services/usage-detectors/slow-setup';
 import {
   type SettleScope,
   settleScopeOf,
@@ -113,6 +120,7 @@ const STATION_SWEPT_DETECTORS = [
   'checks-after-hand-over',
   'failing-tool-call',
   'ineffective-memory',
+  'slow-setup',
 ] as const;
 
 type StationSweptDetector = (typeof STATION_SWEPT_DETECTORS)[number];
@@ -169,6 +177,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
     private readonly handOffs: HandOffsPort,
     private readonly checks: HandedOverChecksPort,
     private readonly toolCalls: FailedToolCallsPort,
+    private readonly setups: SetupTimesPort,
     private readonly memories: UsageMemoriesPort,
     private readonly corrections: CorrectionRepository,
     private readonly work: WorkPort,
@@ -213,6 +222,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
       'checks-after-hand-over': new Map(),
       'failing-tool-call': new Map(),
       'ineffective-memory': new Map(),
+      'slow-setup': new Map(),
     };
 
     for (const pattern of await this.patterns.ofLine(line.id)) {
@@ -271,6 +281,13 @@ export class DetectUsagePatterns implements PendingJobsPort {
           line,
           station,
           byStation['failing-tool-call'].get(station.id.value) ?? [],
+        ),
+      );
+      await this.reported(() =>
+        this.sweptSetups(
+          line,
+          station,
+          byStation['slow-setup'].get(station.id.value) ?? [],
         ),
       );
     }
@@ -670,6 +687,70 @@ export class DetectUsagePatterns implements PendingJobsPort {
         },
       );
     }
+
+    if (detected.kind === 'measured') {
+      await this.measuredAndAdded({
+        line,
+        known,
+        measures: (pattern) => pattern.state !== 'fixing',
+        findings: detected.findings,
+        now,
+      });
+    }
+  }
+
+  private async sweptSetups(
+    line: MaintainedLine,
+    station: UsageStation,
+    known: readonly Pattern[],
+  ): Promise<void> {
+    const now = this.clock.now();
+    const fixing = fixingOf(known);
+    const read = await this.setups.timedBetween(
+      {
+        workspaceId: line.workspaceId,
+        teamId: line.teamId,
+        stationId: station.id,
+      },
+      {
+        after: setupTimesReadSince(
+          now,
+          fixing.map((each) => each.fixingSince),
+        ),
+        until: now,
+        ...SETUP_TIMES_READ,
+      },
+    );
+
+    if (read.kind === 'cut') {
+      this.reportedCut({
+        line,
+        detector: 'slow-setup',
+        stationId: station.id,
+        cap: read.cap,
+      });
+    }
+
+    for (const { pattern, finding, progress, fixingSince } of fixing) {
+      await this.reported(() =>
+        this.savedWhenChanged(
+          pattern,
+          pattern.settledBy(
+            slowSetupSettling({
+              station,
+              read,
+              finding,
+              progress,
+              fixingSince,
+              now,
+            }),
+            now,
+          ),
+        ),
+      );
+    }
+
+    const detected = slowSetupFindings({ station, read, now });
 
     if (detected.kind === 'measured') {
       await this.measuredAndAdded({

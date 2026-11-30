@@ -16,7 +16,9 @@ import type {
   TrailAttempt,
   TrailCall,
   TrailSpend,
+  TrailTiming,
 } from '@maintenance/domain/value-objects/run-trail';
+import type { SetupTime } from '@maintenance/domain/value-objects/setup-time';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
@@ -365,6 +367,50 @@ const failuresOf = (
   return { failures: [...failures.values()], droppedKinds: dropped.size };
 };
 
+const setupStepsOf = (timing: TrailTiming): SetupTime['steps'] => {
+  const longest = new Map<string, number>();
+
+  for (const step of timing.setupSteps) {
+    const name = cut(step.name.trim(), DIGEST_LIMITS.setupStep);
+    const ms = Math.round(step.ms);
+
+    if (nonEmpty(name) && Number.isSafeInteger(ms) && ms > 0) {
+      longest.set(name, Math.max(longest.get(name) ?? 0, ms));
+    }
+  }
+
+  return [...longest.entries()]
+    .sort(([a, aMs], [b, bMs]) => bMs - aMs || a.localeCompare(b))
+    .slice(0, DIGEST_LIMITS.setupSteps)
+    .map(([name, ms]) => ({ name, ms }));
+};
+
+const setupOf = (timing: TrailTiming | null): SetupTime | null => {
+  if (
+    timing === null ||
+    timing.readyAt === null ||
+    timing.agentEndedAt === null
+  ) {
+    return null;
+  }
+
+  const started = timing.startedAt.getTime();
+  const setupMs = timing.readyAt.getTime() - started;
+  const wallMs = timing.agentEndedAt.getTime() - started;
+
+  if (
+    !Number.isSafeInteger(setupMs) ||
+    !Number.isSafeInteger(wallMs) ||
+    setupMs < 0 ||
+    wallMs < 1 ||
+    setupMs > wallMs
+  ) {
+    return null;
+  }
+
+  return { setupMs, wallMs, steps: setupStepsOf(timing) };
+};
+
 export const undigestibleDigestOf = (
   attempt: RecordedTaskAttempt,
   digesting: { readonly digestedAt: Date; readonly shape: number },
@@ -380,6 +426,7 @@ export const undigestibleDigestOf = (
     shape: digesting.shape,
     failures: [],
     droppedKinds: 0,
+    setup: null,
     digestedAt: digesting.digestedAt,
   });
 
@@ -397,7 +444,10 @@ export const runDigestOf = (
     state: attempt.trail === null ? 'unreadable' : 'digested',
     shape: digesting.shape,
     ...(attempt.trail === null
-      ? { failures: [], droppedKinds: 0 }
-      : failuresOf(attempt.trail, attempt.recordedAt)),
+      ? { failures: [], droppedKinds: 0, setup: null }
+      : {
+          ...failuresOf(attempt.trail, attempt.recordedAt),
+          setup: setupOf(attempt.trail.timing),
+        }),
     digestedAt: digesting.digestedAt,
   });

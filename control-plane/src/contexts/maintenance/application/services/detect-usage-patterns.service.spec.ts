@@ -17,6 +17,7 @@ import type {
   LinesPort,
   MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
+import type { SetupTimesPort } from '@maintenance/application/ports/setup-times.port';
 import type { UsageMemoriesPort } from '@maintenance/application/ports/usage-memories.port';
 import type {
   LatestRunsRead,
@@ -314,6 +315,9 @@ const detection = (input: {
       };
     },
   };
+  const setups: SetupTimesPort = {
+    timedBetween: async () => ({ kind: 'read', runs: [] }),
+  };
   const work = partial<WorkPort>({
     taskNames: async (taskIds) =>
       new Map(taskIds.map((each) => [each.value, `Title of ${each.value}`])),
@@ -325,6 +329,7 @@ const detection = (input: {
     handOffs,
     checks,
     toolCalls,
+    setups,
     memories,
     corrections,
     work,

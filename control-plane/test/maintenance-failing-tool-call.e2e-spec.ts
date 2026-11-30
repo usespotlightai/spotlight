@@ -700,6 +700,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
         shape: DIGEST_SHAPE,
         failures: [],
         droppedKinds: 0,
+        setup: null,
         digestedAt: clock.now(),
       }),
     );

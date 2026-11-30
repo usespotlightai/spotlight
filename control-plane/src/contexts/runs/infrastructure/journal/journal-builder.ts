@@ -6,7 +6,9 @@ import type {
   StepLocation,
   TrailCall,
   TrailOutput,
+  TrailSetupStep,
   TrailSpend,
+  TrailTiming,
 } from '@runs/application/contracts/run-journal.contract';
 import type { CalledStep } from '@runs/domain/services/tool-attribution';
 import {
@@ -25,6 +27,7 @@ import {
   HOOK_BRIEFED,
   HOOK_CALLED,
   HOOK_UNBRIEFED,
+  isControlPlaneType,
   PROVISION_FAILED,
   RUN_PAUSED,
   STEP_ENDED,
@@ -132,6 +135,7 @@ interface JournalTrail {
   readonly steps: number;
   readonly calls: readonly TrailCall[];
   readonly spending: readonly TrailSpend[];
+  readonly timing: TrailTiming | null;
 }
 
 const inTimeOrder = <T extends { readonly at: Date }>(
@@ -378,6 +382,7 @@ const transcriptOf = (steps: readonly JournalStep[]): string | null =>
 export class JournalBuilder {
   #steps: Building[] = [];
   readonly #hooks: JournalStep[] = [];
+  readonly #runnerSteps: Building[] = [];
   readonly #running = new Map<string, Building>();
   readonly #tools = new Map<string, number>();
   readonly #printed = new Map<string, string>();
@@ -397,6 +402,7 @@ export class JournalBuilder {
   readonly #pausedAt: Date[] = [];
   #opened: Date | null = null;
   #ready: Date | null = null;
+  #runnerFirst: Date | null = null;
   #agentStopped: Date | null = null;
   #closed: Date | null = null;
   #reading = false;
@@ -431,6 +437,10 @@ export class JournalBuilder {
 
     this.#opened = this.#opened ?? event.at;
     this.#closed = event.at;
+
+    if (!isControlPlaneType(event.type)) {
+      this.runnerStamped(event.at);
+    }
 
     switch (event.type) {
       case 'working-copy.ready':
@@ -487,6 +497,12 @@ export class JournalBuilder {
         break;
       default:
         break;
+    }
+  }
+
+  private runnerStamped(at: Date): void {
+    if (!this.#runnerFirst || at < this.#runnerFirst) {
+      this.#runnerFirst = at;
     }
   }
 
@@ -646,6 +662,7 @@ export class JournalBuilder {
 
     const step = bare('hook', event.message ?? 'a hook', event.at);
     this.#steps.push(step);
+    this.#runnerSteps.push(step);
     return step;
   }
 
@@ -823,6 +840,44 @@ export class JournalBuilder {
         (a, b) => a.startedAt.getTime() - b.startedAt.getTime(),
       ),
       spending: this.spending(),
+      timing: this.timing(),
+    };
+  }
+
+  private timing(): TrailTiming | null {
+    const startedAt = this.#runnerFirst;
+
+    if (!startedAt) {
+      return null;
+    }
+
+    const ready = this.#ready;
+    const lastUpdate = this.#last;
+    const stopped = this.#agentStopped;
+
+    return {
+      startedAt,
+      readyAt: ready,
+      agentEndedAt:
+        this.#first && lastUpdate
+          ? stopped && stopped > lastUpdate
+            ? stopped
+            : lastUpdate
+          : null,
+      setupSteps: ready
+        ? this.#runnerSteps.flatMap((step): TrailSetupStep[] =>
+            step.status !== RUNNING &&
+            step.endedAt <= ready &&
+            step.endedAt > step.startedAt
+              ? [
+                  {
+                    name: step.text,
+                    ms: step.endedAt.getTime() - step.startedAt.getTime(),
+                  },
+                ]
+              : [],
+          )
+        : [],
     };
   }
 

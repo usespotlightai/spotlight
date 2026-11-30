@@ -267,6 +267,13 @@
       "when": 1796039346366,
       "tag": "20261130114906_search_stops_when_seed_judged_nothing",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796061833087,
+      "tag": "20261130180353_slow_setup_usage_detector",
+      "breakpoints": true
     }
   ]
 }

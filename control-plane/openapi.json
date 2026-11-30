@@ -36848,7 +36848,8 @@
           "hand-off-bounce",
           "checks-after-hand-over",
           "failing-tool-call",
-          "ineffective-memory"
+          "ineffective-memory",
+          "slow-setup"
         ]
       },
       "UsageFactResponseDto": {
