@@ -78,6 +78,7 @@ export const runDigestOfRow = (row: Row): RunDigest => {
       ...each,
       at: new Date(each.at),
     })),
+    droppedKinds: row.droppedKinds,
     digestedAt: row.digestedAt,
     version: row.version,
   });
@@ -96,6 +97,7 @@ export const rowOfRunDigest = (digest: RunDigest): Row => ({
     ...each,
     at: each.at.toISOString(),
   })),
+  droppedKinds: digest.droppedKinds,
   digestedAt: digest.digestedAt,
   version: digest.version,
 });

@@ -282,6 +282,7 @@ export const runDigest = pgTable(
     state: runDigestState('state').notNull(),
     shape: integer('shape').notNull(),
     failures: jsonb('failures').$type<readonly ToolFailureColumn[]>().notNull(),
+    droppedKinds: integer('dropped_kinds').notNull().default(0),
     digestedAt: timestamptz('digested_at').notNull(),
     version: integer('version').notNull().default(0),
   },

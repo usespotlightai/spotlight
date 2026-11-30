@@ -2,11 +2,12 @@ import {
   DIGEST_LIMITS,
   DIGEST_SHAPE,
   RunDigest,
+  type ToolFailure,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { InvalidRunDigestError } from '@maintenance/domain/exceptions/invalid-run-digest.error';
 import {
   commandOf,
-  errorOf,
+  errorOf as errorOfTrail,
   runDigestOf,
   UNNAMED_TOOL,
   undigestibleDigestOf,
@@ -17,6 +18,7 @@ import type {
   TrailCall,
   TrailSpend,
 } from '@maintenance/domain/value-objects/run-trail';
+import { callOutputTrailOf } from '@shared-kernel/domain/call-output';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -29,18 +31,32 @@ const NOW = new Date('2026-11-29T12:00:00.000Z');
 
 const at = (seconds: number): Date => new Date(NOW.getTime() + seconds * 1000);
 
-const call = (change: Partial<TrailCall> = {}): TrailCall => ({
-  step: 0,
-  server: null,
-  tool: 'Bash',
-  kind: 'execute',
-  title: 'npm test',
-  input: JSON.stringify({ command: 'npm test' }),
-  output: 'Error: Cannot find module "vitest"',
-  failed: true,
-  startedAt: at(0),
-  ...change,
-});
+const call = (
+  change: Partial<Omit<TrailCall, 'failureLines'>> = {},
+): TrailCall => {
+  const printed =
+    change.output === undefined
+      ? 'Error: Cannot find module "vitest"'
+      : change.output;
+  const trail = printed === null ? null : callOutputTrailOf(printed);
+
+  return {
+    step: 0,
+    server: null,
+    tool: 'Bash',
+    kind: 'execute',
+    title: 'npm test',
+    input: JSON.stringify({ command: 'npm test' }),
+    failed: true,
+    startedAt: at(0),
+    ...change,
+    output: trail?.output ?? null,
+    failureLines: trail?.failureLines ?? [],
+  };
+};
+
+const errorOf = (printed: string | null) =>
+  errorOfTrail(printed === null ? null : callOutputTrailOf(printed));
 
 const spent = (
   seconds: number,
@@ -170,10 +186,35 @@ describe('the digest of a run attempt', () => {
           state,
           shape: DIGEST_SHAPE,
           failures,
+          droppedKinds: 0,
           digestedAt: NOW,
         }),
       ).toThrow(InvalidRunDigestError);
     }
+  });
+
+  it('drops kinds of failed tool calls only once it keeps as many as it can', () => {
+    const digested = (failures: readonly ToolFailure[], droppedKinds: number) =>
+      RunDigest.of({
+        ...attemptTrail(null),
+        state: 'digested',
+        shape: DIGEST_SHAPE,
+        failures,
+        droppedKinds,
+        digestedAt: NOW,
+      });
+    const kept = digestOf(
+      attempt({
+        calls: Array.from({ length: DIGEST_LIMITS.failures }, (_, index) =>
+          call({ output: `Error: kind ${'x'.repeat(index)}` }),
+        ),
+      }),
+    ).failures;
+
+    expect(digested(kept, 3).droppedKinds).toBe(3);
+    expect(() => digested(kept.slice(1), 1)).toThrow(InvalidRunDigestError);
+    expect(() => digested(kept, -1)).toThrow(InvalidRunDigestError);
+    expect(() => digested(kept, 1.5)).toThrow(InvalidRunDigestError);
   });
 
   it('keeps no failure for an attempt whose calls all ended well, were refused or never ended', () => {
@@ -250,7 +291,7 @@ describe('the digest of a run attempt', () => {
     expect(costOf([])).toBeNull();
   });
 
-  it('keeps the first kinds of failure up to the cap and counts every later call of a kept kind', () => {
+  it('keeps the first kinds of failure up to the cap, counts every later call of a kept kind, and counts the kinds it drops', () => {
     const calls = Array.from(
       { length: DIGEST_LIMITS.failures + 5 },
       (_, index) =>
@@ -261,12 +302,23 @@ describe('the digest of a run attempt', () => {
     );
     const digest = digestOf(
       attempt({
-        calls: [...calls, call({ startedAt: at(99), output: 'Error: kind ' })],
+        calls: [
+          ...calls,
+          call({ startedAt: at(99), output: 'Error: kind ' }),
+          call({
+            startedAt: at(100),
+            output: `Error: kind ${'x'.repeat(DIGEST_LIMITS.failures)}`,
+          }),
+        ],
       }),
     );
 
     expect(digest.failures).toHaveLength(DIGEST_LIMITS.failures);
     expect(firstOf(digest.failures)?.calls).toBe(2);
+    expect(digest.droppedKinds).toBe(5);
+    expect(digestOf(attempt({ calls: calls.slice(0, 3) })).droppedKinds).toBe(
+      0,
+    );
   });
 
   it('digests any attempt without throwing, within the caps, the same way every time', () => {
@@ -284,6 +336,7 @@ describe('the digest of a run attempt', () => {
         ),
       ),
       output: fc.option(text),
+      failureLines: fc.array(text, { maxLength: 4 }),
       failed: fc.boolean(),
       startedAt: fc.date(),
     });
@@ -317,8 +370,8 @@ describe('the digest of a run attempt', () => {
           expect(digestOf(drawn)).toEqual(digest);
           expect(
             digest.failures.length < DIGEST_LIMITS.failures
-              ? counted === failed
-              : counted <= failed,
+              ? counted === failed && digest.droppedKinds === 0
+              : counted + digest.droppedKinds <= failed,
           ).toBe(true);
         },
       ),
@@ -336,23 +389,27 @@ const vitestRun = (input: {
   passing: number;
   failure: string;
   file?: string;
-}): string =>
-  [
+  test?: string;
+}): string => {
+  const file = input.file ?? 'src/sum.test.ts';
+  const test = input.test ?? 'adds';
+
+  return [
     '> api@1.0.0 test',
     '> vitest run',
     '',
     ' RUN  v3.2.4 /work/api',
     '',
     ...passingCases(input.passing),
-    ` ❯ ${input.file ?? 'src/sum.test.ts'} (2 tests | 1 failed) 5ms`,
-    '   × adds 4ms',
+    ` ❯ ${file} (2 tests | 1 failed) 5ms`,
+    `   × ${test} 4ms`,
     '',
     '⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯',
     '',
-    ` FAIL  ${input.file ?? 'src/sum.test.ts'} > adds`,
+    ` FAIL  ${file} > ${test}`,
     input.failure,
     '',
-    ` ❯ ${input.file ?? 'src/sum.test.ts'}:5:17`,
+    ` ❯ ${file}:5:17`,
     '      5|   expect(sum(1, 1)).toBe(3);',
     '',
     ` Test Files  1 failed | ${input.passing} passed (${input.passing + 1})`,
@@ -366,8 +423,49 @@ const vitestRun = (input: {
     'npm error command failed',
     'npm error command sh -c vitest run',
   ].join('\n');
+};
 
-const pytestRun = (input: { passing: number; test: string }): string =>
+const jestRun = (input: {
+  passing: number;
+  test: string;
+  received: number;
+}): string =>
+  [
+    '> api@1.0.0 test',
+    '> jest',
+    '',
+    'FAIL src/sum.test.js',
+    `  ● sum › ${input.test}`,
+    '',
+    '    expect(received).toBe(expected) // Object.is equality',
+    '',
+    '    Expected: 3',
+    `    Received: ${input.received}`,
+    '',
+    '      at Object.toBe (src/sum.test.js:4:21)',
+    '',
+    ...Array.from(
+      { length: input.passing },
+      (_, index) =>
+        `PASS src/case-${index}.test.js (${index % 9}.${index % 7} s)`,
+    ),
+    '',
+    `Test Suites: 1 failed, ${input.passing} passed, ${input.passing + 1} total`,
+    `Tests:       1 failed, ${input.passing * 2} passed, ${input.passing * 2 + 1} total`,
+    'Snapshots:   0 total',
+    `Time:        ${input.passing / 10} s`,
+    'Ran all test suites.',
+    'npm error code 1',
+    'npm error path /work/api',
+    'npm error command failed',
+    'npm error command sh -c jest',
+  ].join('\n');
+
+const pytestRun = (input: {
+  passing: number;
+  test: string;
+  received: number;
+}): string =>
   [
     '============================= test session starts ==============================',
     'platform linux -- Python 3.12.1, pytest-8.3.2, pluggy-1.5.0',
@@ -385,62 +483,85 @@ const pytestRun = (input: { passing: number; test: string }): string =>
     '',
     `    def ${input.test}():`,
     '>       assert add(1, 1) == 3',
-    'E       assert 2 == 3',
+    `E       assert ${input.received} == 3`,
     '',
     'tests/test_sum.py:4: AssertionError',
     '=========================== short test summary info ============================',
-    `FAILED tests/test_sum.py::${input.test} - assert 2 == 3`,
+    `FAILED tests/test_sum.py::${input.test} - assert ${input.received} == 3`,
     `========================= 1 failed, ${input.passing} passed in ${(input.passing / 100).toFixed(2)}s ==========================`,
   ].join('\n');
 
-const trailed = (output: string, most = 2_000): string => {
-  if (output.length <= most) {
-    return output;
-  }
-
-  const tail = output.slice(output.indexOf('\n', output.length - 1_600) + 1);
-  const head = output.slice(0, output.lastIndexOf('\n', 300) + 1);
-
-  return `${head}… 99 lines omitted …\n${tail}`;
-};
-
 describe('the error of a failed call', () => {
-  it('gives one kind to one failing vitest suite, however long its output and whatever its counts', () => {
-    const failure = 'AssertionError: expected 2 to be 3 // Object.is equality';
-    const outputs = [2, 40, 400].map((passing) =>
-      trailed(vitestRun({ passing, failure })),
-    );
+  it('gives one kind to one failing vitest test, whatever its values and however many tests passed', () => {
+    const kinds = [
+      { passing: 2, failure: 'AssertionError: expected 2 to be 3' },
+      { passing: 40, failure: 'AssertionError: expected 7 to be 9' },
+      { passing: 400, failure: 'AssertionError: expected 2 to be 3' },
+    ].map((each) => errorOf(vitestRun(each)).kind);
 
-    expect(vitestRun({ passing: 400, failure }).length).toBeGreaterThan(4_000);
-    expect(new Set(outputs.map((each) => errorOf(each).kind))).toEqual(
-      new Set(['AssertionError: expected N to be N … Object.is equality']),
+    expect(vitestRun({ passing: 400, failure: 'x' }).length).toBeGreaterThan(
+      4_000,
     );
-    expect(
-      errorOf(
-        trailed(
-          vitestRun({
-            passing: 400,
-            failure: 'Error: Cannot find module "vitest"',
-          }),
-        ),
-      ).kind,
-    ).toBe('Error: Cannot find module "…"');
+    expect(new Set(kinds)).toEqual(new Set(['FAIL src/sum.test.ts > adds']));
   });
 
-  it('gives one kind to one failing pytest test, however many tests passed, and keeps other tests apart', () => {
-    const kinds = [3, 120, 5_000].map(
-      (passing) =>
-        errorOf(trailed(pytestRun({ passing, test: 'test_add' }))).kind,
-    );
+  it('keeps two failing vitest tests apart, by their test and by their file', () => {
+    const failure = 'AssertionError: expected 2 to be 3';
+    const kinds = [
+      vitestRun({ passing: 10, failure }),
+      vitestRun({ passing: 10, failure, test: 'subtracts' }),
+      vitestRun({ passing: 10, failure, file: 'src/product.test.ts' }),
+    ].map((each) => errorOf(each).kind);
+
+    expect(new Set(kinds).size).toBe(3);
+  });
+
+  it('gives one kind to one failing jest test with 2 or 200 passing suites, and keeps two failing tests apart', () => {
+    const kinds = [
+      jestRun({ passing: 2, test: 'adds', received: 2 }),
+      jestRun({ passing: 200, test: 'adds', received: 5 }),
+    ].map((each) => errorOf(each).kind);
 
     expect(
-      pytestRun({ passing: 5_000, test: 'test_add' }).length,
+      jestRun({ passing: 200, test: 'adds', received: 5 }).length,
+    ).toBeGreaterThan(4_000);
+    expect(new Set(kinds)).toEqual(new Set(['● sum › adds']));
+    expect(
+      errorOf(jestRun({ passing: 200, test: 'subtracts', received: 2 })).kind,
+    ).toBe('● sum › subtracts');
+  });
+
+  it('gives one kind to one failing pytest test, whatever its values and however many tests passed, and keeps other tests apart', () => {
+    const kinds = [
+      pytestRun({ passing: 3, test: 'test_add', received: 2 }),
+      pytestRun({ passing: 120, test: 'test_add', received: 4 }),
+      pytestRun({ passing: 5_000, test: 'test_add', received: 2 }),
+    ].map((each) => errorOf(each).kind);
+
+    expect(
+      pytestRun({ passing: 5_000, test: 'test_add', received: 2 }).length,
     ).toBeGreaterThan(4_000);
     expect(new Set(kinds)).toEqual(
-      new Set(['FAILED …::test_add - assert N == N']),
+      new Set(['FAILED tests/test_sum.py::test_add']),
     );
-    expect(errorOf(pytestRun({ passing: 3, test: 'test_sub' })).kind).toBe(
-      'FAILED …::test_sub - assert N == N',
+    expect(
+      errorOf(pytestRun({ passing: 3, test: 'test_sub', received: 2 })).kind,
+    ).toBe('FAILED tests/test_sum.py::test_sub');
+  });
+
+  it('never lets a command wrapper line outrank the real failure', () => {
+    const wrapper = 'Error: Command failed with exit code 1: vitest run';
+
+    expect(
+      errorOf(
+        `${vitestRun({ passing: 3, failure: 'AssertionError: expected 2 to be 3' })}\n${wrapper}`,
+      ).kind,
+    ).toBe('FAIL src/sum.test.ts > adds');
+    expect(errorOf(`Error: Cannot find module "vitest"\n${wrapper}`).kind).toBe(
+      'Error: Cannot find module "…"',
+    );
+    expect(errorOf(wrapper).kind).toBe(
+      'Error: Command failed with exit code N: vitest run',
     );
   });
 
@@ -487,20 +608,18 @@ describe('the error of a failed call', () => {
   });
 
   it('keeps the tail of a long output, from a whole line, as the example', () => {
-    const output = trailed(
-      vitestRun({
-        passing: 400,
-        failure: 'AssertionError: expected 2 to be 3',
-      }),
-    );
-    const digest = digestOf(attempt({ calls: [call({ output })] }));
+    const printed = vitestRun({
+      passing: 400,
+      failure: 'AssertionError: expected 2 to be 3',
+    });
+    const digest = digestOf(attempt({ calls: [call({ output: printed })] }));
     const kept = digest.failures[0]?.output ?? '';
 
     expect(kept.length).toBeLessThanOrEqual(DIGEST_LIMITS.output);
     expect(kept).toContain('AssertionError: expected 2 to be 3');
     expect(kept.endsWith('npm error command sh -c vitest run')).toBe(true);
     expect(kept.startsWith('…\n')).toBe(true);
-    expect(output.split('\n').map((each) => each.trim())).toContain(
+    expect(printed.split('\n').map((each) => each.trim())).toContain(
       kept.split('\n')[1],
     );
   });
@@ -583,50 +702,54 @@ describe('the error of a failed call', () => {
   });
 });
 
+const shell = (command: string): string | null =>
+  commandOf(JSON.stringify({ command }));
+
 describe('the command of a shell call', () => {
   it('takes the program and its plain words after the cd and the assignments', () => {
-    expect(
-      commandOf(
-        JSON.stringify({ command: 'cd web && CI=1 npx vitest run src' }),
-        'x',
-      ),
-    ).toBe('vitest run src');
-    expect(commandOf(null, '/usr/bin/git push --force origin')).toBe(
-      'git push',
-    );
-    expect(commandOf(JSON.stringify({ command: 'npm test' }), 'x')).toBe(
-      'npm test',
-    );
+    expect(shell('cd web && CI=1 npx vitest run src')).toBe('vitest run src');
+    expect(shell('/usr/bin/git push --force origin')).toBe('git push');
+    expect(shell('npm test')).toBe('npm test');
   });
 
   it('strips timeout, env, nice and xargs', () => {
-    expect(commandOf(null, 'timeout 300 npm run db:migrate')).toBe(
-      'npm run db:migrate',
-    );
-    expect(commandOf(null, 'timeout -s KILL 5m make build')).toBe('make build');
-    expect(commandOf(null, 'env -i NODE_ENV=test FOO=1 npm test')).toBe(
-      'npm test',
-    );
-    expect(commandOf(null, 'nice -n 10 cargo build')).toBe('cargo build');
-    expect(commandOf(null, 'xargs -n 1 prettier --check')).toBe('prettier');
-    expect(commandOf(null, 'xargs -I {} rm {}')).toBe('rm');
+    expect(shell('timeout 300 npm run db:migrate')).toBe('npm run db:migrate');
+    expect(shell('timeout -s KILL 5m make build')).toBe('make build');
+    expect(shell('env -i NODE_ENV=test FOO=1 npm test')).toBe('npm test');
+    expect(shell('nice -n 10 cargo build')).toBe('cargo build');
+    expect(shell('xargs -n 1 prettier --check')).toBe('prettier');
+    expect(shell('xargs -I {} rm {}')).toBe('rm');
   });
 
   it('takes the module of python -m and the package of npx', () => {
-    expect(commandOf(null, 'python3 -m pytest tests')).toBe('pytest tests');
-    expect(commandOf(null, 'python -m pip install requests')).toBe(
+    expect(shell('python3 -m pytest tests')).toBe('pytest tests');
+    expect(shell('python -m pip install requests')).toBe(
       'pip install requests',
     );
-    expect(commandOf(null, 'npx -y prisma@5.1.0 migrate deploy')).toBe(
+    expect(shell('npx -y prisma@5.1.0 migrate deploy')).toBe(
       'prisma migrate deploy',
     );
-    expect(commandOf(null, 'npx @playwright/test test')).toBe(
-      '@playwright/test test',
-    );
+    expect(shell('npx @playwright/test test')).toBe('@playwright/test test');
+  });
+
+  it('has no command when the call names no command, whatever its title', () => {
+    expect(commandOf(null)).toBeNull();
+    expect(
+      commandOf(JSON.stringify({ description: 'run the tests' })),
+    ).toBeNull();
+    expect(commandOf('npm test')).toBeNull();
+    expect(
+      digestOf(attempt({ calls: [call({ input: null, title: '`npm test`' })] }))
+        .failures[0]?.command,
+    ).toBeNull();
+    expect(
+      digestOf(attempt({ calls: [call({ input: null, title: 'Terminal' })] }))
+        .failures[0]?.command,
+    ).toBeNull();
   });
 
   it('has no command when there is no program', () => {
-    expect(commandOf(null, 'cd web')).toBeNull();
-    expect(commandOf(null, '   ')).toBeNull();
+    expect(shell('cd web')).toBeNull();
+    expect(shell('   ')).toBeNull();
   });
 });

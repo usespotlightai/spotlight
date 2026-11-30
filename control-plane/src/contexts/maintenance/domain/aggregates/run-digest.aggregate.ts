@@ -6,7 +6,7 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-export const DIGEST_SHAPE = 1;
+export const DIGEST_SHAPE = 2;
 
 export const DIGEST_LIMITS = {
   failures: 20,
@@ -47,6 +47,7 @@ export interface RunDigestParts {
   readonly state: RunDigestState;
   readonly shape: number;
   readonly failures: readonly ToolFailure[];
+  readonly droppedKinds: number;
   readonly digestedAt: Date;
 }
 
@@ -107,6 +108,7 @@ export class RunDigest implements RunDigestParts {
     readonly state: RunDigestState,
     readonly shape: number,
     readonly failures: readonly ToolFailure[],
+    readonly droppedKinds: number,
     readonly digestedAt: Date,
     readonly version: number,
   ) {}
@@ -140,6 +142,15 @@ export class RunDigest implements RunDigestParts {
       );
     }
 
+    if (
+      !counted(parts.droppedKinds, 0) ||
+      (parts.droppedKinds > 0 && parts.failures.length < DIGEST_LIMITS.failures)
+    ) {
+      throw new InvalidRunDigestError(
+        `counts the kinds of failed tool calls it drops, and drops kinds only once it keeps ${DIGEST_LIMITS.failures}`,
+      );
+    }
+
     if (!parts.failures.every(fits)) {
       throw new InvalidRunDigestError(
         'names the tool, error kind and error line of each failed call within their limits, counts at least one call, and spends no negative steps or cost after it',
@@ -168,6 +179,7 @@ export class RunDigest implements RunDigestParts {
         ...each,
         costAfter: each.costAfter && { ...each.costAfter },
       })),
+      parts.droppedKinds,
       parts.digestedAt,
       parts.version,
     );
@@ -196,6 +208,7 @@ export class RunDigest implements RunDigestParts {
       this.state,
       this.shape,
       this.failures,
+      this.droppedKinds,
       this.digestedAt,
       stored.version,
     );

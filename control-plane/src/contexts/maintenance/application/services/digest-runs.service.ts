@@ -1,7 +1,6 @@
 import type { RunTrailsPort } from '@maintenance/application/ports/run-trails.port';
 import {
   isCurrentDigest,
-  type RunAttempt,
   type RunDigest,
   runDigestKeyOf,
   type StoredRunDigest,
@@ -43,12 +42,19 @@ export class DigestRuns {
   ) {}
 
   async usageRecorded(runId: RunId, attempt: number): Promise<void> {
-    const stored = await this.digests.storedOf([{ runId, attempt }]);
-
-    await this.digestedUnlessCurrent(
-      { runId, attempt },
-      stored.get(runDigestKeyOf(runId, attempt)),
+    const stored = (await this.digests.storedOf([{ runId, attempt }])).get(
+      runDigestKeyOf(runId, attempt),
     );
+
+    if (stored && isCurrentDigest(stored, this.shape)) {
+      return;
+    }
+
+    const recorded = await this.trails.recordedAttemptOf(runId, attempt);
+
+    if (recorded) {
+      await this.digested(recorded, stored);
+    }
   }
 
   async page(input: {
@@ -72,10 +78,11 @@ export class DigestRuns {
     };
 
     for (const attempt of page.attempts) {
-      const outcome = await this.digestedUnlessCurrent(
-        attempt,
-        stored.get(runDigestKeyOf(attempt.runId, attempt.attempt)),
-      );
+      const known = stored.get(runDigestKeyOf(attempt.runId, attempt.attempt));
+      const outcome =
+        known && isCurrentDigest(known, this.shape)
+          ? 'none'
+          : await this.digested(attempt, known);
       counts[outcome] += 1;
     }
 
@@ -88,23 +95,10 @@ export class DigestRuns {
     };
   }
 
-  private async digestedUnlessCurrent(
-    attempt: RunAttempt,
+  private async digested(
+    recorded: RecordedTaskAttempt,
     stored: StoredRunDigest | undefined,
   ): Promise<Digested> {
-    if (stored && isCurrentDigest(stored, this.shape)) {
-      return 'none';
-    }
-
-    const recorded = await this.trails.recordedAttemptOf(
-      attempt.runId,
-      attempt.attempt,
-    );
-
-    if (!recorded) {
-      return 'none';
-    }
-
     const digest = this.digestOf(
       recorded,
       await this.trails.trailOf(recorded.runId, recorded.attempt),

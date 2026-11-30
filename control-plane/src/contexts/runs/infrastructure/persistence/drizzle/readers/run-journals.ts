@@ -216,20 +216,17 @@ export class DrizzleRunJournals implements RunJournalsPort {
   }
 
   async trailOf(runId: RunId, attempt: number): Promise<RunTrailRead> {
-    const [entries, recorded] = await Promise.all([
-      this.entries(
-        and(
-          eq(runJournalEntry.runId, runId.value),
-          eq(runJournalEntry.attempt, attempt),
-          ne(runJournalEntry.type, HARNESS_FRAME),
-        ),
-        [asc(runJournalEntry.seq)],
+    const entries = await this.entries(
+      and(
+        eq(runJournalEntry.runId, runId.value),
+        eq(runJournalEntry.attempt, attempt),
+        ne(runJournalEntry.type, HARNESS_FRAME),
       ),
-      this.recordedAttemptsOf([runId]),
-    ]);
+      [asc(runJournalEntry.seq)],
+    );
     const first = itemAt(entries, 0);
 
-    if (!first || !recorded.some((each) => each.attempt === attempt)) {
+    if (!first) {
       return { kind: 'missing' };
     }
 

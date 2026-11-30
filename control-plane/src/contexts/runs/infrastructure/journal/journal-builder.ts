@@ -72,6 +72,13 @@ import {
   decoded,
   type Journalled,
 } from '@runs/infrastructure/journal/journalled';
+import {
+  type CallOutputTrail,
+  callOutputTrailOf,
+  headAndTail,
+  type OutputCut,
+  TRAIL_CUT,
+} from '@shared-kernel/domain/call-output';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { ModelUsage } from '@shared-kernel/domain/value-objects/model-usage.vo';
@@ -116,20 +123,10 @@ const USAGE_EVENTS: ReadonlySet<string> = new Set([
 
 const DETAIL_LIMIT = 4_000;
 
-interface OutputCut {
-  readonly limit: number;
-  readonly head: number;
-  readonly tail: number;
-}
-
 const DETAIL_CUT: OutputCut = { limit: DETAIL_LIMIT, head: 1_000, tail: 2_900 };
 
-const TRAIL_TEXT = 2_000;
-
-const TRAIL_CUT: OutputCut = { limit: TRAIL_TEXT, head: 300, tail: 1_600 };
-
 const trailInput = (text: string | null): string | null =>
-  text === null ? null : text.slice(0, TRAIL_TEXT);
+  text === null ? null : text.slice(0, TRAIL_CUT.limit);
 
 interface JournalTrail {
   readonly steps: number;
@@ -140,24 +137,6 @@ interface JournalTrail {
 const inTimeOrder = <T extends { readonly at: Date }>(
   readings: readonly T[],
 ): T[] => [...readings].sort((a, b) => a.at.getTime() - b.at.getTime());
-
-const headAndTail = (output: string, within = DETAIL_CUT): string => {
-  if (output.length <= within.limit) {
-    return output;
-  }
-
-  const headEnd = output.lastIndexOf('\n', within.head - 1) + 1 || within.head;
-  const afterLine = output.indexOf('\n', output.length - within.tail - 1) + 1;
-  const tailStart = Math.max(
-    headEnd,
-    afterLine > 0 && afterLine < output.length
-      ? afterLine
-      : output.length - within.tail,
-  );
-  const lines = output.slice(headEnd, tailStart).split('\n').length - 1 || 1;
-
-  return `${output.slice(0, headEnd)}… ${lines} ${lines === 1 ? 'line' : 'lines'} omitted …\n${output.slice(tailStart)}`;
-};
 
 const priced = (cost: ContextChanged['cost']): Money | null =>
   cost !== undefined && cost.currency !== '' && Money.isCurrency(cost.currency)
@@ -221,10 +200,10 @@ const textOf = (raw: unknown): string | null => {
 const written = (raw: unknown): string | null =>
   textOf(raw)?.slice(0, DETAIL_LIMIT) ?? null;
 
-const trailOutputOf = (raw: unknown): string | null => {
+const trailOutputOf = (raw: unknown): CallOutputTrail | null => {
   const text = textOf(raw);
 
-  return text === null ? null : headAndTail(text, TRAIL_CUT);
+  return text === null ? null : callOutputTrailOf(text);
 };
 
 interface HookCalled {
@@ -303,11 +282,11 @@ interface Building {
   tool: string | null;
   named: string | null;
   detail: string | null;
-  trailDetail: string | null;
+  trailDetail: CallOutputTrail | null;
   locations: StepLocation[];
   input: string | null;
   output: string | null;
-  trailOutput: string | null;
+  trailOutput: CallOutputTrail | null;
   change: StepChange | null;
   startedAt: Date;
   workingAt: Date | null;
@@ -657,7 +636,9 @@ export class JournalBuilder {
     step.status = failed === true ? 'failed' : 'completed';
     step.endedAt = event.at;
     step.detail =
-      typeof output === 'string' && output ? headAndTail(output) : null;
+      typeof output === 'string' && output
+        ? headAndTail(output, DETAIL_CUT)
+        : null;
   }
 
   private runnerStep(event: Journalled): Building {
@@ -864,7 +845,8 @@ export class JournalBuilder {
       kind: step.tool,
       title: step.text,
       input: trailInput(step.input),
-      output: step.trailDetail ?? step.trailOutput,
+      output: (step.trailDetail ?? step.trailOutput)?.output ?? null,
+      failureLines: (step.trailDetail ?? step.trailOutput)?.failureLines ?? [],
       ending: callEndingOf(
         step.status,
         step.id !== null && this.#refused.has(step.id),

@@ -12,6 +12,11 @@ import type {
   TrailCall,
   TrailSpend,
 } from '@maintenance/domain/value-objects/run-trail';
+import {
+  type CallOutputTrail,
+  FAILURE_LINE,
+  isOmittedMark,
+} from '@shared-kernel/domain/call-output';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
@@ -31,16 +36,24 @@ const ANSI = new RegExp(`${ESCAPE}\\[[0-9;]*[A-Za-z]`, 'g');
 
 const FENCE = /^`{3,}\w*$/;
 
-const BANNERS = [
-  /^(?:process )?exit(?:ed with)? code:? -?\d+\.?$/i,
-  /^> \S/,
-  /^RUN\s+v\d/,
-  /^… \d+ lines? omitted …$/,
+const BANNERS: readonly ((line: string) => boolean)[] = [
+  (line) => /^(?:process )?exit(?:ed with)? code:? -?\d+\.?$/i.test(line),
+  (line) => /^> \S/.test(line),
+  (line) => /^RUN\s+v\d/.test(line),
+  isOmittedMark,
 ];
 
 const EXCEPTION = /^(?:[A-Za-z_][\w.]*)?(?:Error|Exception)(?::|$)/;
 
-const FAILED_TEST = /^FAIL(?:ED)?\s+\S/;
+const FAILED_TEST = /^(?:FAIL(?:ED)?\s+\S|● \S)/;
+
+const PYTEST_REASON = /^(FAILED \S+) - .*$/;
+
+const TEST_DURATION = /\s\d+(?:\.\d+)?\s?(?:ms|s)$/;
+
+const TEST_COUNTS = /\s*\([^)]*\btests?\b[^)]*\)/g;
+
+const COMMAND_FAILED = /^(?:Error: )?Command failed with exit code \d+/;
 
 const NPM_CODE = /^npm (?:error|ERR!) code \S+$/;
 
@@ -50,10 +63,10 @@ const SUMMARY = /\b\d+ (?:failed|passed|skipped|errors?|warnings?|todo)\b/i;
 
 const SUMMARY_LABEL = /^[^\d]*/;
 
-const ERROR_LIKE =
-  /error|exception|fail|fatal|panic|denied|refused|not found|\bE[A-Z]{3,}\b|\b[A-Z]{1,4}\d{3,}\b/i;
-
 const WRAPPER = /^npm (?:error|ERR!)\s/;
+
+const isWrapper = (line: string): boolean =>
+  WRAPPER.test(line) || COMMAND_FAILED.test(line);
 
 const ISO_TIME =
   /\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/g;
@@ -107,27 +120,40 @@ const linesOf = (output: string): string[] =>
     .map((each) => each.replace(/\s+/g, ' ').trim())
     .filter((each) => each.length > 0 && !FENCE.test(each));
 
+const isTestLine = (line: string): boolean => FAILED_TEST.test(line);
+
+const isException = (line: string): boolean =>
+  EXCEPTION.test(line) && !isWrapper(line);
+
 const isGeneric = (line: string): boolean =>
-  ERROR_LIKE.test(line) && !WRAPPER.test(line) && !SUMMARY.test(line);
+  FAILURE_LINE.test(line) && !isWrapper(line) && !SUMMARY.test(line);
+
+const isWrapperCode = (line: string): boolean =>
+  NPM_CODE.test(line) || COMMAND_FAILED.test(line);
 
 const RANKED: readonly ((line: string) => boolean)[] = [
-  (line) => EXCEPTION.test(line),
-  (line) => FAILED_TEST.test(line),
+  isTestLine,
+  isException,
   isGeneric,
-  (line) => NPM_CODE.test(line),
+  isWrapperCode,
   (line) => SUMMARY.test(line),
 ];
 
 const lastOf = (lines: readonly string[]): string | undefined =>
   itemAt(lines, lines.length - 1);
 
-const lineOf = (lines: readonly string[]): string | undefined => {
-  const plain = lines.filter(
-    (each) => !BANNERS.some((banner) => banner.test(each)),
-  );
+const withoutBanners = (lines: readonly string[]): string[] =>
+  lines.filter((each) => !BANNERS.some((banner) => banner(each)));
 
-  for (const ranked of RANKED) {
-    const found = lastOf(plain.filter(ranked));
+const lineOf = (
+  failures: readonly string[],
+  lines: readonly string[],
+): string | undefined => {
+  const ranked = withoutBanners(failures.length > 0 ? failures : lines);
+  const plain = withoutBanners(lines);
+
+  for (const rank of RANKED) {
+    const found = lastOf(ranked.filter(rank));
 
     if (found !== undefined) {
       return found;
@@ -136,6 +162,14 @@ const lineOf = (lines: readonly string[]): string | undefined => {
 
   return firstOf(plain) ?? firstOf(lines);
 };
+
+const testKindOf = (line: string): string =>
+  line
+    .replace(PYTEST_REASON, '$1')
+    .replace(TEST_COUNTS, '')
+    .replace(TEST_DURATION, '')
+    .replace(UUID, 'ID')
+    .replace(NUMBER, 'N');
 
 const summaryKindOf = (line: string): string => {
   const label = (SUMMARY_LABEL.exec(line)?.[0] ?? '')
@@ -146,13 +180,18 @@ const summaryKindOf = (line: string): string => {
   return `${label} failed`.trim();
 };
 
-const kindOf = (line: string): string =>
-  !EXCEPTION.test(line) &&
-  !FAILED_TEST.test(line) &&
-  !isGeneric(line) &&
-  SUMMARY.test(line)
+const kindOf = (line: string): string => {
+  if (isTestLine(line)) {
+    return testKindOf(line);
+  }
+
+  return !isException(line) &&
+    !isGeneric(line) &&
+    !isWrapperCode(line) &&
+    SUMMARY.test(line)
     ? summaryKindOf(line)
     : spelledKindOf(line.replace(NPM_PREFIX, 'npm error'));
+};
 
 const spelledKindOf = (line: string): string =>
   line
@@ -164,9 +203,12 @@ const spelledKindOf = (line: string): string =>
     .replace(NUMBER, 'N');
 
 export const errorOf = (
-  output: string | null,
+  output: CallOutputTrail | null,
 ): { readonly kind: string; readonly line: string } => {
-  const line = lineOf(output === null ? [] : linesOf(output));
+  const line = lineOf(
+    output === null ? [] : linesOf(output.failureLines.join('\n')),
+    output === null ? [] : linesOf(output.output),
+  );
 
   return line === undefined
     ? { kind: NO_OUTPUT, line: NO_OUTPUT }
@@ -251,11 +293,14 @@ const unwrapped = (words: readonly string[]): string[] => {
   }
 };
 
-export const commandOf = (
-  input: string | null,
-  title: string,
-): string | null => {
-  const segments = (commandIn(input) ?? title)
+export const commandOf = (input: string | null): string | null => {
+  const command = commandIn(input);
+
+  if (command === null) {
+    return null;
+  }
+
+  const segments = command
     .split(SEGMENTS)
     .map((segment) => unwrapped(segment.trim().split(/\s+/).filter(Boolean)));
   const words = segments.find(
@@ -367,53 +412,78 @@ const costAfterOf = (
     : { amount, currency };
 };
 
-const failureOf = (
-  call: TrailCall,
-  attempt: TrailAttempt,
-  fallback: Date,
-): ToolFailure => {
-  const error = errorOf(call.output);
-  const startedAt = isTime(call.startedAt) ? call.startedAt : fallback;
+interface NamedFailure {
+  readonly tool: string;
+  readonly command: string | null;
+  readonly errorKind: string;
+  readonly errorLine: string;
+}
+
+const namedFailureOf = (call: TrailCall): NamedFailure => {
+  const error = errorOf(
+    call.output === null
+      ? null
+      : { output: call.output, failureLines: call.failureLines },
+  );
 
   return {
     tool: toolOf(call),
-    command:
-      call.kind === SHELL_KIND ? commandOf(call.input, call.title) : null,
+    command: call.kind === SHELL_KIND ? commandOf(call.input) : null,
     errorKind: error.kind,
     errorLine: error.line,
-    calls: 1,
-    at: startedAt,
-    output: outputOf(call.output),
-    stepsAfter: countOf(countOf(attempt.steps) - 1 - countOf(call.step)),
-    costAfter: costAfterOf(attempt.spending, startedAt),
   };
 };
 
-const failuresOf = (attempt: TrailAttempt, fallback: Date): ToolFailure[] => {
+const failureOf = (input: {
+  call: TrailCall;
+  named: NamedFailure;
+  attempt: TrailAttempt;
+  startedAt: Date;
+}): ToolFailure => ({
+  ...input.named,
+  calls: 1,
+  at: input.startedAt,
+  output: outputOf(input.call.output),
+  stepsAfter: countOf(
+    countOf(input.attempt.steps) - 1 - countOf(input.call.step),
+  ),
+  costAfter: costAfterOf(input.attempt.spending, input.startedAt),
+});
+
+interface DigestedFailures {
+  readonly failures: readonly ToolFailure[];
+  readonly droppedKinds: number;
+}
+
+const failuresOf = (
+  attempt: TrailAttempt,
+  fallback: Date,
+): DigestedFailures => {
   const failures = new Map<string, ToolFailure>();
+  const dropped = new Set<string>();
   const calls = attempt.calls
     .filter((each) => each.failed)
     .map((each) => ({
       call: each,
-      at: isTime(each.startedAt)
-        ? each.startedAt.getTime()
-        : fallback.getTime(),
+      startedAt: isTime(each.startedAt) ? each.startedAt : fallback,
     }))
-    .sort((a, b) => a.at - b.at);
+    .sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
 
-  for (const { call } of calls) {
-    const failure = failureOf(call, attempt, fallback);
-    const key = toolFailureKeyOf(failure);
+  for (const { call, startedAt } of calls) {
+    const named = namedFailureOf(call);
+    const key = toolFailureKeyOf(named);
     const known = failures.get(key);
 
     if (known) {
       failures.set(key, { ...known, calls: known.calls + 1 });
     } else if (failures.size < DIGEST_LIMITS.failures) {
-      failures.set(key, failure);
+      failures.set(key, failureOf({ call, named, attempt, startedAt }));
+    } else {
+      dropped.add(key);
     }
   }
 
-  return [...failures.values()];
+  return { failures: [...failures.values()], droppedKinds: dropped.size };
 };
 
 export const undigestibleDigestOf = (
@@ -430,6 +500,7 @@ export const undigestibleDigestOf = (
     state: 'undigestible',
     shape: digesting.shape,
     failures: [],
+    droppedKinds: 0,
     digestedAt: digesting.digestedAt,
   });
 
@@ -446,9 +517,8 @@ export const runDigestOf = (
     recordedAt: attempt.recordedAt,
     state: attempt.trail === null ? 'unreadable' : 'digested',
     shape: digesting.shape,
-    failures:
-      attempt.trail === null
-        ? []
-        : failuresOf(attempt.trail, attempt.recordedAt),
+    ...(attempt.trail === null
+      ? { failures: [], droppedKinds: 0 }
+      : failuresOf(attempt.trail, attempt.recordedAt)),
     digestedAt: digesting.digestedAt,
   });

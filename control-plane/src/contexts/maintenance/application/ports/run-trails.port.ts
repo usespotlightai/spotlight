@@ -1,4 +1,3 @@
-import type { RunAttempt } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import type {
   RecordedTaskAttempt,
   TrailRead,
@@ -9,7 +8,7 @@ export const RUN_TRAILS = Symbol('MAINTENANCE_RUN_TRAILS');
 
 export interface RecordedAttemptsPage {
   readonly read: number;
-  readonly attempts: readonly RunAttempt[];
+  readonly attempts: readonly RecordedTaskAttempt[];
   readonly next: string | null;
 }
 

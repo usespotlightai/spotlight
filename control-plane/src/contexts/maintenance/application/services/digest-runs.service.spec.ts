@@ -50,6 +50,7 @@ const trailOf = (
             title: 'npm test',
             input: null,
             output: `Error: no tests in attempt ${attempt}`,
+            failureLines: [`Error: no tests in attempt ${attempt}`],
             failed: true,
             startedAt: NOW,
           },
@@ -73,6 +74,7 @@ const world = (input: {
   const read: string[] = [];
   const sinces: Date[] = [];
   const logged: unknown[] = [];
+  const recordedReads: string[] = [];
   const stored = new Map<string, StoredRunDigest>(
     (input.stored ?? []).map(([attempt, shape, state = 'digested']) => [
       keyOf(attempt),
@@ -87,6 +89,7 @@ const world = (input: {
   );
   const trails: RunTrailsPort = {
     recordedAttemptOf: async (runId, attempt) => {
+      recordedReads.push(runDigestKeyOf(runId, attempt));
       const { trail: _trail, ...recorded } = trailOf(
         [runId.value, attempt],
         false,
@@ -123,10 +126,11 @@ const world = (input: {
 
       return {
         read: page.length,
-        attempts: page.map(([runId, attempt]) => ({
-          runId: RunId.of(runId),
-          attempt,
-        })),
+        attempts: page.map((each) => {
+          const { trail: _trail, ...recorded } = trailOf(each, false);
+
+          return recorded;
+        }),
         next: from + max < input.attempts.length ? String(from + max) : null,
       };
     },
@@ -169,6 +173,7 @@ const world = (input: {
     read,
     sinces,
     logged,
+    recordedReads,
     reported,
     unreadable,
     stored,
@@ -372,7 +377,7 @@ describe('digesting run attempts', () => {
       ['run_3', 1],
       ['run_4', 1],
     ];
-    const { added, saved, sinces, digesting } = world({
+    const { added, saved, sinces, recordedReads, read, digesting } = world({
       attempts,
       stored: [
         [['run_1', 2], SHAPE - 1],
@@ -396,6 +401,8 @@ describe('digesting run attempts', () => {
       ['run_1:2', 3, SHAPE],
     ]);
     expect(sinces[0]).toEqual(new Date(NOW.getTime() - 30 * DAY_MS));
+    expect(recordedReads).toEqual([]);
+    expect(read).toEqual(['run_1:1', 'run_1:2', 'run_3:1', 'run_4:1']);
 
     const again = await digesting.page({ after: null, limit: 10 });
     expect([again.digested, again.unreadable, again.undigestible]).toEqual([

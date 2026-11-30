@@ -17,16 +17,20 @@ export interface FailedToolCall {
   readonly costAfter: SpentCost | null;
 }
 
-interface ToolCallsReadCap {
-  readonly most: number;
-  readonly of: 'runs' | 'runs without a digest' | 'unread run attempts';
+export interface ReadRun {
+  readonly beganAt: Date;
+  readonly attempts: number;
+  readonly unread: number;
 }
 
 export type ToolCallsRead =
   | {
       readonly kind: 'read';
-      readonly attempts: number;
-      readonly unread: number;
+      readonly runs: readonly ReadRun[];
       readonly failures: readonly FailedToolCall[];
     }
-  | { readonly kind: 'cut'; readonly cap: ToolCallsReadCap };
+  | {
+      readonly kind: 'cut';
+      readonly cap: { readonly most: number; readonly of: 'runs' };
+    }
+  | { readonly kind: 'undigested' };

@@ -1271,6 +1271,7 @@ describe('the trail of a journal', () => {
         title: 'npm test',
         input: JSON.stringify({ command: 'npm test' }, null, 2),
         output: 'Error: Cannot find module "vitest"',
+        failureLines: ['Error: Cannot find module "vitest"'],
         ending: 'failed',
       },
       {
@@ -1281,6 +1282,7 @@ describe('the trail of a journal', () => {
         title: 'get_issue',
         input: null,
         output: null,
+        failureLines: [],
         ending: 'completed',
       },
     ]);
@@ -1374,5 +1376,31 @@ describe('the trail of a journal', () => {
         ),
       ).toEqual([expect.stringMatching(/^… \d+ lines omitted …$/)]);
     }
+  });
+
+  it('keeps the failure lines of the whole output, also the ones its cut leaves out', () => {
+    const passing = (from: number) =>
+      Array.from(
+        { length: 150 },
+        (_, index) => `PASS src/case-${from + index}.test.js`,
+      );
+    const printedOutput = [
+      ...passing(0),
+      'FAIL src/sum.test.js',
+      '  ● sum › adds',
+      ...passing(150),
+      'Tests:       1 failed, 300 passed, 301 total',
+    ].join('\n');
+    const [call] = read(
+      tool({ id: 't1', title: 'npm test', status: 'failed' }),
+      printed('t1', printedOutput),
+    ).trail().calls;
+
+    expect(call.output).not.toContain('● sum › adds');
+    expect(call.failureLines).toEqual([
+      'FAIL src/sum.test.js',
+      '  ● sum › adds',
+      'Tests:       1 failed, 300 passed, 301 total',
+    ]);
   });
 });

@@ -18,14 +18,9 @@ export interface RecordedTaskAttempt {
   readonly recordedAt: Date;
 }
 
-interface TaskAttempt {
-  readonly runId: RunId;
-  readonly attempt: number;
-}
-
 export interface TaskAttemptsPage {
   readonly read: number;
-  readonly attempts: readonly TaskAttempt[];
+  readonly attempts: readonly RecordedTaskAttempt[];
   readonly next: string | null;
 }
 

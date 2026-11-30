@@ -1,4 +1,5 @@
 import { UsageReadCutError } from '@maintenance/application/errors/usage-read-cut.error';
+import { UsageReadUnreadError } from '@maintenance/application/errors/usage-read-unread.error';
 import type { FailedToolCallsPort } from '@maintenance/application/ports/failed-tool-calls.port';
 import type {
   HandOffsPlace,
@@ -37,7 +38,6 @@ import {
   failingToolCallFindings,
   failingToolCallSettling,
   TOOL_CALLS_READ,
-  toolCallsReadOf,
   toolCallsReadSince,
   toolCallTasksToName,
 } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
@@ -595,22 +595,20 @@ export class DetectUsagePatterns implements PendingJobsPort {
   ): Promise<void> {
     const now = this.clock.now();
     const fixing = fixingOf(known);
-    const read = toolCallsReadOf(
-      await this.toolCalls.failedBetween(
-        {
-          workspaceId: line.workspaceId,
-          teamId: line.teamId,
-          stationId: station.id,
-        },
-        {
-          after: toolCallsReadSince(
-            now,
-            fixing.map((each) => each.fixingSince),
-          ),
-          until: now,
-          ...TOOL_CALLS_READ,
-        },
-      ),
+    const read = await this.toolCalls.failedBetween(
+      {
+        workspaceId: line.workspaceId,
+        teamId: line.teamId,
+        stationId: station.id,
+      },
+      {
+        after: toolCallsReadSince(
+          now,
+          fixing.map((each) => each.fixingSince),
+        ),
+        until: now,
+        ...TOOL_CALLS_READ,
+      },
     );
 
     if (read.kind === 'cut') {
@@ -654,6 +652,24 @@ export class DetectUsagePatterns implements PendingJobsPort {
     }
 
     const detected = failingToolCallFindings({ station, read, names, now });
+
+    if (detected.kind === 'unread') {
+      this.reports.report(
+        new UsageReadUnreadError({
+          detector: 'failing-tool-call',
+          lineId: line.id.value,
+          stationId: station.id.value,
+          counts: detected.counts,
+          mostUnread:
+            USAGE_DETECTOR_RULES['failing-tool-call'].evidence.mostUnread,
+        }),
+        {
+          source: this.name,
+          workspaceId: line.workspaceId.value,
+          teamId: line.teamId.value,
+        },
+      );
+    }
 
     if (detected.kind === 'measured') {
       await this.measuredAndAdded({

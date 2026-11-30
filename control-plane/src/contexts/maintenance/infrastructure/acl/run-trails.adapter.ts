@@ -25,6 +25,7 @@ const trailAttemptOf = (trail: RunTrail): TrailAttempt => ({
     title: call.title,
     input: call.input,
     output: call.output,
+    failureLines: [...call.failureLines],
     failed: call.ending === 'failed',
     startedAt: call.startedAt,
   })),

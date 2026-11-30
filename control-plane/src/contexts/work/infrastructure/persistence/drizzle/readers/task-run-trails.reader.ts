@@ -84,26 +84,41 @@ export class DrizzleTaskRunTrails implements TaskRunTrailsPort {
   ): Promise<TaskAttemptsPage> {
     const page = await this.journals.recordedAttemptsSince(since, after, max);
     const runIds = [...new Set(page.attempts.map((each) => each.runId))];
-    const tasks =
-      runIds.length === 0
-        ? new Set<string>()
-        : new Set(
-            (
-              await this.db
-                .select({ id: dispatch.id })
-                .from(dispatch)
-                .where(and(inArray(dispatch.id, runIds), TASK_RUN))
-            ).map((each) => each.id),
-          );
+    const tasks = new Map(
+      (runIds.length === 0
+        ? []
+        : await this.db
+            .select({
+              id: dispatch.id,
+              workspaceId: dispatch.workspaceId,
+              teamId: dispatch.teamId,
+              taskId: dispatch.taskId,
+            })
+            .from(dispatch)
+            .where(and(inArray(dispatch.id, runIds), TASK_RUN))
+      ).map((each) => [each.id, each] as const),
+    );
 
     return {
       read: page.attempts.length,
-      attempts: page.attempts
-        .filter((each) => tasks.has(each.runId))
-        .map((each) => ({
-          runId: RunId.of(each.runId),
-          attempt: each.attempt,
-        })),
+      attempts: page.attempts.flatMap((each): RecordedTaskAttempt[] => {
+        const task = tasks.get(each.runId);
+
+        return task === undefined ||
+          task.teamId === null ||
+          task.taskId === null
+          ? []
+          : [
+              {
+                runId: RunId.of(each.runId),
+                attempt: each.attempt,
+                workspaceId: WorkspaceId.of(task.workspaceId),
+                teamId: TeamId.of(task.teamId),
+                taskId: TaskId.of(task.taskId),
+                recordedAt: each.recordedAt,
+              },
+            ];
+      }),
       next: page.next,
     };
   }

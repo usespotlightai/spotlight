@@ -16,6 +16,7 @@ export interface TrailCall {
   readonly title: string;
   readonly input: string | null;
   readonly output: string | null;
+  readonly failureLines: readonly string[];
   readonly failed: boolean;
   readonly startedAt: Date;
 }

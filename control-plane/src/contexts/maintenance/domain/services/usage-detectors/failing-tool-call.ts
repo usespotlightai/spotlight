@@ -3,10 +3,10 @@ import {
   type RunDigest,
   toolFailureKeyOf,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
-import { InvalidRunDigestError } from '@maintenance/domain/exceptions/invalid-run-digest.error';
 import { moneyOf } from '@maintenance/domain/services/usage-detectors/money';
 import type {
   FailedToolCall,
+  ReadRun,
   ToolCallsRead,
 } from '@maintenance/domain/value-objects/failed-tool-call';
 import type { SpentCost } from '@maintenance/domain/value-objects/run-trail';
@@ -27,9 +27,10 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-type ToolCallFindings =
+export type ToolCallFindings =
   | { readonly kind: 'measured'; readonly findings: readonly UsageFinding[] }
-  | { readonly kind: 'unmeasured' };
+  | { readonly kind: 'unmeasured' }
+  | { readonly kind: 'unread'; readonly counts: ReadCounts };
 
 const DETECTOR = 'failing-tool-call';
 
@@ -41,12 +42,6 @@ export const RUN_DIGEST_RETENTION_MS = 30 * DAY_MS;
 
 export const keepsDigestsFor = (retentionMs: number): boolean =>
   retentionMs >= FAILING_WITHIN_MS && retentionMs >= RULE.settle.withinMs;
-
-if (!keepsDigestsFor(RUN_DIGEST_RETENTION_MS)) {
-  throw new InvalidRunDigestError(
-    'is kept for at least the window it finds in and the window it settles in',
-  );
-}
 
 export const TOOL_CALLS_READ = { runs: 2_000 };
 
@@ -312,17 +307,46 @@ const bySubject = (
   return groups;
 };
 
+interface JudgedWindow {
+  readonly includes: (beganAt: Date) => boolean;
+}
+
+const detectionWindowOf = (now: Date): JudgedWindow => ({
+  includes: (beganAt) =>
+    beganAt.getTime() >= now.getTime() - FAILING_WITHIN_MS &&
+    beganAt.getTime() <= now.getTime(),
+});
+
+const afterFixWindowOf = (fixingSince: Date): JudgedWindow => {
+  const bound = settlesAt(RULE.settle, fixingSince).getTime();
+
+  return {
+    includes: (beganAt) =>
+      beganAt.getTime() > fixingSince.getTime() && beganAt.getTime() <= bound,
+  };
+};
+
+const countsIn = (runs: readonly ReadRun[], window: JudgedWindow): ReadCounts =>
+  runs
+    .filter((each) => window.includes(each.beganAt))
+    .reduce(
+      (counts, each) => ({
+        attempts: counts.attempts + each.attempts,
+        unread: counts.unread + each.unread,
+      }),
+      { attempts: 0, unread: 0 },
+    );
+
+const isMostlyUnread = (counts: ReadCounts): boolean =>
+  counts.unread > counts.attempts * RULE.evidence.mostUnread;
+
 const recentOf = (
   failures: readonly FailedToolCall[],
   now: Date,
 ): FailedToolCall[] => {
-  const since = now.getTime() - FAILING_WITHIN_MS;
+  const window = detectionWindowOf(now);
 
-  return failures.filter(
-    (each) =>
-      each.beganAt.getTime() >= since &&
-      each.beganAt.getTime() <= now.getTime(),
-  );
+  return failures.filter((each) => window.includes(each.beganAt));
 };
 
 const foundGroups = (
@@ -343,28 +367,15 @@ const afterFixOf = (
   failures: readonly FailedToolCall[],
   settle: SettleInput,
 ): FailedToolCall[] => {
-  const bound = settlesAt(RULE.settle, settle.fixingSince).getTime();
+  const window = afterFixWindowOf(settle.fixingSince);
 
   return inStartOrder(
     failures.filter(
       (each) =>
-        subjectOf(each) === settle.subject &&
-        each.beganAt.getTime() > settle.fixingSince.getTime() &&
-        each.beganAt.getTime() <= bound,
+        subjectOf(each) === settle.subject && window.includes(each.beganAt),
     ),
   );
 };
-
-export const toolCallsReadOf = (read: ToolCallsRead): ToolCallsRead =>
-  read.kind === 'read' && read.unread > read.attempts * RULE.evidence.mostUnread
-    ? {
-        kind: 'cut',
-        cap: {
-          most: Math.floor(read.attempts * RULE.evidence.mostUnread),
-          of: 'unread run attempts',
-        },
-      }
-    : read;
 
 export const toolCallsReadSince = (
   now: Date,
@@ -382,16 +393,24 @@ export const toolCallTasksToName = (input: {
   now: Date;
   settling: readonly SettleInput[];
 }): string[] => {
-  const read = toolCallsReadOf(input.read);
+  const { read } = input;
 
-  if (read.kind === 'cut') {
+  if (read.kind !== 'read') {
     return [];
   }
 
   const { failures } = read;
   const groups = [
-    ...foundGroups(failures, input.now),
+    ...(isMostlyUnread(countsIn(read.runs, detectionWindowOf(input.now)))
+      ? []
+      : foundGroups(failures, input.now)),
     ...input.settling
+      .filter(
+        (each) =>
+          !isMostlyUnread(
+            countsIn(read.runs, afterFixWindowOf(each.fixingSince)),
+          ),
+      )
       .map((each) => afterFixOf(failures, each))
       .filter(meetsEvidence),
   ];
@@ -413,10 +432,16 @@ export const failingToolCallFindings = (input: {
   names: ReadonlyMap<string, string>;
   now: Date;
 }): ToolCallFindings => {
-  const read = toolCallsReadOf(input.read);
+  const { read } = input;
 
-  return read.kind === 'cut'
-    ? { kind: 'unmeasured' }
+  if (read.kind !== 'read') {
+    return { kind: 'unmeasured' };
+  }
+
+  const counts = countsIn(read.runs, detectionWindowOf(input.now));
+
+  return isMostlyUnread(counts)
+    ? { kind: 'unread', counts }
     : {
         kind: 'measured',
         findings: foundGroups(read.failures, input.now).map((failures) =>
@@ -425,7 +450,7 @@ export const failingToolCallFindings = (input: {
             failures,
             names: input.names,
             afterFix: false,
-            counts: read,
+            counts,
           }),
         ),
       };
@@ -442,12 +467,19 @@ export const failingToolCallSettling = (input: {
 }): UsageSettling => {
   const over =
     input.now.getTime() >= settlesAt(RULE.settle, input.fixingSince).getTime();
-  const read = toolCallsReadOf(input.read);
+  const { read } = input;
+  const unjudged: UsageSettling = over
+    ? { kind: 'incomparable' }
+    : { kind: 'waiting', progress: input.progress };
 
-  if (read.kind === 'cut') {
-    return over
-      ? { kind: 'incomparable' }
-      : { kind: 'waiting', progress: input.progress };
+  if (read.kind !== 'read') {
+    return unjudged;
+  }
+
+  const counts = countsIn(read.runs, afterFixWindowOf(input.fixingSince));
+
+  if (isMostlyUnread(counts)) {
+    return unjudged;
   }
 
   const counted = afterFixOf(read.failures, {
@@ -463,7 +495,7 @@ export const failingToolCallSettling = (input: {
         failures: counted,
         names: input.names,
         afterFix: true,
-        counts: read,
+        counts,
       }),
     };
   }

@@ -31,6 +31,7 @@ import {
   RUN_DIGESTS,
   type RunDigestRepository,
 } from '@maintenance/domain/repositories/run-digest.repository';
+import type { ToolCallsRead } from '@maintenance/domain/value-objects/failed-tool-call';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
@@ -75,6 +76,17 @@ const ADMIN_TOKEN = `admin.${randomUUID()}`;
 const HOUR_MS = 60 * 60 * 1000;
 
 const DAY_MS = 24 * HOUR_MS;
+
+const countsOf = (read: ToolCallsRead) =>
+  read.kind === 'read'
+    ? read.runs.reduce(
+        (counts, each) => ({
+          attempts: counts.attempts + each.attempts,
+          unread: counts.unread + each.unread,
+        }),
+        { attempts: 0, unread: 0 },
+      )
+    : null;
 
 const PULL_REQUEST = 'https://github.com/acme/api/pull/9';
 
@@ -620,7 +632,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
     expect((await linePattern()).state).toBe('resolved');
   }, 120_000);
 
-  it('reads a station as cut once the window holds more runs than it reads, or a run attempt with recorded usage has no digest yet', async () => {
+  it('reads a station as cut once the window holds more runs than it reads, and as undigested while a run attempt with recorded usage has no digest yet', async () => {
     const calls = app.get<FailedToolCallsPort>(FAILED_TOOL_CALLS);
     const place = {
       workspaceId: team.workspaceId,
@@ -630,7 +642,8 @@ describe('maintenance from a tool call that fails in the runs', () => {
     const window = { after: new Date(0), until: clock.now() };
     const all = await calls.failedBetween(place, { ...window, runs: 100 });
 
-    expect(all).toMatchObject({ kind: 'read', attempts: 8, unread: 1 });
+    expect(all.kind).toBe('read');
+    expect(countsOf(all)).toEqual({ attempts: 8, unread: 1 });
     const failures = all.kind === 'read' ? all.failures : [];
     expect(failures.map((each) => each.taskId.value).sort()).toEqual([
       'task_a',
@@ -653,8 +666,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
       events: failingMigration(),
     });
     expect(await calls.failedBetween(place, { ...window, runs: 100 })).toEqual({
-      kind: 'cut',
-      cap: { most: 0, of: 'runs without a digest' },
+      kind: 'undigested',
     });
 
     await rebuiltAll(200);
@@ -687,6 +699,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
         state: 'digested',
         shape: DIGEST_SHAPE,
         failures: [],
+        droppedKinds: 0,
         digestedAt: clock.now(),
       }),
     );
@@ -742,9 +755,11 @@ describe('maintenance from a tool call that fails in the runs', () => {
     }
 
     await rebuiltAll(200);
-    const before = await calls.failedBetween(place, { ...window, runs: 100 });
+    const before = countsOf(
+      await calls.failedBetween(place, { ...window, runs: 100 }),
+    );
 
-    if (before.kind !== 'read') {
+    if (before === null) {
       throw new Error('the station was cut before the broken run');
     }
 
@@ -773,9 +788,8 @@ describe('maintenance from a tool call that fails in the runs', () => {
       { attempt: 1, state: 'undigestible', failures: [] },
     ]);
     expect(
-      await calls.failedBetween(place, { ...window, runs: 100 }),
-    ).toMatchObject({
-      kind: 'read',
+      countsOf(await calls.failedBetween(place, { ...window, runs: 100 })),
+    ).toEqual({
       attempts: before.attempts + 1,
       unread: before.unread + 1,
     });

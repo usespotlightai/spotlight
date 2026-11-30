@@ -8,7 +8,6 @@ import {
 import {
   failingToolCallFindings,
   failingToolCallSettling,
-  toolCallsReadOf,
   keepsDigestsFor,
   RUN_DIGEST_RETENTION_MS,
   runFailuresOf,
@@ -17,6 +16,7 @@ import {
 } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
 import type {
   FailedToolCall,
+  ReadRun,
   ToolCallsRead,
 } from '@maintenance/domain/value-objects/failed-tool-call';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -86,20 +86,39 @@ const onTasks = (
 ): FailedToolCall[] =>
   tasks.map((task, index) => failed(task, hoursAgo(index), change));
 
+const runsAt = (count: number, hoursAgo: number, unread: number): ReadRun[] =>
+  Array.from({ length: count }, () => ({
+    beganAt: new Date(NOW.getTime() - hoursAgo * HOUR_MS),
+    attempts: 1,
+    unread,
+  }));
+
+const unreadAt = (count: number, hoursAgo: number): ReadRun[] =>
+  runsAt(count, hoursAgo, 1);
+
+const cleanAt = (count: number, hoursAgo: number): ReadRun[] =>
+  runsAt(count, hoursAgo, 0);
+
 const read = (
   failures: readonly FailedToolCall[],
-  unread = 0,
+  others: readonly ReadRun[] = [],
 ): ToolCallsRead => ({
   kind: 'read',
-  attempts: failures.length + unread,
-  unread,
+  runs: [
+    ...failures.map((each) => ({
+      beganAt: each.beganAt,
+      attempts: 1,
+      unread: 0,
+    })),
+    ...others,
+  ],
   failures,
 });
 
 const measured = (
   detected: ReturnType<typeof failingToolCallFindings>,
 ): readonly UsageFinding[] => {
-  if (detected.kind === 'unmeasured') {
+  if (detected.kind !== 'measured') {
     throw new Error('the tool calls were not measured');
   }
 
@@ -154,23 +173,28 @@ const factOf = (finding: UsageFinding, label: string): string | undefined =>
   finding.shownFacts.find((each) => each.label === label)?.value;
 
 describe('the failing tool call detector', () => {
-  it('measures nothing when more than a quarter of the run attempts could not be read', () => {
+  it('measures nothing when more than a quarter of the run attempts of its 14 days could not be read, and says how many', () => {
     const failures = onTasks(['task_a', 'task_b', 'task_c']);
-    const detectedWith = (unread: number) =>
+    const detectedWith = (others: readonly ReadRun[]) =>
       failingToolCallFindings({
         station: STATION,
-        read: read(failures, unread),
+        read: read(failures, others),
         names: NAMES,
         now: NOW,
       });
 
-    expect(detectedWith(4)).toEqual({ kind: 'unmeasured' });
-    expect(detectedWith(2)).toEqual({ kind: 'unmeasured' });
-    expect(measured(detectedWith(1))).toHaveLength(1);
+    expect(detectedWith(unreadAt(4, 1))).toEqual({
+      kind: 'unread',
+      counts: { attempts: 7, unread: 4 },
+    });
+    expect(detectedWith(unreadAt(2, 1))).toEqual({
+      kind: 'unread',
+      counts: { attempts: 5, unread: 2 },
+    });
+    expect(measured(detectedWith(unreadAt(1, 1)))).toHaveLength(1);
     expect(
-      toolCallsReadOf({ kind: 'read', attempts: 4, unread: 4, failures: [] }),
-    ).toEqual({ kind: 'cut', cap: { most: 1, of: 'unread run attempts' } });
-    expect(toolCallsReadOf(read(failures, 1))).toEqual(read(failures, 1));
+      measured(detectedWith([...unreadAt(9, 20 * 24), ...cleanAt(1, 1)])),
+    ).toHaveLength(1);
   });
 
   it('finds the same tool call failing with the same kind of error on 3 tasks within 14 days', () => {
@@ -299,7 +323,10 @@ describe('the failing tool call detector', () => {
     const [finding] = measured(
       failingToolCallFindings({
         station: STATION,
-        read: read(onTasks(['task_a', 'task_b', 'task_c']), 1),
+        read: read(onTasks(['task_a', 'task_b', 'task_c']), [
+          ...unreadAt(1, 1),
+          ...unreadAt(5, 20 * 24),
+        ]),
         names: NAMES,
         now: NOW,
       }),
@@ -377,7 +404,7 @@ describe('the failing tool call detector', () => {
     ).toEqual(['task_a', 'task_b', 'task_c']);
   });
 
-  it('measures nothing and names no task when the read was cut at its cap, or a run has no digest yet', () => {
+  it('measures nothing and names no task when the read was cut at its cap, a run has no digest yet, or too many attempts could not be read', () => {
     expect(
       failingToolCallFindings({
         station: STATION,
@@ -389,7 +416,7 @@ describe('the failing tool call detector', () => {
     expect(
       failingToolCallFindings({
         station: STATION,
-        read: { kind: 'cut', cap: { most: 0, of: 'runs without a digest' } },
+        read: { kind: 'undigested' },
         names: NAMES,
         now: NOW,
       }),
@@ -397,6 +424,20 @@ describe('the failing tool call detector', () => {
     expect(toolCallTasksToName({ read: CUT, now: NOW, settling: [] })).toEqual(
       [],
     );
+    expect(
+      toolCallTasksToName({
+        read: { kind: 'undigested' },
+        now: NOW,
+        settling: [],
+      }),
+    ).toEqual([]);
+    expect(
+      toolCallTasksToName({
+        read: read(onTasks(['task_a', 'task_b', 'task_c']), unreadAt(2, 1)),
+        now: NOW,
+        settling: [],
+      }),
+    ).toEqual([]);
   });
 
   it('keeps the run digests 30 days, longer than it finds and settles over', () => {
@@ -444,11 +485,11 @@ describe('the failing tool call detector', () => {
 describe('settling a failing tool call', () => {
   const finding = foundOn(onTasks(['task_a', 'task_b', 'task_c']));
 
-  it('reads a station as cut when more than a quarter of its run attempts could not be read, and never settles it under', () => {
+  it('does not judge when more than a quarter of the run attempts after the fix could not be read, and never settles it under', () => {
     const unread = (failures: readonly FailedToolCall[], count: number) =>
       failingToolCallSettling({
         station: STATION,
-        read: read(failures, count),
+        read: read(failures, unreadAt(count, -1)),
         names: NAMES,
         finding,
         progress: WAITING,
@@ -467,6 +508,45 @@ describe('settling a failing tool call', () => {
       kind: 'over',
     });
     expect(unread(afterFix(['task_d']), 0)).toEqual({ kind: 'under' });
+  });
+
+  it('judges the unread share over the 14 days after the fix only, not over everything it read', () => {
+    const settledWith = (unread: number) =>
+      failingToolCallSettling({
+        station: STATION,
+        read: read(afterFix(['task_d']), [
+          ...cleanAt(30, 24 * 5),
+          ...cleanAt(9 - unread, -2),
+          ...unreadAt(unread, -3),
+        ]),
+        names: NAMES,
+        finding,
+        progress: WAITING,
+        fixingSince: NOW,
+        now: daysAfter(14),
+      });
+
+    expect(settledWith(5)).toEqual({ kind: 'incomparable' });
+    expect(settledWith(2)).toEqual({ kind: 'under' });
+  });
+
+  it('counts in the unread fact of a finding after the fix only the attempts after the fix', () => {
+    const settled = failingToolCallSettling({
+      station: STATION,
+      read: read(afterFix(['task_d', 'task_e', 'task_f']), [
+        ...unreadAt(1, -2),
+        ...unreadAt(6, 24 * 5),
+      ]),
+      names: NAMES,
+      finding,
+      progress: WAITING,
+      fixingSince: NOW,
+      now: daysAfter(14),
+    });
+
+    expect(
+      settled.kind === 'over' && factOf(settled.finding, 'Attempts not read'),
+    ).toBe('1 of 4 run attempts could not be read, counted as not failing');
   });
 
   it('waits for the 14 days after the fix and counts the failing runs since', () => {
@@ -606,6 +686,7 @@ describe('the failed tool calls of a run', () => {
       state,
       shape: DIGEST_SHAPE,
       failures,
+      droppedKinds: 0,
       digestedAt: NOW,
     });
 

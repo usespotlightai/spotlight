@@ -50,7 +50,7 @@ export class DrizzleFailedToolCalls implements FailedToolCallsPort {
     );
 
     if (undigested) {
-      return { kind: 'cut', cap: { most: 0, of: 'runs without a digest' } };
+      return { kind: 'undigested' };
     }
 
     const byRun = new Map<string, RunDigest[]>();
@@ -64,8 +64,15 @@ export class DrizzleFailedToolCalls implements FailedToolCallsPort {
 
     return {
       kind: 'read',
-      attempts: digests.length,
-      unread: digests.filter((each) => each.state !== 'digested').length,
+      runs: runs.map((run) => {
+        const ofRun = byRun.get(run.runId.value) ?? [];
+
+        return {
+          beganAt: run.beganAt,
+          attempts: ofRun.length,
+          unread: ofRun.filter((each) => each.state !== 'digested').length,
+        };
+      }),
       failures: runs.flatMap((run) =>
         runFailuresOf(run, byRun.get(run.runId.value) ?? []),
       ),

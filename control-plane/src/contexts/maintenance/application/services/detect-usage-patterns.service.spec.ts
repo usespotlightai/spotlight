@@ -1,4 +1,5 @@
 import { UsageReadCutError } from '@maintenance/application/errors/usage-read-cut.error';
+import { UsageReadUnreadError } from '@maintenance/application/errors/usage-read-unread.error';
 import type {
   FailedToolCallsPort,
   FailedToolCallsRead,
@@ -279,25 +280,38 @@ const detection = (input: {
     failedBetween: async (place, read) => {
       input.toolCallReads?.push(read);
       if (input.toolCallsCut === 'runs without a digest') {
-        return { kind: 'cut', cap: { most: 0, of: 'runs without a digest' } };
+        return { kind: 'undigested' };
       }
 
-      return input.toolCallsCut === true
-        ? { kind: 'cut', cap: { most: read.runs, of: 'runs' } }
-        : {
-            kind: 'read',
-            attempts:
-              (input.toolFailures?.[place.stationId.value]?.length ?? 0) +
-              (input.toolCallsUnread ?? 0),
-            unread: input.toolCallsUnread ?? 0,
-            failures: (
-              input.toolFailures?.[place.stationId.value] ?? []
-            ).filter(
-              (each) =>
-                each.beganAt.getTime() > read.after.getTime() &&
-                each.beganAt.getTime() <= read.until.getTime(),
-            ),
-          };
+      if (input.toolCallsCut === true) {
+        return { kind: 'cut', cap: { most: read.runs, of: 'runs' } };
+      }
+
+      const failures = (
+        input.toolFailures?.[place.stationId.value] ?? []
+      ).filter(
+        (each) =>
+          each.beganAt.getTime() > read.after.getTime() &&
+          each.beganAt.getTime() <= read.until.getTime(),
+      );
+      const unreadAt = new Date(read.until.getTime() - HOUR_MS);
+
+      return {
+        kind: 'read',
+        runs: [
+          ...failures.map((each) => ({
+            beganAt: each.beganAt,
+            attempts: 1,
+            unread: 0,
+          })),
+          ...Array.from({ length: input.toolCallsUnread ?? 0 }, () => ({
+            beganAt: unreadAt,
+            attempts: 1,
+            unread: 1,
+          })),
+        ],
+        failures,
+      };
     },
   };
   const work = partial<WorkPort>({
@@ -1480,7 +1494,7 @@ describe('detecting failing tool calls', () => {
     expect(patterns.stored.has(found.key)).toBe(false);
   });
 
-  it('reports a station with a run attempt not yet digested as cut, and measures nothing there', async () => {
+  it('measures nothing at a station with a run attempt not yet digested, and reports nothing, since the digests catch up', async () => {
     const reported: unknown[] = [];
     const patterns = new Patterns();
     await detection({
@@ -1493,17 +1507,10 @@ describe('detecting failing tool calls', () => {
     }).sweep();
 
     expect(toolCallPatterns(patterns)).toEqual([]);
-    expect(reported).toEqual([
-      new UsageReadCutError({
-        detector: 'failing-tool-call',
-        lineId: 'line_1',
-        stationId: 'station_build',
-        cap: { most: 0, of: 'runs without a digest' },
-      }),
-    ]);
+    expect(reported).toEqual([]);
   });
 
-  it('reports a station where more than a quarter of the run attempts could not be read as cut, and measures nothing there', async () => {
+  it('reports a station where more than a quarter of the run attempts of its 14 days could not be read, with the share, and measures nothing there', async () => {
     const reported: unknown[] = [];
     const patterns = new Patterns();
     await detection({
@@ -1517,13 +1524,17 @@ describe('detecting failing tool calls', () => {
 
     expect(toolCallPatterns(patterns)).toEqual([]);
     expect(reported).toEqual([
-      new UsageReadCutError({
+      new UsageReadUnreadError({
         detector: 'failing-tool-call',
         lineId: 'line_1',
         stationId: 'station_build',
-        cap: { most: 1, of: 'unread run attempts' },
+        counts: { attempts: 5, unread: 2 },
+        mostUnread: 0.25,
       }),
     ]);
+    expect(String(reported[0])).toContain(
+      'could not read 2 of 5 run attempts (40%), more than the 25% it allows',
+    );
   });
 
   it('reads back to its fix, waits the days after it, then settles or opens again on 3 tasks', async () => {
