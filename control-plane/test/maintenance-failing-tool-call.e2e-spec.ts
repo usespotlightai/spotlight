@@ -719,6 +719,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
         droppedKinds: 0,
         loops: [],
         droppedLoopKinds: 0,
+        setup: null,
         digestedAt: clock.now(),
       }),
     );

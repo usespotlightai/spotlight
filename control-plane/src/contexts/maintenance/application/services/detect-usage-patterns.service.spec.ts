@@ -101,6 +101,7 @@ const run = (
     accepted: true,
     cost: { amount: cost, currency: 'USD' },
     tokens: { input: 1_000, output: 100, cacheRead: 0, cacheWrite: 0 },
+    context: null,
     model: 'claude-sonnet-4-5',
     effort: 'medium',
     agentFingerprint,
@@ -122,6 +123,7 @@ const KEPT: Readonly<Record<UsageRunsKept, (run: UsageRun) => boolean>> = {
   any: () => true,
   priced: (each) => each.cost !== null,
   'reads-known': (each) => each.skillsRead !== null,
+  'context-known': (each) => each.context !== null,
 };
 
 const valueOf = (pattern: Pattern | undefined): number | null =>
@@ -397,9 +399,11 @@ describe('detecting usage patterns', () => {
       ['ws_1', 'team_1', 'station_build', 'any', 1],
       ['ws_1', 'team_1', 'station_build', 'priced', 40],
       ['ws_1', 'team_1', 'station_build', 'reads-known', 60],
+      ['ws_1', 'team_1', 'station_build', 'context-known', 10],
       ['ws_1', 'team_1', 'station_review', 'any', 1],
       ['ws_1', 'team_1', 'station_review', 'priced', 40],
       ['ws_1', 'team_1', 'station_review', 'reads-known', 60],
+      ['ws_1', 'team_1', 'station_review', 'context-known', 10],
       ['ws_1', 'team_1', 'station_build', 'any', 60],
       ['ws_1', 'team_1', 'station_review', 'any', 60],
     ]);
@@ -1468,7 +1472,7 @@ describe('detecting failing tool calls', () => {
 
     expect(toolCallPatterns(patterns)).toEqual([]);
     expect(reported).toEqual(
-      (['failing-tool-call', 'retry-loop'] as const).map(
+      (['failing-tool-call', 'retry-loop', 'slow-setup'] as const).map(
         (detector) =>
           new UsageReadCutError({
             detector,
@@ -1975,6 +1979,7 @@ const recordedRunOf = (
       droppedKinds: 0,
       loops: change.loops ?? [],
       droppedLoopKinds: 0,
+      setup: null,
       digestedAt: run.beganAt,
     }),
   ],

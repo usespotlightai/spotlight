@@ -13,6 +13,7 @@ import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
 import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
+import type { Unjudged } from '@replays/domain/value-objects/entry-judging.vo';
 import { EntryMeasures } from '@replays/domain/value-objects/entry-measures.vo';
 import {
   type PairOutcome,
@@ -521,6 +522,24 @@ export const replayedAs = (
         verdictOf(entry.original.value, entry.repeat),
         later(62_000),
       );
+  }, reserved);
+};
+
+export const unjudgedAs = (
+  replay: Replay,
+  why: Unjudged = 'no-reference',
+): Replay => {
+  const reserved = replay.reserving(slots(replay.entries.length), runIds());
+
+  return reserved.entries.reduce((built, entry) => {
+    const run = present(entry.run);
+
+    return built
+      .confirm(run, FINGERPRINT, NOW)
+      .recordRunEnd(run, endOf('completed'))
+      .recordReview(run, PASSED, null, later(60_000))
+      .measure(run, measuresOf(1, 60_000, 10, 'USD'), later(61_000))
+      .recordJudgingFailure(run, why, later(62_000), BY);
   }, reserved);
 };
 

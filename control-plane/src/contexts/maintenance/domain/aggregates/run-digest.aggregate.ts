@@ -1,12 +1,13 @@
 import { InvalidRunDigestError } from '@maintenance/domain/exceptions/invalid-run-digest.error';
 import type { SpentCost } from '@maintenance/domain/value-objects/run-trail';
+import type { SetupTime } from '@maintenance/domain/value-objects/setup-time';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-export const DIGEST_PART_SHAPES = { failures: 5, loops: 6 } as const;
+export const DIGEST_PART_SHAPES = { failures: 5, setup: 6, loops: 7 } as const;
 
 export const DIGEST_SHAPE = DIGEST_PART_SHAPES.loops;
 
@@ -22,6 +23,8 @@ export const DIGEST_LIMITS = {
   loops: 20,
   input: 300,
   inputKey: 300,
+  setupSteps: 10,
+  setupStep: 80,
 } as const;
 
 export const RUN_DIGEST_STATES = [
@@ -69,6 +72,7 @@ export interface RunDigestParts {
   readonly droppedKinds: number;
   readonly loops: readonly ToolLoop[];
   readonly droppedLoopKinds: number;
+  readonly setup: SetupTime | null;
   readonly digestedAt: Date;
 }
 
@@ -139,6 +143,16 @@ const fits = (failure: ToolFailure): boolean =>
   !Number.isNaN(failure.at.getTime()) &&
   isCost(failure.costAfter);
 
+const timed = (setup: SetupTime): boolean =>
+  counted(setup.setupMs, 0) &&
+  counted(setup.wallMs, 1) &&
+  setup.setupMs <= setup.wallMs &&
+  setup.steps.length <= DIGEST_LIMITS.setupSteps &&
+  setup.steps.every(
+    (step) => named(step.name, DIGEST_LIMITS.setupStep) && counted(step.ms, 1),
+  ) &&
+  new Set(setup.steps.map((step) => step.name)).size === setup.steps.length;
+
 export class RunDigest implements RunDigestParts {
   private constructor(
     readonly runId: RunId,
@@ -153,6 +167,7 @@ export class RunDigest implements RunDigestParts {
     readonly droppedKinds: number,
     readonly loops: readonly ToolLoop[],
     readonly droppedLoopKinds: number,
+    readonly setup: SetupTime | null,
     readonly digestedAt: Date,
     readonly version: number,
   ) {}
@@ -176,10 +191,24 @@ export class RunDigest implements RunDigestParts {
 
     if (
       parts.state !== 'digested' &&
-      (parts.failures.length > 0 || parts.loops.length > 0)
+      (parts.failures.length > 0 ||
+        parts.setup !== null ||
+        parts.loops.length > 0)
     ) {
       throw new InvalidRunDigestError(
-        'keeps no failed tool calls and no loops when it could not read the attempt',
+        'keeps no failed tool calls, no setup time and no loops when it could not read the attempt',
+      );
+    }
+
+    if (parts.setup !== null && parts.shape < DIGEST_PART_SHAPES.setup) {
+      throw new InvalidRunDigestError(
+        `keeps a setup time only from shape ${DIGEST_PART_SHAPES.setup}`,
+      );
+    }
+
+    if (parts.setup !== null && !timed(parts.setup)) {
+      throw new InvalidRunDigestError(
+        `times its setup within a wall time of at least 1 ms, and names at most ${DIGEST_LIMITS.setupSteps} setup steps once each, each within ${DIGEST_LIMITS.setupStep} characters and of at least 1 ms`,
       );
     }
 
@@ -263,6 +292,10 @@ export class RunDigest implements RunDigestParts {
         cost: each.cost && { ...each.cost },
       })),
       parts.droppedLoopKinds,
+      parts.setup && {
+        ...parts.setup,
+        steps: parts.setup.steps.map((each) => ({ ...each })),
+      },
       parts.digestedAt,
       parts.version,
     );
@@ -294,6 +327,7 @@ export class RunDigest implements RunDigestParts {
       this.droppedKinds,
       this.loops,
       this.droppedLoopKinds,
+      this.setup,
       this.digestedAt,
       stored.version,
     );

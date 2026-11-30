@@ -2149,6 +2149,52 @@ export type SetSecretValueRequestDto = {
   value: string;
 };
 
+export type HostSandboxRequestDto = {
+  /**
+   * The sandbox Spotlight named when it assigned the run
+   */
+  id: string;
+};
+
+export type RegisteredHarnessRequestDto = {
+  id: string;
+  /**
+   * The models this harness reported it can answer with, discovered by the runner from the CLI. Empty where the CLI could not enumerate them.
+   */
+  models?: Array<string>;
+  /**
+   * The release of this harness the runner found installed, as the Runners page shows it
+   */
+  version?: string;
+};
+
+export type HostImageRequestDto = {
+  /**
+   * The image as Spotlight told the host to run it
+   */
+  image: string;
+  /**
+   * The digest it pulled last, which its sandboxes start from
+   */
+  digest?: string;
+  /**
+   * Whether this is the host’s default, which runs lines that name no image
+   */
+  isDefault: boolean;
+  /**
+   * The release of the runner inside the image
+   */
+  release?: string;
+  /**
+   * The harnesses the image contains, each with the models found
+   */
+  harnesses?: Array<Array<RegisteredHarnessRequestDto>>;
+  /**
+   * Why the host will not run it, when it will not
+   */
+  unavailableReason?: string;
+};
+
 export type HostHeartbeatRequestDto = {
   /**
    * New each time the host starts, so a restart shows as one
@@ -2177,11 +2223,11 @@ export type HostHeartbeatRequestDto = {
   /**
    * The sandboxes whose containers it has now
    */
-  sandboxes?: Array<Array<unknown>>;
+  sandboxes?: Array<Array<HostSandboxRequestDto>>;
   /**
    * The runner images it supports or cannot use, each with what it found inside
    */
-  images?: Array<Array<unknown>>;
+  images?: Array<Array<HostImageRequestDto>>;
   /**
    * True when the host stopped claiming to update or restart. Spotlight then drains each of its sandboxes when no run holds it
    */
@@ -2343,7 +2389,7 @@ export type RegisterRunnerRequestDto = {
   /**
    * The harnesses the runner found installed, each with the models it discovered. What is on a machine is a fact about that machine, so the machine is what says it.
    */
-  harnesses?: Array<Array<unknown>>;
+  harnesses?: Array<Array<RegisteredHarnessRequestDto>>;
 };
 
 export type RegisteredRunnerResponseDto = {
@@ -5134,7 +5180,7 @@ export type UsageSettlingByTimeResponseDto = {
   settlesAt: string;
 };
 
-export type UsageDetector = 'cost-outlier' | 'unused-skill' | 'hand-off-bounce' | 'checks-after-hand-over' | 'failing-tool-call' | 'ineffective-memory' | 'retry-loop';
+export type UsageDetector = 'cost-outlier' | 'unused-skill' | 'context-pressure' | 'hand-off-bounce' | 'checks-after-hand-over' | 'failing-tool-call' | 'ineffective-memory' | 'retry-loop' | 'slow-setup';
 
 export type UsageFactResponseDto = {
   label: string;

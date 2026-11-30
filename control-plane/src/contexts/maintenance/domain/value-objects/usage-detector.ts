@@ -3,7 +3,11 @@ import type { PatternType } from '@maintenance/domain/value-objects/pattern-type
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
-export const USAGE_RUNS_DETECTORS = ['cost-outlier', 'unused-skill'] as const;
+export const USAGE_RUNS_DETECTORS = [
+  'cost-outlier',
+  'unused-skill',
+  'context-pressure',
+] as const;
 
 export type UsageRunsDetector = (typeof USAGE_RUNS_DETECTORS)[number];
 
@@ -14,6 +18,7 @@ export const USAGE_DETECTORS = [
   'failing-tool-call',
   'ineffective-memory',
   'retry-loop',
+  'slow-setup',
 ] as const;
 
 export type UsageDetector = (typeof USAGE_DETECTORS)[number];
@@ -57,6 +62,7 @@ export interface UsageDetectorRule {
   readonly subject: UsageSubject;
   readonly evidence: UsageEvidenceMinimum;
   readonly settle: UsageSettleWindow;
+  readonly comebackAt?: number;
 }
 
 interface UsageRunsDetectorRule extends UsageDetectorRule {
@@ -70,6 +76,13 @@ export type DigestDetector = (typeof DIGEST_DETECTORS)[number];
 interface DigestDetectorRule extends UsageDetectorRule {
   readonly evidence: Required<UsageEvidenceMinimum>;
   readonly settle: TimeSettleWindow;
+}
+
+export const DIGEST_READERS = [...DIGEST_DETECTORS, 'slow-setup'] as const;
+
+type DigestReader = (typeof DIGEST_READERS)[number];
+
+interface DigestReaderRule {
   readonly digestShape: number;
 }
 
@@ -85,6 +98,12 @@ export const USAGE_DETECTOR_RULES = {
     subject: 'skill',
     evidence: { runs: 30, tasks: 2 },
     settle: { kind: 'runs', runs: 30, onNewConfigWithinMs: 14 * DAY_MS },
+  },
+  'context-pressure': {
+    type: 'station',
+    subject: 'none',
+    evidence: { runs: 5, tasks: 2 },
+    settle: { kind: 'runs', runs: 10, onNewConfigWithinMs: 14 * DAY_MS },
   },
   'hand-off-bounce': {
     type: 'process',
@@ -118,9 +137,18 @@ export const USAGE_DETECTOR_RULES = {
     settle: { kind: 'time', withinMs: 14 * DAY_MS },
     digestShape: DIGEST_PART_SHAPES.loops,
   },
+  'slow-setup': {
+    type: 'process',
+    subject: 'none',
+    evidence: { runs: 10, tasks: 3 },
+    settle: { kind: 'runs', runs: 10, onNewConfigWithinMs: 0 },
+    comebackAt: 75,
+    digestShape: DIGEST_PART_SHAPES.setup,
+  },
 } as const satisfies Readonly<Record<UsageDetector, UsageDetectorRule>> &
   Readonly<Record<UsageRunsDetector, UsageRunsDetectorRule>> &
-  Readonly<Record<DigestDetector, DigestDetectorRule>>;
+  Readonly<Record<DigestDetector, DigestDetectorRule>> &
+  Readonly<Record<DigestReader, DigestReaderRule>>;
 
 type RulesOf = typeof USAGE_DETECTOR_RULES;
 
@@ -137,6 +165,17 @@ export const isUsageRunsDetector = (
   detector: UsageDetector,
 ): detector is UsageRunsDetector =>
   USAGE_RUNS_DETECTORS.some((each) => each === detector);
+
+export const COMEBACK_TIMES = 2;
+
+export const comebackMeasureOf = (
+  detector: UsageDetector,
+  threshold: number,
+): number => {
+  const rule: UsageDetectorRule = USAGE_DETECTOR_RULES[detector];
+
+  return rule.comebackAt ?? threshold * COMEBACK_TIMES;
+};
 
 export const everyRunCountsAt = (
   window: RunsSettleWindow,

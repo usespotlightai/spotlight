@@ -5,7 +5,10 @@ import type { ReplaySpendChanged } from '@replays/domain/events/replay-spend-cha
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { chargeOf } from '@replays/domain/services/replay-charge';
-import { improvedOnBestBefore } from '@replays/domain/services/search-improvement';
+import {
+  improvedOnBestBefore,
+  seedJudgedNone,
+} from '@replays/domain/services/search-improvement';
 import {
   reconciled,
   type SeenRun,
@@ -49,6 +52,7 @@ export class RecordSearchProgress {
       const replays = await this.replays.ofSearch(search.id);
       const replay = replays.find((each) => each.id.equals(event.replayId));
       const { minGain } = await this.healths.standardAt(search.station);
+      const outcomes = replays.map((each) => each.outcome());
 
       return search.recordReplayEndState(
         event.replayId,
@@ -58,12 +62,8 @@ export class RecordSearchProgress {
           : { spent: Money.none(search.budget.ceiling.currency), unpriced: 0 },
         this.clock.now(),
         this.runIds,
-        improvedOnBestBefore(
-          search,
-          event.replayId,
-          replays.map((each) => each.outcome()),
-          minGain,
-        ),
+        improvedOnBestBefore(search, event.replayId, outcomes, minGain),
+        seedJudgedNone(search, event.replayId, outcomes),
       );
     });
   }

@@ -5,6 +5,7 @@ export const SEARCH_STOP_REASONS = [
   'turned-off',
   'station-gone',
   'seed-failed',
+  'seed-unjudged',
 ] as const;
 
 export type SearchStopReason = (typeof SEARCH_STOP_REASONS)[number];

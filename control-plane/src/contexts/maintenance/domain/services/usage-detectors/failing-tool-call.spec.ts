@@ -695,6 +695,7 @@ describe('the failed tool calls of a run', () => {
       droppedKinds: 0,
       loops: [],
       droppedLoopKinds: 0,
+      setup: null,
       digestedAt: NOW,
     });
 

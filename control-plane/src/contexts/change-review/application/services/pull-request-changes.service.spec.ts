@@ -79,6 +79,21 @@ const changesOf = (stacks: readonly ChangeStack[]) =>
 const RUN = RunId.of('run_1');
 
 describe('PullRequestChanges', () => {
+  it('pins the run’s newest shown change per repository when no person pushed (agents that edit through Bash leave no Edit hunks to fall back on)', async () => {
+    const changes = changesOf([
+      stack('cs_1', StackOrigin.run(RUN), { minutes: 0, line: '+first' }),
+      stack('cs_2', StackOrigin.run(RUN), { minutes: 1, line: '+second' }),
+      stack('cs_3', StackOrigin.run(RUN), {
+        minutes: 1,
+        line: '+docs',
+        repository: 'docs',
+      }),
+      stack('cs_4', StackOrigin.run(RunId.of('run_other')), { minutes: 2 }),
+    ]);
+
+    expect(await changes.referenceStacks(RUN)).toEqual(['cs_3', 'cs_2']);
+  });
+
   it('pins, per repository, the newest push after the run', async () => {
     const changes = changesOf([
       stack('cs_0', pushed('a'), { minutes: -5, line: '+before' }),
@@ -94,22 +109,25 @@ describe('PullRequestChanges', () => {
 
     expect(await changesOf([]).referenceStacks(RUN)).toEqual([]);
     expect(await changes.referenceStacks(RUN)).toEqual(['cs_4', 'cs_3']);
-    expect(await changes.hunksOf(['cs_4', 'cs_3'])).toEqual([
-      {
-        repository: 'docs',
-        path: 'retry.ts',
-        index: 0,
-        header: '@@ -1 +1 @@',
-        lines: ['-once', '+docs'],
-      },
-      {
-        repository: 'widgets',
-        path: 'retry.ts',
-        index: 0,
-        header: '@@ -1 +1 @@',
-        lines: ['-once', '+fixedAgain'],
-      },
-    ]);
+    expect(await changes.changeOf(['cs_4', 'cs_3'])).toEqual({
+      pushed: true,
+      hunks: [
+        {
+          repository: 'docs',
+          path: 'retry.ts',
+          index: 0,
+          header: '@@ -1 +1 @@',
+          lines: ['-once', '+docs'],
+        },
+        {
+          repository: 'widgets',
+          path: 'retry.ts',
+          index: 0,
+          header: '@@ -1 +1 @@',
+          lines: ['-once', '+fixedAgain'],
+        },
+      ],
+    });
   });
 
   it('keeps the run’s own change for a repository no one pushed to', async () => {
@@ -140,7 +158,7 @@ describe('PullRequestChanges', () => {
     ).toEqual(['cs_2']);
   });
 
-  it('pins nothing when no one pushed after the run, leaves binary files out, and reads nothing once a pinned stack is gone', async () => {
+  it('pins the run’s own change when no one pushed after the run, leaves binary files out, and reads nothing once a pinned stack is gone', async () => {
     const run = stack('cs_1', StackOrigin.run(RUN), { minutes: 0 });
     const changes = changesOf([
       run,
@@ -152,8 +170,12 @@ describe('PullRequestChanges', () => {
         stack('cs_0', pushed('a'), { minutes: -5 }),
         run,
       ]).referenceStacks(RUN),
-    ).toEqual([]);
-    expect(await changes.hunksOf(['cs_2'])).toEqual([]);
-    expect(await changes.hunksOf(['cs_2', 'cs_gone'])).toBeNull();
+    ).toEqual(['cs_1']);
+    expect(await changes.changeOf(['cs_1'])).toMatchObject({ pushed: false });
+    expect(await changes.changeOf(['cs_2'])).toEqual({
+      hunks: [],
+      pushed: true,
+    });
+    expect(await changes.changeOf(['cs_2', 'cs_gone'])).toBeNull();
   });
 });

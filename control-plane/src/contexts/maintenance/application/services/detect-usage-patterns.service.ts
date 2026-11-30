@@ -59,6 +59,12 @@ import {
 } from '@maintenance/domain/services/usage-detectors/ineffective-memory';
 import { RETRY_LOOP_DETECTION } from '@maintenance/domain/services/usage-detectors/retry-loop';
 import {
+  setupTimesReadOf,
+  setupTimesReadSince,
+  slowSetupFindings,
+  slowSetupSettling,
+} from '@maintenance/domain/services/usage-detectors/slow-setup';
+import {
   type SettleScope,
   settleScopeOf,
   type UsageDetection,
@@ -67,6 +73,7 @@ import { USAGE_DETECTIONS } from '@maintenance/domain/services/usage-detectors/u
 import type { UsageDigestRead } from '@maintenance/domain/value-objects/digest-read';
 import type { SendBackReason } from '@maintenance/domain/value-objects/hand-off-run';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import type { SetupTimesRead } from '@maintenance/domain/value-objects/setup-time';
 import {
   isUsageRunsDetector,
   type UsageDetector,
@@ -114,6 +121,7 @@ const STATION_SWEPT_DETECTORS = [
   'failing-tool-call',
   'ineffective-memory',
   'retry-loop',
+  'slow-setup',
 ] as const;
 
 type StationSweptDetector = (typeof STATION_SWEPT_DETECTORS)[number];
@@ -215,6 +223,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
       'failing-tool-call': new Map(),
       'ineffective-memory': new Map(),
       'retry-loop': new Map(),
+      'slow-setup': new Map(),
     };
 
     for (const pattern of await this.patterns.ofLine(line.id)) {
@@ -272,6 +281,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
         this.sweptDigests(line, station, {
           failing: byStation['failing-tool-call'].get(station.id.value) ?? [],
           loops: byStation['retry-loop'].get(station.id.value) ?? [],
+          setup: byStation['slow-setup'].get(station.id.value) ?? [],
         }),
       );
     }
@@ -595,6 +605,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
     known: {
       readonly failing: readonly Pattern[];
       readonly loops: readonly Pattern[];
+      readonly setup: readonly Pattern[];
     },
   ): Promise<void> {
     const now = this.clock.now();
@@ -608,6 +619,10 @@ export class DetectUsagePatterns implements PendingJobsPort {
       );
     const failingSince = sinceOf(FAILING_TOOL_CALL_DETECTION, known.failing);
     const loopsSince = sinceOf(RETRY_LOOP_DETECTION, known.loops);
+    const setupSince = setupTimesReadSince(
+      now,
+      fixingOf(known.setup).map((each) => each.fixingSince),
+    );
     const read = await this.digests.between(
       {
         workspaceId: line.workspaceId,
@@ -615,7 +630,13 @@ export class DetectUsagePatterns implements PendingJobsPort {
         stationId: station.id,
       },
       {
-        after: new Date(Math.min(failingSince.getTime(), loopsSince.getTime())),
+        after: new Date(
+          Math.min(
+            failingSince.getTime(),
+            loopsSince.getTime(),
+            setupSince.getTime(),
+          ),
+        ),
         until: now,
         ...DIGEST_READ,
       },
@@ -638,6 +659,15 @@ export class DetectUsagePatterns implements PendingJobsPort {
         known: known.loops,
         detection: RETRY_LOOP_DETECTION,
         read: RETRY_LOOP_DETECTION.readOf(read, loopsSince),
+        now,
+      }),
+    );
+    await this.reported(() =>
+      this.sweptSetupTimes({
+        line,
+        station,
+        known: known.setup,
+        read: setupTimesReadOf(read, setupSince),
         now,
       }),
     );
@@ -715,6 +745,57 @@ export class DetectUsagePatterns implements PendingJobsPort {
         },
       );
     }
+
+    if (detected.kind === 'measured') {
+      await this.measuredAndAdded({
+        line,
+        known,
+        measures: (pattern) => pattern.state !== 'fixing',
+        findings: detected.findings,
+        now,
+      });
+    }
+  }
+
+  private async sweptSetupTimes(input: {
+    line: MaintainedLine;
+    station: UsageStation;
+    known: readonly Pattern[];
+    read: SetupTimesRead;
+    now: Date;
+  }): Promise<void> {
+    const { line, station, known, read, now } = input;
+    const fixing = fixingOf(known);
+
+    if (read.kind === 'cut') {
+      this.reportedCut({
+        line,
+        detector: 'slow-setup',
+        stationId: station.id,
+        cap: read.cap,
+      });
+    }
+
+    for (const { pattern, finding, progress, fixingSince } of fixing) {
+      await this.reported(() =>
+        this.savedWhenChanged(
+          pattern,
+          pattern.settledBy(
+            slowSetupSettling({
+              station,
+              read,
+              finding,
+              progress,
+              fixingSince,
+              now,
+            }),
+            now,
+          ),
+        ),
+      );
+    }
+
+    const detected = slowSetupFindings({ station, read, now });
 
     if (detected.kind === 'measured') {
       await this.measuredAndAdded({

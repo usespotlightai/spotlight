@@ -9,6 +9,7 @@ import type {
   UsageRunsKept,
   UsageStation,
 } from '@maintenance/domain/value-objects/usage-run';
+import type { UsageSettlingProgress } from '@maintenance/domain/value-objects/usage-settling';
 
 export interface SettleScope {
   readonly onAnyConfig: boolean;
@@ -78,3 +79,79 @@ export const inStartOrder = <Run extends UsageRun>(
 
 export const tasksOf = (runs: readonly UsageRun[]): number =>
   new Set(runs.map((each) => each.taskId.value)).size;
+
+export const settleWindowOf = <Run extends UsageRun>(
+  runs: readonly Run[],
+  size: { readonly runs: number; readonly tasks: number },
+): Run[] | null => {
+  const tasks = new Set<string>();
+
+  for (const [index, each] of runs.entries()) {
+    tasks.add(each.taskId.value);
+
+    if (index + 1 >= size.runs && tasks.size >= size.tasks) {
+      return runs.slice(0, index + 1);
+    }
+  }
+
+  return null;
+};
+
+export const settleWaitingOf = (
+  qualifying: number,
+  settleRuns: number,
+  scope: SettleScope | null,
+): UsageSettlingProgress => {
+  if (scope === null) {
+    return { runs: 0, tasks: null, waitingFor: 'time' };
+  }
+
+  if (qualifying >= settleRuns) {
+    return { runs: settleRuns, tasks: null, waitingFor: 'another-task' };
+  }
+
+  return {
+    runs: qualifying,
+    tasks: null,
+    waitingFor: scope.onAnyConfig ? 'runs' : 'runs-on-new-config',
+  };
+};
+
+export const onSettleScope = <Run extends UsageRun>(
+  runs: readonly Run[],
+  scope: SettleScope,
+): Run[] =>
+  runs.filter(
+    (each) =>
+      scope.otherThan === null ||
+      (each.agentFingerprint !== null &&
+        each.agentFingerprint !== scope.otherThan),
+  );
+
+export const agentConfigOf = (runs: readonly UsageRun[]): string | null => {
+  const counts = new Map<string, { count: number; last: number }>();
+
+  runs.forEach((each, index) => {
+    if (each.agentFingerprint !== null) {
+      const seen = counts.get(each.agentFingerprint);
+      counts.set(each.agentFingerprint, {
+        count: (seen?.count ?? 0) + 1,
+        last: index,
+      });
+    }
+  });
+
+  let most: { fingerprint: string; count: number; last: number } | null = null;
+
+  for (const [fingerprint, seen] of counts) {
+    if (
+      most === null ||
+      seen.count > most.count ||
+      (seen.count === most.count && seen.last > most.last)
+    ) {
+      most = { fingerprint, ...seen };
+    }
+  }
+
+  return most?.fingerprint ?? null;
+};

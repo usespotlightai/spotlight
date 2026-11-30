@@ -36,6 +36,7 @@ const run = (hoursAgo: number, change: Partial<UsageRun> = {}): UsageRun => {
     accepted: true,
     cost: { amount: 0.3, currency: 'USD' },
     tokens: { input: 1_000, output: 100, cacheRead: 0, cacheWrite: 0 },
+    context: null,
     model: 'claude-sonnet-4-5',
     effort: 'medium',
     agentFingerprint: 'config_old',

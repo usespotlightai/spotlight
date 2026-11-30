@@ -2,6 +2,8 @@ import { KeepReplaySets } from '@replays/application/services/keep-replay-sets.s
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import {
   acceptedChangesFor,
+  FakeJudgedRuns,
+  FakePulledChanges,
   CLOCK,
   FakeInsights,
   FakeSuppliers,
@@ -32,6 +34,8 @@ import {
   slots,
 } from '@replays/domain/replays.fake-spec';
 import { refreshCutoff } from '@replays/domain/services/replay-set-refresh';
+import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
+import { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -88,14 +92,17 @@ const keeping = (people = peopleWho(true)) =>
     CLOCK,
   );
 
-const refreshing = () =>
+const refreshing = (
+  pulled = new FakePulledChanges(),
+  judged = new FakeJudgedRuns(),
+) =>
   new RefreshReplaySets(
     memory.setRepository,
     memory.searchRepository,
     usageFor(memory, checks),
     suppliers.trialableRuns,
     insights,
-    acceptedChangesFor(insights),
+    acceptedChangesFor(insights, pulled, judged),
     CLOCK,
     TRANSACTION,
     QUIET,
@@ -433,6 +440,46 @@ describe('RefreshReplaySets', () => {
       true,
     );
     expect(runsOfSet()).toEqual(['run_1']);
+  });
+
+  it('re-pins, before a search, entries pinned with a reference that gives the judge nothing, and lets go of those that still resolve to nothing (agents that edit through Bash leave no Edit hunks)', async () => {
+    const pulled = new FakePulledChanges();
+    const judged = new FakeJudgedRuns();
+    const pinnedEmpty = (run: string) =>
+      ReplaySetEntry.of({
+        runId: RunId.of(run),
+        taskId: TaskId.of(`task_of_${run}`),
+        endedAt: NOW,
+        addedAt: NOW,
+        reference: AcceptedReference.of({
+          run: RunId.of(`accepted_${run}`),
+          stacks: [],
+        }),
+      });
+    await memory.setRepository.add(
+      ReplaySet.rehydrate({
+        ...stateOf(unrefreshed(NOW)),
+        entries: [pinnedEmpty('stacked'), pinnedEmpty('stackless')],
+      }),
+    );
+    for (const run of ['stacked', 'stackless']) {
+      insights.acceptedLater.set(run, `accepted_${run}`);
+      judged.unchanged.add(`accepted_${run}`);
+    }
+    pulled.pushed.set('accepted_stacked', ['cs_own']);
+
+    expect(
+      await refreshing(pulled, judged).refreshBefore(ReplaySetId.of('set_1')),
+    ).toBe(true);
+
+    const set = memory.sets.get('set_1');
+
+    expect(runsOfSet()).toEqual(['stacked']);
+    expect(set?.entries[0]?.reference.stacks).toEqual(['cs_own']);
+    expect(set?.lastRefresh?.removed.map((each) => each.value)).toEqual([
+      'stacked',
+      'stackless',
+    ]);
   });
 
   it('refreshes no set whose station is gone', async () => {

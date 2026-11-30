@@ -14,6 +14,7 @@ import { healthView } from '@replays/application/queries/views/replay-views';
 import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
+import { StartOracleReplay } from '@replays/application/services/start-oracle-replay.service';
 import { dispatchedInTurn } from '@replays/domain/services/replay-dispatch';
 import {
   taskComparisons,
@@ -68,7 +69,7 @@ import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { acceptedByAPerson } from './support/accepted-runs';
+import { acceptedByAPerson, journaledChange } from './support/accepted-runs';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { insertRuns } from './support/ended-runs';
@@ -241,6 +242,7 @@ const anOriginal = async (
     },
     at,
   );
+  await journaledChange(db, runId);
   await db.insert(schema.workingCopyArchive).values({
     id: archiveId,
     workspaceId: team.workspaceId.value,
@@ -393,7 +395,13 @@ beforeAll(async () => {
       .overrideProvider(WORKING_COPY_ARCHIVE_STORE)
       .useValue(archiveStore)
       .overrideProvider(ATTACHMENT_STORE)
-      .useValue(attachmentStore),
+      .useValue(attachmentStore)
+      // Originals carry a change the judge can compare with, so a finished
+      // baseline of the live config would start an oracle replay whose runs
+      // take the team's run slots from the tests that follow. Oracles have
+      // their own spec.
+      .overrideProvider(StartOracleReplay)
+      .useValue({ baselineEnded: async () => {} }),
   );
   db = app.get(DRIZZLE);
   team = await createTeam(

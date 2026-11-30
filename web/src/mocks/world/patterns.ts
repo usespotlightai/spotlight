@@ -20,6 +20,9 @@ export const FIXING_PATTERN_ID = 'pattern_retry_after';
 export const USAGE_PATTERN_ID = 'pattern_build_cost';
 
 const UNUSED_SKILL_PATTERN_ID = 'pattern_build_unused_skill';
+
+const CONTEXT_PATTERN_ID = 'pattern_build_context';
+
 export const HAND_OFF_PATTERN_ID = 'pattern_review_bounce';
 
 export const CHECKS_PATTERN_ID = 'pattern_build_checks';
@@ -29,6 +32,7 @@ export const TOOL_CALL_PATTERN_ID = 'pattern_build_tool_call';
 export const RETRY_LOOP_PATTERN_ID = 'pattern_build_retry_loop';
 
 export const MEMORY_PATTERN_ID = 'pattern_billing_memory';
+const SLOW_SETUP_PATTERN_ID = 'pattern_build_slow_setup';
 
 const BUILD_STATION_ID = 'station_build';
 
@@ -302,6 +306,44 @@ const seed = (): Record<string, PatternRecord> => ({
     }),
     corrections: [],
   },
+  [CONTEXT_PATTERN_ID]: {
+    pattern: usagePattern({
+      id: CONTEXT_PATTERN_ID,
+      key: `usage:context-pressure:${BUILD_STATION_ID}`,
+      detector: 'context-pressure',
+      summary:
+        'Implementation used 80% or more of the context window on 7 of the last 10 runs, with a median of 86%',
+      stationId: BUILD_STATION_ID,
+      state: 'surfaced',
+      rank: 70 / 50,
+      seen: 10,
+      tasks: 6,
+      finding: {
+        proposal:
+          'Split the station, shorten its prompt, or move detail into a skill',
+        facts: [
+          { label: 'Runs over 80% of the context window', value: '7 of 10' },
+          { label: 'Median context use', value: '86%' },
+          { label: 'Highest context use', value: '97%, 194k of 200k tokens' },
+          { label: 'Context window', value: '200k tokens' },
+          { label: 'Model', value: 'claude-sonnet-4-5' },
+        ],
+        examples: [
+          {
+            runId: 'run_build_costly',
+            beganAt: hoursAgo(3),
+            note: '97% of a 200k token context window, accepted',
+          },
+          {
+            runId: 'run_build_retry',
+            beganAt: hoursAgo(7),
+            note: '91% of a 200k token context window, not accepted',
+          },
+        ],
+      },
+    }),
+    corrections: [],
+  },
   [HAND_OFF_PATTERN_ID]: {
     pattern: usagePattern({
       id: HAND_OFF_PATTERN_ID,
@@ -559,6 +601,65 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_build_docs',
             beganAt: hoursAgo(9),
             note: 'Not accepted, briefed with it',
+          },
+        ],
+      },
+    }),
+    corrections: [],
+  },
+  [SLOW_SETUP_PATTERN_ID]: {
+    pattern: usagePattern({
+      id: SLOW_SETUP_PATTERN_ID,
+      key: `usage:slow-setup:${BUILD_STATION_ID}`,
+      summary:
+        'Implementation runs spend 64% of their time in setup, 2m 41s per run over the last 20 runs',
+      type: 'process',
+      detector: 'slow-setup',
+      filesTo: 'team',
+      stationId: BUILD_STATION_ID,
+      state: 'surfaced',
+      rank: 64 / 50,
+      seen: 20,
+      tasks: 7,
+      finding: {
+        proposal:
+          'Make setup faster with a warm image, a cached install or a smaller checkout',
+        facts: [
+          { label: 'Setup time', value: '2m 41s per run, median' },
+          {
+            label: 'Share of wall time',
+            value: '64% per run, median over the last 20 runs',
+          },
+          { label: 'Wall time', value: '4m 12s per run, median' },
+          {
+            label: 'Slowest setup steps',
+            value: 'setup 2m 5s, restore 22s, prepare 17s',
+          },
+          {
+            label: 'Runs mostly in setup',
+            value: '16 of 20 spent 50% or more of their time in setup',
+          },
+          {
+            label: 'Runs not timed',
+            value:
+              '2 of 22 runs never reached the agent or could not be read, left out',
+          },
+        ],
+        examples: [
+          {
+            runId: 'run_build_webhooks',
+            beganAt: hoursAgo(31),
+            note: 'Setup took 4m 2s of 5m 10s, 78%',
+          },
+          {
+            runId: 'run_build_billing',
+            beganAt: hoursAgo(80),
+            note: 'Setup took 3m 48s of 6m 1s, 63%',
+          },
+          {
+            runId: 'run_build_settings',
+            beganAt: hoursAgo(102),
+            note: 'Setup took 3m 30s of 5m 2s, 70%',
           },
         ],
       },

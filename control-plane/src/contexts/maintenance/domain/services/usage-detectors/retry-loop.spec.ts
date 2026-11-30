@@ -508,6 +508,7 @@ describe('the looped tool calls of a run', () => {
       droppedKinds: 0,
       loops,
       droppedLoopKinds: 0,
+      setup: null,
       digestedAt: NOW,
     });
 
@@ -594,6 +595,7 @@ describe('reading the digests of a station', () => {
       droppedKinds: 0,
       loops: [],
       droppedLoopKinds: 0,
+      setup: null,
       digestedAt: NOW,
     });
   const recorded = (digests: readonly RunDigest[]): RecordedRunsRead => ({

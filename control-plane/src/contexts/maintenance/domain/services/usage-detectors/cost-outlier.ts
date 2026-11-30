@@ -1,8 +1,13 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { moneyOf } from '@maintenance/domain/services/usage-detectors/money';
+import { tokensOf } from '@maintenance/domain/services/usage-detectors/tokens';
 import {
+  agentConfigOf,
   inStartOrder,
+  onSettleScope,
   type SettleScope,
+  settleWaitingOf,
+  settleWindowOf,
   tasksOf,
   type UsageDetection,
 } from '@maintenance/domain/services/usage-detectors/usage-detection';
@@ -20,7 +25,6 @@ import type {
   UsageRun,
   UsageStation,
 } from '@maintenance/domain/value-objects/usage-run';
-import type { UsageSettlingProgress } from '@maintenance/domain/value-objects/usage-settling';
 
 const COST_OUTLIER_TIMES = 2;
 
@@ -73,47 +77,9 @@ const baselineCostOf = (runs: readonly PricedRun[]): number | null => {
   return accepted === 0 ? null : rounded(totalOf(runs) / accepted);
 };
 
-const agentConfigOf = (runs: readonly UsageRun[]): string | null => {
-  const counts = new Map<string, { count: number; last: number }>();
-
-  runs.forEach((each, index) => {
-    if (each.agentFingerprint !== null) {
-      const seen = counts.get(each.agentFingerprint);
-      counts.set(each.agentFingerprint, {
-        count: (seen?.count ?? 0) + 1,
-        last: index,
-      });
-    }
-  });
-
-  let most: { fingerprint: string; count: number; last: number } | null = null;
-
-  for (const [fingerprint, seen] of counts) {
-    if (
-      most === null ||
-      seen.count > most.count ||
-      (seen.count === most.count && seen.last > most.last)
-    ) {
-      most = { fingerprint, ...seen };
-    }
-  }
-
-  return most?.fingerprint ?? null;
-};
-
 const unitOf = (currency: string): string => `${currency} per accepted run`;
 
 const timesOf = (ratio: number): string => `${ratio.toFixed(1)}×`;
-
-const tokensOf = (count: number): string => {
-  if (count >= 1_000_000) {
-    return `${(count / 1_000_000).toFixed(1)}M`;
-  }
-
-  return count >= 1_000
-    ? `${(count / 1_000).toFixed(1)}k`
-    : String(Math.round(count));
-};
 
 const TOKEN_LABELS: Readonly<Record<keyof RunTokens, string>> = {
   input: 'Input tokens',
@@ -304,50 +270,7 @@ export const costOutlierFinding = (input: {
 const qualifyingOf = (
   afterFix: readonly UsageRun[],
   scope: SettleScope,
-): PricedRun[] =>
-  priced(inStartOrder(afterFix)).filter(
-    (each) =>
-      scope.otherThan === null ||
-      (each.agentFingerprint !== null &&
-        each.agentFingerprint !== scope.otherThan),
-  );
-
-const settleWindowOf = (runs: readonly PricedRun[]): PricedRun[] | null => {
-  const tasks = new Set<string>();
-
-  for (const [index, each] of runs.entries()) {
-    tasks.add(each.taskId.value);
-
-    if (index + 1 >= COST_OUTLIER_SETTLE_RUNS && tasks.size >= EVIDENCE.tasks) {
-      return runs.slice(0, index + 1);
-    }
-  }
-
-  return null;
-};
-
-const waitingOf = (
-  qualifying: readonly PricedRun[],
-  scope: SettleScope | null,
-): UsageSettlingProgress => {
-  if (scope === null) {
-    return { runs: 0, tasks: null, waitingFor: 'time' };
-  }
-
-  if (qualifying.length >= COST_OUTLIER_SETTLE_RUNS) {
-    return {
-      runs: COST_OUTLIER_SETTLE_RUNS,
-      tasks: null,
-      waitingFor: 'another-task',
-    };
-  }
-
-  return {
-    runs: qualifying.length,
-    tasks: null,
-    waitingFor: scope.onAnyConfig ? 'runs' : 'runs-on-new-config',
-  };
-};
+): PricedRun[] => onSettleScope(priced(inStartOrder(afterFix)), scope);
 
 export const costOutlierSettling = (input: {
   station: UsageStation;
@@ -357,11 +280,21 @@ export const costOutlierSettling = (input: {
 }): UsageSettling => {
   const { finding, scope } = input;
   const qualifying = scope === null ? [] : qualifyingOf(input.afterFix, scope);
-  const window = settleWindowOf(qualifying);
+  const window = settleWindowOf(qualifying, {
+    runs: COST_OUTLIER_SETTLE_RUNS,
+    tasks: EVIDENCE.tasks,
+  });
   const { measure } = finding;
 
   if (!window) {
-    return { kind: 'waiting', progress: waitingOf(qualifying, scope) };
+    return {
+      kind: 'waiting',
+      progress: settleWaitingOf(
+        qualifying.length,
+        COST_OUTLIER_SETTLE_RUNS,
+        scope,
+      ),
+    };
   }
 
   if (

@@ -30,6 +30,7 @@ const rowOf = (loops: readonly ToolLoopColumn[]) => ({
   droppedKinds: 0,
   loops,
   droppedLoopKinds: 0,
+  setup: null,
   digestedAt: NOW,
   version: 2,
 });

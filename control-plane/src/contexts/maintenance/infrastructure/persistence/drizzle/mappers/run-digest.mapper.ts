@@ -6,6 +6,7 @@ import {
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import type {
   runDigest,
+  SetupTimeColumn,
   ToolFailureColumn,
   ToolLoopColumn,
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
@@ -62,6 +63,17 @@ const isFailure = (value: unknown): value is ToolFailureColumn =>
   'costAfter' in value &&
   isCost(value.costAfter);
 
+const isSetupStep = (value: unknown): boolean =>
+  isFields(value) && isText(value.name) && isNumber(value.ms);
+
+const isSetup = (value: unknown): value is SetupTimeColumn | null =>
+  value === null ||
+  (isFields(value) &&
+    isNumber(value.setupMs) &&
+    isNumber(value.wallMs) &&
+    Array.isArray(value.steps) &&
+    value.steps.every(isSetupStep));
+
 export const storedRunDigestOfRow = (
   row: Pick<Row, 'runId' | 'attempt' | 'state' | 'shape' | 'version'>,
 ): StoredRunDigest => ({
@@ -90,6 +102,15 @@ export const runDigestOfRow = (row: Row): RunDigest => {
     );
   }
 
+  const setup: unknown = row.setup;
+
+  if (!isSetup(setup)) {
+    throw new InconsistentStateError(
+      'run digest',
+      `of run ${row.runId} attempt ${row.attempt} has a setup time in a shape it cannot read`,
+    );
+  }
+
   return RunDigest.restored({
     runId: RunId.of(row.runId),
     attempt: row.attempt,
@@ -104,6 +125,7 @@ export const runDigestOfRow = (row: Row): RunDigest => {
       at: new Date(each.at),
     })),
     droppedKinds: row.droppedKinds,
+    setup,
     loops: loops.map((each): ToolLoop => ({
       tool: each.tool,
       command: each.command,
@@ -138,6 +160,7 @@ export const rowOfRunDigest = (digest: RunDigest): Row => ({
     at: each.at.toISOString(),
   })),
   droppedKinds: digest.droppedKinds,
+  setup: digest.setup,
   loops: digest.loops.map((each): ToolLoopColumn => ({
     tool: each.tool,
     command: each.command,

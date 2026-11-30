@@ -7,6 +7,7 @@ import {
   type ToolLoop,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { InvalidRunDigestError } from '@maintenance/domain/exceptions/invalid-run-digest.error';
+import type { SetupTime } from '@maintenance/domain/value-objects/setup-time';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -31,6 +32,7 @@ const digestOf = (
   shape: number,
   state: RunDigestState,
   loops: readonly ToolLoop[] = [],
+  setup: SetupTime | null = null,
 ): RunDigest =>
   RunDigest.of({
     runId: RunId.of('run_1'),
@@ -45,6 +47,7 @@ const digestOf = (
     droppedKinds: 0,
     loops,
     droppedLoopKinds: 0,
+    setup,
     digestedAt: NOW,
   });
 
@@ -58,8 +61,31 @@ const stored = (shape: number, state: RunDigestState) => ({
 
 describe('a run digest', () => {
   it('names the shape each part of the digest needs, none newer than the digest itself', () => {
-    expect(DIGEST_PART_SHAPES).toEqual({ failures: 5, loops: 6 });
+    expect(DIGEST_PART_SHAPES).toEqual({
+      failures: 5,
+      setup: 6,
+      loops: 7,
+    });
     expect(Math.max(...Object.values(DIGEST_PART_SHAPES))).toBe(DIGEST_SHAPE);
+  });
+
+  it('keeps setup times only from the shape that has them', () => {
+    const setup: SetupTime = {
+      setupMs: 60_000,
+      wallMs: 90_000,
+      steps: [{ name: 'setup', ms: 50_000 }],
+    };
+
+    expect(
+      digestOf(DIGEST_PART_SHAPES.setup, 'digested', [], setup).setup,
+    ).toEqual(setup);
+    expect(digestOf(DIGEST_PART_SHAPES.setup - 1, 'digested').setup).toBeNull();
+    expect(() =>
+      digestOf(DIGEST_PART_SHAPES.setup - 1, 'digested', [], setup),
+    ).toThrow(InvalidRunDigestError);
+    expect(() => digestOf(DIGEST_SHAPE, 'unreadable', [], setup)).toThrow(
+      InvalidRunDigestError,
+    );
   });
 
   it('keeps loops only from the shape that has them', () => {

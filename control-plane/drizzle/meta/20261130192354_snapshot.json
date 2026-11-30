@@ -1,6 +1,6 @@
 {
-  "id": "bb01e824-e4e1-42ed-a274-59ee12695da3",
-  "prevId": "538640d0-cc9b-47c6-a47c-1c1f3da465b7",
+  "id": "6aa9bc93-3372-4900-a4b6-5d67c952c051",
+  "prevId": "21d6dbe3-c9d2-40dd-98f0-50c7c6fbad36",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -11182,6 +11182,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "setup": {
+          "name": "setup",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "loops": {
           "name": "loops",
@@ -23223,11 +23229,13 @@
       "values": [
         "cost-outlier",
         "unused-skill",
+        "context-pressure",
         "hand-off-bounce",
         "checks-after-hand-over",
         "failing-tool-call",
         "ineffective-memory",
-        "retry-loop"
+        "retry-loop",
+        "slow-setup"
       ]
     },
     "public.usage_waiting_for": {
@@ -23487,7 +23495,8 @@
         "stalled",
         "turned-off",
         "station-gone",
-        "seed-failed"
+        "seed-failed",
+        "seed-unjudged"
       ]
     },
     "public.replay_search_trigger": {

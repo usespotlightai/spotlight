@@ -1,13 +1,10 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
-import {
-  type RunDigest,
-  runDigestKeyOf,
-} from '@maintenance/domain/aggregates/run-digest.aggregate';
+import type { RunDigest } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import { digestedRunsOf } from '@maintenance/domain/services/digested-runs';
 import { cut } from '@maintenance/domain/services/usage-detectors/finding-text';
 import type {
   RunIdentity,
   ReadRun,
-  RecordedRun,
   RecordedRunsRead,
   UsageDigestRead,
 } from '@maintenance/domain/value-objects/digest-read';
@@ -149,54 +146,28 @@ type ItemsOf<Item> = (
   digests: readonly RunDigest[],
 ) => readonly Item[];
 
-const currentDigestsOf = (
-  run: RecordedRun,
-  shape: number,
-): readonly RunDigest[] | null => {
-  const digests = run.digests.filter((each) => each.shape >= shape);
-  const keys = new Set(digests.map((each) => each.key));
-
-  return run.attempts.every((attempt) =>
-    keys.has(runDigestKeyOf(run.runId, attempt)),
-  )
-    ? digests
-    : null;
-};
-
 const usageDigestReadOf = <Item>(
-  read: RecordedRunsRead,
+  recorded: RecordedRunsRead,
   input: {
     readonly since: Date;
     readonly shape: number;
     readonly itemsOf: ItemsOf<Item>;
   },
 ): UsageDigestRead<Item> => {
-  if (read.kind === 'cut') {
+  const read = digestedRunsOf(recorded, input);
+
+  if (read.kind !== 'read') {
     return read;
-  }
-
-  const runs: { run: RecordedRun; digests: readonly RunDigest[] }[] = [];
-
-  for (const run of read.runs.filter(
-    (each) => each.beganAt.getTime() >= input.since.getTime(),
-  )) {
-    const digests = currentDigestsOf(run, input.shape);
-
-    if (digests === null) {
-      return { kind: 'undigested' };
-    }
-
-    runs.push({ run, digests });
   }
 
   return {
     kind: 'read',
-    runs: runs.map(({ run, digests }) => ({
+    runs: read.runs.map(({ run, digests }) => ({
       beganAt: run.beganAt,
       attempts: digests.length,
       unread: digests.filter((each) => each.state !== 'digested').length,
     })),
-    items: runs.flatMap(({ run, digests }) => input.itemsOf(run, digests)),
+    items: read.runs.flatMap(({ run, digests }) => input.itemsOf(run, digests)),
   };
 };
 

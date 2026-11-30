@@ -95,9 +95,11 @@ const judging = async (
       judgedRuns,
       {
         referenceStacks: async () => ['cs_live'],
-        hunksOf: async (stacks) => {
+        changeOf: async (stacks) => {
           read.push(stacks);
-          return options.pushed === undefined ? [] : options.pushed;
+          return options.pushed === null
+            ? null
+            : { hunks: options.pushed ?? [], pushed: true };
         },
       },
       new FakeInsights(),
