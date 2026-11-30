@@ -420,7 +420,7 @@ describe('the error of a failed call', () => {
       new Set(
         [
           '2 failed, 3 passed in 1.2s',
-          '=== 1 failed, 40 passed in 0.50s ===',
+          '1 failed, 40 passed in 0.50s',
         ].map((each) => errorOf(each).kind),
       ),
     ).toEqual(new Set(['failed']));

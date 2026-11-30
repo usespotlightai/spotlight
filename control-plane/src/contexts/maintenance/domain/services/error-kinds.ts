@@ -36,6 +36,9 @@ const NOISE: readonly RegExp[] = [
   /^at (?:async )?(?:\S+ \(.*\)|\S+:\d+:\d+)/,
   /^(?:npm (?:warn|WARN)\b|warn(?:ing)?\b|\[WARN(?:ING)?\])/i,
   /^(?:Failures|Errors|Failed examples):$/,
+  /^(?:\[(?:info|debug|trace|notice)\]|(?:info|debug|trace|notice)\b)/i,
+  /^([=_!])\1+ .* \1+$/,
+  /^# \S+$/,
 ];
 
 const WRAPPER: readonly RegExp[] = [
@@ -59,6 +62,9 @@ const WRAPPER: readonly RegExp[] = [
   /^(?:ERROR: )?failed to solve\b/i,
   /\bdid not complete successfully\b/,
   /^Planning failed\./,
+  /^x Build failed in\b/,
+  /^error during build:$/,
+  /^\[[\w:-]+\] Transform failed with \d+ errors?:$/,
 ];
 
 const WRAPPER_CODE: readonly RegExp[] = [
@@ -84,7 +90,12 @@ const EXCEPTION =
 const ERROR_WORD =
   /\b(?:errors?|fatal|fail(?:s|ed|ure|ures)?|panic(?:ked)?|denied|refused|not found|no such|cannot|could not|unable to|invalid)\b/i;
 
-const LOCATION = /^\S+?:(?:\d+(?::\d+)?:? (?:- )?|\[\d+,\d+\] )/;
+const LOCATION =
+  /^(?:\S+?:\d+(?::\d+)?: (?:- )?|\S+?:\d+:\d+ - |\S+?:\[\d+,\d+\] |\S+ \(\d+:\d+\): |\d+:\d+ (?=error ))/;
+
+const BUILD_HEADER = /^error during build:$/;
+
+const GO_COMPILED = /^\S+\.go:\d+:\d+: (.+)$/;
 
 const COUNTED =
   /(?<![\d:.])\b\d+ (?:failed|passed|skipped|errors?|warnings?|failures?|todo)\b/i;
@@ -141,7 +152,7 @@ const firstRead =
 const FAILED_TEST = firstRead([
   captured(/^(FAIL \S+ > .+)$/),
   captured(/^(● (?!Console$|Test suite failed to run$).+)$/),
-  captured(/^(FAILED \S+::.+?)(?: - .*)?$/),
+  captured(/^((?:FAILED|ERROR) \S+::.+?)(?: - .*)?$/),
   captured(/^(--- FAIL: \S+)(?: \([\d.]+s\))?$/),
   captured(/^(test \S+ \.\.\. FAILED)$/),
   captured(/^(\S+ > .+) FAILED$/),
@@ -164,7 +175,7 @@ const FAILED_FILE = firstRead([
 ]);
 
 const LINT_RULE = firstRead([
-  captured(/^\d+:\d+ error .+ (\S+)$/),
+  captured(/^\d+:\d+ error .+ (\S*(?:[-/@]|::)\S*|[A-Z]{1,4}\d{3,4})$/),
   captured(/\[Error\/([^\]]+)\]$/),
   captured(/^\S+:\d+:\d+: ([A-Z]{1,4}\d{3,4}) /),
   captured(/^([A-Z]{1,4}\d{3,4}) (?:\[\*\] )?\S/),
@@ -182,6 +193,8 @@ const spelled = (line: string): string =>
     .replace(QUOTED, '$1"…"')
     .replace(PATH, '…')
     .replace(NUMBER, 'N');
+
+const locatedOf = (line: string): string => spelled(line.replace(LOCATION, ''));
 
 const isWrapper = (line: string): boolean => matching(WRAPPER, line);
 
@@ -212,7 +225,7 @@ const exceptionOf = (line: string): string | null =>
 
 const otherErrorOf = (line: string): string | null =>
   ERROR_WORD.test(line) && !isWrapper(line) && !isSummary(line)
-    ? spelled(line.replace(LOCATION, ''))
+    ? locatedOf(line)
     : null;
 
 const failingSummaryOf = (line: string): string | null => {
@@ -234,15 +247,51 @@ const wrapperCodeOf = (line: string): string | null =>
     : null;
 
 const RULES: readonly Rule[] = [
-  { reads: FAILED_TEST, takes: 'least' },
-  { reads: FAILED_FILE, takes: 'least' },
-  { reads: LINT_RULE, takes: 'least' },
   { reads: codedErrorOf, takes: 'first' },
   { reads: exceptionOf, takes: 'last' },
+  {
+    reads: (line) => {
+      const message = GO_COMPILED.exec(line)?.[1];
+
+      return message === undefined ? null : spelled(message);
+    },
+    takes: 'first',
+  },
   { reads: otherErrorOf, takes: 'first' },
   { reads: failingSummaryOf, takes: 'last' },
   { reads: wrapperCodeOf, takes: 'last' },
 ];
+
+const causesAfterHeaders = (lines: readonly string[]): ReadonlySet<string> => {
+  const causes = new Set<string>();
+  let afterHeader = false;
+
+  for (const line of lines) {
+    if (BUILD_HEADER.test(line)) {
+      afterHeader = true;
+    } else if (afterHeader && !isWrapper(line)) {
+      causes.add(line);
+      afterHeader = false;
+    }
+  }
+
+  return causes;
+};
+
+const rulesFor = (lines: readonly string[]): readonly Rule[] => {
+  const causes = causesAfterHeaders(lines);
+
+  return [
+    { reads: FAILED_TEST, takes: 'least' },
+    { reads: FAILED_FILE, takes: 'least' },
+    { reads: LINT_RULE, takes: 'least' },
+    {
+      reads: (line) => (causes.has(line) ? locatedOf(line) : null),
+      takes: 'first',
+    },
+    ...RULES,
+  ];
+};
 
 const onlyZeroCounts = (line: string): boolean => {
   const counted = line.replace(ZERO_COUNTS, '');
@@ -304,7 +353,7 @@ export const callErrorOf = (output: CallOutput | null): CallError | null => {
       ? linesOf(output.failureLines.join('\n'))
       : shown;
 
-  for (const rule of RULES) {
+  for (const rule of rulesFor(candidates)) {
     const read = readBy(rule, candidates);
 
     if (read !== null) {

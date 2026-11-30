@@ -1,0 +1,19 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.1, pytest-8.3.2, pluggy-1.5.0
+rootdir: /work/api
+collected 4 items
+
+tests/test_b.py E...                                                  [100%]
+
+==================================== ERRORS ====================================
+______________________ ERROR at setup of test_b _______________________
+file /work/api/tests/test_b.py, line 3
+  def test_b(cache):
+E       fixture 'cache' not found
+>       available fixtures: cache, capfd, capsys, monkeypatch, tmp_path
+       use 'pytest --fixtures [testpath]' for help on them.
+
+/work/api/tests/test_b.py:3
+=========================== short test summary info ============================
+ERROR tests/test_b.py::test_b - fixture 'cache' not found
+========================= 3 passed, 1 error in 0.12s ==========================

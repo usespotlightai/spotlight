@@ -6,7 +6,7 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-export const DIGEST_SHAPE = 4;
+export const DIGEST_SHAPE = 5;
 
 export const DIGEST_LIMITS = {
   failures: 20,

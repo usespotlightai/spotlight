@@ -1,0 +1,19 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.1, pytest-8.3.2, pluggy-1.5.0
+rootdir: /work/api
+collected 4 items
+
+tests/test_a.py E...                                                  [100%]
+
+==================================== ERRORS ====================================
+______________________ ERROR at setup of test_a _______________________
+file /work/api/tests/test_a.py, line 3
+  def test_a(db):
+E       fixture 'db' not found
+>       available fixtures: cache, capfd, capsys, monkeypatch, tmp_path
+       use 'pytest --fixtures [testpath]' for help on them.
+
+/work/api/tests/test_a.py:3
+=========================== short test summary info ============================
+ERROR tests/test_a.py::test_a - fixture 'db' not found
+========================= 3 passed, 1 error in 0.12s ==========================

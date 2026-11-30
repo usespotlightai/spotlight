@@ -105,6 +105,19 @@ const KINDS = {
   'playwright-locked-account':
     '[chromium] › tests/login.spec.ts › login › shows a locked account',
   'jest-alpha': '● alpha › works',
+  'pytest-error-a': 'ERROR tests/test_a.py::test_a',
+  'pytest-error-b': 'ERROR tests/test_b.py::test_b',
+  'pytest-collection-a': 'ERROR tests/test_a.py',
+  'vite-not-exported': '"…" is not exported by "…", imported by "…".',
+  'vite-esbuild-syntax': 'ERROR: Expected "…" but found "…"',
+  'git-forbidden':
+    'fatal: unable to access "…": The requested URL returned error: N',
+  'eslint-parsing-identifier': 'error Parsing error: Identifier expected',
+  'eslint-parsing-comma': 'error Parsing error: "…" expected',
+  'go-undefined-parse-items': 'undefined: parseItems',
+  'go-declared-not-used': 'declared and not used: x',
+  'postgres-refused': 'localhost:N connection refused',
+  'redis-refused': 'redis:N connection refused',
   'long-row': `Error: the row at offset N has a value that cannot be parsed: ${'x'.repeat(56)} …`,
 } as const;
 
@@ -217,6 +230,22 @@ const CASES: Readonly<Record<string, Group>> = {
   'jest-parallel-a-then-b': 'jest-alpha',
   'jest-parallel-b-then-a': 'jest-alpha',
   'long-error-line': 'long-row',
+  'pytest-fixture-error-a': 'pytest-error-a',
+  'pytest-fixture-error-b': 'pytest-error-b',
+  'pytest-failure-and-error': 'pytest-error-b',
+  'pytest-collection-error': 'pytest-collection-a',
+  'jest-window-10-noise': 'jest-alpha',
+  'jest-window-300-noise': 'jest-alpha',
+  'vite-not-exported': 'vite-not-exported',
+  'vite-esbuild-syntax': 'vite-esbuild-syntax',
+  'git-push-after-retries': 'git-forbidden',
+  'eslint-parsing-identifier': 'eslint-parsing-identifier',
+  'eslint-parsing-comma': 'eslint-parsing-comma',
+  'go-build-undefined': 'go-undefined-parse-items',
+  'go-build-undefined-other-file': 'go-undefined-parse-items',
+  'go-build-unused': 'go-declared-not-used',
+  'postgres-refused': 'postgres-refused',
+  'redis-refused': 'redis-refused',
 };
 
 const HARMLESS = [
