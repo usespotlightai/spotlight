@@ -14,6 +14,7 @@ import { healthView } from '@replays/application/queries/views/replay-views';
 import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
+import { StartOracleReplay } from '@replays/application/services/start-oracle-replay.service';
 import { dispatchedInTurn } from '@replays/domain/services/replay-dispatch';
 import {
   taskComparisons,
@@ -65,8 +66,8 @@ import {
 } from '@work/application/ports/station-config-candidates.port';
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { and, eq, inArray, isNotNull } from 'drizzle-orm';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { eq, inArray } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { acceptedByAPerson, journaledChange } from './support/accepted-runs';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
@@ -394,7 +395,13 @@ beforeAll(async () => {
       .overrideProvider(WORKING_COPY_ARCHIVE_STORE)
       .useValue(archiveStore)
       .overrideProvider(ATTACHMENT_STORE)
-      .useValue(attachmentStore),
+      .useValue(attachmentStore)
+      // Originals carry a change the judge can compare with, so a finished
+      // baseline of the live config would start an oracle replay whose runs
+      // take the team's run slots from the tests that follow. Oracles have
+      // their own spec.
+      .overrideProvider(StartOracleReplay)
+      .useValue({ baselineEnded: async () => {} }),
   );
   db = app.get(DRIZZLE);
   team = await createTeam(
@@ -503,37 +510,6 @@ beforeAll(async () => {
     })
     .expect(200);
 }, 60_000);
-
-// Originals carry a change the judge can compare with, so a finished
-// baseline of the live config starts an oracle replay. Its runs would hold the
-// team's two run slots in the tests that follow, so each test forgets them.
-afterEach(async () => {
-  const oracles = (
-    await db
-      .select({ id: schema.replay.id })
-      .from(schema.replay)
-      .where(
-        and(
-          eq(schema.replay.workspaceId, team.workspaceId.value),
-          isNotNull(schema.replay.answers),
-        ),
-      )
-  ).map((each) => each.id);
-
-  if (oracles.length === 0) {
-    return;
-  }
-
-  const runs = (await replayRunsOf(oracles)).filter(nonEmpty);
-
-  if (runs.length > 0) {
-    await db
-      .update(schema.run)
-      .set({ state: 'cancelled' })
-      .where(inArray(schema.run.id, runs));
-  }
-  await db.delete(schema.replay).where(inArray(schema.replay.id, oracles));
-});
 
 afterAll(async () => {
   await deleteRunnersOf(db, team.workspaceId.value);
