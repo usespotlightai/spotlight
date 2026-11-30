@@ -112,6 +112,13 @@ export interface RunJournal {
 
 type TrailCallEnding = 'completed' | 'failed' | 'unfinished' | 'refused';
 
+export interface TrailOutput {
+  readonly head: string;
+  readonly omittedLines: number;
+  readonly tail: string;
+  readonly failureLines: readonly string[];
+}
+
 export interface TrailCall {
   readonly step: number;
   readonly server: string | null;
@@ -119,8 +126,7 @@ export interface TrailCall {
   readonly kind: string | null;
   readonly title: string;
   readonly input: string | null;
-  readonly output: string | null;
-  readonly failureLines: readonly string[];
+  readonly output: TrailOutput | null;
   readonly ending: TrailCallEnding;
   readonly startedAt: Date;
 }

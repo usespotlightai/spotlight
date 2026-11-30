@@ -1,0 +1,17 @@
+ RUN  v3.2.4 /work/api
+
+ ❯ src/api.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/api.test.ts [ src/api.test.ts ]
+Error: Cannot find module '/work/api/src/missing' imported from '/work/api/src/api.test.ts'
+ ❯ src/api.test.ts:1:1
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  no tests
+   Start at  09:12:44
+   Duration  412ms
+

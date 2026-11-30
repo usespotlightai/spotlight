@@ -319,7 +319,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       context: DrizzleContext,
       runs: StationRunsPort,
       trails: RunTrailsPort,
-    ) => new DrizzleFailedToolCalls(context, runs, trails),
+    ) => new DrizzleFailedToolCalls(context, runs, trails, DIGEST_SHAPE),
   },
   {
     provide: USAGE_MEMORIES,

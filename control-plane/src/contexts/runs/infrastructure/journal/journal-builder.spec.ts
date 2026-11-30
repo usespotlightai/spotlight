@@ -1270,8 +1270,12 @@ describe('the trail of a journal', () => {
         kind: 'execute',
         title: 'npm test',
         input: JSON.stringify({ command: 'npm test' }, null, 2),
-        output: 'Error: Cannot find module "vitest"',
-        failureLines: ['Error: Cannot find module "vitest"'],
+        output: {
+          head: 'Error: Cannot find module "vitest"',
+          omittedLines: 0,
+          tail: '',
+          failureLines: ['Error: Cannot find module "vitest"'],
+        },
         ending: 'failed',
       },
       {
@@ -1282,7 +1286,6 @@ describe('the trail of a journal', () => {
         title: 'get_issue',
         input: null,
         output: null,
-        failureLines: [],
         ending: 'completed',
       },
     ]);
@@ -1360,21 +1363,27 @@ describe('the trail of a journal', () => {
 
     expect(printedOutput.length).toBeGreaterThan(4_000);
     for (const builder of [finished, returned]) {
-      const output = builder.trail().calls[0]?.output ?? '';
-      const lines = output.split('\n');
+      const output = builder.trail().calls[0]?.output;
+      const head = output?.head.split('\n') ?? [];
+      const tail = output?.tail.split('\n') ?? [];
 
-      expect(output.length).toBeLessThanOrEqual(2_000);
-      expect(lines[lines.length - 1]).toBe(error);
-      expect(lines[lines.length - 2]).toBe(' FAIL  src/sum.test.ts > adds');
-      expect(lines[0]).toBe(passing[0]);
       expect(
-        lines.filter(
+        (output?.head.length ?? 0) + (output?.tail.length ?? 0),
+      ).toBeLessThanOrEqual(2_000);
+      expect(tail[tail.length - 1]).toBe(error);
+      expect(tail[tail.length - 2]).toBe(' FAIL  src/sum.test.ts > adds');
+      expect(head[0]).toBe(passing[0]);
+      expect(
+        [...head, ...tail].filter(
           (line) =>
             !passing.includes(line) &&
             line !== ' FAIL  src/sum.test.ts > adds' &&
             line !== error,
         ),
-      ).toEqual([expect.stringMatching(/^… \d+ lines omitted …$/)]);
+      ).toEqual([]);
+      expect(head.length + tail.length + (output?.omittedLines ?? 0)).toBe(
+        passing.length + 2,
+      );
     }
   });
 
@@ -1396,8 +1405,10 @@ describe('the trail of a journal', () => {
       printed('t1', printedOutput),
     ).trail().calls;
 
-    expect(call.output).not.toContain('● sum › adds');
-    expect(call.failureLines).toEqual([
+    expect(`${call.output?.head}\n${call.output?.tail}`).not.toContain(
+      '● sum › adds',
+    );
+    expect(call.output?.failureLines).toEqual([
       'FAIL src/sum.test.js',
       '  ● sum › adds',
       'Tests:       1 failed, 300 passed, 301 total',

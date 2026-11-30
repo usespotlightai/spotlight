@@ -1,0 +1,4 @@
+yarn run v1.22.19
+$ node scripts/check.js
+error Command failed with exit code 2.
+info Visit https://yarnpkg.com/en/docs/cli/run for documentation about this command.

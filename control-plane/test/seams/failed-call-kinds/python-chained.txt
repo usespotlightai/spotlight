@@ -1,0 +1,14 @@
+Traceback (most recent call last):
+  File "/work/api/settings.py", line 20, in load
+    value = os.environ['DATABASE_URL']
+  File "<frozen os>", line 714, in __getitem__
+KeyError: 'DATABASE_URL'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/work/api/app.py", line 5, in <module>
+    settings = load()
+  File "/work/api/settings.py", line 22, in load
+    raise RuntimeError("settings are incomplete") from None
+RuntimeError: settings are incomplete

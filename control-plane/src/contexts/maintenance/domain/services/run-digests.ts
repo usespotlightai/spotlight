@@ -4,19 +4,16 @@ import {
   type ToolFailure,
   toolFailureKeyOf,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import { callErrorOf } from '@maintenance/domain/services/error-kinds';
 import type {
   AttemptTrail,
+  CallOutput,
   RecordedTaskAttempt,
   SpentCost,
   TrailAttempt,
   TrailCall,
   TrailSpend,
 } from '@maintenance/domain/value-objects/run-trail';
-import {
-  type CallOutputTrail,
-  FAILURE_LINE,
-  isOmittedMark,
-} from '@shared-kernel/domain/call-output';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
@@ -29,58 +26,6 @@ const NO_OUTPUT = 'No output';
 const COMMAND_WORDS = 3;
 
 const CHANGE_FOLDER = 'cd';
-
-const ESCAPE = String.fromCharCode(27);
-
-const ANSI = new RegExp(`${ESCAPE}\\[[0-9;]*[A-Za-z]`, 'g');
-
-const FENCE = /^`{3,}\w*$/;
-
-const BANNERS: readonly ((line: string) => boolean)[] = [
-  (line) => /^(?:process )?exit(?:ed with)? code:? -?\d+\.?$/i.test(line),
-  (line) => /^> \S/.test(line),
-  (line) => /^RUN\s+v\d/.test(line),
-  isOmittedMark,
-];
-
-const EXCEPTION = /^(?:[A-Za-z_][\w.]*)?(?:Error|Exception)(?::|$)/;
-
-const FAILED_TEST = /^(?:FAIL(?:ED)?\s+\S|● \S)/;
-
-const PYTEST_REASON = /^(FAILED \S+) - .*$/;
-
-const TEST_DURATION = /\s\d+(?:\.\d+)?\s?(?:ms|s)$/;
-
-const TEST_COUNTS = /\s*\([^)]*\btests?\b[^)]*\)/g;
-
-const COMMAND_FAILED = /^(?:Error: )?Command failed with exit code \d+/;
-
-const NPM_CODE = /^npm (?:error|ERR!) code \S+$/;
-
-const NPM_PREFIX = /^npm ERR!/;
-
-const SUMMARY = /\b\d+ (?:failed|passed|skipped|errors?|warnings?|todo)\b/i;
-
-const SUMMARY_LABEL = /^[^\d]*/;
-
-const WRAPPER = /^npm (?:error|ERR!)\s/;
-
-const isWrapper = (line: string): boolean =>
-  WRAPPER.test(line) || COMMAND_FAILED.test(line);
-
-const ISO_TIME =
-  /\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/g;
-
-const UUID =
-  /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
-
-const SHA = /\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,64}\b/gi;
-
-const QUOTED = /(^|[\s(:=,[])(["'`])[^"'`\n]*\2/g;
-
-const PATH = /[\w.@~-]*\/[\w.@~/-]*/g;
-
-const NUMBER = /\b\d+(?:\.\d+)*(?:ms|s|m|h|kb|mb|gb)?\b/gi;
 
 const SEGMENTS = /&&|\|\||[;|]/;
 
@@ -113,108 +58,16 @@ const cut = (text: string, most: number): string =>
 const textOr = (text: string, fallback: string): string =>
   nonEmpty(text.trim()) ? text : fallback;
 
-const linesOf = (output: string): string[] =>
-  output
-    .replace(ANSI, '')
-    .split('\n')
-    .map((each) => each.replace(/\s+/g, ' ').trim())
-    .filter((each) => each.length > 0 && !FENCE.test(each));
-
-const isTestLine = (line: string): boolean => FAILED_TEST.test(line);
-
-const isException = (line: string): boolean =>
-  EXCEPTION.test(line) && !isWrapper(line);
-
-const isGeneric = (line: string): boolean =>
-  FAILURE_LINE.test(line) && !isWrapper(line) && !SUMMARY.test(line);
-
-const isWrapperCode = (line: string): boolean =>
-  NPM_CODE.test(line) || COMMAND_FAILED.test(line);
-
-const RANKED: readonly ((line: string) => boolean)[] = [
-  isTestLine,
-  isException,
-  isGeneric,
-  isWrapperCode,
-  (line) => SUMMARY.test(line),
-];
-
-const lastOf = (lines: readonly string[]): string | undefined =>
-  itemAt(lines, lines.length - 1);
-
-const withoutBanners = (lines: readonly string[]): string[] =>
-  lines.filter((each) => !BANNERS.some((banner) => banner(each)));
-
-const lineOf = (
-  failures: readonly string[],
-  lines: readonly string[],
-): string | undefined => {
-  const ranked = withoutBanners(failures.length > 0 ? failures : lines);
-  const plain = withoutBanners(lines);
-
-  for (const rank of RANKED) {
-    const found = lastOf(ranked.filter(rank));
-
-    if (found !== undefined) {
-      return found;
-    }
-  }
-
-  return firstOf(plain) ?? firstOf(lines);
-};
-
-const testKindOf = (line: string): string =>
-  line
-    .replace(PYTEST_REASON, '$1')
-    .replace(TEST_COUNTS, '')
-    .replace(TEST_DURATION, '')
-    .replace(UUID, 'ID')
-    .replace(NUMBER, 'N');
-
-const summaryKindOf = (line: string): string => {
-  const label = (SUMMARY_LABEL.exec(line)?.[0] ?? '')
-    .replace(/[^\w\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  return `${label} failed`.trim();
-};
-
-const kindOf = (line: string): string => {
-  if (isTestLine(line)) {
-    return testKindOf(line);
-  }
-
-  return !isException(line) &&
-    !isGeneric(line) &&
-    !isWrapperCode(line) &&
-    SUMMARY.test(line)
-    ? summaryKindOf(line)
-    : spelledKindOf(line.replace(NPM_PREFIX, 'npm error'));
-};
-
-const spelledKindOf = (line: string): string =>
-  line
-    .replace(ISO_TIME, 'TIME')
-    .replace(UUID, 'ID')
-    .replace(SHA, 'SHA')
-    .replace(QUOTED, '$1"…"')
-    .replace(PATH, '…')
-    .replace(NUMBER, 'N');
-
 export const errorOf = (
-  output: CallOutputTrail | null,
+  output: CallOutput | null,
 ): { readonly kind: string; readonly line: string } => {
-  const line = lineOf(
-    output === null ? [] : linesOf(output.failureLines.join('\n')),
-    output === null ? [] : linesOf(output.output),
-  );
+  const error = callErrorOf(output);
 
-  return line === undefined
+  return error === null
     ? { kind: NO_OUTPUT, line: NO_OUTPUT }
     : {
-        kind: cut(textOr(kindOf(line), NO_OUTPUT), DIGEST_LIMITS.errorKind),
-        line: cut(line, DIGEST_LIMITS.errorLine),
+        kind: cut(textOr(error.kind, NO_OUTPUT), DIGEST_LIMITS.errorKind),
+        line: cut(error.line, DIGEST_LIMITS.errorLine),
       };
 };
 
@@ -335,6 +188,11 @@ const toolOf = (call: TrailCall): string => {
 
 const CUT_MARK = '…';
 
+const shownOf = (output: CallOutput): string =>
+  output.omittedLines === 0
+    ? output.head
+    : `${output.head}\n${CUT_MARK}\n${output.tail}`;
+
 const outputOf = (output: string | null): string | null => {
   const text = output?.trim() ?? '';
 
@@ -420,11 +278,7 @@ interface NamedFailure {
 }
 
 const namedFailureOf = (call: TrailCall): NamedFailure => {
-  const error = errorOf(
-    call.output === null
-      ? null
-      : { output: call.output, failureLines: call.failureLines },
-  );
+  const error = errorOf(call.output);
 
   return {
     tool: toolOf(call),
@@ -443,7 +297,7 @@ const failureOf = (input: {
   ...input.named,
   calls: 1,
   at: input.startedAt,
-  output: outputOf(input.call.output),
+  output: outputOf(input.call.output && shownOf(input.call.output)),
   stepsAfter: countOf(
     countOf(input.attempt.steps) - 1 - countOf(input.call.step),
   ),

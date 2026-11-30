@@ -1,0 +1,3 @@
+Cloning into 'web'...
+fatal: could not read Username for 'https://gitlab.example.com': terminal prompts disabled
+Exiting.

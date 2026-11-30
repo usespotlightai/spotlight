@@ -8,6 +8,13 @@ export interface SpentCost {
   readonly currency: string;
 }
 
+export interface CallOutput {
+  readonly head: string;
+  readonly omittedLines: number;
+  readonly tail: string;
+  readonly failureLines: readonly string[];
+}
+
 export interface TrailCall {
   readonly step: number;
   readonly server: string | null;
@@ -15,8 +22,7 @@ export interface TrailCall {
   readonly kind: string | null;
   readonly title: string;
   readonly input: string | null;
-  readonly output: string | null;
-  readonly failureLines: readonly string[];
+  readonly output: CallOutput | null;
   readonly failed: boolean;
   readonly startedAt: Date;
 }

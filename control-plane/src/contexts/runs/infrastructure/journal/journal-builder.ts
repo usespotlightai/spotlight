@@ -5,6 +5,7 @@ import type {
   StepChange,
   StepLocation,
   TrailCall,
+  TrailOutput,
   TrailSpend,
 } from '@runs/application/contracts/run-journal.contract';
 import type { CalledStep } from '@runs/domain/services/tool-attribution';
@@ -40,6 +41,12 @@ import {
   type WaitEnded,
 } from '@runs/infrastructure/journal/background-work';
 import {
+  headAndTail,
+  type OutputCut,
+  TRAIL_CUT,
+  trailOutputOf,
+} from '@runs/infrastructure/journal/call-output';
+import {
   controlPlaneFactsOf,
   journalEntryText,
 } from '@runs/infrastructure/journal/control-plane-facts';
@@ -72,13 +79,6 @@ import {
   decoded,
   type Journalled,
 } from '@runs/infrastructure/journal/journalled';
-import {
-  type CallOutputTrail,
-  callOutputTrailOf,
-  headAndTail,
-  type OutputCut,
-  TRAIL_CUT,
-} from '@shared-kernel/domain/call-output';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { ModelUsage } from '@shared-kernel/domain/value-objects/model-usage.vo';
@@ -200,10 +200,10 @@ const textOf = (raw: unknown): string | null => {
 const written = (raw: unknown): string | null =>
   textOf(raw)?.slice(0, DETAIL_LIMIT) ?? null;
 
-const trailOutputOf = (raw: unknown): CallOutputTrail | null => {
+const trailOutputIn = (raw: unknown): TrailOutput | null => {
   const text = textOf(raw);
 
-  return text === null ? null : callOutputTrailOf(text);
+  return text === null ? null : trailOutputOf(text);
 };
 
 interface HookCalled {
@@ -282,11 +282,11 @@ interface Building {
   tool: string | null;
   named: string | null;
   detail: string | null;
-  trailDetail: CallOutputTrail | null;
+  trailDetail: TrailOutput | null;
   locations: StepLocation[];
   input: string | null;
   output: string | null;
-  trailOutput: CallOutputTrail | null;
+  trailOutput: TrailOutput | null;
   change: StepChange | null;
   startedAt: Date;
   workingAt: Date | null;
@@ -845,8 +845,7 @@ export class JournalBuilder {
       kind: step.tool,
       title: step.text,
       input: trailInput(step.input),
-      output: (step.trailDetail ?? step.trailOutput)?.output ?? null,
-      failureLines: (step.trailDetail ?? step.trailOutput)?.failureLines ?? [],
+      output: step.trailDetail ?? step.trailOutput,
       ending: callEndingOf(
         step.status,
         step.id !== null && this.#refused.has(step.id),
@@ -980,7 +979,7 @@ export class JournalBuilder {
       started.locations = locationsOf(call.locations);
       started.input = written(call.input);
       started.output = written(call.output);
-      started.trailOutput = trailOutputOf(call.output);
+      started.trailOutput = trailOutputIn(call.output);
       started.change = changedOnce(call);
 
       this.#steps.push(started);
@@ -999,7 +998,7 @@ export class JournalBuilder {
       locations: locations.length > 0 ? locations : step.locations,
       input: written(call.input) ?? step.input,
       output: written(call.output) ?? step.output,
-      trailOutput: trailOutputOf(call.output) ?? step.trailOutput,
+      trailOutput: trailOutputIn(call.output) ?? step.trailOutput,
       change: changedOnce(call) ?? step.change,
       workingAt: step.workingAt ?? (call.status === WORKING ? at : null),
       endedAt:
@@ -1021,7 +1020,7 @@ export class JournalBuilder {
       : `${this.#printed.get(output.id) ?? ''}${output.text}`;
     this.#printed.set(output.id, printed);
     step.detail = unfenced(printed).slice(0, DETAIL_LIMIT);
-    step.trailDetail = trailOutputOf(unfenced(printed));
+    step.trailDetail = trailOutputIn(unfenced(printed));
   }
 
   private owns(sessionId: string): boolean {

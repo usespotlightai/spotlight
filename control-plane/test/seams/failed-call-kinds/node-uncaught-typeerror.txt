@@ -1,0 +1,10 @@
+/work/api/src/index.js:3
+  throw new TypeError('config.port must be a number');
+  ^
+
+TypeError: config.port must be a number
+    at Object.<anonymous> (/work/api/src/index.js:3:9)
+    at Module._compile (node:internal/modules/cjs/loader:1256:14)
+    at Module.load (node:internal/modules/cjs/loader:1119:32)
+
+Node.js v20.11.0

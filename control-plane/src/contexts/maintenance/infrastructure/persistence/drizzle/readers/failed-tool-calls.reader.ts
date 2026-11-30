@@ -21,6 +21,7 @@ export class DrizzleFailedToolCalls implements FailedToolCallsPort {
     private readonly context: DrizzleContext,
     private readonly runs: StationRunsPort,
     private readonly trails: RunTrailsPort,
+    private readonly shape: number,
   ) {}
 
   async failedBetween(
@@ -38,10 +39,11 @@ export class DrizzleFailedToolCalls implements FailedToolCallsPort {
     }
 
     const runIds = runs.map((each) => each.runId);
-    const [recorded, digests] = await Promise.all([
+    const [recorded, stored] = await Promise.all([
       this.trails.recordedAttemptsOf(runIds),
       this.digestsOf(runIds.map((each) => each.value)),
     ]);
+    const digests = stored.filter((each) => each.shape >= this.shape);
     const keys = new Set(digests.map((each) => each.key));
     const undigested = runIds.some((runId) =>
       (recorded.get(runId.value) ?? []).some(

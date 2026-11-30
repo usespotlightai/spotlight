@@ -807,6 +807,53 @@ describe('maintenance from a tool call that fails in the runs', () => {
     ).toBe(0);
   });
 
+  it('reads a digest of an older shape as not yet digested, so no failure counts under two kinds while the digests are rebuilt', async () => {
+    const calls = app.get<FailedToolCallsPort>(FAILED_TOOL_CALLS);
+    const place = {
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      stationId: StationId.of(stationId),
+    };
+    const window = {
+      after: new Date(clock.now().getTime() - 2 * HOUR_MS),
+      until: clock.now(),
+    };
+    const runId = await ranTask({
+      taskId: 'task_reshaped',
+      beganAt: new Date(clock.now().getTime() - HOUR_MS),
+      events: failingMigration(),
+    });
+
+    await rebuiltAll(200);
+    expect(
+      (await calls.failedBetween(place, { ...window, runs: 100 })).kind,
+    ).toBe('read');
+
+    await db
+      .update(schema.runDigest)
+      .set({ shape: DIGEST_SHAPE - 1 })
+      .where(eq(schema.runDigest.runId, runId));
+    expect(await calls.failedBetween(place, { ...window, runs: 100 })).toEqual({
+      kind: 'undigested',
+    });
+
+    expect(
+      (await rebuiltAll(200)).reduce((sum, each) => sum + each.digested, 0),
+    ).toBe(1);
+    expect(
+      await db
+        .select({
+          state: schema.runDigest.state,
+          shape: schema.runDigest.shape,
+        })
+        .from(schema.runDigest)
+        .where(eq(schema.runDigest.runId, runId)),
+    ).toEqual([{ state: 'digested', shape: DIGEST_SHAPE }]);
+    expect(
+      (await calls.failedBetween(place, { ...window, runs: 100 })).kind,
+    ).toBe('read');
+  });
+
   it('digests an attempt the run retried before its usage reached maintenance, and keeps its failures when the shape changes', async () => {
     const runId = await ranTask({
       taskId: 'task_retried',

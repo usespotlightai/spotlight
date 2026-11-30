@@ -1,0 +1,2 @@
+Error: Command failed with exit code 1: vitest run
+    at makeError (/work/api/node_modules/execa/lib/error.js:60:11)
