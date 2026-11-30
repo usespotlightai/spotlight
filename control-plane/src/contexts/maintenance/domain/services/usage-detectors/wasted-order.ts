@@ -81,21 +81,10 @@ export const runWastedLookupsOf = (
 
   for (const pair of read.flatMap((each) => each.pairs)) {
     const key = wastedLookupKeyOf(pair);
-    const known = byKey.get(key);
 
-    byKey.set(
-      key,
-      known
-        ? {
-            ...known,
-            calls: known.calls + pair.calls,
-            cost:
-              known.cost === null || pair.cost === null
-                ? null
-                : addedCosts([known.cost, pair.cost]),
-          }
-        : pair,
-    );
+    if (!byKey.has(key)) {
+      byKey.set(key, pair);
+    }
   }
 
   return [...byKey.values()];

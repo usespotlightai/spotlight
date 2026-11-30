@@ -393,23 +393,25 @@ describe('the wasted lookups of a run', () => {
       digestedAt: NOW,
     });
 
-  it('adds up the calls and cost of a pair over every attempt it read, keeps the first attempt’s steps and example, and knows no cost when one attempt has none', () => {
+  it('keeps the pair of the first attempt that shows it, so its steps, calls, cost and example come from one pass', () => {
+    const retried = {
+      ...SEARCHED,
+      calls: 3,
+      lookupStep: 50,
+      laterStep: 60,
+      cost: null,
+    };
+
     expect(
       runWastedLookupsOf([
-        digestOf(2, [{ ...SEARCHED, calls: 3, lookupStep: 50, laterStep: 60 }]),
+        digestOf(2, [retried]),
         digestOf(1, [SEARCHED, READ]),
         digestOf(3, null),
       ]),
-    ).toEqual([
-      { ...SEARCHED, calls: 17, cost: { amount: 0.24, currency: 'USD' } },
-      READ,
-    ]);
+    ).toEqual([SEARCHED, READ]);
     expect(
-      runWastedLookupsOf([
-        digestOf(1, [SEARCHED]),
-        digestOf(2, [{ ...SEARCHED, cost: null }]),
-      ]),
-    ).toEqual([{ ...SEARCHED, calls: 28, cost: null }]);
+      runWastedLookupsOf([digestOf(1, [READ]), digestOf(2, [retried])]),
+    ).toEqual([READ, retried]);
     expect(runWastedLookupsOf([digestOf(1, null)])).toBeNull();
   });
 
