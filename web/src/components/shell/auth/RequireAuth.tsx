@@ -1,15 +1,18 @@
 import { Navigate, Outlet, useLocation } from 'react-router';
 
+import { CantReachServer } from '@/components/shell/auth/CantReachServer';
 import { useSession } from '@/hooks/api/useSession';
 import { useWorkspaces } from '@/hooks/api/useWorkspaces';
 import { useErrorReportsAs } from '@/hooks/useErrorReportsAs';
 import { useQueryCacheOwnedBy } from '@/hooks/useQueryCacheOwner';
 import { loading } from '@/lib/query';
+import { sessionUnreachable } from '@/lib/session-outage';
 
 const CREATE_WORKSPACE = '/workspaces/new';
 
 export function RequireAuth() {
-  const { data: session, isPending } = useSession();
+  const sessionQuery = useSession();
+  const { data: session, isPending } = sessionQuery;
   const location = useLocation();
   const signedIn = Boolean(session?.user);
   const workspaces = useWorkspaces(signedIn);
@@ -17,6 +20,10 @@ export function RequireAuth() {
   const cacheOwned = useQueryCacheOwnedBy(userId);
 
   useErrorReportsAs(userId);
+
+  if (sessionUnreachable(sessionQuery)) {
+    return <CantReachServer onRetry={() => void sessionQuery.refetch()} />;
+  }
 
   if (isPending) {
     return null;

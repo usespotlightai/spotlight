@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useSession } from '@/hooks/api/useSession';
 import { authClient } from '@/lib/authClient';
+import { ServerUnreachable } from '@/lib/session-outage';
 
 vi.mock('@/lib/authClient', () => ({
   authClient: { getSession: vi.fn() },
@@ -63,12 +64,40 @@ describe('useSession', () => {
     expect((await sessionOf()).data).toBeNull();
   });
 
+  it('reads nobody when the API refuses the session', async () => {
+    read.mockResolvedValue({
+      data: null,
+      error: { message: 'Unauthorized', status: 401 },
+    });
+
+    expect((await sessionOf()).data).toBeNull();
+  });
+
   it('fails when the session cannot be read', async () => {
     read.mockResolvedValue({
       data: null,
-      error: { message: 'down', status: 503 },
+      error: { message: 'denied', status: 403 },
     });
 
-    expect((await sessionOf()).error?.message).toBe('down');
+    const { result } = renderHook(() => useSession(), { wrapper });
+
+    await waitFor(() => expect(result.current.error?.message).toBe('denied'), {
+      timeout: 3000,
+    });
+  });
+
+  it.each([
+    ['a gateway error', { data: null, error: { status: 503 } }],
+    ['a page in the API’s place', { data: '<!doctype html>', error: null }],
+  ])('keeps trying, signed-in state unknown, on %s', async (_, answer) => {
+    read.mockResolvedValue(answer);
+
+    const { result } = renderHook(() => useSession(), { wrapper });
+
+    await waitFor(() =>
+      expect(result.current.failureReason).toBeInstanceOf(ServerUnreachable),
+    );
+    expect(result.current.isPending).toBe(true);
+    expect(result.current.data).toBeUndefined();
   });
 });
