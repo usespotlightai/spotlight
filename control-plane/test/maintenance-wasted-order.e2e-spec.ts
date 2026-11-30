@@ -498,7 +498,7 @@ describe('maintenance from a lookup that a later call names', () => {
           value: '8 of the last 10 runs, on 4 tasks',
         },
         {
-          label: 'Calls the later call made unnecessary',
+          label: 'Calls between the lookup and the later call',
           value: '2 per run, median, 16 in all',
         },
       ]),

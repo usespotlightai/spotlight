@@ -635,11 +635,11 @@ const seed = (): Record<string, PatternRecord> => ({
             value: '19 of the last 30 runs, on 7 tasks',
           },
           {
-            label: 'Calls the later call made unnecessary',
+            label: 'Calls between the lookup and the later call',
             value: '9 per run, median, 181 in all',
           },
           {
-            label: 'Cost the later call made unnecessary',
+            label: 'Cost between the lookup and the later call',
             value: '$0.11 per run, median over 19 runs, $2.06 in all',
           },
         ],

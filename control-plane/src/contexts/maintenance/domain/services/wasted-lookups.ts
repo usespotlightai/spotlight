@@ -7,8 +7,10 @@ import {
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { inputKeyOf } from '@maintenance/domain/services/call-input-keys';
 import {
+  changesFiles,
   isLookup,
   lookupTargetsOf,
+  pathsShownIn,
   readTargetOf,
   readTargetsOf,
 } from '@maintenance/domain/services/early-reads';
@@ -41,10 +43,6 @@ const REGEX_SYNTAX = /[\\^$.*+?()[\]{}|]/;
 const ESCAPED_PUNCTUATION = /\\([^A-Za-z0-9\s])/g;
 
 const ESCAPE_PAIR = /\\[^A-Za-z0-9\s]/g;
-
-const WORKSPACE_FOLDER = /\/workspace\/(?:task-[^/\s]+\/)?/g;
-
-const CURRENT_FOLDER = /(?<![\w./-])(?:\.\/)+/g;
 
 const PATH_BEFORE = '(?<![A-Za-z0-9_./-])';
 
@@ -91,38 +89,49 @@ const matcherOf = (lookup: Lookup): RegExp | null => {
   );
 };
 
-const pathsShownIn = (text: string): string =>
-  text.replace(WORKSPACE_FOLDER, '').replace(CURRENT_FOLDER, '');
-
-const lineNaming = (text: string, lookup: Lookup): string | null => {
-  const matcher = matcherOf(lookup);
-
-  if (matcher === null) {
-    return null;
-  }
-
-  const shown = lookup.kind === 'read' ? pathsShownIn(text) : text;
-
+const lineIn = (shown: string, matcher: RegExp): string | null => {
   if (!matcher.test(shown)) {
     return null;
   }
 
-  const lines = shown.split('\n');
   const line =
-    lines.find((each) => matcher.test(each)) ?? shown.replace(/\s+/g, ' ');
+    shown.split('\n').find((each) => matcher.test(each)) ??
+    shown.replace(/\s+/g, ' ');
 
   return line.trim();
 };
 
-export const namesLookup = (text: string, lookup: Lookup): boolean =>
-  lineNaming(text, lookup) !== null;
+export const namesLookup = (text: string, lookup: Lookup): boolean => {
+  const matcher = matcherOf(lookup);
+
+  return (
+    matcher !== null &&
+    lineIn(lookup.kind === 'read' ? pathsShownIn(text) : text, matcher) !== null
+  );
+};
 
 const keptOutputOf = (output: CallOutput | null): string =>
   output === null
     ? ''
     : [output.head, output.tail, ...output.failureLines].join('\n');
 
+interface ScannedCall {
+  readonly call: TrailCall;
+  readonly lookups: readonly Lookup[];
+  readonly kept: string;
+  readonly pathsShown: string;
+  readonly input: string;
+  readonly inputPathsShown: string;
+  readonly asked: readonly string[];
+  readonly askedMatchers: readonly RegExp[];
+  readonly informs: boolean;
+}
+
 const lookupsOf = (call: TrailCall): Lookup[] => {
+  if (!isLookup(call)) {
+    return [];
+  }
+
   const { kind, targets } = lookupTargetsOf(call);
 
   return targets.map((target) => ({ kind, target }));
@@ -139,34 +148,74 @@ const ownTargetsOf = (call: TrailCall): readonly string[] => {
 };
 
 const pathsAskedBy = (call: TrailCall): string[] => [
-  ...(isLookup(call) && lookupTargetsOf(call).kind === 'read'
-    ? readTargetsOf(call)
-    : []),
-  ...(call.input ?? '').split(PATH_TOKEN_SPLIT).flatMap((each) => {
-    const target = readTargetOf(each);
+  ...new Set([
+    ...(isLookup(call) && lookupTargetsOf(call).kind === 'read'
+      ? readTargetsOf(call)
+      : []),
+    ...(call.input ?? '').split(PATH_TOKEN_SPLIT).flatMap((each) => {
+      const target = readTargetOf(each);
 
-    return target !== null && /[/.]/.test(target) ? [target] : [];
-  }),
+      return target !== null && /[/.]/.test(target) ? [target] : [];
+    }),
+  ]),
 ];
 
-const asksFor = (later: TrailCall, lookup: Lookup): boolean =>
-  (isLookup(later) &&
-    lookupsOf(later).some(
-      (each) => each.kind === lookup.kind && each.target === lookup.target,
-    )) ||
-  pathsAskedBy(later).some((each) => each === lookup.target) ||
-  namesLookup(later.input ?? '', lookup);
+const tailsOf = (path: string): string[] => {
+  const parts = path.split('/');
 
-const ledTo = (later: TrailCall, earlier: TrailCall): boolean => {
-  const shown = keptOutputOf(earlier.output);
+  return parts.flatMap((_, index) => {
+    const tail = parts.slice(index).join('/');
 
-  return (
-    nonEmpty(shown.trim()) &&
-    pathsAskedBy(later).some((each) =>
-      namesLookup(shown, { kind: 'read', target: each }),
-    )
-  );
+    return index === 0 || tail.includes('/') || isSpecific(tail) ? [tail] : [];
+  });
 };
+
+const pathMatchersOf = (paths: readonly string[]): RegExp[] =>
+  [...new Set(paths.flatMap(tailsOf))].flatMap((each) => {
+    const matcher = matcherOf({ kind: 'read', target: each });
+
+    return matcher === null ? [] : [matcher];
+  });
+
+const scanned = (call: TrailCall): ScannedCall => {
+  const kept = keptOutputOf(call.output);
+  const asked = pathsAskedBy(call);
+
+  return {
+    call,
+    lookups: lookupsOf(call),
+    kept,
+    pathsShown: pathsShownIn(kept),
+    input: call.input ?? '',
+    inputPathsShown: pathsShownIn(call.input ?? ''),
+    asked,
+    askedMatchers: pathMatchersOf(asked),
+    informs: !call.failed && call.kind !== SHELL_KIND,
+  };
+};
+
+const shownFor = (
+  call: ScannedCall,
+  lookup: Lookup,
+): { readonly output: string; readonly input: string } =>
+  lookup.kind === 'read'
+    ? { output: call.pathsShown, input: call.inputPathsShown }
+    : { output: call.kept, input: call.input };
+
+const asksFor = (
+  later: ScannedCall,
+  lookup: Lookup,
+  matcher: RegExp,
+): boolean =>
+  later.lookups.some(
+    (each) => each.kind === lookup.kind && each.target === lookup.target,
+  ) ||
+  later.asked.includes(lookup.target) ||
+  matcher.test(shownFor(later, lookup).input);
+
+const ledTo = (later: ScannedCall, earlier: ScannedCall): boolean =>
+  nonEmpty(earlier.pathsShown.trim()) &&
+  later.askedMatchers.some((each) => each.test(earlier.pathsShown));
 
 const laterKeyOf = (call: TrailCall): string | null => {
   const own = ownTargetsOf(call);
@@ -186,40 +235,41 @@ const laterKeyOf = (call: TrailCall): string | null => {
 
 const pairOf = (input: {
   readonly lookup: Lookup;
-  readonly earlier: TrailCall;
+  readonly matcher: RegExp;
+  readonly earlier: ScannedCall;
   readonly earlierAt: number;
-  readonly calls: readonly TrailCall[];
+  readonly calls: readonly ScannedCall[];
   readonly attempt: TrailAttempt;
 }): WastedLookup | null => {
-  const { lookup, earlier, earlierAt, calls, attempt } = input;
+  const { lookup, matcher, earlier, earlierAt, calls, attempt } = input;
 
   for (const [index, later] of calls.entries()) {
     if (
       index <= earlierAt ||
-      later.failed ||
-      later.journalStep <= earlier.journalStep ||
-      asksFor(later, lookup) ||
+      !later.informs ||
+      later.call.journalStep <= earlier.call.journalStep ||
+      asksFor(later, lookup, matcher) ||
       ledTo(later, earlier)
     ) {
       continue;
     }
 
-    const line = lineNaming(keptOutputOf(later.output), lookup);
+    const line = lineIn(shownFor(later, lookup).output, matcher);
 
     if (line !== null && nonEmpty(line)) {
       return {
         lookupKind: lookup.kind,
-        lookupTool: toolOf(earlier),
+        lookupTool: toolOf(earlier.call),
         lookupTarget: lookup.target,
-        lookupStep: earlier.journalStep,
-        laterTool: toolOf(later),
-        laterKey: laterKeyOf(later),
-        laterStep: later.journalStep,
+        lookupStep: earlier.call.journalStep,
+        laterTool: toolOf(later.call),
+        laterKey: laterKeyOf(later.call),
+        laterStep: later.call.journalStep,
         calls: index - earlierAt,
         cost: costBetween(
           attempt.spending.filter((each) => each.subagentId === null),
-          earlier.startedAt,
-          later.startedAt,
+          earlier.call.startedAt,
+          later.call.startedAt,
         ),
         example: cut(line, DIGEST_LIMITS.lookupExample),
       };
@@ -230,26 +280,32 @@ const pairOf = (input: {
 };
 
 export const wastedLookupsOf = (attempt: TrailAttempt): WastedLookups => {
-  const calls = attempt.calls.filter((each) => each.subagentId === null);
+  const root = attempt.calls.filter((each) => each.subagentId === null);
+  const changeAt = root.findIndex(changesFiles);
+  const calls = (changeAt === -1 ? root : root.slice(0, changeAt)).map(scanned);
   const seen = new Set<string>();
   const pairs: WastedLookup[] = [];
   let droppedPairs = 0;
 
   for (const [earlierAt, earlier] of calls.entries()) {
-    if (!isLookup(earlier)) {
-      continue;
-    }
+    for (const lookup of earlier.lookups) {
+      const key = earlyReadKeyOf({ ...lookup, tool: toolOf(earlier.call) });
+      const matcher = matcherOf(lookup);
 
-    for (const lookup of lookupsOf(earlier)) {
-      const key = earlyReadKeyOf({ ...lookup, tool: toolOf(earlier) });
-
-      if (seen.has(key) || matcherOf(lookup) === null) {
+      if (seen.has(key) || matcher === null) {
         continue;
       }
 
       seen.add(key);
 
-      const pair = pairOf({ lookup, earlier, earlierAt, calls, attempt });
+      const pair = pairOf({
+        lookup,
+        matcher,
+        earlier,
+        earlierAt,
+        calls,
+        attempt,
+      });
 
       if (pair === null) {
         continue;

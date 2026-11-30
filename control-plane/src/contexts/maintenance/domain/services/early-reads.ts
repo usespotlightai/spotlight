@@ -49,9 +49,15 @@ const OUTSIDE_WORKSPACE = /^(?:~|\$|\.\.(?:\/|$))/;
 
 const ELSEWHERE = /^(?:\/|~|\$)/;
 
-const SANDBOX_WORKSPACE = /^\/workspace\/(?:task-[^/]+\/)?/;
+const WORKSPACE_FOLDER = String.raw`/workspace/(?:task-[^/\s]+/)?`;
+
+const SANDBOX_WORKSPACE = new RegExp(`^${WORKSPACE_FOLDER}`);
+
+const WORKSPACE_IN_TEXT = new RegExp(WORKSPACE_FOLDER, 'g');
 
 const CURRENT_FOLDER = /^(?:\.\/)+/;
+
+const CURRENT_FOLDER_IN_TEXT = /(?<![\w./-])(?:\.\/)+/g;
 
 const PATH_FIELDS = ['file_path', 'filePath', 'path', 'notebook_path'];
 
@@ -346,6 +352,9 @@ export const changesFiles = (call: TrailCall): boolean =>
     CHANGE_KINDS.has(call.kind) &&
     (call.paths.length === 0 || call.paths.some(inWorkspace))) ||
     (call.kind === SHELL_KIND && changesInShell(call.input)));
+
+export const pathsShownIn = (text: string): string =>
+  text.replace(WORKSPACE_IN_TEXT, '').replace(CURRENT_FOLDER_IN_TEXT, '');
 
 export const readTargetOf = (path: string): string | null => {
   const target = path

@@ -221,7 +221,7 @@ const costFactOf = (pairs: readonly WastedLookup[]): UsageFact[] => {
 
   return [
     {
-      label: 'Cost the later call made unnecessary',
+      label: 'Cost between the lookup and the later call',
       value: `${moneyOf(medianAmountOf(known.costs), known.currency)} per run, median over ${known.costs.length} runs${total ? `, ${moneyOf(total.amount, total.currency)} in all` : ''}`,
     },
   ];
@@ -306,7 +306,7 @@ const findingOf = (input: {
         value: `${shown.runs.length} of ${which}, on ${tasksOf(shown.runs)} tasks`,
       },
       {
-        label: 'Calls the later call made unnecessary',
+        label: 'Calls between the lookup and the later call',
         value: `${medianOf(calls)} per run, median, ${calls.reduce((sum, each) => sum + each, 0)} in all`,
       },
       ...costFactOf(pairs),
@@ -464,14 +464,14 @@ export const wastedOrderSettling = (input: {
   }
 
   const key = finding.subject;
-  const shown = window.filter(
-    (each) => key !== null && pairIn(each, key) !== undefined,
-  );
 
-  if (
-    key === null ||
-    percentOf(shown.length, window.length) < WASTED_ORDER_SETTLE_PERCENT
-  ) {
+  if (key === null) {
+    return { kind: 'incomparable' };
+  }
+
+  const shown = window.filter((each) => pairIn(each, key) !== undefined);
+
+  if (percentOf(shown.length, window.length) < WASTED_ORDER_SETTLE_PERCENT) {
     return { kind: 'under' };
   }
 

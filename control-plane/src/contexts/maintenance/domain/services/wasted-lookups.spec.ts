@@ -301,6 +301,65 @@ describe('the wasted lookups of a run attempt', () => {
     });
   });
 
+  const NONE = { pairs: [], droppedPairs: 0 };
+
+  it('does not pair a lookup with a shell call, because a test, build or diff names what the agent already found', () => {
+    expect(
+      wastedLookupsOf(
+        attempt([
+          search('chargeCustomer', 1, 'repo/src/billing.ts:4: chargeCustomer'),
+          shell('npm test', 2, 'FAIL chargeCustomer refuses a zero amount'),
+        ]),
+      ),
+    ).toEqual(NONE);
+  });
+
+  it('pairs only before the first change to tracked content, as early reads do', () => {
+    expect(
+      wastedLookupsOf(
+        attempt([
+          search('chargeCustomer', 1, 'repo/src/billing.ts:4: chargeCustomer'),
+          call({
+            tool: 'Edit',
+            kind: 'edit',
+            paths: ['/workspace/repo/src/billing.ts'],
+            journalStep: 2,
+          }),
+          skill('billing', 3, 'chargeCustomer lives in the billing module'),
+        ]),
+      ),
+    ).toEqual(NONE);
+  });
+
+  it('does not pair a read of a file that the lookup listed relative to the repository', () => {
+    expect(
+      wastedLookupsOf(
+        attempt([
+          search('chargeCustomer', 1, 'src/billing.ts:4: chargeCustomer'),
+          read(
+            '/workspace/repo/src/billing.ts',
+            2,
+            'export const chargeCustomer = () => {}',
+          ),
+        ]),
+      ),
+    ).toEqual(NONE);
+  });
+
+  it('pairs past a shell call with the next call that informs the agent', () => {
+    const wasted = wastedLookupsOf(
+      attempt([
+        search('chargeCustomer', 1, 'No files found'),
+        shell('npm test', 2, 'chargeCustomer failed'),
+        skill('billing', 3, 'chargeCustomer lives in the billing module'),
+      ]),
+    );
+
+    expect(wasted.pairs.map((each) => [each.laterTool, each.calls])).toEqual([
+      ['Skill', 2],
+    ]);
+  });
+
   it('does not pair a read of team guidance, because the agents must read it first', () => {
     expect(
       wastedLookupsOf(

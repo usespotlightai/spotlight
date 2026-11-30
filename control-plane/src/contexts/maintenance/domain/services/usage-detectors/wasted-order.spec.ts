@@ -273,11 +273,11 @@ describe('the wasted order detector', () => {
         value: '24 of the last 30 runs, on 4 tasks',
       },
       {
-        label: 'Calls the later call made unnecessary',
+        label: 'Calls between the lookup and the later call',
         value: '14 per run, median, 304 in all',
       },
       {
-        label: 'Cost the later call made unnecessary',
+        label: 'Cost between the lookup and the later call',
         value: '$0.12 per run, median over 20 runs, $2.40 in all',
       },
     ]);
