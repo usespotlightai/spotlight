@@ -8,6 +8,7 @@ import {
   HAND_OFF_PATTERN_ID,
   MEMORY_PATTERN_ID,
   PATTERN_ID,
+  REDISCOVERY_PATTERN_ID,
   RETRY_LOOP_PATTERN_ID,
   TOOL_CALL_PATTERN_ID,
   USAGE_PATTERN_ID,
@@ -65,6 +66,11 @@ export const FailingToolCall: StoryObj<typeof meta> = {
 export const RetryLoop: StoryObj<typeof meta> = {
   name: 'Retry loop',
   args: { pattern: RETRY_LOOP_PATTERN_ID },
+};
+
+export const Rediscovery: StoryObj<typeof meta> = {
+  name: 'Rediscovery',
+  args: { pattern: REDISCOVERY_PATTERN_ID },
 };
 
 export const AboutAMemory: StoryObj<typeof meta> = {

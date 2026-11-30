@@ -696,6 +696,10 @@ describe('the failed tool calls of a run', () => {
       loops: [],
       droppedLoopKinds: 0,
       setup: null,
+      earlyReads:
+        state === 'digested'
+          ? { reads: [], droppedReads: 0, changed: true, calls: 0, cost: null }
+          : null,
       digestedAt: NOW,
     });
 

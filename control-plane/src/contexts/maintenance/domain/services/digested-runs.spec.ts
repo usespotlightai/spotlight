@@ -38,6 +38,10 @@ const runOf = (
       failures: [],
       droppedKinds: 0,
       setup: null,
+      earlyReads:
+        shape >= 8
+          ? { reads: [], droppedReads: 0, changed: true, calls: 0, cost: null }
+          : null,
       loops: [],
       droppedLoopKinds: 0,
       digestedAt: beganAt,

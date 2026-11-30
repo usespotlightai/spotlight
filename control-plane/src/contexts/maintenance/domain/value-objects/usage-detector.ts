@@ -1,4 +1,5 @@
 import { DIGEST_PART_SHAPES } from '@maintenance/domain/value-objects/digest-shape';
+import type { PatternRouteKind } from '@maintenance/domain/value-objects/pattern-route';
 import type { PatternType } from '@maintenance/domain/value-objects/pattern-type';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -19,6 +20,7 @@ export const USAGE_DETECTORS = [
   'ineffective-memory',
   'retry-loop',
   'slow-setup',
+  'rediscovery',
 ] as const;
 
 export type UsageDetector = (typeof USAGE_DETECTORS)[number];
@@ -65,6 +67,15 @@ export interface UsageDetectorRule {
   readonly comebackAt?: number;
 }
 
+const MEMORY_DETECTORS = ['ineffective-memory', 'rediscovery'] as const;
+
+type MemoryDetector = (typeof MEMORY_DETECTORS)[number];
+
+interface MemoryDetectorRule extends UsageDetectorRule {
+  readonly type: 'memory';
+  readonly files: Extract<PatternRouteKind, 'memory' | 'memory-change'>;
+}
+
 interface UsageRunsDetectorRule extends UsageDetectorRule {
   readonly settle: RunsSettleWindow;
 }
@@ -78,7 +89,11 @@ interface DigestDetectorRule extends UsageDetectorRule {
   readonly settle: TimeSettleWindow;
 }
 
-export const DIGEST_READERS = [...DIGEST_DETECTORS, 'slow-setup'] as const;
+export const DIGEST_READERS = [
+  ...DIGEST_DETECTORS,
+  'slow-setup',
+  'rediscovery',
+] as const;
 
 type DigestReader = (typeof DIGEST_READERS)[number];
 
@@ -129,6 +144,7 @@ export const USAGE_DETECTOR_RULES = {
     subject: 'memory',
     evidence: { runs: 10, tasks: 2 },
     settle: { kind: 'review' },
+    files: 'memory-change',
   },
   'retry-loop': {
     type: 'codebase',
@@ -145,10 +161,20 @@ export const USAGE_DETECTOR_RULES = {
     comebackAt: 75,
     digestShape: DIGEST_PART_SHAPES.setup,
   },
+  rediscovery: {
+    type: 'memory',
+    subject: 'none',
+    evidence: { runs: 10, tasks: 3 },
+    settle: { kind: 'runs', runs: 10, onNewConfigWithinMs: 0 },
+    comebackAt: 90,
+    digestShape: DIGEST_PART_SHAPES.earlyReads,
+    files: 'memory',
+  },
 } as const satisfies Readonly<Record<UsageDetector, UsageDetectorRule>> &
   Readonly<Record<UsageRunsDetector, UsageRunsDetectorRule>> &
   Readonly<Record<DigestDetector, DigestDetectorRule>> &
-  Readonly<Record<DigestReader, DigestReaderRule>>;
+  Readonly<Record<DigestReader, DigestReaderRule>> &
+  Readonly<Record<MemoryDetector, MemoryDetectorRule>>;
 
 type RulesOf = typeof USAGE_DETECTOR_RULES;
 
@@ -165,6 +191,16 @@ export const isUsageRunsDetector = (
   detector: UsageDetector,
 ): detector is UsageRunsDetector =>
   USAGE_RUNS_DETECTORS.some((each) => each === detector);
+
+const isMemoryDetector = (
+  detector: UsageDetector,
+): detector is MemoryDetector =>
+  MEMORY_DETECTORS.some((each) => each === detector);
+
+export const memoryRouteOf = (detector: UsageDetector): PatternRouteKind =>
+  isMemoryDetector(detector)
+    ? USAGE_DETECTOR_RULES[detector].files
+    : 'memory-change';
 
 export const COMEBACK_TIMES = 2;
 

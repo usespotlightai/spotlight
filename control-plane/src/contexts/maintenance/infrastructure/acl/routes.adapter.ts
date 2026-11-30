@@ -46,8 +46,8 @@ export class Routes implements RoutesPort {
       lineId: route.lineId.value,
       taskId: route.taskId.value,
       runId: route.runId.value,
-      notes: route.notes,
-      body: route.summary,
+      cites: route.cites,
+      body: route.body,
     });
   }
 

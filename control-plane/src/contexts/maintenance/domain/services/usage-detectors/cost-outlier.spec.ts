@@ -148,6 +148,7 @@ describe('the cost outlier detector', () => {
       beganAt: costly.beganAt,
       note: '$3.10, accepted',
       output: null,
+      steps: [],
     });
   });
 

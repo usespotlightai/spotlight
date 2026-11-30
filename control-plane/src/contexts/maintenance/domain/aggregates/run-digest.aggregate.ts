@@ -22,7 +22,13 @@ export const DIGEST_LIMITS = {
   inputKey: 300,
   setupSteps: 10,
   setupStep: 80,
+  earlyReads: 30,
+  readTarget: 300,
 } as const;
+
+export const EARLY_READ_KINDS = ['read', 'search'] as const;
+
+export type EarlyReadKind = (typeof EARLY_READ_KINDS)[number];
 
 export const RUN_DIGEST_STATES = [
   'digested',
@@ -56,6 +62,22 @@ export interface ToolLoop {
   readonly cost: SpentCost | null;
 }
 
+export interface EarlyRead {
+  readonly kind: EarlyReadKind;
+  readonly tool: string;
+  readonly target: string;
+  readonly calls: number;
+  readonly firstStep: number;
+}
+
+export interface EarlyReads {
+  readonly reads: readonly EarlyRead[];
+  readonly droppedReads: number;
+  readonly calls: number;
+  readonly cost: SpentCost | null;
+  readonly changed: boolean;
+}
+
 export interface RunDigestParts {
   readonly runId: RunId;
   readonly attempt: number;
@@ -70,6 +92,7 @@ export interface RunDigestParts {
   readonly loops: readonly ToolLoop[];
   readonly droppedLoopKinds: number;
   readonly setup: SetupTime | null;
+  readonly earlyReads: EarlyReads | null;
   readonly digestedAt: Date;
 }
 
@@ -103,6 +126,17 @@ export const toolLoopKeyOf = (loop: {
   readonly tool: string;
   readonly inputKey: string;
 }): string => JSON.stringify([loop.tool, loop.inputKey]);
+
+export const earlyReadKeyOf = (read: {
+  readonly kind: EarlyReadKind;
+  readonly tool: string;
+  readonly target: string;
+}): string =>
+  JSON.stringify(
+    read.kind === 'read'
+      ? [read.kind, read.target]
+      : [read.kind, read.tool, read.target],
+  );
 
 const named = (text: string, most: number): boolean =>
   nonEmpty(text.trim()) && text.length <= most;
@@ -140,6 +174,25 @@ const fits = (failure: ToolFailure): boolean =>
   !Number.isNaN(failure.at.getTime()) &&
   isCost(failure.costAfter);
 
+const readFits = (read: EarlyRead): boolean =>
+  EARLY_READ_KINDS.includes(read.kind) &&
+  named(read.tool, DIGEST_LIMITS.tool) &&
+  named(read.target, DIGEST_LIMITS.readTarget) &&
+  counted(read.calls, 1) &&
+  counted(read.firstStep, 0);
+
+const earlyReadsFit = (early: EarlyReads): boolean =>
+  early.reads.length <= DIGEST_LIMITS.earlyReads &&
+  counted(early.droppedReads, 0) &&
+  (early.droppedReads === 0 ||
+    early.reads.length === DIGEST_LIMITS.earlyReads) &&
+  early.reads.every(readFits) &&
+  new Set(early.reads.map(earlyReadKeyOf)).size === early.reads.length &&
+  counted(early.calls, 0) &&
+  early.reads.every((each) => each.calls <= early.calls) &&
+  isCost(early.cost) &&
+  typeof early.changed === 'boolean';
+
 const timed = (setup: SetupTime): boolean =>
   counted(setup.setupMs, 0) &&
   counted(setup.wallMs, 1) &&
@@ -165,6 +218,7 @@ export class RunDigest implements RunDigestParts {
     readonly loops: readonly ToolLoop[],
     readonly droppedLoopKinds: number,
     readonly setup: SetupTime | null,
+    readonly earlyReads: EarlyReads | null,
     readonly digestedAt: Date,
     readonly version: number,
   ) {}
@@ -190,10 +244,27 @@ export class RunDigest implements RunDigestParts {
       parts.state !== 'digested' &&
       (parts.failures.length > 0 ||
         parts.setup !== null ||
-        parts.loops.length > 0)
+        parts.loops.length > 0 ||
+        parts.earlyReads !== null)
     ) {
       throw new InvalidRunDigestError(
-        'keeps no failed tool calls, no setup time and no loops when it could not read the attempt',
+        'keeps no failed tool calls, no setup time, no loops and no early reads when it could not read the attempt',
+      );
+    }
+
+    if (
+      (parts.earlyReads !== null) !==
+      (parts.state === 'digested' &&
+        parts.shape >= DIGEST_PART_SHAPES.earlyReads)
+    ) {
+      throw new InvalidRunDigestError(
+        `keeps its early reads exactly when it read the attempt at shape ${DIGEST_PART_SHAPES.earlyReads} or later`,
+      );
+    }
+
+    if (parts.earlyReads !== null && !earlyReadsFit(parts.earlyReads)) {
+      throw new InvalidRunDigestError(
+        `keeps at most ${DIGEST_LIMITS.earlyReads} kinds of early reads once each, drops kinds only once it keeps ${DIGEST_LIMITS.earlyReads}, names each within its limits with at least one call and the step that first made it, counts no read in more calls than it made before the first change, and spends no negative cost`,
       );
     }
 
@@ -293,6 +364,11 @@ export class RunDigest implements RunDigestParts {
         ...parts.setup,
         steps: parts.setup.steps.map((each) => ({ ...each })),
       },
+      parts.earlyReads && {
+        ...parts.earlyReads,
+        reads: parts.earlyReads.reads.map((each) => ({ ...each })),
+        cost: parts.earlyReads.cost && { ...parts.earlyReads.cost },
+      },
       parts.digestedAt,
       parts.version,
     );
@@ -325,6 +401,7 @@ export class RunDigest implements RunDigestParts {
       this.loops,
       this.droppedLoopKinds,
       this.setup,
+      this.earlyReads,
       this.digestedAt,
       stored.version,
     );

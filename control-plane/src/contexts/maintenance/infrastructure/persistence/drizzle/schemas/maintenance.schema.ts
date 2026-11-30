@@ -1,5 +1,8 @@
 import { PATTERN_STATES } from '@maintenance/domain/aggregates/pattern.aggregate';
-import { RUN_DIGEST_STATES } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import {
+  type EarlyReadKind,
+  RUN_DIGEST_STATES,
+} from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
 import { CHECK_OUTCOMES } from '@maintenance/domain/value-objects/history-check';
 import { PATTERN_ROUTE_KINDS } from '@maintenance/domain/value-objects/pattern-route';
@@ -62,11 +65,13 @@ export interface UsageFindingColumn {
     readonly beganAt: string;
     readonly note: string;
     readonly output: string | null;
+    readonly steps?: readonly number[];
   }[];
   readonly namedTasks: readonly {
     readonly taskId: string;
     readonly name: string;
   }[];
+  readonly targets?: readonly string[];
 }
 
 export const correction = pgTable(
@@ -268,6 +273,20 @@ export interface ToolFailureColumn {
   } | null;
 }
 
+export interface EarlyReadsColumn {
+  readonly reads: readonly {
+    readonly kind: EarlyReadKind;
+    readonly tool: string;
+    readonly target: string;
+    readonly calls: number;
+    readonly firstStep: number;
+  }[];
+  readonly droppedReads: number;
+  readonly changed: boolean;
+  readonly calls: number;
+  readonly cost: { readonly amount: number; readonly currency: string } | null;
+}
+
 export interface SetupTimeColumn {
   readonly setupMs: number;
   readonly wallMs: number;
@@ -313,6 +332,7 @@ export const runDigest = pgTable(
       .notNull()
       .default([]),
     droppedLoopKinds: integer('dropped_loop_kinds').notNull().default(0),
+    earlyReads: jsonb('early_reads').$type<EarlyReadsColumn>(),
     digestedAt: timestamptz('digested_at').notNull(),
     version: integer('version').notNull().default(0),
   },

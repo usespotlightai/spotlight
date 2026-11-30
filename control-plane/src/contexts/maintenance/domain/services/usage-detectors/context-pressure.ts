@@ -149,6 +149,7 @@ const findingOf = (station: UsageStation, measure: Measured): UsageFinding => {
         beganAt: each.beganAt,
         note: `${percentOf(useOf(each))}% of a ${tokensOf(each.context.window)} token context window, ${each.accepted ? 'accepted' : 'not accepted'}`,
         output: null,
+        steps: [],
       })),
     namedTasks: [],
   });

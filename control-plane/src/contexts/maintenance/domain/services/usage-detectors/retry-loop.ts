@@ -150,6 +150,7 @@ const examplesOf = (loops: readonly LoopedToolCall[]): UsageExample[] =>
       beganAt: each.beganAt,
       note: noteOf(each),
       output: each.input,
+      steps: [],
     }));
 
 const findingOf = ({

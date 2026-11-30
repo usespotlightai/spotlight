@@ -112,6 +112,7 @@ const USAGE = Pattern.ofFinding({
         beganAt: NOW,
         note: '$2.10, accepted',
         output: null,
+        steps: [],
       },
     ],
     namedTasks: [],

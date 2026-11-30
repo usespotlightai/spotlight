@@ -57,6 +57,12 @@ import {
   memoriesBriefingRuns,
   memoryHoldOf,
 } from '@maintenance/domain/services/usage-detectors/ineffective-memory';
+import {
+  earlyReadsReadOf,
+  earlyReadsReadSince,
+  rediscoveryFindings,
+  rediscoverySettling,
+} from '@maintenance/domain/services/usage-detectors/rediscovery';
 import { RETRY_LOOP_DETECTION } from '@maintenance/domain/services/usage-detectors/retry-loop';
 import {
   setupTimesReadOf,
@@ -71,6 +77,7 @@ import {
 } from '@maintenance/domain/services/usage-detectors/usage-detection';
 import { USAGE_DETECTIONS } from '@maintenance/domain/services/usage-detectors/usage-detections';
 import type { UsageDigestRead } from '@maintenance/domain/value-objects/digest-read';
+import type { EarlyReadsRead } from '@maintenance/domain/value-objects/early-reads-run';
 import type { SendBackReason } from '@maintenance/domain/value-objects/hand-off-run';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { SetupTimesRead } from '@maintenance/domain/value-objects/setup-time';
@@ -122,6 +129,7 @@ const STATION_SWEPT_DETECTORS = [
   'ineffective-memory',
   'retry-loop',
   'slow-setup',
+  'rediscovery',
 ] as const;
 
 type StationSweptDetector = (typeof STATION_SWEPT_DETECTORS)[number];
@@ -224,6 +232,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
       'ineffective-memory': new Map(),
       'retry-loop': new Map(),
       'slow-setup': new Map(),
+      rediscovery: new Map(),
     };
 
     for (const pattern of await this.patterns.ofLine(line.id)) {
@@ -282,6 +291,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
           failing: byStation['failing-tool-call'].get(station.id.value) ?? [],
           loops: byStation['retry-loop'].get(station.id.value) ?? [],
           setup: byStation['slow-setup'].get(station.id.value) ?? [],
+          rediscovery: byStation.rediscovery.get(station.id.value) ?? [],
         }),
       );
     }
@@ -606,6 +616,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
       readonly failing: readonly Pattern[];
       readonly loops: readonly Pattern[];
       readonly setup: readonly Pattern[];
+      readonly rediscovery: readonly Pattern[];
     },
   ): Promise<void> {
     const now = this.clock.now();
@@ -623,6 +634,10 @@ export class DetectUsagePatterns implements PendingJobsPort {
       now,
       fixingOf(known.setup).map((each) => each.fixingSince),
     );
+    const earlyReadsSince = earlyReadsReadSince(
+      now,
+      fixingOf(known.rediscovery).map((each) => each.fixingSince),
+    );
     const read = await this.digests.between(
       {
         workspaceId: line.workspaceId,
@@ -635,6 +650,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
             failingSince.getTime(),
             loopsSince.getTime(),
             setupSince.getTime(),
+            earlyReadsSince.getTime(),
           ),
         ),
         until: now,
@@ -669,6 +685,109 @@ export class DetectUsagePatterns implements PendingJobsPort {
         known: known.setup,
         read: setupTimesReadOf(read, setupSince),
         now,
+      }),
+    );
+    await this.reported(() =>
+      this.sweptEarlyReads({
+        line,
+        station,
+        known: known.rediscovery,
+        read: earlyReadsReadOf(read, earlyReadsSince),
+        now,
+      }),
+    );
+  }
+
+  private async sweptEarlyReads(input: {
+    line: MaintainedLine;
+    station: UsageStation;
+    known: readonly Pattern[];
+    read: EarlyReadsRead;
+    now: Date;
+  }): Promise<void> {
+    const { line, station, known, read, now } = input;
+    const fixing = fixingOf(known);
+
+    if (read.kind === 'cut') {
+      this.reportedCut({
+        line,
+        detector: 'rediscovery',
+        stationId: station.id,
+        cap: read.cap,
+      });
+    }
+
+    const inPlace = await this.memoriesInPlace(
+      line,
+      fixing.map((each) => each.pattern),
+    );
+
+    for (const { pattern, progress, fixingSince } of fixing) {
+      await this.reported(() =>
+        this.savedWhenChanged(
+          pattern,
+          pattern.settledBy(
+            rediscoverySettling({
+              station,
+              targets:
+                pattern.evidence.source === 'usage'
+                  ? pattern.evidence.finding.targets
+                  : [],
+              read,
+              progress,
+              fixingSince,
+              inPlaceSince: inPlace.get(pattern.key) ?? null,
+              now,
+            }),
+            now,
+          ),
+        ),
+      );
+    }
+
+    const detected = rediscoveryFindings({ station, read, now });
+
+    if (detected.kind === 'measured') {
+      await this.measuredAndAdded({
+        line,
+        known,
+        measures: (pattern) => pattern.state !== 'fixing',
+        findings: detected.findings,
+        now,
+      });
+    }
+  }
+
+  private async memoriesInPlace(
+    owner: MemoryOwner,
+    patterns: readonly Pattern[],
+  ): Promise<ReadonlyMap<string, Date>> {
+    const remembered = patterns.flatMap((pattern) =>
+      pattern.route?.kind === 'memory'
+        ? [{ key: pattern.key, memoryId: pattern.route.memoryId }]
+        : [],
+    );
+
+    if (remembered.length === 0) {
+      return new Map();
+    }
+
+    const active = new Map(
+      (
+        await this.memories.ofTeam(
+          owner,
+          remembered.map((each) => each.memoryId),
+        )
+      ).flatMap((each) =>
+        each.active ? [[each.id, each.activeSince] as const] : [],
+      ),
+    );
+
+    return new Map(
+      remembered.flatMap(({ key, memoryId }) => {
+        const since = active.get(memoryId);
+
+        return since ? [[key, since] as const] : [];
       }),
     );
   }

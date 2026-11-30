@@ -40,9 +40,10 @@ export class ProposedMemories implements ProposedMemoriesPort {
           taskId,
           workspaceId: WorkspaceId.of(memory.workspaceId),
         });
+      const { cites } = memory;
       const proposal = MemoryProposal.of({
         id: MemoryId.of(this.ids.generate()),
-        kind: 'correction',
+        kind: cites.from === 'person' ? 'correction' : 'environment',
         body: MemoryBody.of(memory.body),
         scope: MemoryScope.of({
           teamId: TeamId.of(memory.teamId),
@@ -51,10 +52,10 @@ export class ProposedMemories implements ProposedMemoriesPort {
         provenance: MemoryProvenance.of({
           taskId,
           runId: RunId.of(memory.runId),
-          steps: [],
-          notes: memory.notes,
+          steps: cites.from === 'run' ? cites.steps : [],
+          notes: cites.from === 'person' ? cites.notes : [],
         }),
-        source: 'person',
+        source: cites.from,
         supersedes: null,
         recordedAt: this.clock.now(),
       });

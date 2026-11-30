@@ -47,7 +47,8 @@ const isExample = (
   isInstant(value.beganAt) &&
   isText(value.note) &&
   'output' in value &&
-  isTextOrNone(value.output);
+  isTextOrNone(value.output) &&
+  (value.steps === undefined || isListOf(value.steps, isNumber));
 
 const isNamedTask = (
   value: unknown,
@@ -69,6 +70,7 @@ const isFindingColumn = (value: unknown): value is UsageFindingColumn =>
   isTextOrNone(value.agentFingerprint) &&
   isListOf(value.facts, isFact) &&
   isListOf(value.examples, isExample) &&
+  (value.targets === undefined || isListOf(value.targets, isText)) &&
   isListOf(value.namedTasks, isNamedTask);
 
 const inconsistent = (reason: string): InconsistentStateError =>
@@ -108,11 +110,13 @@ export const findingOfColumn = (stored: StoredFinding): UsageFinding => {
         beganAt: new Date(each.beganAt),
         note: each.note,
         output: each.output,
+        steps: each.steps ?? [],
       })),
       namedTasks: finding.namedTasks.map((each) => ({
         taskId: TaskId.of(each.taskId),
         name: each.name,
       })),
+      targets: finding.targets ?? [],
     });
   } catch (error) {
     if (
@@ -144,9 +148,11 @@ export const findingColumnOf = (finding: UsageFinding): UsageFindingColumn => ({
     beganAt: each.beganAt.toISOString(),
     note: each.note,
     output: each.output,
+    steps: [...each.steps],
   })),
   namedTasks: finding.namedTasks.map((each) => ({
     taskId: each.taskId.value,
     name: each.name,
   })),
+  targets: [...finding.targets],
 });

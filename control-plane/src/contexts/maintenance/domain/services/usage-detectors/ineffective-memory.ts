@@ -258,6 +258,7 @@ const findingOf = (input: {
       beganAt: each.beganAt,
       note: exampleNoteOf(each),
       output: null,
+      steps: [],
     })),
     namedTasks: [],
   });

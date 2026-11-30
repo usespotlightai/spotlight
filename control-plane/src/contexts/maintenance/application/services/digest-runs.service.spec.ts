@@ -44,11 +44,13 @@ const trailOf = (
         calls: [
           {
             step: 0,
+            journalStep: 0,
             subagentId: null,
             server: null,
             tool: 'Bash',
             kind: 'execute',
             title: 'npm test',
+            paths: [],
             input: null,
             inputCut: false,
             output: {

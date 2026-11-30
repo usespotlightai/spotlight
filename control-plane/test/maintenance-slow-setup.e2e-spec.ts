@@ -557,6 +557,7 @@ describe('maintenance from runs that spend most of their time in setup', () => {
       .set({
         shape: USAGE_DETECTOR_RULES['failing-tool-call'].digestShape,
         setup: null,
+        earlyReads: null,
       })
       .where(eq(schema.runDigest.runId, runId));
     expect(await times.timedBetween(place, window)).toEqual({

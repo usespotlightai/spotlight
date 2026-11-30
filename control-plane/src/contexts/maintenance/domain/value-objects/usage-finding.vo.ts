@@ -15,6 +15,10 @@ const MAX_FINDING_FACTS = 12;
 
 export const MAX_NAMED_TASKS = 10;
 
+export const MAX_EXAMPLE_STEPS = 20;
+
+export const MAX_FINDING_TARGETS = 30;
+
 export interface UsageMeasure {
   readonly value: number;
   readonly threshold: number;
@@ -33,6 +37,7 @@ export interface UsageExample {
   readonly beganAt: Date;
   readonly note: string;
   readonly output: string | null;
+  readonly steps: readonly number[];
 }
 
 export interface NamedTask {
@@ -60,6 +65,7 @@ export interface UsageFindingParts {
   readonly facts: readonly UsageFact[];
   readonly examples: readonly UsageExample[];
   readonly namedTasks: readonly NamedTask[];
+  readonly targets?: readonly string[];
 }
 
 export const usageKeyOf = (
@@ -102,7 +108,8 @@ const sameExamples = (
       each.taskId.equals(b[index].taskId) &&
       each.beganAt.getTime() === b[index].beganAt.getTime() &&
       each.note === b[index].note &&
-      each.output === b[index].output,
+      each.output === b[index].output &&
+      each.steps.join() === b[index].steps.join(),
   );
 
 const sameFacts = (a: readonly UsageFact[], b: readonly UsageFact[]): boolean =>
@@ -138,6 +145,7 @@ export class UsageFinding implements UsageFindingParts {
     readonly facts: readonly UsageFact[],
     readonly examples: readonly UsageExample[],
     readonly namedTasks: readonly NamedTask[],
+    readonly targets: readonly string[],
   ) {}
 
   static of(parts: UsageFindingParts): UsageFinding {
@@ -221,6 +229,23 @@ export class UsageFinding implements UsageFindingParts {
     }
 
     if (
+      parts.examples.some(
+        (each) =>
+          each.steps.length > MAX_EXAMPLE_STEPS ||
+          !each.steps.every(
+            (step, index) =>
+              Number.isSafeInteger(step) &&
+              step >= 0 &&
+              (index === 0 || step > (each.steps[index - 1] ?? step)),
+          ),
+      )
+    ) {
+      throw new InvalidPatternError(
+        `finding cites at most ${MAX_EXAMPLE_STEPS} steps of an example run, in order and each once`,
+      );
+    }
+
+    if (
       parts.namedTasks.length > MAX_NAMED_TASKS ||
       parts.namedTasks.length > parts.tasks ||
       parts.namedTasks.some((each) => !nonEmpty(each.name.trim())) ||
@@ -229,6 +254,18 @@ export class UsageFinding implements UsageFindingParts {
     ) {
       throw new InvalidPatternError(
         `finding names at most ${MAX_NAMED_TASKS} of its tasks, each once and by a name`,
+      );
+    }
+
+    const targets = parts.targets ?? [];
+
+    if (
+      targets.length > MAX_FINDING_TARGETS ||
+      targets.some((each) => !nonEmpty(each.trim())) ||
+      new Set(targets).size !== targets.length
+    ) {
+      throw new InvalidPatternError(
+        `finding names at most ${MAX_FINDING_TARGETS} things it measured, each once`,
       );
     }
 
@@ -245,8 +282,9 @@ export class UsageFinding implements UsageFindingParts {
       parts.to,
       parts.agentFingerprint,
       parts.facts.map((each) => ({ ...each })),
-      parts.examples.map((each) => ({ ...each })),
+      parts.examples.map((each) => ({ ...each, steps: [...each.steps] })),
       parts.namedTasks.map((each) => ({ ...each })),
+      [...targets],
     );
   }
 
@@ -317,6 +355,7 @@ export class UsageFinding implements UsageFindingParts {
           facts: this.facts,
           examples: kept,
           namedTasks: named,
+          targets: this.targets,
         });
   }
 
@@ -336,7 +375,8 @@ export class UsageFinding implements UsageFindingParts {
       this.agentFingerprint === other.agentFingerprint &&
       sameFacts(this.facts, other.facts) &&
       sameExamples(this.examples, other.examples) &&
-      sameNamedTasks(this.namedTasks, other.namedTasks)
+      sameNamedTasks(this.namedTasks, other.namedTasks) &&
+      this.targets.join('\n') === other.targets.join('\n')
     );
   }
 }

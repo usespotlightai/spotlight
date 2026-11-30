@@ -335,6 +335,10 @@ describe('JournalBuilder', () => {
       { path: '/workspace/app.module.ts', line: 126 },
       { path: '/workspace/main.ts', line: null },
     ]);
+    expect(builder.trail().calls[0]?.paths).toEqual([
+      '/workspace/app.module.ts',
+      '/workspace/main.ts',
+    ]);
   });
 
   it('keeps the input and the output of a tool', () => {
@@ -892,6 +896,36 @@ describe('JournalBuilder', () => {
       expect(steps[0]?.output).toBe('Bad Gateway');
     });
 
+    it('places each call of the trail at its own step of the journal, with hook calls between the calls', () => {
+      const builder = listening(clock(0));
+      builder.take({ ...tool({ id: 't1', title: 'Read a.ts' }), at: clock(2) });
+      builder.take({ ...tool({ id: 't2', title: 'Read b.ts' }), at: clock(8) });
+      for (const at of [1, 5]) {
+        builder.take({
+          type: 'hook.called',
+          at: clock(at + 1),
+          message: null,
+          data: hookCalled({ startedAt: clock(at).toISOString() }),
+        });
+      }
+      const steps = builder.steps();
+
+      expect(steps.map((step) => step.kind)).toEqual([
+        'hook',
+        'tool',
+        'hook',
+        'tool',
+      ]);
+      expect(
+        builder
+          .trail()
+          .calls.map((call) => [call.title, steps[call.position]?.text]),
+      ).toEqual([
+        ['Read a.ts', 'Read a.ts'],
+        ['Read b.ts', 'Read b.ts'],
+      ]);
+    });
+
     it('puts a hook call where it happened among what the agent did', () => {
       const builder = listening(clock(0));
       builder.take({
@@ -1326,6 +1360,7 @@ describe('the trail of a journal', () => {
         tool: 'Bash',
         kind: 'execute',
         title: 'npm test',
+        paths: [],
         input: JSON.stringify({ command: 'npm test' }, null, 2),
         inputCut: false,
         output: {
@@ -1335,6 +1370,7 @@ describe('the trail of a journal', () => {
           failureLines: ['Error: Cannot find module "vitest"'],
         },
         ending: 'failed',
+        position: 1,
       },
       {
         step: 2,
@@ -1343,10 +1379,12 @@ describe('the trail of a journal', () => {
         tool: 'get_issue',
         kind: null,
         title: 'get_issue',
+        paths: [],
         input: null,
         inputCut: false,
         output: null,
         ending: 'completed',
+        position: 3,
       },
     ]);
   });

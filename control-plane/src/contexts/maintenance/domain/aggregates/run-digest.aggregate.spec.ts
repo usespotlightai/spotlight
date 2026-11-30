@@ -1,4 +1,7 @@
 import {
+  DIGEST_LIMITS,
+  type EarlyRead,
+  type EarlyReads,
   RUN_DIGEST_STATES,
   RunDigest,
   type RunDigestState,
@@ -30,11 +33,23 @@ const LOOP: ToolLoop = {
   cost: null,
 };
 
+const NO_EARLY_READS: EarlyReads = {
+  reads: [],
+  droppedReads: 0,
+  changed: true,
+  calls: 0,
+  cost: null,
+};
+
 const digestOf = (
   shape: number,
   state: RunDigestState,
   loops: readonly ToolLoop[] = [],
   setup: SetupTime | null = null,
+  earlyReads: EarlyReads | null = state === 'digested' &&
+  shape >= DIGEST_PART_SHAPES.earlyReads
+    ? NO_EARLY_READS
+    : null,
 ): RunDigest =>
   RunDigest.of({
     runId: RunId.of('run_1'),
@@ -50,6 +65,7 @@ const digestOf = (
     loops,
     droppedLoopKinds: 0,
     setup,
+    earlyReads,
     digestedAt: NOW,
   });
 
@@ -67,6 +83,7 @@ describe('a run digest', () => {
       failures: 5,
       setup: 6,
       loops: 7,
+      earlyReads: 8,
     });
     expect(Math.max(...Object.values(DIGEST_PART_SHAPES))).toBe(DIGEST_SHAPE);
   });
@@ -100,6 +117,81 @@ describe('a run digest', () => {
     expect(() =>
       digestOf(DIGEST_PART_SHAPES.loops - 1, 'digested', [LOOP]),
     ).toThrow(InvalidRunDigestError);
+  });
+
+  it('keeps its early reads exactly when it read the attempt at the shape that has them', () => {
+    const shape = DIGEST_PART_SHAPES.earlyReads;
+
+    expect(digestOf(shape, 'digested').earlyReads).toEqual(NO_EARLY_READS);
+    expect(() => digestOf(shape, 'digested', [], null, null)).toThrow(
+      InvalidRunDigestError,
+    );
+    expect(() =>
+      digestOf(shape - 1, 'digested', [], null, NO_EARLY_READS),
+    ).toThrow(InvalidRunDigestError);
+
+    for (const state of RUN_DIGEST_STATES.filter(
+      (each) => each !== 'digested',
+    )) {
+      expect(() => digestOf(shape, state, [], null, NO_EARLY_READS)).toThrow(
+        InvalidRunDigestError,
+      );
+    }
+  });
+
+  it('keeps each early read once within its limits, and drops reads only at the cap', () => {
+    const readOf = (n: number): EarlyRead => ({
+      kind: 'read',
+      tool: 'Read',
+      target: `src/file-${n}.ts`,
+      calls: 1,
+      firstStep: n,
+    });
+    const full = Array.from({ length: DIGEST_LIMITS.earlyReads }, (_, n) =>
+      readOf(n),
+    );
+    const early = (change: Partial<EarlyReads>): RunDigest =>
+      digestOf(DIGEST_SHAPE, 'digested', [], null, {
+        ...NO_EARLY_READS,
+        calls: 40,
+        ...change,
+      });
+
+    expect(early({ reads: full, droppedReads: 3 }).earlyReads?.reads).toEqual(
+      full,
+    );
+    expect(
+      early({
+        reads: [
+          readOf(1),
+          {
+            kind: 'search',
+            tool: 'Grep',
+            target: 'src/file-1.ts',
+            calls: 1,
+            firstStep: 2,
+          },
+        ],
+      }).earlyReads?.reads,
+    ).toHaveLength(2);
+
+    for (const broken of [
+      { reads: [...full, readOf(99)] },
+      { reads: [readOf(1)], droppedReads: 1 },
+      { reads: [readOf(1), readOf(1)] },
+      { reads: [{ ...readOf(1), calls: 0 }] },
+      { reads: [{ ...readOf(1), calls: 41 }] },
+      { reads: [{ ...readOf(1), target: ' ' }] },
+      { reads: [{ ...readOf(1), target: 'a'.repeat(301) }] },
+      { reads: [{ ...readOf(1), tool: '' }] },
+      { calls: -1 },
+      { calls: 1.5 },
+      { droppedReads: -1 },
+      { cost: { amount: -0.1, currency: 'USD' } },
+      { cost: { amount: 0.1, currency: ' ' } },
+    ]) {
+      expect(() => early(broken)).toThrow(InvalidRunDigestError);
+    }
   });
 
   it('supersedes a stored digest of an older shape whatever their states, never one of a newer shape, and within one shape only a digest that is not digested and differs in state', () => {

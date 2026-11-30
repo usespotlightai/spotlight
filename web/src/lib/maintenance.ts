@@ -82,6 +82,7 @@ const DETECTORS: Record<UsageDetector, string> = {
   'ineffective-memory': 'Memory with no effect',
   'retry-loop': 'Retry loop',
   'slow-setup': 'Slow setup',
+  rediscovery: 'Rediscovery',
 };
 
 export const foundByOf = (pattern: Pattern): string =>

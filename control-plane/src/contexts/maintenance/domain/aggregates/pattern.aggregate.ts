@@ -22,6 +22,7 @@ import {
   COMEBACK_TIMES,
   comebackMeasureOf,
   DAY_MS,
+  memoryRouteOf,
   USAGE_DETECTOR_RULES,
   type UsageDetector,
 } from '@maintenance/domain/value-objects/usage-detector';
@@ -301,8 +302,10 @@ const startedSettling = (finding: UsageFinding): UsageSettlingProgress => {
 
 const routeKindOf = (
   type: PatternType,
-  source: PatternSource,
+  evidence: PatternEvidence,
 ): PatternRouteKind => {
+  const source: PatternSource = evidence.source;
+
   switch (type) {
     case 'codebase':
       return 'task';
@@ -311,7 +314,9 @@ const routeKindOf = (
     case 'process':
       return source === 'usage' ? 'team' : 'memory';
     case 'memory':
-      return 'memory-change';
+      return evidence.source === 'usage'
+        ? memoryRouteOf(evidence.detector)
+        : 'memory-change';
   }
 };
 
@@ -458,10 +463,10 @@ export class Pattern extends EventRecorder {
 
     if (
       fields.route !== null &&
-      !routeFits(fields.route, routeKindOf(fields.type, fields.evidence.source))
+      !routeFits(fields.route, routeKindOf(fields.type, fields.evidence))
     ) {
       throw inconsistent(
-        'went to the team or to a memory change without being a usage pattern about how the team works or about a memory, or the other way round',
+        'went somewhere other than its type and evidence file it to: a task, a search, a memory, a memory change or the team',
       );
     }
 
@@ -569,7 +574,7 @@ export class Pattern extends EventRecorder {
   }
 
   get filesTo(): PatternRouteKind {
-    return routeKindOf(this.s.type, this.s.evidence.source);
+    return routeKindOf(this.s.type, this.s.evidence);
   }
 
   get fixedIn(): TaskId | null {

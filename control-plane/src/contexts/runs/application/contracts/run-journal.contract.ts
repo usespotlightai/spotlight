@@ -121,11 +121,13 @@ export interface TrailOutput {
 
 export interface TrailCall {
   readonly step: number;
+  readonly journalStep: number;
   readonly subagentId: string | null;
   readonly server: string | null;
   readonly tool: string;
   readonly kind: string | null;
   readonly title: string;
+  readonly paths: readonly string[];
   readonly input: string | null;
   readonly inputCut: boolean;
   readonly output: TrailOutput | null;
