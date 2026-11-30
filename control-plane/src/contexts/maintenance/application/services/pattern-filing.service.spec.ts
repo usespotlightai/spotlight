@@ -324,7 +324,7 @@ const rediscovered = (
       summary:
         'Implementation runs read repo/src/routes.ts before their first change in 80% of the last 10 runs',
       proposal:
-        'Write what these reads find into a memory or a short repository map, so the runs start from it',
+        'Remember where the runs start, and add what these files hold to the memory before you approve it',
       measure: { value: 80, threshold: 60, unit: '% of runs', currency: null },
       runs: 10,
       tasks: 3,
@@ -346,6 +346,7 @@ const rediscovered = (
         steps: each.steps,
       })),
       namedTasks: [],
+      targets: [JSON.stringify(['read', 'repo/src/routes.ts'])],
     }),
     now: NOW,
     surfaces: true,
@@ -402,7 +403,7 @@ describe('filing a pattern of reads the runs repeat', () => {
         taskId: TaskId.of('task_b'),
         runId: RunId.of('run_8'),
         cites: { from: 'run', steps: [2, 5] },
-        body: 'Implementation runs read repo/src/routes.ts before their first change in 80% of the last 10 runs. Read before the first change: repo/src/routes.ts in 8 of 10 runs. Write what these reads find into a memory or a short repository map, so the runs start from it.',
+        body: 'Before they change anything, runs usually check repo/src/routes.ts. Start there.',
       },
     ]);
     expect(filed.state).toBe('fixing');

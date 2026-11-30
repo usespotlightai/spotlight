@@ -301,6 +301,17 @@ describe('the wasted lookups of a run attempt', () => {
     });
   });
 
+  it('does not pair a read of team guidance, because the agents must read it first', () => {
+    expect(
+      wastedLookupsOf(
+        attempt([
+          read('/workspace/repo/AGENTS.md', 1, 'Read the docs first'),
+          skill('repo-map', 2, 'Guidance: repo/AGENTS.md'),
+        ]),
+      ),
+    ).toEqual({ pairs: [], droppedPairs: 0 });
+  });
+
   it('pairs a read with a later call that names the path, keyed by the later call’s input', () => {
     const wasted = wastedLookupsOf(
       attempt([

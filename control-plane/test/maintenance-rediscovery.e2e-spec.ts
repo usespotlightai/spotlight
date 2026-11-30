@@ -548,7 +548,9 @@ describe('maintenance from reads the agents repeat before their first change', (
       source: 'run',
       state: 'proposed',
     });
-    expect(proposed?.body.startsWith(`${summary}.`)).toBe(true);
+    expect(proposed?.body).toBe(
+      'Before they change anything, runs usually check api/src/routes.ts. Start there.',
+    );
     expect(
       firstOf(
         await db

@@ -14,12 +14,17 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
+const READ_A = JSON.stringify(['read', 'repo/a.ts']);
+
+const SEARCH = JSON.stringify(['search', 'Grep', 'createRoute']);
+
 const NOW = new Date('2026-11-30T12:00:00.000Z');
 
 const patternOf = (input: {
   detector: 'rediscovery' | 'slow-setup';
   facts: readonly { label: string; value: string }[];
   steps: readonly number[];
+  targets?: readonly string[];
 }): Pattern =>
   Pattern.ofFinding({
     id: PatternId.of('pattern_1'),
@@ -50,13 +55,14 @@ const patternOf = (input: {
         },
       ],
       namedTasks: [],
+      targets: input.targets ?? [READ_A, SEARCH],
     }),
     now: NOW,
     surfaces: true,
   });
 
 describe('the memory a usage pattern drafts', () => {
-  it('cites the steps of an example run, and says what the runs did and how often', () => {
+  it('cites the steps of an example run, and says what runs check before they change anything, with no evidence', () => {
     expect(
       memoryDraftOf(
         patternOf({
@@ -69,23 +75,28 @@ describe('the memory a usage pattern drafts', () => {
       taskId: TaskId.of('task_1'),
       runId: RunId.of('run_1'),
       steps: [3, 1_000_004],
-      body: 'Implementation runs read repo/a.ts before their first change. Calls before the first change: 12.',
+      body: 'Before they change anything, runs usually check repo/a.ts and the search "createRoute". Start there.',
     });
   });
 
-  it('cuts a long draft to the limit of a memory', () => {
+  it('cuts the list of reads to fit the limit of a memory, never the instruction', () => {
+    const targets = Array.from({ length: 30 }, (_, n) =>
+      JSON.stringify([
+        'read',
+        `repo/${String(n).padStart(3, '0')}/${'x'.repeat(100)}.ts`,
+      ]),
+    );
     const { body } = memoryDraftOf(
-      patternOf({
-        detector: 'rediscovery',
-        facts: Array.from({ length: 12 }, (_, n) => ({
-          label: `Fact ${n}`,
-          value: 'x'.repeat(200),
-        })),
-        steps: [1],
-      }),
+      patternOf({ detector: 'rediscovery', facts: [], steps: [1], targets }),
     );
 
-    expect(body).toHaveLength(MEMORY_DRAFT_LIMIT);
+    expect(body.length).toBeLessThanOrEqual(MEMORY_DRAFT_LIMIT);
+    expect(
+      body.startsWith(
+        'Before they change anything, runs usually check repo/000/',
+      ),
+    ).toBe(true);
+    expect(body).toMatch(/ and \d+ more\. Start there\.$/);
   });
 
   it('drafts nothing for a pattern that files no memory, or that cites no step', () => {
@@ -97,6 +108,16 @@ describe('the memory a usage pattern drafts', () => {
     expect(() =>
       memoryDraftOf(
         patternOf({ detector: 'rediscovery', facts: [], steps: [] }),
+      ),
+    ).toThrow(PatternNotRoutableError);
+    expect(() =>
+      memoryDraftOf(
+        patternOf({
+          detector: 'rediscovery',
+          facts: [],
+          steps: [1],
+          targets: ['not a read'],
+        }),
       ),
     ).toThrow(PatternNotRoutableError);
   });

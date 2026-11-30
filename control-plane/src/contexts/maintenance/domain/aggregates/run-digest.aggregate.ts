@@ -157,6 +157,38 @@ const earlyReadKeyPartsOf = (read: {
     ? [read.kind, read.target]
     : [read.kind, read.tool, read.target];
 
+export type KeyedEarlyRead =
+  | { readonly kind: 'read'; readonly target: string }
+  | { readonly kind: 'search'; readonly tool: string; readonly target: string };
+
+const keyPartsOf = (key: string): readonly unknown[] => {
+  try {
+    const parsed: unknown = JSON.parse(key);
+
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+export const earlyReadOfKey = (key: string): KeyedEarlyRead | null => {
+  const [kind, first, second] = keyPartsOf(key);
+
+  if (kind === 'read' && typeof first === 'string' && second === undefined) {
+    return { kind, target: first };
+  }
+
+  if (
+    kind === 'search' &&
+    typeof first === 'string' &&
+    typeof second === 'string'
+  ) {
+    return { kind, tool: first, target: second };
+  }
+
+  return null;
+};
+
 export const earlyReadKeyOf = (read: {
   readonly kind: EarlyReadKind;
   readonly tool: string;

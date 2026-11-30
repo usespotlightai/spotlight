@@ -4,6 +4,7 @@ import {
   earlyReadsOf,
   readTargetOf,
 } from '@maintenance/domain/services/early-reads';
+import { isGuidance } from '@maintenance/domain/services/team-guidance';
 import type {
   TrailAttempt,
   TrailCall,
@@ -99,21 +100,65 @@ describe('what counts as a change', () => {
     }
   });
 
-  it('counts a shell command that writes, moves or removes files, or commits', () => {
+  it('counts an edit, a delete or a move outside the workspace as no change', () => {
+    expect(changesFiles(call({ kind: 'edit', paths: ['/tmp/notes.md'] }))).toBe(
+      false,
+    );
+    expect(
+      changesFiles(
+        call({
+          kind: 'edit',
+          paths: ['/tmp/notes.md', '/workspace/repo/a.ts'],
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it('counts a shell command that changes the content of the workspace', () => {
     for (const command of [
       'git commit -m "fix"',
-      'git -C repo add .',
+      'git -C repo commit -am wip',
       'git apply fix.patch',
+      'git am 0001-fix.patch',
+      'git cherry-pick abc123',
+      'git merge main',
+      'git pull --rebase',
+      'git rebase main',
+      'git reset --hard HEAD~1',
+      'git restore src/app.ts',
+      'git checkout -- src/app.ts',
+      'git rm src/old.ts',
+      'git mv a.ts b.ts',
       'rm -rf dist',
       'mv a.ts b.ts',
-      'mkdir -p src/new',
       'touch src/new.ts',
+      'chmod +x scripts/run.sh',
+      'cp /tmp/fixed.ts src/app.ts',
+      'ln -s ../shared src/shared',
       "sed -i 's/a/b/' src/app.ts",
+      "sed -i '' 's/a b|c/d/' src/app.ts",
+      "sed -e 's/a/b/' -i src/app.ts",
       "perl -pi -e 's/a/b/' x",
       'echo hi > notes.md',
       'cat <<EOF >> notes.md',
       'npm test | tee out.log',
-      'cd repo && git checkout -b fix',
+      'echo x > /workspace/task-1/repo/a.ts',
+      'patch -p1 < fix.patch',
+      'apply_patch fix.patch',
+      'truncate -s 0 src/log.txt',
+      'chmod -x scripts/run.sh',
+      'chmod u+w,go-w src/app.ts',
+      'chmod --reference=ref.sh scripts/run.sh',
+      'cat <<<word\nrm -rf src',
+      'npm test \\\n  && rm -rf dist',
+      "perl -0pi -e 's/a/b/' src/app.ts",
+      "sed --expression='s/a/b/' -i src/app.ts",
+      'sed -i.bak s/a/b/ src/app.ts',
+      'npm test &> out.log',
+      'git status\nrm -rf src',
+      'npm test & rm -rf src',
+      'cd /tmp && cd /workspace/repo && rm -rf dist',
+      "cat <<'EOF' > notes.md\nhello\nEOF",
     ]) {
       expect({ command, changes: changesFiles(shell(command)) }).toEqual({
         command,
@@ -139,12 +184,112 @@ describe('what counts as a change', () => {
       'git stash list',
       'git -C repo status',
       'git log --format=%s -- src/rm.ts',
+      'echo "a > b" | grep a',
+      "python3 - <<'EOF'\nif a > b:\n    pass\nEOF",
+      'node <<EOF\nconst ok = a > b && c\nEOF',
+      'npm test 2>&1 &',
     ]) {
       expect({ command, changes: changesFiles(shell(command)) }).toEqual({
         command,
         changes: false,
       });
     }
+  });
+
+  it('counts a branch switch, a stash, staging and a change outside the workspace as no change', () => {
+    for (const command of [
+      'git checkout -b fix',
+      'cd repo && git checkout -b fix',
+      'git checkout main',
+      'git switch -c fix',
+      'git stash',
+      'git stash pop',
+      'git add .',
+      'git reset HEAD~1',
+      'git -C /tmp/scratch commit -m wip',
+      'mkdir -p src/new',
+      'mkdir -p /tmp/x',
+      'touch /tmp/ready',
+      'chmod +x /tmp/run.sh',
+      'cp src/app.ts /tmp/app.ts',
+      'rm -rf /tmp/build',
+      'echo hi > /tmp/out.txt',
+      'npm test > ~/out.log',
+      'npm test > $TMPDIR/out.log',
+      'echo x > ../outside.txt',
+      'npm test | tee /tmp/test.log',
+      "sed -i 's/a/b/' /tmp/x.conf",
+      "sed -i 's/a/b/'",
+      'cd /tmp && rm -rf build',
+      'cd /tmp/x && echo hi > out.txt',
+      'cd ~ && touch ready',
+      "perl -Ilib -e 'print 1' src/app.ts",
+      'cp /tmp/a \\\n  /tmp/b',
+      'cat <<<word',
+      "perl -MList::Util -e 'print 1' src/app.ts",
+    ]) {
+      expect({ command, changes: changesFiles(shell(command)) }).toEqual({
+        command,
+        changes: false,
+      });
+    }
+  });
+});
+
+describe('guidance the team already keeps', () => {
+  it('knows the agent instruction files, the memory folder and skill files', () => {
+    for (const target of [
+      'AGENTS.md',
+      'repo/AGENTS.md',
+      'repo/CLAUDE.md',
+      'CLAUDE.local.md',
+      'repo/packages/api/AGENTS.md',
+      'GEMINI.md',
+      '.github/copilot-instructions.md',
+      'repo/.cursorrules',
+      '.cursor/rules/style.mdc',
+      '.spotlight/memory/repositories/acme/api/M-18.md',
+      '.spotlight/skills/spotlight-handover/SKILL.md',
+      '.claude/skills/grafana/SKILL.md',
+      'repo/.claude/skills/our-migrations/examples/add-column.md',
+      '.agents/skills/triage/SKILL.md',
+      '.github/instructions/api.instructions.md',
+      'repo/.claude',
+    ]) {
+      expect({ target, guidance: isGuidance(target) }).toEqual({
+        target,
+        guidance: true,
+      });
+    }
+  });
+
+  it('knows other files as no guidance', () => {
+    for (const target of [
+      'repo/src/app.ts',
+      'README.md',
+      'repo/docs/agents.md',
+      'repo/src/claude/client.ts',
+      'docs/skills/notes.md',
+    ]) {
+      expect({ target, guidance: isGuidance(target) }).toEqual({
+        target,
+        guidance: false,
+      });
+    }
+  });
+
+  it('leaves guidance out of the early reads', () => {
+    const early = earlyReadsOf(
+      attempt([
+        read('/workspace/task-1/repo/AGENTS.md', 1),
+        read('/workspace/task-1/.spotlight/memory/M-1.md', 2),
+        read('/workspace/.claude/skills/grafana/SKILL.md', 3),
+        read('/workspace/task-1/repo/src/app.ts', 4),
+      ]),
+    );
+
+    expect(early.reads.map((each) => each.target)).toEqual(['repo/src/app.ts']);
+    expect(early.calls).toBe(4);
   });
 });
 

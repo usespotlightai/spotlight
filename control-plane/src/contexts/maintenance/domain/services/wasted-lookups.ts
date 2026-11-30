@@ -10,6 +10,7 @@ import {
   isLookup,
   lookupTargetsOf,
   readTargetOf,
+  readTargetsOf,
 } from '@maintenance/domain/services/early-reads';
 import {
   costBetween,
@@ -127,11 +128,20 @@ const lookupsOf = (call: TrailCall): Lookup[] => {
   return targets.map((target) => ({ kind, target }));
 };
 
+const ownTargetsOf = (call: TrailCall): readonly string[] => {
+  if (!isLookup(call)) {
+    return [];
+  }
+
+  const { kind, targets } = lookupTargetsOf(call);
+
+  return kind === 'read' ? readTargetsOf(call) : targets;
+};
+
 const pathsAskedBy = (call: TrailCall): string[] => [
-  ...(isLookup(call)
-    ? lookupsOf(call).filter((each) => each.kind === 'read')
-    : []
-  ).map((each) => each.target),
+  ...(isLookup(call) && lookupTargetsOf(call).kind === 'read'
+    ? readTargetsOf(call)
+    : []),
   ...(call.input ?? '').split(PATH_TOKEN_SPLIT).flatMap((each) => {
     const target = readTargetOf(each);
 
@@ -159,7 +169,7 @@ const ledTo = (later: TrailCall, earlier: TrailCall): boolean => {
 };
 
 const laterKeyOf = (call: TrailCall): string | null => {
-  const own = isLookup(call) ? lookupTargetsOf(call).targets : [];
+  const own = ownTargetsOf(call);
 
   if (own.length > 0) {
     return own[0];
