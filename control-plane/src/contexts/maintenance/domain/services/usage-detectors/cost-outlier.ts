@@ -11,7 +11,10 @@ import {
   tasksOf,
   type UsageDetection,
 } from '@maintenance/domain/services/usage-detectors/usage-detection';
-import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
+import {
+  DAY_MS,
+  USAGE_DETECTOR_RULES,
+} from '@maintenance/domain/value-objects/usage-detector';
 import {
   MAX_FINDING_EXAMPLES,
   type UsageFact,
@@ -22,8 +25,6 @@ import type {
   UsageRun,
   UsageStation,
 } from '@maintenance/domain/value-objects/usage-run';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 const COST_OUTLIER_TIMES = 2;
 

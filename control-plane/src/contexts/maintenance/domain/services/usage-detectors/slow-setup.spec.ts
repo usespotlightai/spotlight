@@ -1,21 +1,16 @@
-import {
-  DIGEST_SHAPE,
-  RunDigest,
-} from '@maintenance/domain/aggregates/run-digest.aggregate';
-import {
-  FAILING_TOOL_CALL_DIGEST_SHAPE,
-  RUN_DIGEST_RETENTION_MS,
-} from '@maintenance/domain/services/usage-detectors/failing-tool-call';
+import { RunDigest } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import { RUN_DIGEST_RETENTION_MS } from '@maintenance/domain/services/usage-detectors/digest-detection';
 import {
   durationOf,
   keepsSetupTimesFor,
   runSetupOf,
-  SLOW_SETUP_DIGEST_SHAPE,
   SLOW_SETUP_SETTLE_WITHIN_MS,
+  setupTimesReadOf,
   setupTimesReadSince,
   slowSetupFindings,
   slowSetupSettling,
 } from '@maintenance/domain/services/usage-detectors/slow-setup';
+import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import type {
   SetupRun,
   SetupTime,
@@ -302,9 +297,11 @@ describe('the slow setup detector', () => {
   });
 
   it('reads digests from the shape that first kept setup times, and failing tool calls keep reading the older shape', () => {
-    expect(SLOW_SETUP_DIGEST_SHAPE).toBe(6);
-    expect(FAILING_TOOL_CALL_DIGEST_SHAPE).toBe(5);
-    expect(SLOW_SETUP_DIGEST_SHAPE).toBeLessThanOrEqual(DIGEST_SHAPE);
+    expect(USAGE_DETECTOR_RULES['slow-setup'].digestShape).toBe(6);
+    expect(USAGE_DETECTOR_RULES['failing-tool-call'].digestShape).toBe(5);
+    expect(USAGE_DETECTOR_RULES['slow-setup'].digestShape).toBeLessThanOrEqual(
+      DIGEST_SHAPE,
+    );
   });
 
   it('keeps its digests long enough to judge the runs after a fix', () => {
@@ -469,6 +466,8 @@ describe('the setup time of a run', () => {
       failures: [],
       droppedKinds: 0,
       setup,
+      loops: [],
+      droppedLoopKinds: 0,
       digestedAt: NOW,
     });
 
@@ -509,5 +508,82 @@ describe('the setup time of a run', () => {
     expect(
       [400, 42_000, 60_000, 130_400, 3_600_000, 3_900_000].map(durationOf),
     ).toEqual(['0s', '42s', '1m', '2m 10s', '1h', '1h 5m']);
+  });
+});
+
+describe('the setup times read from the run digests', () => {
+  const SETUP: SetupTime = {
+    setupMs: 60_000,
+    wallMs: 90_000,
+    steps: [{ name: 'setup', ms: 50_000 }],
+  };
+  const runOf = (id: string, beganAt: Date, shape: number) => ({
+    runId: RunId.of(id),
+    taskId: TaskId.of(`task_${id}`),
+    beganAt,
+    attempts: [1],
+    digests: [
+      RunDigest.of({
+        runId: RunId.of(id),
+        attempt: 1,
+        workspaceId: WorkspaceId.of('workspace_1'),
+        teamId: TeamId.of('team_1'),
+        taskId: TaskId.of(`task_${id}`),
+        recordedAt: beganAt,
+        state: 'digested',
+        shape,
+        failures: [],
+        droppedKinds: 0,
+        setup: shape >= 6 ? SETUP : null,
+        loops: [],
+        droppedLoopKinds: 0,
+        digestedAt: beganAt,
+      }),
+    ],
+  });
+  const since = new Date(NOW.getTime() - 14 * DAY_MS);
+
+  it('keeps only the runs from its own start, with the setup time of each', () => {
+    expect(
+      setupTimesReadOf(
+        {
+          runs: [
+            runOf('run_old', new Date(since.getTime() - DAY_MS), 5),
+            runOf('run_new', NOW, DIGEST_SHAPE),
+          ],
+          cut: null,
+        },
+        since,
+      ),
+    ).toEqual({
+      kind: 'read',
+      runs: [
+        {
+          runId: RunId.of('run_new'),
+          taskId: TaskId.of('task_run_new'),
+          beganAt: NOW,
+          setup: SETUP,
+        },
+      ],
+    });
+  });
+
+  it('reads a run whose digest is older than the setup shape as not yet digested', () => {
+    expect(
+      setupTimesReadOf({ runs: [runOf('run_1', NOW, 5)], cut: null }, since),
+    ).toEqual({ kind: 'undigested' });
+  });
+
+  it('is cut only when its own start is older than the runs the read holds in full', () => {
+    const cap = { most: 2_000, of: 'runs' } as const;
+    const read = {
+      runs: [runOf('run_1', NOW, DIGEST_SHAPE)],
+      cut: { cap, completeSince: new Date(NOW.getTime() - DAY_MS) },
+    };
+
+    expect(setupTimesReadOf(read, since)).toEqual({ kind: 'cut', cap });
+    expect(setupTimesReadOf(read, new Date(NOW.getTime() - DAY_MS)).kind).toBe(
+      'read',
+    );
   });
 });

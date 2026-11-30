@@ -11,7 +11,7 @@ import {
   runDigestOf,
   undigestibleDigestOf,
 } from '@maintenance/domain/services/run-digests';
-import { RUN_DIGEST_RETENTION_MS } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
+import { RUN_DIGEST_RETENTION_MS } from '@maintenance/domain/services/usage-detectors/digest-detection';
 import type {
   RecordedTaskAttempt,
   TrailRead,

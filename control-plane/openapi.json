@@ -36850,6 +36850,7 @@
           "checks-after-hand-over",
           "failing-tool-call",
           "ineffective-memory",
+          "retry-loop",
           "slow-setup"
         ]
       },

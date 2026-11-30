@@ -5180,7 +5180,7 @@ export type UsageSettlingByTimeResponseDto = {
   settlesAt: string;
 };
 
-export type UsageDetector = 'cost-outlier' | 'unused-skill' | 'context-pressure' | 'hand-off-bounce' | 'checks-after-hand-over' | 'failing-tool-call' | 'ineffective-memory' | 'slow-setup';
+export type UsageDetector = 'cost-outlier' | 'unused-skill' | 'context-pressure' | 'hand-off-bounce' | 'checks-after-hand-over' | 'failing-tool-call' | 'ineffective-memory' | 'retry-loop' | 'slow-setup';
 
 export type UsageFactResponseDto = {
   label: string;

@@ -827,11 +827,13 @@ export class JournalBuilder {
         ? [this.trailCallOf(step, itemAt(positions, index) ?? 0)]
         : [],
     );
-    const delegated = [...this.#subagents.values()].flatMap(({ at, journal }) =>
-      journal.trail().calls.map((call) => ({
-        ...call,
-        step: itemAt(positions, at) ?? 0,
-      })),
+    const delegated = [...this.#subagents.entries()].flatMap(
+      ([subagentId, { at, journal }]) =>
+        journal.trail().calls.map((call) => ({
+          ...call,
+          subagentId: call.subagentId ?? subagentId,
+          step: itemAt(positions, at) ?? 0,
+        })),
     );
 
     return {
@@ -884,8 +886,11 @@ export class JournalBuilder {
   private spending(): TrailSpend[] {
     return inTimeOrder([
       ...this.#spending,
-      ...[...this.#subagents.values()].flatMap(({ journal }) =>
-        journal.spending(),
+      ...[...this.#subagents.entries()].flatMap(([subagentId, { journal }]) =>
+        journal.spending().map((spend) => ({
+          ...spend,
+          subagentId: spend.subagentId ?? subagentId,
+        })),
       ),
     ]);
   }
@@ -895,11 +900,13 @@ export class JournalBuilder {
 
     return {
       step: position,
+      subagentId: null,
       server: tool.server,
       tool: tool.tool,
       kind: step.tool,
       title: step.text,
       input: trailInput(step.input),
+      inputCut: step.input !== null && step.input.length > TRAIL_CUT.limit,
       output: step.trailDetail ?? step.trailOutput,
       ending: callEndingOf(
         step.status,
@@ -977,6 +984,7 @@ export class JournalBuilder {
     this.#spending.push({
       at,
       session,
+      subagentId: null,
       cost: cost && { amount: cost.amount, currency: cost.currency },
     });
   }

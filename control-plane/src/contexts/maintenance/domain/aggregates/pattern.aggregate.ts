@@ -21,6 +21,7 @@ import {
 import {
   COMEBACK_TIMES,
   comebackMeasureOf,
+  DAY_MS,
   USAGE_DETECTOR_RULES,
   type UsageDetector,
 } from '@maintenance/domain/value-objects/usage-detector';
@@ -35,8 +36,6 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 const READY_CORRECTIONS = 3;
 

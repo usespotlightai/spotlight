@@ -277,6 +277,21 @@ export interface SetupTimeColumn {
   }[];
 }
 
+export interface ToolLoopColumn {
+  readonly tool: string;
+  readonly command: string | null;
+  readonly input: string | null;
+  readonly inputKey: string;
+  readonly occurrences: number;
+  readonly longest: number;
+  readonly calls: number;
+  readonly at: string;
+  readonly cost: {
+    readonly amount: number;
+    readonly currency: string;
+  } | null;
+}
+
 export const runDigestState = pgEnum('run_digest_state', RUN_DIGEST_STATES);
 
 export const runDigest = pgTable(
@@ -293,6 +308,11 @@ export const runDigest = pgTable(
     failures: jsonb('failures').$type<readonly ToolFailureColumn[]>().notNull(),
     droppedKinds: integer('dropped_kinds').notNull().default(0),
     setup: jsonb('setup').$type<SetupTimeColumn>(),
+    loops: jsonb('loops')
+      .$type<readonly ToolLoopColumn[]>()
+      .notNull()
+      .default([]),
+    droppedLoopKinds: integer('dropped_loop_kinds').notNull().default(0),
     digestedAt: timestamptz('digested_at').notNull(),
     version: integer('version').notNull().default(0),
   },

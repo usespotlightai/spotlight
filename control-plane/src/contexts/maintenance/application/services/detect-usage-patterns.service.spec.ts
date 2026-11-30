@@ -1,10 +1,6 @@
 import { UsageReadCutError } from '@maintenance/application/errors/usage-read-cut.error';
 import { UsageReadUnreadError } from '@maintenance/application/errors/usage-read-unread.error';
 import type {
-  FailedToolCallsPort,
-  FailedToolCallsRead,
-} from '@maintenance/application/ports/failed-tool-calls.port';
-import type {
   HandOffsPort,
   SentBackRead,
   TaskRunsRead,
@@ -17,7 +13,10 @@ import type {
   LinesPort,
   MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
-import type { SetupTimesPort } from '@maintenance/application/ports/setup-times.port';
+import type {
+  UsageDigestsPort,
+  UsageDigestsRead,
+} from '@maintenance/application/ports/usage-digests.port';
 import type { UsageMemoriesPort } from '@maintenance/application/ports/usage-memories.port';
 import type {
   LatestRunsRead,
@@ -29,13 +28,26 @@ import type { WorkPort } from '@maintenance/application/ports/work.port';
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import {
+  RunDigest,
+  type RunDigestState,
+  type ToolFailure,
+  type ToolLoop,
+} from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import type {
+  RunIdentity,
+  RecordedRun,
+} from '@maintenance/domain/value-objects/digest-read';
+import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import type { FailedCheck } from '@maintenance/domain/value-objects/failed-check';
 import type { FailedToolCall } from '@maintenance/domain/value-objects/failed-tool-call';
 import type { HandOffRun } from '@maintenance/domain/value-objects/hand-off-run';
+import type { LoopedToolCall } from '@maintenance/domain/value-objects/looped-tool-call';
+import type { SetupTime } from '@maintenance/domain/value-objects/setup-time';
 import type {
   MemoryReview,
   UsageMemory,
@@ -163,9 +175,11 @@ const detection = (input: {
   checksCut?: boolean;
   checkReads?: Pick<FailedChecksRead, 'after' | 'until'>[];
   toolFailures?: Readonly<Record<string, readonly FailedToolCall[]>>;
-  toolCallsCut?: boolean | 'runs without a digest';
-  toolCallsUnread?: number;
-  toolCallReads?: FailedToolCallsRead[];
+  digestsCut?: true | Date | 'runs without a digest';
+  setupRuns?: Readonly<Record<string, readonly RunIdentity[]>>;
+  digestsUnread?: number;
+  digestReads?: UsageDigestsRead[];
+  toolLoops?: Readonly<Record<string, readonly LoopedToolCall[]>>;
   line?: MaintainedLine;
   reported?: unknown[];
   reads?: [UsageRunsPlace, LatestRunsRead][];
@@ -279,46 +293,55 @@ const detection = (input: {
           };
     },
   };
-  const toolCalls: FailedToolCallsPort = {
-    failedBetween: async (place, read) => {
-      input.toolCallReads?.push(read);
-      if (input.toolCallsCut === 'runs without a digest') {
-        return { kind: 'undigested' };
-      }
-
-      if (input.toolCallsCut === true) {
-        return { kind: 'cut', cap: { most: read.runs, of: 'runs' } };
-      }
-
-      const failures = (
-        input.toolFailures?.[place.stationId.value] ?? []
-      ).filter(
-        (each) =>
-          each.beganAt.getTime() > read.after.getTime() &&
-          each.beganAt.getTime() <= read.until.getTime(),
-      );
+  const digests: UsageDigestsPort = {
+    between: async (place, read) => {
+      input.digestReads?.push(read);
+      const station = place.stationId.value;
+      const within = (each: RunIdentity) =>
+        each.beganAt.getTime() > read.after.getTime() &&
+        each.beganAt.getTime() <= read.until.getTime();
       const unreadAt = new Date(read.until.getTime() - HOUR_MS);
+      const unread = (index: number): RunIdentity => ({
+        runId: RunId.of(`run_unread_${index}`),
+        taskId: TaskId.of('task_unread'),
+        beganAt: unreadAt,
+      });
+      const runs: RecordedRun[] = [
+        ...(input.toolFailures?.[station] ?? [])
+          .filter(within)
+          .map((each) =>
+            recordedRunOf(each, { failures: [toolFailureOf(each)] }),
+          ),
+        ...(input.toolLoops?.[station] ?? [])
+          .filter(within)
+          .map((each) => recordedRunOf(each, { loops: [toolLoopOf(each)] })),
+        ...(input.setupRuns?.[station] ?? [])
+          .filter(within)
+          .map((each) => recordedRunOf(each, { setup: SLOW_SETUP })),
+        ...Array.from({ length: input.digestsUnread ?? 0 }, (_, index) =>
+          recordedRunOf(unread(index), { state: 'unreadable' }),
+        ),
+        ...(input.digestsCut === 'runs without a digest'
+          ? [{ ...unread(-1), attempts: [1], digests: [] }]
+          : []),
+      ];
 
-      return {
-        kind: 'read',
-        runs: [
-          ...failures.map((each) => ({
-            beganAt: each.beganAt,
-            attempts: 1,
-            unread: 0,
-          })),
-          ...Array.from({ length: input.toolCallsUnread ?? 0 }, () => ({
-            beganAt: unreadAt,
-            attempts: 1,
-            unread: 1,
-          })),
-        ],
-        failures,
-      };
+      const completeSince =
+        input.digestsCut === true
+          ? read.until
+          : input.digestsCut instanceof Date
+            ? input.digestsCut
+            : null;
+
+      return completeSince
+        ? {
+            runs: runs.filter(
+              (each) => each.beganAt.getTime() >= completeSince.getTime(),
+            ),
+            cut: { cap: { most: read.runs, of: 'runs' }, completeSince },
+          }
+        : { runs, cut: null };
     },
-  };
-  const setupTimes: SetupTimesPort = {
-    timedBetween: async () => ({ kind: 'read', runs: [] }),
   };
   const work = partial<WorkPort>({
     taskNames: async (taskIds) =>
@@ -330,8 +353,7 @@ const detection = (input: {
     runs,
     handOffs,
     checks,
-    toolCalls,
-    setupTimes,
+    digests,
     memories,
     corrections,
     work,
@@ -1403,7 +1425,7 @@ describe('detecting failing tool calls', () => {
 
   it('adds one codebase pattern per failing call and error kind of a station, reading each station once back 14 days', async () => {
     const patterns = new Patterns();
-    const toolCallReads: FailedToolCallsRead[] = [];
+    const digestReads: UsageDigestsRead[] = [];
 
     await detection({
       patterns,
@@ -1419,7 +1441,7 @@ describe('detecting failing tool calls', () => {
           ...failedCallsOn(['task_a', 'task_b'], (i) => 30 + i, 'Killed'),
         ],
       },
-      toolCallReads,
+      digestReads,
     }).sweep();
 
     const found = toolCallPatterns(patterns);
@@ -1431,19 +1453,9 @@ describe('detecting failing tool calls', () => {
       'Implementation runs fail npm test on 3 tasks in 14 days: Error: Cannot find module "vitest"',
       'Implementation runs fail npm test on 3 tasks in 14 days: Timed out',
     ]);
-    expect(toolCallReads).toEqual([
-      {
-        after: new Date(NOW.getTime() - 14 * DAY_MS),
-        until: NOW,
-        runs: 2_000,
-        shape: 5,
-      },
-      {
-        after: new Date(NOW.getTime() - 14 * DAY_MS),
-        until: NOW,
-        runs: 2_000,
-        shape: 5,
-      },
+    expect(digestReads).toEqual([
+      { after: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW, runs: 2_000 },
+      { after: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW, runs: 2_000 },
     ]);
   });
 
@@ -1469,19 +1481,22 @@ describe('detecting failing tool calls', () => {
       runs: {},
       line: { ...LINE, stations: [BUILD] },
       toolFailures: { station_build: three() },
-      toolCallsCut: true,
+      digestsCut: true,
       reported,
     }).sweep();
 
     expect(toolCallPatterns(patterns)).toEqual([]);
-    expect(reported).toEqual([
-      new UsageReadCutError({
-        detector: 'failing-tool-call',
-        lineId: 'line_1',
-        stationId: 'station_build',
-        cap: { most: 2_000, of: 'runs' },
-      }),
-    ]);
+    expect(reported).toEqual(
+      (['failing-tool-call', 'retry-loop', 'slow-setup'] as const).map(
+        (detector) =>
+          new UsageReadCutError({
+            detector,
+            lineId: 'line_1',
+            stationId: 'station_build',
+            cap: { most: 2_000, of: 'runs' },
+          }),
+      ),
+    );
 
     await detection({
       patterns,
@@ -1499,7 +1514,7 @@ describe('detecting failing tool calls', () => {
     await detection({
       patterns,
       runs: {},
-      toolCallsCut: true,
+      digestsCut: true,
       now: new Date(NOW.getTime() + 5 * DAY_MS),
     }).sweep();
     expect(patterns.stored.get(found.key)).toBe(fixing);
@@ -1507,10 +1522,69 @@ describe('detecting failing tool calls', () => {
     await detection({
       patterns,
       runs: {},
-      toolCallsCut: true,
+      digestsCut: true,
       now: new Date(NOW.getTime() + 14 * DAY_MS),
     }).sweep();
     expect(patterns.stored.has(found.key)).toBe(false);
+  });
+
+  it('keeps reading failing tool calls and loops in full when a slow-setup pattern fixing far back cuts the one read of the station', async () => {
+    const reported: unknown[] = [];
+    const patterns = new Patterns();
+    const fixedAt = new Date(NOW.getTime() - 25 * DAY_MS);
+    const setupRuns = {
+      station_build: Array.from({ length: 12 }, (_, index) => ({
+        runId: RunId.of(`run_setup_${index}`),
+        taskId: TaskId.of(`task_setup_${index % 3}`),
+        beganAt: new Date(fixedAt.getTime() - (index + 1) * HOUR_MS),
+      })),
+    };
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      setupRuns,
+      now: fixedAt,
+    }).sweep();
+    const slow = [...patterns.stored.values()].find(
+      (each) =>
+        each.evidence.source === 'usage' &&
+        each.evidence.detector === 'slow-setup',
+    );
+    if (!slow) {
+      throw new Error('no slow-setup pattern');
+    }
+    patterns.stored.set(slow.key, slow.filed({ kind: 'team' }, fixedAt));
+    const digestReads: UsageDigestsRead[] = [];
+
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      toolFailures: { station_build: three() },
+      toolLoops: {
+        station_build: loopsOn(['task_a', 'task_b', 'task_c'], (i) => 40 + i),
+      },
+      digestsCut: new Date(NOW.getTime() - 20 * DAY_MS),
+      digestReads,
+      reported,
+    }).sweep();
+
+    expect(digestReads.map((each) => each.after)).toEqual([fixedAt]);
+    expect(toolCallPatterns(patterns).map((each) => each.state)).toEqual([
+      'surfaced',
+    ]);
+    expect(loopPatterns(patterns).map((each) => each.state)).toEqual([
+      'surfaced',
+    ]);
+    expect(reported).toEqual([
+      new UsageReadCutError({
+        detector: 'slow-setup',
+        lineId: 'line_1',
+        stationId: 'station_build',
+        cap: { most: 2_000, of: 'runs' },
+      }),
+    ]);
   });
 
   it('measures nothing at a station with a run attempt not yet digested, and reports nothing, since the digests catch up', async () => {
@@ -1521,7 +1595,7 @@ describe('detecting failing tool calls', () => {
       runs: {},
       line: { ...LINE, stations: [BUILD] },
       toolFailures: { station_build: three() },
-      toolCallsCut: 'runs without a digest',
+      digestsCut: 'runs without a digest',
       reported,
     }).sweep();
 
@@ -1537,20 +1611,23 @@ describe('detecting failing tool calls', () => {
       runs: {},
       line: { ...LINE, stations: [BUILD] },
       toolFailures: { station_build: three() },
-      toolCallsUnread: 2,
+      digestsUnread: 2,
       reported,
     }).sweep();
 
     expect(toolCallPatterns(patterns)).toEqual([]);
-    expect(reported).toEqual([
-      new UsageReadUnreadError({
-        detector: 'failing-tool-call',
-        lineId: 'line_1',
-        stationId: 'station_build',
-        counts: { attempts: 5, unread: 2 },
-        mostUnread: 0.25,
-      }),
-    ]);
+    expect(reported).toEqual(
+      (['failing-tool-call', 'retry-loop'] as const).map(
+        (detector) =>
+          new UsageReadUnreadError({
+            detector,
+            lineId: 'line_1',
+            stationId: 'station_build',
+            counts: { attempts: 5, unread: 2 },
+            mostUnread: 0.25,
+          }),
+      ),
+    );
     expect(String(reported[0])).toContain(
       'could not read 2 of 5 run attempts (40%), more than the 25% it allows',
     );
@@ -1571,17 +1648,17 @@ describe('detecting failing tool calls', () => {
     const later = (days: number) => new Date(NOW.getTime() + days * DAY_MS);
     const afterFix = (tasks: readonly string[]) =>
       failedCallsOn(tasks, (index) => -24 * (index + 1));
-    const toolCallReads: FailedToolCallsRead[] = [];
+    const digestReads: UsageDigestsRead[] = [];
 
     patterns.stored.set(found.key, fixing);
     await detection({
       patterns,
       runs: {},
       toolFailures: { station_build: three() },
-      toolCallReads,
+      digestReads,
       line: { ...LINE, stations: [BUILD] },
     }).sweep();
-    expect(toolCallReads[0]?.after).toEqual(fixedAt);
+    expect(digestReads[0]?.after).toEqual(fixedAt);
     expect(patterns.stored.get(found.key)?.state).toBe('resolved');
 
     const fixedNow = found
@@ -1947,5 +2024,161 @@ describe('detecting memories with no effect', () => {
       dismissal: { by: MAYA, until: HELD_UNTIL },
     });
     expect(patterns.stored.get(REVIEW_KEY)?.state).toBe('watching');
+  });
+});
+
+const recordedRunOf = (
+  run: RunIdentity,
+  change: {
+    readonly state?: RunDigestState;
+    readonly failures?: readonly ToolFailure[];
+    readonly loops?: readonly ToolLoop[];
+    readonly setup?: SetupTime;
+  },
+): RecordedRun => ({
+  runId: run.runId,
+  taskId: run.taskId,
+  beganAt: run.beganAt,
+  attempts: [1],
+  digests: [
+    RunDigest.of({
+      runId: run.runId,
+      attempt: 1,
+      workspaceId: LINE.workspaceId,
+      teamId: LINE.teamId,
+      taskId: run.taskId,
+      recordedAt: run.beganAt,
+      state: change.state ?? 'digested',
+      shape: DIGEST_SHAPE,
+      failures: change.failures ?? [],
+      droppedKinds: 0,
+      loops: change.loops ?? [],
+      droppedLoopKinds: 0,
+      setup: change.setup ?? null,
+      digestedAt: run.beganAt,
+    }),
+  ],
+});
+
+const toolFailureOf = (failed: FailedToolCall): ToolFailure => ({
+  tool: failed.tool,
+  command: failed.command,
+  errorKind: failed.errorKind,
+  errorLine: failed.errorLine,
+  calls: failed.calls,
+  at: failed.failedAt,
+  output: failed.output,
+  stepsAfter: failed.stepsAfter,
+  costAfter: failed.costAfter,
+});
+
+const SLOW_SETUP: SetupTime = {
+  setupMs: 80_000,
+  wallMs: 100_000,
+  steps: [{ name: 'setup', ms: 80_000 }],
+};
+
+const toolLoopOf = (looped: LoopedToolCall): ToolLoop => ({
+  tool: looped.tool,
+  command: looped.command,
+  input: looped.input,
+  inputKey: looped.input ?? '',
+  occurrences: looped.occurrences,
+  longest: looped.longest,
+  calls: looped.calls,
+  at: looped.loopedAt,
+  cost: looped.cost,
+});
+
+const loopsOn = (
+  tasks: readonly string[],
+  hoursAgo: (index: number) => number,
+  command = 'npm test',
+): LoopedToolCall[] =>
+  tasks.map((task, index) => {
+    made += 1;
+    const beganAt = new Date(NOW.getTime() - hoursAgo(index) * HOUR_MS);
+
+    return {
+      runId: RunId.of(`run_${String(made).padStart(4, '0')}`),
+      taskId: TaskId.of(task),
+      beganAt,
+      loopedAt: beganAt,
+      tool: 'Bash',
+      command,
+      input: JSON.stringify({ command }),
+      occurrences: 1,
+      longest: 4,
+      calls: 4,
+      cost: { amount: 0.08, currency: 'USD' },
+    };
+  });
+
+const loopPatterns = (patterns: Patterns): Pattern[] =>
+  [...patterns.stored.values()].filter(
+    (each) =>
+      each.evidence.source === 'usage' &&
+      each.evidence.detector === 'retry-loop',
+  );
+
+describe('detecting retry loops', () => {
+  it('adds one codebase pattern per looped tool call of a station, reading the digests of each station once back 14 days for both digest detectors', async () => {
+    const patterns = new Patterns();
+    const digestReads: UsageDigestsRead[] = [];
+
+    await detection({
+      patterns,
+      runs: {},
+      toolLoops: {
+        station_build: [
+          ...loopsOn(['task_a', 'task_b', 'task_c'], (i) => 10 + i),
+          ...loopsOn(['task_a', 'task_b'], (i) => 20 + i, 'git status'),
+        ],
+      },
+      digestReads,
+    }).sweep();
+
+    const found = loopPatterns(patterns);
+    expect(found.map((each) => [each.type, each.state, each.summary])).toEqual([
+      [
+        'codebase',
+        'surfaced',
+        'Implementation runs repeat npm test up to 4 times in a row on 3 tasks in 14 days',
+      ],
+    ]);
+    expect(digestReads).toEqual([
+      { after: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW, runs: 2_000 },
+      { after: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW, runs: 2_000 },
+    ]);
+  });
+
+  it('reports a station with too many unread attempts as unread for both digest detectors, from one read, and measures nothing there', async () => {
+    const reported: unknown[] = [];
+    const patterns = new Patterns();
+
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      toolLoops: {
+        station_build: loopsOn(['task_a', 'task_b', 'task_c'], (i) => 10 + i),
+      },
+      digestsUnread: 2,
+      reported,
+    }).sweep();
+
+    expect(loopPatterns(patterns)).toEqual([]);
+    expect(reported).toEqual(
+      (['failing-tool-call', 'retry-loop'] as const).map(
+        (detector) =>
+          new UsageReadUnreadError({
+            detector,
+            lineId: 'line_1',
+            stationId: 'station_build',
+            counts: { attempts: 5, unread: 2 },
+            mostUnread: 0.25,
+          }),
+      ),
+    );
   });
 });

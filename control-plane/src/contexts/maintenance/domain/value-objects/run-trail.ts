@@ -1,3 +1,4 @@
+import { firstOf } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -8,6 +9,27 @@ export interface SpentCost {
   readonly currency: string;
 }
 
+const MICRO = 1_000_000;
+
+export const addedCosts = (
+  costs: readonly (SpentCost | null)[],
+): SpentCost | null => {
+  const currencies = new Set(costs.map((each) => each?.currency ?? null));
+  const currency = firstOf([...currencies]);
+
+  const amount =
+    Math.round(
+      costs.reduce((sum, each) => sum + (each?.amount ?? 0), 0) * MICRO,
+    ) / MICRO;
+
+  return currencies.size !== 1 ||
+    currency === null ||
+    currency === undefined ||
+    !Number.isFinite(amount)
+    ? null
+    : { amount, currency };
+};
+
 export interface CallOutput {
   readonly head: string;
   readonly omittedLines: number;
@@ -17,11 +39,13 @@ export interface CallOutput {
 
 export interface TrailCall {
   readonly step: number;
+  readonly subagentId: string | null;
   readonly server: string | null;
   readonly tool: string;
   readonly kind: string | null;
   readonly title: string;
   readonly input: string | null;
+  readonly inputCut: boolean;
   readonly output: CallOutput | null;
   readonly failed: boolean;
   readonly startedAt: Date;
@@ -30,6 +54,7 @@ export interface TrailCall {
 export interface TrailSpend {
   readonly at: Date;
   readonly session: string;
+  readonly subagentId: string | null;
   readonly cost: SpentCost | null;
 }
 

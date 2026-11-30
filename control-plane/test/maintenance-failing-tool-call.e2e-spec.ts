@@ -1,10 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
 import {
-  FAILED_TOOL_CALLS,
-  type FailedToolCallsPort,
-} from '@maintenance/application/ports/failed-tool-calls.port';
-import {
   LINES,
   type LinesPort,
   type MaintainedLine,
@@ -13,6 +9,12 @@ import {
   RUN_TRAILS,
   type RunTrailsPort,
 } from '@maintenance/application/ports/run-trails.port';
+import {
+  USAGE_DIGESTS,
+  type UsageDigestsPort,
+  type UsageDigestsRead,
+} from '@maintenance/application/ports/usage-digests.port';
+import type { UsageRunsPlace } from '@maintenance/application/ports/usage-runs.port';
 import {
   type CorrectedTask,
   type FiledMaintenanceTask,
@@ -23,16 +25,17 @@ import { DetectUsagePatterns } from '@maintenance/application/services/detect-us
 import { DigestRuns } from '@maintenance/application/services/digest-runs.service';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { PurgeRunDigests } from '@maintenance/application/services/purge-run-digests.service';
-import {
-  DIGEST_SHAPE,
-  RunDigest,
-} from '@maintenance/domain/aggregates/run-digest.aggregate';
+import { RunDigest } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import {
   RUN_DIGESTS,
   type RunDigestRepository,
 } from '@maintenance/domain/repositories/run-digest.repository';
-import { FAILING_TOOL_CALL_DIGEST_SHAPE } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
+import type { DigestDetection } from '@maintenance/domain/services/usage-detectors/digest-detection';
+import { FAILING_TOOL_CALL_DETECTION } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
+import { RETRY_LOOP_DETECTION } from '@maintenance/domain/services/usage-detectors/retry-loop';
+import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import type { ToolCallsRead } from '@maintenance/domain/value-objects/failed-tool-call';
+import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
@@ -77,6 +80,14 @@ const ADMIN_TOKEN = `admin.${randomUUID()}`;
 const HOUR_MS = 60 * 60 * 1000;
 
 const DAY_MS = 24 * HOUR_MS;
+
+const readerOf = <Item>(
+  digests: UsageDigestsPort,
+  detection: DigestDetection<Item>,
+) => ({
+  between: async (place: UsageRunsPlace, read: UsageDigestsRead) =>
+    detection.readOf(await digests.between(place, read), read.after),
+});
 
 const countsOf = (read: ToolCallsRead) =>
   read.kind === 'read'
@@ -634,22 +645,21 @@ describe('maintenance from a tool call that fails in the runs', () => {
   }, 120_000);
 
   it('reads a station as cut once the window holds more runs than it reads, and as undigested while a run attempt with recorded usage has no digest yet', async () => {
-    const calls = app.get<FailedToolCallsPort>(FAILED_TOOL_CALLS);
+    const calls = readerOf(
+      app.get<UsageDigestsPort>(USAGE_DIGESTS),
+      FAILING_TOOL_CALL_DETECTION,
+    );
     const place = {
       workspaceId: team.workspaceId,
       teamId: team.teamId,
       stationId: StationId.of(stationId),
     };
-    const window = {
-      after: new Date(0),
-      until: clock.now(),
-      shape: FAILING_TOOL_CALL_DIGEST_SHAPE,
-    };
-    const all = await calls.failedBetween(place, { ...window, runs: 100 });
+    const window = { after: new Date(0), until: clock.now() };
+    const all = await calls.between(place, { ...window, runs: 100 });
 
     expect(all.kind).toBe('read');
     expect(countsOf(all)).toEqual({ attempts: 8, unread: 1 });
-    const failures = all.kind === 'read' ? all.failures : [];
+    const failures = all.kind === 'read' ? all.items : [];
     expect(failures.map((each) => each.taskId.value).sort()).toEqual([
       'task_a',
       'task_b',
@@ -657,27 +667,27 @@ describe('maintenance from a tool call that fails in the runs', () => {
       'task_e',
       'task_f',
     ]);
-    expect(await calls.failedBetween(place, { ...window, runs: 6 })).toEqual({
+    expect(await calls.between(place, { ...window, runs: 6 })).toEqual({
       kind: 'cut',
       cap: { most: 6, of: 'runs' },
     });
-    expect(
-      (await calls.failedBetween(place, { ...window, runs: 7 })).kind,
-    ).toBe('read');
+    expect((await calls.between(place, { ...window, runs: 7 })).kind).toBe(
+      'read',
+    );
 
     await ranTask({
       taskId: 'task_g',
       beganAt: new Date(clock.now().getTime() - HOUR_MS),
       events: failingMigration(),
     });
-    expect(await calls.failedBetween(place, { ...window, runs: 100 })).toEqual({
+    expect(await calls.between(place, { ...window, runs: 100 })).toEqual({
       kind: 'undigested',
     });
 
     await rebuiltAll(200);
-    expect(
-      (await calls.failedBetween(place, { ...window, runs: 100 })).kind,
-    ).toBe('read');
+    expect((await calls.between(place, { ...window, runs: 100 })).kind).toBe(
+      'read',
+    );
   });
 
   it('digests only the attempts of the last 30 days, and purges the digests recorded before them', async () => {
@@ -705,6 +715,8 @@ describe('maintenance from a tool call that fails in the runs', () => {
         shape: DIGEST_SHAPE,
         failures: [],
         droppedKinds: 0,
+        loops: [],
+        droppedLoopKinds: 0,
         setup: null,
         digestedAt: clock.now(),
       }),
@@ -742,7 +754,10 @@ describe('maintenance from a tool call that fails in the runs', () => {
     expect(await digestsOf([runId])).toEqual([]);
   });
   it('keeps an undigestible digest of an attempt whose trail cannot be built, counts it as not read, and digests it once it can be built', async () => {
-    const calls = app.get<FailedToolCallsPort>(FAILED_TOOL_CALLS);
+    const calls = readerOf(
+      app.get<UsageDigestsPort>(USAGE_DIGESTS),
+      FAILING_TOOL_CALL_DETECTION,
+    );
     const place = {
       workspaceId: team.workspaceId,
       teamId: team.teamId,
@@ -751,7 +766,6 @@ describe('maintenance from a tool call that fails in the runs', () => {
     const window = {
       after: new Date(clock.now().getTime() - 2 * HOUR_MS),
       until: clock.now(),
-      shape: FAILING_TOOL_CALL_DIGEST_SHAPE,
     };
 
     for (const each of ['task_ok_1', 'task_ok_2', 'task_ok_3']) {
@@ -763,7 +777,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
 
     await rebuiltAll(200);
     const before = countsOf(
-      await calls.failedBetween(place, { ...window, runs: 100 }),
+      await calls.between(place, { ...window, runs: 100 }),
     );
 
     if (before === null) {
@@ -795,7 +809,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
       { attempt: 1, state: 'undigestible', failures: [] },
     ]);
     expect(
-      countsOf(await calls.failedBetween(place, { ...window, runs: 100 })),
+      countsOf(await calls.between(place, { ...window, runs: 100 })),
     ).toEqual({
       attempts: before.attempts + 1,
       unread: before.unread + 1,
@@ -814,8 +828,11 @@ describe('maintenance from a tool call that fails in the runs', () => {
     ).toBe(0);
   });
 
-  it('counts a digest of the shape its failures first had, reads one older than that as not yet digested, and rebuilds it to the current shape', async () => {
-    const calls = app.get<FailedToolCallsPort>(FAILED_TOOL_CALLS);
+  it('reads a digest below the shape a detector needs as not yet digested, so no failure counts under two kinds while the digests are rebuilt', async () => {
+    const calls = readerOf(
+      app.get<UsageDigestsPort>(USAGE_DIGESTS),
+      FAILING_TOOL_CALL_DETECTION,
+    );
     const place = {
       workspaceId: team.workspaceId,
       teamId: team.teamId,
@@ -824,7 +841,6 @@ describe('maintenance from a tool call that fails in the runs', () => {
     const window = {
       after: new Date(clock.now().getTime() - 2 * HOUR_MS),
       until: clock.now(),
-      shape: FAILING_TOOL_CALL_DIGEST_SHAPE,
     };
     const runId = await ranTask({
       taskId: 'task_reshaped',
@@ -833,23 +849,32 @@ describe('maintenance from a tool call that fails in the runs', () => {
     });
 
     await rebuiltAll(200);
-    expect(
-      (await calls.failedBetween(place, { ...window, runs: 100 })).kind,
-    ).toBe('read');
+    expect((await calls.between(place, { ...window, runs: 100 })).kind).toBe(
+      'read',
+    );
+
+    const loops = readerOf(
+      app.get<UsageDigestsPort>(USAGE_DIGESTS),
+      RETRY_LOOP_DETECTION,
+    );
+    const failingShape = USAGE_DETECTOR_RULES['failing-tool-call'].digestShape;
 
     await db
       .update(schema.runDigest)
-      .set({ shape: FAILING_TOOL_CALL_DIGEST_SHAPE })
+      .set({ shape: failingShape })
       .where(eq(schema.runDigest.runId, runId));
-    expect(
-      (await calls.failedBetween(place, { ...window, runs: 100 })).kind,
-    ).toBe('read');
+    expect((await calls.between(place, { ...window, runs: 100 })).kind).toBe(
+      'read',
+    );
+    expect(await loops.between(place, { ...window, runs: 100 })).toEqual({
+      kind: 'undigested',
+    });
 
     await db
       .update(schema.runDigest)
-      .set({ shape: FAILING_TOOL_CALL_DIGEST_SHAPE - 1 })
+      .set({ shape: failingShape - 1 })
       .where(eq(schema.runDigest.runId, runId));
-    expect(await calls.failedBetween(place, { ...window, runs: 100 })).toEqual({
+    expect(await calls.between(place, { ...window, runs: 100 })).toEqual({
       kind: 'undigested',
     });
 
@@ -865,9 +890,9 @@ describe('maintenance from a tool call that fails in the runs', () => {
         .from(schema.runDigest)
         .where(eq(schema.runDigest.runId, runId)),
     ).toEqual([{ state: 'digested', shape: DIGEST_SHAPE }]);
-    expect(
-      (await calls.failedBetween(place, { ...window, runs: 100 })).kind,
-    ).toBe('read');
+    expect((await calls.between(place, { ...window, runs: 100 })).kind).toBe(
+      'read',
+    );
   });
 
   it('digests an attempt the run retried before its usage reached maintenance, and keeps its failures when the shape changes', async () => {

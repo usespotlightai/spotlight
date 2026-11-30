@@ -1,22 +1,21 @@
 import { randomUUID } from 'node:crypto';
 
 import {
-  FAILED_TOOL_CALLS,
-  type FailedToolCallsPort,
-} from '@maintenance/application/ports/failed-tool-calls.port';
-import {
   LINES,
   type LinesPort,
   type MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
 import {
-  SETUP_TIMES,
-  type SetupTimesPort,
-} from '@maintenance/application/ports/setup-times.port';
+  USAGE_DIGESTS,
+  type UsageDigestsPort,
+  type UsageDigestsRead,
+} from '@maintenance/application/ports/usage-digests.port';
+import type { UsageRunsPlace } from '@maintenance/application/ports/usage-runs.port';
 import { WORK, type WorkPort } from '@maintenance/application/ports/work.port';
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
-import { FAILING_TOOL_CALL_DIGEST_SHAPE } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
-import { SLOW_SETUP_DIGEST_SHAPE } from '@maintenance/domain/services/usage-detectors/slow-setup';
+import { FAILING_TOOL_CALL_DETECTION } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
+import { setupTimesReadOf } from '@maintenance/domain/services/usage-detectors/slow-setup';
+import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
@@ -525,7 +524,11 @@ describe('maintenance from runs that spend most of their time in setup', () => {
   }, 120_000);
 
   it('reads a station as not yet digested while a run has no digest with setup times, while failing tool calls still count that digest', async () => {
-    const times = app.get<SetupTimesPort>(SETUP_TIMES);
+    const digests = app.get<UsageDigestsPort>(USAGE_DIGESTS);
+    const times = {
+      timedBetween: async (place: UsageRunsPlace, read: UsageDigestsRead) =>
+        setupTimesReadOf(await digests.between(place, read), read.after),
+    };
     const place = {
       workspaceId: team.workspaceId,
       teamId: team.teamId,
@@ -535,7 +538,6 @@ describe('maintenance from runs that spend most of their time in setup', () => {
       after: new Date(0),
       until: clock.now(),
       runs: 1_000,
-      shape: SLOW_SETUP_DIGEST_SHAPE,
     };
 
     expect((await times.timedBetween(place, window)).kind).toBe('read');
@@ -552,19 +554,18 @@ describe('maintenance from runs that spend most of their time in setup', () => {
     await rebuiltAll();
     await db
       .update(schema.runDigest)
-      .set({ shape: FAILING_TOOL_CALL_DIGEST_SHAPE })
+      .set({
+        shape: USAGE_DETECTOR_RULES['failing-tool-call'].digestShape,
+        setup: null,
+      })
       .where(eq(schema.runDigest.runId, runId));
     expect(await times.timedBetween(place, window)).toEqual({
       kind: 'undigested',
     });
     expect(
-      (
-        await app
-          .get<FailedToolCallsPort>(FAILED_TOOL_CALLS)
-          .failedBetween(place, {
-            ...window,
-            shape: FAILING_TOOL_CALL_DIGEST_SHAPE,
-          })
+      FAILING_TOOL_CALL_DETECTION.readOf(
+        await digests.between(place, window),
+        window.after,
       ).kind,
     ).toBe('read');
 

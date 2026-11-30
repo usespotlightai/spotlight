@@ -1,22 +1,30 @@
 import {
   DIGEST_LIMITS,
+  LOOP_LENGTH,
   RunDigest,
   type ToolFailure,
+  type ToolLoop,
   toolFailureKeyOf,
+  toolLoopKeyOf,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import {
+  inputKeyOf,
+  shownInputOf,
+} from '@maintenance/domain/services/call-input-keys';
 import {
   callErrorOf,
   plainLinesOf,
 } from '@maintenance/domain/services/error-kinds';
-import type {
-  AttemptTrail,
-  CallOutput,
-  RecordedTaskAttempt,
-  SpentCost,
-  TrailAttempt,
-  TrailCall,
-  TrailSpend,
-  TrailTiming,
+import {
+  addedCosts,
+  type AttemptTrail,
+  type CallOutput,
+  type RecordedTaskAttempt,
+  type SpentCost,
+  type TrailAttempt,
+  type TrailCall,
+  type TrailSpend,
+  type TrailTiming,
 } from '@maintenance/domain/value-objects/run-trail';
 import type { SetupTime } from '@maintenance/domain/value-objects/setup-time';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
@@ -262,14 +270,19 @@ const isKnownCost = (cost: SpentCost | null | undefined): cost is SpentCost =>
   cost.amount >= 0 &&
   nonEmpty(cost.currency.trim());
 
-const costAfterOf = (
+const costBetween = (
   spending: readonly TrailSpend[],
-  at: Date,
+  from: Date,
+  until: Date | null,
 ): SpentCost | null => {
   const timed = spending.filter((each) => isTime(each.at));
-  const atEnd = latestBySession(timed);
+  const atEnd = latestBySession(
+    until === null
+      ? timed
+      : timed.filter((each) => each.at.getTime() <= until.getTime()),
+  );
   const before = latestBySession(
-    timed.filter((each) => each.at.getTime() <= at.getTime()),
+    timed.filter((each) => each.at.getTime() <= from.getTime()),
   );
   const sessions = [...atEnd.keys()];
   const ends = sessions.map((each) => atEnd.get(each));
@@ -328,7 +341,7 @@ const failureOf = (input: {
   stepsAfter: countOf(
     countOf(input.attempt.steps) - 1 - countOf(input.call.step),
   ),
-  costAfter: costAfterOf(input.attempt.spending, input.startedAt),
+  costAfter: costBetween(input.attempt.spending, input.startedAt, null),
 });
 
 interface DigestedFailures {
@@ -365,6 +378,160 @@ const failuresOf = (
   }
 
   return { failures: [...failures.values()], droppedKinds: dropped.size };
+};
+
+interface TimedCall {
+  readonly call: TrailCall;
+  readonly tool: string;
+  readonly inputKey: string | null;
+  readonly startedAt: Date;
+  readonly nextAt: Date | null;
+}
+
+interface FoundLoop {
+  readonly first: TimedCall;
+  readonly length: number;
+  readonly until: Date;
+}
+
+const timeOf = (call: TrailCall, fallback: Date): Date =>
+  isTime(call.startedAt) ? call.startedAt : fallback;
+
+const timedCallOf = (
+  call: TrailCall,
+  next: TrailCall | undefined,
+  fallback: Date,
+): TimedCall => ({
+  call,
+  tool: toolOf(call),
+  inputKey: inputKeyOf({
+    input: call.input,
+    inputCut: call.inputCut,
+    shell: call.kind === SHELL_KIND,
+  }),
+  startedAt: timeOf(call, fallback),
+  nextAt: next === undefined ? null : timeOf(next, fallback),
+});
+
+const callsByAgentOf = (
+  attempt: TrailAttempt,
+  fallback: Date,
+): TimedCall[][] => {
+  const byAgent = new Map<string | null, TrailCall[]>();
+
+  for (const call of attempt.calls) {
+    byAgent.set(call.subagentId, [
+      ...(byAgent.get(call.subagentId) ?? []),
+      call,
+    ]);
+  }
+
+  return [...byAgent.values()].map((calls) =>
+    calls.map((call, index) =>
+      timedCallOf(call, itemAt(calls, index + 1), fallback),
+    ),
+  );
+};
+
+const repeats = (call: TimedCall, first: TimedCall): boolean =>
+  call.inputKey !== null &&
+  call.tool === first.tool &&
+  call.inputKey === first.inputKey;
+
+const foundLoopsOf = (calls: readonly TimedCall[]): FoundLoop[] => {
+  const found: FoundLoop[] = [];
+  let start = 0;
+
+  for (let index = 1; index <= calls.length; index += 1) {
+    const first = itemAt(calls, start);
+    const last = itemAt(calls, index - 1);
+    const next = itemAt(calls, index);
+
+    if (
+      first !== undefined &&
+      last !== undefined &&
+      (next === undefined || !repeats(next, first))
+    ) {
+      if (index - start >= LOOP_LENGTH) {
+        found.push({
+          first,
+          length: index - start,
+          until: last.nextAt ?? last.startedAt,
+        });
+      }
+
+      start = index;
+    }
+  }
+
+  return found;
+};
+
+const toolLoopOf = (
+  loop: FoundLoop & { readonly first: { readonly inputKey: string } },
+  attempt: TrailAttempt,
+): ToolLoop => {
+  const { first } = loop;
+
+  return {
+    tool: first.tool,
+    command:
+      first.call.kind === SHELL_KIND ? commandOf(first.call.input) : null,
+    input: shownInputOf(first.call.input),
+    inputKey: first.inputKey,
+    occurrences: 1,
+    longest: loop.length,
+    calls: loop.length,
+    at: first.startedAt,
+    cost: costBetween(
+      attempt.spending.filter(
+        (each) => each.subagentId === first.call.subagentId,
+      ),
+      first.startedAt,
+      loop.until,
+    ),
+  };
+};
+
+const isKeyed = (
+  loop: FoundLoop,
+): loop is FoundLoop & { readonly first: { readonly inputKey: string } } =>
+  loop.first.inputKey !== null;
+
+interface DigestedLoops {
+  readonly loops: readonly ToolLoop[];
+  readonly droppedLoopKinds: number;
+}
+
+const loopsOf = (attempt: TrailAttempt, fallback: Date): DigestedLoops => {
+  const loops = new Map<string, ToolLoop>();
+  const dropped = new Set<string>();
+  const found = callsByAgentOf(attempt, fallback)
+    .flatMap(foundLoopsOf)
+    .filter(isKeyed)
+    .sort((a, b) => a.first.startedAt.getTime() - b.first.startedAt.getTime());
+
+  for (const each of found) {
+    const loop = toolLoopOf(each, attempt);
+    const key = toolLoopKeyOf(loop);
+    const known = loops.get(key);
+
+    if (known) {
+      loops.set(key, {
+        ...known,
+        occurrences: known.occurrences + 1,
+        longest: Math.max(known.longest, loop.longest),
+        calls: known.calls + loop.calls,
+        cost: addedCosts([known.cost, loop.cost]),
+      });
+    } else if (loops.size < DIGEST_LIMITS.loops) {
+      loops.set(key, loop);
+    } else {
+      dropped.add(key);
+    }
+  }
+
+  return { loops: [...loops.values()], droppedLoopKinds: dropped.size };
 };
 
 const setupStepsOf = (timing: TrailTiming): SetupTime['steps'] => {
@@ -426,6 +593,8 @@ export const undigestibleDigestOf = (
     shape: digesting.shape,
     failures: [],
     droppedKinds: 0,
+    loops: [],
+    droppedLoopKinds: 0,
     setup: null,
     digestedAt: digesting.digestedAt,
   });
@@ -444,10 +613,17 @@ export const runDigestOf = (
     state: attempt.trail === null ? 'unreadable' : 'digested',
     shape: digesting.shape,
     ...(attempt.trail === null
-      ? { failures: [], droppedKinds: 0, setup: null }
+      ? {
+          failures: [],
+          droppedKinds: 0,
+          setup: null,
+          loops: [],
+          droppedLoopKinds: 0,
+        }
       : {
           ...failuresOf(attempt.trail, attempt.recordedAt),
           setup: setupOf(attempt.trail.timing),
+          ...loopsOf(attempt.trail, attempt.recordedAt),
         }),
     digestedAt: digesting.digestedAt,
   });

@@ -1,7 +1,7 @@
 import type { StoredRunDigest } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { RunDigestVersionConflictError } from '@maintenance/domain/exceptions/run-digest-version-conflict.error';
 import type { RunDigestRepository } from '@maintenance/domain/repositories/run-digest.repository';
-import { RUN_DIGEST_RETENTION_MS } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
+import { RUN_DIGEST_RETENTION_MS } from '@maintenance/domain/services/usage-detectors/digest-detection';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 

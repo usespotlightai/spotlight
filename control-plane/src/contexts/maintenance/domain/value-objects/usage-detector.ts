@@ -1,6 +1,7 @@
+import { DIGEST_PART_SHAPES } from '@maintenance/domain/value-objects/digest-shape';
 import type { PatternType } from '@maintenance/domain/value-objects/pattern-type';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+export const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const USAGE_RUNS_DETECTORS = [
   'cost-outlier',
@@ -16,6 +17,7 @@ export const USAGE_DETECTORS = [
   'checks-after-hand-over',
   'failing-tool-call',
   'ineffective-memory',
+  'retry-loop',
   'slow-setup',
 ] as const;
 
@@ -67,6 +69,23 @@ interface UsageRunsDetectorRule extends UsageDetectorRule {
   readonly settle: RunsSettleWindow;
 }
 
+export const DIGEST_DETECTORS = ['failing-tool-call', 'retry-loop'] as const;
+
+export type DigestDetector = (typeof DIGEST_DETECTORS)[number];
+
+interface DigestDetectorRule extends UsageDetectorRule {
+  readonly evidence: Required<UsageEvidenceMinimum>;
+  readonly settle: TimeSettleWindow;
+}
+
+export const DIGEST_READERS = [...DIGEST_DETECTORS, 'slow-setup'] as const;
+
+type DigestReader = (typeof DIGEST_READERS)[number];
+
+interface DigestReaderRule {
+  readonly digestShape: number;
+}
+
 export const USAGE_DETECTOR_RULES = {
   'cost-outlier': {
     type: 'station',
@@ -103,6 +122,7 @@ export const USAGE_DETECTOR_RULES = {
     subject: 'tool',
     evidence: { runs: 3, tasks: 3, mostUnread: 0.25 },
     settle: { kind: 'time', withinMs: 14 * DAY_MS },
+    digestShape: DIGEST_PART_SHAPES.failures,
   },
   'ineffective-memory': {
     type: 'memory',
@@ -110,15 +130,25 @@ export const USAGE_DETECTOR_RULES = {
     evidence: { runs: 10, tasks: 2 },
     settle: { kind: 'review' },
   },
+  'retry-loop': {
+    type: 'codebase',
+    subject: 'tool',
+    evidence: { runs: 3, tasks: 3, mostUnread: 0.25 },
+    settle: { kind: 'time', withinMs: 14 * DAY_MS },
+    digestShape: DIGEST_PART_SHAPES.loops,
+  },
   'slow-setup': {
     type: 'process',
     subject: 'none',
     evidence: { runs: 10, tasks: 3 },
     settle: { kind: 'runs', runs: 10, onNewConfigWithinMs: 0 },
     comebackAt: 75,
+    digestShape: DIGEST_PART_SHAPES.setup,
   },
 } as const satisfies Readonly<Record<UsageDetector, UsageDetectorRule>> &
-  Readonly<Record<UsageRunsDetector, UsageRunsDetectorRule>>;
+  Readonly<Record<UsageRunsDetector, UsageRunsDetectorRule>> &
+  Readonly<Record<DigestDetector, DigestDetectorRule>> &
+  Readonly<Record<DigestReader, DigestReaderRule>>;
 
 type RulesOf = typeof USAGE_DETECTOR_RULES;
 

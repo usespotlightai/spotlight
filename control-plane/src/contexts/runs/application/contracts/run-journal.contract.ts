@@ -121,11 +121,13 @@ export interface TrailOutput {
 
 export interface TrailCall {
   readonly step: number;
+  readonly subagentId: string | null;
   readonly server: string | null;
   readonly tool: string;
   readonly kind: string | null;
   readonly title: string;
   readonly input: string | null;
+  readonly inputCut: boolean;
   readonly output: TrailOutput | null;
   readonly ending: TrailCallEnding;
   readonly startedAt: Date;
@@ -134,6 +136,7 @@ export interface TrailCall {
 export interface TrailSpend {
   readonly at: Date;
   readonly session: string;
+  readonly subagentId: string | null;
   readonly cost: SpentCost | null;
 }
 

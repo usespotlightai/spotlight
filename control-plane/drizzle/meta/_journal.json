@@ -281,6 +281,13 @@
       "when": 1796065344065,
       "tag": "20261130190224_slow_setup_usage_detector",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796066634998,
+      "tag": "20261130192354_retry_loop_usage_detector",
+      "breakpoints": true
     }
   ]
 }

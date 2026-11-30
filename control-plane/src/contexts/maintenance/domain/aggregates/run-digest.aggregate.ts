@@ -1,4 +1,5 @@
 import { InvalidRunDigestError } from '@maintenance/domain/exceptions/invalid-run-digest.error';
+import { DIGEST_PART_SHAPES } from '@maintenance/domain/value-objects/digest-shape';
 import type { SpentCost } from '@maintenance/domain/value-objects/run-trail';
 import type { SetupTime } from '@maintenance/domain/value-objects/setup-time';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -7,7 +8,7 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-export const DIGEST_SHAPE = 6;
+export const LOOP_LENGTH = 3;
 
 export const DIGEST_LIMITS = {
   failures: 20,
@@ -16,6 +17,9 @@ export const DIGEST_LIMITS = {
   errorKind: 120,
   errorLine: 200,
   output: 600,
+  loops: 20,
+  input: 300,
+  inputKey: 300,
   setupSteps: 10,
   setupStep: 80,
 } as const;
@@ -40,6 +44,18 @@ export interface ToolFailure {
   readonly costAfter: SpentCost | null;
 }
 
+export interface ToolLoop {
+  readonly tool: string;
+  readonly command: string | null;
+  readonly input: string | null;
+  readonly inputKey: string;
+  readonly occurrences: number;
+  readonly longest: number;
+  readonly calls: number;
+  readonly at: Date;
+  readonly cost: SpentCost | null;
+}
+
 export interface RunDigestParts {
   readonly runId: RunId;
   readonly attempt: number;
@@ -51,6 +67,8 @@ export interface RunDigestParts {
   readonly shape: number;
   readonly failures: readonly ToolFailure[];
   readonly droppedKinds: number;
+  readonly loops: readonly ToolLoop[];
+  readonly droppedLoopKinds: number;
   readonly setup: SetupTime | null;
   readonly digestedAt: Date;
 }
@@ -81,11 +99,35 @@ export const toolFailureKeyOf = (failure: {
 }): string =>
   JSON.stringify([failure.tool, failure.command, failure.errorKind]);
 
+export const toolLoopKeyOf = (loop: {
+  readonly tool: string;
+  readonly inputKey: string;
+}): string => JSON.stringify([loop.tool, loop.inputKey]);
+
 const named = (text: string, most: number): boolean =>
   nonEmpty(text.trim()) && text.length <= most;
 
 const counted = (count: number, least: number): boolean =>
   Number.isSafeInteger(count) && count >= least;
+
+const isCost = (cost: SpentCost | null): boolean =>
+  cost === null ||
+  (Number.isFinite(cost.amount) &&
+    cost.amount >= 0 &&
+    nonEmpty(cost.currency.trim()));
+
+const loopFits = (loop: ToolLoop): boolean =>
+  named(loop.tool, DIGEST_LIMITS.tool) &&
+  (loop.command === null || named(loop.command, DIGEST_LIMITS.command)) &&
+  (loop.input === null || named(loop.input, DIGEST_LIMITS.input)) &&
+  loop.inputKey.length <= DIGEST_LIMITS.inputKey &&
+  counted(loop.occurrences, 1) &&
+  counted(loop.longest, LOOP_LENGTH) &&
+  counted(loop.calls, loop.longest) &&
+  loop.calls >= loop.occurrences * LOOP_LENGTH &&
+  loop.calls <= loop.longest * loop.occurrences &&
+  !Number.isNaN(loop.at.getTime()) &&
+  isCost(loop.cost);
 
 const fits = (failure: ToolFailure): boolean =>
   named(failure.tool, DIGEST_LIMITS.tool) &&
@@ -96,10 +138,7 @@ const fits = (failure: ToolFailure): boolean =>
   counted(failure.calls, 1) &&
   counted(failure.stepsAfter, 0) &&
   !Number.isNaN(failure.at.getTime()) &&
-  (failure.costAfter === null ||
-    (Number.isFinite(failure.costAfter.amount) &&
-      failure.costAfter.amount >= 0 &&
-      nonEmpty(failure.costAfter.currency.trim())));
+  isCost(failure.costAfter);
 
 const timed = (setup: SetupTime): boolean =>
   counted(setup.setupMs, 0) &&
@@ -123,6 +162,8 @@ export class RunDigest implements RunDigestParts {
     readonly shape: number,
     readonly failures: readonly ToolFailure[],
     readonly droppedKinds: number,
+    readonly loops: readonly ToolLoop[],
+    readonly droppedLoopKinds: number,
     readonly setup: SetupTime | null,
     readonly digestedAt: Date,
     readonly version: number,
@@ -147,10 +188,18 @@ export class RunDigest implements RunDigestParts {
 
     if (
       parts.state !== 'digested' &&
-      (parts.failures.length > 0 || parts.setup !== null)
+      (parts.failures.length > 0 ||
+        parts.setup !== null ||
+        parts.loops.length > 0)
     ) {
       throw new InvalidRunDigestError(
-        'keeps no failed tool calls and no setup time when it could not read the attempt',
+        'keeps no failed tool calls, no setup time and no loops when it could not read the attempt',
+      );
+    }
+
+    if (parts.setup !== null && parts.shape < DIGEST_PART_SHAPES.setup) {
+      throw new InvalidRunDigestError(
+        `keeps a setup time only from shape ${DIGEST_PART_SHAPES.setup}`,
       );
     }
 
@@ -190,6 +239,37 @@ export class RunDigest implements RunDigestParts {
       );
     }
 
+    if (parts.loops.length > 0 && parts.shape < DIGEST_PART_SHAPES.loops) {
+      throw new InvalidRunDigestError(
+        `keeps loops only from shape ${DIGEST_PART_SHAPES.loops}`,
+      );
+    }
+
+    if (parts.loops.length > DIGEST_LIMITS.loops) {
+      throw new InvalidRunDigestError(
+        `keeps at most ${DIGEST_LIMITS.loops} kinds of loops`,
+      );
+    }
+
+    if (
+      !counted(parts.droppedLoopKinds, 0) ||
+      (parts.droppedLoopKinds > 0 && parts.loops.length < DIGEST_LIMITS.loops)
+    ) {
+      throw new InvalidRunDigestError(
+        `counts the kinds of loops it drops, and drops kinds only once it keeps ${DIGEST_LIMITS.loops}`,
+      );
+    }
+
+    if (!parts.loops.every(loopFits)) {
+      throw new InvalidRunDigestError(
+        `names the tool and input of each loop within their limits, counts loops of ${LOOP_LENGTH} or more calls, and spends no negative cost in them`,
+      );
+    }
+
+    if (new Set(parts.loops.map(toolLoopKeyOf)).size !== parts.loops.length) {
+      throw new InvalidRunDigestError('counts each kind of loop once');
+    }
+
     return new RunDigest(
       parts.runId,
       parts.attempt,
@@ -204,6 +284,11 @@ export class RunDigest implements RunDigestParts {
         costAfter: each.costAfter && { ...each.costAfter },
       })),
       parts.droppedKinds,
+      parts.loops.map((each) => ({
+        ...each,
+        cost: each.cost && { ...each.cost },
+      })),
+      parts.droppedLoopKinds,
       parts.setup && {
         ...parts.setup,
         steps: parts.setup.steps.map((each) => ({ ...each })),
@@ -218,11 +303,11 @@ export class RunDigest implements RunDigestParts {
   }
 
   supersedes(stored: StoredRunDigest): boolean {
-    if (stored.state === 'digested' && this.state !== 'digested') {
-      return false;
+    if (stored.shape !== this.shape) {
+      return stored.shape < this.shape;
     }
 
-    return stored.shape < this.shape || stored.state !== this.state;
+    return stored.state !== 'digested' && stored.state !== this.state;
   }
 
   replacing(stored: { readonly version: number }): RunDigest {
@@ -237,6 +322,8 @@ export class RunDigest implements RunDigestParts {
       this.shape,
       this.failures,
       this.droppedKinds,
+      this.loops,
+      this.droppedLoopKinds,
       this.setup,
       this.digestedAt,
       stored.version,

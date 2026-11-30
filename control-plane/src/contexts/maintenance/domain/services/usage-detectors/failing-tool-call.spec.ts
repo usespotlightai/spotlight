@@ -1,22 +1,21 @@
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
-  DIGEST_SHAPE,
   RunDigest,
   type RunDigestState,
   type ToolFailure,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import {
-  failingToolCallFindings,
-  failingToolCallSettling,
   keepsDigestsFor,
   RUN_DIGEST_RETENTION_MS,
+} from '@maintenance/domain/services/usage-detectors/digest-detection';
+import {
+  FAILING_TOOL_CALL_DETECTION,
   runFailuresOf,
-  toolCallsReadSince,
-  toolCallTasksToName,
 } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
+import type { ReadRun } from '@maintenance/domain/value-objects/digest-read';
+import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import type {
   FailedToolCall,
-  ReadRun,
   ToolCallsRead,
 } from '@maintenance/domain/value-objects/failed-tool-call';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -30,6 +29,13 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+
+const {
+  findings: failingToolCallFindings,
+  settling: failingToolCallSettling,
+  readSince: toolCallsReadSince,
+  tasksToName: toolCallTasksToName,
+} = FAILING_TOOL_CALL_DETECTION;
 
 const NOW = new Date('2026-11-29T12:00:00.000Z');
 
@@ -112,7 +118,7 @@ const read = (
     })),
     ...others,
   ],
-  failures,
+  items: failures,
 });
 
 const measured = (
@@ -687,6 +693,8 @@ describe('the failed tool calls of a run', () => {
       shape: DIGEST_SHAPE,
       failures,
       droppedKinds: 0,
+      loops: [],
+      droppedLoopKinds: 0,
       setup: null,
       digestedAt: NOW,
     });

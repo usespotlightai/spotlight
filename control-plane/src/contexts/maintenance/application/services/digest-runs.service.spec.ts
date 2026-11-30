@@ -44,11 +44,13 @@ const trailOf = (
         calls: [
           {
             step: 0,
+            subagentId: null,
             server: null,
             tool: 'Bash',
             kind: 'execute',
             title: 'npm test',
             input: null,
+            inputCut: false,
             output: {
               head: `Error: no tests in attempt ${attempt}`,
               omittedLines: 0,
@@ -352,7 +354,7 @@ describe('digesting run attempts', () => {
     expect((await digesting.page({ after: null, limit: 10 })).digested).toBe(0);
   });
 
-  it('keeps a digested digest of an older shape when its trail can no longer be read', async () => {
+  it('replaces a digested digest of an older shape even when its trail can no longer be read, so a detector that needs the newer shape is not blocked', async () => {
     const { saved, digesting } = world({
       attempts: [
         ['run_1', 1],
@@ -368,10 +370,15 @@ describe('digesting run attempts', () => {
 
     expect(await digesting.page({ after: null, limit: 10 })).toMatchObject({
       digested: 0,
-      unreadable: 0,
-      undigestible: 0,
+      unreadable: 1,
+      undigestible: 1,
     });
-    expect(saved).toEqual([]);
+    expect(
+      saved.map((each) => [each.key, each.state, each.shape, each.version]),
+    ).toEqual([
+      ['run_1:1', 'unreadable', SHAPE, 3],
+      ['run_2:1', 'undigestible', SHAPE, 3],
+    ]);
   });
 
   it('pages through the attempts of the last 30 days, digests the new and the older shapes, and skips the current ones', async () => {

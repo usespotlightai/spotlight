@@ -1,6 +1,5 @@
 import { UsageReadCutError } from '@maintenance/application/errors/usage-read-cut.error';
 import { UsageReadUnreadError } from '@maintenance/application/errors/usage-read-unread.error';
-import type { FailedToolCallsPort } from '@maintenance/application/ports/failed-tool-calls.port';
 import type {
   HandOffsPlace,
   HandOffsPort,
@@ -10,7 +9,7 @@ import type {
   LinesPort,
   MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
-import type { SetupTimesPort } from '@maintenance/application/ports/setup-times.port';
+import type { UsageDigestsPort } from '@maintenance/application/ports/usage-digests.port';
 import type {
   MemoryOwner,
   UsageMemoriesPort,
@@ -36,12 +35,10 @@ import {
   checksTasksToName,
 } from '@maintenance/domain/services/usage-detectors/checks-after-hand-over';
 import {
-  failingToolCallFindings,
-  failingToolCallSettling,
-  TOOL_CALLS_READ,
-  toolCallsReadSince,
-  toolCallTasksToName,
-} from '@maintenance/domain/services/usage-detectors/failing-tool-call';
+  DIGEST_READ,
+  type DigestDetection,
+} from '@maintenance/domain/services/usage-detectors/digest-detection';
+import { FAILING_TOOL_CALL_DETECTION } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
 import {
   HAND_OFF_READ,
   type HandOffPair,
@@ -60,8 +57,9 @@ import {
   memoriesBriefingRuns,
   memoryHoldOf,
 } from '@maintenance/domain/services/usage-detectors/ineffective-memory';
+import { RETRY_LOOP_DETECTION } from '@maintenance/domain/services/usage-detectors/retry-loop';
 import {
-  SETUP_TIMES_READ,
+  setupTimesReadOf,
   setupTimesReadSince,
   slowSetupFindings,
   slowSetupSettling,
@@ -72,8 +70,10 @@ import {
   type UsageDetection,
 } from '@maintenance/domain/services/usage-detectors/usage-detection';
 import { USAGE_DETECTIONS } from '@maintenance/domain/services/usage-detectors/usage-detections';
+import type { UsageDigestRead } from '@maintenance/domain/value-objects/digest-read';
 import type { SendBackReason } from '@maintenance/domain/value-objects/hand-off-run';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import type { SetupTimesRead } from '@maintenance/domain/value-objects/setup-time';
 import {
   isUsageRunsDetector,
   type UsageDetector,
@@ -120,6 +120,7 @@ const STATION_SWEPT_DETECTORS = [
   'checks-after-hand-over',
   'failing-tool-call',
   'ineffective-memory',
+  'retry-loop',
   'slow-setup',
 ] as const;
 
@@ -176,8 +177,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
     private readonly runs: UsageRunsPort,
     private readonly handOffs: HandOffsPort,
     private readonly checks: HandedOverChecksPort,
-    private readonly toolCalls: FailedToolCallsPort,
-    private readonly setupTimes: SetupTimesPort,
+    private readonly digests: UsageDigestsPort,
     private readonly memories: UsageMemoriesPort,
     private readonly corrections: CorrectionRepository,
     private readonly work: WorkPort,
@@ -222,6 +222,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
       'checks-after-hand-over': new Map(),
       'failing-tool-call': new Map(),
       'ineffective-memory': new Map(),
+      'retry-loop': new Map(),
       'slow-setup': new Map(),
     };
 
@@ -277,18 +278,11 @@ export class DetectUsagePatterns implements PendingJobsPort {
         ),
       );
       await this.reported(() =>
-        this.sweptToolCalls(
-          line,
-          station,
-          byStation['failing-tool-call'].get(station.id.value) ?? [],
-        ),
-      );
-      await this.reported(() =>
-        this.sweptSetupTimes(
-          line,
-          station,
-          byStation['slow-setup'].get(station.id.value) ?? [],
-        ),
+        this.sweptDigests(line, station, {
+          failing: byStation['failing-tool-call'].get(station.id.value) ?? [],
+          loops: byStation['retry-loop'].get(station.id.value) ?? [],
+          setup: byStation['slow-setup'].get(station.id.value) ?? [],
+        }),
       );
     }
 
@@ -605,47 +599,111 @@ export class DetectUsagePatterns implements PendingJobsPort {
     });
   }
 
-  private async sweptToolCalls(
+  private async sweptDigests(
     line: MaintainedLine,
     station: UsageStation,
-    known: readonly Pattern[],
+    known: {
+      readonly failing: readonly Pattern[];
+      readonly loops: readonly Pattern[];
+      readonly setup: readonly Pattern[];
+    },
   ): Promise<void> {
     const now = this.clock.now();
-    const fixing = fixingOf(known);
-    const read = await this.toolCalls.failedBetween(
+    const sinceOf = <Item>(
+      detection: DigestDetection<Item>,
+      patterns: readonly Pattern[],
+    ): Date =>
+      detection.readSince(
+        now,
+        fixingOf(patterns).map((each) => each.fixingSince),
+      );
+    const failingSince = sinceOf(FAILING_TOOL_CALL_DETECTION, known.failing);
+    const loopsSince = sinceOf(RETRY_LOOP_DETECTION, known.loops);
+    const setupSince = setupTimesReadSince(
+      now,
+      fixingOf(known.setup).map((each) => each.fixingSince),
+    );
+    const read = await this.digests.between(
       {
         workspaceId: line.workspaceId,
         teamId: line.teamId,
         stationId: station.id,
       },
       {
-        after: toolCallsReadSince(
-          now,
-          fixing.map((each) => each.fixingSince),
+        after: new Date(
+          Math.min(
+            failingSince.getTime(),
+            loopsSince.getTime(),
+            setupSince.getTime(),
+          ),
         ),
         until: now,
-        ...TOOL_CALLS_READ,
+        ...DIGEST_READ,
       },
     );
+
+    await this.reported(() =>
+      this.sweptDigested({
+        line,
+        station,
+        known: known.failing,
+        detection: FAILING_TOOL_CALL_DETECTION,
+        read: FAILING_TOOL_CALL_DETECTION.readOf(read, failingSince),
+        now,
+      }),
+    );
+    await this.reported(() =>
+      this.sweptDigested({
+        line,
+        station,
+        known: known.loops,
+        detection: RETRY_LOOP_DETECTION,
+        read: RETRY_LOOP_DETECTION.readOf(read, loopsSince),
+        now,
+      }),
+    );
+    await this.reported(() =>
+      this.sweptSetupTimes({
+        line,
+        station,
+        known: known.setup,
+        read: setupTimesReadOf(read, setupSince),
+        now,
+      }),
+    );
+  }
+
+  private async sweptDigested<Item>(input: {
+    line: MaintainedLine;
+    station: UsageStation;
+    known: readonly Pattern[];
+    detection: DigestDetection<Item>;
+    read: UsageDigestRead<Item>;
+    now: Date;
+  }): Promise<void> {
+    const { line, station, known, detection, read, now } = input;
+    const fixing = fixingOf(known);
 
     if (read.kind === 'cut') {
       this.reportedCut({
         line,
-        detector: 'failing-tool-call',
+        detector: detection.detector,
         stationId: station.id,
         cap: read.cap,
       });
     }
 
     const names = await this.work.taskNames(
-      toolCallTasksToName({
-        read,
-        now,
-        settling: fixing.map((each) => ({
-          subject: each.finding.subject,
-          fixingSince: each.fixingSince,
-        })),
-      }).map((each) => TaskId.of(each)),
+      detection
+        .tasksToName({
+          read,
+          now,
+          settling: fixing.map((each) => ({
+            subject: each.finding.subject,
+            fixingSince: each.fixingSince,
+          })),
+        })
+        .map((each) => TaskId.of(each)),
     );
 
     for (const { pattern, finding, progress, fixingSince } of fixing) {
@@ -653,7 +711,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
         this.savedWhenChanged(
           pattern,
           pattern.settledBy(
-            failingToolCallSettling({
+            detection.settling({
               station,
               read,
               names,
@@ -668,17 +726,17 @@ export class DetectUsagePatterns implements PendingJobsPort {
       );
     }
 
-    const detected = failingToolCallFindings({ station, read, names, now });
+    const detected = detection.findings({ station, read, names, now });
 
     if (detected.kind === 'unread') {
       this.reports.report(
         new UsageReadUnreadError({
-          detector: 'failing-tool-call',
+          detector: detection.detector,
           lineId: line.id.value,
           stationId: station.id.value,
           counts: detected.counts,
           mostUnread:
-            USAGE_DETECTOR_RULES['failing-tool-call'].evidence.mostUnread,
+            USAGE_DETECTOR_RULES[detection.detector].evidence.mostUnread,
         }),
         {
           source: this.name,
@@ -699,28 +757,15 @@ export class DetectUsagePatterns implements PendingJobsPort {
     }
   }
 
-  private async sweptSetupTimes(
-    line: MaintainedLine,
-    station: UsageStation,
-    known: readonly Pattern[],
-  ): Promise<void> {
-    const now = this.clock.now();
+  private async sweptSetupTimes(input: {
+    line: MaintainedLine;
+    station: UsageStation;
+    known: readonly Pattern[];
+    read: SetupTimesRead;
+    now: Date;
+  }): Promise<void> {
+    const { line, station, known, read, now } = input;
     const fixing = fixingOf(known);
-    const read = await this.setupTimes.timedBetween(
-      {
-        workspaceId: line.workspaceId,
-        teamId: line.teamId,
-        stationId: station.id,
-      },
-      {
-        after: setupTimesReadSince(
-          now,
-          fixing.map((each) => each.fixingSince),
-        ),
-        until: now,
-        ...SETUP_TIMES_READ,
-      },
-    );
 
     if (read.kind === 'cut') {
       this.reportedCut({

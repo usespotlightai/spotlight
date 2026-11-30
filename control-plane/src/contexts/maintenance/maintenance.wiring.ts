@@ -44,10 +44,6 @@ import {
   type CorrectionGrouperPort,
 } from '@maintenance/application/ports/correction-grouper.port';
 import {
-  FAILED_TOOL_CALLS,
-  type FailedToolCallsPort,
-} from '@maintenance/application/ports/failed-tool-calls.port';
-import {
   HAND_OFFS,
   type HandOffsPort,
 } from '@maintenance/application/ports/hand-offs.port';
@@ -84,13 +80,13 @@ import {
   type RunTrailsPort,
 } from '@maintenance/application/ports/run-trails.port';
 import {
-  SETUP_TIMES,
-  type SetupTimesPort,
-} from '@maintenance/application/ports/setup-times.port';
-import {
   STATION_RUNS,
   type StationRunsPort,
 } from '@maintenance/application/ports/station-runs.port';
+import {
+  USAGE_DIGESTS,
+  type UsageDigestsPort,
+} from '@maintenance/application/ports/usage-digests.port';
 import {
   USAGE_MEMORIES,
   type UsageMemoriesPort,
@@ -120,7 +116,6 @@ import { PatternViews } from '@maintenance/application/services/pattern-views.se
 import { PurgeRunDigests } from '@maintenance/application/services/purge-run-digests.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import { TeamPatterns } from '@maintenance/application/services/team-patterns.service';
-import { DIGEST_SHAPE } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import {
   CORRECTIONS,
   type CorrectionRepository,
@@ -141,6 +136,7 @@ import {
   TASK_GROUPINGS,
   type TaskGroupingRepository,
 } from '@maintenance/domain/repositories/task-grouping.repository';
+import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import { HandOffs } from '@maintenance/infrastructure/acl/hand-offs.adapter';
 import { HandedOverChecks } from '@maintenance/infrastructure/acl/handed-over-checks.adapter';
 import { HeldRuns } from '@maintenance/infrastructure/acl/held-runs.adapter';
@@ -156,9 +152,7 @@ import { UsageRuns } from '@maintenance/infrastructure/acl/usage-runs.adapter';
 import { Work } from '@maintenance/infrastructure/acl/work.adapter';
 import { MAINTENANCE_PAYLOAD_TYPES } from '@maintenance/infrastructure/events/maintenance-payload-types';
 import { AssistCorrectionGrouper } from '@maintenance/infrastructure/grouping/assist-correction-grouper';
-import { DrizzleFailedToolCalls } from '@maintenance/infrastructure/persistence/drizzle/readers/failed-tool-calls.reader';
-import { DrizzleSetupTimes } from '@maintenance/infrastructure/persistence/drizzle/readers/setup-times.reader';
-import { StationDigestsReader } from '@maintenance/infrastructure/persistence/drizzle/readers/station-digests.reader';
+import { DrizzleUsageDigests } from '@maintenance/infrastructure/persistence/drizzle/readers/usage-digests.reader';
 import { DrizzleCorrectionRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/correction.repository';
 import { DrizzleGroupingSpendRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/grouping-spend.repository';
 import { DrizzlePatternRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/pattern.repository';
@@ -319,25 +313,13 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     useFactory: (runs: StationWindowRunsPort) => new StationRuns(runs),
   },
   {
-    provide: StationDigestsReader,
+    provide: USAGE_DIGESTS,
     inject: [DrizzleContext, STATION_RUNS, RUN_TRAILS],
     useFactory: (
       context: DrizzleContext,
       runs: StationRunsPort,
       trails: RunTrailsPort,
-    ) => new StationDigestsReader(context, runs, trails),
-  },
-  {
-    provide: FAILED_TOOL_CALLS,
-    inject: [StationDigestsReader],
-    useFactory: (digests: StationDigestsReader) =>
-      new DrizzleFailedToolCalls(digests),
-  },
-  {
-    provide: SETUP_TIMES,
-    inject: [StationDigestsReader],
-    useFactory: (digests: StationDigestsReader) =>
-      new DrizzleSetupTimes(digests),
+    ) => new DrizzleUsageDigests(context, runs, trails),
   },
   {
     provide: USAGE_MEMORIES,
@@ -527,8 +509,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       USAGE_RUNS,
       HAND_OFFS,
       HANDED_OVER_CHECKS,
-      FAILED_TOOL_CALLS,
-      SETUP_TIMES,
+      USAGE_DIGESTS,
       USAGE_MEMORIES,
       CORRECTIONS,
       WORK,
@@ -542,8 +523,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       runs: UsageRunsPort,
       handOffs: HandOffsPort,
       checks: HandedOverChecksPort,
-      toolCalls: FailedToolCallsPort,
-      setupTimes: SetupTimesPort,
+      digests: UsageDigestsPort,
       memories: UsageMemoriesPort,
       corrections: CorrectionRepository,
       work: WorkPort,
@@ -557,8 +537,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         runs,
         handOffs,
         checks,
-        toolCalls,
-        setupTimes,
+        digests,
         memories,
         corrections,
         work,

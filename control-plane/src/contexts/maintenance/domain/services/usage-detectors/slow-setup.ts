@@ -1,12 +1,17 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { RunDigest } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import { digestedRunsOf } from '@maintenance/domain/services/digested-runs';
+import type { RecordedRunsRead } from '@maintenance/domain/value-objects/digest-read';
 import type {
   SetupRun,
   SetupStepTime,
   SetupTime,
   SetupTimesRead,
 } from '@maintenance/domain/value-objects/setup-time';
-import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
+import {
+  DAY_MS,
+  USAGE_DETECTOR_RULES,
+} from '@maintenance/domain/value-objects/usage-detector';
 import {
   MAX_FINDING_EXAMPLES,
   type UsageFact,
@@ -15,8 +20,6 @@ import {
 import type { UsageStation } from '@maintenance/domain/value-objects/usage-run';
 import type { UsageSettlingProgress } from '@maintenance/domain/value-objects/usage-settling';
 import { firstOf } from '@shared-kernel/domain/item-at';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 const DETECTOR = 'slow-setup';
 
@@ -29,10 +32,6 @@ const SLOW_SETUP_RECENT_WITHIN_MS = 14 * DAY_MS;
 const SLOW_SETUP_SHARE_PERCENT = 50;
 
 export const SLOW_SETUP_SETTLE_WITHIN_MS = 28 * DAY_MS;
-
-export const SLOW_SETUP_DIGEST_SHAPE = 6;
-
-export const SETUP_TIMES_READ = { runs: 2_000, shape: SLOW_SETUP_DIGEST_SHAPE };
 
 const SHOWN_STEPS = 3;
 
@@ -220,6 +219,27 @@ const findingOf = (input: {
 
 const meetsEvidence = (runs: readonly SetupRun[]): boolean =>
   runs.length >= RULE.evidence.runs && tasksOf(runs) >= RULE.evidence.tasks;
+
+export const setupTimesReadOf = (
+  recorded: RecordedRunsRead,
+  since: Date,
+): SetupTimesRead => {
+  const read = digestedRunsOf(recorded, { since, shape: RULE.digestShape });
+
+  if (read.kind !== 'read') {
+    return read;
+  }
+
+  return {
+    kind: 'read',
+    runs: read.runs.map(({ run, digests }) => ({
+      runId: run.runId,
+      taskId: run.taskId,
+      beganAt: run.beganAt,
+      setup: runSetupOf(digests),
+    })),
+  };
+};
 
 export const setupTimesReadSince = (
   now: Date,
