@@ -1379,7 +1379,12 @@ describe('the trail of a journal', () => {
     ).toEqual([[0, 'child_1', 'Read', 'failed']]);
     expect(spending).toEqual([
       { at: clock(0), session: 'session_1', subagentId: null, cost: cost(0.1) },
-      { at: clock(3), session: 'child_1', subagentId: 'child_1', cost: cost(0.02) },
+      {
+        at: clock(3),
+        session: 'child_1',
+        subagentId: 'child_1',
+        cost: cost(0.02),
+      },
       { at: clock(4), session: 'session_1', subagentId: null, cost: null },
     ]);
   });
