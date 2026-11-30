@@ -9,6 +9,7 @@ export interface RunIdentity {
 }
 
 export interface RecordedRun extends RunIdentity {
+  readonly agentFingerprint: string | null;
   readonly attempts: readonly number[];
   readonly digests: readonly RunDigest[];
 }

@@ -49,9 +49,15 @@ const OUTSIDE_WORKSPACE = /^(?:~|\$|\.\.(?:\/|$))/;
 
 const ELSEWHERE = /^(?:\/|~|\$)/;
 
-const SANDBOX_WORKSPACE = /^\/workspace\/(?:task-[^/]+\/)?/;
+const WORKSPACE_FOLDER = String.raw`/workspace/(?:task-[^/\s]+/)?`;
+
+const SANDBOX_WORKSPACE = new RegExp(`^${WORKSPACE_FOLDER}`);
+
+const WORKSPACE_IN_TEXT = new RegExp(WORKSPACE_FOLDER, 'g');
 
 const CURRENT_FOLDER = /^(?:\.\/)+/;
+
+const CURRENT_FOLDER_IN_TEXT = /(?<![\w./-])(?:\.\/)+/g;
 
 const PATH_FIELDS = ['file_path', 'filePath', 'path', 'notebook_path'];
 
@@ -347,6 +353,9 @@ export const changesFiles = (call: TrailCall): boolean =>
     (call.paths.length === 0 || call.paths.some(inWorkspace))) ||
     (call.kind === SHELL_KIND && changesInShell(call.input)));
 
+export const pathsShownIn = (text: string): string =>
+  text.replace(WORKSPACE_IN_TEXT, '').replace(CURRENT_FOLDER_IN_TEXT, '');
+
 export const readTargetOf = (path: string): string | null => {
   const target = path
     .trim()
@@ -394,37 +403,39 @@ const textIn = (
   return null;
 };
 
-const targetsOf = (
+export const readTargetsOf = (call: TrailCall): readonly string[] => {
+  const named = textIn(fieldsOf(call.input), PATH_FIELDS);
+  const paths =
+    call.paths.length > 0 ? call.paths : named === null ? [] : [named];
+
+  return [
+    ...new Set(
+      paths.flatMap((each) => {
+        const target = readTargetOf(each);
+
+        return target === null ? [] : [target];
+      }),
+    ),
+  ];
+};
+
+export const lookupTargetsOf = (
   call: TrailCall,
 ): { readonly kind: EarlyReadKind; readonly targets: readonly string[] } => {
-  const fields = fieldsOf(call.input);
-
   if (call.kind === SEARCH_KIND) {
-    const query = textIn(fields, QUERY_FIELDS);
+    const query = textIn(fieldsOf(call.input), QUERY_FIELDS);
     const target = query === null ? null : steadied(query);
 
     return { kind: 'search', targets: target === null ? [] : [target] };
   }
 
-  const named = textIn(fields, PATH_FIELDS);
-  const paths =
-    call.paths.length > 0 ? call.paths : named === null ? [] : [named];
-
   return {
     kind: 'read',
-    targets: [
-      ...new Set(
-        paths.flatMap((each) => {
-          const target = readTargetOf(each);
-
-          return target === null || isGuidance(target) ? [] : [target];
-        }),
-      ),
-    ],
+    targets: readTargetsOf(call).filter((each) => !isGuidance(each)),
   };
 };
 
-const isRead = (call: TrailCall): boolean =>
+export const isLookup = (call: TrailCall): boolean =>
   !call.failed && (call.kind === READ_KIND || call.kind === SEARCH_KIND);
 
 const costUntil = (
@@ -457,8 +468,8 @@ export const earlyReadsOf = (attempt: TrailAttempt): EarlyReads => {
   const reads = new Map<string, EarlyRead>();
   const dropped = new Set<string>();
 
-  for (const call of early.filter(isRead)) {
-    const { kind, targets } = targetsOf(call);
+  for (const call of early.filter(isLookup)) {
+    const { kind, targets } = lookupTargetsOf(call);
     const tool = toolOf(call);
 
     for (const target of targets) {

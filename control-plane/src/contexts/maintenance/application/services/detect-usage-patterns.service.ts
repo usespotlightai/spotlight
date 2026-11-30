@@ -76,6 +76,12 @@ import {
   type UsageDetection,
 } from '@maintenance/domain/services/usage-detectors/usage-detection';
 import { USAGE_DETECTIONS } from '@maintenance/domain/services/usage-detectors/usage-detections';
+import {
+  wastedLookupsReadOf,
+  wastedLookupsReadSince,
+  wastedOrderFindings,
+  wastedOrderSettling,
+} from '@maintenance/domain/services/usage-detectors/wasted-order';
 import type { UsageDigestRead } from '@maintenance/domain/value-objects/digest-read';
 import type { EarlyReadsRead } from '@maintenance/domain/value-objects/early-reads-run';
 import type { SendBackReason } from '@maintenance/domain/value-objects/hand-off-run';
@@ -96,6 +102,7 @@ import type {
   UsageStation,
 } from '@maintenance/domain/value-objects/usage-run';
 import type { UsageSettlingProgress } from '@maintenance/domain/value-objects/usage-settling';
+import type { WastedLookupsRead } from '@maintenance/domain/value-objects/wasted-lookups-run';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -130,6 +137,7 @@ const STATION_SWEPT_DETECTORS = [
   'retry-loop',
   'slow-setup',
   'rediscovery',
+  'wasted-order',
 ] as const;
 
 type StationSweptDetector = (typeof STATION_SWEPT_DETECTORS)[number];
@@ -233,6 +241,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
       'retry-loop': new Map(),
       'slow-setup': new Map(),
       rediscovery: new Map(),
+      'wasted-order': new Map(),
     };
 
     for (const pattern of await this.patterns.ofLine(line.id)) {
@@ -292,6 +301,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
           loops: byStation['retry-loop'].get(station.id.value) ?? [],
           setup: byStation['slow-setup'].get(station.id.value) ?? [],
           rediscovery: byStation.rediscovery.get(station.id.value) ?? [],
+          wastedOrder: byStation['wasted-order'].get(station.id.value) ?? [],
         }),
       );
     }
@@ -617,6 +627,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
       readonly loops: readonly Pattern[];
       readonly setup: readonly Pattern[];
       readonly rediscovery: readonly Pattern[];
+      readonly wastedOrder: readonly Pattern[];
     },
   ): Promise<void> {
     const now = this.clock.now();
@@ -638,6 +649,10 @@ export class DetectUsagePatterns implements PendingJobsPort {
       now,
       fixingOf(known.rediscovery).map((each) => each.fixingSince),
     );
+    const wastedLookupsSince = wastedLookupsReadSince(
+      now,
+      fixingOf(known.wastedOrder).map((each) => each.fixingSince),
+    );
     const read = await this.digests.between(
       {
         workspaceId: line.workspaceId,
@@ -651,6 +666,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
             loopsSince.getTime(),
             setupSince.getTime(),
             earlyReadsSince.getTime(),
+            wastedLookupsSince.getTime(),
           ),
         ),
         until: now,
@@ -696,6 +712,65 @@ export class DetectUsagePatterns implements PendingJobsPort {
         now,
       }),
     );
+    await this.reported(() =>
+      this.sweptWastedLookups({
+        line,
+        station,
+        known: known.wastedOrder,
+        read: wastedLookupsReadOf(read, wastedLookupsSince),
+        now,
+      }),
+    );
+  }
+
+  private async sweptWastedLookups(input: {
+    line: MaintainedLine;
+    station: UsageStation;
+    known: readonly Pattern[];
+    read: WastedLookupsRead;
+    now: Date;
+  }): Promise<void> {
+    const { line, station, known, read, now } = input;
+
+    if (read.kind === 'cut') {
+      this.reportedCut({
+        line,
+        detector: 'wasted-order',
+        stationId: station.id,
+        cap: read.cap,
+      });
+    }
+
+    for (const { pattern, finding, progress, fixingSince } of fixingOf(known)) {
+      await this.reported(() =>
+        this.savedWhenChanged(
+          pattern,
+          pattern.settledBy(
+            wastedOrderSettling({
+              station,
+              finding,
+              read,
+              progress,
+              fixingSince,
+              now,
+            }),
+            now,
+          ),
+        ),
+      );
+    }
+
+    const detected = wastedOrderFindings({ station, read, now });
+
+    if (detected.kind === 'measured') {
+      await this.measuredAndAdded({
+        line,
+        known,
+        measures: (pattern) => pattern.state !== 'fixing',
+        findings: detected.findings,
+        now,
+      });
+    }
   }
 
   private async sweptEarlyReads(input: {

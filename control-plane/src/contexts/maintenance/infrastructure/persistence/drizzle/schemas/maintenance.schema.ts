@@ -287,6 +287,25 @@ export interface EarlyReadsColumn {
   readonly cost: { readonly amount: number; readonly currency: string } | null;
 }
 
+export interface WastedLookupsColumn {
+  readonly pairs: readonly {
+    readonly lookupKind: EarlyReadKind;
+    readonly lookupTool: string;
+    readonly lookupTarget: string;
+    readonly lookupStep: number;
+    readonly laterTool: string;
+    readonly laterKey: string | null;
+    readonly laterStep: number;
+    readonly calls: number;
+    readonly cost: {
+      readonly amount: number;
+      readonly currency: string;
+    } | null;
+    readonly example: string;
+  }[];
+  readonly droppedPairs: number;
+}
+
 export interface SetupTimeColumn {
   readonly setupMs: number;
   readonly wallMs: number;
@@ -333,6 +352,7 @@ export const runDigest = pgTable(
       .default([]),
     droppedLoopKinds: integer('dropped_loop_kinds').notNull().default(0),
     earlyReads: jsonb('early_reads').$type<EarlyReadsColumn>(),
+    wastedLookups: jsonb('wasted_lookups').$type<WastedLookupsColumn>(),
     digestedAt: timestamptz('digested_at').notNull(),
     version: integer('version').notNull().default(0),
   },

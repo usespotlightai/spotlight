@@ -24,6 +24,7 @@ const runOf = (
   runId: RunId.of(id),
   taskId: TaskId.of(`task_${id}`),
   beganAt,
+  agentFingerprint: null,
   attempts: [1],
   digests: [
     RunDigest.of({
@@ -44,6 +45,7 @@ const runOf = (
           : null,
       loops: [],
       droppedLoopKinds: 0,
+      wastedLookups: shape >= 9 ? { pairs: [], droppedPairs: 0 } : null,
       digestedAt: beganAt,
     }),
   ],

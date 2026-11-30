@@ -88,6 +88,7 @@ const subjectFits = (parts: UsageFindingParts): boolean => {
     case 'check':
     case 'tool':
     case 'memory':
+    case 'sequence':
       return parts.subject !== null;
     case 'station':
       return parts.subject !== null && parts.subject !== parts.stationId.value;

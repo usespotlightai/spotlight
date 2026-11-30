@@ -516,6 +516,8 @@ describe('the looped tool calls of a run', () => {
         state === 'digested'
           ? { reads: [], droppedReads: 0, changed: true, calls: 0, cost: null }
           : null,
+      wastedLookups:
+        state === 'digested' ? { pairs: [], droppedPairs: 0 } : null,
       digestedAt: NOW,
     });
 
@@ -607,10 +609,14 @@ describe('reading the digests of a station', () => {
         state === 'digested' && shape >= 8
           ? { reads: [], droppedReads: 0, changed: true, calls: 0, cost: null }
           : null,
+      wastedLookups:
+        state === 'digested' && shape >= 9
+          ? { pairs: [], droppedPairs: 0 }
+          : null,
       digestedAt: NOW,
     });
   const recorded = (digests: readonly RunDigest[]): RecordedRunsRead => ({
-    runs: [{ ...RUN, attempts: [1, 2], digests }],
+    runs: [{ ...RUN, agentFingerprint: null, attempts: [1, 2], digests }],
     cut: null,
   });
   const SINCE = daysAfter(-14);

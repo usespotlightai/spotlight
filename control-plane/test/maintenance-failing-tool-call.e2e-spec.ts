@@ -725,6 +725,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
           calls: 0,
           cost: null,
         },
+        wastedLookups: { pairs: [], droppedPairs: 0 },
         digestedAt: clock.now(),
       }),
     );
@@ -868,7 +869,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
 
     await db
       .update(schema.runDigest)
-      .set({ shape: failingShape, earlyReads: null })
+      .set({ shape: failingShape, earlyReads: null, wastedLookups: null })
       .where(eq(schema.runDigest.runId, runId));
     expect((await calls.between(place, { ...window, runs: 100 })).kind).toBe(
       'read',
@@ -879,7 +880,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
 
     await db
       .update(schema.runDigest)
-      .set({ shape: failingShape - 1, earlyReads: null })
+      .set({ shape: failingShape - 1, earlyReads: null, wastedLookups: null })
       .where(eq(schema.runDigest.runId, runId));
     expect(await calls.between(place, { ...window, runs: 100 })).toEqual({
       kind: 'undigested',

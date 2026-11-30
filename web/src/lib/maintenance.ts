@@ -83,6 +83,7 @@ const DETECTORS: Record<UsageDetector, string> = {
   'retry-loop': 'Retry loop',
   'slow-setup': 'Slow setup',
   rediscovery: 'Rediscovery',
+  'wasted-order': 'Wasted order',
 };
 
 export const foundByOf = (pattern: Pattern): string =>

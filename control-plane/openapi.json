@@ -36852,7 +36852,8 @@
           "ineffective-memory",
           "retry-loop",
           "slow-setup",
-          "rediscovery"
+          "rediscovery",
+          "wasted-order"
         ]
       },
       "UsageFactResponseDto": {

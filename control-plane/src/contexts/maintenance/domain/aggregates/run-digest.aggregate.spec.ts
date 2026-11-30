@@ -8,6 +8,8 @@ import {
   RunDigest,
   type RunDigestState,
   type ToolLoop,
+  type WastedLookup,
+  type WastedLookups,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { InvalidRunDigestError } from '@maintenance/domain/exceptions/invalid-run-digest.error';
 import {
@@ -43,6 +45,8 @@ const NO_EARLY_READS: EarlyReads = {
   cost: null,
 };
 
+const NO_WASTE: WastedLookups = { pairs: [], droppedPairs: 0 };
+
 const digestOf = (
   shape: number,
   state: RunDigestState,
@@ -51,6 +55,10 @@ const digestOf = (
   earlyReads: EarlyReads | null = state === 'digested' &&
   shape >= DIGEST_PART_SHAPES.earlyReads
     ? NO_EARLY_READS
+    : null,
+  wastedLookups: WastedLookups | null = state === 'digested' &&
+  shape >= DIGEST_PART_SHAPES.wastedLookups
+    ? NO_WASTE
     : null,
 ): RunDigest =>
   RunDigest.of({
@@ -68,6 +76,7 @@ const digestOf = (
     droppedLoopKinds: 0,
     setup,
     earlyReads,
+    wastedLookups,
     digestedAt: NOW,
   });
 
@@ -112,6 +121,7 @@ describe('a run digest', () => {
       setup: 6,
       loops: 7,
       earlyReads: 8,
+      wastedLookups: 9,
     });
     expect(Math.max(...Object.values(DIGEST_PART_SHAPES))).toBe(DIGEST_SHAPE);
   });
@@ -219,6 +229,84 @@ describe('a run digest', () => {
       { cost: { amount: 0.1, currency: ' ' } },
     ]) {
       expect(() => early(broken)).toThrow(InvalidRunDigestError);
+    }
+  });
+
+  it('keeps its wasted lookups exactly when it read the attempt at the shape that has them', () => {
+    const shape = DIGEST_PART_SHAPES.wastedLookups;
+
+    expect(digestOf(shape, 'digested').wastedLookups).toEqual(NO_WASTE);
+    expect(digestOf(shape - 1, 'digested').wastedLookups).toBeNull();
+    expect(() =>
+      digestOf(shape, 'digested', [], null, NO_EARLY_READS, null),
+    ).toThrow(InvalidRunDigestError);
+    expect(() =>
+      digestOf(shape - 1, 'digested', [], null, NO_EARLY_READS, NO_WASTE),
+    ).toThrow(InvalidRunDigestError);
+
+    for (const state of RUN_DIGEST_STATES.filter(
+      (each) => each !== 'digested',
+    )) {
+      expect(() => digestOf(shape, state, [], null, null, NO_WASTE)).toThrow(
+        InvalidRunDigestError,
+      );
+    }
+  });
+
+  it('keeps one pair for each lookup within its limits, with the later call after the lookup, and drops pairs only at the cap', () => {
+    const pairOf = (n: number): WastedLookup => ({
+      lookupKind: 'search',
+      lookupTool: 'Grep',
+      lookupTarget: `Service${n}x`,
+      lookupStep: n,
+      laterTool: 'Skill',
+      laterKey: '{"skill":"map"}',
+      laterStep: n + 2,
+      calls: 2,
+      cost: { amount: 0.1, currency: 'USD' },
+      example: `Service${n}x is in src/a.ts`,
+    });
+    const full = Array.from({ length: DIGEST_LIMITS.wastedLookups }, (_, n) =>
+      pairOf(n),
+    );
+    const wasted = (change: Partial<WastedLookups>): RunDigest =>
+      digestOf(DIGEST_SHAPE, 'digested', [], null, NO_EARLY_READS, {
+        ...NO_WASTE,
+        ...change,
+      });
+
+    expect(
+      wasted({ pairs: full, droppedPairs: 4 }).wastedLookups?.pairs,
+    ).toEqual(full);
+    expect(
+      wasted({
+        pairs: [
+          pairOf(1),
+          { ...pairOf(1), lookupKind: 'read', lookupTool: 'Read' },
+          { ...pairOf(2), laterKey: null, cost: null },
+        ],
+      }).wastedLookups?.pairs,
+    ).toHaveLength(3);
+
+    for (const broken of [
+      { pairs: [...full, pairOf(99)] },
+      { pairs: [pairOf(1)], droppedPairs: 1 },
+      { pairs: [pairOf(1), { ...pairOf(1), laterTool: 'Read' }] },
+      { pairs: [{ ...pairOf(1), laterStep: 1 }] },
+      { pairs: [{ ...pairOf(1), lookupStep: -1 }] },
+      { pairs: [{ ...pairOf(1), calls: 0 }] },
+      { pairs: [{ ...pairOf(1), calls: 1.5 }] },
+      { pairs: [{ ...pairOf(1), lookupTarget: ' ' }] },
+      { pairs: [{ ...pairOf(1), lookupTarget: 'a'.repeat(301) }] },
+      { pairs: [{ ...pairOf(1), laterTool: '' }] },
+      { pairs: [{ ...pairOf(1), laterKey: ' ' }] },
+      { pairs: [{ ...pairOf(1), laterKey: 'a'.repeat(301) }] },
+      { pairs: [{ ...pairOf(1), example: '' }] },
+      { pairs: [{ ...pairOf(1), example: 'a'.repeat(201) }] },
+      { pairs: [{ ...pairOf(1), cost: { amount: -1, currency: 'USD' } }] },
+      { droppedPairs: -1 },
+    ]) {
+      expect(() => wasted(broken)).toThrow(InvalidRunDigestError);
     }
   });
 

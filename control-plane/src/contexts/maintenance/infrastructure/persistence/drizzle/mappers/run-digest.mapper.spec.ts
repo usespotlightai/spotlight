@@ -8,6 +8,7 @@ import type {
   SetupTimeColumn,
   ToolFailureColumn,
   ToolLoopColumn,
+  WastedLookupsColumn,
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { describe, expect, it } from 'vitest';
@@ -50,6 +51,7 @@ const rowOf = (
     readonly failures?: readonly ToolFailureColumn[];
     readonly setup?: SetupTimeColumn | null;
     readonly earlyReads?: EarlyReadsColumn | null;
+    readonly wastedLookups?: WastedLookupsColumn | null;
   } = {},
 ) => ({
   runId: 'run_1',
@@ -72,6 +74,7 @@ const rowOf = (
     calls: 0,
     cost: null,
   },
+  wastedLookups: parts.wastedLookups ?? { pairs: [], droppedPairs: 0 },
   digestedAt: NOW,
   version: 2,
 });
@@ -123,6 +126,44 @@ describe('a stored run digest', () => {
     expect(() =>
       runDigestOfRow(
         rowOf([], { earlyReads: { ...early, calls: Number.NaN } }),
+      ),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('restores the wasted lookups from their known fields only, and refuses a shape it cannot read', () => {
+    const pair = {
+      lookupKind: 'search' as const,
+      lookupTool: 'Grep',
+      lookupTarget: 'UserService',
+      lookupStep: 2,
+      laterTool: 'Skill',
+      laterKey: null,
+      laterStep: 9,
+      calls: 7,
+      cost: { amount: 0.3, currency: 'USD' },
+      example: 'UserService is in src/user.ts',
+    };
+    const wasted = { pairs: [pair], droppedPairs: 0 };
+    const extra = { ...pair, extra: 'kept out' };
+    const digest = runDigestOfRow(
+      rowOf([], { wastedLookups: { ...wasted, pairs: [extra] } }),
+    );
+
+    expect(digest.wastedLookups).toEqual(wasted);
+    expect(rowOfRunDigest(digest).wastedLookups).toEqual(wasted);
+    expect(() =>
+      runDigestOfRow(
+        rowOf([], { wastedLookups: { ...wasted, droppedPairs: Number.NaN } }),
+      ),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      runDigestOfRow(
+        rowOf([], {
+          wastedLookups: {
+            ...wasted,
+            pairs: [Object.assign({}, pair, { lookupKind: 'list' })],
+          },
+        }),
       ),
     ).toThrow(InconsistentStateError);
   });

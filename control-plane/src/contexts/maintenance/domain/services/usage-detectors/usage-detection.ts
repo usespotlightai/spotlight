@@ -128,7 +128,9 @@ export const onSettleScope = <Run extends UsageRun>(
         each.agentFingerprint !== scope.otherThan),
   );
 
-export const agentConfigOf = (runs: readonly UsageRun[]): string | null => {
+export const agentConfigOf = (
+  runs: readonly { readonly agentFingerprint: string | null }[],
+): string | null => {
   const counts = new Map<string, { count: number; last: number }>();
 
   runs.forEach((each, index) => {
