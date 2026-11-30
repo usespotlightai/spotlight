@@ -15,22 +15,20 @@ export function OverflowFade({ className, slot, children }: OverflowFadeProps) {
   const scrolls = useOverflows(scroller, true);
 
   return (
-    <div className="relative min-w-0">
+    <div className="min-w-0">
       <ScrollArea
         viewportRef={scroller}
         data-slot={slot}
         className={cn('-mr-3', className)}
-        viewportClassName={scrolls ? 'overscroll-contain' : undefined}
+        viewportClassName={
+          scrolls
+            ? 'overscroll-contain [mask-image:linear-gradient(to_bottom,black_calc(100%-3rem),transparent)]'
+            : undefined
+        }
         contentClassName={cn('pr-3', scrolls && 'pb-12')}
       >
         {children}
       </ScrollArea>
-      {scrolls && (
-        <span
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-b from-transparent to-card"
-        />
-      )}
     </div>
   );
 }
