@@ -40,7 +40,7 @@ export function TaskMaintenanceLink({
 
   return (
     <TrailLink
-      to={patternPath(slug, teamId, pattern.lineId, pattern.id)}
+      to={patternPath(slug, teamId, pattern.id)}
       className={`${ROW} outline-none transition-colors hover:bg-accent`}
       title={fixesOf(pattern)}
     >

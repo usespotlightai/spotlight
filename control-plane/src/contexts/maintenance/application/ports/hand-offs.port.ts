@@ -1,5 +1,6 @@
 import type { HandOffRun } from '@maintenance/domain/value-objects/hand-off-run';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -13,6 +14,7 @@ export interface HandOffsPlace {
 }
 
 export interface SentBackRead {
+  readonly stationId: StationId;
   readonly from: Date;
   readonly until: Date;
   readonly cap: number;

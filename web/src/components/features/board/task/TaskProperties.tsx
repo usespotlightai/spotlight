@@ -11,7 +11,7 @@ import {
   TASK_PROPERTIES,
   TASK_PROPERTIES_HEADING,
 } from '@/components/features/board/task/TaskLayout';
-import { TaskPullRequestLink } from '@/components/features/board/task/TaskPullRequestLink';
+import { TaskPullRequestLinks } from '@/components/features/board/task/TaskPullRequestLinks';
 import { TaskSourceLink } from '@/components/features/board/task/TaskSourceLink';
 import { TaskChangesLink } from '@/components/features/changes/TaskChangesLink';
 import { OpenInEditorRow } from '@/components/features/editor/OpenInEditorRow';
@@ -161,13 +161,7 @@ export function TaskProperties({
           />
         )}
 
-        {task.pullRequests.map((href) => (
-          <TaskPullRequestLink
-            key={href}
-            href={href}
-            named={task.pullRequests.length > 1}
-          />
-        ))}
+        <TaskPullRequestLinks teamId={teamId} task={task} />
       </section>
 
       {nonEmpty(teamId) && (

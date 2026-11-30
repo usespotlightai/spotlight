@@ -45,7 +45,14 @@ export class HandOffs implements HandOffsPort {
     place: HandOffsPlace,
     read: SentBackRead,
   ): Promise<HandOffRuns> {
-    return runsOf(await this.runs.sentBack(placeOf(place), read));
+    return runsOf(
+      await this.runs.sentBack(placeOf(place), {
+        stationId: read.stationId.value,
+        from: read.from,
+        until: read.until,
+        cap: read.cap,
+      }),
+    );
   }
 
   async ofTasks(

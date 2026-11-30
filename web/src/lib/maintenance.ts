@@ -1,5 +1,3 @@
-import { matchPath } from 'react-router';
-
 import type {
   CorrectionRateChangeResponseDto,
   CorrectionResponseDto,
@@ -12,11 +10,16 @@ import type {
   UsageFindingResponseDto,
 } from '@/lib/api';
 import { formatDate } from '@/lib/date-format';
+import {
+  DEFAULT_PERIOD,
+  insightsPath,
+  patternOf,
+  viewOf,
+} from '@/lib/insights';
 import { memoryUpkeepPath } from '@/lib/memory-upkeep';
 import type { NestedHeading } from '@/lib/nested-table';
 import { nonEmpty } from '@/lib/non-empty';
 import { taskPath } from '@/lib/task';
-import { linePath } from '@/lib/team';
 
 export type LineMaintenance = LineMaintenanceResponseDto;
 
@@ -39,15 +42,24 @@ export type PatternDecision = 'file' | 'dismiss';
 export const patternPath = (
   slug: string,
   teamId: string,
-  lineId: string,
   patternId: string,
-): string => `${linePath(slug, teamId, lineId)}/patterns/${patternId}`;
+): string =>
+  insightsPath(slug, teamId, {
+    tab: 'patterns',
+    period: DEFAULT_PERIOD,
+    filter: { pattern: patternId },
+    page: 1,
+  });
 
-const PATTERN_LINK = '/lines/:lineId/patterns/:patternId';
+export const PATTERN_PANEL_SLOT = 'pattern-panel';
 
-export const patternIdOfLink = (link: string): string | null =>
-  matchPath(PATTERN_LINK, `/${link.replace(/^\/+/, '')}`)?.params.patternId ??
-  null;
+export const patternIdOfLink = (link: string): string | null => {
+  const [path, query] = link.replace(/^\/+/, '').split('?');
+
+  return path === 'insights'
+    ? patternOf(viewOf(new URLSearchParams(query)))
+    : null;
+};
 
 const counted = (count: number, one: string, many: string): string =>
   `${count} ${count === 1 ? one : many}`;

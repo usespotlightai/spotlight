@@ -22,7 +22,6 @@ export class PatternReactions {
       patternId: event.patternId,
       workspaceId: event.workspaceId,
       teamId: event.teamId,
-      lineId: event.lineId,
       summary: event.summary,
       evidence: event.evidence,
     });

@@ -75,11 +75,6 @@ const Memory = lazyPage(
   (module) => module.Memory,
 );
 
-const Pattern = lazyPage(
-  () => import('./routes/Pattern.tsx'),
-  (module) => module.Pattern,
-);
-
 const MemoryUpkeep = lazyPage(
   () => import('./routes/MemoryUpkeep.tsx'),
   (module) => module.MemoryUpkeep,
@@ -166,7 +161,6 @@ export const workspacePages = (
     <Route path="team/:teamId">
       <Route index element={<TeamIndex />} />
       <Route path="lines/:lineId" element={<LineBoard />} />
-      <Route path="lines/:lineId/patterns/:patternId" element={<Pattern />} />
       <Route
         path="lines/:lineId/stations/:stationId/:tab?"
         element={<Station />}

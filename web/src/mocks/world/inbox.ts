@@ -356,7 +356,7 @@ const NOTICES: StoredNotice[] = [
     headline:
       'People keep correcting the agents for the same thing: agents read optional settings without a null check',
     points: ['3 corrections', '2 tasks'],
-    link: `lines/line_delivery/patterns/${PATTERN_ID}`,
+    link: `insights?tab=patterns&pattern=${PATTERN_ID}`,
     linkLabel: 'Open the pattern',
     externalLink: null,
     askedAt: hoursAgo(5),
@@ -371,7 +371,7 @@ const NOTICES: StoredNotice[] = [
     headline:
       'The runs show a usage pattern: Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
     points: ['Cost outlier', '10 runs', '4 tasks'],
-    link: `lines/line_delivery/patterns/${USAGE_PATTERN_ID}`,
+    link: `insights?tab=patterns&pattern=${USAGE_PATTERN_ID}`,
     linkLabel: 'Open the pattern',
     externalLink: null,
     askedAt: hoursAgo(1),

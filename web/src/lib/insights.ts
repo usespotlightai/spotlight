@@ -200,8 +200,12 @@ const RUN_FILTER_KEYS = [
 
 export type RunFilterKey = (typeof RUN_FILTER_KEYS)[number];
 
+const PATTERN_KEYS = ['pattern'] as const;
+
+type PatternKey = (typeof PATTERN_KEYS)[number];
+
 export type InsightsFilter = {
-  readonly [key in RunFilterKey | PullRequestFilterKey]?: string;
+  readonly [key in RunFilterKey | PullRequestFilterKey | PatternKey]?: string;
 };
 
 export type RunFilter = Pick<InsightsFilter, RunFilterKey>;
@@ -221,12 +225,13 @@ const filterKeysOf = (tab: InsightsTab): readonly (keyof InsightsFilter)[] => {
       return RUN_FILTER_KEYS;
     case 'productivity':
       return PULL_REQUEST_FILTER_KEYS;
+    case 'patterns':
+      return PATTERN_KEYS;
     case 'overview':
     case 'stations':
     case 'people':
     case 'cost':
     case 'tools':
-    case 'patterns':
     default:
       return [];
   }
@@ -268,6 +273,16 @@ const runFilterOf = (params: URLSearchParams): RunFilter =>
     }),
   );
 
+const patternFilterOf = (params: URLSearchParams): InsightsFilter => {
+  const pattern = params.get('pattern');
+  return nonEmpty(pattern) ? { pattern } : {};
+};
+
+export const patternOf = (view: InsightsView): string | null => {
+  const { pattern } = view.filter;
+  return view.tab === 'patterns' && nonEmpty(pattern) ? pattern : null;
+};
+
 const filterOf = (
   tab: InsightsTab,
   params: URLSearchParams,
@@ -277,12 +292,13 @@ const filterOf = (
       return runFilterOf(params);
     case 'productivity':
       return pullRequestFilterOf(params);
+    case 'patterns':
+      return patternFilterOf(params);
     case 'overview':
     case 'stations':
     case 'people':
     case 'cost':
     case 'tools':
-    case 'patterns':
     default:
       return {};
   }

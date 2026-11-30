@@ -67,6 +67,7 @@ export class DrizzleLineHandOffs implements LineHandOffsPort {
           eq(runFact.workspaceId, place.workspaceId),
           eq(runFact.teamId, place.teamId),
           eq(runFact.lineId, place.lineId),
+          eq(runFact.stationId, read.stationId),
           eq(runFact.decidingAction, 'sent-back'),
           between(runFact.decidingActionAt, read.from, read.until),
         ),

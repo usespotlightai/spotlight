@@ -2,20 +2,60 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { insightsPath } from '@/lib/insights';
 import { PLATFORM_ID, SLUG } from '@/mocks/world';
+import {
+  CHECKS_PATTERN_ID,
+  FIXING_PATTERN_ID,
+  HAND_OFF_PATTERN_ID,
+  MEMORY_PATTERN_ID,
+  PATTERN_ID,
+  USAGE_PATTERN_ID,
+} from '@/mocks/world/patterns';
 import { type PageArgs, pageStory } from '@/stories/application';
 
 const meta = {
   title: 'Team/Insights/Patterns',
-  ...pageStory({
-    at: insightsPath(SLUG, PLATFORM_ID, {
-      tab: 'patterns',
-      period: '30d',
-      filter: {},
-      page: 1,
-    }),
+  ...pageStory<{ pattern: string }>({
+    at: ({ pattern }) =>
+      insightsPath(SLUG, PLATFORM_ID, {
+        tab: 'patterns',
+        period: '30d',
+        filter: { pattern },
+        page: 1,
+      }),
+    args: { pattern: '' },
   }),
-} satisfies Meta<PageArgs>;
+} satisfies Meta<PageArgs & { pattern: string }>;
 
 export default meta;
 
 export const Patterns: StoryObj<typeof meta> = {};
+
+export const CorrectionPattern: StoryObj<typeof meta> = {
+  name: 'Pattern from corrections',
+  args: { pattern: PATTERN_ID },
+};
+
+export const UsagePattern: StoryObj<typeof meta> = {
+  name: 'Pattern from usage',
+  args: { pattern: USAGE_PATTERN_ID },
+};
+
+export const FixedPattern: StoryObj<typeof meta> = {
+  name: 'Fixed pattern',
+  args: { pattern: FIXING_PATTERN_ID },
+};
+
+export const HandOffBounce: StoryObj<typeof meta> = {
+  name: 'Hand-off bounce',
+  args: { pattern: HAND_OFF_PATTERN_ID },
+};
+
+export const ChecksFailAfterHandOver: StoryObj<typeof meta> = {
+  name: 'Checks fail after hand-over',
+  args: { pattern: CHECKS_PATTERN_ID },
+};
+
+export const AboutAMemory: StoryObj<typeof meta> = {
+  name: 'About a memory',
+  args: { pattern: MEMORY_PATTERN_ID },
+};

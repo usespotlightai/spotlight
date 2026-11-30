@@ -1,3 +1,4 @@
+import { UsageReadCutError } from '@maintenance/application/errors/usage-read-cut.error';
 import type {
   HandOffsPlace,
   HandOffsPort,
@@ -35,10 +36,12 @@ import {
   HAND_OFF_READ,
   type HandOffPair,
   type HandOffRead,
+  type HandOffWindow,
   handOffBounceFindings,
   handOffBounceSettling,
-  handOffBounces,
-  handOffReadWindow,
+  handOffBouncesRead,
+  handOffDetectionWindow,
+  handOffSettleWindow,
 } from '@maintenance/domain/services/usage-detectors/hand-off-bounce';
 import {
   INEFFECTIVE_MEMORY_WINDOW_RUNS,
@@ -57,6 +60,7 @@ import type { SendBackReason } from '@maintenance/domain/value-objects/hand-off-
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import {
   isUsageRunsDetector,
+  type UsageDetector,
   USAGE_RUNS_DETECTORS,
   type UsageRunsDetector,
   USAGE_DETECTOR_RULES,
@@ -72,6 +76,7 @@ import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-re
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import { itemAt } from '@shared-kernel/domain/item-at';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 const SWEEP_EVERY_MS = 6 * 60 * 60 * 1000;
@@ -218,38 +223,39 @@ export class DetectUsagePatterns implements PendingJobsPort {
     known: readonly Pattern[],
   ): Promise<void> {
     const now = this.clock.now();
-    const fixing = known.filter((each) => each.state === 'fixing');
-    const read = await this.handOffRead(
-      line,
-      handOffReadWindow({
-        now,
-        fixingSince: fixing.flatMap((each) =>
-          each.fixingSince ? [each.fixingSince] : [],
-        ),
-      }),
-    );
-    const reasons = await this.reasonsOf(read);
 
-    for (const pattern of fixing) {
-      await this.reported(() =>
-        this.handOffSettled({ line, pattern, read, reasons, now }),
-      );
+    for (const pattern of known) {
+      if (pattern.state === 'fixing') {
+        await this.reported(() => this.handOffSettled(line, pattern, now));
+      }
+    }
+
+    const window = handOffDetectionWindow(now);
+    const reads: HandOffRead[] = [];
+
+    for (const station of line.stations) {
+      reads.push(await this.handOffRead(line, station.id, window));
     }
 
     const detected = handOffBounceFindings({
       stations: line.stations,
-      read,
-      reasons,
+      reads,
+      reasons: await this.reasonsOf(reads),
       now,
     });
-
-    if (detected.kind === 'unmeasured') {
-      return;
-    }
 
     await this.measuredAndAdded({
       line,
       known,
+      measures: (pattern) => {
+        const pair = handOffPairOf(line, pattern);
+
+        return (
+          pattern.state !== 'fixing' &&
+          pair !== null &&
+          !detected.unmeasured.some((each) => each.equals(pair.to.id))
+        );
+      },
       findings: detected.findings,
       now,
     });
@@ -258,6 +264,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
   private async measuredAndAdded(input: {
     line: MaintainedLine;
     known: readonly Pattern[];
+    measures: (pattern: Pattern) => boolean;
     findings: readonly UsageFinding[];
     now: Date;
     holdOf?: (key: string) => MemoryHold;
@@ -271,21 +278,19 @@ export class DetectUsagePatterns implements PendingJobsPort {
     const held = (pattern: Pattern): Pattern =>
       holdOf ? pattern.heldBy(holdOf(pattern.key), now) : pattern;
 
-    for (const pattern of known) {
-      if (pattern.state !== 'fixing') {
-        await this.reported(() =>
-          this.savedWhenChanged(
-            pattern,
-            held(
-              pattern.measured(
-                findings.get(pattern.key) ?? null,
-                now,
-                surfaces(pattern.key),
-              ),
+    for (const pattern of known.filter(input.measures)) {
+      await this.reported(() =>
+        this.savedWhenChanged(
+          pattern,
+          held(
+            pattern.measured(
+              findings.get(pattern.key) ?? null,
+              now,
+              surfaces(pattern.key),
             ),
           ),
-        );
-      }
+        ),
+      );
     }
 
     for (const finding of findings.values()) {
@@ -308,16 +313,18 @@ export class DetectUsagePatterns implements PendingJobsPort {
 
   private async handOffRead(
     line: MaintainedLine,
-    window: { readonly from: Date; readonly until: Date },
+    to: StationId,
+    window: HandOffWindow,
   ): Promise<HandOffRead> {
     const place = this.handOffsPlaceOf(line);
     const sentBack = await this.handOffs.sentBack(place, {
+      stationId: to,
       ...window,
       cap: HAND_OFF_READ.sentBackCap,
     });
 
     if (sentBack.cut) {
-      return { kind: 'cut' };
+      return this.cut(line, to, HAND_OFF_READ.sentBackCap);
     }
 
     const ofTasks = await this.handOffs.ofTasks(place, {
@@ -329,19 +336,52 @@ export class DetectUsagePatterns implements PendingJobsPort {
       cap: HAND_OFF_READ.taskRunsCap,
     });
 
-    return ofTasks.cut ? { kind: 'cut' } : { kind: 'read', runs: ofTasks.runs };
+    return ofTasks.cut
+      ? this.cut(line, to, HAND_OFF_READ.taskRunsCap)
+      : { kind: 'read', to, runs: ofTasks.runs };
   }
 
-  private async handOffSettled(input: {
+  private cut(line: MaintainedLine, to: StationId, cap: number): HandOffRead {
+    this.reportedCut({
+      line,
+      detector: 'hand-off-bounce',
+      stationId: to,
+      cap: { most: cap, of: 'runs' },
+    });
+
+    return { kind: 'cut', to };
+  }
+
+  private reportedCut(input: {
     line: MaintainedLine;
-    pattern: Pattern;
-    read: HandOffRead;
-    reasons: readonly SendBackReason[];
-    now: Date;
-  }): Promise<void> {
-    const { pattern, now } = input;
+    detector: UsageDetector;
+    stationId: StationId;
+    cap: { readonly most: number; readonly of: string };
+  }): void {
+    const { line } = input;
+
+    this.reports.report(
+      new UsageReadCutError({
+        detector: input.detector,
+        lineId: line.id.value,
+        stationId: input.stationId.value,
+        cap: input.cap,
+      }),
+      {
+        source: this.name,
+        workspaceId: line.workspaceId.value,
+        teamId: line.teamId.value,
+      },
+    );
+  }
+
+  private async handOffSettled(
+    line: MaintainedLine,
+    pattern: Pattern,
+    now: Date,
+  ): Promise<void> {
     const { evidence, fixingSince } = pattern;
-    const pair = handOffPairOf(input.line, pattern);
+    const pair = handOffPairOf(line, pattern);
 
     if (
       !pair ||
@@ -352,13 +392,19 @@ export class DetectUsagePatterns implements PendingJobsPort {
       return;
     }
 
+    const read = await this.handOffRead(
+      line,
+      pair.to.id,
+      handOffSettleWindow({ fixingSince, now }),
+    );
+
     await this.savedWhenChanged(
       pattern,
       pattern.settledBy(
         handOffBounceSettling({
           pair,
-          read: input.read,
-          reasons: input.reasons,
+          read,
+          reasons: await this.reasonsOf([read]),
           progress: evidence.settling,
           fixingSince,
           now,
@@ -368,17 +414,19 @@ export class DetectUsagePatterns implements PendingJobsPort {
     );
   }
 
-  private async reasonsOf(read: HandOffRead): Promise<SendBackReason[]> {
-    if (read.kind === 'cut') {
-      return [];
-    }
-
-    const bounced = handOffBounces(read.runs);
+  private async reasonsOf(
+    reads: readonly HandOffRead[],
+  ): Promise<SendBackReason[]> {
+    const bounced = handOffBouncesRead(reads);
     const taskIds = [
       ...new Map(
         bounced.map((each) => [each.taskId.value, each.taskId]),
       ).values(),
     ];
+
+    if (taskIds.length === 0) {
+      return [];
+    }
 
     return (await this.corrections.ofTasks(taskIds)).flatMap((each) =>
       each.source === 'sent-back' &&
@@ -433,6 +481,15 @@ export class DetectUsagePatterns implements PendingJobsPort {
       until: now,
       ...CHECKS_READ,
     });
+
+    if (read.kind === 'cut') {
+      this.reportedCut({
+        line,
+        detector: 'checks-after-hand-over',
+        stationId: station.id,
+        cap: read.cap,
+      });
+    }
     const names = await this.work.taskNames(
       checksTasksToName({
         read,
@@ -478,6 +535,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
     await this.measuredAndAdded({
       line,
       known,
+      measures: (pattern) => pattern.state !== 'fixing',
       findings: detected.findings,
       now,
     });
@@ -551,6 +609,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
       await this.measuredAndAdded({
         line,
         known: atStation,
+        measures: (pattern) => pattern.state !== 'fixing',
         findings,
         now,
         holdOf: (key) => {

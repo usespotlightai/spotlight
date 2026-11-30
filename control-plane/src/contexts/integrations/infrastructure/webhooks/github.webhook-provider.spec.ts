@@ -206,6 +206,24 @@ describe('GitHubWebhookProvider', () => {
     });
   });
 
+  it('carries a review comment written in HTML as markdown', async () => {
+    expect(
+      (
+        await readOne({
+          ...MERGED,
+          activity: 'commented',
+          reviewComment: {
+            body: '<!-- bot -->\n<details><summary>Coverage</summary><p>Down by <b>2%</b>.</p></details>',
+            path: null,
+            from: null,
+            to: null,
+            id: 'IC_2',
+          },
+        })
+      ).message,
+    ).toMatchObject({ body: '**Coverage**\n\nDown by **2%**.' });
+  });
+
   it('says that a review requests changes, before what the review says', async () => {
     expect(
       (
@@ -287,6 +305,24 @@ describe('GitHubWebhookProvider', () => {
         },
       },
     });
+  });
+
+  it('describes the review in markdown where the pull request body is HTML', async () => {
+    const reviewRequest = await readOne({
+      ...OPENED,
+      details: {
+        title: 'Retry uploads',
+        author: 'octocat',
+        authorAssociation: 'CONTRIBUTOR',
+        draft: false,
+        merged: false,
+        body: '<details><summary>Release notes</summary><p>Faster <em>retries</em>.</p></details>',
+      },
+    });
+
+    expect(reviewRequest.opens?.description).toBe(
+      'Review https://github.com/acme/api/pull/7\n\n**Release notes**\n\nFaster _retries_.',
+    );
   });
 
   it('requests a review of a pull request labelled, with its label', async () => {

@@ -959,7 +959,7 @@ export class InboxNoticeResponseDto {
   @ApiProperty({
     example: 'lines/line_1/stations/station_1',
     description:
-      'Where to look, as a path within its team, or within the workspace for a notice about the whole workspace',
+      'Where to look, as a path with an optional query within its team, or within the workspace for a notice about the whole workspace',
   })
   readonly link: string;
 
