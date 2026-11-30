@@ -1,4 +1,5 @@
 import { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
+import { InvalidMemoryError } from '@memory/domain/exceptions/invalid-memory.error';
 import { MemoryBody } from '@memory/domain/value-objects/memory-body';
 import { MemoryDecision } from '@memory/domain/value-objects/memory-decision.vo';
 import { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
@@ -39,6 +40,58 @@ const stored = (
 
 describe('MemoryProposal', () => {
   const RETIRES = { memory: MemoryId.of('memory_old'), reason: 'Gone.' };
+
+  it('proposes what a person noted as a correction, citing their notes', () => {
+    const proposal = MemoryProposal.citing({
+      id: MemoryId.of('memory_noted'),
+      body: MemoryBody.of('Name branches after the ticket.'),
+      scope: MemoryScope.of({ teamId: TeamId.of('team_1') }),
+      taskId: TaskId.of('task_1'),
+      runId: RunId.of('run_1'),
+      cites: { from: 'person', notes: [2, 1] },
+      recordedAt: NOW,
+    });
+
+    expect(proposal.kind).toBe('correction');
+    expect(proposal.source).toBe('person');
+    expect(proposal.provenance.notes).toEqual([1, 2]);
+    expect(proposal.provenance.steps).toEqual([]);
+    expect(proposal.proposed).toBe(true);
+    expect(proposal.supersedes).toBeNull();
+  });
+
+  it('proposes what runs kept finding out as an environment fact, citing their steps', () => {
+    const proposal = MemoryProposal.citing({
+      id: MemoryId.of('memory_found'),
+      body: MemoryBody.of('The schema lives in drizzle/schema.ts.'),
+      scope: MemoryScope.of({ teamId: TeamId.of('team_1') }),
+      taskId: TaskId.of('task_1'),
+      runId: RunId.of('run_1'),
+      cites: { from: 'run', steps: [4, 3] },
+      recordedAt: NOW,
+    });
+
+    expect(proposal.kind).toBe('environment');
+    expect(proposal.source).toBe('run');
+    expect(proposal.provenance.steps).toEqual([3, 4]);
+    expect(proposal.provenance.notes).toEqual([]);
+    expect(proposal.proposed).toBe(true);
+    expect(proposal.supersedes).toBeNull();
+  });
+
+  it('refuses a proposal that cites nothing', () => {
+    expect(() =>
+      MemoryProposal.citing({
+        id: MemoryId.of('memory_empty'),
+        body: MemoryBody.of('The schema lives in drizzle/schema.ts.'),
+        scope: MemoryScope.of({ teamId: TeamId.of('team_1') }),
+        taskId: TaskId.of('task_1'),
+        runId: RunId.of('run_1'),
+        cites: { from: 'run', steps: [] },
+        recordedAt: NOW,
+      }),
+    ).toThrow(InvalidMemoryError);
+  });
 
   it('can be edited only while proposed, and never when it retires a memory', () => {
     expect(stored('proposed', null).editable).toBe(true);

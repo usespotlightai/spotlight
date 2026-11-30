@@ -7,9 +7,9 @@ import { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
 import { UnknownMemoryError } from '@memory/domain/exceptions/unknown-memory.error';
 import type { MemoryProposalSetRepository } from '@memory/domain/repositories/memory-proposal-set.repository';
 import { MemoryBody } from '@memory/domain/value-objects/memory-body';
+import type { MemoryCitation } from '@memory/domain/value-objects/memory-citation';
 import { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
 import { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposal-set-id.vo';
-import { MemoryProvenance } from '@memory/domain/value-objects/memory-provenance.vo';
 import { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -40,23 +40,17 @@ export class ProposedMemories implements ProposedMemoriesPort {
           taskId,
           workspaceId: WorkspaceId.of(memory.workspaceId),
         });
-      const { cites } = memory;
-      const proposal = MemoryProposal.of({
+      const cites: MemoryCitation = memory.cites;
+      const proposal = MemoryProposal.citing({
         id: MemoryId.of(this.ids.generate()),
-        kind: cites.from === 'person' ? 'correction' : 'environment',
         body: MemoryBody.of(memory.body),
         scope: MemoryScope.of({
           teamId: TeamId.of(memory.teamId),
           lineId: LineId.of(memory.lineId),
         }),
-        provenance: MemoryProvenance.of({
-          taskId,
-          runId: RunId.of(memory.runId),
-          steps: cites.from === 'run' ? cites.steps : [],
-          notes: cites.from === 'person' ? cites.notes : [],
-        }),
-        source: cites.from,
-        supersedes: null,
+        taskId,
+        runId: RunId.of(memory.runId),
+        cites,
         recordedAt: this.clock.now(),
       });
       const next = set.remember(proposal);
