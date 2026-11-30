@@ -315,7 +315,7 @@ const detection = (input: {
       };
     },
   };
-  const setups: SetupTimesPort = {
+  const setupTimes: SetupTimesPort = {
     timedBetween: async () => ({ kind: 'read', runs: [] }),
   };
   const work = partial<WorkPort>({
@@ -329,7 +329,7 @@ const detection = (input: {
     handOffs,
     checks,
     toolCalls,
-    setups,
+    setupTimes,
     memories,
     corrections,
     work,

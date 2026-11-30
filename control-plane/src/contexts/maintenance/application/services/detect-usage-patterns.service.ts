@@ -177,7 +177,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
     private readonly handOffs: HandOffsPort,
     private readonly checks: HandedOverChecksPort,
     private readonly toolCalls: FailedToolCallsPort,
-    private readonly setups: SetupTimesPort,
+    private readonly setupTimes: SetupTimesPort,
     private readonly memories: UsageMemoriesPort,
     private readonly corrections: CorrectionRepository,
     private readonly work: WorkPort,
@@ -284,7 +284,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
         ),
       );
       await this.reported(() =>
-        this.sweptSetups(
+        this.sweptSetupTimes(
           line,
           station,
           byStation['slow-setup'].get(station.id.value) ?? [],
@@ -699,14 +699,14 @@ export class DetectUsagePatterns implements PendingJobsPort {
     }
   }
 
-  private async sweptSetups(
+  private async sweptSetupTimes(
     line: MaintainedLine,
     station: UsageStation,
     known: readonly Pattern[],
   ): Promise<void> {
     const now = this.clock.now();
     const fixing = fixingOf(known);
-    const read = await this.setups.timedBetween(
+    const read = await this.setupTimes.timedBetween(
       {
         workspaceId: line.workspaceId,
         teamId: line.teamId,
