@@ -2,7 +2,10 @@ import type {
   LinesPort,
   MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
-import type { RoutesPort } from '@maintenance/application/ports/routes.port';
+import type {
+  MemoryRoute,
+  RoutesPort,
+} from '@maintenance/application/ports/routes.port';
 import type {
   FiledMaintenanceTask,
   WorkPort,
@@ -10,6 +13,7 @@ import type {
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { MaintenanceSlotsFullError } from '@maintenance/domain/exceptions/maintenance-slots-full.error';
+import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { checksAfterHandOverFindings } from '@maintenance/domain/services/usage-detectors/checks-after-hand-over';
@@ -66,6 +70,7 @@ const bounced = (): Pattern =>
           beganAt: NOW,
           note: 'Sent back with no reason given',
           output: null,
+          steps: [],
         },
       ],
       namedTasks: [],
@@ -301,5 +306,122 @@ describe('filing a pattern of checks that fail after hand-over', () => {
 
     expect(filed).toEqual([]);
     expect(stored.get(pattern.id.value)?.state).toBe('surfaced');
+  });
+});
+
+const rediscovered = (
+  examples: readonly { run: string; task: string; steps: number[] }[],
+): Pattern =>
+  Pattern.ofFinding({
+    id: PatternId.of('pattern_rediscovery'),
+    workspaceId: WorkspaceId.of('ws_1'),
+    teamId: TeamId.of('team_1'),
+    lineId: LINE_ID,
+    finding: UsageFinding.found({
+      detector: 'rediscovery',
+      stationId: BUILD.id,
+      subject: null,
+      summary:
+        'Implementation runs read repo/src/routes.ts before their first change in 80% of the last 10 runs',
+      proposal:
+        'Remember where the runs start, and add what these files hold to the memory before you approve it',
+      measure: { value: 80, threshold: 60, unit: '% of runs', currency: null },
+      runs: 10,
+      tasks: 3,
+      from: new Date(NOW.getTime() - 24 * 60 * 60 * 1000),
+      to: NOW,
+      agentFingerprint: null,
+      facts: [
+        {
+          label: 'Read before the first change',
+          value: 'repo/src/routes.ts in 8 of 10 runs',
+        },
+      ],
+      examples: examples.map((each, index) => ({
+        runId: RunId.of(each.run),
+        taskId: TaskId.of(each.task),
+        beganAt: new Date(NOW.getTime() - index * 60_000),
+        note: 'Read repo/src/routes.ts in 4 calls before its first change',
+        output: null,
+        steps: each.steps,
+      })),
+      namedTasks: [],
+      targets: [JSON.stringify(['read', 'repo/src/routes.ts'])],
+    }),
+    now: NOW,
+    surfaces: true,
+  });
+
+const rememberingFiling = (pattern: Pattern) => {
+  const remembered: MemoryRoute[] = [];
+  const saved: Pattern[] = [];
+
+  return {
+    remembered,
+    saved,
+    service: new PatternFiling(
+      partial<PatternRepository>({
+        find: async () => pattern,
+        ofLineLocked: async () => [pattern],
+        save: async (each) => {
+          saved.push(each);
+        },
+      }),
+      partial<CorrectionRepository>({}),
+      partial<LinesPort>({ line: async () => CHECKS_LINE }),
+      partial<WorkPort>({}),
+      partial<RoutesPort>({
+        remember: async (route) => {
+          remembered.push(route);
+          return 'memory_proposed';
+        },
+      }),
+      { now: () => NOW, sleep: async () => {} },
+      { inTransaction: (each) => each() },
+    ),
+  };
+};
+
+describe('filing a pattern of reads the runs repeat', () => {
+  it('proposes a memory from the latest example run that cites steps, citing those steps, and fixes the pattern by it', async () => {
+    const pattern = rediscovered([
+      { run: 'run_9', task: 'task_c', steps: [] },
+      { run: 'run_8', task: 'task_b', steps: [2, 5] },
+      { run: 'run_7', task: 'task_a', steps: [1] },
+    ]);
+    const { service, remembered, saved } = rememberingFiling(pattern);
+
+    expect(pattern.filesTo).toBe('memory');
+
+    const filed = await service.file(pattern.id, UserId.of('user_1'));
+
+    expect(remembered).toEqual([
+      {
+        workspaceId: pattern.workspaceId,
+        teamId: pattern.teamId,
+        lineId: LINE_ID,
+        taskId: TaskId.of('task_b'),
+        runId: RunId.of('run_8'),
+        cites: { from: 'run', steps: [2, 5] },
+        body: 'Before they change anything, runs usually check repo/src/routes.ts. Start there.',
+      },
+    ]);
+    expect(filed.state).toBe('fixing');
+    expect(filed.route).toEqual({
+      kind: 'memory',
+      memoryId: 'memory_proposed',
+    });
+    expect(saved).toEqual([filed]);
+  });
+
+  it('refuses to file when no example run cites a step, and proposes nothing', async () => {
+    const pattern = rediscovered([{ run: 'run_9', task: 'task_c', steps: [] }]);
+    const { service, remembered, saved } = rememberingFiling(pattern);
+
+    await expect(
+      service.file(pattern.id, UserId.of('user_1')),
+    ).rejects.toBeInstanceOf(PatternNotRoutableError);
+    expect(remembered).toEqual([]);
+    expect(saved).toEqual([]);
   });
 });

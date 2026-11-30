@@ -131,9 +131,13 @@ const DETAIL_CUT: OutputCut = { limit: DETAIL_LIMIT, head: 1_000, tail: 2_900 };
 const trailInput = (text: string | null): string | null =>
   text === null ? null : text.slice(0, TRAIL_CUT.limit);
 
+export interface JournalTrailCall extends Omit<TrailCall, 'journalStep'> {
+  readonly position: number;
+}
+
 interface JournalTrail {
   readonly steps: number;
-  readonly calls: readonly TrailCall[];
+  readonly calls: readonly JournalTrailCall[];
   readonly spending: readonly TrailSpend[];
   readonly timing: TrailTiming | null;
 }
@@ -246,10 +250,10 @@ const startedAt = (called: HookCalled, fallback: Date): Date => {
   return Number.isNaN(at.getTime()) ? fallback : at;
 };
 
-const inPlace = (
-  steps: readonly JournalStep[],
-  step: JournalStep,
-): JournalStep[] => {
+const inPlace = <Step extends { readonly startedAt: Date }>(
+  steps: readonly Step[],
+  step: Step,
+): Step[] => {
   const at = steps.findIndex((each) => each.startedAt > step.startedAt);
 
   return at === -1
@@ -745,7 +749,7 @@ export class JournalBuilder {
   steps(): JournalStep[] {
     this.flushText();
 
-    return this.#hooks.reduce(
+    return this.#hooks.reduce<JournalStep[]>(
       inPlace,
       this.#steps.map(
         ({
@@ -822,9 +826,29 @@ export class JournalBuilder {
       steps += step.kind === 'message' ? 0 : 1;
     }
 
+    const placed = this.#hooks.reduce<
+      { readonly startedAt: Date; readonly index: number | null }[]
+    >(
+      (each, hook) => inPlace(each, { startedAt: hook.startedAt, index: null }),
+      this.#steps.map((step, index) => ({ startedAt: step.startedAt, index })),
+    );
+    const journalPositions = new Map(
+      placed.flatMap((each, position) =>
+        each.index === null ? [] : [[each.index, position] as const],
+      ),
+    );
+    const journalPositionOf = (index: number): number =>
+      journalPositions.get(index) ?? index;
+
     const own = this.#steps.flatMap((step, index) =>
       step.kind === 'tool'
-        ? [this.trailCallOf(step, itemAt(positions, index) ?? 0)]
+        ? [
+            this.trailCallOf(
+              step,
+              itemAt(positions, index) ?? 0,
+              journalPositionOf(index),
+            ),
+          ]
         : [],
     );
     const delegated = [...this.#subagents.entries()].flatMap(
@@ -833,6 +857,7 @@ export class JournalBuilder {
           ...call,
           subagentId: call.subagentId ?? subagentId,
           step: itemAt(positions, at) ?? 0,
+          position: journalPositionOf(at),
         })),
     );
 
@@ -895,16 +920,22 @@ export class JournalBuilder {
     ]);
   }
 
-  private trailCallOf(step: Building, position: number): TrailCall {
+  private trailCallOf(
+    step: Building,
+    position: number,
+    journalPosition: number,
+  ): JournalTrailCall {
     const tool = harnessToolOf(step.named, step.text, step.tool);
 
     return {
       step: position,
+      position: journalPosition,
       subagentId: null,
       server: tool.server,
       tool: tool.tool,
       kind: step.tool,
       title: step.text,
+      paths: step.locations.map((each) => each.path),
       input: trailInput(step.input),
       inputCut: step.input !== null && step.input.length > TRAIL_CUT.limit,
       output: step.trailDetail ?? step.trailOutput,

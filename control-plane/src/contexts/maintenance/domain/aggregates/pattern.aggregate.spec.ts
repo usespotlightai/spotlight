@@ -480,6 +480,7 @@ const findingOf = (change: Partial<UsageFindingParts> = {}): UsageFinding =>
         beganAt: at(-1),
         note: '$2.10, accepted',
         output: null,
+        steps: [],
       },
       {
         runId: RunId.of('run_2'),
@@ -487,6 +488,7 @@ const findingOf = (change: Partial<UsageFindingParts> = {}): UsageFinding =>
         beganAt: at(-1),
         note: '$1.90, accepted',
         output: null,
+        steps: [],
       },
     ],
     namedTasks: [],
@@ -754,6 +756,7 @@ describe('a pattern from usage', () => {
       beganAt: at(-1),
       note: '$2.10, accepted',
       output: null,
+      steps: [],
     }));
     const parts = (change: Partial<UsageFindingParts>) => ({
       ...findingOf(),
@@ -1039,6 +1042,7 @@ const bounceOf = (change: Partial<UsageFindingParts> = {}): UsageFinding =>
         beganAt: at(-1),
         note: '“The tests do not pass.”',
         output: null,
+        steps: [],
       },
     ],
     namedTasks: [],
@@ -1231,6 +1235,7 @@ const checksFindingOf = (
         beganAt: at(-1),
         note: 'Failed after hand-over on Nov 28',
         output: 'FAIL src/settings.spec.ts',
+        steps: [],
       },
       {
         runId: RunId.of('run_2'),
@@ -1238,6 +1243,7 @@ const checksFindingOf = (
         beganAt: at(-1),
         note: 'Failed after hand-over on Nov 27',
         output: null,
+        steps: [],
       },
     ],
     namedTasks: [
@@ -1350,6 +1356,7 @@ describe('a pattern from checks that fail after hand-over', () => {
             beganAt: at(-1),
             note: 'Failed after hand-over on Nov 28',
             output: '  ',
+            steps: [],
           },
         ],
       }),

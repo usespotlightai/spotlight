@@ -3,14 +3,16 @@ import { InvalidMemoryError } from '@memory/domain/exceptions/invalid-memory.err
 import { MemoryAlreadyDecidedError } from '@memory/domain/exceptions/memory-already-decided.error';
 import { inactiveOf } from '@memory/domain/services/memory-lapse';
 import { MemoryBody } from '@memory/domain/value-objects/memory-body';
+import type { MemoryCitation } from '@memory/domain/value-objects/memory-citation';
 import type { MemoryDecision } from '@memory/domain/value-objects/memory-decision.vo';
 import type { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
 import type { MemoryKind } from '@memory/domain/value-objects/memory-kind';
-import type { MemoryProvenance } from '@memory/domain/value-objects/memory-provenance.vo';
+import { MemoryProvenance } from '@memory/domain/value-objects/memory-provenance.vo';
 import type { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
 import type { MemorySource } from '@memory/domain/value-objects/memory-source';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 export const MEMORY_PROPOSAL_STATES = [
   'proposed',
@@ -20,6 +22,27 @@ export const MEMORY_PROPOSAL_STATES = [
 ] as const;
 
 export type MemoryProposalState = (typeof MEMORY_PROPOSAL_STATES)[number];
+
+const KIND_CITED: Readonly<Record<MemoryCitation['from'], MemoryKind>> = {
+  person: 'correction',
+  run: 'environment',
+};
+
+const citedOf = (
+  cites: MemoryCitation,
+): { readonly steps: readonly number[]; readonly notes: readonly number[] } => {
+  switch (cites.from) {
+    case 'person':
+      return { steps: [], notes: cites.notes };
+    case 'run':
+      return { steps: cites.steps, notes: [] };
+    default: {
+      const unknown: never = cites;
+
+      return unknown;
+    }
+  }
+};
 
 const MAX_REASON = 500;
 
@@ -82,6 +105,33 @@ export class MemoryProposal {
       'proposed',
       null,
     );
+  }
+
+  static citing(input: {
+    id: MemoryId;
+    body: MemoryBody;
+    scope: MemoryScope;
+    taskId: TaskId;
+    runId: RunId;
+    cites: MemoryCitation;
+    recordedAt: Date;
+  }): MemoryProposal {
+    const { cites } = input;
+
+    return MemoryProposal.of({
+      id: input.id,
+      kind: KIND_CITED[cites.from],
+      body: input.body,
+      scope: input.scope,
+      provenance: MemoryProvenance.of({
+        taskId: input.taskId,
+        runId: input.runId,
+        ...citedOf(cites),
+      }),
+      source: cites.from,
+      supersedes: null,
+      recordedAt: input.recordedAt,
+    });
   }
 
   static retiring(input: {

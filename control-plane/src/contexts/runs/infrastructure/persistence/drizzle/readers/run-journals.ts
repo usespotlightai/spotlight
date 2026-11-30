@@ -242,9 +242,19 @@ export class DrizzleRunJournals implements RunJournalsPort {
         });
       }
 
+      const trail = journal.trail();
+
       return {
         kind: 'read',
-        trail: { runId: runId.value, attempt, ...journal.trail() },
+        trail: {
+          runId: runId.value,
+          attempt,
+          ...trail,
+          calls: trail.calls.map(({ position, ...call }) => ({
+            ...call,
+            journalStep: stepNumber(attempt, position),
+          })),
+        },
       };
     } catch (error) {
       return { kind: 'unbuilt', error };

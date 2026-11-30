@@ -332,7 +332,15 @@ const trailOf = (printed: string) => {
     journal.take({ ...row, at: new Date(row.at), message: null });
   }
 
-  return journal.trail();
+  const trail = journal.trail();
+
+  return {
+    ...trail,
+    calls: trail.calls.map(({ position, ...call }) => ({
+      ...call,
+      journalStep: position,
+    })),
+  };
 };
 
 const errorOf = async (printed: string) => {

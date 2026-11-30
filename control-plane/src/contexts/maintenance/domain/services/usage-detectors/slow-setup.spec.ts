@@ -466,6 +466,7 @@ describe('the setup time of a run', () => {
       failures: [],
       droppedKinds: 0,
       setup,
+      earlyReads: null,
       loops: [],
       droppedLoopKinds: 0,
       digestedAt: NOW,
@@ -535,6 +536,16 @@ describe('the setup times read from the run digests', () => {
         failures: [],
         droppedKinds: 0,
         setup: shape >= 6 ? SETUP : null,
+        earlyReads:
+          shape >= 8
+            ? {
+                reads: [],
+                droppedReads: 0,
+                changed: true,
+                calls: 0,
+                cost: null,
+              }
+            : null,
         loops: [],
         droppedLoopKinds: 0,
         digestedAt: beganAt,

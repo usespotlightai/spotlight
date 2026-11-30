@@ -19,6 +19,7 @@ import {
   ensureSlotFree,
   slotsFull,
 } from '@maintenance/domain/services/maintenance-slots';
+import { memoryDraftOf } from '@maintenance/domain/services/memory-draft';
 import { retirementReasonOf } from '@maintenance/domain/services/retirement-reason';
 import { searchHypothesisOf } from '@maintenance/domain/services/search-hypothesis';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -94,7 +95,9 @@ export class PatternFiling {
               kind: 'filed',
               pattern: await this.filedTo(
                 pattern,
-                await this.remembered(pattern),
+                pattern.evidence.source === 'usage'
+                  ? await this.rememberedFromRuns(pattern)
+                  : await this.remembered(pattern),
               ),
             };
           case 'team':
@@ -315,8 +318,23 @@ export class PatternFiling {
       lineId: pattern.lineId,
       taskId: cited.taskId,
       runId: cited.runId,
-      notes,
-      summary: pattern.summary,
+      cites: { from: 'person', notes },
+      body: pattern.summary,
+    });
+
+    return { kind: 'memory', memoryId };
+  }
+
+  private async rememberedFromRuns(pattern: Pattern): Promise<PatternRoute> {
+    const draft = memoryDraftOf(pattern);
+    const memoryId = await this.routes.remember({
+      workspaceId: pattern.workspaceId,
+      teamId: pattern.teamId,
+      lineId: pattern.lineId,
+      taskId: draft.taskId,
+      runId: draft.runId,
+      cites: { from: 'run', steps: draft.steps },
+      body: draft.body,
     });
 
     return { kind: 'memory', memoryId };

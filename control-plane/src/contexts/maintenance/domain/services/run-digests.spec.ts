@@ -7,12 +7,12 @@ import {
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { InvalidRunDigestError } from '@maintenance/domain/exceptions/invalid-run-digest.error';
 import {
-  commandOf,
   errorOf as errorOfTrail,
   runDigestOf,
-  UNNAMED_TOOL,
   undigestibleDigestOf,
 } from '@maintenance/domain/services/run-digests';
+import { commandOf } from '@maintenance/domain/services/shell-commands';
+import { UNNAMED_TOOL } from '@maintenance/domain/services/trail-calls';
 import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import type {
   AttemptTrail,
@@ -52,11 +52,13 @@ const call = (
 
   return {
     step: 0,
+    journalStep: 0,
     subagentId: null,
     server: null,
     tool: 'Bash',
     kind: 'execute',
     title: 'npm test',
+    paths: [],
     input: JSON.stringify({ command: 'npm test' }),
     inputCut: false,
     failed: true,
@@ -203,6 +205,7 @@ describe('the digest of a run attempt', () => {
           loops: [],
           droppedLoopKinds: 0,
           setup: null,
+          earlyReads: null,
           digestedAt: NOW,
         }),
       ).toThrow(InvalidRunDigestError);
@@ -220,6 +223,13 @@ describe('the digest of a run attempt', () => {
         loops: [],
         droppedLoopKinds: 0,
         setup: null,
+        earlyReads: {
+          reads: [],
+          droppedReads: 0,
+          changed: true,
+          calls: 0,
+          cost: null,
+        },
         digestedAt: NOW,
       });
     const kept = digestOf(
@@ -344,11 +354,27 @@ describe('the digest of a run attempt', () => {
     const text = fc.oneof(fc.string(), fc.string({ unit: 'binary' }));
     const drawnCall = fc.record({
       step: fc.integer({ min: -5, max: 60 }),
+      journalStep: fc.nat({ max: 3_000_000 }),
       subagentId: fc.constantFrom(null, 'child_1'),
       server: fc.option(text),
       tool: text,
-      kind: fc.option(fc.oneof(fc.constant('execute'), text)),
+      kind: fc.option(
+        fc.oneof(
+          fc.constantFrom(
+            'execute',
+            'read',
+            'search',
+            'edit',
+            'delete',
+            'move',
+          ),
+          text,
+        ),
+      ),
       title: text,
+      paths: fc.array(fc.oneof(text, fc.constant('/workspace/repo/a.ts')), {
+        maxLength: 3,
+      }),
       input: fc.option(
         fc.oneof(
           text,
@@ -948,6 +974,16 @@ describe('the loops of a run attempt', () => {
         failures: [],
         droppedKinds: 0,
         setup: null,
+        earlyReads:
+          (change.state ?? 'digested') === 'digested'
+            ? {
+                reads: [],
+                droppedReads: 0,
+                changed: true,
+                calls: 0,
+                cost: null,
+              }
+            : null,
         loops,
         droppedLoopKinds: change.dropped ?? 0,
         digestedAt: NOW,
@@ -1158,6 +1194,7 @@ describe('the setup time of a run attempt', () => {
         failures: [],
         droppedKinds: 0,
         setup,
+        earlyReads: null,
         loops: [],
         droppedLoopKinds: 0,
         digestedAt: NOW,
@@ -1171,6 +1208,13 @@ describe('the setup time of a run attempt', () => {
         failures: [],
         droppedKinds: 0,
         setup: { ...setup, setupMs: 30 },
+        earlyReads: {
+          reads: [],
+          droppedReads: 0,
+          changed: true,
+          calls: 0,
+          cost: null,
+        },
         loops: [],
         droppedLoopKinds: 0,
         digestedAt: NOW,

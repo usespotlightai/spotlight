@@ -31,6 +31,8 @@ import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   RunDigest,
   type RunDigestState,
+  type EarlyRead,
+  type EarlyReads,
   type ToolFailure,
   type ToolLoop,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
@@ -54,7 +56,7 @@ import type {
   UsageRun,
   UsageRunsKept,
 } from '@maintenance/domain/value-objects/usage-run';
-import { itemAt } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -180,6 +182,7 @@ const detection = (input: {
   digestsUnread?: number;
   digestReads?: UsageDigestsRead[];
   toolLoops?: Readonly<Record<string, readonly LoopedToolCall[]>>;
+  earlyReadRuns?: Readonly<Record<string, readonly EarlyReadRun[]>>;
   line?: MaintainedLine;
   reported?: unknown[];
   reads?: [UsageRunsPlace, LatestRunsRead][];
@@ -318,6 +321,19 @@ const detection = (input: {
         ...(input.setupRuns?.[station] ?? [])
           .filter(within)
           .map((each) => recordedRunOf(each, { setup: SLOW_SETUP })),
+        ...(input.earlyReadRuns?.[station] ?? [])
+          .filter((each) => within(each.run))
+          .map((each) =>
+            recordedRunOf(each.run, {
+              earlyReads: {
+                reads: each.reads,
+                droppedReads: 0,
+                changed: true,
+                calls: 9,
+                cost: { amount: 0.2, currency: 'USD' },
+              },
+            }),
+          ),
         ...Array.from({ length: input.digestsUnread ?? 0 }, (_, index) =>
           recordedRunOf(unread(index), { state: 'unreadable' }),
         ),
@@ -1487,7 +1503,14 @@ describe('detecting failing tool calls', () => {
 
     expect(toolCallPatterns(patterns)).toEqual([]);
     expect(reported).toEqual(
-      (['failing-tool-call', 'retry-loop', 'slow-setup'] as const).map(
+      (
+        [
+          'failing-tool-call',
+          'retry-loop',
+          'slow-setup',
+          'rediscovery',
+        ] as const
+      ).map(
         (detector) =>
           new UsageReadCutError({
             detector,
@@ -2034,6 +2057,7 @@ const recordedRunOf = (
     readonly failures?: readonly ToolFailure[];
     readonly loops?: readonly ToolLoop[];
     readonly setup?: SetupTime;
+    readonly earlyReads?: EarlyReads;
   },
 ): RecordedRun => ({
   runId: run.runId,
@@ -2055,6 +2079,16 @@ const recordedRunOf = (
       loops: change.loops ?? [],
       droppedLoopKinds: 0,
       setup: change.setup ?? null,
+      earlyReads:
+        (change.state ?? 'digested') === 'digested'
+          ? (change.earlyReads ?? {
+              reads: [],
+              droppedReads: 0,
+              changed: true,
+              calls: 0,
+              cost: null,
+            })
+          : null,
       digestedAt: run.beganAt,
     }),
   ],
@@ -2180,5 +2214,187 @@ describe('detecting retry loops', () => {
           }),
       ),
     );
+  });
+});
+
+interface EarlyReadRun {
+  readonly run: RunIdentity;
+  readonly reads: readonly EarlyRead[];
+}
+
+const ROUTES_READ: EarlyRead = {
+  kind: 'read',
+  tool: 'Read',
+  target: 'repo/src/routes.ts',
+  calls: 2,
+  firstStep: 4,
+};
+
+const OTHER_READ: EarlyRead = { ...ROUTES_READ, target: 'repo/src/other.ts' };
+
+const earlyReadRunsOf = (input: {
+  count: number;
+  from: Date;
+  reads: (index: number) => readonly EarlyRead[];
+}): EarlyReadRun[] =>
+  Array.from({ length: input.count }, (_, index) => {
+    made += 1;
+    return {
+      run: {
+        runId: RunId.of(`run_${String(made).padStart(4, '0')}`),
+        taskId: TaskId.of(`task_${index % 4}`),
+        beganAt: new Date(input.from.getTime() + (index + 1) * HOUR_MS),
+      },
+      reads: input.reads(index),
+    };
+  });
+
+const rediscoveryPatterns = (patterns: Patterns): Pattern[] =>
+  [...patterns.stored.values()].filter(
+    (each) =>
+      each.evidence.source === 'usage' &&
+      each.evidence.detector === 'rediscovery',
+  );
+
+const MAP_MEMORY: UsageMemory = {
+  id: 'memory_map',
+  handle: 'M-40',
+  body: 'Routes live in repo/src/routes.ts.',
+  active: true,
+  activeSince: new Date(NOW.getTime() + DAY_MS),
+};
+
+describe('detecting rediscovery', () => {
+  const surfaced = async (patterns: Patterns): Promise<Pattern> => {
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      earlyReadRuns: {
+        station_build: earlyReadRunsOf({
+          count: 12,
+          from: new Date(NOW.getTime() - 2 * DAY_MS),
+          reads: (index) => (index < 9 ? [ROUTES_READ] : [OTHER_READ]),
+        }),
+      },
+    }).sweep();
+    const found = firstOf(rediscoveryPatterns(patterns));
+
+    if (found === undefined) {
+      throw new Error('no rediscovery pattern surfaced');
+    }
+
+    return found;
+  };
+
+  it('surfaces a memory pattern for a read most runs of a station make before their first change, from the one digest read of the station', async () => {
+    const patterns = new Patterns();
+    const digestReads: UsageDigestsRead[] = [];
+
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      earlyReadRuns: {
+        station_build: earlyReadRunsOf({
+          count: 12,
+          from: new Date(NOW.getTime() - 2 * DAY_MS),
+          reads: (index) => (index < 9 ? [ROUTES_READ] : [OTHER_READ]),
+        }),
+      },
+      digestReads,
+    }).sweep();
+
+    expect(
+      rediscoveryPatterns(patterns).map((each) => [
+        each.type,
+        each.filesTo,
+        each.state,
+        each.summary,
+      ]),
+    ).toEqual([
+      [
+        'memory',
+        'memory',
+        'surfaced',
+        'Implementation runs read repo/src/routes.ts before their first change in 75% of the last 12 runs',
+      ],
+    ]);
+    expect(digestReads).toEqual([
+      { after: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW, runs: 2_000 },
+    ]);
+  });
+
+  it('waits while the memory is not in place, and resolves once fewer than half of the runs after it repeat the reads', async () => {
+    const patterns = new Patterns();
+    const found = await surfaced(patterns);
+    patterns.stored.set(
+      found.key,
+      found.filed({ kind: 'memory', memoryId: MAP_MEMORY.id }, NOW),
+    );
+    const before = earlyReadRunsOf({
+      count: 12,
+      from: new Date(NOW.getTime() - 2 * DAY_MS),
+      reads: () => [ROUTES_READ],
+    });
+    const fixing = patterns.stored.get(found.key);
+
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      earlyReadRuns: { station_build: before },
+      memories: [],
+      now: new Date(NOW.getTime() + 2 * DAY_MS),
+    }).sweep();
+    expect(patterns.stored.get(found.key)).toBe(fixing);
+
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      earlyReadRuns: {
+        station_build: [
+          ...before,
+          ...earlyReadRunsOf({
+            count: 10,
+            from: MAP_MEMORY.activeSince,
+            reads: (index) =>
+              index < 4
+                ? [ROUTES_READ]
+                : [{ ...OTHER_READ, target: `repo/src/other-${index}.ts` }],
+          }),
+        ],
+      },
+      memories: [MAP_MEMORY],
+      now: new Date(NOW.getTime() + 3 * DAY_MS),
+    }).sweep();
+    expect(patterns.stored.get(found.key)?.state).toBe('resolved');
+  });
+
+  it('surfaces the pattern again when half or more of the runs after the memory still repeat the reads', async () => {
+    const patterns = new Patterns();
+    const found = await surfaced(patterns);
+    patterns.stored.set(
+      found.key,
+      found.filed({ kind: 'memory', memoryId: MAP_MEMORY.id }, NOW),
+    );
+
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      earlyReadRuns: {
+        station_build: earlyReadRunsOf({
+          count: 10,
+          from: MAP_MEMORY.activeSince,
+          reads: (index) => (index < 5 ? [ROUTES_READ] : [OTHER_READ]),
+        }),
+      },
+      memories: [MAP_MEMORY],
+      now: new Date(NOW.getTime() + 3 * DAY_MS),
+    }).sweep();
+
+    expect(patterns.stored.get(found.key)?.state).toBe('surfaced');
   });
 });

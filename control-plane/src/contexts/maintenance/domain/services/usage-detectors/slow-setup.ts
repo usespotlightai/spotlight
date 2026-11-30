@@ -212,6 +212,7 @@ const findingOf = (input: {
       beganAt: each.beganAt,
       note: `Setup took ${durationOf(each.setup.setupMs)} of ${durationOf(each.setup.wallMs)}, ${Math.round(shareOf(each.setup))}%`,
       output: null,
+      steps: [],
     })),
     namedTasks: [],
   });

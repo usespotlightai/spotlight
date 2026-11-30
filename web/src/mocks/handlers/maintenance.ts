@@ -16,13 +16,20 @@ const detailOf = (record: Parameters<typeof patternDetailOf>[0]) =>
 
 const MEMORY_UNDER_REVIEW = 'memory_billing';
 
+const PROPOSED_MEMORY = 'memory_build_map';
+
 const filed = (pattern: Pattern): Pattern => {
   const state: Pattern['state'] =
     pattern.filesTo === 'task' ? 'filed' : 'fixing';
   const route = {
     kind: pattern.filesTo,
     taskId: pattern.filesTo === 'task' ? 'task_billing' : null,
-    memoryId: pattern.filesTo === 'memory-change' ? MEMORY_UNDER_REVIEW : null,
+    memoryId:
+      pattern.filesTo === 'memory-change'
+        ? MEMORY_UNDER_REVIEW
+        : pattern.filesTo === 'memory'
+          ? PROPOSED_MEMORY
+          : null,
     upkeepId: pattern.filesTo === 'memory-change' ? UPKEEP_ID : null,
   };
 
@@ -47,7 +54,10 @@ const filed = (pattern: Pattern): Pattern => {
               window: 'runs',
               runs: 0,
               needs: 10,
-              waitingFor: 'runs-on-new-config',
+              waitingFor:
+                pattern.detector === 'rediscovery'
+                  ? 'time'
+                  : 'runs-on-new-config',
               everyRunCountsAt: daysAgo(-14),
             },
   };

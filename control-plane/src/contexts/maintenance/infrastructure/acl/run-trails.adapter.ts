@@ -19,11 +19,13 @@ const trailAttemptOf = (trail: RunTrail): TrailAttempt => ({
   steps: trail.steps,
   calls: trail.calls.map((call) => ({
     step: call.step,
+    journalStep: call.journalStep,
     subagentId: call.subagentId,
     server: call.server,
     tool: call.tool,
     kind: call.kind,
     title: call.title,
+    paths: [...call.paths],
     input: call.input,
     inputCut: call.inputCut,
     output: call.output && {

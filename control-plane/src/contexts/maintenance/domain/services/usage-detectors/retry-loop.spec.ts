@@ -15,7 +15,10 @@ import type {
   ReadRun,
   RecordedRunsRead,
 } from '@maintenance/domain/value-objects/digest-read';
-import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
+import {
+  DIGEST_PART_SHAPES,
+  DIGEST_SHAPE,
+} from '@maintenance/domain/value-objects/digest-shape';
 import type {
   LoopedToolCall,
   ToolLoopsRead,
@@ -509,6 +512,10 @@ describe('the looped tool calls of a run', () => {
       loops,
       droppedLoopKinds: 0,
       setup: null,
+      earlyReads:
+        state === 'digested'
+          ? { reads: [], droppedReads: 0, changed: true, calls: 0, cost: null }
+          : null,
       digestedAt: NOW,
     });
 
@@ -596,6 +603,10 @@ describe('reading the digests of a station', () => {
       loops: [],
       droppedLoopKinds: 0,
       setup: null,
+      earlyReads:
+        state === 'digested' && shape >= 8
+          ? { reads: [], droppedReads: 0, changed: true, calls: 0, cost: null }
+          : null,
       digestedAt: NOW,
     });
   const recorded = (digests: readonly RunDigest[]): RecordedRunsRead => ({
@@ -608,7 +619,9 @@ describe('reading the digests of a station', () => {
     const older = recorded([digestOf(1, 5), digestOf(2, 5, 'unreadable')]);
 
     expect(USAGE_DETECTOR_RULES['failing-tool-call'].digestShape).toBe(5);
-    expect(USAGE_DETECTOR_RULES['retry-loop'].digestShape).toBe(DIGEST_SHAPE);
+    expect(USAGE_DETECTOR_RULES['retry-loop'].digestShape).toBe(
+      DIGEST_PART_SHAPES.loops,
+    );
     expect(FAILING_TOOL_CALL_DETECTION.readOf(older, SINCE)).toMatchObject({
       kind: 'read',
       runs: [{ beganAt: NOW, attempts: 2, unread: 1 }],

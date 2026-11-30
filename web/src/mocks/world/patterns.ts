@@ -31,6 +31,8 @@ export const TOOL_CALL_PATTERN_ID = 'pattern_build_tool_call';
 
 export const RETRY_LOOP_PATTERN_ID = 'pattern_build_retry_loop';
 
+export const REDISCOVERY_PATTERN_ID = 'pattern_build_rediscovery';
+
 export const MEMORY_PATTERN_ID = 'pattern_billing_memory';
 const SLOW_SETUP_PATTERN_ID = 'pattern_build_slow_setup';
 
@@ -547,6 +549,59 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_build_billing',
             beganAt: hoursAgo(80),
             note: 'Called gh run view 4 times in a row on Nov 26, 4 calls in 1 loop and $0.18',
+          },
+        ],
+      },
+    }),
+    corrections: [],
+  },
+  [REDISCOVERY_PATTERN_ID]: {
+    pattern: usagePattern({
+      id: REDISCOVERY_PATTERN_ID,
+      key: `usage:rediscovery:${BUILD_STATION_ID}`,
+      summary:
+        'Implementation runs read src/billing/invoices.ts and 2 more before their first change in 77% of the last 30 runs',
+      type: 'memory',
+      detector: 'rediscovery',
+      filesTo: 'memory',
+      stationId: BUILD_STATION_ID,
+      state: 'surfaced',
+      rank: 1,
+      seen: 30,
+      tasks: 9,
+      finding: {
+        proposal:
+          'Remember where the runs start, and add what these files hold to the memory before you approve it',
+        facts: [
+          {
+            label: 'Read before the first change',
+            value:
+              'src/billing/invoices.ts in 23 of 30 runs, Grep "chargeCustomer" in 21 of 30 runs and docs/billing.md in 19 of 30 runs',
+          },
+          {
+            label: 'Runs that repeat them',
+            value:
+              '25 of the last 30 runs make one or more of these reads before they change anything',
+          },
+          {
+            label: 'Calls before the first change',
+            value: '14 per run, median',
+          },
+          {
+            label: 'Cost before the first change',
+            value: '$0.21 per run, median over 25 runs',
+          },
+        ],
+        examples: [
+          {
+            runId: 'run_build_billing',
+            beganAt: hoursAgo(20),
+            note: 'Read src/billing/invoices.ts, Grep "chargeCustomer" and docs/billing.md in 16 calls and $0.24 before its first change',
+          },
+          {
+            runId: 'run_build_webhooks',
+            beganAt: hoursAgo(52),
+            note: 'Read src/billing/invoices.ts and docs/billing.md in 11 calls and $0.17 before its first change',
           },
         ],
       },

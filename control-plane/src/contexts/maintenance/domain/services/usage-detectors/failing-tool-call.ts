@@ -120,6 +120,7 @@ const examplesOf = (failures: readonly FailedToolCall[]): UsageExample[] =>
       beganAt: each.beganAt,
       note: noteOf(each),
       output: each.output,
+      steps: [],
     }));
 
 const findingOf = ({

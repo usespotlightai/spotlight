@@ -19,14 +19,18 @@ export interface SearchRoute {
   readonly hypothesis: string;
 }
 
+type MemoryCitation =
+  | { readonly from: 'person'; readonly notes: readonly number[] }
+  | { readonly from: 'run'; readonly steps: readonly number[] };
+
 export interface MemoryRoute {
   readonly workspaceId: WorkspaceId;
   readonly teamId: TeamId;
   readonly lineId: LineId;
   readonly taskId: TaskId;
   readonly runId: RunId;
-  readonly notes: readonly number[];
-  readonly summary: string;
+  readonly cites: MemoryCitation;
+  readonly body: string;
 }
 
 export interface RetirementRoute {

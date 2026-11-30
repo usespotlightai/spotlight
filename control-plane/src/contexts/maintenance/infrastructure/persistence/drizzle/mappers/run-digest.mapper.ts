@@ -1,10 +1,13 @@
 import {
+  EARLY_READ_KINDS,
+  type EarlyReadKind,
   RunDigest,
   type StoredRunDigest,
   type ToolFailure,
   type ToolLoop,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import type {
+  EarlyReadsColumn,
   runDigest,
   SetupTimeColumn,
   ToolFailureColumn,
@@ -74,6 +77,28 @@ const isSetup = (value: unknown): value is SetupTimeColumn | null =>
     Array.isArray(value.steps) &&
     value.steps.every(isSetupStep));
 
+const isReadKind = (value: unknown): value is EarlyReadKind =>
+  EARLY_READ_KINDS.some((each) => each === value);
+
+const isEarlyRead = (value: unknown): boolean =>
+  isFields(value) &&
+  isReadKind(value.kind) &&
+  isText(value.tool) &&
+  isText(value.target) &&
+  isNumber(value.calls) &&
+  isNumber(value.firstStep);
+
+const isEarlyReads = (value: unknown): value is EarlyReadsColumn | null =>
+  value === null ||
+  (isFields(value) &&
+    Array.isArray(value.reads) &&
+    value.reads.every(isEarlyRead) &&
+    isNumber(value.droppedReads) &&
+    typeof value.changed === 'boolean' &&
+    isNumber(value.calls) &&
+    'cost' in value &&
+    isCost(value.cost));
+
 export const storedRunDigestOfRow = (
   row: Pick<Row, 'runId' | 'attempt' | 'state' | 'shape' | 'version'>,
 ): StoredRunDigest => ({
@@ -108,6 +133,15 @@ export const runDigestOfRow = (row: Row): RunDigest => {
     throw new InconsistentStateError(
       'run digest',
       `of run ${row.runId} attempt ${row.attempt} has a setup time in a shape it cannot read`,
+    );
+  }
+
+  const earlyReads: unknown = row.earlyReads;
+
+  if (!isEarlyReads(earlyReads)) {
+    throw new InconsistentStateError(
+      'run digest',
+      `of run ${row.runId} attempt ${row.attempt} has early reads in a shape it cannot read`,
     );
   }
 
@@ -155,6 +189,22 @@ export const runDigestOfRow = (row: Row): RunDigest => {
       },
     })),
     droppedLoopKinds: row.droppedLoopKinds,
+    earlyReads: earlyReads && {
+      reads: earlyReads.reads.map((each) => ({
+        kind: each.kind,
+        tool: each.tool,
+        target: each.target,
+        calls: each.calls,
+        firstStep: each.firstStep,
+      })),
+      droppedReads: earlyReads.droppedReads,
+      changed: earlyReads.changed,
+      calls: earlyReads.calls,
+      cost: earlyReads.cost && {
+        amount: earlyReads.cost.amount,
+        currency: earlyReads.cost.currency,
+      },
+    },
     digestedAt: row.digestedAt,
     version: row.version,
   });
@@ -190,6 +240,22 @@ export const rowOfRunDigest = (digest: RunDigest): Row => ({
     },
   })),
   droppedLoopKinds: digest.droppedLoopKinds,
+  earlyReads: digest.earlyReads && {
+    reads: digest.earlyReads.reads.map((each) => ({
+      kind: each.kind,
+      tool: each.tool,
+      target: each.target,
+      calls: each.calls,
+      firstStep: each.firstStep,
+    })),
+    droppedReads: digest.earlyReads.droppedReads,
+    changed: digest.earlyReads.changed,
+    calls: digest.earlyReads.calls,
+    cost: digest.earlyReads.cost && {
+      amount: digest.earlyReads.cost.amount,
+      currency: digest.earlyReads.cost.currency,
+    },
+  },
   digestedAt: digest.digestedAt,
   version: digest.version,
 });

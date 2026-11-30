@@ -1,10 +1,15 @@
 import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
-import { runDigestOfRow } from '@maintenance/infrastructure/persistence/drizzle/mappers/run-digest.mapper';
+import {
+  rowOfRunDigest,
+  runDigestOfRow,
+} from '@maintenance/infrastructure/persistence/drizzle/mappers/run-digest.mapper';
 import type {
+  EarlyReadsColumn,
   SetupTimeColumn,
   ToolFailureColumn,
   ToolLoopColumn,
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-29T12:00:00.000Z');
@@ -44,6 +49,7 @@ const rowOf = (
   parts: {
     readonly failures?: readonly ToolFailureColumn[];
     readonly setup?: SetupTimeColumn | null;
+    readonly earlyReads?: EarlyReadsColumn | null;
   } = {},
 ) => ({
   runId: 'run_1',
@@ -59,6 +65,13 @@ const rowOf = (
   loops,
   droppedLoopKinds: 0,
   setup: parts.setup ?? null,
+  earlyReads: parts.earlyReads ?? {
+    reads: [],
+    droppedReads: 0,
+    changed: true,
+    calls: 0,
+    cost: null,
+  },
   digestedAt: NOW,
   version: 2,
 });
@@ -82,5 +95,35 @@ describe('a stored run digest', () => {
 
     expect(digest.failures).toEqual([{ ...FAILURE, at: NOW }]);
     expect(digest.setup).toEqual(SETUP);
+  });
+
+  it('restores the early reads from their known fields only, and refuses a shape it cannot read', () => {
+    const early = {
+      reads: [
+        {
+          kind: 'read' as const,
+          tool: 'Read',
+          target: 'repo/a.ts',
+          calls: 2,
+          firstStep: 4,
+        },
+      ],
+      droppedReads: 0,
+      changed: true,
+      calls: 5,
+      cost: { amount: 0.4, currency: 'USD' },
+    };
+    const read = { ...early.reads[0], extra: 'kept out' };
+    const digest = runDigestOfRow(
+      rowOf([], { earlyReads: { ...early, reads: [read] } }),
+    );
+
+    expect(digest.earlyReads).toEqual(early);
+    expect(rowOfRunDigest(digest).earlyReads).toEqual(early);
+    expect(() =>
+      runDigestOfRow(
+        rowOf([], { earlyReads: { ...early, calls: Number.NaN } }),
+      ),
+    ).toThrow(InconsistentStateError);
   });
 });

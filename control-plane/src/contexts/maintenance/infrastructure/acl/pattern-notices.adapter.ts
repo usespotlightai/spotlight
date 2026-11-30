@@ -18,6 +18,7 @@ const DETECTOR_NAMES: Readonly<Record<UsageDetector, string>> = {
   'retry-loop': 'Retry loop',
   'ineffective-memory': 'Memory with no effect',
   'slow-setup': 'Slow setup',
+  rediscovery: 'Rediscovery',
 };
 
 const subjectOf = (patternId: PatternId): string =>

@@ -15311,7 +15311,8 @@
           "failing-tool-call",
           "ineffective-memory",
           "retry-loop",
-          "slow-setup"
+          "slow-setup",
+          "rediscovery"
         ]
       },
       "UsageFactResponseDto": {
