@@ -1,0 +1,37 @@
+> api@1.0.0 test
+> vitest run
+
+ RUN  v3.2.4 /tmp/run-6f1c2a8e/api
+
+ ✓ src/case-0.test.ts (3 tests) 2ms
+ ✓ src/case-1.test.ts (3 tests) 9ms
+ ✓ src/case-2.test.ts (3 tests) 16ms
+ ✓ src/case-3.test.ts (3 tests) 23ms
+ ✓ src/case-4.test.ts (3 tests) 30ms
+ ✓ src/case-5.test.ts (3 tests) 37ms
+ ✓ src/case-6.test.ts (3 tests) 4ms
+ ✓ src/case-7.test.ts (3 tests) 11ms
+ ✓ src/case-8.test.ts (3 tests) 18ms
+ ✓ src/case-9.test.ts (3 tests) 25ms
+ ✓ src/case-10.test.ts (3 tests) 32ms
+ ✓ src/case-11.test.ts (3 tests) 39ms
+ ❯ src/sum.test.ts (2 tests | 1 failed) 8ms
+   × adds 5ms
+   ✓ keeps the rest 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ [31m[1mFAIL[22m[39m  src/sum.test.ts[2m > [22madds
+[31mAssertionError: expected 2 to be 3 // Object.is equality[39m
+
+ ❯ src/sum.test.ts:5:17
+      5|   expect(value).toBe(expected);
+                    ^
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed | 12 passed (13)
+      Tests  1 failed | 37 passed (38)
+   Start at  10:00:00
+   Duration  384ms (transform 120ms, setup 0ms, collect 340ms, tests 90ms, environment 0ms, prepare 210ms)
+

@@ -1,0 +1,12 @@
+    Checking api v0.1.0 (/work/api)
+error: redundant clone
+ --> src/lib.rs:4:5
+  |
+4 |     let y = x.clone();
+  |     ^^^^^^^^^^^^
+  |
+  = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#redundant_clone
+  = note: `-D clippy::redundant-clone` implied by `-D warnings`
+  = help: to override `-D warnings` add `#[allow(clippy::redundant_clone)]`
+
+error: could not compile `api` (lib) due to 1 previous error

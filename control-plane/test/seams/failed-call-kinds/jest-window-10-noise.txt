@@ -1,0 +1,143 @@
+> api@1.0.0 test
+> jest
+
+FAIL src/beta.test.js
+  ● beta › works
+
+    console.error: request failed for item 0
+    console.error: request failed for item 1
+    console.error: request failed for item 2
+    console.error: request failed for item 3
+    console.error: request failed for item 4
+    console.error: request failed for item 5
+    console.error: request failed for item 6
+    console.error: request failed for item 7
+    console.error: request failed for item 8
+    console.error: request failed for item 9
+
+FAIL src/alpha.test.js
+  ● alpha › works
+
+    console.error: request failed for item 1000
+    console.error: request failed for item 1001
+    console.error: request failed for item 1002
+    console.error: request failed for item 1003
+    console.error: request failed for item 1004
+    console.error: request failed for item 1005
+    console.error: request failed for item 1006
+    console.error: request failed for item 1007
+    console.error: request failed for item 1008
+    console.error: request failed for item 1009
+    console.error: request failed for item 1010
+    console.error: request failed for item 1011
+    console.error: request failed for item 1012
+    console.error: request failed for item 1013
+    console.error: request failed for item 1014
+    console.error: request failed for item 1015
+    console.error: request failed for item 1016
+    console.error: request failed for item 1017
+    console.error: request failed for item 1018
+    console.error: request failed for item 1019
+    console.error: request failed for item 1020
+    console.error: request failed for item 1021
+    console.error: request failed for item 1022
+    console.error: request failed for item 1023
+    console.error: request failed for item 1024
+    console.error: request failed for item 1025
+    console.error: request failed for item 1026
+    console.error: request failed for item 1027
+    console.error: request failed for item 1028
+    console.error: request failed for item 1029
+    console.error: request failed for item 1030
+    console.error: request failed for item 1031
+    console.error: request failed for item 1032
+    console.error: request failed for item 1033
+    console.error: request failed for item 1034
+    console.error: request failed for item 1035
+    console.error: request failed for item 1036
+    console.error: request failed for item 1037
+    console.error: request failed for item 1038
+    console.error: request failed for item 1039
+    console.error: request failed for item 1040
+    console.error: request failed for item 1041
+    console.error: request failed for item 1042
+    console.error: request failed for item 1043
+    console.error: request failed for item 1044
+    console.error: request failed for item 1045
+    console.error: request failed for item 1046
+    console.error: request failed for item 1047
+    console.error: request failed for item 1048
+    console.error: request failed for item 1049
+    console.error: request failed for item 1050
+    console.error: request failed for item 1051
+    console.error: request failed for item 1052
+    console.error: request failed for item 1053
+    console.error: request failed for item 1054
+    console.error: request failed for item 1055
+    console.error: request failed for item 1056
+    console.error: request failed for item 1057
+    console.error: request failed for item 1058
+    console.error: request failed for item 1059
+    console.error: request failed for item 1060
+    console.error: request failed for item 1061
+    console.error: request failed for item 1062
+    console.error: request failed for item 1063
+    console.error: request failed for item 1064
+    console.error: request failed for item 1065
+    console.error: request failed for item 1066
+    console.error: request failed for item 1067
+    console.error: request failed for item 1068
+    console.error: request failed for item 1069
+    console.error: request failed for item 1070
+    console.error: request failed for item 1071
+    console.error: request failed for item 1072
+    console.error: request failed for item 1073
+    console.error: request failed for item 1074
+    console.error: request failed for item 1075
+    console.error: request failed for item 1076
+    console.error: request failed for item 1077
+    console.error: request failed for item 1078
+    console.error: request failed for item 1079
+    console.error: request failed for item 1080
+    console.error: request failed for item 1081
+    console.error: request failed for item 1082
+    console.error: request failed for item 1083
+    console.error: request failed for item 1084
+    console.error: request failed for item 1085
+    console.error: request failed for item 1086
+    console.error: request failed for item 1087
+    console.error: request failed for item 1088
+    console.error: request failed for item 1089
+    console.error: request failed for item 1090
+    console.error: request failed for item 1091
+    console.error: request failed for item 1092
+    console.error: request failed for item 1093
+    console.error: request failed for item 1094
+    console.error: request failed for item 1095
+    console.error: request failed for item 1096
+    console.error: request failed for item 1097
+    console.error: request failed for item 1098
+    console.error: request failed for item 1099
+    console.error: request failed for item 1100
+    console.error: request failed for item 1101
+    console.error: request failed for item 1102
+    console.error: request failed for item 1103
+    console.error: request failed for item 1104
+    console.error: request failed for item 1105
+    console.error: request failed for item 1106
+    console.error: request failed for item 1107
+    console.error: request failed for item 1108
+    console.error: request failed for item 1109
+    console.error: request failed for item 1110
+    console.error: request failed for item 1111
+    console.error: request failed for item 1112
+    console.error: request failed for item 1113
+    console.error: request failed for item 1114
+    console.error: request failed for item 1115
+    console.error: request failed for item 1116
+    console.error: request failed for item 1117
+    console.error: request failed for item 1118
+    console.error: request failed for item 1119
+
+Test Suites: 2 failed, 2 total
+Tests:       2 failed, 2 total

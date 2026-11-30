@@ -1,4 +1,5 @@
 import type {
+  PulledChange,
   PulledHunk,
   PullRequestChangesPort,
 } from '@change-review/application/ports/pull-request-changes.port';
@@ -41,14 +42,17 @@ export class PullRequestChanges implements PullRequestChangesPort {
     );
   }
 
-  async hunksOf(
-    stackIds: readonly string[],
-  ): Promise<readonly PulledHunk[] | null> {
+  async changeOf(stackIds: readonly string[]): Promise<PulledChange | null> {
     const found = await Promise.all(
       stackIds.map((id) => this.stacks.find(ChangeStackId.of(id))),
     );
     const kept = found.filter((each) => each !== null);
 
-    return kept.length === found.length ? kept.flatMap(hunksOf) : null;
+    return kept.length === found.length
+      ? {
+          hunks: kept.flatMap(hunksOf),
+          pushed: kept.some((each) => each.origin.kind === 'push'),
+        }
+      : null;
   }
 }

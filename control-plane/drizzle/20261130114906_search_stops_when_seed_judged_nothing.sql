@@ -1,0 +1,1 @@
+ALTER TYPE "public"."replay_search_stop_reason" ADD VALUE 'seed-unjudged';

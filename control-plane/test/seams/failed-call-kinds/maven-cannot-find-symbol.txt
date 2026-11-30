@@ -1,0 +1,20 @@
+[INFO] --- compiler:3.11.0:compile (default-compile) @ api ---
+[INFO] Compiling 3 source files with javac [debug target 17] to target/classes
+[INFO] -------------------------------------------------------------
+[ERROR] COMPILATION ERROR : 
+[INFO] -------------------------------------------------------------
+[ERROR] /work/api/src/main/java/acme/App.java:[12,16] cannot find symbol
+  symbol:   variable itemz
+  location: class acme.App
+[INFO] 1 error
+[INFO] -------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] Total time:  1.904 s
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.11.0:compile (default-compile) on project api: Compilation failure
+[ERROR] /work/api/src/main/java/acme/App.java:[12,16] cannot find symbol
+[ERROR]   symbol:   variable itemz
+[ERROR]   location: class acme.App
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.

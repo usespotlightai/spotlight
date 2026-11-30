@@ -1,0 +1,66 @@
+import { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
+import {
+  FakeInsights,
+  FakeJudgedRuns,
+  FakePulledChanges,
+} from '@replays/application/services/replays.fake-spec';
+import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { describe, expect, it } from 'vitest';
+
+const changesOf = () => {
+  const insights = new FakeInsights();
+  const pulled = new FakePulledChanges();
+  const judged = new FakeJudgedRuns();
+
+  for (const run of ['pushed', 'edited', 'bash']) {
+    insights.acceptedLater.set(run, `accepted_${run}`);
+  }
+  pulled.pushed.set('accepted_pushed', ['cs_push']);
+  pulled.own.add('cs_own');
+  judged.unchanged.add('accepted_pushed');
+  judged.unchanged.add('accepted_bash');
+
+  return new AcceptedChanges(judged, pulled, insights);
+};
+
+describe('AcceptedChanges', () => {
+  it('pins only references that give the judge a change, so a run whose agent edited through Bash and left no stack never joins a set', async () => {
+    const references = await changesOf().referencesOf(
+      ['pushed', 'edited', 'bash'].map((run) => RunId.of(run)),
+    );
+
+    expect([...references.keys()]).toEqual(['pushed', 'edited']);
+    expect(references.get('pushed')?.stacks).toEqual(['cs_push']);
+  });
+
+  it('says whether a pinned reference still resolves', async () => {
+    const changes = changesOf();
+
+    expect(
+      await changes.resolves(
+        AcceptedReference.of({ run: RunId.of('accepted_bash'), stacks: [] }),
+      ),
+    ).toBe(false);
+    expect(
+      await changes.resolves(
+        AcceptedReference.of({
+          run: RunId.of('accepted_bash'),
+          stacks: ['cs_own'],
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it('tells the judge a change from the run’s own stacks is the change of the run people accepted, and one a person pushed is the pull request', async () => {
+    const changes = changesOf();
+    const of = (stacks: readonly string[]) =>
+      changes.of(
+        AcceptedReference.of({ run: RunId.of('accepted_bash'), stacks }),
+      );
+
+    expect((await of(['cs_own']))?.source).toBe('accepted-run');
+    expect((await of(['cs_push']))?.source).toBe('pull-request');
+    expect((await of(['cs_own', 'cs_push']))?.source).toBe('pull-request');
+  });
+});

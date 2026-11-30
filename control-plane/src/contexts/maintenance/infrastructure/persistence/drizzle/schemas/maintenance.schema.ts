@@ -1,4 +1,5 @@
 import { PATTERN_STATES } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { RUN_DIGEST_STATES } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
 import { CHECK_OUTCOMES } from '@maintenance/domain/value-objects/history-check';
 import { PATTERN_ROUTE_KINDS } from '@maintenance/domain/value-objects/pattern-route';
@@ -249,5 +250,47 @@ export const groupingSpend = pgTable(
   (table) => [
     primaryKey({ columns: [table.teamId, table.month] }),
     index('grouping_spend_workspace_idx').on(table.workspaceId),
+  ],
+);
+
+export interface ToolFailureColumn {
+  readonly tool: string;
+  readonly command: string | null;
+  readonly errorKind: string;
+  readonly errorLine: string;
+  readonly calls: number;
+  readonly at: string;
+  readonly output: string | null;
+  readonly stepsAfter: number;
+  readonly costAfter: {
+    readonly amount: number;
+    readonly currency: string;
+  } | null;
+}
+
+export const runDigestState = pgEnum('run_digest_state', RUN_DIGEST_STATES);
+
+export const runDigest = pgTable(
+  'run_digest',
+  {
+    runId: text('run_id').notNull(),
+    attempt: integer('attempt').notNull(),
+    workspaceId: text('workspace_id').notNull(),
+    teamId: text('team_id').notNull(),
+    taskId: text('task_id').notNull(),
+    recordedAt: timestamptz('recorded_at').notNull(),
+    state: runDigestState('state').notNull(),
+    shape: integer('shape').notNull(),
+    failures: jsonb('failures').$type<readonly ToolFailureColumn[]>().notNull(),
+    droppedKinds: integer('dropped_kinds').notNull().default(0),
+    digestedAt: timestamptz('digested_at').notNull(),
+    version: integer('version').notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.runId, table.attempt] }),
+    index('run_digest_recorded_idx').on(table.recordedAt),
+    index('run_digest_task_idx').on(table.taskId),
+    index('run_digest_team_idx').on(table.teamId),
+    index('run_digest_workspace_idx').on(table.workspaceId),
   ],
 );

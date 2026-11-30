@@ -1,0 +1,5 @@
+Linting 120 files
+0 errors, 0 warnings
+Building api
+Error: Cannot find module 'esbuild'
+Exit code 1

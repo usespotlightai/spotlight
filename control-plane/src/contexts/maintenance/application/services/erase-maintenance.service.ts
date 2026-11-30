@@ -4,6 +4,7 @@ import type { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { GroupingSpendRepository } from '@maintenance/domain/repositories/grouping-spend.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import type { RunDigestRepository } from '@maintenance/domain/repositories/run-digest.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -31,6 +32,7 @@ export class EraseMaintenance {
     private readonly patterns: PatternRepository,
     private readonly groupings: TaskGroupingRepository,
     private readonly spends: GroupingSpendRepository,
+    private readonly digests: RunDigestRepository,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
@@ -49,6 +51,7 @@ export class EraseMaintenance {
       await this.withdrawn(await this.patterns.ofTeam(teamId));
       await removedAll(this.groupings, await this.groupings.ofTeam(teamId));
       await removedAll(this.spends, await this.spends.ofTeam(teamId));
+      await removedAll(this.digests, await this.digests.ofTeam(teamId));
     });
   }
 
@@ -64,6 +67,10 @@ export class EraseMaintenance {
         await this.groupings.ofWorkspace(workspaceId),
       );
       await removedAll(this.spends, await this.spends.ofWorkspace(workspaceId));
+      await removedAll(
+        this.digests,
+        await this.digests.ofWorkspace(workspaceId),
+      );
     });
   }
 
@@ -84,6 +91,7 @@ export class EraseMaintenance {
       }
 
       await removedAll(this.corrections, await this.corrections.ofTask(taskId));
+      await removedAll(this.digests, await this.digests.ofTask(taskId));
 
       const grouping = await this.groupings.ofTask(taskId);
 

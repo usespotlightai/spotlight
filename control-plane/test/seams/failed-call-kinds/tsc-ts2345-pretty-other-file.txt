@@ -1,0 +1,16 @@
+[96msrc/lib/b.ts[0m:[93m30[0m:[93m7[0m - [91merror[0m[90m TS2345: [0mArgument of type 'Date' is not assignable to parameter of type 'string'.
+
+30   format(new Date());
+           ~~~~~~~~~~
+
+[96msrc/lib/c.ts[0m:[93m4[0m:[93m1[0m - [91merror[0m[90m TS2322: [0mType 'number' is not assignable to type 'string'.
+
+4 const name: string = 4;
+  ~~~~
+
+
+Found 3 errors in 2 files.
+
+Errors  Files
+     2  src/lib/b.ts:30
+     1  src/lib/c.ts:4

@@ -1,0 +1,6 @@
+reading rows from data/items.csv
+line1000 parsed
+line2000 parsed
+Expected 4 columns in every row
+Error: invalid row: expected 4 columns, got 3
+Exiting.

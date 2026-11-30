@@ -1,0 +1,8 @@
+╷
+│ Error: Unsupported argument
+│ 
+│   on main.tf line 12, in resource "aws_s3_bucket" "logs":
+│   12:   bucket = var.bukcet
+│ 
+│ An argument named "acl_policy" is not expected here.
+╵

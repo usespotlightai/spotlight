@@ -1,0 +1,30 @@
+> api@1.0.0 test
+> vitest run
+
+ RUN  v3.2.4 /work/api
+
+ ✓ src/case-0.test.ts (3 tests) 2ms
+ ✓ src/case-1.test.ts (3 tests) 9ms
+ ✓ src/case-2.test.ts (3 tests) 16ms
+ ✓ src/case-3.test.ts (3 tests) 23ms
+ ✓ src/case-4.test.ts (3 tests) 30ms
+ ❯ src/parse.test.ts (2 tests | 1 failed) 10ms
+   × parses 3 items 3ms
+   ✓ keeps the rest 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/parse.test.ts > parses 3 items
+AssertionError: expected [ 1, 2 ] to have a length of 3 but got 2
+
+ ❯ src/parse.test.ts:5:17
+      5|   expect(value).toBe(expected);
+                    ^
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed | 5 passed (6)
+      Tests  1 failed | 16 passed (17)
+   Start at  10:00:00
+   Duration  335ms (transform 120ms, setup 0ms, collect 340ms, tests 90ms, environment 0ms, prepare 210ms)
+

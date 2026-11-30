@@ -1,0 +1,4 @@
+[info] retrying request after error 503
+[info] retrying request after error 503
+DEBUG: request failed, trying again
+fatal: unable to access 'https://github.com/acme/api/': The requested URL returned error: 403

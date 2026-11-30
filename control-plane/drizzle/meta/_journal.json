@@ -246,6 +246,27 @@
       "when": 1795999046939,
       "tag": "20261130003726_usage_example_began_at",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796005162980,
+      "tag": "20261130021922_failing_tool_call_usage_detector",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796022462038,
+      "tag": "20261130070742_run_digest_dropped_kinds",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796039346366,
+      "tag": "20261130114906_search_stops_when_seed_judged_nothing",
+      "breakpoints": true
     }
   ]
 }

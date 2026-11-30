@@ -1,0 +1,4 @@
+/work/web/src/a.ts
+  1:5  error  Parsing error: Identifier expected
+
+✖ 1 problem (1 error, 0 warnings)

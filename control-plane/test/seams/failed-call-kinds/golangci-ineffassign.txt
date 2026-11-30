@@ -1,0 +1,5 @@
+pkg/store/db.go:58:2: ineffectual assignment to err (ineffassign)
+	err = nil
+	^
+1 issues:
+* ineffassign: 1

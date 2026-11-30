@@ -172,6 +172,43 @@ describe('refreshOf', () => {
     expect(added(changes)).toEqual(['accepted_1', 'sent_1', 'failed_1']);
   });
 
+  it('re-pins an entry whose pinned reference gives the judge nothing, and lets it go when nothing resolves now either', () => {
+    const set = setOf([
+      entry('kept', NOW),
+      entry('repinned', daysAgo(1)),
+      entry('dropped', daysAgo(2)),
+    ]);
+    const changes = refreshOf(
+      set,
+      [],
+      {
+        outcomes: NO_OUTCOMES,
+        references: new Map(
+          ['kept', 'repinned'].map((run) => [
+            run,
+            acceptedOf(RunId.of(run), ['cs_own']),
+          ]),
+        ),
+        unresolved: new Set(['repinned', 'dropped']),
+      },
+      NOW,
+    );
+
+    expect(removed(changes)).toEqual(['dropped', 'repinned']);
+    expect(added(changes)).toEqual(['repinned']);
+
+    const refreshed = set.refresh(changes, NOW, SetUsers.none());
+
+    expect(refreshed.runs.map((each) => each.value)).toEqual([
+      'kept',
+      'repinned',
+    ]);
+    expect(
+      refreshed.entries.find((each) => each.runId.value === 'repinned')
+        ?.reference.stacks,
+    ).toEqual(['cs_own']);
+  });
+
   it('skips runs that cannot be replayed, worked no task or worked elsewhere', () => {
     const changes = refreshing(
       setOf(),
