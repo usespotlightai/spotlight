@@ -1,6 +1,5 @@
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
-  DIGEST_SHAPE,
   RunDigest,
   type RunDigestState,
   type ToolFailure,
@@ -16,6 +15,7 @@ import type {
   ReadRun,
   RecordedRunsRead,
 } from '@maintenance/domain/value-objects/digest-read';
+import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import type {
   LoopedToolCall,
   ToolLoopsRead,
@@ -599,8 +599,8 @@ describe('reading the digests of a station', () => {
       digestedAt: NOW,
     });
   const recorded = (digests: readonly RunDigest[]): RecordedRunsRead => ({
-    kind: 'read',
     runs: [{ ...RUN, attempts: [1, 2], digests }],
+    cut: null,
   });
   const SINCE = daysAfter(-14);
 
@@ -641,7 +641,13 @@ describe('reading the digests of a station', () => {
     ).toEqual({ kind: 'read', runs: [], items: [] });
     expect(
       RETRY_LOOP_DETECTION.readOf(
-        { kind: 'cut', cap: { most: 2_000, of: 'runs' } },
+        {
+          runs: [],
+          cut: {
+            cap: { most: 2_000, of: 'runs' },
+            completeSince: daysAfter(-1),
+          },
+        },
         SINCE,
       ),
     ).toEqual({ kind: 'cut', cap: { most: 2_000, of: 'runs' } });

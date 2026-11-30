@@ -1,11 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { DIGEST_SHAPE } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import {
   errorOf as errorOfOutput,
   runDigestOf,
 } from '@maintenance/domain/services/run-digests';
+import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import { RunTrails } from '@maintenance/infrastructure/acl/run-trails.adapter';
 import { JournalBuilder } from '@runs/infrastructure/journal/journal-builder';
 import { firstOf } from '@shared-kernel/domain/item-at';

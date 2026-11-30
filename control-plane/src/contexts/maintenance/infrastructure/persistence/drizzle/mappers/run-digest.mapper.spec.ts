@@ -1,6 +1,10 @@
-import { DIGEST_SHAPE } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import { runDigestOfRow } from '@maintenance/infrastructure/persistence/drizzle/mappers/run-digest.mapper';
-import type { ToolLoopColumn } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
+import type {
+  SetupTimeColumn,
+  ToolFailureColumn,
+  ToolLoopColumn,
+} from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-29T12:00:00.000Z');
@@ -17,7 +21,31 @@ const LOOP: ToolLoopColumn = {
   cost: { amount: 0.1, currency: 'USD' },
 };
 
-const rowOf = (loops: readonly ToolLoopColumn[]) => ({
+const FAILURE: ToolFailureColumn = {
+  tool: 'Bash',
+  command: 'npm test',
+  errorKind: 'Timed out',
+  errorLine: 'Timed out after 60s',
+  calls: 2,
+  at: NOW.toISOString(),
+  output: 'Timed out',
+  stepsAfter: 1,
+  costAfter: { amount: 0.2, currency: 'USD' },
+};
+
+const SETUP: SetupTimeColumn = {
+  setupMs: 60_000,
+  wallMs: 90_000,
+  steps: [{ name: 'setup', ms: 50_000 }],
+};
+
+const rowOf = (
+  loops: readonly ToolLoopColumn[],
+  parts: {
+    readonly failures?: readonly ToolFailureColumn[];
+    readonly setup?: SetupTimeColumn | null;
+  } = {},
+) => ({
   runId: 'run_1',
   attempt: 1,
   workspaceId: 'ws_1',
@@ -26,11 +54,11 @@ const rowOf = (loops: readonly ToolLoopColumn[]) => ({
   recordedAt: NOW,
   state: 'digested' as const,
   shape: DIGEST_SHAPE,
-  failures: [],
+  failures: parts.failures ?? [],
   droppedKinds: 0,
   loops,
   droppedLoopKinds: 0,
-  setup: null,
+  setup: parts.setup ?? null,
   digestedAt: NOW,
   version: 2,
 });
@@ -41,5 +69,18 @@ describe('a stored run digest', () => {
     const [loop] = runDigestOfRow(rowOf([stored])).loops;
 
     expect(loop).toEqual({ ...LOOP, at: NOW });
+  });
+
+  it('restores each failure and the setup time from their known fields only', () => {
+    const failure = { ...FAILURE, extra: 'kept out' };
+    const setup = {
+      ...SETUP,
+      extra: 'kept out',
+      steps: [{ name: 'setup', ms: 50_000, extra: 'kept out' }],
+    };
+    const digest = runDigestOfRow(rowOf([], { failures: [failure], setup }));
+
+    expect(digest.failures).toEqual([{ ...FAILURE, at: NOW }]);
+    expect(digest.setup).toEqual(SETUP);
   });
 });

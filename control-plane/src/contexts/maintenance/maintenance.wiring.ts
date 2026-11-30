@@ -116,7 +116,6 @@ import { PatternViews } from '@maintenance/application/services/pattern-views.se
 import { PurgeRunDigests } from '@maintenance/application/services/purge-run-digests.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import { TeamPatterns } from '@maintenance/application/services/team-patterns.service';
-import { DIGEST_SHAPE } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import {
   CORRECTIONS,
   type CorrectionRepository,
@@ -137,6 +136,7 @@ import {
   TASK_GROUPINGS,
   type TaskGroupingRepository,
 } from '@maintenance/domain/repositories/task-grouping.repository';
+import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import { HandOffs } from '@maintenance/infrastructure/acl/hand-offs.adapter';
 import { HandedOverChecks } from '@maintenance/infrastructure/acl/handed-over-checks.adapter';
 import { HeldRuns } from '@maintenance/infrastructure/acl/held-runs.adapter';

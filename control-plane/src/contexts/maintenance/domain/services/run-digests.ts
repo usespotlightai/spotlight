@@ -417,16 +417,20 @@ const callsByAgentOf = (
   attempt: TrailAttempt,
   fallback: Date,
 ): TimedCall[][] => {
-  const byAgent = new Map<string | null, TimedCall[]>();
+  const byAgent = new Map<string | null, TrailCall[]>();
 
-  for (const [index, call] of attempt.calls.entries()) {
+  for (const call of attempt.calls) {
     byAgent.set(call.subagentId, [
       ...(byAgent.get(call.subagentId) ?? []),
-      timedCallOf(call, itemAt(attempt.calls, index + 1), fallback),
+      call,
     ]);
   }
 
-  return [...byAgent.values()];
+  return [...byAgent.values()].map((calls) =>
+    calls.map((call, index) =>
+      timedCallOf(call, itemAt(calls, index + 1), fallback),
+    ),
+  );
 };
 
 const repeats = (call: TimedCall, first: TimedCall): boolean =>

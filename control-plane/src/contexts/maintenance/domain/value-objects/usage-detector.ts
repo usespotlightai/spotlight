@@ -1,4 +1,4 @@
-import { DIGEST_PART_SHAPES } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import { DIGEST_PART_SHAPES } from '@maintenance/domain/value-objects/digest-shape';
 import type { PatternType } from '@maintenance/domain/value-objects/pattern-type';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;

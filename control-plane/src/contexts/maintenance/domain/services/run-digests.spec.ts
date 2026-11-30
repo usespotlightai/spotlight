@@ -1,6 +1,5 @@
 import {
   DIGEST_LIMITS,
-  DIGEST_SHAPE,
   LOOP_LENGTH,
   RunDigest,
   type ToolFailure,
@@ -14,6 +13,7 @@ import {
   UNNAMED_TOOL,
   undigestibleDigestOf,
 } from '@maintenance/domain/services/run-digests';
+import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import type {
   AttemptTrail,
   CallOutput,
@@ -677,7 +677,7 @@ describe('the loops of a run attempt', () => {
     ]);
   });
 
-  it('ends the cost of a loop at the next call of the attempt, or at its own last call, so the closing reply does not count', () => {
+  it("ends the cost of a loop at its own agent's next call, or at its own last call, so the closing reply does not count", () => {
     const loop = onlyLoopIn(
       inSteps([
         ran('npm ci'),
@@ -687,8 +687,29 @@ describe('the loops of a run attempt', () => {
       ]),
       { spending: [spent(15, 0.1), spent(35, 0.3), spent(60, 0.7)] },
     );
+    const child = (command: string) => ran(command, { subagentId: 'child_1' });
 
     expect(loop.cost).toEqual({ amount: 0.2, currency: 'USD' });
+    expect(
+      onlyLoopIn(
+        inSteps([
+          child('npm test'),
+          child('npm test'),
+          child('npm test'),
+          ran('git status'),
+          ran('git diff'),
+          child('git status'),
+        ]),
+        {
+          spending: [
+            spent(5, 0.01, 'child_1'),
+            spent(25, 0.05, 'child_1'),
+            spent(45, 0.07, 'child_1'),
+            spent(65, 0.2, 'child_1'),
+          ],
+        },
+      ).cost,
+    ).toEqual({ amount: 0.06, currency: 'USD' });
   });
 
   it('counts only the spend of the session that looped', () => {

@@ -10,6 +10,7 @@ import type { RecordedRunsRead } from '@maintenance/domain/value-objects/digest-
 import { runDigestOfRow } from '@maintenance/infrastructure/persistence/drizzle/mappers/run-digest.mapper';
 import { runDigest } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { inArray } from 'drizzle-orm';
 
 export class DrizzleUsageDigests implements UsageDigestsPort {
@@ -23,16 +24,13 @@ export class DrizzleUsageDigests implements UsageDigestsPort {
     place: UsageRunsPlace,
     read: UsageDigestsRead,
   ): Promise<RecordedRunsRead> {
-    const runs = await this.runs.between(place, {
+    const found = await this.runs.between(place, {
       after: read.after,
       until: read.until,
       count: read.runs + 1,
     });
-
-    if (runs.length > read.runs) {
-      return { kind: 'cut', cap: { most: read.runs, of: 'runs' } };
-    }
-
+    const runs = found.slice(0, read.runs);
+    const oldest = itemAt(runs, runs.length - 1);
     const runIds = runs.map((each) => each.runId);
     const [recorded, digests] = await Promise.all([
       this.trails.recordedAttemptsOf(runIds),
@@ -48,12 +46,18 @@ export class DrizzleUsageDigests implements UsageDigestsPort {
     }
 
     return {
-      kind: 'read',
       runs: runs.map((run) => ({
         ...run,
         attempts: recorded.get(run.runId.value) ?? [],
         digests: byRun.get(run.runId.value) ?? [],
       })),
+      cut:
+        found.length > read.runs && oldest
+          ? {
+              cap: { most: read.runs, of: 'runs' },
+              completeSince: oldest.beganAt,
+            }
+          : null,
     };
   }
 

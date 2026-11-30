@@ -1,12 +1,14 @@
 import {
-  DIGEST_PART_SHAPES,
-  DIGEST_SHAPE,
   RUN_DIGEST_STATES,
   RunDigest,
   type RunDigestState,
   type ToolLoop,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { InvalidRunDigestError } from '@maintenance/domain/exceptions/invalid-run-digest.error';
+import {
+  DIGEST_PART_SHAPES,
+  DIGEST_SHAPE,
+} from '@maintenance/domain/value-objects/digest-shape';
 import type { SetupTime } from '@maintenance/domain/value-objects/setup-time';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';

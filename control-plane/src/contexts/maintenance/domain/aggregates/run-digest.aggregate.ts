@@ -1,4 +1,5 @@
 import { InvalidRunDigestError } from '@maintenance/domain/exceptions/invalid-run-digest.error';
+import { DIGEST_PART_SHAPES } from '@maintenance/domain/value-objects/digest-shape';
 import type { SpentCost } from '@maintenance/domain/value-objects/run-trail';
 import type { SetupTime } from '@maintenance/domain/value-objects/setup-time';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -6,10 +7,6 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-
-export const DIGEST_PART_SHAPES = { failures: 5, setup: 6, loops: 7 } as const;
-
-export const DIGEST_SHAPE = DIGEST_PART_SHAPES.loops;
 
 export const LOOP_LENGTH = 3;
 

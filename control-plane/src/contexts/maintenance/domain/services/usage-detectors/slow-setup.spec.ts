@@ -1,7 +1,4 @@
-import {
-  DIGEST_SHAPE,
-  RunDigest,
-} from '@maintenance/domain/aggregates/run-digest.aggregate';
+import { RunDigest } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { RUN_DIGEST_RETENTION_MS } from '@maintenance/domain/services/usage-detectors/digest-detection';
 import {
   durationOf,
@@ -13,6 +10,7 @@ import {
   slowSetupFindings,
   slowSetupSettling,
 } from '@maintenance/domain/services/usage-detectors/slow-setup';
+import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import type {
   SetupRun,
   SetupTime,
@@ -549,11 +547,11 @@ describe('the setup times read from the run digests', () => {
     expect(
       setupTimesReadOf(
         {
-          kind: 'read',
           runs: [
             runOf('run_old', new Date(since.getTime() - DAY_MS), 5),
             runOf('run_new', NOW, DIGEST_SHAPE),
           ],
+          cut: null,
         },
         since,
       ),
@@ -572,13 +570,20 @@ describe('the setup times read from the run digests', () => {
 
   it('reads a run whose digest is older than the setup shape as not yet digested', () => {
     expect(
-      setupTimesReadOf({ kind: 'read', runs: [runOf('run_1', NOW, 5)] }, since),
+      setupTimesReadOf({ runs: [runOf('run_1', NOW, 5)], cut: null }, since),
     ).toEqual({ kind: 'undigested' });
   });
 
-  it('passes on a read cut at its cap', () => {
-    const cut = { kind: 'cut', cap: { most: 2_000, of: 'runs' } } as const;
+  it('is cut only when its own start is older than the runs the read holds in full', () => {
+    const cap = { most: 2_000, of: 'runs' } as const;
+    const read = {
+      runs: [runOf('run_1', NOW, DIGEST_SHAPE)],
+      cut: { cap, completeSince: new Date(NOW.getTime() - DAY_MS) },
+    };
 
-    expect(setupTimesReadOf(cut, since)).toEqual(cut);
+    expect(setupTimesReadOf(read, since)).toEqual({ kind: 'cut', cap });
+    expect(setupTimesReadOf(read, new Date(NOW.getTime() - DAY_MS)).kind).toBe(
+      'read',
+    );
   });
 });

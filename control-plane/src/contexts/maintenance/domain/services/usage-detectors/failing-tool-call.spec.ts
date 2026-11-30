@@ -1,6 +1,5 @@
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
-  DIGEST_SHAPE,
   RunDigest,
   type RunDigestState,
   type ToolFailure,
@@ -14,6 +13,7 @@ import {
   runFailuresOf,
 } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
 import type { ReadRun } from '@maintenance/domain/value-objects/digest-read';
+import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import type {
   FailedToolCall,
   ToolCallsRead,

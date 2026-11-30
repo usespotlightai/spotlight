@@ -25,10 +25,7 @@ import { DetectUsagePatterns } from '@maintenance/application/services/detect-us
 import { DigestRuns } from '@maintenance/application/services/digest-runs.service';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { PurgeRunDigests } from '@maintenance/application/services/purge-run-digests.service';
-import {
-  DIGEST_SHAPE,
-  RunDigest,
-} from '@maintenance/domain/aggregates/run-digest.aggregate';
+import { RunDigest } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import {
   RUN_DIGESTS,
   type RunDigestRepository,
@@ -36,6 +33,7 @@ import {
 import type { DigestDetection } from '@maintenance/domain/services/usage-detectors/digest-detection';
 import { FAILING_TOOL_CALL_DETECTION } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
 import { RETRY_LOOP_DETECTION } from '@maintenance/domain/services/usage-detectors/retry-loop';
+import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import type { ToolCallsRead } from '@maintenance/domain/value-objects/failed-tool-call';
 import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
 import type { INestApplication } from '@nestjs/common';

@@ -121,11 +121,25 @@ export const runDigestOfRow = (row: Row): RunDigest => {
     state: row.state,
     shape: row.shape,
     failures: stored.map((each): ToolFailure => ({
-      ...each,
+      tool: each.tool,
+      command: each.command,
+      errorKind: each.errorKind,
+      errorLine: each.errorLine,
+      calls: each.calls,
       at: new Date(each.at),
+      output: each.output,
+      stepsAfter: each.stepsAfter,
+      costAfter: each.costAfter && {
+        amount: each.costAfter.amount,
+        currency: each.costAfter.currency,
+      },
     })),
     droppedKinds: row.droppedKinds,
-    setup,
+    setup: setup && {
+      setupMs: setup.setupMs,
+      wallMs: setup.wallMs,
+      steps: setup.steps.map((step) => ({ name: step.name, ms: step.ms })),
+    },
     loops: loops.map((each): ToolLoop => ({
       tool: each.tool,
       command: each.command,

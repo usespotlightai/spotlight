@@ -13,14 +13,20 @@ export interface RecordedRun extends RunIdentity {
   readonly digests: readonly RunDigest[];
 }
 
-interface DigestCap {
+export interface DigestCap {
   readonly most: number;
   readonly of: 'runs';
 }
 
-export type RecordedRunsRead =
-  | { readonly kind: 'read'; readonly runs: readonly RecordedRun[] }
-  | { readonly kind: 'cut'; readonly cap: DigestCap };
+interface RecordedRunsCut {
+  readonly cap: DigestCap;
+  readonly completeSince: Date;
+}
+
+export interface RecordedRunsRead {
+  readonly runs: readonly RecordedRun[];
+  readonly cut: RecordedRunsCut | null;
+}
 
 export interface ReadRun {
   readonly beganAt: Date;

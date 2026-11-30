@@ -29,7 +29,6 @@ import { DetectUsagePatterns } from '@maintenance/application/services/detect-us
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
-  DIGEST_SHAPE,
   RunDigest,
   type RunDigestState,
   type ToolFailure,
@@ -43,10 +42,12 @@ import type {
   RunIdentity,
   RecordedRun,
 } from '@maintenance/domain/value-objects/digest-read';
+import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import type { FailedCheck } from '@maintenance/domain/value-objects/failed-check';
 import type { FailedToolCall } from '@maintenance/domain/value-objects/failed-tool-call';
 import type { HandOffRun } from '@maintenance/domain/value-objects/hand-off-run';
 import type { LoopedToolCall } from '@maintenance/domain/value-objects/looped-tool-call';
+import type { SetupTime } from '@maintenance/domain/value-objects/setup-time';
 import type {
   MemoryReview,
   UsageMemory,
@@ -174,7 +175,8 @@ const detection = (input: {
   checksCut?: boolean;
   checkReads?: Pick<FailedChecksRead, 'after' | 'until'>[];
   toolFailures?: Readonly<Record<string, readonly FailedToolCall[]>>;
-  digestsCut?: boolean | 'runs without a digest';
+  digestsCut?: true | Date | 'runs without a digest';
+  setupRuns?: Readonly<Record<string, readonly RunIdentity[]>>;
   digestsUnread?: number;
   digestReads?: UsageDigestsRead[];
   toolLoops?: Readonly<Record<string, readonly LoopedToolCall[]>>;
@@ -294,10 +296,6 @@ const detection = (input: {
   const digests: UsageDigestsPort = {
     between: async (place, read) => {
       input.digestReads?.push(read);
-      if (input.digestsCut === true) {
-        return { kind: 'cut', cap: { most: read.runs, of: 'runs' } };
-      }
-
       const station = place.stationId.value;
       const within = (each: RunIdentity) =>
         each.beganAt.getTime() > read.after.getTime() &&
@@ -317,6 +315,9 @@ const detection = (input: {
         ...(input.toolLoops?.[station] ?? [])
           .filter(within)
           .map((each) => recordedRunOf(each, { loops: [toolLoopOf(each)] })),
+        ...(input.setupRuns?.[station] ?? [])
+          .filter(within)
+          .map((each) => recordedRunOf(each, { setup: SLOW_SETUP })),
         ...Array.from({ length: input.digestsUnread ?? 0 }, (_, index) =>
           recordedRunOf(unread(index), { state: 'unreadable' }),
         ),
@@ -325,7 +326,21 @@ const detection = (input: {
           : []),
       ];
 
-      return { kind: 'read', runs };
+      const completeSince =
+        input.digestsCut === true
+          ? read.until
+          : input.digestsCut instanceof Date
+            ? input.digestsCut
+            : null;
+
+      return completeSince
+        ? {
+            runs: runs.filter(
+              (each) => each.beganAt.getTime() >= completeSince.getTime(),
+            ),
+            cut: { cap: { most: read.runs, of: 'runs' }, completeSince },
+          }
+        : { runs, cut: null };
     },
   };
   const work = partial<WorkPort>({
@@ -1513,6 +1528,65 @@ describe('detecting failing tool calls', () => {
     expect(patterns.stored.has(found.key)).toBe(false);
   });
 
+  it('keeps reading failing tool calls and loops in full when a slow-setup pattern fixing far back cuts the one read of the station', async () => {
+    const reported: unknown[] = [];
+    const patterns = new Patterns();
+    const fixedAt = new Date(NOW.getTime() - 25 * DAY_MS);
+    const setupRuns = {
+      station_build: Array.from({ length: 12 }, (_, index) => ({
+        runId: RunId.of(`run_setup_${index}`),
+        taskId: TaskId.of(`task_setup_${index % 3}`),
+        beganAt: new Date(fixedAt.getTime() - (index + 1) * HOUR_MS),
+      })),
+    };
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      setupRuns,
+      now: fixedAt,
+    }).sweep();
+    const slow = [...patterns.stored.values()].find(
+      (each) =>
+        each.evidence.source === 'usage' &&
+        each.evidence.detector === 'slow-setup',
+    );
+    if (!slow) {
+      throw new Error('no slow-setup pattern');
+    }
+    patterns.stored.set(slow.key, slow.filed({ kind: 'team' }, fixedAt));
+    const digestReads: UsageDigestsRead[] = [];
+
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      toolFailures: { station_build: three() },
+      toolLoops: {
+        station_build: loopsOn(['task_a', 'task_b', 'task_c'], (i) => 40 + i),
+      },
+      digestsCut: new Date(NOW.getTime() - 20 * DAY_MS),
+      digestReads,
+      reported,
+    }).sweep();
+
+    expect(digestReads.map((each) => each.after)).toEqual([fixedAt]);
+    expect(toolCallPatterns(patterns).map((each) => each.state)).toEqual([
+      'surfaced',
+    ]);
+    expect(loopPatterns(patterns).map((each) => each.state)).toEqual([
+      'surfaced',
+    ]);
+    expect(reported).toEqual([
+      new UsageReadCutError({
+        detector: 'slow-setup',
+        lineId: 'line_1',
+        stationId: 'station_build',
+        cap: { most: 2_000, of: 'runs' },
+      }),
+    ]);
+  });
+
   it('measures nothing at a station with a run attempt not yet digested, and reports nothing, since the digests catch up', async () => {
     const reported: unknown[] = [];
     const patterns = new Patterns();
@@ -1959,6 +2033,7 @@ const recordedRunOf = (
     readonly state?: RunDigestState;
     readonly failures?: readonly ToolFailure[];
     readonly loops?: readonly ToolLoop[];
+    readonly setup?: SetupTime;
   },
 ): RecordedRun => ({
   runId: run.runId,
@@ -1979,7 +2054,7 @@ const recordedRunOf = (
       droppedKinds: 0,
       loops: change.loops ?? [],
       droppedLoopKinds: 0,
-      setup: null,
+      setup: change.setup ?? null,
       digestedAt: run.beganAt,
     }),
   ],
@@ -1996,6 +2071,12 @@ const toolFailureOf = (failed: FailedToolCall): ToolFailure => ({
   stepsAfter: failed.stepsAfter,
   costAfter: failed.costAfter,
 });
+
+const SLOW_SETUP: SetupTime = {
+  setupMs: 80_000,
+  wallMs: 100_000,
+  steps: [{ name: 'setup', ms: 80_000 }],
+};
 
 const toolLoopOf = (looped: LoopedToolCall): ToolLoop => ({
   tool: looped.tool,

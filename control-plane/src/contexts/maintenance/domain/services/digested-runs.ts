@@ -3,6 +3,7 @@ import {
   runDigestKeyOf,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import type {
+  DigestCap,
   RecordedRun,
   RecordedRunsRead,
 } from '@maintenance/domain/value-objects/digest-read';
@@ -14,7 +15,7 @@ interface DigestedRun {
 
 type DigestedRunsRead =
   | { readonly kind: 'read'; readonly runs: readonly DigestedRun[] }
-  | Exclude<RecordedRunsRead, { readonly kind: 'read' }>
+  | { readonly kind: 'cut'; readonly cap: DigestCap }
   | { readonly kind: 'undigested' };
 
 const currentDigestsOf = (
@@ -35,14 +36,17 @@ export const digestedRunsOf = (
   read: RecordedRunsRead,
   input: { readonly since: Date; readonly shape: number },
 ): DigestedRunsRead => {
-  if (read.kind === 'cut') {
-    return read;
+  if (
+    read.cut !== null &&
+    input.since.getTime() < read.cut.completeSince.getTime()
+  ) {
+    return { kind: 'cut', cap: read.cut.cap };
   }
 
   const runs: DigestedRun[] = [];
 
   for (const run of read.runs.filter(
-    (each) => each.beganAt.getTime() >= input.since.getTime(),
+    (each) => each.beganAt.getTime() > input.since.getTime(),
   )) {
     const digests = currentDigestsOf(run, input.shape);
 

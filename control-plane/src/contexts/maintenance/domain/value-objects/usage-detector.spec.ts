@@ -1,4 +1,4 @@
-import { DIGEST_SHAPE } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import {
   DIGEST_READERS,
   USAGE_DETECTOR_RULES,
