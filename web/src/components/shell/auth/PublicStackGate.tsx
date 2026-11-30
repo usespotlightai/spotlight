@@ -6,7 +6,7 @@ import { useWorkspaces } from '@/hooks/api/useWorkspaces';
 import { RUN_CHANGES_URL, TASK_CHANGES_URL } from '@/lib/change-stack-routes';
 import { lazyPage } from '@/lib/lazy-page';
 import { loading } from '@/lib/query';
-import { sessionUnreachable } from '@/lib/session-outage';
+import { waitingForServer } from '@/lib/server-outage';
 
 const PublicChangeStack = lazyPage(
   () => import('@/routes/PublicChangeStack'),
@@ -26,7 +26,7 @@ export function PublicStackGate() {
     return <Outlet />;
   }
 
-  if (sessionUnreachable(sessionQuery)) {
+  if (waitingForServer(sessionQuery)) {
     return <CantReachServer onRetry={() => void sessionQuery.refetch()} />;
   }
 

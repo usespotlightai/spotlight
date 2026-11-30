@@ -6,7 +6,7 @@ import { useWorkspaces } from '@/hooks/api/useWorkspaces';
 import { useErrorReportsAs } from '@/hooks/useErrorReportsAs';
 import { useQueryCacheOwnedBy } from '@/hooks/useQueryCacheOwner';
 import { loading } from '@/lib/query';
-import { sessionUnreachable } from '@/lib/session-outage';
+import { waitingForServer } from '@/lib/server-outage';
 
 const CREATE_WORKSPACE = '/workspaces/new';
 
@@ -21,7 +21,7 @@ export function RequireAuth() {
 
   useErrorReportsAs(userId);
 
-  if (sessionUnreachable(sessionQuery)) {
+  if (waitingForServer(sessionQuery)) {
     return <CantReachServer onRetry={() => void sessionQuery.refetch()} />;
   }
 
@@ -31,6 +31,10 @@ export function RequireAuth() {
 
   if (!signedIn) {
     return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (waitingForServer(workspaces)) {
+    return <CantReachServer onRetry={() => void workspaces.refetch()} />;
   }
 
   if (!cacheOwned || loading(workspaces)) {

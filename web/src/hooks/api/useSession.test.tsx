@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useSession } from '@/hooks/api/useSession';
 import { authClient } from '@/lib/authClient';
-import { ServerUnreachable } from '@/lib/session-outage';
+import { ServerUnreachable } from '@/lib/server-outage';
 
 vi.mock('@/lib/authClient', () => ({
   authClient: { getSession: vi.fn() },

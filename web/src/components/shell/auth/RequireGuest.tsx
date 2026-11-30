@@ -2,7 +2,7 @@ import { Navigate, Outlet, useLocation } from 'react-router';
 
 import { CantReachServer } from '@/components/shell/auth/CantReachServer';
 import { useSession } from '@/hooks/api/useSession';
-import { sessionUnreachable } from '@/lib/session-outage';
+import { waitingForServer } from '@/lib/server-outage';
 
 const cameFrom = (state: unknown): string | undefined => {
   if (typeof state !== 'object' || state === null || !('from' in state)) {
@@ -22,7 +22,7 @@ export function RequireGuest() {
   const { data: session, isPending } = sessionQuery;
   const location = useLocation();
 
-  if (sessionUnreachable(sessionQuery)) {
+  if (waitingForServer(sessionQuery)) {
     return <CantReachServer onRetry={() => void sessionQuery.refetch()} />;
   }
 

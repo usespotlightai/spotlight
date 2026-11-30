@@ -6,22 +6,33 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RequireAuth } from '@/components/shell/auth/RequireAuth';
 import { RequireGuest } from '@/components/shell/auth/RequireGuest';
-import { useWorkspaces } from '@/hooks/api/useWorkspaces';
+import { listMemberWorkspaces } from '@/lib/api';
 import { authClient } from '@/lib/authClient';
 import { partial } from '@/test/partial';
 
 vi.mock('@/lib/authClient', () => ({
   authClient: { getSession: vi.fn() },
 }));
-vi.mock('@/hooks/api/useWorkspaces', () => ({ useWorkspaces: vi.fn() }));
+vi.mock('@/lib/api', () => ({ listMemberWorkspaces: vi.fn() }));
 vi.mock('@/hooks/useQueryCacheOwner', () => ({
   useQueryCacheOwnedBy: () => true,
 }));
 
 const readSession = vi.mocked(authClient.getSession);
-const mockWorkspaces = vi.mocked(useWorkspaces);
+const readWorkspaces = vi.mocked(listMemberWorkspaces);
 
-type Workspace = NonNullable<ReturnType<typeof useWorkspaces>['data']>[number];
+type WorkspaceList = Awaited<ReturnType<typeof listMemberWorkspaces>>;
+type Workspace = NonNullable<WorkspaceList['data']>[number];
+
+const WORKSPACES = partial<WorkspaceList>({
+  data: [partial<Workspace>({ id: 'ws_1', name: 'Acme', slug: 'acme' })],
+});
+
+// What the API client throws when the proxy answers for the API.
+const gatewayError = () =>
+  Object.assign(new Error('Service Unavailable'), {
+    sentRequest: { method: 'GET', path: '/api/workspaces', status: 503 },
+  });
 
 // What better-auth's client hands back, including answers its types rule out.
 const answer = (
@@ -56,13 +67,8 @@ const open = (path: string) =>
 
 beforeEach(() => {
   readSession.mockReset();
-  mockWorkspaces.mockReturnValue(
-    partial<ReturnType<typeof useWorkspaces>>({
-      data: [partial<Workspace>({ id: 'ws_1', name: 'Acme', slug: 'acme' })],
-      isPending: false,
-      errorUpdateCount: 0,
-    }),
-  );
+  readWorkspaces.mockReset();
+  readWorkspaces.mockResolvedValue(WORKSPACES);
 });
 
 describe('reading the session during an API outage (QA R5-37)', () => {
@@ -133,4 +139,31 @@ describe('reading the session during an API outage (QA R5-37)', () => {
     expect(await screen.findByText(CANT_REACH)).toBeInTheDocument();
     expect(screen.queryByText('login screen')).not.toBeInTheDocument();
   });
+
+  it('says the server is unreachable, not blank, when the session is known but the workspaces are not', async () => {
+    readSession.mockResolvedValue(answer(SESSION));
+    readWorkspaces
+      .mockRejectedValueOnce(gatewayError())
+      .mockResolvedValue(WORKSPACES);
+
+    open('/');
+
+    expect(await screen.findByText(CANT_REACH)).toBeInTheDocument();
+    expect(screen.queryByText('protected page')).not.toBeInTheDocument();
+    expect(
+      await screen.findByText('protected page', {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps trying past the usual retries while the workspaces are unreachable', async () => {
+    readSession.mockResolvedValue(answer(SESSION));
+    readWorkspaces.mockRejectedValue(gatewayError());
+
+    open('/');
+
+    expect(await screen.findByText(CANT_REACH)).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 3500));
+    expect(readWorkspaces.mock.calls.length).toBeGreaterThan(2);
+    expect(screen.getByText(CANT_REACH)).toBeInTheDocument();
+  }, 8000);
 });
