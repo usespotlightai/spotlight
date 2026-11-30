@@ -1,10 +1,20 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import {
+  isSortableTime,
+  pageOf,
+  sortableTime,
+  sortableTimeOf,
+} from '@platform/persistence/drizzle/keyset';
+import { cursorOf } from '@platform/persistence/drizzle/page-cursor';
 import type {
+  RecordedAttempt,
+  RecordedAttemptsPage,
   RunChanges,
   RunJournal,
   RunStepCounts,
+  RunTrail,
 } from '@runs/application/contracts/run-journal.contract';
 import type { RunJournalsPort } from '@runs/application/ports/run-journals.port';
 import { stepNumber } from '@runs/domain/services/journal-step-numbers';
@@ -33,10 +43,24 @@ import {
   runJournalEntry,
   runUsage,
 } from '@runs/infrastructure/persistence/drizzle/schemas/run.schema';
+import { InvalidPageCursorError } from '@shared-kernel/application/errors/invalid-page-cursor.error';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
-import { and, asc, eq, inArray, ne, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, ne, type SQL, sql } from 'drizzle-orm';
+
+const ATTEMPT_CURSOR = /^(\d+):(.+)$/s;
+
+const attemptCursorOf = (
+  id: string,
+): { readonly runId: string; readonly attempt: number } | null => {
+  const found = ATTEMPT_CURSOR.exec(id);
+  const attempt = Number(found?.[1]);
+
+  return found?.[2] !== undefined && Number.isSafeInteger(attempt)
+    ? { runId: found[2], attempt }
+    : null;
+};
 
 const factsOf = (across: SpendAcross): RunJournal['runSpend'] =>
   across.known
@@ -189,6 +213,85 @@ export class DrizzleRunJournals implements RunJournalsPort {
         ? [{ runId, paths: taken, checkouts: checkouts.get(runId) ?? [] }]
         : [];
     });
+  }
+
+  async trailOf(runId: RunId, attempt: number): Promise<RunTrail | null> {
+    const [journals, recorded] = await Promise.all([
+      this.readings([runId.value]),
+      this.recordedAttemptsOf([runId]),
+    ]);
+    const reading = journals.get(`${runId.value}:${attempt}`);
+
+    return reading?.journalled &&
+      recorded.some((each) => each.attempt === attempt)
+      ? { runId: runId.value, attempt, ...reading.journal.trail() }
+      : null;
+  }
+
+  async recordedAttemptsOf(
+    runIds: readonly RunId[],
+  ): Promise<RecordedAttempt[]> {
+    const ids = idsOf(runIds);
+
+    if (ids.length === 0) {
+      return [];
+    }
+
+    return this.db
+      .select({
+        runId: runUsage.runId,
+        attempt: runUsage.attempt,
+        recordedAt: runUsage.recordedAt,
+      })
+      .from(runUsage)
+      .where(inArray(runUsage.runId, ids))
+      .orderBy(asc(runUsage.runId), asc(runUsage.attempt));
+  }
+
+  async recordedAttemptsSince(
+    since: Date,
+    after: string | null,
+    max: number,
+  ): Promise<RecordedAttemptsPage> {
+    const from = sortableTimeOf(since);
+    const cursor = cursorOf(after, (key) => isSortableTime(key) && key >= from);
+    const place = cursor ? attemptCursorOf(cursor.id) : null;
+
+    if (cursor && !place) {
+      throw new InvalidPageCursorError();
+    }
+
+    const rows = await this.db
+      .select({
+        runId: runUsage.runId,
+        attempt: runUsage.attempt,
+        recordedAt: runUsage.recordedAt,
+        sortable: sortableTime(runUsage.recordedAt),
+      })
+      .from(runUsage)
+      .where(
+        and(
+          gte(runUsage.recordedAt, since),
+          cursor && place
+            ? sql`(${runUsage.recordedAt}, ${runUsage.runId}, ${runUsage.attempt}) > (${cursor.key}::timestamp at time zone 'UTC', ${place.runId}, ${place.attempt})`
+            : undefined,
+        ),
+      )
+      .orderBy(
+        asc(runUsage.recordedAt),
+        asc(runUsage.runId),
+        asc(runUsage.attempt),
+      )
+      .limit(max + 1);
+    const page = pageOf(rows, max, (row) => ({
+      key: row.sortable,
+      id: `${row.attempt}:${row.runId}`,
+    }));
+
+    return {
+      attempts: page.items.map(({ sortable: _sortable, ...row }) => row),
+      next: page.next,
+    };
   }
 
   async lastWordsReceivedAt(runId: RunId): Promise<Date | null> {

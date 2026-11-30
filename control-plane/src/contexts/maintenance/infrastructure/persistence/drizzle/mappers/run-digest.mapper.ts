@@ -1,0 +1,100 @@
+import {
+  RunDigest,
+  type StoredRunDigest,
+  type ToolFailure,
+} from '@maintenance/domain/aggregates/run-digest.aggregate';
+import type {
+  runDigest,
+  ToolFailureColumn,
+} from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+type Row = typeof runDigest.$inferSelect;
+
+const isFields = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isText = (value: unknown): value is string => typeof value === 'string';
+
+const isTextOrNone = (value: unknown): value is string | null =>
+  value === null || isText(value);
+
+const isNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
+const isCost = (value: unknown): value is ToolFailureColumn['costAfter'] =>
+  value === null ||
+  (isFields(value) && isNumber(value.amount) && isText(value.currency));
+
+const isFailure = (value: unknown): value is ToolFailureColumn =>
+  isFields(value) &&
+  isText(value.tool) &&
+  'command' in value &&
+  isTextOrNone(value.command) &&
+  isText(value.errorKind) &&
+  isText(value.errorLine) &&
+  isNumber(value.calls) &&
+  isText(value.at) &&
+  'output' in value &&
+  isTextOrNone(value.output) &&
+  isNumber(value.stepsAfter) &&
+  'costAfter' in value &&
+  isCost(value.costAfter);
+
+export const storedRunDigestOfRow = (
+  row: Pick<Row, 'runId' | 'attempt' | 'shape' | 'version'>,
+): StoredRunDigest => ({
+  runId: RunId.of(row.runId),
+  attempt: row.attempt,
+  shape: row.shape,
+  version: row.version,
+});
+
+export const runDigestOfRow = (row: Row): RunDigest => {
+  const stored: unknown = row.failures;
+
+  if (!Array.isArray(stored) || !stored.every(isFailure)) {
+    throw new InconsistentStateError(
+      'run digest',
+      `of run ${row.runId} attempt ${row.attempt} has failed tool calls in a shape it cannot read`,
+    );
+  }
+
+  return RunDigest.restored({
+    runId: RunId.of(row.runId),
+    attempt: row.attempt,
+    workspaceId: WorkspaceId.of(row.workspaceId),
+    teamId: TeamId.of(row.teamId),
+    taskId: TaskId.of(row.taskId),
+    recordedAt: row.recordedAt,
+    state: row.state,
+    shape: row.shape,
+    failures: stored.map((each): ToolFailure => ({
+      ...each,
+      at: new Date(each.at),
+    })),
+    digestedAt: row.digestedAt,
+    version: row.version,
+  });
+};
+
+export const rowOfRunDigest = (digest: RunDigest): Row => ({
+  runId: digest.runId.value,
+  attempt: digest.attempt,
+  workspaceId: digest.workspaceId.value,
+  teamId: digest.teamId.value,
+  taskId: digest.taskId.value,
+  recordedAt: digest.recordedAt,
+  state: digest.state,
+  shape: digest.shape,
+  failures: digest.failures.map((each) => ({
+    ...each,
+    at: each.at.toISOString(),
+  })),
+  digestedAt: digest.digestedAt,
+  version: digest.version,
+});

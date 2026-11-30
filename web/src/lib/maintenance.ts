@@ -74,6 +74,7 @@ const DETECTORS: Record<UsageDetector, string> = {
   'unused-skill': 'Unused skill',
   'hand-off-bounce': 'Hand-off bounce',
   'checks-after-hand-over': 'Checks fail after hand-over',
+  'failing-tool-call': 'Failing tool call',
 };
 
 export const foundByOf = (pattern: Pattern): string =>

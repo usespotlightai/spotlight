@@ -1,7 +1,10 @@
 import type {
+  RecordedAttempt,
+  RecordedAttemptsPage,
   RunChanges,
   RunJournal,
   RunStepCounts,
+  RunTrail,
 } from '@runs/application/contracts/run-journal.contract';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
@@ -13,6 +16,16 @@ export interface RunJournalsPort {
   countsOf(runIds: readonly RunId[]): Promise<Map<string, RunStepCounts>>;
 
   changesOf(runIds: readonly RunId[]): Promise<RunChanges[]>;
+
+  trailOf(runId: RunId, attempt: number): Promise<RunTrail | null>;
+
+  recordedAttemptsOf(runIds: readonly RunId[]): Promise<RecordedAttempt[]>;
+
+  recordedAttemptsSince(
+    since: Date,
+    after: string | null,
+    max: number,
+  ): Promise<RecordedAttemptsPage>;
 
   lastWordsReceivedAt(runId: RunId): Promise<Date | null>;
 }

@@ -10,6 +10,7 @@ export const USAGE_DETECTORS = [
   ...USAGE_RUNS_DETECTORS,
   'hand-off-bounce',
   'checks-after-hand-over',
+  'failing-tool-call',
 ] as const;
 
 export type UsageDetector = (typeof USAGE_DETECTORS)[number];
@@ -32,7 +33,7 @@ export interface TimeSettleWindow {
 
 export type UsageSettleWindow = RunsSettleWindow | TimeSettleWindow;
 
-export type UsageSubject = 'none' | 'skill' | 'station' | 'check';
+export type UsageSubject = 'none' | 'skill' | 'station' | 'check' | 'tool';
 
 export interface UsageDetectorRule {
   readonly type: PatternType;
@@ -67,6 +68,12 @@ export const USAGE_DETECTOR_RULES = {
   'checks-after-hand-over': {
     type: 'codebase',
     subject: 'check',
+    evidence: { runs: 3, tasks: 3 },
+    settle: { kind: 'time', withinMs: 14 * DAY_MS },
+  },
+  'failing-tool-call': {
+    type: 'codebase',
+    subject: 'tool',
     evidence: { runs: 3, tasks: 3 },
     settle: { kind: 'time', withinMs: 14 * DAY_MS },
   },

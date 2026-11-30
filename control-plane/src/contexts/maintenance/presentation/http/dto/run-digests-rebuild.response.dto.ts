@@ -1,0 +1,48 @@
+import type { RunDigestsRebuildDto } from '@maintenance/application/dto/maintenance.dto';
+import { ApiProperty } from '@nestjs/swagger';
+
+export class RebuildRunDigestsResponseDto {
+  @ApiProperty({
+    example: 50,
+    description:
+      'How many run attempts with recorded usage this call read, task runs or not',
+  })
+  readonly read: number;
+
+  @ApiProperty({
+    example: 12,
+    description:
+      'How many task run attempts it digested now from a readable journal. An attempt whose digest has the current shape already is not counted',
+  })
+  readonly digested: number;
+
+  @ApiProperty({
+    example: 1,
+    description:
+      'How many task run attempts it digested now as unreadable, as their journal cannot be read. Usage patterns count them as not failing',
+  })
+  readonly unreadable: number;
+
+  @ApiProperty({
+    example: 0,
+    description:
+      'How many task run attempts it digested now as undigestible, as their journal can be read but not digested. Spotlight logs each of them, and usage patterns count them as not failing',
+  })
+  readonly undigestible: number;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'Pass as `after` to digest the next run attempts; null after the last',
+  })
+  readonly next: string | null;
+
+  constructor(from: RunDigestsRebuildDto) {
+    this.read = from.read;
+    this.digested = from.digested;
+    this.unreadable = from.unreadable;
+    this.undigestible = from.undigestible;
+    this.next = from.next;
+  }
+}

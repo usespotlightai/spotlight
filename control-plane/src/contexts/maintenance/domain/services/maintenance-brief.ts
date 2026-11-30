@@ -1,6 +1,7 @@
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { CHECKS_AFTER_HAND_OVER_TASK } from '@maintenance/domain/services/usage-detectors/checks-after-hand-over';
+import { FAILING_TOOL_CALL_TASK } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
 import type { TaskDetector } from '@maintenance/domain/value-objects/usage-detector';
 import type {
   UsageExample,
@@ -61,6 +62,7 @@ interface UsageTask {
 
 const USAGE_TASKS: Readonly<Record<TaskDetector, UsageTask>> = {
   'checks-after-hand-over': CHECKS_AFTER_HAND_OVER_TASK,
+  'failing-tool-call': FAILING_TOOL_CALL_TASK,
 };
 
 const titled = (title: string): string =>

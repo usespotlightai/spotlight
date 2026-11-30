@@ -4,6 +4,8 @@ import type {
   RunMarks,
   StepChange,
   StepLocation,
+  TrailCall,
+  TrailSpend,
 } from '@runs/application/contracts/run-journal.contract';
 import type { CalledStep } from '@runs/domain/services/tool-attribution';
 import {
@@ -115,6 +117,21 @@ const USAGE_EVENTS: ReadonlySet<string> = new Set([
 const DETAIL_LIMIT = 4_000;
 const OUTPUT_HEAD = 1_000;
 const OUTPUT_TAIL = 2_900;
+
+const TRAIL_TEXT = 2_000;
+
+const trailText = (text: string | null): string | null =>
+  text === null ? null : text.slice(0, TRAIL_TEXT);
+
+interface JournalTrail {
+  readonly steps: number;
+  readonly calls: readonly TrailCall[];
+  readonly spending: readonly TrailSpend[];
+}
+
+const inTimeOrder = <T extends { readonly at: Date }>(
+  readings: readonly T[],
+): T[] => [...readings].sort((a, b) => a.at.getTime() - b.at.getTime());
 
 const headAndTail = (output: string): string => {
   if (output.length <= DETAIL_LIMIT) {
@@ -370,6 +387,7 @@ export class JournalBuilder {
   #spent: SpentReading | null = null;
   #egressEnforcement: EgressEnforcement | null = null;
   readonly #spentBySession = new Map<string, SpentReading>();
+  readonly #spending: TrailSpend[] = [];
   #tokens = Tokens.UNREPORTED;
   #metered = ModelUsage.none();
   #usageUnreadable = false;
@@ -537,7 +555,7 @@ export class JournalBuilder {
         this.means(event.data.entries, at);
         break;
       case 'context.changed':
-        this.cost(event.data, nonEmpty(session) ? session : this.#root);
+        this.cost(event.data, nonEmpty(session) ? session : this.#root, at);
         break;
       case 'turn.ended':
         this.used(event.data.usage);
@@ -772,6 +790,66 @@ export class JournalBuilder {
     };
   }
 
+  trail(): JournalTrail {
+    this.flushText();
+
+    const positions: number[] = [];
+    let steps = 0;
+
+    for (const step of this.#steps) {
+      positions.push(steps);
+      steps += step.kind === 'message' ? 0 : 1;
+    }
+
+    const own = this.#steps.flatMap((step, index) =>
+      step.kind === 'tool'
+        ? [this.trailCallOf(step, itemAt(positions, index) ?? 0)]
+        : [],
+    );
+    const delegated = [...this.#subagents.values()].flatMap(({ at, journal }) =>
+      journal.trail().calls.map((call) => ({
+        ...call,
+        step: itemAt(positions, at) ?? 0,
+      })),
+    );
+
+    return {
+      steps,
+      calls: [...own, ...delegated].sort(
+        (a, b) => a.startedAt.getTime() - b.startedAt.getTime(),
+      ),
+      spending: this.spending(),
+    };
+  }
+
+  private spending(): TrailSpend[] {
+    return inTimeOrder([
+      ...this.#spending,
+      ...[...this.#subagents.values()].flatMap(({ journal }) =>
+        journal.spending(),
+      ),
+    ]);
+  }
+
+  private trailCallOf(step: Building, position: number): TrailCall {
+    const tool = harnessToolOf(step.named, step.text, step.tool);
+
+    return {
+      step: position,
+      server: tool.server,
+      tool: tool.tool,
+      kind: step.tool,
+      title: step.text,
+      input: trailText(step.input),
+      output: trailText(step.detail ?? step.output),
+      ending: callEndingOf(
+        step.status,
+        step.id !== null && this.#refused.has(step.id),
+      ),
+      startedAt: step.startedAt,
+    };
+  }
+
   ms(): number | null {
     return this.turns()?.ms ?? null;
   }
@@ -832,13 +910,16 @@ export class JournalBuilder {
     return this.#usageUnreadable;
   }
 
-  private cost(changed: ContextChanged, session: string): void {
-    this.#spent = {
-      used: changed.used,
-      size: changed.size,
-      cost: priced(changed.cost),
-    };
+  private cost(changed: ContextChanged, session: string, at: Date): void {
+    const cost = priced(changed.cost);
+
+    this.#spent = { used: changed.used, size: changed.size, cost };
     this.#spentBySession.set(session, this.#spent);
+    this.#spending.push({
+      at,
+      session,
+      cost: cost && { amount: cost.amount, currency: cost.currency },
+    });
   }
 
   private means(entries: readonly PlanEntry[], at: Date): void {

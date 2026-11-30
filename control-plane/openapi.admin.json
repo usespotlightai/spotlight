@@ -317,6 +317,56 @@
           "admin"
         ]
       }
+    },
+    "/admin/run-digests/rebuild": {
+      "post": {
+        "description": "Spotlight keeps a digest of each task run attempt, such as its failed tool calls, once it records the usage of the attempt, and keeps it 30 days. Usage patterns read the digests, not the journals, and read a station as cut while one of its runs has an attempt with no digest. This reads the run attempts whose usage Spotlight recorded in the last 30 days, at most limit a call, in the order Spotlight recorded them. It digests each task run attempt that has no digest, or a digest of an older shape than the current one. An attempt whose journal cannot be read gets an unreadable digest. An attempt it cannot digest is logged, counted in skipped, and the call goes on. Pass the next of the answer as after to read the next attempts, until next is null. A digest of the current shape stays as it is, so a call can be repeated, and a stopped rebuild goes on from the last next it gave. Use it after a deploy that changed the shape of the digests.",
+        "operationId": "rebuildRunDigests",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RebuildRunDigestsRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebuildRunDigestsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A body with an after or a limit that is not valid"
+          },
+          "401": {
+            "description": "The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token"
+          },
+          "404": {
+            "description": "No admin token is set"
+          },
+          "422": {
+            "description": "An after that no call gave, or one older than the last 30 days"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Digest the task run attempts of the last 30 days from their stored journals, one page a call",
+        "tags": [
+          "admin"
+        ]
+      }
     }
   },
   "info": {
@@ -555,6 +605,57 @@
           "enabled",
           "allowsSecrets",
           "allowsReviewWork"
+        ]
+      },
+      "RebuildRunDigestsRequestDto": {
+        "type": "object",
+        "properties": {
+          "after": {
+            "type": "string",
+            "description": "The `next` cursor of the call before. Without it, the call starts at the first run attempt recorded in the last 30 days"
+          },
+          "limit": {
+            "type": "number",
+            "example": 50,
+            "description": "At most this many run attempts in one call, 50 by default, up to 200"
+          }
+        }
+      },
+      "RebuildRunDigestsResponseDto": {
+        "type": "object",
+        "properties": {
+          "read": {
+            "type": "number",
+            "example": 50,
+            "description": "How many run attempts with recorded usage this call read, task runs or not"
+          },
+          "digested": {
+            "type": "number",
+            "example": 12,
+            "description": "How many task run attempts it digested now from a readable journal. An attempt whose digest has the current shape already is not counted"
+          },
+          "unreadable": {
+            "type": "number",
+            "example": 1,
+            "description": "How many task run attempts it digested now as unreadable, as their journal cannot be read. Usage patterns count them as not failing"
+          },
+          "skipped": {
+            "type": "number",
+            "example": 0,
+            "description": "How many task run attempts it could not digest. Spotlight logs each of them, and usage patterns read their station as cut until they are digested"
+          },
+          "next": {
+            "type": "string",
+            "nullable": true,
+            "description": "Pass as `after` to digest the next run attempts; null after the last"
+          }
+        },
+        "required": [
+          "read",
+          "digested",
+          "unreadable",
+          "skipped",
+          "next"
         ]
       }
     }

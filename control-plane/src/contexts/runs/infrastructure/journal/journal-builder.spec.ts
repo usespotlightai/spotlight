@@ -1237,3 +1237,98 @@ describe('JournalBuilder', () => {
     });
   });
 });
+
+describe('the trail of a journal', () => {
+  it('lists each call with its tool, its ending and its place among the agent steps', () => {
+    const builder = read(
+      said('agent', 'Looking.'),
+      tool({
+        id: 't1',
+        name: 'Bash',
+        kind: 'execute',
+        title: 'npm test',
+        status: 'failed',
+        input: { command: 'npm test' },
+      }),
+      printed('t1', 'Error: Cannot find module "vitest"'),
+      event('plan.changed', { entries: [{ content: 'Fix it' }] }),
+      tool({
+        id: 't2',
+        name: 'mcp__linear__get_issue',
+        title: 'get_issue',
+        status: 'completed',
+      }),
+    );
+    const { steps, calls } = builder.trail();
+
+    expect(steps).toBe(3);
+    expect(calls.map(({ startedAt: _startedAt, ...call }) => call)).toEqual([
+      {
+        step: 0,
+        server: null,
+        tool: 'Bash',
+        kind: 'execute',
+        title: 'npm test',
+        input: JSON.stringify({ command: 'npm test' }, null, 2),
+        output: 'Error: Cannot find module "vitest"',
+        ending: 'failed',
+      },
+      {
+        step: 2,
+        server: 'linear',
+        tool: 'get_issue',
+        kind: null,
+        title: 'get_issue',
+        input: null,
+        output: null,
+        ending: 'completed',
+      },
+    ]);
+  });
+
+  it('places a subagent call at the subagent step, and keeps every cost reading with its time and session', () => {
+    const cost = (amount: number) => ({ amount, currency: 'USD' });
+    const builder = read(
+      event('context.changed', { used: 10, size: 200, cost: cost(0.1) }),
+      event('child.changed', { child: 'child_1', title: 'Explore' }),
+      event('tool.changed', {
+        session: 'child_1',
+        id: 't1',
+        name: 'Read',
+        title: 'Read a.ts',
+        status: 'failed',
+      }),
+      event('context.changed', {
+        session: 'child_1',
+        used: 5,
+        size: 200,
+        cost: cost(0.02),
+      }),
+      event('context.changed', { used: 20, size: 200 }),
+    );
+    const { steps, calls, spending } = builder.trail();
+
+    expect(steps).toBe(1);
+    expect(calls.map((each) => [each.step, each.tool, each.ending])).toEqual([
+      [0, 'Read', 'failed'],
+    ]);
+    expect(spending).toEqual([
+      { at: clock(0), session: 'session_1', cost: cost(0.1) },
+      { at: clock(3), session: 'child_1', cost: cost(0.02) },
+      { at: clock(4), session: 'session_1', cost: null },
+    ]);
+  });
+
+  it('cuts the input and output of a call to their head', () => {
+    const builder = read(
+      tool({
+        id: 't1',
+        title: 'a',
+        status: 'failed',
+        input: 'x'.repeat(5_000),
+      }),
+    );
+
+    expect(builder.trail().calls[0]?.input).toHaveLength(2_000);
+  });
+});

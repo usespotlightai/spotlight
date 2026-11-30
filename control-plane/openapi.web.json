@@ -15295,7 +15295,8 @@
           "cost-outlier",
           "unused-skill",
           "hand-off-bounce",
-          "checks-after-hand-over"
+          "checks-after-hand-over",
+          "failing-tool-call"
         ]
       },
       "UsageFactResponseDto": {

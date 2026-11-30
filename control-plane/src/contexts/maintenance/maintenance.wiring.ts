@@ -34,13 +34,19 @@ import { DismissPatternCommand } from '@maintenance/application/commands/dismiss
 import { FilePatternCommand } from '@maintenance/application/commands/file-pattern.command';
 import { DismissPatternHandler } from '@maintenance/application/commands/handlers/dismiss-pattern.handler';
 import { FilePatternHandler } from '@maintenance/application/commands/handlers/file-pattern.handler';
+import { RebuildRunDigestsHandler } from '@maintenance/application/commands/handlers/rebuild-run-digests.handler';
 import { RecordHistoryCheckHandler } from '@maintenance/application/commands/handlers/record-history-check.handler';
+import { RebuildRunDigestsCommand } from '@maintenance/application/commands/rebuild-run-digests.command';
 import { RecordHistoryCheckCommand } from '@maintenance/application/commands/record-history-check.command';
 import { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
 import {
   CORRECTION_GROUPER,
   type CorrectionGrouperPort,
 } from '@maintenance/application/ports/correction-grouper.port';
+import {
+  FAILED_TOOL_CALLS,
+  type FailedToolCallsPort,
+} from '@maintenance/application/ports/failed-tool-calls.port';
 import {
   HAND_OFFS,
   type HandOffsPort,
@@ -74,6 +80,10 @@ import {
   type RunCountsPort,
 } from '@maintenance/application/ports/run-counts.port';
 import {
+  RUN_TRAILS,
+  type RunTrailsPort,
+} from '@maintenance/application/ports/run-trails.port';
+import {
   USAGE_RUNS,
   type UsageRunsPort,
 } from '@maintenance/application/ports/usage-runs.port';
@@ -88,14 +98,17 @@ import { ReadPatternQuery } from '@maintenance/application/queries/read-pattern.
 import { ReadTaskMaintenanceQuery } from '@maintenance/application/queries/read-task-maintenance.query';
 import { CheckedRuns } from '@maintenance/application/services/checked-runs.service';
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
+import { DigestRuns } from '@maintenance/application/services/digest-runs.service';
 import { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import { MaintenanceAccess } from '@maintenance/application/services/maintenance-access.service';
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import { PatternViews } from '@maintenance/application/services/pattern-views.service';
+import { PurgeRunDigests } from '@maintenance/application/services/purge-run-digests.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import { TeamPatterns } from '@maintenance/application/services/team-patterns.service';
+import { DIGEST_SHAPE } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import {
   CORRECTIONS,
   type CorrectionRepository,
@@ -109,6 +122,10 @@ import {
   type PatternRepository,
 } from '@maintenance/domain/repositories/pattern.repository';
 import {
+  RUN_DIGESTS,
+  type RunDigestRepository,
+} from '@maintenance/domain/repositories/run-digest.repository';
+import {
   TASK_GROUPINGS,
   type TaskGroupingRepository,
 } from '@maintenance/domain/repositories/task-grouping.repository';
@@ -120,15 +137,19 @@ import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.
 import { People } from '@maintenance/infrastructure/acl/people.adapter';
 import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
 import { RunCounts } from '@maintenance/infrastructure/acl/run-counts.adapter';
+import { RunTrails } from '@maintenance/infrastructure/acl/run-trails.adapter';
 import { UsageRuns } from '@maintenance/infrastructure/acl/usage-runs.adapter';
 import { Work } from '@maintenance/infrastructure/acl/work.adapter';
 import { MAINTENANCE_PAYLOAD_TYPES } from '@maintenance/infrastructure/events/maintenance-payload-types';
 import { AssistCorrectionGrouper } from '@maintenance/infrastructure/grouping/assist-correction-grouper';
+import { DrizzleFailedToolCalls } from '@maintenance/infrastructure/persistence/drizzle/readers/failed-tool-calls.reader';
 import { DrizzleCorrectionRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/correction.repository';
 import { DrizzleGroupingSpendRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/grouping-spend.repository';
 import { DrizzlePatternRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/pattern.repository';
+import { DrizzleRunDigestRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/run-digest.repository';
 import { DrizzleTaskGroupingRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/task-grouping.repository';
 import { maintenanceSubscribers } from '@maintenance/presentation/events/maintenance.subscribers';
+import { AdminRunDigestsController } from '@maintenance/presentation/http/controllers/admin-run-digests.controller';
 import { MaintenanceController } from '@maintenance/presentation/http/controllers/maintenance.controller';
 import { RunnerMaintenanceController } from '@maintenance/presentation/http/controllers/runner-maintenance.controller';
 import {
@@ -140,6 +161,7 @@ import { bindCommandHandler } from '@platform/cqrs/bind-command-handler';
 import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import { PayloadTypes } from '@platform/events/payload-types';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
 import {
   STATION_SEARCH_REQUESTS,
@@ -182,6 +204,10 @@ import {
   type TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
 import {
+  TASK_RUN_TRAILS,
+  type TaskRunTrailsPort,
+} from '@work/application/ports/task-run-trails.port';
+import {
   WORK_RUN_LOOKUP,
   type WorkRunLookupPort,
 } from '@work/application/ports/work-run-lookup.port';
@@ -195,6 +221,7 @@ const MAINTENANCE_EVENTS = Symbol('MAINTENANCE_EVENTS');
 export const MAINTENANCE_CONTROLLERS: readonly Type[] = [
   MaintenanceController,
   RunnerMaintenanceController,
+  AdminRunDigestsController,
 ];
 
 export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
@@ -257,6 +284,20 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       new HandedOverChecks(runs, checks),
   },
   {
+    provide: RUN_TRAILS,
+    inject: [TASK_RUN_TRAILS],
+    useFactory: (trails: TaskRunTrailsPort) => new RunTrails(trails),
+  },
+  {
+    provide: FAILED_TOOL_CALLS,
+    inject: [DrizzleContext, STATION_WINDOW_RUNS, RUN_TRAILS],
+    useFactory: (
+      context: DrizzleContext,
+      runs: StationWindowRunsPort,
+      trails: RunTrailsPort,
+    ) => new DrizzleFailedToolCalls(context, runs, trails),
+  },
+  {
     provide: CORRECTION_GROUPER,
     inject: [ASSIST_SESSIONS],
     useFactory: (sessions: AssistSessionsPort) =>
@@ -269,6 +310,23 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   { provide: TASK_GROUPINGS, useClass: DrizzleTaskGroupingRepository },
   { provide: GROUPING_SPENDS, useClass: DrizzleGroupingSpendRepository },
+  { provide: RUN_DIGESTS, useClass: DrizzleRunDigestRepository },
+  {
+    provide: DigestRuns,
+    inject: [RUN_TRAILS, RUN_DIGESTS, CLOCK, LOGGER],
+    useFactory: (
+      trails: RunTrailsPort,
+      digests: RunDigestRepository,
+      clock: ClockPort,
+      logger: LoggerPort,
+    ) => new DigestRuns(trails, digests, clock, logger, DIGEST_SHAPE),
+  },
+  {
+    provide: PurgeRunDigests,
+    inject: [RUN_DIGESTS, CLOCK],
+    useFactory: (digests: RunDigestRepository, clock: ClockPort) =>
+      new PurgeRunDigests(digests, clock),
+  },
   {
     provide: MaintenanceAccess,
     inject: [PEOPLE],
@@ -415,6 +473,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       USAGE_RUNS,
       HAND_OFFS,
       HANDED_OVER_CHECKS,
+      FAILED_TOOL_CALLS,
       CORRECTIONS,
       WORK,
       LINES,
@@ -427,6 +486,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       runs: UsageRunsPort,
       handOffs: HandOffsPort,
       checks: HandedOverChecksPort,
+      toolCalls: FailedToolCallsPort,
       corrections: CorrectionRepository,
       work: WorkPort,
       lines: LinesPort,
@@ -439,6 +499,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         runs,
         handOffs,
         checks,
+        toolCalls,
         corrections,
         work,
         lines,
@@ -463,6 +524,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       PATTERNS,
       TASK_GROUPINGS,
       GROUPING_SPENDS,
+      RUN_DIGESTS,
       CLOCK,
       TRANSACTION,
     ],
@@ -471,6 +533,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       patterns: PatternRepository,
       groupings: TaskGroupingRepository,
       spends: GroupingSpendRepository,
+      digests: RunDigestRepository,
       clock: ClockPort,
       transaction: TransactionPort,
     ) =>
@@ -479,6 +542,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         patterns,
         groupings,
         spends,
+        digests,
         clock,
         transaction,
       ),
@@ -491,6 +555,9 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     TeamPatterns,
     PATTERNS,
     CLOCK,
+  ]),
+  ...bindCommandHandler(RebuildRunDigestsCommand, RebuildRunDigestsHandler, [
+    DigestRuns,
   ]),
   ...bindCommandHandler(RecordHistoryCheckCommand, RecordHistoryCheckHandler, [
     CheckedRuns,
@@ -521,13 +588,21 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   ]),
   {
     provide: PendingJobWorker,
-    inject: [GroupCorrections, FollowThrough, DetectUsagePatterns, LOGGER],
+    inject: [
+      GroupCorrections,
+      FollowThrough,
+      DetectUsagePatterns,
+      PurgeRunDigests,
+      LOGGER,
+    ],
     useFactory: (
       grouping: GroupCorrections,
       following: FollowThrough,
       detecting: DetectUsagePatterns,
+      purging: PurgeRunDigests,
       logger: LoggerPort,
-    ) => new PendingJobWorker([grouping, following, detecting], logger),
+    ) =>
+      new PendingJobWorker([grouping, following, detecting, purging], logger),
   },
   {
     provide: MAINTENANCE_EVENTS,
@@ -539,6 +614,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       FollowThrough,
       PatternReactions,
       EraseMaintenance,
+      DigestRuns,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -548,6 +624,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       following: FollowThrough,
       reactions: PatternReactions,
       erasing: EraseMaintenance,
+      digesting: DigestRuns,
     ) => {
       types.register('maintenance', MAINTENANCE_PAYLOAD_TYPES);
       subscribers.register(
@@ -557,6 +634,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
           following,
           reactions,
           erasing,
+          digesting,
         ),
       );
       return true;

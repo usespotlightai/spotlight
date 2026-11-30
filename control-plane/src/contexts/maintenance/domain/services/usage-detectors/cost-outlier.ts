@@ -1,4 +1,5 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { moneyOf } from '@maintenance/domain/services/usage-detectors/money';
 import {
   inStartOrder,
   type SettleScope,
@@ -38,8 +39,6 @@ const COST_OUTLIER_SETTLE_READ = {
   runs: COST_OUTLIER_SETTLE_RUNS * 5,
   cap: COST_OUTLIER_SETTLE_RUNS * 20,
 };
-
-const CURRENCY_CODE = /^[A-Za-z]{3}$/;
 
 interface PricedRun extends UsageRun {
   readonly cost: NonNullable<UsageRun['cost']>;
@@ -99,19 +98,6 @@ const agentConfigOf = (runs: readonly UsageRun[]): string | null => {
   }
 
   return most?.fingerprint ?? null;
-};
-
-const moneyOf = (amount: number, currency: string): string => {
-  const digits = amount < 0.1 ? 3 : 2;
-
-  return CURRENCY_CODE.test(currency)
-    ? new Intl.NumberFormat('en-US', {
-        style: 'currency',
-        currency,
-        minimumFractionDigits: 2,
-        maximumFractionDigits: digits,
-      }).format(amount)
-    : `${amount.toFixed(digits)} ${currency}`;
 };
 
 const unitOf = (currency: string): string => `${currency} per accepted run`;

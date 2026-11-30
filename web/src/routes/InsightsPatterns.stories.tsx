@@ -7,6 +7,7 @@ import {
   FIXING_PATTERN_ID,
   HAND_OFF_PATTERN_ID,
   PATTERN_ID,
+  TOOL_CALL_PATTERN_ID,
   USAGE_PATTERN_ID,
 } from '@/mocks/world/patterns';
 import { type PageArgs, pageStory } from '@/stories/application';
@@ -52,4 +53,9 @@ export const HandOffBounce: StoryObj<typeof meta> = {
 export const ChecksFailAfterHandOver: StoryObj<typeof meta> = {
   name: 'Checks fail after hand-over',
   args: { pattern: CHECKS_PATTERN_ID },
+};
+
+export const FailingToolCall: StoryObj<typeof meta> = {
+  name: 'Failing tool call',
+  args: { pattern: TOOL_CALL_PATTERN_ID },
 };

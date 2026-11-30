@@ -24,6 +24,8 @@ export const HAND_OFF_PATTERN_ID = 'pattern_review_bounce';
 
 export const CHECKS_PATTERN_ID = 'pattern_build_checks';
 
+export const TOOL_CALL_PATTERN_ID = 'pattern_build_tool_call';
+
 const BUILD_STATION_ID = 'station_build';
 
 const REVIEW_STATION_ID = 'station_review';
@@ -365,6 +367,62 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_build_billing',
             note: 'Failed after hand-over on Nov 26',
+          },
+        ],
+      },
+    }),
+    corrections: [],
+  },
+  [TOOL_CALL_PATTERN_ID]: {
+    pattern: usagePattern({
+      id: TOOL_CALL_PATTERN_ID,
+      key: `usage:failing-tool-call:${BUILD_STATION_ID}:["Bash","npm run db:migrate","Error: connect ECONNREFUSED N:N"]`,
+      summary:
+        'Implementation runs fail npm run db:migrate on 3 tasks in 14 days: Error: connect ECONNREFUSED 127.0.0.1:5432',
+      type: 'codebase',
+      detector: 'failing-tool-call',
+      filesTo: 'task',
+      stationId: BUILD_STATION_ID,
+      state: 'surfaced',
+      rank: 1,
+      seen: 4,
+      tasks: 3,
+      finding: {
+        proposal:
+          'Fix what makes npm run db:migrate fail in the runs: the tool config, a setup step, or how the repository says to use it',
+        facts: [
+          { label: 'Tool', value: 'Bash' },
+          { label: 'Command', value: 'npm run db:migrate' },
+          {
+            label: 'Error',
+            value: 'Error: connect ECONNREFUSED 127.0.0.1:5432',
+          },
+          {
+            label: 'Failed calls',
+            value: '9 in 4 runs on 3 tasks in 14 days',
+          },
+          {
+            label: 'Steps after the first failure',
+            value: '14 per run, median',
+          },
+          { label: 'Cost after the first failure', value: '$1.86 over 4 runs' },
+          {
+            label: 'Attempts not read',
+            value: '1 of 5 run attempts could not be read, counted as not failing',
+          },
+          {
+            label: 'Tasks',
+            value: 'Retry webhook deliveries, Billing export, Settings page',
+          },
+        ],
+        examples: [
+          {
+            runId: 'run_build_webhooks',
+            note: 'Failed on Nov 28, then 17 more steps and $0.62',
+          },
+          {
+            runId: 'run_build_billing',
+            note: 'Failed on Nov 26, then 11 more steps and $0.41',
           },
         ],
       },

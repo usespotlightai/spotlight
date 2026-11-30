@@ -1,4 +1,5 @@
 import { UsageReadCutError } from '@maintenance/application/errors/usage-read-cut.error';
+import type { FailedToolCallsPort } from '@maintenance/application/ports/failed-tool-calls.port';
 import type {
   HandOffsPlace,
   HandOffsPort,
@@ -27,6 +28,13 @@ import {
   checksReadSince,
   checksTasksToName,
 } from '@maintenance/domain/services/usage-detectors/checks-after-hand-over';
+import {
+  failingToolCallFindings,
+  failingToolCallSettling,
+  TOOL_CALLS_READ,
+  toolCallsReadSince,
+  toolCallTasksToName,
+} from '@maintenance/domain/services/usage-detectors/failing-tool-call';
 import {
   HAND_OFF_READ,
   type HandOffPair,
@@ -58,6 +66,7 @@ import type {
   UsageRun,
   UsageStation,
 } from '@maintenance/domain/value-objects/usage-run';
+import type { UsageSettlingProgress } from '@maintenance/domain/value-objects/usage-settling';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -72,6 +81,44 @@ interface DetectedPattern {
   readonly pattern: Pattern;
   readonly detector: UsageRunsDetector;
 }
+
+interface FixingPattern {
+  readonly pattern: Pattern;
+  readonly finding: UsageFinding;
+  readonly progress: UsageSettlingProgress;
+  readonly fixingSince: Date;
+}
+
+const STATION_TIME_DETECTORS = [
+  'checks-after-hand-over',
+  'failing-tool-call',
+] as const;
+
+type StationTimeDetector = (typeof STATION_TIME_DETECTORS)[number];
+
+const isStationTimeDetector = (
+  detector: UsageDetector,
+): detector is StationTimeDetector =>
+  STATION_TIME_DETECTORS.some((each) => each === detector);
+
+const fixingOf = (known: readonly Pattern[]): FixingPattern[] =>
+  known.flatMap((pattern) => {
+    const { evidence, fixingSince } = pattern;
+
+    return pattern.state === 'fixing' &&
+      evidence.source === 'usage' &&
+      evidence.settling &&
+      fixingSince
+      ? [
+          {
+            pattern,
+            finding: evidence.finding,
+            progress: evidence.settling,
+            fixingSince,
+          },
+        ]
+      : [];
+  });
 
 const handOffPairOf = (
   line: MaintainedLine,
@@ -100,6 +147,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
     private readonly runs: UsageRunsPort,
     private readonly handOffs: HandOffsPort,
     private readonly checks: HandedOverChecksPort,
+    private readonly toolCalls: FailedToolCallsPort,
     private readonly corrections: CorrectionRepository,
     private readonly work: WorkPort,
     private readonly lines: LinesPort,
@@ -139,7 +187,10 @@ export class DetectUsagePatterns implements PendingJobsPort {
   private async sweptLine(line: MaintainedLine): Promise<void> {
     const known = new Map<string, readonly DetectedPattern[]>();
     const handOffs: Pattern[] = [];
-    const checks = new Map<string, readonly Pattern[]>();
+    const byTime: Record<StationTimeDetector, Map<string, Pattern[]>> = {
+      'checks-after-hand-over': new Map(),
+      'failing-tool-call': new Map(),
+    };
 
     for (const pattern of await this.patterns.ofLine(line.id)) {
       const { evidence } = pattern;
@@ -154,10 +205,12 @@ export class DetectUsagePatterns implements PendingJobsPort {
         each.id.equals(evidence.stationId),
       );
 
-      if (detector === 'checks-after-hand-over') {
+      if (isStationTimeDetector(detector)) {
+        const known = byTime[detector];
+
         if (onLine) {
-          checks.set(evidence.stationId.value, [
-            ...(checks.get(evidence.stationId.value) ?? []),
+          known.set(evidence.stationId.value, [
+            ...(known.get(evidence.stationId.value) ?? []),
             pattern,
           ]);
         } else {
@@ -184,7 +237,18 @@ export class DetectUsagePatterns implements PendingJobsPort {
         this.sweptStation(line, station, known.get(station.id.value) ?? []),
       );
       await this.reported(() =>
-        this.sweptChecks(line, station, checks.get(station.id.value) ?? []),
+        this.sweptChecks(
+          line,
+          station,
+          byTime['checks-after-hand-over'].get(station.id.value) ?? [],
+        ),
+      );
+      await this.reported(() =>
+        this.sweptToolCalls(
+          line,
+          station,
+          byTime['failing-tool-call'].get(station.id.value) ?? [],
+        ),
       );
     }
 
@@ -420,23 +484,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
       stationId: station.id,
     };
     const now = this.clock.now();
-    const fixing = known.flatMap((pattern) => {
-      const { evidence, fixingSince } = pattern;
-
-      return pattern.state === 'fixing' &&
-        evidence.source === 'usage' &&
-        evidence.settling &&
-        fixingSince
-        ? [
-            {
-              pattern,
-              finding: evidence.finding,
-              progress: evidence.settling,
-              fixingSince,
-            },
-          ]
-        : [];
-    });
+    const fixing = fixingOf(known);
     const read = await this.checks.failedBetween(place, {
       after: checksReadSince(
         now,
@@ -503,6 +551,82 @@ export class DetectUsagePatterns implements PendingJobsPort {
       findings: detected.findings,
       now,
     });
+  }
+
+  private async sweptToolCalls(
+    line: MaintainedLine,
+    station: UsageStation,
+    known: readonly Pattern[],
+  ): Promise<void> {
+    const now = this.clock.now();
+    const fixing = fixingOf(known);
+    const read = await this.toolCalls.failedBetween(
+      {
+        workspaceId: line.workspaceId,
+        teamId: line.teamId,
+        stationId: station.id,
+      },
+      {
+        after: toolCallsReadSince(
+          now,
+          fixing.map((each) => each.fixingSince),
+        ),
+        until: now,
+        ...TOOL_CALLS_READ,
+      },
+    );
+
+    if (read.kind === 'cut') {
+      this.reportedCut({
+        line,
+        detector: 'failing-tool-call',
+        stationId: station.id,
+        cap: read.cap,
+      });
+    }
+
+    const names = await this.work.taskNames(
+      toolCallTasksToName({
+        read,
+        now,
+        settling: fixing.map((each) => ({
+          subject: each.finding.subject,
+          fixingSince: each.fixingSince,
+        })),
+      }).map((each) => TaskId.of(each)),
+    );
+
+    for (const { pattern, finding, progress, fixingSince } of fixing) {
+      await this.reported(() =>
+        this.savedWhenChanged(
+          pattern,
+          pattern.settledBy(
+            failingToolCallSettling({
+              station,
+              read,
+              names,
+              finding,
+              progress,
+              fixingSince,
+              now,
+            }),
+            now,
+          ),
+        ),
+      );
+    }
+
+    const detected = failingToolCallFindings({ station, read, names, now });
+
+    if (detected.kind === 'measured') {
+      await this.measuredAndAdded({
+        line,
+        known,
+        measures: (pattern) => pattern.state !== 'fixing',
+        findings: detected.findings,
+        now,
+      });
+    }
   }
 
   private async sweptStation(

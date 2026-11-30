@@ -5124,7 +5124,7 @@ export type UsageSettlingByTimeResponseDto = {
   settlesAt: string;
 };
 
-export type UsageDetector = 'cost-outlier' | 'unused-skill' | 'hand-off-bounce' | 'checks-after-hand-over';
+export type UsageDetector = 'cost-outlier' | 'unused-skill' | 'hand-off-bounce' | 'checks-after-hand-over' | 'failing-tool-call';
 
 export type UsageFactResponseDto = {
   label: string;
@@ -5346,6 +5346,40 @@ export type CheckTallyResponseDto = {
   missed: number;
   tooWide: number;
   notCheckable: number;
+};
+
+export type RebuildRunDigestsRequestDto = {
+  /**
+   * The `next` cursor of the call before. Without it, the call starts at the first run attempt recorded in the last 30 days
+   */
+  after?: string;
+  /**
+   * At most this many run attempts in one call, 50 by default, up to 200
+   */
+  limit?: number;
+};
+
+export type RebuildRunDigestsResponseDto = {
+  /**
+   * How many run attempts with recorded usage this call read, task runs or not
+   */
+  read: number;
+  /**
+   * How many task run attempts it digested now from a readable journal. An attempt whose digest has the current shape already is not counted
+   */
+  digested: number;
+  /**
+   * How many task run attempts it digested now as unreadable, as their journal cannot be read. Usage patterns count them as not failing
+   */
+  unreadable: number;
+  /**
+   * How many task run attempts it could not digest. Spotlight logs each of them, and usage patterns read their station as cut until they are digested
+   */
+  skipped: number;
+  /**
+   * Pass as `after` to digest the next run attempts; null after the last
+   */
+  next: string | null;
 };
 
 export type RetiringResponseDto = {
@@ -19515,6 +19549,38 @@ export type RecordMaintenanceCheckResponses = {
 };
 
 export type RecordMaintenanceCheckResponse = RecordMaintenanceCheckResponses[keyof RecordMaintenanceCheckResponses];
+
+export type RebuildRunDigestsData = {
+  body: RebuildRunDigestsRequestDto;
+  path?: never;
+  query?: never;
+  url: '/admin/run-digests/rebuild';
+};
+
+export type RebuildRunDigestsErrors = {
+  /**
+   * A body with an after or a limit that is not valid
+   */
+  400: unknown;
+  /**
+   * The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token
+   */
+  401: unknown;
+  /**
+   * No admin token is set
+   */
+  404: unknown;
+  /**
+   * An after that no call gave, or one older than the last 30 days
+   */
+  422: unknown;
+};
+
+export type RebuildRunDigestsResponses = {
+  200: RebuildRunDigestsResponseDto;
+};
+
+export type RebuildRunDigestsResponse = RebuildRunDigestsResponses[keyof RebuildRunDigestsResponses];
 
 export type ReadMemoryReviewData = {
   body?: never;
