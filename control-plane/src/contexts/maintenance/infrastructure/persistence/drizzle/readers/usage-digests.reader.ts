@@ -1,33 +1,39 @@
-import type {
-  FailedToolCallsPort,
-  FailedToolCallsRead,
-} from '@maintenance/application/ports/failed-tool-calls.port';
 import type { RunTrailsPort } from '@maintenance/application/ports/run-trails.port';
 import type { StationRunsPort } from '@maintenance/application/ports/station-runs.port';
+import type {
+  UsageDigestsPort,
+  UsageDigestsRead,
+} from '@maintenance/application/ports/usage-digests.port';
 import type { UsageRunsPlace } from '@maintenance/application/ports/usage-runs.port';
 import {
   type RunDigest,
   runDigestKeyOf,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
-import { runFailuresOf } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
-import type { ToolCallsRead } from '@maintenance/domain/value-objects/failed-tool-call';
+import type {
+  DigestedRun,
+  UsageDigestRead,
+} from '@maintenance/domain/value-objects/digest-read';
 import { runDigestOfRow } from '@maintenance/infrastructure/persistence/drizzle/mappers/run-digest.mapper';
 import { runDigest } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { inArray } from 'drizzle-orm';
 
-export class DrizzleFailedToolCalls implements FailedToolCallsPort {
+export class DrizzleUsageDigests<Item> implements UsageDigestsPort<Item> {
   constructor(
     private readonly context: DrizzleContext,
     private readonly runs: StationRunsPort,
     private readonly trails: RunTrailsPort,
     private readonly shape: number,
+    private readonly itemsOf: (
+      run: DigestedRun,
+      digests: readonly RunDigest[],
+    ) => readonly Item[],
   ) {}
 
-  async failedBetween(
+  async between(
     place: UsageRunsPlace,
-    read: FailedToolCallsRead,
-  ): Promise<ToolCallsRead> {
+    read: UsageDigestsRead,
+  ): Promise<UsageDigestRead<Item>> {
     const runs = await this.runs.between(place, {
       after: read.after,
       until: read.until,
@@ -75,8 +81,8 @@ export class DrizzleFailedToolCalls implements FailedToolCallsPort {
           unread: ofRun.filter((each) => each.state !== 'digested').length,
         };
       }),
-      failures: runs.flatMap((run) =>
-        runFailuresOf(run, byRun.get(run.runId.value) ?? []),
+      items: runs.flatMap((run) =>
+        this.itemsOf(run, byRun.get(run.runId.value) ?? []),
       ),
     };
   }

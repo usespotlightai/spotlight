@@ -2,10 +2,12 @@ import {
   RunDigest,
   type StoredRunDigest,
   type ToolFailure,
+  type ToolLoop,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import type {
   runDigest,
   ToolFailureColumn,
+  ToolLoopColumn,
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -29,6 +31,22 @@ const isNumber = (value: unknown): value is number =>
 const isCost = (value: unknown): value is ToolFailureColumn['costAfter'] =>
   value === null ||
   (isFields(value) && isNumber(value.amount) && isText(value.currency));
+
+const isLoop = (value: unknown): value is ToolLoopColumn =>
+  isFields(value) &&
+  isText(value.tool) &&
+  'command' in value &&
+  isTextOrNone(value.command) &&
+  'input' in value &&
+  isTextOrNone(value.input) &&
+  isText(value.inputKey) &&
+  isNumber(value.loops) &&
+  isNumber(value.longest) &&
+  isNumber(value.calls) &&
+  isText(value.at) &&
+  isNumber(value.steps) &&
+  'cost' in value &&
+  isCost(value.cost);
 
 const isFailure = (value: unknown): value is ToolFailureColumn =>
   isFields(value) &&
@@ -57,11 +75,19 @@ export const storedRunDigestOfRow = (
 
 export const runDigestOfRow = (row: Row): RunDigest => {
   const stored: unknown = row.failures;
+  const loops: unknown = row.loops;
 
   if (!Array.isArray(stored) || !stored.every(isFailure)) {
     throw new InconsistentStateError(
       'run digest',
       `of run ${row.runId} attempt ${row.attempt} has failed tool calls in a shape it cannot read`,
+    );
+  }
+
+  if (!Array.isArray(loops) || !loops.every(isLoop)) {
+    throw new InconsistentStateError(
+      'run digest',
+      `of run ${row.runId} attempt ${row.attempt} has loops in a shape it cannot read`,
     );
   }
 
@@ -79,6 +105,11 @@ export const runDigestOfRow = (row: Row): RunDigest => {
       at: new Date(each.at),
     })),
     droppedKinds: row.droppedKinds,
+    loops: loops.map((each): ToolLoop => ({
+      ...each,
+      at: new Date(each.at),
+    })),
+    droppedLoopKinds: row.droppedLoopKinds,
     digestedAt: row.digestedAt,
     version: row.version,
   });
@@ -98,6 +129,11 @@ export const rowOfRunDigest = (digest: RunDigest): Row => ({
     at: each.at.toISOString(),
   })),
   droppedKinds: digest.droppedKinds,
+  loops: digest.loops.map((each) => ({
+    ...each,
+    at: each.at.toISOString(),
+  })),
+  droppedLoopKinds: digest.droppedLoopKinds,
   digestedAt: digest.digestedAt,
   version: digest.version,
 });

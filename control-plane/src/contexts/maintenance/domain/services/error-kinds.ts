@@ -1,3 +1,4 @@
+import { ISO_TIME, UUID } from '@maintenance/domain/services/volatile-tokens';
 import type { CallOutput } from '@maintenance/domain/value-objects/run-trail';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 
@@ -105,12 +106,6 @@ const FAILING_COUNT = /(?<![\d:.])\b[1-9]\d* (?:failed|errors?|failures?)\b/i;
 const ZERO_COUNTS = /(?<![\d:.])\b0 (?:failed|errors?|failures?|warnings?)\b/gi;
 
 const SUMMARY_LABEL = /^[^\d]*/;
-
-const ISO_TIME =
-  /\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/g;
-
-const UUID =
-  /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 
 const SHA = /\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,64}\b/gi;
 

@@ -5134,7 +5134,7 @@ export type UsageSettlingByTimeResponseDto = {
   settlesAt: string;
 };
 
-export type UsageDetector = 'cost-outlier' | 'unused-skill' | 'hand-off-bounce' | 'checks-after-hand-over' | 'failing-tool-call' | 'ineffective-memory';
+export type UsageDetector = 'cost-outlier' | 'unused-skill' | 'hand-off-bounce' | 'checks-after-hand-over' | 'failing-tool-call' | 'ineffective-memory' | 'retry-loop';
 
 export type UsageFactResponseDto = {
   label: string;

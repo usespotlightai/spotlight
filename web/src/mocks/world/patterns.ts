@@ -25,6 +25,9 @@ export const HAND_OFF_PATTERN_ID = 'pattern_review_bounce';
 export const CHECKS_PATTERN_ID = 'pattern_build_checks';
 
 export const TOOL_CALL_PATTERN_ID = 'pattern_build_tool_call';
+
+export const RETRY_LOOP_PATTERN_ID = 'pattern_build_retry_loop';
+
 export const MEMORY_PATTERN_ID = 'pattern_billing_memory';
 
 const BUILD_STATION_ID = 'station_build';
@@ -443,6 +446,65 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_build_billing',
             beganAt: hoursAgo(80),
             note: 'Failed on Nov 26, then 11 more steps and $0.41',
+          },
+        ],
+      },
+    }),
+    corrections: [],
+  },
+  [RETRY_LOOP_PATTERN_ID]: {
+    pattern: usagePattern({
+      id: RETRY_LOOP_PATTERN_ID,
+      key: `usage:retry-loop:${BUILD_STATION_ID}:["Bash","gh run view"]`,
+      summary:
+        'Implementation runs repeat gh run view up to 7 times in a row on 3 tasks in 14 days',
+      type: 'codebase',
+      detector: 'retry-loop',
+      filesTo: 'task',
+      stationId: BUILD_STATION_ID,
+      state: 'surfaced',
+      rank: 1,
+      seen: 4,
+      tasks: 3,
+      finding: {
+        proposal:
+          'Make gh run view say what to change when it does not give the agents what they need, or add a guard that stops the repeat',
+        facts: [
+          { label: 'Tool', value: 'Bash' },
+          { label: 'Command', value: 'gh run view' },
+          {
+            label: 'Repeated input',
+            value: '{"command":"gh run view 19283746501 --log-failed"}',
+          },
+          {
+            label: 'Loops',
+            value:
+              '5 of 3 or more calls in a row, in 4 runs on 3 tasks in 14 days',
+          },
+          {
+            label: 'Calls in a row',
+            value: '7, 5, 4 and 3, the longest loop of each run',
+          },
+          {
+            label: 'Steps in the loops',
+            value: '23 in 4 runs, 5 per run, median',
+          },
+          { label: 'Cost in the loops', value: '$0.94 over 4 runs' },
+          {
+            label: 'Tasks',
+            value: 'Retry webhook deliveries, Billing export, Settings page',
+          },
+        ],
+        examples: [
+          {
+            runId: 'run_build_webhooks',
+            beganAt: hoursAgo(31),
+            note: 'Called gh run view 7 times in a row on Nov 28, 2 loops with 9 steps and $0.37',
+          },
+          {
+            runId: 'run_build_billing',
+            beganAt: hoursAgo(80),
+            note: 'Called gh run view 4 times in a row on Nov 26, 1 loop with 4 steps and $0.18',
           },
         ],
       },

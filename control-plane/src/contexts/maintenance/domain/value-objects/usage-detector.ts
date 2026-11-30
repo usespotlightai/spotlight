@@ -12,6 +12,7 @@ export const USAGE_DETECTORS = [
   'checks-after-hand-over',
   'failing-tool-call',
   'ineffective-memory',
+  'retry-loop',
 ] as const;
 
 export type UsageDetector = (typeof USAGE_DETECTORS)[number];
@@ -61,6 +62,15 @@ interface UsageRunsDetectorRule extends UsageDetectorRule {
   readonly settle: RunsSettleWindow;
 }
 
+export const DIGEST_DETECTORS = ['failing-tool-call', 'retry-loop'] as const;
+
+export type DigestDetector = (typeof DIGEST_DETECTORS)[number];
+
+interface DigestDetectorRule extends UsageDetectorRule {
+  readonly evidence: Required<UsageEvidenceMinimum>;
+  readonly settle: TimeSettleWindow;
+}
+
 export const USAGE_DETECTOR_RULES = {
   'cost-outlier': {
     type: 'station',
@@ -98,8 +108,15 @@ export const USAGE_DETECTOR_RULES = {
     evidence: { runs: 10, tasks: 2 },
     settle: { kind: 'review' },
   },
+  'retry-loop': {
+    type: 'codebase',
+    subject: 'tool',
+    evidence: { runs: 3, tasks: 3, mostUnread: 0.25 },
+    settle: { kind: 'time', withinMs: 14 * DAY_MS },
+  },
 } as const satisfies Readonly<Record<UsageDetector, UsageDetectorRule>> &
-  Readonly<Record<UsageRunsDetector, UsageRunsDetectorRule>>;
+  Readonly<Record<UsageRunsDetector, UsageRunsDetectorRule>> &
+  Readonly<Record<DigestDetector, DigestDetectorRule>>;
 
 type RulesOf = typeof USAGE_DETECTOR_RULES;
 

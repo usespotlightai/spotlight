@@ -1,11 +1,10 @@
+import type {
+  DigestedRun,
+  UsageDigestRead,
+} from '@maintenance/domain/value-objects/digest-read';
 import type { SpentCost } from '@maintenance/domain/value-objects/run-trail';
-import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
-import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
-export interface FailedToolCall {
-  readonly runId: RunId;
-  readonly taskId: TaskId;
-  readonly beganAt: Date;
+export interface FailedToolCall extends DigestedRun {
   readonly failedAt: Date;
   readonly tool: string;
   readonly command: string | null;
@@ -17,20 +16,4 @@ export interface FailedToolCall {
   readonly costAfter: SpentCost | null;
 }
 
-export interface ReadRun {
-  readonly beganAt: Date;
-  readonly attempts: number;
-  readonly unread: number;
-}
-
-export type ToolCallsRead =
-  | {
-      readonly kind: 'read';
-      readonly runs: readonly ReadRun[];
-      readonly failures: readonly FailedToolCall[];
-    }
-  | {
-      readonly kind: 'cut';
-      readonly cap: { readonly most: number; readonly of: 'runs' };
-    }
-  | { readonly kind: 'undigested' };
+export type ToolCallsRead = UsageDigestRead<FailedToolCall>;

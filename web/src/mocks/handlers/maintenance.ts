@@ -40,7 +40,8 @@ const filed = (pattern: Pattern): Pattern => {
         ? null
         : pattern.filesTo === 'team' ||
             pattern.detector === 'checks-after-hand-over' ||
-            pattern.detector === 'failing-tool-call'
+            pattern.detector === 'failing-tool-call' ||
+            pattern.detector === 'retry-loop'
           ? { window: 'time', runs: 0, tasks: 0, settlesAt: daysAgo(-14) }
           : {
               window: 'runs',

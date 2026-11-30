@@ -8,6 +8,7 @@ import {
   HAND_OFF_PATTERN_ID,
   MEMORY_PATTERN_ID,
   PATTERN_ID,
+  RETRY_LOOP_PATTERN_ID,
   TOOL_CALL_PATTERN_ID,
   USAGE_PATTERN_ID,
 } from '@/mocks/world/patterns';
@@ -59,6 +60,11 @@ export const ChecksFailAfterHandOver: StoryObj<typeof meta> = {
 export const FailingToolCall: StoryObj<typeof meta> = {
   name: 'Failing tool call',
   args: { pattern: TOOL_CALL_PATTERN_ID },
+};
+
+export const RetryLoop: StoryObj<typeof meta> = {
+  name: 'Retry loop',
+  args: { pattern: RETRY_LOOP_PATTERN_ID },
 };
 
 export const AboutAMemory: StoryObj<typeof meta> = {

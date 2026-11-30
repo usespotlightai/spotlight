@@ -14,6 +14,7 @@ const DETECTOR_NAMES: Readonly<Record<UsageDetector, string>> = {
   'hand-off-bounce': 'Hand-off bounce',
   'checks-after-hand-over': 'Checks fail after hand-over',
   'failing-tool-call': 'Failing tool call',
+  'retry-loop': 'Retry loop',
   'ineffective-memory': 'Memory with no effect',
 };
 

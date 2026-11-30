@@ -1,3 +1,4 @@
+import { firstOf } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -7,6 +8,25 @@ export interface SpentCost {
   readonly amount: number;
   readonly currency: string;
 }
+
+const MICRO = 1_000_000;
+
+export const addedCosts = (
+  costs: readonly (SpentCost | null)[],
+): SpentCost | null => {
+  const currencies = new Set(costs.map((each) => each?.currency ?? null));
+  const currency = firstOf([...currencies]);
+
+  return currencies.size !== 1 || currency === null || currency === undefined
+    ? null
+    : {
+        amount:
+          Math.round(
+            costs.reduce((sum, each) => sum + (each?.amount ?? 0), 0) * MICRO,
+          ) / MICRO,
+        currency,
+      };
+};
 
 export interface CallOutput {
   readonly head: string;

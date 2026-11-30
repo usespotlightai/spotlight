@@ -640,11 +640,11 @@ describe('maintenance from a tool call that fails in the runs', () => {
       stationId: StationId.of(stationId),
     };
     const window = { after: new Date(0), until: clock.now() };
-    const all = await calls.failedBetween(place, { ...window, runs: 100 });
+    const all = await calls.between(place, { ...window, runs: 100 });
 
     expect(all.kind).toBe('read');
     expect(countsOf(all)).toEqual({ attempts: 8, unread: 1 });
-    const failures = all.kind === 'read' ? all.failures : [];
+    const failures = all.kind === 'read' ? all.items : [];
     expect(failures.map((each) => each.taskId.value).sort()).toEqual([
       'task_a',
       'task_b',
@@ -652,27 +652,27 @@ describe('maintenance from a tool call that fails in the runs', () => {
       'task_e',
       'task_f',
     ]);
-    expect(await calls.failedBetween(place, { ...window, runs: 6 })).toEqual({
+    expect(await calls.between(place, { ...window, runs: 6 })).toEqual({
       kind: 'cut',
       cap: { most: 6, of: 'runs' },
     });
-    expect(
-      (await calls.failedBetween(place, { ...window, runs: 7 })).kind,
-    ).toBe('read');
+    expect((await calls.between(place, { ...window, runs: 7 })).kind).toBe(
+      'read',
+    );
 
     await ranTask({
       taskId: 'task_g',
       beganAt: new Date(clock.now().getTime() - HOUR_MS),
       events: failingMigration(),
     });
-    expect(await calls.failedBetween(place, { ...window, runs: 100 })).toEqual({
+    expect(await calls.between(place, { ...window, runs: 100 })).toEqual({
       kind: 'undigested',
     });
 
     await rebuiltAll(200);
-    expect(
-      (await calls.failedBetween(place, { ...window, runs: 100 })).kind,
-    ).toBe('read');
+    expect((await calls.between(place, { ...window, runs: 100 })).kind).toBe(
+      'read',
+    );
   });
 
   it('digests only the attempts of the last 30 days, and purges the digests recorded before them', async () => {
@@ -700,6 +700,8 @@ describe('maintenance from a tool call that fails in the runs', () => {
         shape: DIGEST_SHAPE,
         failures: [],
         droppedKinds: 0,
+        loops: [],
+        droppedLoopKinds: 0,
         digestedAt: clock.now(),
       }),
     );
@@ -756,7 +758,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
 
     await rebuiltAll(200);
     const before = countsOf(
-      await calls.failedBetween(place, { ...window, runs: 100 }),
+      await calls.between(place, { ...window, runs: 100 }),
     );
 
     if (before === null) {
@@ -788,7 +790,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
       { attempt: 1, state: 'undigestible', failures: [] },
     ]);
     expect(
-      countsOf(await calls.failedBetween(place, { ...window, runs: 100 })),
+      countsOf(await calls.between(place, { ...window, runs: 100 })),
     ).toEqual({
       attempts: before.attempts + 1,
       unread: before.unread + 1,
@@ -825,15 +827,15 @@ describe('maintenance from a tool call that fails in the runs', () => {
     });
 
     await rebuiltAll(200);
-    expect(
-      (await calls.failedBetween(place, { ...window, runs: 100 })).kind,
-    ).toBe('read');
+    expect((await calls.between(place, { ...window, runs: 100 })).kind).toBe(
+      'read',
+    );
 
     await db
       .update(schema.runDigest)
       .set({ shape: DIGEST_SHAPE - 1 })
       .where(eq(schema.runDigest.runId, runId));
-    expect(await calls.failedBetween(place, { ...window, runs: 100 })).toEqual({
+    expect(await calls.between(place, { ...window, runs: 100 })).toEqual({
       kind: 'undigested',
     });
 
@@ -849,9 +851,9 @@ describe('maintenance from a tool call that fails in the runs', () => {
         .from(schema.runDigest)
         .where(eq(schema.runDigest.runId, runId)),
     ).toEqual([{ state: 'digested', shape: DIGEST_SHAPE }]);
-    expect(
-      (await calls.failedBetween(place, { ...window, runs: 100 })).kind,
-    ).toBe('read');
+    expect((await calls.between(place, { ...window, runs: 100 })).kind).toBe(
+      'read',
+    );
   });
 
   it('digests an attempt the run retried before its usage reached maintenance, and keeps its failures when the shape changes', async () => {

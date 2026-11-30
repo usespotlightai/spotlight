@@ -1,9 +1,6 @@
 import { UsageReadCutError } from '@maintenance/application/errors/usage-read-cut.error';
 import { UsageReadUnreadError } from '@maintenance/application/errors/usage-read-unread.error';
-import type {
-  FailedToolCallsPort,
-  FailedToolCallsRead,
-} from '@maintenance/application/ports/failed-tool-calls.port';
+import type { FailedToolCallsPort } from '@maintenance/application/ports/failed-tool-calls.port';
 import type {
   HandOffsPort,
   SentBackRead,
@@ -17,6 +14,8 @@ import type {
   LinesPort,
   MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
+import type { LoopedToolCallsPort } from '@maintenance/application/ports/looped-tool-calls.port';
+import type { UsageDigestsRead } from '@maintenance/application/ports/usage-digests.port';
 import type { UsageMemoriesPort } from '@maintenance/application/ports/usage-memories.port';
 import type {
   LatestRunsRead,
@@ -35,6 +34,7 @@ import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo
 import type { FailedCheck } from '@maintenance/domain/value-objects/failed-check';
 import type { FailedToolCall } from '@maintenance/domain/value-objects/failed-tool-call';
 import type { HandOffRun } from '@maintenance/domain/value-objects/hand-off-run';
+import type { LoopedToolCall } from '@maintenance/domain/value-objects/looped-tool-call';
 import type {
   MemoryReview,
   UsageMemory,
@@ -162,7 +162,10 @@ const detection = (input: {
   toolFailures?: Readonly<Record<string, readonly FailedToolCall[]>>;
   toolCallsCut?: boolean | 'runs without a digest';
   toolCallsUnread?: number;
-  toolCallReads?: FailedToolCallsRead[];
+  toolCallReads?: UsageDigestsRead[];
+  toolLoops?: Readonly<Record<string, readonly LoopedToolCall[]>>;
+  loopsUnread?: number;
+  loopReads?: UsageDigestsRead[];
   line?: MaintainedLine;
   reported?: unknown[];
   reads?: [UsageRunsPlace, LatestRunsRead][];
@@ -277,7 +280,7 @@ const detection = (input: {
     },
   };
   const toolCalls: FailedToolCallsPort = {
-    failedBetween: async (place, read) => {
+    between: async (place, read) => {
       input.toolCallReads?.push(read);
       if (input.toolCallsCut === 'runs without a digest') {
         return { kind: 'undigested' };
@@ -310,7 +313,35 @@ const detection = (input: {
             unread: 1,
           })),
         ],
-        failures,
+        items: failures,
+      };
+    },
+  };
+  const loops: LoopedToolCallsPort = {
+    between: async (place, read) => {
+      input.loopReads?.push(read);
+      const looped = (input.toolLoops?.[place.stationId.value] ?? []).filter(
+        (each) =>
+          each.beganAt.getTime() > read.after.getTime() &&
+          each.beganAt.getTime() <= read.until.getTime(),
+      );
+      const unreadAt = new Date(read.until.getTime() - HOUR_MS);
+
+      return {
+        kind: 'read',
+        runs: [
+          ...looped.map((each) => ({
+            beganAt: each.beganAt,
+            attempts: 1,
+            unread: 0,
+          })),
+          ...Array.from({ length: input.loopsUnread ?? 0 }, () => ({
+            beganAt: unreadAt,
+            attempts: 1,
+            unread: 1,
+          })),
+        ],
+        items: looped,
       };
     },
   };
@@ -325,6 +356,7 @@ const detection = (input: {
     handOffs,
     checks,
     toolCalls,
+    loops,
     memories,
     corrections,
     work,
@@ -1394,7 +1426,7 @@ describe('detecting failing tool calls', () => {
 
   it('adds one codebase pattern per failing call and error kind of a station, reading each station once back 14 days', async () => {
     const patterns = new Patterns();
-    const toolCallReads: FailedToolCallsRead[] = [];
+    const toolCallReads: UsageDigestsRead[] = [];
 
     await detection({
       patterns,
@@ -1552,7 +1584,7 @@ describe('detecting failing tool calls', () => {
     const later = (days: number) => new Date(NOW.getTime() + days * DAY_MS);
     const afterFix = (tasks: readonly string[]) =>
       failedCallsOn(tasks, (index) => -24 * (index + 1));
-    const toolCallReads: FailedToolCallsRead[] = [];
+    const toolCallReads: UsageDigestsRead[] = [];
 
     patterns.stored.set(found.key, fixing);
     await detection({
@@ -1928,5 +1960,99 @@ describe('detecting memories with no effect', () => {
       dismissal: { by: MAYA, until: HELD_UNTIL },
     });
     expect(patterns.stored.get(REVIEW_KEY)?.state).toBe('watching');
+  });
+});
+
+const loopsOn = (
+  tasks: readonly string[],
+  hoursAgo: (index: number) => number,
+  command = 'npm test',
+): LoopedToolCall[] =>
+  tasks.map((task, index) => {
+    made += 1;
+    const beganAt = new Date(NOW.getTime() - hoursAgo(index) * HOUR_MS);
+
+    return {
+      runId: RunId.of(`run_${String(made).padStart(4, '0')}`),
+      taskId: TaskId.of(task),
+      beganAt,
+      loopedAt: beganAt,
+      tool: 'Bash',
+      command,
+      input: JSON.stringify({ command }),
+      loops: 1,
+      longest: 4,
+      calls: 4,
+      steps: 4,
+      cost: { amount: 0.08, currency: 'USD' },
+    };
+  });
+
+const loopPatterns = (patterns: Patterns): Pattern[] =>
+  [...patterns.stored.values()].filter(
+    (each) =>
+      each.evidence.source === 'usage' &&
+      each.evidence.detector === 'retry-loop',
+  );
+
+describe('detecting retry loops', () => {
+  it('adds one codebase pattern per looped tool call of a station, reading each station once back 14 days, next to failing tool calls', async () => {
+    const patterns = new Patterns();
+    const loopReads: UsageDigestsRead[] = [];
+    const toolCallReads: UsageDigestsRead[] = [];
+
+    await detection({
+      patterns,
+      runs: {},
+      toolLoops: {
+        station_build: [
+          ...loopsOn(['task_a', 'task_b', 'task_c'], (i) => 10 + i),
+          ...loopsOn(['task_a', 'task_b'], (i) => 20 + i, 'git status'),
+        ],
+      },
+      loopReads,
+      toolCallReads,
+    }).sweep();
+
+    const found = loopPatterns(patterns);
+    expect(found.map((each) => [each.type, each.state, each.summary])).toEqual([
+      [
+        'codebase',
+        'surfaced',
+        'Implementation runs repeat npm test up to 4 times in a row on 3 tasks in 14 days',
+      ],
+    ]);
+    expect(loopReads).toEqual([
+      { after: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW, runs: 2_000 },
+      { after: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW, runs: 2_000 },
+    ]);
+    expect(toolCallReads).toHaveLength(2);
+  });
+
+  it('reports a station with too many unread attempts as unread for the retry loop detector and measures nothing there', async () => {
+    const reported: unknown[] = [];
+    const patterns = new Patterns();
+
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      toolLoops: {
+        station_build: loopsOn(['task_a', 'task_b', 'task_c'], (i) => 10 + i),
+      },
+      loopsUnread: 2,
+      reported,
+    }).sweep();
+
+    expect(loopPatterns(patterns)).toEqual([]);
+    expect(reported).toEqual([
+      new UsageReadUnreadError({
+        detector: 'retry-loop',
+        lineId: 'line_1',
+        stationId: 'station_build',
+        counts: { attempts: 5, unread: 2 },
+        mostUnread: 0.25,
+      }),
+    ]);
   });
 });
