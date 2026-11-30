@@ -53,7 +53,8 @@ export class JobLoop<Job extends HasPendingJob<Job>, Key> {
 
   async idle(): Promise<void> {
     while (this.#leasing.size > 0 || this.#running.size > 0) {
-      await Promise.allSettled([...this.#leasing, ...this.#running]);
+      await Promise.allSettled(this.#leasing);
+      await Promise.all(this.#running);
     }
   }
 
