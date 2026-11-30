@@ -115,7 +115,7 @@ const examplesOf = (failures: readonly FailedToolCall[]): UsageExample[] =>
       taskId: each.taskId,
       beganAt: each.beganAt,
       note: noteOf(each),
-      quote: each.output,
+      output: each.output,
     }));
 
 const findingOf = ({

@@ -114,7 +114,7 @@ const examplesOf = (failures: readonly FailedCheck[]): UsageExample[] =>
       taskId: each.taskId,
       beganAt: each.beganAt,
       note: `Failed after hand-over on ${DAY_FORMAT.format(each.beganAt)}`,
-      quote: quotedOf(each.output),
+      output: quotedOf(each.output),
     }));
 
 const namedTasksOf = (

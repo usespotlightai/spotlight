@@ -46,8 +46,8 @@ const isExample = (
   isText(value.taskId) &&
   isInstant(value.beganAt) &&
   isText(value.note) &&
-  'quote' in value &&
-  isTextOrNone(value.quote);
+  'output' in value &&
+  isTextOrNone(value.output);
 
 const isNamedTask = (
   value: unknown,
@@ -107,7 +107,7 @@ export const findingOfColumn = (stored: StoredFinding): UsageFinding => {
         taskId: TaskId.of(each.taskId),
         beganAt: new Date(each.beganAt),
         note: each.note,
-        quote: each.quote,
+        output: each.output,
       })),
       namedTasks: finding.namedTasks.map((each) => ({
         taskId: TaskId.of(each.taskId),
@@ -143,7 +143,7 @@ export const findingColumnOf = (finding: UsageFinding): UsageFindingColumn => ({
     taskId: each.taskId.value,
     beganAt: each.beganAt.toISOString(),
     note: each.note,
-    quote: each.quote,
+    output: each.output,
   })),
   namedTasks: finding.namedTasks.map((each) => ({
     taskId: each.taskId.value,

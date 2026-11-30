@@ -245,7 +245,7 @@ const findingOf = (input: {
       taskId: each.taskId,
       beganAt: each.beganAt,
       note: `${money(each.cost.amount)}, ${each.accepted ? 'accepted' : 'not accepted'}`,
-      quote: null,
+      output: null,
     })),
     namedTasks: [],
   });

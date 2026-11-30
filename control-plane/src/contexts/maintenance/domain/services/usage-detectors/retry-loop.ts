@@ -145,7 +145,7 @@ const examplesOf = (loops: readonly LoopedToolCall[]): UsageExample[] =>
       taskId: each.taskId,
       beganAt: each.beganAt,
       note: noteOf(each),
-      quote: each.input,
+      output: each.input,
     }));
 
 const findingOf = ({

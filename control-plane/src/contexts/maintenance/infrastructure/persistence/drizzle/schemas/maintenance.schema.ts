@@ -61,7 +61,7 @@ export interface UsageFindingColumn {
     readonly taskId: string;
     readonly beganAt: string;
     readonly note: string;
-    readonly quote: string | null;
+    readonly output: string | null;
   }[];
   readonly namedTasks: readonly {
     readonly taskId: string;

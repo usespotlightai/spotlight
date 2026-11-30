@@ -205,7 +205,7 @@ describe('the retry loop detector', () => {
       finding.examples.map((each) => [
         each.taskId.value,
         each.note,
-        each.quote,
+        each.output,
       ]),
     ).toEqual([
       [
@@ -245,7 +245,7 @@ describe('the retry loop detector', () => {
       'Calls in a row',
       'Calls in the loops',
     ]);
-    expect(finding.examples[0]?.quote).toBeNull();
+    expect(finding.examples[0]?.output).toBeNull();
   });
 
   it('shows the input of the longest loop, cut to 120 characters, and lists at most 10 loop lengths', () => {

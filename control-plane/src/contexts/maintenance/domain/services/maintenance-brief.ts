@@ -82,7 +82,9 @@ export const usageMaintenanceTitle = (
 const exampleOf = (example: UsageExample): string => {
   const head = `- Run ${example.runId.value} on task ${example.taskId.value}: ${example.note}`;
 
-  return example.quote === null ? head : `${head}\n\n${fenced(example.quote)}`;
+  return example.output === null
+    ? head
+    : `${head}\n\n${fenced(example.output)}`;
 };
 
 export const usageMaintenanceBrief = (

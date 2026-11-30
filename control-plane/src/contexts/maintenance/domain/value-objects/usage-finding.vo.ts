@@ -32,7 +32,7 @@ export interface UsageExample {
   readonly taskId: TaskId;
   readonly beganAt: Date;
   readonly note: string;
-  readonly quote: string | null;
+  readonly output: string | null;
 }
 
 export interface NamedTask {
@@ -102,7 +102,7 @@ const sameExamples = (
       each.taskId.equals(b[index].taskId) &&
       each.beganAt.getTime() === b[index].beganAt.getTime() &&
       each.note === b[index].note &&
-      each.quote === b[index].quote,
+      each.output === b[index].output,
   );
 
 const sameFacts = (a: readonly UsageFact[], b: readonly UsageFact[]): boolean =>
@@ -212,11 +212,11 @@ export class UsageFinding implements UsageFindingParts {
 
     if (
       parts.examples.some(
-        (each) => each.quote !== null && !nonEmpty(each.quote.trim()),
+        (each) => each.output !== null && !nonEmpty(each.output.trim()),
       )
     ) {
       throw new InvalidPatternError(
-        'finding quotes text from an example run, or none at all',
+        'finding quotes the output of an example run, or none at all',
       );
     }
 
