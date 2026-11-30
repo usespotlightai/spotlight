@@ -133,6 +133,7 @@ const evidenceOf = (
     finding: UsageFinding.of({
       detector: row.detector,
       stationId: StationId.of(row.stationId),
+      subject: stored.subject,
       summary: row.summary,
       measure: stored.measure,
       runs: stored.runs,
@@ -183,6 +184,7 @@ const patternOf = (row: Row, members: readonly MemberRow[]): Pattern =>
   });
 
 const findingColumnOf = (finding: UsageFinding): UsageFindingColumn => ({
+  subject: finding.subject,
   measure: { ...finding.measure },
   runs: finding.runs,
   tasks: finding.tasks,

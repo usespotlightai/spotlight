@@ -81,6 +81,7 @@ const USAGE = Pattern.ofFinding({
   finding: UsageFinding.of({
     detector: 'cost-outlier',
     stationId: StationId.of('station_build'),
+    subject: null,
     summary:
       'Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
     measure: {
@@ -119,6 +120,50 @@ describe('the hypothesis of a station search for a pattern', () => {
         '- Cache read tokens: Not reported',
         'Example runs:',
         '- run_9: $2.10, accepted',
+      ].join('\n'),
+    );
+  });
+
+  it('proposes the station config without a skill that no run reads', () => {
+    const unusedSkill = Pattern.ofFinding({
+      id: PatternId.of('pattern_3'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      lineId: LineId.of('line_1'),
+      now: NOW,
+      surfaces: true,
+      finding: UsageFinding.of({
+        detector: 'unused-skill',
+        stationId: StationId.of('station_build'),
+        subject: 'our-migrations',
+        summary:
+          'Implementation had the skill our-migrations on 34 runs in a row, and none of them read it',
+        measure: {
+          value: 34,
+          threshold: 30,
+          unit: 'runs with the skill and no read of it',
+          currency: null,
+        },
+        runs: 34,
+        tasks: 4,
+        from: NOW,
+        to: NOW,
+        agentFingerprint: 'config_found',
+        facts: [
+          { label: 'Runs with the skill', value: '34' },
+          { label: 'Runs that read it', value: '0 of 34' },
+        ],
+        examples: [],
+      }),
+    });
+
+    expect(searchHypothesisOf(unusedSkill)).toBe(
+      [
+        'The runs at this station show a usage pattern: Implementation had the skill our-migrations on 34 runs in a row, and none of them read it. Try the station config without the skill our-migrations.',
+        '',
+        'What the runs show:',
+        '- Runs with the skill: 34',
+        '- Runs that read it: 0 of 34',
       ].join('\n'),
     );
   });

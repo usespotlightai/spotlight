@@ -1,8 +1,11 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
-  everyRunCountsAt,
-  USAGE_DETECTOR_RULES,
-} from '@maintenance/domain/value-objects/usage-detector';
+  inStartOrder,
+  type SettleScope,
+  tasksOf,
+  type UsageDetection,
+} from '@maintenance/domain/services/usage-detectors/usage-detection';
+import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
 import {
   MAX_FINDING_EXAMPLES,
   type UsageFact,
@@ -31,7 +34,7 @@ const COST_OUTLIER_SETTLE_RUNS = RULE.settleRuns;
 
 const EVIDENCE = RULE.evidence;
 
-export const COST_OUTLIER_SETTLE_READ = {
+const COST_OUTLIER_SETTLE_READ = {
   runs: COST_OUTLIER_SETTLE_RUNS * 5,
   cap: COST_OUTLIER_SETTLE_RUNS * 20,
 };
@@ -57,9 +60,6 @@ const currencyOf = (runs: readonly PricedRun[]): string | null => {
 
 const acceptedOf = (runs: readonly PricedRun[]): number =>
   runs.filter((each) => each.accepted).length;
-
-const tasksOf = (runs: readonly UsageRun[]): number =>
-  new Set(runs.map((each) => each.taskId.value)).size;
 
 const totalOf = (runs: readonly PricedRun[]): number =>
   runs.reduce((sum, each) => sum + each.cost.amount, 0);
@@ -172,13 +172,6 @@ const mostUsedOf = (values: readonly (string | null)[]): string => {
     : ranked.map(([value]) => value).join(', ');
 };
 
-const inStartOrder = (runs: readonly UsageRun[]): UsageRun[] =>
-  [...runs].sort(
-    (a, b) =>
-      a.beganAt.getTime() - b.beganAt.getTime() ||
-      a.runId.value.localeCompare(b.runId.value),
-  );
-
 interface Measured {
   readonly runs: readonly PricedRun[];
   readonly value: number;
@@ -227,6 +220,7 @@ const findingOf = (input: {
   return UsageFinding.found({
     detector: 'cost-outlier',
     stationId: station.id,
+    subject: null,
     summary:
       accepted === 0
         ? `${station.name} costs ${money(measured.value)} over ${recent.length} runs with none accepted, ${ratio} its baseline of ${money(baseline.amount)} per accepted run`
@@ -267,7 +261,7 @@ const findingOf = (input: {
   });
 };
 
-export const costOutlierRunsToRead = (baselineRuns: number): number =>
+const costOutlierRunsToRead = (baselineRuns: number): number =>
   baselineRuns + COST_OUTLIER_RECENT_RUNS;
 
 export const costOutlierFinding = (input: {
@@ -314,30 +308,6 @@ export const costOutlierFinding = (input: {
     measured: { runs: recent, value, afterFix: false },
     baseline: { amount, threshold, currency, runs: before.length },
   });
-};
-
-export interface SettleScope {
-  readonly onAnyConfig: boolean;
-  readonly otherThan: string | null;
-}
-
-export const costOutlierSettleScope = (input: {
-  finding: UsageFinding;
-  fixingSince: Date;
-  now: Date;
-}): SettleScope | null => {
-  const { agentFingerprint } = input.finding;
-
-  if (
-    input.now.getTime() >=
-    everyRunCountsAt('cost-outlier', input.fixingSince).getTime()
-  ) {
-    return { onAnyConfig: true, otherThan: null };
-  }
-
-  return agentFingerprint === null
-    ? null
-    : { onAnyConfig: false, otherThan: agentFingerprint };
 };
 
 const qualifyingOf = (
@@ -424,4 +394,19 @@ export const costOutlierSettling = (input: {
       },
     }),
   };
+};
+
+export const costOutlier: UsageDetection = {
+  read: {
+    kept: 'priced',
+    settle: COST_OUTLIER_SETTLE_READ,
+    latest: costOutlierRunsToRead,
+  },
+  findings: (input) => {
+    const finding = costOutlierFinding(input);
+
+    return finding ? [finding] : [];
+  },
+  settling: costOutlierSettling,
+  removed: () => false,
 };

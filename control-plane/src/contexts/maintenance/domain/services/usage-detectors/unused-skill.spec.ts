@@ -1,0 +1,338 @@
+import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
+import {
+  unusedSkillFindings,
+  unusedSkillRemoved,
+  unusedSkillSettling,
+} from '@maintenance/domain/services/usage-detectors/unused-skill';
+import { settleScopeOf } from '@maintenance/domain/services/usage-detectors/usage-detection';
+import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
+import type { UsageRun } from '@maintenance/domain/value-objects/usage-run';
+import { itemAt } from '@shared-kernel/domain/item-at';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+
+const NOW = new Date('2026-11-29T12:00:00.000Z');
+
+const HOUR_MS = 60 * 60 * 1000;
+
+const DAY_MS = 24 * HOUR_MS;
+
+const STATION = { id: StationId.of('station_build'), name: 'Implementation' };
+
+const SKILL = 'our-migrations';
+
+let made = 0;
+
+const run = (hoursAgo: number, change: Partial<UsageRun> = {}): UsageRun => {
+  made += 1;
+  return {
+    runId: RunId.of(`run_${String(made).padStart(4, '0')}`),
+    taskId: TaskId.of(`task_${made % 4}`),
+    beganAt: new Date(NOW.getTime() - hoursAgo * HOUR_MS),
+    accepted: true,
+    cost: { amount: 0.3, currency: 'USD' },
+    tokens: { input: 1_000, output: 100, cacheRead: 0, cacheWrite: 0 },
+    model: 'claude-sonnet-4-5',
+    effort: 'medium',
+    agentFingerprint: 'config_old',
+    skills: [SKILL, 'grafana'],
+    skillsRead: ['grafana'],
+    ...change,
+  };
+};
+
+const unread = (count: number, change: Partial<UsageRun> = {}): UsageRun[] =>
+  Array.from({ length: count }, (_, index) => run(count - index, change));
+
+const found = (runs: readonly UsageRun[]) =>
+  unusedSkillFindings({ station: STATION, runs });
+
+const unused = (count = 34): UsageFinding => {
+  const finding = itemAt(found(unread(count)), 0);
+
+  if (!finding) {
+    throw new Error('every run read the skill');
+  }
+
+  return finding;
+};
+
+describe('the unused skill detector', () => {
+  it('finds a skill that 30 or more runs in a row up to the newest had and none of them read', () => {
+    const finding = unused();
+
+    expect(finding.key).toBe('usage:unused-skill:station_build:our-migrations');
+    expect(finding.subject).toBe(SKILL);
+    expect(finding.summary).toBe(
+      'Implementation had the skill our-migrations on 34 runs in a row, and none of them read it',
+    );
+    expect(finding.measure).toEqual({
+      value: 34,
+      threshold: 30,
+      unit: 'runs with the skill and no read of it',
+      currency: null,
+    });
+    expect(finding).toMatchObject({
+      runs: 34,
+      tasks: 4,
+      agentFingerprint: 'config_old',
+    });
+    expect(finding.facts).toEqual([
+      { label: 'Skill', value: SKILL },
+      { label: 'Runs with the skill', value: '34' },
+      { label: 'Runs that read it', value: '0 of 34' },
+    ]);
+    expect(finding.examples).toHaveLength(3);
+  });
+
+  it('finds nothing on fewer than 30 runs, or on runs of one task', () => {
+    expect(found(unread(29))).toEqual([]);
+    expect(found(unread(40, { taskId: TaskId.of('task_only') }))).toEqual([]);
+  });
+
+  it('counts only the runs after the last one that read the skill', () => {
+    const runs = [
+      ...unread(20).map((each) => ({ ...each, beganAt: new Date(0) })),
+      run(100, { skillsRead: [SKILL] }),
+      ...unread(31),
+    ];
+
+    expect(found(runs).map((each) => each.runs)).toEqual([31]);
+    expect(found([...runs.slice(0, 21), ...unread(29)])).toEqual([]);
+  });
+
+  it('counts only the runs since the skill was added', () => {
+    const before = unread(20, { skills: ['grafana'] }).map((each) => ({
+      ...each,
+      beganAt: new Date(each.beganAt.getTime() - 100 * HOUR_MS),
+    }));
+
+    expect(found([...before, ...unread(29)])).toEqual([]);
+    expect(found([...before, ...unread(30)]).map((each) => each.runs)).toEqual([
+      30,
+    ]);
+  });
+
+  it('finds nothing for a skill the newest run no longer has', () => {
+    expect(found([...unread(40), run(0, { skills: ['grafana'] })])).toEqual([]);
+  });
+
+  it('skips a run whose reads are not known, without counting it', () => {
+    const runs = [...unread(29), run(0.5, { skillsRead: null })];
+
+    expect(found(runs)).toEqual([]);
+    expect(found([...runs, run(0)]).map((each) => each.runs)).toEqual([30]);
+  });
+
+  it('makes one finding for each unused skill, in name order', () => {
+    const runs = unread(30, { skills: ['zeta', SKILL], skillsRead: [] });
+
+    expect(found(runs).map((each) => each.subject)).toEqual([SKILL, 'zeta']);
+  });
+
+  it('reads the last 60 runs at most, so a finding never measures more than twice its threshold', () => {
+    expect(found(unread(90)).map((each) => each.measure.value)).toEqual([60]);
+  });
+
+  it('gives the same finding for the same runs in any order, and keeps to its evidence minimum and bound', () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            has: fc.boolean(),
+            read: fc.option(fc.boolean(), { nil: null }),
+            task: fc.integer({ min: 0, max: 2 }),
+          }),
+          { maxLength: 90 },
+        ),
+        (shapes) => {
+          const runs = shapes.map((shape, index) =>
+            run(shapes.length - index, {
+              taskId: TaskId.of(`task_${shape.task}`),
+              skills: shape.has ? [SKILL] : [],
+              skillsRead:
+                shape.read === null ? null : shape.read ? [SKILL] : [],
+            }),
+          );
+          const findings = found(runs);
+          const again = found([...runs].reverse());
+
+          return (
+            findings.length === again.length &&
+            findings.every(
+              (each, index) =>
+                each.equals(itemAt(again, index) ?? each) &&
+                each.runs === each.measure.value &&
+                each.runs >= 30 &&
+                each.runs <= 60 &&
+                each.tasks >= 2,
+            )
+          );
+        },
+      ),
+    );
+  });
+});
+
+describe('a skill removed from the station', () => {
+  it('is removed once the newest run no longer has it, whether its reads are known or not', () => {
+    const finding = unused();
+    const removed = (newest: UsageRun) =>
+      unusedSkillRemoved({ finding, newest });
+
+    expect(removed(run(0))).toBe(false);
+    expect(removed(run(0, { skills: ['grafana'] }))).toBe(true);
+    expect(removed(run(0, { skills: ['grafana'], skillsRead: null }))).toBe(
+      true,
+    );
+    expect(removed(run(0, { skillsRead: null }))).toBe(false);
+  });
+});
+
+describe('settling an unused skill after its fix', () => {
+  const FIXED = new Date(NOW.getTime() - 24 * HOUR_MS);
+
+  const scopeOf = (finding: UsageFinding, now = NOW) =>
+    settleScopeOf({ finding, fixingSince: FIXED, now });
+
+  const settled = (afterFix: readonly UsageRun[], scope = scopeOf(unused())) =>
+    unusedSkillSettling({
+      station: STATION,
+      afterFix,
+      finding: unused(),
+      scope,
+    });
+
+  const onNewConfig = (count: number, change: Partial<UsageRun> = {}) =>
+    unread(count, { agentFingerprint: 'config_new', ...change });
+
+  it('resolves once a run on a new config no longer has the skill', () => {
+    expect(settled(onNewConfig(1, { skills: ['grafana'] }))).toEqual({
+      kind: 'under',
+    });
+  });
+
+  it('resolves once a run on a new config reads the skill', () => {
+    expect(
+      settled([
+        ...onNewConfig(5),
+        run(0, { agentFingerprint: 'config_new', skillsRead: [SKILL] }),
+      ]),
+    ).toEqual({ kind: 'under' });
+  });
+
+  it('waits for 30 runs on a new config that keep the skill unread, and says how many it has', () => {
+    expect(settled(onNewConfig(29))).toEqual({
+      kind: 'waiting',
+      progress: { runs: 29, waitingFor: 'runs-on-new-config' },
+    });
+  });
+
+  it('opens again on 30 runs after the fix that still have the skill and do not read it', () => {
+    const settling = settled(onNewConfig(30));
+
+    expect(settling.kind).toBe('over');
+    expect(settling.kind === 'over' && settling.finding).toMatchObject({
+      key: 'usage:unused-skill:station_build:our-migrations',
+      summary:
+        'Implementation still had the skill our-migrations on 30 runs in a row after the fix, and none of them read it',
+      runs: 30,
+      agentFingerprint: 'config_new',
+    });
+  });
+
+  it('counts no run still on the config it was found on, nor a run of an unknown config or with reads not known', () => {
+    const old = unread(40, { skills: ['grafana'] });
+    const unknown = unread(40, { agentFingerprint: null, skills: [] });
+    const unknownReads = onNewConfig(40, { skillsRead: null });
+
+    expect(settled([...old, ...unknown, ...unknownReads])).toEqual({
+      kind: 'waiting',
+      progress: { runs: 0, waitingFor: 'runs-on-new-config' },
+    });
+  });
+
+  it('waits for another task when 30 or more runs after the fix come from one task', () => {
+    expect(
+      settled(onNewConfig(40, { taskId: TaskId.of('task_only') })),
+    ).toEqual({
+      kind: 'waiting',
+      progress: { runs: 30, waitingFor: 'another-task' },
+    });
+  });
+
+  it('counts the runs of any config once the fix is older than the bound', () => {
+    const scope = scopeOf(unused(), new Date(FIXED.getTime() + 14 * DAY_MS));
+
+    expect(scope).toEqual({ onAnyConfig: true, otherThan: null });
+    expect(settled(unread(29), scope)).toEqual({
+      kind: 'waiting',
+      progress: { runs: 29, waitingFor: 'runs' },
+    });
+    expect(settled(unread(30), scope).kind).toBe('over');
+  });
+
+  it('waits for the bound when the finding names no config', () => {
+    const finding = UsageFinding.of({ ...unused(), agentFingerprint: null });
+
+    expect(scopeOf(finding)).toBeNull();
+    expect(
+      unusedSkillSettling({
+        station: STATION,
+        afterFix: onNewConfig(30),
+        finding,
+        scope: null,
+      }),
+    ).toEqual({ kind: 'waiting', progress: { runs: 0, waitingFor: 'time' } });
+  });
+
+  it('opens again only with a finding that meets the evidence minimum, after the fix', () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            has: fc.boolean(),
+            read: fc.boolean(),
+            task: fc.integer({ min: 0, max: 1 }),
+          }),
+          { maxLength: 70 },
+        ),
+        (shapes) => {
+          const afterFix = shapes.map((shape, index) =>
+            run(-index - 1, {
+              agentFingerprint: 'config_new',
+              taskId: TaskId.of(`task_${shape.task}`),
+              skills: shape.has ? [SKILL] : [],
+              skillsRead: shape.read ? [SKILL] : [],
+            }),
+          );
+          const settling = settled(afterFix);
+
+          return (
+            settling.kind !== 'over' ||
+            (settling.finding.runs >= 30 &&
+              settling.finding.tasks >= 2 &&
+              settling.finding.from.getTime() > FIXED.getTime())
+          );
+        },
+      ),
+    );
+  });
+});
+
+describe('an unused skill finding', () => {
+  it('names its skill, and a cost outlier finding names none', () => {
+    expect(() => UsageFinding.of({ ...unused(), subject: null })).toThrow(
+      InvalidPatternError,
+    );
+    expect(() => UsageFinding.of({ ...unused(), subject: ' ' })).toThrow(
+      InvalidPatternError,
+    );
+    expect(() =>
+      UsageFinding.of({ ...unused(), detector: 'cost-outlier' }),
+    ).toThrow(InvalidPatternError);
+  });
+});

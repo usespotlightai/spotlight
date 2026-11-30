@@ -1,5 +1,9 @@
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
-import type { UsageDetector } from '@maintenance/domain/value-objects/usage-detector';
+import {
+  USAGE_DETECTOR_RULES,
+  type UsageDetector,
+  type UsageSubject,
+} from '@maintenance/domain/value-objects/usage-detector';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -27,9 +31,15 @@ export interface UsageExample {
   readonly note: string;
 }
 
+interface UsageFindingAbout {
+  readonly kind: UsageSubject;
+  readonly name: string;
+}
+
 export interface UsageFindingParts {
   readonly detector: UsageDetector;
   readonly stationId: StationId;
+  readonly subject: string | null;
   readonly summary: string;
   readonly measure: UsageMeasure;
   readonly runs: number;
@@ -41,10 +51,14 @@ export interface UsageFindingParts {
   readonly examples: readonly UsageExample[];
 }
 
-export const usageKeyOf = (
+const usageKeyOf = (
   detector: UsageDetector,
   stationId: StationId,
-): string => `usage:${detector}:${stationId.value}`;
+  subject: string | null,
+): string =>
+  subject === null
+    ? `usage:${detector}:${stationId.value}`
+    : `usage:${detector}:${stationId.value}:${subject}`;
 
 const counted = (count: number): boolean =>
   Number.isSafeInteger(count) && count >= 0;
@@ -72,6 +86,7 @@ export class UsageFinding implements UsageFindingParts {
   private constructor(
     readonly detector: UsageDetector,
     readonly stationId: StationId,
+    readonly subject: string | null,
     readonly summary: string,
     readonly measure: UsageMeasure,
     readonly runs: number,
@@ -88,6 +103,16 @@ export class UsageFinding implements UsageFindingParts {
 
     if (!nonEmpty(parts.summary.trim())) {
       throw new InvalidPatternError('finding says what it found');
+    }
+
+    if (
+      (parts.subject === null) !==
+        (USAGE_DETECTOR_RULES[parts.detector].subject === null) ||
+      (parts.subject !== null && !nonEmpty(parts.subject.trim()))
+    ) {
+      throw new InvalidPatternError(
+        'finding names a subject, such as a skill, exactly when its detector finds one',
+      );
     }
 
     if (
@@ -144,6 +169,7 @@ export class UsageFinding implements UsageFindingParts {
     return new UsageFinding(
       parts.detector,
       parts.stationId,
+      parts.subject,
       parts.summary,
       { ...measure },
       parts.runs,
@@ -172,8 +198,16 @@ export class UsageFinding implements UsageFindingParts {
     return UsageFinding.of(parts);
   }
 
+  get about(): UsageFindingAbout | null {
+    const kind = USAGE_DETECTOR_RULES[this.detector].subject;
+
+    return kind === null || this.subject === null
+      ? null
+      : { kind, name: this.subject };
+  }
+
   get key(): string {
-    return usageKeyOf(this.detector, this.stationId);
+    return usageKeyOf(this.detector, this.stationId, this.subject);
   }
 
   withoutTask(taskId: TaskId): UsageFinding {
@@ -184,6 +218,7 @@ export class UsageFinding implements UsageFindingParts {
       : UsageFinding.of({
           detector: this.detector,
           stationId: this.stationId,
+          subject: this.subject,
           summary: this.summary,
           measure: this.measure,
           runs: this.runs,

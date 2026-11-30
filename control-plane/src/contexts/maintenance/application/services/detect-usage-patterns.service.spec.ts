@@ -3,6 +3,7 @@ import type {
   MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
 import type {
+  LatestRunsRead,
   UsageRunsPlace,
   UsageRunsPort,
 } from '@maintenance/application/ports/usage-runs.port';
@@ -10,7 +11,11 @@ import { DetectUsagePatterns } from '@maintenance/application/services/detect-us
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
-import type { UsageRun } from '@maintenance/domain/value-objects/usage-run';
+import type {
+  UsageRun,
+  UsageRunsKept,
+} from '@maintenance/domain/value-objects/usage-run';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -60,6 +65,8 @@ const run = (
     model: 'claude-sonnet-4-5',
     effort: 'medium',
     agentFingerprint,
+    skills: [],
+    skillsRead: [],
   };
 };
 
@@ -70,6 +77,12 @@ const costly = (): UsageRun[] => [
 
 const cheap = (): UsageRun[] =>
   Array.from({ length: 40 }, (_, index) => run(0.32, 400 - index));
+
+const KEPT: Readonly<Record<UsageRunsKept, (run: UsageRun) => boolean>> = {
+  any: () => true,
+  priced: (each) => each.cost !== null,
+  'reads-known': (each) => each.skillsRead !== null,
+};
 
 const valueOf = (pattern: Pattern | undefined): number | null =>
   pattern?.evidence.source === 'usage'
@@ -110,21 +123,24 @@ const detection = (input: {
   afterFix?: readonly UsageRun[];
   line?: MaintainedLine;
   reported?: unknown[];
-  reads?: UsageRunsPlace[];
+  reads?: [UsageRunsPlace, LatestRunsRead][];
   now?: Date;
 }) => {
   const now = input.now ?? NOW;
   const line = input.line ?? LINE;
   const runs: UsageRunsPort = {
     baselineRuns: 30,
-    latest: async (place) => {
-      input.reads?.push(place);
-      return input.runs[place.stationId.value] ?? [];
+    latest: async (place, read) => {
+      input.reads?.push([place, read]);
+      return (input.runs[place.stationId.value] ?? [])
+        .filter(KEPT[read.kept])
+        .slice(-read.count);
     },
     firstAfter: async (_place, read) =>
       (input.afterFix ?? [])
         .filter(
           (each) =>
+            KEPT[read.kept](each) &&
             each.beganAt.getTime() > read.after.getTime() &&
             (read.otherThan === null ||
               (each.agentFingerprint !== null &&
@@ -181,21 +197,177 @@ describe('detecting usage patterns', () => {
     ).toEqual([['usage:cost-outlier:station_build', 'surfaced']]);
   });
 
-  it('reads the runs of each station of each line, within its team', async () => {
-    const reads: UsageRunsPlace[] = [];
+  it('reads the runs of each station of each line, within its team, once for its newest run and once for each detector with its own read', async () => {
+    const reads: [UsageRunsPlace, LatestRunsRead][] = [];
 
     await detection({ patterns: new Patterns(), runs: {}, reads }).sweep();
 
     expect(
-      reads.map((each) => [
-        each.workspaceId.value,
-        each.teamId.value,
-        each.stationId.value,
+      reads.map(([place, read]) => [
+        place.workspaceId.value,
+        place.teamId.value,
+        place.stationId.value,
+        read.kept,
+        read.count,
       ]),
     ).toEqual([
-      ['ws_1', 'team_1', 'station_build'],
-      ['ws_1', 'team_1', 'station_review'],
+      ['ws_1', 'team_1', 'station_build', 'any', 1],
+      ['ws_1', 'team_1', 'station_build', 'priced', 40],
+      ['ws_1', 'team_1', 'station_build', 'reads-known', 60],
+      ['ws_1', 'team_1', 'station_review', 'any', 1],
+      ['ws_1', 'team_1', 'station_review', 'priced', 40],
+      ['ws_1', 'team_1', 'station_review', 'reads-known', 60],
     ]);
+  });
+
+  it('finds both patterns among runs that have no price or whose reads are not known', async () => {
+    const patterns = new Patterns();
+    const priced = costly().map((each) => ({
+      ...each,
+      skills: ['grafana'],
+      skillsRead: null,
+    }));
+    const readKnown = Array.from({ length: 34 }, (_, index) => ({
+      ...run(0.3, 400 - index - 0.5),
+      cost: null,
+      skills: ['grafana'],
+      skillsRead: [],
+    }));
+    const runs = [...priced, ...readKnown].sort(
+      (a, b) => a.beganAt.getTime() - b.beganAt.getTime(),
+    );
+
+    await detection({ patterns, runs: { station_build: runs } }).sweep();
+
+    expect(
+      [...patterns.stored.values()].map((each) => [each.key, valueOf(each)]),
+    ).toEqual([
+      ['usage:cost-outlier:station_build', 0.84],
+      ['usage:unused-skill:station_build:grafana', 34],
+    ]);
+  });
+
+  it('withdraws an unused skill pattern that waits for the team once the newest run no longer has the skill', async () => {
+    const patterns = new Patterns();
+    const withSkill = cheap().map((each) => ({
+      ...each,
+      skills: ['grafana'],
+      skillsRead: [],
+    }));
+
+    await detection({ patterns, runs: { station_build: withSkill } }).sweep();
+    const found = itemAt([...patterns.stored.values()], 0);
+    expect(found?.state).toBe('surfaced');
+
+    await detection({
+      patterns,
+      runs: { station_build: [...withSkill, run(0.3, 0)] },
+    }).sweep();
+
+    expect(patterns.saved.map((each) => [each.id, each.isWithdrawn])).toEqual([
+      [found?.id, true],
+    ]);
+  });
+
+  it('withdraws an unused skill pattern once the newest run no longer has the skill, even when no later run has its reads known', async () => {
+    const patterns = new Patterns();
+    const withSkill = cheap().map((each) => ({
+      ...each,
+      skills: ['grafana'],
+      skillsRead: [],
+    }));
+
+    await detection({ patterns, runs: { station_build: withSkill } }).sweep();
+    const found = itemAt([...patterns.stored.values()], 0);
+    expect(found?.state).toBe('surfaced');
+
+    const unknownAfter = Array.from({ length: 5 }, (_, index) => ({
+      ...run(0.3, -index - 1),
+      skills: [],
+      skillsRead: null,
+    }));
+    await detection({
+      patterns,
+      runs: { station_build: [...withSkill, ...unknownAfter] },
+    }).sweep();
+
+    expect(patterns.stored.size).toBe(0);
+  });
+
+  it('withdraws a watched unused skill pattern once the newest run no longer has the skill', async () => {
+    const patterns = new Patterns();
+    const withSkill = cheap().map((each) => ({
+      ...each,
+      skills: ['grafana'],
+      skillsRead: [],
+    }));
+    const quiet = { ...LINE, enabled: false };
+
+    await detection({
+      patterns,
+      runs: { station_build: withSkill },
+      line: quiet,
+    }).sweep();
+    const found = itemAt([...patterns.stored.values()], 0);
+    expect(found?.state).toBe('watching');
+
+    await detection({
+      patterns,
+      runs: { station_build: [...withSkill, run(0.3, 0)] },
+      line: quiet,
+    }).sweep();
+
+    expect(patterns.stored.size).toBe(0);
+  });
+
+  it('reads further after its fix while the first runs it read do not settle it, up to a cap', async () => {
+    const patterns = new Patterns();
+    const withSkill = cheap().map((each) => ({
+      ...each,
+      skills: ['grafana'],
+      skillsRead: [],
+    }));
+
+    await detection({ patterns, runs: { station_build: withSkill } }).sweep();
+    const found = itemAt([...patterns.stored.values()], 0);
+    if (!found) {
+      throw new Error('no unused skill pattern');
+    }
+    patterns.stored.set(found.key, found.filed({ kind: 'search' }, NOW));
+    const stillUnread = (count: number, from: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        ...run(0.3, -from - index - 1, 'config_new'),
+        taskId: TaskId.of('task_same'),
+        skills: ['grafana'],
+        skillsRead: [],
+      }));
+
+    await detection({
+      patterns,
+      runs: { station_build: withSkill },
+      afterFix: [
+        ...stillUnread(100, 0),
+        { ...run(0.3, -101, 'config_new'), skills: [], skillsRead: [] },
+      ],
+    }).sweep();
+
+    expect(patterns.stored.get(found.key)?.state).toBe('resolved');
+
+    patterns.stored.set(found.key, found.filed({ kind: 'search' }, NOW));
+
+    await detection({
+      patterns,
+      runs: { station_build: withSkill },
+      afterFix: [
+        ...stillUnread(300, 0),
+        { ...run(0.3, -301, 'config_new'), skills: [], skillsRead: [] },
+      ],
+    }).sweep();
+
+    expect(progressOf(patterns.stored.get(found.key))).toEqual({
+      runs: 30,
+      waitingFor: 'another-task',
+    });
   });
 
   it('watches a pattern on a line that does not maintain itself', async () => {
@@ -321,6 +493,49 @@ describe('detecting usage patterns', () => {
       runs: 10,
       waitingFor: 'another-task',
     });
+  });
+
+  it('adds a pattern for each unused skill, and settles one while it still measures the other', async () => {
+    const patterns = new Patterns();
+    const withSkills = (each: UsageRun): UsageRun => ({
+      ...each,
+      skills: ['grafana', 'our-migrations'],
+      skillsRead: [],
+    });
+    const runs = cheap().map(withSkills);
+
+    await detection({ patterns, runs: { station_build: runs } }).sweep();
+
+    expect([...patterns.stored.keys()]).toEqual([
+      'usage:unused-skill:station_build:grafana',
+      'usage:unused-skill:station_build:our-migrations',
+    ]);
+
+    const grafana = patterns.stored.get(
+      'usage:unused-skill:station_build:grafana',
+    );
+    if (!grafana) {
+      throw new Error('no pattern for grafana');
+    }
+    patterns.stored.set(grafana.key, grafana.filed({ kind: 'search' }, NOW));
+    const withoutGrafana = Array.from({ length: 2 }, (_, index) => ({
+      ...run(0.3, -index - 1, 'config_new'),
+      skills: ['our-migrations'],
+      skillsRead: [],
+    }));
+
+    await detection({
+      patterns,
+      runs: { station_build: [...runs, ...withoutGrafana] },
+      afterFix: withoutGrafana,
+    }).sweep();
+
+    expect(patterns.stored.get(grafana.key)?.state).toBe('resolved');
+    expect(
+      valueOf(
+        patterns.stored.get('usage:unused-skill:station_build:our-migrations'),
+      ),
+    ).toBe(42);
   });
 
   it('swallows a version conflict and reports any other failure, and goes on with the next station', async () => {

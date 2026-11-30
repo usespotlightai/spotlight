@@ -1,6 +1,7 @@
 import type {
   LatestRunsRead,
   RunsAfterRead,
+  StationRunsKept,
   StationRunsPlace,
   StationRunUsage,
   StationRunUsagePort,
@@ -11,7 +12,10 @@ import {
   factOfRow,
   type RunFactRow,
 } from '@insights/infrastructure/persistence/drizzle/mappers/run-fact.mapper';
-import { countsForItsStation } from '@insights/infrastructure/persistence/drizzle/readers/insights/run-fact.sql';
+import {
+  countsForItsStation,
+  pricedRun,
+} from '@insights/infrastructure/persistence/drizzle/readers/insights/run-fact.sql';
 import { runFact } from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
@@ -22,7 +26,8 @@ const PAGE_ROWS = 200;
 
 const MAX_PAGES = 5;
 
-const usageOf = (fact: RunFact): StationRunUsage | null => {
+const usageOf = (row: RunFactRow): StationRunUsage | null => {
+  const fact: RunFact = factOfRow(row);
   const label = fact.humanLabel;
 
   if (!label) {
@@ -46,7 +51,30 @@ const usageOf = (fact: RunFact): StationRunUsage | null => {
     model: fact.end.agentConfig.model,
     effort: fact.end.agentConfig.effort,
     agentFingerprint: fact.end.agentFingerprint,
+    skills: fact.end.agentConfig.skills,
+    skillsRead:
+      row.usageRecorded && row.tools ? [...row.tools.skillsRead] : null,
   };
+};
+
+const KEPT: Readonly<
+  Record<
+    StationRunsKept,
+    { readonly where: SQL; readonly kept: (usage: StationRunUsage) => boolean }
+  >
+> = {
+  any: {
+    where: sql`true`,
+    kept: () => true,
+  },
+  priced: {
+    where: sql`${runFact.usageRecorded} and ${pricedRun}`,
+    kept: (usage) => usage.cost !== null,
+  },
+  'reads-known': {
+    where: sql`${runFact.usageRecorded} and ${runFact.tools} is not null`,
+    kept: (usage) => usage.skillsRead !== null,
+  },
 };
 
 type Order = 'newest' | 'oldest';
@@ -82,8 +110,8 @@ interface Paged {
   readonly place: StationRunsPlace;
   readonly count: number;
   readonly order: Order;
+  readonly kept: StationRunsKept;
   readonly where: SQL | undefined;
-  readonly kept: (usage: StationRunUsage) => boolean;
 }
 
 @Injectable()
@@ -101,8 +129,8 @@ export class DrizzleStationRunUsage implements StationRunUsagePort {
         place,
         count: read.count,
         order: 'newest',
+        kept: read.kept,
         where: undefined,
-        kept: (usage) => usage.cost !== null,
       })
     ).reverse();
   }
@@ -115,6 +143,7 @@ export class DrizzleStationRunUsage implements StationRunUsagePort {
       place,
       count: read.count,
       order: 'oldest',
+      kept: read.kept,
       where: and(
         gt(runFact.beganAt, read.after),
         read.otherThan === null
@@ -124,7 +153,6 @@ export class DrizzleStationRunUsage implements StationRunUsagePort {
               ne(runFact.agentFingerprint, read.otherThan),
             ),
       ),
-      kept: (usage) => usage.cost !== null,
     });
   }
 
@@ -142,6 +170,7 @@ export class DrizzleStationRunUsage implements StationRunUsagePort {
             eq(runFact.teamId, read.place.teamId),
             eq(runFact.stationId, read.place.stationId),
             countsForItsStation,
+            KEPT[read.kept].where,
             read.where,
             past ? pastOf(past, read.order) : undefined,
           ),
@@ -150,9 +179,9 @@ export class DrizzleStationRunUsage implements StationRunUsagePort {
         .limit(PAGE_ROWS);
 
       for (const row of rows) {
-        const usage = usageOf(factOfRow(row));
+        const usage = usageOf(row);
 
-        if (usage && read.kept(usage) && found.length < read.count) {
+        if (usage && KEPT[read.kept].kept(usage) && found.length < read.count) {
           found.push(usage);
         }
       }

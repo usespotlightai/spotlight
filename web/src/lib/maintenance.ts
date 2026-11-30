@@ -72,6 +72,7 @@ export const seenOf = (pattern: Pattern): string =>
 
 const DETECTORS: Record<UsageDetector, string> = {
   'cost-outlier': 'Cost outlier',
+  'unused-skill': 'Unused skill',
 };
 
 export const foundByOf = (pattern: Pattern): string =>
@@ -239,7 +240,7 @@ export const filingBlockOf = (detail: PatternDetail): string | null =>
   detail.filingBlock === null ? null : FILING_BLOCKS[detail.filingBlock];
 
 export const PATTERNS_NOTE =
-  'Mistakes that people keep correcting, and stations whose runs cost far more than their own baseline. Open a pattern to file a fix or dismiss it.';
+  'Mistakes that people keep correcting, stations whose runs cost far more than their own baseline, and skills that no run reads. Open a pattern to file a fix or dismiss it.';
 
 export const PATTERN_HEADINGS: readonly NestedHeading[] = [
   { label: 'Pattern', indent: 'edge', size: 'minmax(16rem,3fr)' },

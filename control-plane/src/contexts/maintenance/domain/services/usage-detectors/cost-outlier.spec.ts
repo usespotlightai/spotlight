@@ -1,9 +1,9 @@
 import {
   COST_OUTLIER_RECENT_WITHIN_MS,
   costOutlierFinding,
-  costOutlierSettleScope,
   costOutlierSettling,
 } from '@maintenance/domain/services/usage-detectors/cost-outlier';
+import { settleScopeOf } from '@maintenance/domain/services/usage-detectors/usage-detection';
 import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { UsageRun } from '@maintenance/domain/value-objects/usage-run';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -41,6 +41,8 @@ const run = (
     model: 'claude-sonnet-4-5',
     effort: 'medium',
     agentFingerprint: 'config_old',
+    skills: [],
+    skillsRead: [],
     ...change,
   };
 };
@@ -256,7 +258,7 @@ describe('settling a cost outlier after its fix', () => {
   const FIXED = new Date(NOW.getTime() - 24 * HOUR_MS);
 
   const scopeOf = (finding: UsageFinding, now = NOW) =>
-    costOutlierSettleScope({ finding, fixingSince: FIXED, now });
+    settleScopeOf({ finding, fixingSince: FIXED, now });
 
   const settled = (afterFix: readonly UsageRun[], scope = scopeOf(outlier())) =>
     costOutlierSettling({
