@@ -8,8 +8,12 @@ import {
   replayedAs,
   replayFor,
   searchRunIds,
+  unjudgedAs,
 } from '@replays/domain/replays.fake-spec';
-import { improvedOnBestBefore } from '@replays/domain/services/search-improvement';
+import {
+  improvedOnBestBefore,
+  seedJudgedNone,
+} from '@replays/domain/services/search-improvement';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
@@ -187,6 +191,32 @@ describe('improvedOnBestBefore', () => {
         [seed.outcome()],
         0.05,
       ),
+    ).toBe(false);
+  });
+});
+
+describe('seedJudgedNone', () => {
+  const SEED = ReplayId.of('replay_seed');
+  const seedReplay = () => replayFor(SET, 'replay_seed', 'live', null, true);
+  const search = () => aSearch({ set: SET });
+
+  it('is true once the seed replay finished with no entry judged, as when no task has a change to compare with', () => {
+    expect(
+      seedJudgedNone(search(), SEED, [unjudgedAs(seedReplay()).outcome()]),
+    ).toBe(true);
+  });
+
+  it('is false when the seed judged an entry, did not finish, or the replay is not the seed', () => {
+    const judged = replayedAs(seedReplay(), () => 'completed');
+
+    expect(seedJudgedNone(search(), SEED, [judged.outcome()])).toBe(false);
+    expect(seedJudgedNone(search(), SEED, [seedReplay().outcome()])).toBe(
+      false,
+    );
+    expect(
+      seedJudgedNone(search(), ReplayId.of('replay_other'), [
+        unjudgedAs(seedReplay()).outcome(),
+      ]),
     ).toBe(false);
   });
 });

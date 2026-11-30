@@ -28,10 +28,6 @@ export const acceptedReferenceOf = (
     shownOf,
   );
 
-  if (pushed.length === 0) {
-    return [];
-  }
-
   return [
     ...pushed,
     ...latestShownPerRepository(ran, shownOf).filter(

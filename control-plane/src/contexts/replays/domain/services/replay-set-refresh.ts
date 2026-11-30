@@ -50,6 +50,8 @@ export const isDueForRefresh = (
 export interface Originals {
   readonly outcomes: ReadonlyMap<string, OriginalOutcome>;
   readonly references: ReadonlyMap<string, AcceptedReference>;
+  /** Runs of entries whose pinned reference gives the judge nothing. */
+  readonly unresolved?: ReadonlySet<string>;
 }
 
 interface Pickable {
@@ -85,7 +87,7 @@ const filled = (
 export const refreshOf = (
   set: ReplaySet,
   recent: readonly Replayable[],
-  { outcomes, references }: Originals,
+  { outcomes, references, unresolved = new Set() }: Originals,
   at: Date,
   taskCaused: ReadonlySet<string> = new Set(),
 ): ReplaySetChanges => {
@@ -94,10 +96,30 @@ export const refreshOf = (
       (each) =>
         isTooOld(each.endedAt, at) ||
         taskCaused.has(each.taskId.value) ||
-        !references.has(each.runId.value),
+        !references.has(each.runId.value) ||
+        unresolved.has(each.runId.value),
     )
     .sort((one, other) => one.endedAt.getTime() - other.endedAt.getTime());
-  const kept = set.entries.filter((each) => !retired.includes(each));
+  const repinned = retired
+    .filter(
+      (each) =>
+        unresolved.has(each.runId.value) &&
+        references.has(each.runId.value) &&
+        !isTooOld(each.endedAt, at) &&
+        !taskCaused.has(each.taskId.value),
+    )
+    .map((each) => ({
+      runId: each.runId,
+      taskId: each.taskId,
+      stationId: set.station.stationId,
+      unreplayableReason: null,
+      reason: null,
+      endedAt: each.endedAt,
+    })) satisfies Replayable[];
+  const kept = [
+    ...set.entries.filter((each) => !retired.includes(each)),
+    ...repinned,
+  ];
   const pickable = newestOfEachTask(
     recent.flatMap((run) =>
       run.unreplayableReason === null &&
@@ -124,7 +146,7 @@ export const refreshOf = (
   );
 
   return {
-    add: added.map((each) => each.run),
+    add: [...repinned, ...added.map((each) => each.run)],
     remove: retired.map((each) => each.runId),
     references,
   };

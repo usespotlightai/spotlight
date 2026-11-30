@@ -64,3 +64,28 @@ export const improvedOnBestBefore = (
 
   return isCheaperAtParity(estimate.significance, cost, bestCost);
 };
+
+/**
+ * Whether a search's seed replay ended with no entry judged though some
+ * reached the judge, as when no task of its set has an accepted change the
+ * judge can compare with. Every candidate would then score nothing too.
+ */
+export const seedJudgedNone = (
+  search: Search,
+  replayId: ReplayId,
+  replays: readonly ReplayOutcome[],
+): boolean => {
+  if (!search.seed.replay.is(replayId)) {
+    return false;
+  }
+
+  const seed = replays.find((each) => each.id.equals(replayId));
+
+  return (
+    seed?.current === 'finished' &&
+    seed.entries.every((each) => each.verdict === null) &&
+    seed.entries.some((each) =>
+      each.reasons.some((reason) => reason.code === 'unjudged'),
+    )
+  );
+};

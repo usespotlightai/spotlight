@@ -76,6 +76,18 @@ export class RefreshReplaySets implements PendingJobsPort {
     return this.refresh(setId, null);
   }
 
+  private async unresolvedOf(set: ReplaySet): Promise<ReadonlySet<string>> {
+    const unresolved = new Set<string>();
+
+    for (const entry of set.entries) {
+      if (!(await this.accepted.resolves(entry.reference))) {
+        unresolved.add(entry.runId.value);
+      }
+    }
+
+    return unresolved;
+  }
+
   private async refresh(
     setId: ReplaySetId,
     due: RefreshCutoff | null,
@@ -95,6 +107,7 @@ export class RefreshReplaySets implements PendingJobsPort {
     const originals = {
       outcomes: await this.insights.originalOutcomes(runs),
       references: await this.accepted.referencesOf(runs),
+      unresolved: await this.unresolvedOf(seen),
     };
     const taskCaused = tasksWithTaskCause(
       await this.searches.ofStation(seen.station.stationId),

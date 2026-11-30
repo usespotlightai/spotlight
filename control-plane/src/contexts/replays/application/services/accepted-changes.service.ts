@@ -19,16 +19,27 @@ export class AcceptedChanges {
     const references = new Map<string, AcceptedReference>();
 
     for (const [run, acceptedRun] of accepted) {
-      references.set(
-        run,
-        AcceptedReference.of({
-          run: acceptedRun,
-          stacks: await this.pulled.referenceStacks(acceptedRun),
-        }),
-      );
+      const reference = AcceptedReference.of({
+        run: acceptedRun,
+        stacks: await this.pulled.referenceStacks(acceptedRun),
+      });
+
+      if (await this.of(reference)) {
+        references.set(run, reference);
+      }
     }
 
     return references;
+  }
+
+  /**
+   * Whether a pinned reference still gives the judge a change to compare
+   * with. One that does not (its stacks are gone, or it has no stacks and the
+   * run left no Edit or Write hunks, as when an agent edits through Bash)
+   * would judge every replay of its entry `no-reference`.
+   */
+  async resolves(reference: AcceptedReference): Promise<boolean> {
+    return (await this.of(reference)) !== null;
   }
 
   async of(reference: AcceptedReference): Promise<AcceptedChange | null> {

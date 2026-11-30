@@ -4,7 +4,10 @@ import type {
   Search,
 } from '@replays/domain/aggregates/search.aggregate';
 import { chargeOf } from '@replays/domain/services/replay-charge';
-import { improvedOnBestBefore } from '@replays/domain/services/search-improvement';
+import {
+  improvedOnBestBefore,
+  seedJudgedNone,
+} from '@replays/domain/services/search-improvement';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { RunResult } from '@replays/domain/value-objects/replay-ending';
 import {
@@ -70,6 +73,7 @@ const withReplays = (
     const charge = chargeOf(replay);
     const end = endOf(replay);
     const started = reconciled.replayStarted(replayId);
+    const outcomes = replays.map((each) => each.outcome());
 
     return end && unended
       ? started.recordReplayEndState(
@@ -78,12 +82,8 @@ const withReplays = (
           charge,
           at,
           runIds,
-          improvedOnBestBefore(
-            started,
-            replayId,
-            replays.map((each) => each.outcome()),
-            minGain,
-          ),
+          improvedOnBestBefore(started, replayId, outcomes, minGain),
+          seedJudgedNone(started, replayId, outcomes),
         )
       : started.replaySpent(replayId, charge);
   }, search);

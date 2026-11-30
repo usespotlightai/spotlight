@@ -826,6 +826,7 @@ export class Search extends EventRecorder {
     at: Date,
     runIds: () => RunId,
     improved: boolean,
+    judgedNone = false,
   ): Search {
     const { seed } = this.state;
 
@@ -840,6 +841,9 @@ export class Search extends EventRecorder {
 
       if (this.state.state !== 'seeding') {
         return noted;
+      }
+      if (end === 'finished' && judgedNone) {
+        return noted.cutShort('seed-unjudged', at);
       }
       if (end === 'finished') {
         return noted.searchingAt(at, runIds);

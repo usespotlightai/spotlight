@@ -1,6 +1,10 @@
 import type { ChangeReviewPort } from '@replays/application/ports/change-review.port';
 import type { InsightsPort } from '@replays/application/ports/insights.port';
 import type {
+  JudgedRun,
+  JudgedRunsPort,
+} from '@replays/application/ports/judged-runs.port';
+import type {
   LinesPort,
   NamedStation,
   SearchedStation,
@@ -89,6 +93,7 @@ import type { ReplayRepository } from '@replays/domain/repositories/replay.repos
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
 import type { OriginalOutcome } from '@replays/domain/services/composition';
+import type { JudgedHunk } from '@replays/domain/services/judge-evidence';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { StackStatus } from '@replays/domain/value-objects/change-checks.vo';
 import { ChangeStackId } from '@replays/domain/value-objects/change-stack-id.vo';
@@ -894,16 +899,37 @@ export class FakePulledChanges implements PulledChangesPort {
     return this.pushed.get(run.value) ?? [];
   }
 
-  async hunksOf(): Promise<readonly never[]> {
-    return [];
+  async hunksOf(stacks: readonly string[]): Promise<readonly JudgedHunk[]> {
+    return stacks.map(hunkOf);
+  }
+}
+
+const hunkOf = (id: string): JudgedHunk => ({
+  id,
+  path: `${id}.ts`,
+  header: '@@ -1 +1 @@',
+  lines: ['-before', '+after'],
+});
+
+export class FakeJudgedRuns implements JudgedRunsPort {
+  readonly unchanged = new Set<string>();
+
+  async of(run: RunId): Promise<JudgedRun> {
+    return {
+      title: run.value,
+      description: null,
+      steps: [],
+      hunks: this.unchanged.has(run.value) ? [] : [hunkOf(run.value)],
+      blockedTools: [],
+    };
   }
 }
 
 export const acceptedChangesFor = (
   insights: InsightsPort,
   pulled: PulledChangesPort = new FakePulledChanges(),
-): AcceptedChanges =>
-  new AcceptedChanges({ of: async () => null }, pulled, insights);
+  judged: JudgedRunsPort = new FakeJudgedRuns(),
+): AcceptedChanges => new AcceptedChanges(judged, pulled, insights);
 
 export const refreshingFor = (
   memory: InMemoryReplays,
