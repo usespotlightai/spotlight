@@ -1035,6 +1035,44 @@ export class Task extends EventRecorder {
         };
   }
 
+  get startsOver(): boolean {
+    return (
+      !this.finished &&
+      !this.onHold &&
+      !this.blocked &&
+      (this.currentRunId !== null || this.session !== null)
+    );
+  }
+
+  startOver(line: LineMap, newNote: NewNote): Task {
+    const station = Task.stationOn(line, this.stationId);
+
+    if (!station.harness) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} is at ${station.name.value}, where no agent runs. There is no run to start over.`,
+      );
+    }
+
+    this.assertNotOnHold('start its run over');
+
+    if (!this.startsOver) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} has no run to start over. It is finished, blocked, or its next run starts fresh already.`,
+      );
+    }
+
+    return this.with({
+      currentRunId: null,
+      session: null,
+      claimedBy: null,
+      runNotStarted: null,
+      ...this.appendNote(newNote, 'passed'),
+      revision: this.revision.next(),
+    })
+      .acknowledgeNotesAt(newNote.at)
+      .detachRun(this.currentRunId);
+  }
+
   assignedOnOpening(candidates: OpeningCandidates, members: TeamMembers): Task {
     const first = [candidates.named, candidates.lineDefault].find(
       (each): each is UserId => each !== null && members.includes(each),

@@ -229,6 +229,7 @@ import { SendChatMessageHandler } from '@work/application/commands/handlers/send
 import { SendMessageHandler } from '@work/application/commands/handlers/send-message.handler';
 import { SendTaskMessageHandler } from '@work/application/commands/handlers/send-task-message.handler';
 import { StartChatHandler } from '@work/application/commands/handlers/start-chat.handler';
+import { StartTaskOverHandler } from '@work/application/commands/handlers/start-task-over.handler';
 import { StartTaskRunHandler } from '@work/application/commands/handlers/start-task-run.handler';
 import { StopChatHandler } from '@work/application/commands/handlers/stop-chat.handler';
 import { StopRunHandler } from '@work/application/commands/handlers/stop-run.handler';
@@ -247,6 +248,7 @@ import { ResolveNoticeCommand } from '@work/application/commands/resolve-notice.
 import { ResumeLineCommand } from '@work/application/commands/resume-line.command';
 import { SendMessageCommand } from '@work/application/commands/send-message.command';
 import { SendTaskMessageCommand } from '@work/application/commands/send-task-message.command';
+import { StartTaskOverCommand } from '@work/application/commands/start-task-over.command';
 import { StartTaskRunCommand } from '@work/application/commands/start-task-run.command';
 import { StopRunCommand } from '@work/application/commands/stop-run.command';
 import { UseToolCommand } from '@work/application/commands/use-tool.command';
@@ -2878,6 +2880,15 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     LineLoader,
     DispatchTask,
     TRANSACTION,
+  ]),
+
+  ...bindCommandHandler(StartTaskOverCommand, StartTaskOverHandler, [
+    TASK_REPOSITORY,
+    LineLoader,
+    DispatchTask,
+    TRANSACTION,
+    CLOCK,
+    SANDBOX_RETIREMENT,
   ]),
 
   ...bindCommandHandler(StopRunCommand, StopRunHandler, [

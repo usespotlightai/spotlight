@@ -247,3 +247,25 @@ export const placed = (
 
   return [...rest.slice(0, at), landed, ...rest.slice(at)];
 };
+
+const DRIFTED: Record<Task['configurationChanged'][number], string> = {
+  image: 'its runner image',
+  setup: 'a repository’s setup',
+  prompt: 'the station’s prompt',
+};
+
+export const configurationChangedNote = (
+  changed: Task['configurationChanged'],
+): string | null => {
+  if (changed.length === 0) {
+    return null;
+  }
+
+  const parts = changed.map((each) => DRIFTED[each]);
+  const named =
+    parts.length === 1
+      ? parts[0]
+      : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
+
+  return `The line’s configuration changed since this run started: ${named}. Answering continues the old run. Start over to use the new configuration.`;
+};

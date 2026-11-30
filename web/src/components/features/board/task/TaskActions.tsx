@@ -1,6 +1,7 @@
-import { MoreHorizontal, Trash } from 'lucide-react';
+import { MoreHorizontal, RotateCcw, Trash } from 'lucide-react';
 import { useState } from 'react';
 
+import { StartOverDialog } from '@/components/features/runs/StartOverDialog';
 import { ShortcutKeys } from '@/components/shared/shortcut/ShortcutKeys';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,14 +20,27 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useCommands } from '@/hooks/useCommands';
 
+type StartsOver = {
+  teamId: string;
+  taskId: string;
+  station: string;
+};
+
 type TaskActionsProps = {
   title: string;
   running: boolean;
+  startsOver?: StartsOver | null;
   onDelete: () => void;
 };
 
-export function TaskActions({ title, running, onDelete }: TaskActionsProps) {
+export function TaskActions({
+  title,
+  running,
+  startsOver = null,
+  onDelete,
+}: TaskActionsProps) {
   const [confirming, setConfirming] = useState(false);
+  const [startingOver, setStartingOver] = useState(false);
   useCommands([{ id: 'task.delete', run: () => setConfirming(true) }]);
 
   return (
@@ -40,6 +54,15 @@ export function TaskActions({ title, running, onDelete }: TaskActionsProps) {
         </DropdownMenuTrigger>
 
         <DropdownMenuContent align="start" sideOffset={6} className="min-w-44">
+          {startsOver && (
+            <DropdownMenuItem
+              closeOnClick
+              onClick={() => setStartingOver(true)}
+            >
+              <RotateCcw className="size-3.5" aria-hidden />
+              Start the run over
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem closeOnClick onClick={() => setConfirming(true)}>
             <Trash className="size-3.5" aria-hidden />
             Delete task
@@ -70,6 +93,16 @@ export function TaskActions({ title, running, onDelete }: TaskActionsProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {startsOver && (
+        <StartOverDialog
+          teamId={startsOver.teamId}
+          taskId={startsOver.taskId}
+          station={startsOver.station}
+          open={startingOver}
+          onOpenChange={setStartingOver}
+        />
+      )}
     </>
   );
 }

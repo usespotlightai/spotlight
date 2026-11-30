@@ -3012,6 +3012,19 @@ describe('Task, its revision', () => {
     );
     expect(() => TaskRevision.of(-1)).toThrow(InvalidTaskRevisionError);
   });
+
+  it('says the task did not move when the revision named is not its own', () => {
+    expect(() => added().assertRevision(TaskRevision.of(11))).toThrow(
+      'was not moved. The move was based on revision 11, and the task is at revision 0. The task has not reached that revision yet.',
+    );
+    expect(
+      () =>
+        added()
+          .assignRun(RUN, LINE)
+          .finishHere(RUN, LINE, newNote)
+          .assertRevision(TaskRevision.of(0)).revision,
+    ).toThrow('It has moved since then.');
+  });
 });
 
 describe('Task and the happenings received while it has a current run', () => {
@@ -3472,5 +3485,80 @@ describe('Task, the station of its notes', () => {
 
     expect(passed.stationId).toEqual(SPEC);
     expect(passed.notes[passed.notes.length - 1].stationId).toEqual(HERE);
+  });
+});
+
+describe('Task started over on the line’s current configuration', () => {
+  const asking = () =>
+    added()
+      .assignRun(RUN, LINE)
+      .recordSession(RUN, HarnessSession.of('session_1'), RunnerId.of('r_1'))
+      .askedBy({ ...newNote, voice: Voice.station(RUN) }, RUN);
+  const startNote = {
+    ...newNote,
+    line: LINE,
+    body: TaskNoteBody.startedOver(StationName.of('Triage')),
+  };
+
+  it('lets go of the run it waits on and its session, so the next run starts fresh at the same station', () => {
+    const waiting = asking();
+    waiting.pullEvents();
+
+    const started = waiting.startOver(LINE, startNote);
+
+    expect(started.stationId).toEqual(HERE);
+    expect(started.running).toBe(false);
+    expect(started.session).toBeNull();
+    expect(started.claimedBy).toBeNull();
+    expect(started.awaitingReview).toBe(false);
+    expect(started.wantsRun(LINE)).toBe(true);
+    expect(started.revision.value).toBe(waiting.revision.value + 1);
+    expect(lastOf(started)?.body.value).toContain(
+      'does not continue the earlier run’s conversation',
+    );
+  });
+
+  it('stops a run that is still working, so a fresh one takes its place', () => {
+    const working = added().assignRun(RUN, LINE);
+    working.pullEvents();
+    const started = working.startOver(LINE, startNote);
+
+    expect(started.running).toBe(false);
+    expect(
+      started
+        .pullEvents()
+        .filter((each) => each instanceof TaskRunDetached)
+        .map((each) => each.runId),
+    ).toEqual([RUN]);
+  });
+
+  it('has nothing to start over before any run worked it', () => {
+    expect(added().startsOver).toBe(false);
+    expect(() => added().startOver(LINE, startNote)).toThrow(
+      InvalidTaskTransitionError,
+    );
+  });
+
+  it('is not started over at a station where no agent runs', () => {
+    const backlog = Task.rehydrate({
+      ...asking(),
+      stationId: StationId.of('station_0'),
+    });
+
+    expect(() => backlog.startOver(LINE, startNote)).toThrow(
+      'where no agent runs',
+    );
+  });
+
+  it('is not started over once finished', () => {
+    const finished = added()
+      .assignRun(RUN, LINE)
+      .recordSession(RUN, HarnessSession.of('session_1'), RunnerId.of('r_1'))
+      .finishHere(RUN, LINE, { ...newNote, voice: Voice.station(RUN) });
+
+    expect(finished.startsOver).toBe(false);
+    expect(() => finished.startOver(LINE, startNote)).toThrow(
+      InvalidTaskTransitionError,
+    );
   });
 });

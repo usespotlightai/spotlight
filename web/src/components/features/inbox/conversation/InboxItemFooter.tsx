@@ -1,5 +1,6 @@
 import { InboxComposer } from '@/components/features/inbox/conversation/InboxComposer';
 import { ClosedTaskComposer } from '@/components/features/runs/ClosedTaskComposer';
+import { ConfigurationChangedNotice } from '@/components/features/runs/ConfigurationChangedNotice';
 import { RunNotStartedNotice } from '@/components/features/runs/RunNotStartedNotice';
 import { useTaskStation } from '@/hooks/api/useTaskStation';
 import { answerPlaceholder, followed, type InboxItem } from '@/lib/inbox';
@@ -55,6 +56,13 @@ export function InboxItemFooter({
             taskId={item.taskId}
             station={station.name}
             harness={task.runNotStarted.harness}
+          />
+        ) : null}
+        {station && task ? (
+          <ConfigurationChangedNotice
+            teamId={item.teamId}
+            task={task}
+            station={station.name}
           />
         ) : null}
         <InboxComposer
