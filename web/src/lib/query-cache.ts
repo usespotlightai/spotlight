@@ -23,7 +23,12 @@ const OWNER_KEY = 'spotlight:query-cache-owner';
 
 export const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-const QUERY_RESULT_SHAPE_VERSION = 1;
+// 2: drops caches that saved a proxy's error page as data (QA R5-26).
+const QUERY_RESULT_SHAPE_VERSION = 2;
+
+// Opening IndexedDB waits while another tab holds a connection that blocks it.
+// Past this, the app starts with a fresh cache instead of a blank page.
+const RESTORE_WAIT_MS = 3000;
 
 const RESTORED_JOURNALS = 8;
 
@@ -65,20 +70,97 @@ export const withJournals = (
     },
   };
 
+// Every answer worth keeping is an object or a list. Anything else (a string,
+// most likely an error page taken for data) is not saved, and not restored.
+const isKeepable = (data: unknown): boolean =>
+  typeof data === 'object' && data !== null;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+const isKeptQuery = (query: unknown): boolean =>
+  isRecord(query) &&
+  Array.isArray(query.queryKey) &&
+  isRecord(query.state) &&
+  query.state.status === 'success' &&
+  isKeepable(query.state.data);
+
+export const isRestorable = (client: unknown): boolean => {
+  const state = isRecord(client) ? client.clientState : undefined;
+  return (
+    isRecord(state) &&
+    Array.isArray(state.queries) &&
+    state.queries.every(isKeptQuery) &&
+    (state.mutations === undefined || Array.isArray(state.mutations))
+  );
+};
+
+const TIMED_OUT = Symbol('timed out');
+
+const within = <T>(
+  work: Promise<T>,
+  ms: number,
+): Promise<T | typeof TIMED_OUT> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    work,
+    new Promise<typeof TIMED_OUT>((resolve) => {
+      timer = setTimeout(() => resolve(TIMED_OUT), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+};
+
+// Restores the saved cache, or starts fresh: when the store does not answer in
+// time, and when what it holds does not read back or has the wrong shape. A
+// bad cache is removed, so it cannot break the next load as well.
+export const restoreSafely = async (
+  restore: () => Promise<PersistedClient | undefined>,
+  discard: () => Promise<void>,
+  waitMs = RESTORE_WAIT_MS,
+): Promise<PersistedClient | undefined> => {
+  const dropSaved = async () => {
+    await within(
+      discard().catch(() => undefined),
+      waitMs,
+    );
+    return undefined;
+  };
+
+  let restored: PersistedClient | undefined | typeof TIMED_OUT;
+  try {
+    restored = await within(restore(), waitMs);
+  } catch {
+    return dropSaved();
+  }
+
+  if (restored === TIMED_OUT) {
+    return undefined;
+  }
+  if (restored === undefined || isRestorable(restored)) {
+    return restored;
+  }
+  return dropSaved();
+};
+
+const discardSavedCache = async () => {
+  await Promise.all([cachePersister.removeClient(), storedJournals.forget()]);
+};
+
 const persister = {
   ...cachePersister,
-  restoreClient: async () => {
-    const [client, journals] = await Promise.all([
-      cachePersister.restoreClient(),
-      storedJournals.recent(RESTORED_JOURNALS),
-    ]);
-    return withJournals(client, journals);
-  },
+  restoreClient: () =>
+    restoreSafely(async () => {
+      const [client, journals] = await Promise.all([
+        cachePersister.restoreClient(),
+        storedJournals.recent(RESTORED_JOURNALS),
+      ]);
+      return withJournals(client, journals);
+    }, discardSavedCache),
 };
 
 const shouldPersistQuery = (query: Query): boolean =>
   query.meta?.persist !== false &&
-  query.state.data !== null &&
+  isKeepable(query.state.data) &&
   defaultShouldDehydrateQuery(query);
 
 export const persistOptions = (
@@ -142,10 +224,8 @@ const forgetOwner = () => {
 
 export const forgetQueryCache = async (): Promise<void> => {
   forgetOwner();
-  await storedJournals.forget();
-  try {
-    await persister.removeClient();
-  } catch {
-    return;
-  }
+  await within(
+    discardSavedCache().catch(() => undefined),
+    RESTORE_WAIT_MS,
+  );
 };

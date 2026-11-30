@@ -8,6 +8,7 @@ import { BrowserRouter } from 'react-router';
 import { Toaster } from '@/components/ui/toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { storedTheme } from '@/hooks/useTheme';
+import { checkAnswers } from '@/lib/api-client';
 import { client } from '@/lib/api/client.gen';
 import { desktopApp, frameWindow } from '@/lib/desktop';
 import {
@@ -44,6 +45,7 @@ refuseStrayFileDrops();
 frameWindow();
 desktopApp()?.setTheme?.(storedTheme());
 
+checkAnswers(client);
 client.interceptors.error.use(withSentRequest);
 client.interceptors.error.use(withGatewayErrorReported);
 
