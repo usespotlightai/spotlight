@@ -50,7 +50,6 @@ export function WorthImprovingList({
   return (
     <InsightsCard
       flat
-      scrolls
       title="Stations worth improving"
       description={STATIONS_WORTH_IMPROVING_NOTE}
     >
