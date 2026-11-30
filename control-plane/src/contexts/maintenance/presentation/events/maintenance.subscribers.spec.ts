@@ -6,6 +6,7 @@ import type { RecordCorrections } from '@maintenance/application/services/record
 import { maintenanceSubscribers } from '@maintenance/presentation/events/maintenance.subscribers';
 import type { LineChangedIntegrationEvent } from '@shared-kernel/application/integration-events/line-changed.integration-event';
 import type { ReviewCommentReceivedIntegrationEvent } from '@shared-kernel/application/integration-events/review-comment-received.integration-event';
+import type { ReviewSubmittedIntegrationEvent } from '@shared-kernel/application/integration-events/review-submitted.integration-event';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { describe, expect, it, vi } from 'vitest';
@@ -66,6 +67,64 @@ describe('maintenance recording review comments', () => {
     await subscriber.handle(byBot, anOutboxRecord());
 
     expect(commented).not.toHaveBeenCalled();
+  });
+});
+
+const REVIEW: ReviewSubmittedIntegrationEvent = {
+  kind: 'github.review-submitted.v1',
+  workspaceId: 'ws_1',
+  pullRequest: 'https://github.com/acme/api/pull/7',
+  reviewId: 900,
+  state: 'changes-requested',
+  body: 'The README must list every page and endpoint',
+  login: 'grace',
+  byBot: false,
+  outside: false,
+  submittedAt: '2026-11-20T10:00:00.000Z',
+};
+
+const recordingReviews = () => {
+  const reviewed = vi.fn(async () => {});
+  const subscriber = maintenanceSubscribers(
+    partial<RecordCorrections>({ reviewed }),
+    partial<GroupCorrections>({}),
+    partial<FollowThrough>({}),
+    partial<PatternReactions>({}),
+    partial<EraseMaintenance>({}),
+  ).find((each) => each.name === 'maintenance.record-correction-from-review');
+
+  if (!subscriber) {
+    throw new Error('nobody records a submitted review');
+  }
+
+  return { subscriber, reviewed };
+};
+
+describe('maintenance recording submitted reviews', () => {
+  it('records what a person wrote in a review', async () => {
+    const { subscriber, reviewed } = recordingReviews();
+
+    await subscriber.handle(REVIEW, anOutboxRecord());
+
+    expect(reviewed).toHaveBeenCalledWith(
+      expect.objectContaining({
+        repository: 'acme/api',
+        reviewId: 900,
+        body: REVIEW.body,
+        outside: false,
+        at: new Date('2026-11-20T10:00:00.000Z'),
+      }),
+    );
+  });
+
+  it('leaves out a review a bot submitted', async () => {
+    const { subscriber, reviewed } = recordingReviews();
+
+    const byBot: ReviewSubmittedIntegrationEvent = { ...REVIEW, byBot: true };
+
+    await subscriber.handle(byBot, anOutboxRecord());
+
+    expect(reviewed).not.toHaveBeenCalled();
   });
 });
 

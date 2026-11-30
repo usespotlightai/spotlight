@@ -6,6 +6,10 @@ import { PullRequestPushed } from '@github/domain/events/pull-request-pushed.eve
 import { PullRequestReopened } from '@github/domain/events/pull-request-reopened.event';
 import { PullRequestRevertMerged } from '@github/domain/events/pull-request-revert-merged.event';
 import {
+  type ReviewSaid,
+  PullRequestReviewSubmitted,
+} from '@github/domain/events/pull-request-review-submitted.event';
+import {
   PullRequestUpdated,
   type UpdatedPullRequest,
 } from '@github/domain/events/pull-request-updated.event';
@@ -452,15 +456,32 @@ export class PullRequest extends EventRecorder {
     return updated;
   }
 
-  recordReview(review: PullRequestReview): PullRequest {
+  recordReview(
+    review: PullRequestReview,
+    said: ReviewSaid | null = null,
+  ): PullRequest {
     if (this.props.reviews.some((each) => each.id === review.id)) {
       return this;
     }
 
-    return this.withEvent({
+    const recorded = this.withEvent({
       ...this.props,
       reviews: [...this.props.reviews, review],
     });
+
+    return said && nonEmpty(said.body.trim())
+      ? recorded.noticed(
+          new PullRequestReviewSubmitted(this.workspaceId, this.url, {
+            id: review.id,
+            state: review.state,
+            body: said.body,
+            login: review.login,
+            byBot: review.byBot,
+            outside: said.outside,
+            submittedAt: review.at,
+          }),
+        )
+      : recorded;
   }
 
   closedBy(closing: PullRequestClosing): PullRequest {

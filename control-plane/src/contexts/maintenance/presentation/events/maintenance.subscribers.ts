@@ -31,6 +31,10 @@ import {
   type ReviewCommentReceivedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/review-comment-received.integration-event';
 import {
+  REVIEW_SUBMITTED,
+  type ReviewSubmittedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/review-submitted.integration-event';
+import {
   TASK_ACTED_ON,
   type TaskActedOnIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-acted-on.integration-event';
@@ -147,6 +151,29 @@ export const maintenanceSubscribers = (
         outside: event.outside,
         at: nonEmpty(event.writtenAt)
           ? new Date(event.writtenAt)
+          : record.recordedAt,
+      });
+    },
+  ),
+  subscribing<ReviewSubmittedIntegrationEvent>(
+    'maintenance.record-correction-from-review',
+    [REVIEW_SUBMITTED],
+    async (event, record) => {
+      const repository = PullRequestUrl.of(event.pullRequest).repository;
+
+      if (event.byBot || !repository) {
+        return;
+      }
+
+      await recording.reviewed({
+        workspaceId: WorkspaceId.of(event.workspaceId),
+        pullRequest: event.pullRequest,
+        repository: repository.value,
+        reviewId: event.reviewId,
+        body: event.body,
+        outside: event.outside,
+        at: nonEmpty(event.submittedAt)
+          ? new Date(event.submittedAt)
           : record.recordedAt,
       });
     },
