@@ -1,0 +1,6 @@
+vite v5.4.11 building for production...
+x Build failed in 98ms
+error during build:
+[vite:esbuild] Transform failed with 1 error:
+/work/web/src/main.ts:3:7: ERROR: Expected ";" but found "x"
+    at failureErrorWithLog (/work/web/node_modules/esbuild/lib/main.js:1472:15)

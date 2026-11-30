@@ -1,0 +1,8 @@
+npm ERR! code E404
+npm ERR! 404 Not Found - GET https://registry.npmjs.org/left-padd - Not found
+npm ERR! 404
+npm ERR! 404  'left-padd@*' is not in this registry.
+npm ERR! 404
+npm ERR! 404 Note that you can also install from a
+npm ERR! 404 tarball, folder, http url, or git url.
+npm ERR! A complete log of this run can be found in: /root/.npm/_logs/2026-11-29T08_12_44_000Z-debug-0.log

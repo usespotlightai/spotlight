@@ -163,3 +163,11 @@ export interface CheckCorrectionsDto {
   readonly setups: Readonly<Record<string, string>>;
   readonly corrections: readonly CheckCorrectionDto[];
 }
+
+export interface RunDigestsRebuildDto {
+  readonly read: number;
+  readonly digested: number;
+  readonly unreadable: number;
+  readonly undigestible: number;
+  readonly next: string | null;
+}

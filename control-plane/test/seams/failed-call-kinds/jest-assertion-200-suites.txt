@@ -1,0 +1,248 @@
+> api@1.0.0 test
+> jest
+
+PASS src/case-0.test.js (1.0 s)
+PASS src/case-1.test.js (2.1 s)
+PASS src/case-2.test.js (3.2 s)
+PASS src/case-3.test.js (4.3 s)
+PASS src/case-4.test.js (5.4 s)
+PASS src/case-5.test.js (6.5 s)
+PASS src/case-6.test.js (7.6 s)
+PASS src/case-7.test.js (8.0 s)
+PASS src/case-8.test.js (9.1 s)
+PASS src/case-9.test.js (1.2 s)
+PASS src/case-10.test.js (2.3 s)
+PASS src/case-11.test.js (3.4 s)
+PASS src/case-12.test.js (4.5 s)
+PASS src/case-13.test.js (5.6 s)
+PASS src/case-14.test.js (6.0 s)
+PASS src/case-15.test.js (7.1 s)
+PASS src/case-16.test.js (8.2 s)
+PASS src/case-17.test.js (9.3 s)
+PASS src/case-18.test.js (1.4 s)
+PASS src/case-19.test.js (2.5 s)
+PASS src/case-20.test.js (3.6 s)
+PASS src/case-21.test.js (4.0 s)
+PASS src/case-22.test.js (5.1 s)
+PASS src/case-23.test.js (6.2 s)
+PASS src/case-24.test.js (7.3 s)
+PASS src/case-25.test.js (8.4 s)
+PASS src/case-26.test.js (9.5 s)
+PASS src/case-27.test.js (1.6 s)
+PASS src/case-28.test.js (2.0 s)
+PASS src/case-29.test.js (3.1 s)
+PASS src/case-30.test.js (4.2 s)
+PASS src/case-31.test.js (5.3 s)
+PASS src/case-32.test.js (6.4 s)
+PASS src/case-33.test.js (7.5 s)
+PASS src/case-34.test.js (8.6 s)
+PASS src/case-35.test.js (9.0 s)
+PASS src/case-36.test.js (1.1 s)
+PASS src/case-37.test.js (2.2 s)
+PASS src/case-38.test.js (3.3 s)
+PASS src/case-39.test.js (4.4 s)
+PASS src/case-40.test.js (5.5 s)
+PASS src/case-41.test.js (6.6 s)
+PASS src/case-42.test.js (7.0 s)
+PASS src/case-43.test.js (8.1 s)
+PASS src/case-44.test.js (9.2 s)
+PASS src/case-45.test.js (1.3 s)
+PASS src/case-46.test.js (2.4 s)
+PASS src/case-47.test.js (3.5 s)
+PASS src/case-48.test.js (4.6 s)
+PASS src/case-49.test.js (5.0 s)
+PASS src/case-50.test.js (6.1 s)
+PASS src/case-51.test.js (7.2 s)
+PASS src/case-52.test.js (8.3 s)
+PASS src/case-53.test.js (9.4 s)
+PASS src/case-54.test.js (1.5 s)
+PASS src/case-55.test.js (2.6 s)
+PASS src/case-56.test.js (3.0 s)
+PASS src/case-57.test.js (4.1 s)
+PASS src/case-58.test.js (5.2 s)
+PASS src/case-59.test.js (6.3 s)
+PASS src/case-60.test.js (7.4 s)
+PASS src/case-61.test.js (8.5 s)
+PASS src/case-62.test.js (9.6 s)
+PASS src/case-63.test.js (1.0 s)
+PASS src/case-64.test.js (2.1 s)
+PASS src/case-65.test.js (3.2 s)
+PASS src/case-66.test.js (4.3 s)
+PASS src/case-67.test.js (5.4 s)
+PASS src/case-68.test.js (6.5 s)
+PASS src/case-69.test.js (7.6 s)
+PASS src/case-70.test.js (8.0 s)
+PASS src/case-71.test.js (9.1 s)
+PASS src/case-72.test.js (1.2 s)
+PASS src/case-73.test.js (2.3 s)
+PASS src/case-74.test.js (3.4 s)
+PASS src/case-75.test.js (4.5 s)
+PASS src/case-76.test.js (5.6 s)
+PASS src/case-77.test.js (6.0 s)
+PASS src/case-78.test.js (7.1 s)
+PASS src/case-79.test.js (8.2 s)
+PASS src/case-80.test.js (9.3 s)
+PASS src/case-81.test.js (1.4 s)
+PASS src/case-82.test.js (2.5 s)
+PASS src/case-83.test.js (3.6 s)
+PASS src/case-84.test.js (4.0 s)
+PASS src/case-85.test.js (5.1 s)
+PASS src/case-86.test.js (6.2 s)
+PASS src/case-87.test.js (7.3 s)
+PASS src/case-88.test.js (8.4 s)
+PASS src/case-89.test.js (9.5 s)
+PASS src/case-90.test.js (1.6 s)
+PASS src/case-91.test.js (2.0 s)
+PASS src/case-92.test.js (3.1 s)
+PASS src/case-93.test.js (4.2 s)
+PASS src/case-94.test.js (5.3 s)
+PASS src/case-95.test.js (6.4 s)
+PASS src/case-96.test.js (7.5 s)
+PASS src/case-97.test.js (8.6 s)
+PASS src/case-98.test.js (9.0 s)
+PASS src/case-99.test.js (1.1 s)
+FAIL src/sum.test.js
+  ● sum › adds
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: 5
+
+      2 | 
+      3 | test('adds', () => {
+    > 4 |   expect(sum(1, 1)).toBe(3);
+        |                     ^
+      5 | });
+
+      at Object.toBe (src/sum.test.js:4:21)
+
+PASS src/case-100.test.js
+PASS src/case-101.test.js
+PASS src/case-102.test.js
+PASS src/case-103.test.js
+PASS src/case-104.test.js
+PASS src/case-105.test.js
+PASS src/case-106.test.js
+PASS src/case-107.test.js
+PASS src/case-108.test.js
+PASS src/case-109.test.js
+PASS src/case-110.test.js
+PASS src/case-111.test.js
+PASS src/case-112.test.js
+PASS src/case-113.test.js
+PASS src/case-114.test.js
+PASS src/case-115.test.js
+PASS src/case-116.test.js
+PASS src/case-117.test.js
+PASS src/case-118.test.js
+PASS src/case-119.test.js
+PASS src/case-120.test.js
+PASS src/case-121.test.js
+PASS src/case-122.test.js
+PASS src/case-123.test.js
+PASS src/case-124.test.js
+PASS src/case-125.test.js
+PASS src/case-126.test.js
+PASS src/case-127.test.js
+PASS src/case-128.test.js
+PASS src/case-129.test.js
+PASS src/case-130.test.js
+PASS src/case-131.test.js
+PASS src/case-132.test.js
+PASS src/case-133.test.js
+PASS src/case-134.test.js
+PASS src/case-135.test.js
+PASS src/case-136.test.js
+PASS src/case-137.test.js
+PASS src/case-138.test.js
+PASS src/case-139.test.js
+PASS src/case-140.test.js
+PASS src/case-141.test.js
+PASS src/case-142.test.js
+PASS src/case-143.test.js
+PASS src/case-144.test.js
+PASS src/case-145.test.js
+PASS src/case-146.test.js
+PASS src/case-147.test.js
+PASS src/case-148.test.js
+PASS src/case-149.test.js
+PASS src/case-150.test.js
+PASS src/case-151.test.js
+PASS src/case-152.test.js
+PASS src/case-153.test.js
+PASS src/case-154.test.js
+PASS src/case-155.test.js
+PASS src/case-156.test.js
+PASS src/case-157.test.js
+PASS src/case-158.test.js
+PASS src/case-159.test.js
+PASS src/case-160.test.js
+PASS src/case-161.test.js
+PASS src/case-162.test.js
+PASS src/case-163.test.js
+PASS src/case-164.test.js
+PASS src/case-165.test.js
+PASS src/case-166.test.js
+PASS src/case-167.test.js
+PASS src/case-168.test.js
+PASS src/case-169.test.js
+PASS src/case-170.test.js
+PASS src/case-171.test.js
+PASS src/case-172.test.js
+PASS src/case-173.test.js
+PASS src/case-174.test.js
+PASS src/case-175.test.js
+PASS src/case-176.test.js
+PASS src/case-177.test.js
+PASS src/case-178.test.js
+PASS src/case-179.test.js
+PASS src/case-180.test.js
+PASS src/case-181.test.js
+PASS src/case-182.test.js
+PASS src/case-183.test.js
+PASS src/case-184.test.js
+PASS src/case-185.test.js
+PASS src/case-186.test.js
+PASS src/case-187.test.js
+PASS src/case-188.test.js
+PASS src/case-189.test.js
+PASS src/case-190.test.js
+PASS src/case-191.test.js
+PASS src/case-192.test.js
+PASS src/case-193.test.js
+PASS src/case-194.test.js
+PASS src/case-195.test.js
+PASS src/case-196.test.js
+PASS src/case-197.test.js
+PASS src/case-198.test.js
+PASS src/case-199.test.js
+
+Summary of all failing tests
+FAIL src/sum.test.js
+  ● sum › adds
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: 5
+
+      2 | 
+      3 | test('adds', () => {
+    > 4 |   expect(sum(1, 1)).toBe(3);
+        |                     ^
+      5 | });
+
+      at Object.toBe (src/sum.test.js:4:21)
+
+
+Test Suites: 1 failed, 200 passed, 201 total
+Tests:       1 failed, 400 passed, 401 total
+Snapshots:   0 total
+Time:        20.100 s
+Ran all test suites.
+npm error Lifecycle script `test` failed with error:
+npm error code 1
+npm error path /work/api
+npm error command failed
+npm error command sh -c jest

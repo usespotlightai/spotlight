@@ -1,0 +1,8 @@
+==================================== ERRORS ====================================
+_____________________ ERROR collecting tests/test_a.py ______________________
+ImportError while importing test module '/work/api/tests/test_a.py'.
+E   ModuleNotFoundError: No module named 'foo'
+=========================== short test summary info ============================
+ERROR tests/test_a.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.10s ===============================

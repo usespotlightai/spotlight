@@ -1,5 +1,5 @@
 {
-  "id": "5d9528f7-11ff-453f-a123-ba1fe9636c13",
+  "id": "24fc0e49-fb56-46b8-973e-4d914f90a60c",
   "prevId": "7bb3f8d4-386c-4a90-830e-0fcf3b2b2266",
   "version": "7",
   "dialect": "postgresql",
@@ -11109,6 +11109,156 @@
           "columns": [
             "pattern_id",
             "correction_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.run_digest": {
+      "name": "run_digest",
+      "schema": "",
+      "columns": {
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempt": {
+          "name": "attempt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "team_id": {
+          "name": "team_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "task_id": {
+          "name": "task_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "run_digest_state",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "shape": {
+          "name": "shape",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "failures": {
+          "name": "failures",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "digested_at": {
+          "name": "digested_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "run_digest_recorded_idx": {
+          "name": "run_digest_recorded_idx",
+          "columns": [
+            {
+              "expression": "recorded_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "run_digest_task_idx": {
+          "name": "run_digest_task_idx",
+          "columns": [
+            {
+              "expression": "task_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "run_digest_team_idx": {
+          "name": "run_digest_team_idx",
+          "columns": [
+            {
+              "expression": "team_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "run_digest_workspace_idx": {
+          "name": "run_digest_workspace_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "run_digest_run_id_attempt_pk": {
+          "name": "run_digest_run_id_attempt_pk",
+          "columns": [
+            "run_id",
+            "attempt"
           ]
         }
       },
@@ -23037,6 +23187,15 @@
         "memory"
       ]
     },
+    "public.run_digest_state": {
+      "name": "run_digest_state",
+      "schema": "public",
+      "values": [
+        "digested",
+        "unreadable",
+        "undigestible"
+      ]
+    },
     "public.usage_detector": {
       "name": "usage_detector",
       "schema": "public",
@@ -23045,6 +23204,7 @@
         "unused-skill",
         "hand-off-bounce",
         "checks-after-hand-over",
+        "failing-tool-call",
         "ineffective-memory"
       ]
     },
@@ -23305,8 +23465,7 @@
         "stalled",
         "turned-off",
         "station-gone",
-        "seed-failed",
-        "seed-unjudged"
+        "seed-failed"
       ]
     },
     "public.replay_search_trigger": {

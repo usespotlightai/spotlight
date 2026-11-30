@@ -7,6 +7,7 @@ import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -348,6 +349,76 @@ describe('HandOver', () => {
     expect(saved?.awaitingReview).toBe(false);
     expect(saved?.currentRunId).toBeNull();
     expect(saved?.notes[0]?.body.value).toBe('Pull request opened.');
+  });
+
+  describe('for a task whose pull request closed', () => {
+    const PR = PullRequestUrl.of('https://github.com/acme/widgets/pull/40');
+    const closed = (merged: boolean) =>
+      task()
+        .recordPullRequest(RunId.of('run_1'), PR, NOW, line())
+        .pullRequestClosed(
+          PR,
+          NOW,
+          { line: null, ranksAtHeldMove: [] },
+          merged,
+        );
+
+    it('puts to a person a run that hands it over as done where its pull request was closed without merging, and says why', async () => {
+      await handOver(
+        run(false, { next: 'done', note: 'PR: …/pull/40. Merges cleanly.' }),
+        tasks(closed(false)),
+      );
+
+      expect(saved?.finished).toBe(false);
+      expect(saved?.awaitingReview).toBe(true);
+      expect(saved?.currentRunId).toBeNull();
+      expect(saved?.notes[0]?.body.value).toBe(
+        'The run handed over the task as done. Its pull request https://github.com/acme/widgets/pull/40 was closed without merging, and no open or merged pull request took its place, so the task did not finish. Reopen the pull request, or answer the task to have the station open a new one.',
+      );
+    });
+
+    it('puts it to a person where one repository merged and another’s pull request was closed without merging', async () => {
+      const docs = PullRequestUrl.of('https://github.com/acme/docs/pull/3');
+
+      await handOver(
+        run(false, { next: 'done', note: 'Merged.' }),
+        tasks(
+          closed(true)
+            .recordPullRequest(RunId.of('run_1'), docs, NOW, line())
+            .pullRequestClosed(docs, NOW, { line: null, ranksAtHeldMove: [] }),
+        ),
+      );
+
+      expect(saved?.finished).toBe(false);
+      expect(saved?.notes[0]?.body.value).toContain(
+        'Its pull request https://github.com/acme/docs/pull/3 was closed without merging',
+      );
+    });
+
+    it('finishes it where its pull request merged', async () => {
+      await handOver(
+        run(false, { next: 'done', note: 'Merged.' }),
+        tasks(closed(true)),
+      );
+
+      expect(saved?.finished).toBe(true);
+    });
+
+    it('finishes it where a new pull request is open beside the closed one', async () => {
+      await handOver(
+        run(false, { next: 'done', note: 'Opened #48.' }),
+        tasks(
+          closed(false).recordPullRequest(
+            RunId.of('run_1'),
+            PullRequestUrl.of('https://github.com/acme/widgets/pull/48'),
+            NOW,
+            line(),
+          ),
+        ),
+      );
+
+      expect(saved?.finished).toBe(true);
+    });
   });
 
   it('puts to a person a run that suggests closing the task', async () => {

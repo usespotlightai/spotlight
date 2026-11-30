@@ -1,0 +1,5 @@
+pkg/store/db.go:41:12: Error return value of `rows.Close` is not checked (errcheck)
+	defer rows.Close()
+	          ^
+1 issues:
+* errcheck: 1

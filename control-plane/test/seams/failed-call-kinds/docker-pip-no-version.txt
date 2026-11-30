@@ -1,0 +1,7 @@
+#9 [5/7] RUN pip install -r requirements.txt
+#9 2.311 Collecting reqests==2.0 (from -r requirements.txt (line 3))
+#9 2.902 ERROR: Could not find a version that satisfies the requirement reqests==2.0 (from versions: none)
+#9 2.903 ERROR: No matching distribution found for reqests==2.0
+#9 ERROR: process "/bin/sh -c pip install -r requirements.txt" did not complete successfully: exit code: 1
+------
+ERROR: failed to solve: process "/bin/sh -c pip install -r requirements.txt" did not complete successfully: exit code: 1

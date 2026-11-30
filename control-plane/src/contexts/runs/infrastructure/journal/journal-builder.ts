@@ -4,6 +4,9 @@ import type {
   RunMarks,
   StepChange,
   StepLocation,
+  TrailCall,
+  TrailOutput,
+  TrailSpend,
 } from '@runs/application/contracts/run-journal.contract';
 import type { CalledStep } from '@runs/domain/services/tool-attribution';
 import {
@@ -37,6 +40,12 @@ import {
   backgroundWorkIn,
   type WaitEnded,
 } from '@runs/infrastructure/journal/background-work';
+import {
+  headAndTail,
+  type OutputCut,
+  TRAIL_CUT,
+  trailOutputOf,
+} from '@runs/infrastructure/journal/call-output';
 import {
   controlPlaneFactsOf,
   journalEntryText,
@@ -113,26 +122,21 @@ const USAGE_EVENTS: ReadonlySet<string> = new Set([
 ]);
 
 const DETAIL_LIMIT = 4_000;
-const OUTPUT_HEAD = 1_000;
-const OUTPUT_TAIL = 2_900;
 
-const headAndTail = (output: string): string => {
-  if (output.length <= DETAIL_LIMIT) {
-    return output;
-  }
+const DETAIL_CUT: OutputCut = { limit: DETAIL_LIMIT, head: 1_000, tail: 2_900 };
 
-  const headEnd = output.lastIndexOf('\n', OUTPUT_HEAD - 1) + 1 || OUTPUT_HEAD;
-  const afterLine = output.indexOf('\n', output.length - OUTPUT_TAIL - 1) + 1;
-  const tailStart = Math.max(
-    headEnd,
-    afterLine > 0 && afterLine < output.length
-      ? afterLine
-      : output.length - OUTPUT_TAIL,
-  );
-  const lines = output.slice(headEnd, tailStart).split('\n').length - 1 || 1;
+const trailInput = (text: string | null): string | null =>
+  text === null ? null : text.slice(0, TRAIL_CUT.limit);
 
-  return `${output.slice(0, headEnd)}… ${lines} ${lines === 1 ? 'line' : 'lines'} omitted …\n${output.slice(tailStart)}`;
-};
+interface JournalTrail {
+  readonly steps: number;
+  readonly calls: readonly TrailCall[];
+  readonly spending: readonly TrailSpend[];
+}
+
+const inTimeOrder = <T extends { readonly at: Date }>(
+  readings: readonly T[],
+): T[] => [...readings].sort((a, b) => a.at.getTime() - b.at.getTime());
 
 const priced = (cost: ContextChanged['cost']): Money | null =>
   cost !== undefined && cost.currency !== '' && Money.isCurrency(cost.currency)
@@ -178,19 +182,28 @@ const locationsOf = (
     each.path ? [{ path: each.path, line: each.line ?? null }] : [],
   );
 
-const written = (raw: unknown): string | null => {
+const textOf = (raw: unknown): string | null => {
   if (raw === undefined || raw === null) {
     return null;
   }
   if (typeof raw === 'string') {
-    return raw.slice(0, DETAIL_LIMIT) || null;
+    return raw || null;
   }
 
   try {
-    return JSON.stringify(raw, null, 2).slice(0, DETAIL_LIMIT);
+    return JSON.stringify(raw, null, 2);
   } catch {
     return null;
   }
+};
+
+const written = (raw: unknown): string | null =>
+  textOf(raw)?.slice(0, DETAIL_LIMIT) ?? null;
+
+const trailOutputIn = (raw: unknown): TrailOutput | null => {
+  const text = textOf(raw);
+
+  return text === null ? null : trailOutputOf(text);
 };
 
 interface HookCalled {
@@ -269,9 +282,11 @@ interface Building {
   tool: string | null;
   named: string | null;
   detail: string | null;
+  trailDetail: TrailOutput | null;
   locations: StepLocation[];
   input: string | null;
   output: string | null;
+  trailOutput: TrailOutput | null;
   change: StepChange | null;
   startedAt: Date;
   workingAt: Date | null;
@@ -286,9 +301,11 @@ const bare = (kind: StepKind, text: string, at: Date): Building => ({
   tool: null,
   named: null,
   detail: null,
+  trailDetail: null,
   locations: [],
   input: null,
   output: null,
+  trailOutput: null,
   change: null,
   startedAt: at,
   workingAt: null,
@@ -370,6 +387,7 @@ export class JournalBuilder {
   #spent: SpentReading | null = null;
   #egressEnforcement: EgressEnforcement | null = null;
   readonly #spentBySession = new Map<string, SpentReading>();
+  readonly #spending: TrailSpend[] = [];
   #tokens = Tokens.UNREPORTED;
   #metered = ModelUsage.none();
   #usageUnreadable = false;
@@ -537,7 +555,7 @@ export class JournalBuilder {
         this.means(event.data.entries, at);
         break;
       case 'context.changed':
-        this.cost(event.data, nonEmpty(session) ? session : this.#root);
+        this.cost(event.data, nonEmpty(session) ? session : this.#root, at);
         break;
       case 'turn.ended':
         this.used(event.data.usage);
@@ -618,7 +636,9 @@ export class JournalBuilder {
     step.status = failed === true ? 'failed' : 'completed';
     step.endedAt = event.at;
     step.detail =
-      typeof output === 'string' && output ? headAndTail(output) : null;
+      typeof output === 'string' && output
+        ? headAndTail(output, DETAIL_CUT)
+        : null;
   }
 
   private runnerStep(event: Journalled): Building {
@@ -717,6 +737,8 @@ export class JournalBuilder {
           id,
           named: _named,
           workingAt: _workingAt,
+          trailDetail: _trailDetail,
+          trailOutput: _trailOutput,
           ...step
         }) => ({
           ...step,
@@ -769,6 +791,66 @@ export class JournalBuilder {
               to: step.endedAt.getTime(),
             }) ?? 0),
       ending,
+    };
+  }
+
+  trail(): JournalTrail {
+    this.flushText();
+
+    const positions: number[] = [];
+    let steps = 0;
+
+    for (const step of this.#steps) {
+      positions.push(steps);
+      steps += step.kind === 'message' ? 0 : 1;
+    }
+
+    const own = this.#steps.flatMap((step, index) =>
+      step.kind === 'tool'
+        ? [this.trailCallOf(step, itemAt(positions, index) ?? 0)]
+        : [],
+    );
+    const delegated = [...this.#subagents.values()].flatMap(({ at, journal }) =>
+      journal.trail().calls.map((call) => ({
+        ...call,
+        step: itemAt(positions, at) ?? 0,
+      })),
+    );
+
+    return {
+      steps,
+      calls: [...own, ...delegated].sort(
+        (a, b) => a.startedAt.getTime() - b.startedAt.getTime(),
+      ),
+      spending: this.spending(),
+    };
+  }
+
+  private spending(): TrailSpend[] {
+    return inTimeOrder([
+      ...this.#spending,
+      ...[...this.#subagents.values()].flatMap(({ journal }) =>
+        journal.spending(),
+      ),
+    ]);
+  }
+
+  private trailCallOf(step: Building, position: number): TrailCall {
+    const tool = harnessToolOf(step.named, step.text, step.tool);
+
+    return {
+      step: position,
+      server: tool.server,
+      tool: tool.tool,
+      kind: step.tool,
+      title: step.text,
+      input: trailInput(step.input),
+      output: step.trailDetail ?? step.trailOutput,
+      ending: callEndingOf(
+        step.status,
+        step.id !== null && this.#refused.has(step.id),
+      ),
+      startedAt: step.startedAt,
     };
   }
 
@@ -832,13 +914,16 @@ export class JournalBuilder {
     return this.#usageUnreadable;
   }
 
-  private cost(changed: ContextChanged, session: string): void {
-    this.#spent = {
-      used: changed.used,
-      size: changed.size,
-      cost: priced(changed.cost),
-    };
+  private cost(changed: ContextChanged, session: string, at: Date): void {
+    const cost = priced(changed.cost);
+
+    this.#spent = { used: changed.used, size: changed.size, cost };
     this.#spentBySession.set(session, this.#spent);
+    this.#spending.push({
+      at,
+      session,
+      cost: cost && { amount: cost.amount, currency: cost.currency },
+    });
   }
 
   private means(entries: readonly PlanEntry[], at: Date): void {
@@ -894,6 +979,7 @@ export class JournalBuilder {
       started.locations = locationsOf(call.locations);
       started.input = written(call.input);
       started.output = written(call.output);
+      started.trailOutput = trailOutputIn(call.output);
       started.change = changedOnce(call);
 
       this.#steps.push(started);
@@ -912,6 +998,7 @@ export class JournalBuilder {
       locations: locations.length > 0 ? locations : step.locations,
       input: written(call.input) ?? step.input,
       output: written(call.output) ?? step.output,
+      trailOutput: trailOutputIn(call.output) ?? step.trailOutput,
       change: changedOnce(call) ?? step.change,
       workingAt: step.workingAt ?? (call.status === WORKING ? at : null),
       endedAt:
@@ -933,6 +1020,7 @@ export class JournalBuilder {
       : `${this.#printed.get(output.id) ?? ''}${output.text}`;
     this.#printed.set(output.id, printed);
     step.detail = unfenced(printed).slice(0, DETAIL_LIMIT);
+    step.trailDetail = trailOutputIn(unfenced(printed));
   }
 
   private owns(sessionId: string): boolean {

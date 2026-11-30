@@ -601,8 +601,10 @@ const pullRequestReviewed = (payload: Payload): WebhookEvent[] => {
       id: at(review.id),
       snapshot: snapshotOf(payload),
       state,
+      body: typeof review.body === 'string' ? review.body : '',
       login: text(review.user?.login),
       byBot: review.user?.type === 'Bot',
+      outside: AuthorAssociation.of(text(review.author_association)).isOutside,
       submittedAt: writtenAt(review.submitted_at),
     },
   ];

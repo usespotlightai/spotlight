@@ -439,6 +439,7 @@ import {
 import { TASK_PROPOSAL_READER } from '@work/application/ports/task-proposal-reader.port';
 import { TASK_PULL_REQUEST_SUMMARIES } from '@work/application/ports/task-pull-request-summaries.port';
 import { TASK_READER } from '@work/application/ports/task-reader.port';
+import { TASK_RUN_TRAILS } from '@work/application/ports/task-run-trails.port';
 import {
   TASK_VIEWS,
   type TaskViewsPort,
@@ -714,6 +715,7 @@ import { DrizzleTaskLookupReader } from '@work/infrastructure/persistence/drizzl
 import { DrizzleTaskMessages } from '@work/infrastructure/persistence/drizzle/readers/task-messages.reader';
 import { DrizzleTaskPlacements } from '@work/infrastructure/persistence/drizzle/readers/task-placements.reader';
 import { DrizzleTaskProposalReader } from '@work/infrastructure/persistence/drizzle/readers/task-proposal.reader';
+import { DrizzleTaskRunTrails } from '@work/infrastructure/persistence/drizzle/readers/task-run-trails.reader';
 import { DrizzleTaskWorkspaces } from '@work/infrastructure/persistence/drizzle/readers/task-workspaces.reader';
 import { DrizzleTaskReader } from '@work/infrastructure/persistence/drizzle/readers/task.reader';
 import { DrizzleTracedTaskReader } from '@work/infrastructure/persistence/drizzle/readers/traced-task.reader';
@@ -1231,6 +1233,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   { provide: TRACED_TASK_READER, useClass: DrizzleTracedTaskReader },
 
   { provide: RUN_JOURNAL_READER, useClass: DrizzleRunJournalReader },
+
+  { provide: TASK_RUN_TRAILS, useClass: DrizzleTaskRunTrails },
 
   { provide: ATTACHMENT_READER, useClass: DrizzleAttachmentReader },
   { provide: TASK_LOOKUP_READER, useClass: DrizzleTaskLookupReader },

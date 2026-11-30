@@ -1,0 +1,21 @@
+> api@1.0.0 test
+> jest
+
+PASS src/a.test.js
+FAIL src/db.test.js
+  ● Test suite failed to run
+
+    Cannot find module './db' from 'src/db.test.js'
+
+    > 1 | const db = require("./db");
+        |              ^
+
+      at Resolver.resolveModule (node_modules/jest-resolve/build/resolver.js:324:11)
+
+Test Suites: 1 failed, 1 passed, 2 total
+Tests:       2 passed, 2 total
+Snapshots:   0 total
+Time:        0.812 s
+Ran all test suites.
+npm error code 1
+npm error command sh -c jest

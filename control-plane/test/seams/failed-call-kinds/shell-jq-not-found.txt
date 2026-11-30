@@ -1,0 +1,2 @@
+sh: jq: command not found
+Environment loaded from /work/web/.env

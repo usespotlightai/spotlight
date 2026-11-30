@@ -1237,3 +1237,181 @@ describe('JournalBuilder', () => {
     });
   });
 });
+
+describe('the trail of a journal', () => {
+  it('lists each call with its tool, its ending and its place among the agent steps', () => {
+    const builder = read(
+      said('agent', 'Looking.'),
+      tool({
+        id: 't1',
+        name: 'Bash',
+        kind: 'execute',
+        title: 'npm test',
+        status: 'failed',
+        input: { command: 'npm test' },
+      }),
+      printed('t1', 'Error: Cannot find module "vitest"'),
+      event('plan.changed', { entries: [{ content: 'Fix it' }] }),
+      tool({
+        id: 't2',
+        name: 'mcp__linear__get_issue',
+        title: 'get_issue',
+        status: 'completed',
+      }),
+    );
+    const { steps, calls } = builder.trail();
+
+    expect(steps).toBe(3);
+    expect(calls.map(({ startedAt: _startedAt, ...call }) => call)).toEqual([
+      {
+        step: 0,
+        server: null,
+        tool: 'Bash',
+        kind: 'execute',
+        title: 'npm test',
+        input: JSON.stringify({ command: 'npm test' }, null, 2),
+        output: {
+          head: 'Error: Cannot find module "vitest"',
+          omittedLines: 0,
+          tail: '',
+          failureLines: ['Error: Cannot find module "vitest"'],
+        },
+        ending: 'failed',
+      },
+      {
+        step: 2,
+        server: 'linear',
+        tool: 'get_issue',
+        kind: null,
+        title: 'get_issue',
+        input: null,
+        output: null,
+        ending: 'completed',
+      },
+    ]);
+  });
+
+  it('places a subagent call at the subagent step, and keeps every cost reading with its time and session', () => {
+    const cost = (amount: number) => ({ amount, currency: 'USD' });
+    const builder = read(
+      event('context.changed', { used: 10, size: 200, cost: cost(0.1) }),
+      event('child.changed', { child: 'child_1', title: 'Explore' }),
+      event('tool.changed', {
+        session: 'child_1',
+        id: 't1',
+        name: 'Read',
+        title: 'Read a.ts',
+        status: 'failed',
+      }),
+      event('context.changed', {
+        session: 'child_1',
+        used: 5,
+        size: 200,
+        cost: cost(0.02),
+      }),
+      event('context.changed', { used: 20, size: 200 }),
+    );
+    const { steps, calls, spending } = builder.trail();
+
+    expect(steps).toBe(1);
+    expect(calls.map((each) => [each.step, each.tool, each.ending])).toEqual([
+      [0, 'Read', 'failed'],
+    ]);
+    expect(spending).toEqual([
+      { at: clock(0), session: 'session_1', cost: cost(0.1) },
+      { at: clock(3), session: 'child_1', cost: cost(0.02) },
+      { at: clock(4), session: 'session_1', cost: null },
+    ]);
+  });
+
+  it('cuts the input and output of a call to their head', () => {
+    const builder = read(
+      tool({
+        id: 't1',
+        title: 'a',
+        status: 'failed',
+        input: 'x'.repeat(5_000),
+      }),
+    );
+
+    expect(builder.trail().calls[0]?.input).toHaveLength(2_000);
+  });
+
+  it('keeps the head and the tail of a long output on whole lines, so the error at its end survives', () => {
+    const passing = Array.from(
+      { length: 300 },
+      (_, index) => ` ✓ src/case-${index}.test.ts (3 tests) 12ms`,
+    );
+    const error = 'AssertionError: expected 2 to be 3';
+    const printedOutput = [
+      ...passing,
+      ` FAIL  src/sum.test.ts > adds`,
+      error,
+    ].join('\n');
+    const finished = read(
+      tool({ id: 't1', title: 'npm test', status: 'failed' }),
+      printed('t1', printedOutput),
+    );
+    const returned = read(
+      tool({
+        id: 't1',
+        title: 'npm test',
+        status: 'failed',
+        output: printedOutput,
+      }),
+    );
+
+    expect(printedOutput.length).toBeGreaterThan(4_000);
+    for (const builder of [finished, returned]) {
+      const output = builder.trail().calls[0]?.output;
+      const head = output?.head.split('\n') ?? [];
+      const tail = output?.tail.split('\n') ?? [];
+
+      expect(
+        (output?.head.length ?? 0) + (output?.tail.length ?? 0),
+      ).toBeLessThanOrEqual(2_000);
+      expect(tail[tail.length - 1]).toBe(error);
+      expect(tail[tail.length - 2]).toBe(' FAIL  src/sum.test.ts > adds');
+      expect(head[0]).toBe(passing[0]);
+      expect(
+        [...head, ...tail].filter(
+          (line) =>
+            !passing.includes(line) &&
+            line !== ' FAIL  src/sum.test.ts > adds' &&
+            line !== error,
+        ),
+      ).toEqual([]);
+      expect(head.length + tail.length + (output?.omittedLines ?? 0)).toBe(
+        passing.length + 2,
+      );
+    }
+  });
+
+  it('keeps the failure lines of the whole output, also the ones its cut leaves out', () => {
+    const passing = (from: number) =>
+      Array.from(
+        { length: 150 },
+        (_, index) => `PASS src/case-${from + index}.test.js`,
+      );
+    const printedOutput = [
+      ...passing(0),
+      'FAIL src/sum.test.js',
+      '  ● sum › adds',
+      ...passing(150),
+      'Tests:       1 failed, 300 passed, 301 total',
+    ].join('\n');
+    const [call] = read(
+      tool({ id: 't1', title: 'npm test', status: 'failed' }),
+      printed('t1', printedOutput),
+    ).trail().calls;
+
+    expect(`${call.output?.head}\n${call.output?.tail}`).not.toContain(
+      '● sum › adds',
+    );
+    expect(call.output?.failureLines).toEqual([
+      'FAIL src/sum.test.js',
+      '  ● sum › adds',
+      'Tests:       1 failed, 300 passed, 301 total',
+    ]);
+  });
+});

@@ -1,0 +1,11 @@
+F401 [*] `json` imported but unused
+ --> src/api/views.py:2:8
+  |
+1 | import os
+2 | import json
+  |        ^^^^
+  |
+help: Remove unused import: `json`
+
+Found 1 error.
+[*] 1 fixable with the `--fix` option.

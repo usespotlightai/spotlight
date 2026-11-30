@@ -1,0 +1,2 @@
+sh: tsc: command not found
+Environment loaded from /app/.env

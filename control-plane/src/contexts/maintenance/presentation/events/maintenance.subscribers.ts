@@ -1,4 +1,5 @@
 import type { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
+import type { DigestRuns } from '@maintenance/application/services/digest-runs.service';
 import type { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
 import type { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import type { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
@@ -31,6 +32,14 @@ import {
   type ReviewCommentReceivedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/review-comment-received.integration-event';
 import {
+  REVIEW_SUBMITTED,
+  type ReviewSubmittedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/review-submitted.integration-event';
+import {
+  RUN_USAGE_RECORDED,
+  type RunUsageRecordedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/run-usage-recorded.integration-event';
+import {
   TASK_ACTED_ON,
   type TaskActedOnIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-acted-on.integration-event';
@@ -61,6 +70,7 @@ import {
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -84,6 +94,7 @@ export const maintenanceSubscribers = (
   following: FollowThrough,
   reactions: PatternReactions,
   erasing: EraseMaintenance,
+  digesting: DigestRuns,
 ): readonly DomainEventSubscriber[] => [
   subscribing<TaskNotedIntegrationEvent>(
     'maintenance.record-correction-from-message',
@@ -151,6 +162,29 @@ export const maintenanceSubscribers = (
       });
     },
   ),
+  subscribing<ReviewSubmittedIntegrationEvent>(
+    'maintenance.record-correction-from-review',
+    [REVIEW_SUBMITTED],
+    async (event, record) => {
+      const repository = PullRequestUrl.of(event.pullRequest).repository;
+
+      if (event.byBot || !repository) {
+        return;
+      }
+
+      await recording.reviewed({
+        workspaceId: WorkspaceId.of(event.workspaceId),
+        pullRequest: event.pullRequest,
+        repository: repository.value,
+        reviewId: event.reviewId,
+        body: event.body,
+        outside: event.outside,
+        at: nonEmpty(event.submittedAt)
+          ? new Date(event.submittedAt)
+          : record.recordedAt,
+      });
+    },
+  ),
   subscribing<PullRequestPushedIntegrationEvent>(
     'maintenance.record-correction-from-push',
     [PULL_REQUEST_PUSHED],
@@ -199,6 +233,11 @@ export const maintenanceSubscribers = (
     'maintenance.wake-grouping-on-assist-session-settled',
     [ASSIST_SESSION_SETTLED],
     (event) => grouping.settled({ purpose: event.purpose, key: event.key }),
+  ),
+  subscribing<RunUsageRecordedIntegrationEvent>(
+    'maintenance.digest-run-of-recorded-usage',
+    [RUN_USAGE_RECORDED],
+    (event) => digesting.usageRecorded(RunId.of(event.runId), event.attempt),
   ),
   subscribing<PatternSurfaced>(
     'maintenance.notify-surfaced-pattern',

@@ -8,6 +8,7 @@ import {
   type PullRequestSnapshot,
 } from '@github/domain/aggregates/pull-request.aggregate';
 import type { PullRequestRevertMerged } from '@github/domain/events/pull-request-revert-merged.event';
+import type { ReviewSaid } from '@github/domain/events/pull-request-review-submitted.event';
 import { PullRequestVersionConflictError } from '@github/domain/exceptions/pull-request-version-conflict.error';
 import type { GitHubConnectionRepository } from '@github/domain/repositories/github-connection.repository';
 import type { PullRequestRepository } from '@github/domain/repositories/pull-request.repository';
@@ -65,12 +66,13 @@ export class PullRequestSync {
     pullRequest: string,
     snapshot: PullRequestSnapshot | null,
     review: PullRequestReview,
+    said: ReviewSaid | null = null,
   ): Promise<void> {
     const url = urlOf(pullRequest);
 
     if (url) {
       await this.changing(from, url, snapshot, (known) =>
-        known.recordReview(review),
+        known.recordReview(review, said),
       );
     }
   }

@@ -14,6 +14,7 @@ import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pai
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -29,6 +30,16 @@ export interface ReviewComment {
   readonly body: string;
   readonly path: string;
   readonly lines: { readonly start: number; readonly end: number } | null;
+  readonly outside: boolean;
+  readonly at: Date;
+}
+
+export interface SubmittedReview {
+  readonly workspaceId: WorkspaceId;
+  readonly pullRequest: string;
+  readonly repository: string;
+  readonly reviewId: number;
+  readonly body: string;
   readonly outside: boolean;
   readonly at: Date;
 }
@@ -81,6 +92,7 @@ export class RecordCorrections {
     private readonly groupings: TaskGroupingRepository,
     private readonly ids: IdGeneratorPort,
     private readonly transaction: TransactionPort,
+    private readonly logger: LoggerPort,
   ) {}
 
   async noted(
@@ -125,14 +137,9 @@ export class RecordCorrections {
   }
 
   async commented(comment: ReviewComment): Promise<void> {
-    if (comment.outside) {
-      return;
-    }
-
-    const task = await this.taskOf(
-      comment.workspaceId,
-      comment.pullRequest,
-      comment.repository,
+    const task = await this.reviewedTask(
+      comment,
+      `comment:${comment.commentId}`,
     );
 
     if (!task) {
@@ -152,6 +159,34 @@ export class RecordCorrections {
       notePosition: null,
       author: null,
       at: comment.at,
+    });
+  }
+
+  async reviewed(review: SubmittedReview): Promise<void> {
+    const key = `review:${review.reviewId}`;
+
+    if (!nonEmpty(review.body.trim())) {
+      this.skipped(review, key, 'empty-review-body');
+      return;
+    }
+
+    const task = await this.reviewedTask(review, key);
+
+    if (!task) {
+      return;
+    }
+
+    await this.recorded(task, {
+      source: 'review-comment',
+      key,
+      text: review.body,
+      place: CorrectionPlace.of({
+        repository: Repository.of(review.repository),
+      }),
+      pair: null,
+      notePosition: null,
+      author: null,
+      at: review.at,
     });
   }
 
@@ -326,6 +361,49 @@ export class RecordCorrections {
       note.voice === 'person' &&
       note.author !== null &&
       (await this.people.viewerOf(task.teamId, note.author)) !== null
+    );
+  }
+
+  private async reviewedTask(
+    said: {
+      readonly workspaceId: WorkspaceId;
+      readonly pullRequest: string;
+      readonly repository: string;
+      readonly outside: boolean;
+    },
+    key: string,
+  ): Promise<CorrectedTask | null> {
+    if (said.outside) {
+      this.skipped(said, key, 'outside-author');
+      return null;
+    }
+
+    const task = await this.taskOf(
+      said.workspaceId,
+      said.pullRequest,
+      said.repository,
+    );
+
+    if (!task) {
+      this.skipped(said, key, 'no-task-on-a-line-of-the-repository');
+    }
+
+    return task;
+  }
+
+  private skipped(
+    said: { readonly workspaceId: WorkspaceId; readonly pullRequest: string },
+    key: string,
+    reason: string,
+  ): void {
+    this.logger.info(
+      {
+        workspaceId: said.workspaceId.value,
+        pullRequest: said.pullRequest,
+        key,
+        reason,
+      },
+      'Did not record review feedback as a correction',
     );
   }
 
