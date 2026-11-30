@@ -387,6 +387,23 @@ describe('Search', () => {
       expect(over.iterations).toEqual([]);
     });
 
+    it('ends with a plain reason, instead of spending its ceiling, when its seed replay finished with no entry judged', () => {
+      const unjudged = aSearch().recordReplayEndState(
+        SEED,
+        'finished',
+        charged(5),
+        NOW,
+        searchRunIds(),
+        false,
+        true,
+      );
+
+      expect(unjudged.current).toBe('stopped');
+      expect(unjudged.stopReason).toBe('seed-unjudged');
+      expect(unjudged.iterations).toEqual([]);
+      expect(unjudged.endedAt).toEqual(NOW);
+    });
+
     it.each(['stopped', 'deleted'] as const)(
       'ends, its seed failed, when its seed replay ended %s',
       (end) => {

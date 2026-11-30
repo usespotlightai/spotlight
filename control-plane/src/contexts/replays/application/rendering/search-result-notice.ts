@@ -76,6 +76,8 @@ const STOPS: Readonly<Record<SearchCutShort, string>> = {
   'turned-off': 'A person turned off search for the station.',
   'station-gone': 'The station is no longer on the line.',
   'seed-failed': 'The replay of the live config failed.',
+  'seed-unjudged':
+    'No replay of the live config could be judged, so no change could be scored against it. The judge compares each replay with the change people accepted for its task, and none of the replayed tasks had one Spotlight could read.',
 };
 
 export interface TaskScore {
