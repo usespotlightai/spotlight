@@ -8,7 +8,7 @@ import {
   type PullRequestSnapshot,
 } from '@github/domain/aggregates/pull-request.aggregate';
 import type { PullRequestRevertMerged } from '@github/domain/events/pull-request-revert-merged.event';
-import type { ReviewSaid } from '@github/domain/events/review-submitted.event';
+import type { ReviewSaid } from '@github/domain/events/pull-request-review-submitted.event';
 import { PullRequestVersionConflictError } from '@github/domain/exceptions/pull-request-version-conflict.error';
 import type { GitHubConnectionRepository } from '@github/domain/repositories/github-connection.repository';
 import type { PullRequestRepository } from '@github/domain/repositories/pull-request.repository';

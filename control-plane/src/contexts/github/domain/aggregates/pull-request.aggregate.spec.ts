@@ -6,9 +6,9 @@ import {
 import { PullRequestBaseMoved } from '@github/domain/events/pull-request-base-moved.event';
 import { PullRequestClosed } from '@github/domain/events/pull-request-closed.event';
 import { PullRequestConflicted } from '@github/domain/events/pull-request-conflicted.event';
+import { PullRequestReviewSubmitted } from '@github/domain/events/pull-request-review-submitted.event';
 import { PullRequestUpdated } from '@github/domain/events/pull-request-updated.event';
 import { ReviewCommentReceived } from '@github/domain/events/review-comment-received.event';
-import { ReviewSubmitted } from '@github/domain/events/review-submitted.event';
 import { BotComment } from '@github/domain/value-objects/bot-comment.vo';
 import { MergeabilityRead } from '@github/domain/value-objects/mergeability-read.vo';
 import { PullRequestReview } from '@github/domain/value-objects/pull-request-review.vo';
@@ -282,7 +282,7 @@ describe('PullRequest', () => {
       expect(
         reviewing
           .pullEvents()
-          .filter((each) => each instanceof ReviewSubmitted)
+          .filter((each) => each instanceof PullRequestReviewSubmitted)
           .map((each) => each.review),
       ).toEqual([
         {
@@ -307,7 +307,7 @@ describe('PullRequest', () => {
         opened()
           .recordReview(review(1, 'approved', 9), { body: ' ', outside: false })
           .pullEvents()
-          .some((each) => each instanceof ReviewSubmitted),
+          .some((each) => each instanceof PullRequestReviewSubmitted),
       ).toBe(false);
     });
 

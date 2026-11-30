@@ -1,3 +1,4 @@
+import { CollaboratorRoleUnreadableError } from '@github/application/errors/collaborator-role-unreadable.error';
 import type {
   CheckRunsPort,
   FailedCheckDto,
@@ -722,6 +723,29 @@ describe('GitHubWebhooks', () => {
 
         expect(outsideIn(sync.commented.mock.calls)).toEqual([true]);
         expect(logger.warn).toHaveBeenCalled();
+      });
+
+      it('says loudly when the installation may not read who belongs', async () => {
+        const { service, sync, logger } = hooks(
+          commentedBy({ outside: true }),
+          {
+            roleOf: async () => {
+              throw new CollaboratorRoleUnreadableError(
+                'GitHub would not return the role of octocat on acme/api',
+                'Resource not accessible by integration',
+              );
+            },
+          },
+        );
+
+        await service.receive(DELIVERY);
+
+        expect(outsideIn(sync.commented.mock.calls)).toEqual([true]);
+        expect(logger.error).toHaveBeenCalledWith(
+          expect.objectContaining({ cause: 'not-permitted', login: 'octocat' }),
+          expect.stringContaining('would not let Spotlight read'),
+        );
+        expect(logger.warn).not.toHaveBeenCalled();
       });
 
       it('hands a review’s body on with whether its author belongs', async () => {

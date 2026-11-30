@@ -1,5 +1,6 @@
 import type { GitHubDelivery } from '@github/application/dto/github-delivery.dto';
 import type { PullRequestActivity } from '@github/application/dto/pull-request-activity.dto';
+import { CollaboratorRoleUnreadableError } from '@github/application/errors/collaborator-role-unreadable.error';
 import type { CheckRunsPort } from '@github/application/ports/check-runs.port';
 import type { GitHubWebhooksPort } from '@github/application/ports/github-webhooks.port';
 import type {
@@ -161,14 +162,23 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
 
       return role === null || !BELONGING_ROLES.has(role);
     } catch (error) {
-      this.logger.warn(
-        {
-          repository: repository.value,
-          login: authored.login,
-          reason: error instanceof Error ? error.message : String(error),
-        },
-        'Could not ask GitHub whether an author belongs to the repository',
-      );
+      const fields = {
+        repository: repository.value,
+        login: authored.login,
+        reason: error instanceof Error ? error.message : String(error),
+      };
+
+      if (error instanceof CollaboratorRoleUnreadableError) {
+        this.logger.error(
+          { ...fields, cause: 'not-permitted' },
+          'GitHub would not let Spotlight read who belongs to the repository, so authors the webhook calls outside stay outside',
+        );
+      } else {
+        this.logger.warn(
+          fields,
+          'Could not ask GitHub whether an author belongs to the repository',
+        );
+      }
 
       return true;
     }

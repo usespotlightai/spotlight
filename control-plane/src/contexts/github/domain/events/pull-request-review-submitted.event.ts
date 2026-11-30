@@ -13,7 +13,7 @@ export interface SubmittedReview {
   readonly submittedAt: Date | null;
 }
 
-export class ReviewSubmitted implements DomainEvent {
+export class PullRequestReviewSubmitted implements DomainEvent {
   readonly kind = 'pull-request.review-submitted';
 
   constructor(

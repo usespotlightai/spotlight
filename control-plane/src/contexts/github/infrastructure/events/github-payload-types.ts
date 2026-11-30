@@ -5,9 +5,9 @@ import { PullRequestPurged } from '@github/domain/events/pull-request-purged.eve
 import { PullRequestPushed } from '@github/domain/events/pull-request-pushed.event';
 import { PullRequestReopened } from '@github/domain/events/pull-request-reopened.event';
 import { PullRequestRevertMerged } from '@github/domain/events/pull-request-revert-merged.event';
+import { PullRequestReviewSubmitted } from '@github/domain/events/pull-request-review-submitted.event';
 import { PullRequestUpdated } from '@github/domain/events/pull-request-updated.event';
 import { ReviewCommentReceived } from '@github/domain/events/review-comment-received.event';
-import { ReviewSubmitted } from '@github/domain/events/review-submitted.event';
 import { WorkspaceConnected } from '@github/domain/events/workspace-connected.event';
 import { WorkspaceDisconnected } from '@github/domain/events/workspace-disconnected.event';
 import { AuthorAssociation } from '@github/domain/value-objects/author-association.vo';
@@ -31,7 +31,7 @@ export const GITHUB_PAYLOAD_TYPES = [
   WorkspaceConnected,
   WorkspaceDisconnected,
   ReviewCommentReceived,
-  ReviewSubmitted,
+  PullRequestReviewSubmitted,
   PullRequestClosed,
   PullRequestReopened,
   PullRequestPushed,

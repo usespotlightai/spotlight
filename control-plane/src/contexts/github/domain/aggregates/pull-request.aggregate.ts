@@ -6,6 +6,10 @@ import { PullRequestPushed } from '@github/domain/events/pull-request-pushed.eve
 import { PullRequestReopened } from '@github/domain/events/pull-request-reopened.event';
 import { PullRequestRevertMerged } from '@github/domain/events/pull-request-revert-merged.event';
 import {
+  type ReviewSaid,
+  PullRequestReviewSubmitted,
+} from '@github/domain/events/pull-request-review-submitted.event';
+import {
   PullRequestUpdated,
   type UpdatedPullRequest,
 } from '@github/domain/events/pull-request-updated.event';
@@ -14,10 +18,6 @@ import {
   type CommentPlace,
   ReviewCommentReceived,
 } from '@github/domain/events/review-comment-received.event';
-import {
-  type ReviewSaid,
-  ReviewSubmitted,
-} from '@github/domain/events/review-submitted.event';
 import { pastRetention } from '@github/domain/services/pull-request-retention';
 import {
   type RevertTarget,
@@ -471,7 +471,7 @@ export class PullRequest extends EventRecorder {
 
     return said && nonEmpty(said.body.trim())
       ? recorded.noticed(
-          new ReviewSubmitted(this.workspaceId, this.url, {
+          new PullRequestReviewSubmitted(this.workspaceId, this.url, {
             id: review.id,
             state: review.state,
             body: said.body,

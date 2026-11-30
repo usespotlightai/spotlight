@@ -426,9 +426,9 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
 
   {
     provide: REPOSITORY_COLLABORATORS,
-    inject: [REPOSITORY_ACCESS],
-    useFactory: (access: RepositoryAccessPort) =>
-      new GitHubRepositoryCollaborators(access),
+    inject: [REPOSITORY_ACCESS, CLOCK],
+    useFactory: (access: RepositoryAccessPort, clock: ClockPort) =>
+      new GitHubRepositoryCollaborators(access, clock),
   },
 
   {

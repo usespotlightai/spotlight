@@ -3,9 +3,9 @@ import type { PullRequestConflicted } from '@github/domain/events/pull-request-c
 import type { PullRequestPurged } from '@github/domain/events/pull-request-purged.event';
 import type { PullRequestPushed } from '@github/domain/events/pull-request-pushed.event';
 import type { PullRequestReopened } from '@github/domain/events/pull-request-reopened.event';
+import type { PullRequestReviewSubmitted } from '@github/domain/events/pull-request-review-submitted.event';
 import type { PullRequestUpdated } from '@github/domain/events/pull-request-updated.event';
 import type { ReviewCommentReceived } from '@github/domain/events/review-comment-received.event';
-import type { ReviewSubmitted } from '@github/domain/events/review-submitted.event';
 import type { WorkspaceConnected } from '@github/domain/events/workspace-connected.event';
 import {
   PULL_REQUEST_CLOSED,
@@ -84,7 +84,7 @@ export const GITHUB_EVENT_MAPPERS = [
       writtenAt: comment.writtenAt?.toISOString() ?? null,
     }),
   ),
-  mapping<ReviewSubmitted>(
+  mapping<PullRequestReviewSubmitted>(
     'pull-request.review-submitted',
     ({
       workspaceId,
