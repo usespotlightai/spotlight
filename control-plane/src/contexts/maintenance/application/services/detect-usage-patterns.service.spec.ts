@@ -1,4 +1,9 @@
 import { UsageReadCutError } from '@maintenance/application/errors/usage-read-cut.error';
+import { UsageReadUnreadError } from '@maintenance/application/errors/usage-read-unread.error';
+import type {
+  FailedToolCallsPort,
+  FailedToolCallsRead,
+} from '@maintenance/application/ports/failed-tool-calls.port';
 import type {
   HandOffsPort,
   SentBackRead,
@@ -28,6 +33,7 @@ import type { CorrectionRepository } from '@maintenance/domain/repositories/corr
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import type { FailedCheck } from '@maintenance/domain/value-objects/failed-check';
+import type { FailedToolCall } from '@maintenance/domain/value-objects/failed-tool-call';
 import type { HandOffRun } from '@maintenance/domain/value-objects/hand-off-run';
 import type {
   MemoryReview,
@@ -153,6 +159,10 @@ const detection = (input: {
   failed?: Readonly<Record<string, readonly FailedCheck[]>>;
   checksCut?: boolean;
   checkReads?: Pick<FailedChecksRead, 'after' | 'until'>[];
+  toolFailures?: Readonly<Record<string, readonly FailedToolCall[]>>;
+  toolCallsCut?: boolean | 'runs without a digest';
+  toolCallsUnread?: number;
+  toolCallReads?: FailedToolCallsRead[];
   line?: MaintainedLine;
   reported?: unknown[];
   reads?: [UsageRunsPlace, LatestRunsRead][];
@@ -266,6 +276,44 @@ const detection = (input: {
           };
     },
   };
+  const toolCalls: FailedToolCallsPort = {
+    failedBetween: async (place, read) => {
+      input.toolCallReads?.push(read);
+      if (input.toolCallsCut === 'runs without a digest') {
+        return { kind: 'undigested' };
+      }
+
+      if (input.toolCallsCut === true) {
+        return { kind: 'cut', cap: { most: read.runs, of: 'runs' } };
+      }
+
+      const failures = (
+        input.toolFailures?.[place.stationId.value] ?? []
+      ).filter(
+        (each) =>
+          each.beganAt.getTime() > read.after.getTime() &&
+          each.beganAt.getTime() <= read.until.getTime(),
+      );
+      const unreadAt = new Date(read.until.getTime() - HOUR_MS);
+
+      return {
+        kind: 'read',
+        runs: [
+          ...failures.map((each) => ({
+            beganAt: each.beganAt,
+            attempts: 1,
+            unread: 0,
+          })),
+          ...Array.from({ length: input.toolCallsUnread ?? 0 }, () => ({
+            beganAt: unreadAt,
+            attempts: 1,
+            unread: 1,
+          })),
+        ],
+        failures,
+      };
+    },
+  };
   const work = partial<WorkPort>({
     taskNames: async (taskIds) =>
       new Map(taskIds.map((each) => [each.value, `Title of ${each.value}`])),
@@ -276,6 +324,7 @@ const detection = (input: {
     runs,
     handOffs,
     checks,
+    toolCalls,
     memories,
     corrections,
     work,
@@ -1304,6 +1353,248 @@ describe('detecting checks that fail after hand-over', () => {
     expect(reopened?.summary).toBe(
       'Implementation hands over work that fails npm test in acme/api, on 3 tasks since the fix',
     );
+  });
+});
+
+const failedCallsOn = (
+  tasks: readonly string[],
+  hoursAgo: (index: number) => number,
+  errorKind = 'Error: Cannot find module "…"',
+): FailedToolCall[] =>
+  tasks.map((task, index) => {
+    made += 1;
+    const beganAt = new Date(NOW.getTime() - hoursAgo(index) * HOUR_MS);
+
+    return {
+      runId: RunId.of(`run_${String(made).padStart(4, '0')}`),
+      taskId: TaskId.of(task),
+      beganAt,
+      failedAt: beganAt,
+      tool: 'Bash',
+      command: 'npm test',
+      errorKind,
+      errorLine: errorKind.replace('"…"', '"vitest"'),
+      calls: 1,
+      output: 'Error: Cannot find module "vitest"',
+      stepsAfter: 12,
+      costAfter: { amount: 0.05, currency: 'USD' },
+    };
+  });
+
+const toolCallPatterns = (patterns: Patterns): Pattern[] =>
+  [...patterns.stored.values()].filter(
+    (each) =>
+      each.evidence.source === 'usage' &&
+      each.evidence.detector === 'failing-tool-call',
+  );
+
+describe('detecting failing tool calls', () => {
+  const three = (hoursAgo = (index: number) => 10 + index) =>
+    failedCallsOn(['task_a', 'task_b', 'task_c'], hoursAgo);
+
+  it('adds one codebase pattern per failing call and error kind of a station, reading each station once back 14 days', async () => {
+    const patterns = new Patterns();
+    const toolCallReads: FailedToolCallsRead[] = [];
+
+    await detection({
+      patterns,
+      runs: {},
+      toolFailures: {
+        station_build: [
+          ...three(),
+          ...failedCallsOn(
+            ['task_a', 'task_b', 'task_c'],
+            (i) => 20 + i,
+            'Timed out',
+          ),
+          ...failedCallsOn(['task_a', 'task_b'], (i) => 30 + i, 'Killed'),
+        ],
+      },
+      toolCallReads,
+    }).sweep();
+
+    const found = toolCallPatterns(patterns);
+    expect(found.map((each) => [each.type, each.state])).toEqual([
+      ['codebase', 'surfaced'],
+      ['codebase', 'surfaced'],
+    ]);
+    expect(found.map((each) => each.summary).sort()).toEqual([
+      'Implementation runs fail npm test on 3 tasks in 14 days: Error: Cannot find module "vitest"',
+      'Implementation runs fail npm test on 3 tasks in 14 days: Timed out',
+    ]);
+    expect(toolCallReads).toEqual([
+      { after: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW, runs: 2_000 },
+      { after: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW, runs: 2_000 },
+    ]);
+  });
+
+  it('changes nothing when it sweeps the same failures again', async () => {
+    const patterns = new Patterns();
+    const toolFailures = { station_build: three() };
+
+    await detection({ patterns, runs: {}, toolFailures }).sweep();
+    const [found] = toolCallPatterns(patterns);
+    const events = found.pullEvents().length;
+    await detection({ patterns, runs: {}, toolFailures }).sweep();
+
+    expect(events).toBe(1);
+    expect(patterns.saved).toEqual([]);
+    expect(toolCallPatterns(patterns)).toEqual([found]);
+  });
+
+  it('reports a read cut at its cap and measures nothing, and a fixed pattern waits, then cannot be compared', async () => {
+    const reported: unknown[] = [];
+    const patterns = new Patterns();
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      toolFailures: { station_build: three() },
+      toolCallsCut: true,
+      reported,
+    }).sweep();
+
+    expect(toolCallPatterns(patterns)).toEqual([]);
+    expect(reported).toEqual([
+      new UsageReadCutError({
+        detector: 'failing-tool-call',
+        lineId: 'line_1',
+        stationId: 'station_build',
+        cap: { most: 2_000, of: 'runs' },
+      }),
+    ]);
+
+    await detection({
+      patterns,
+      runs: {},
+      toolFailures: { station_build: three() },
+    }).sweep();
+    const [found] = toolCallPatterns(patterns);
+    patterns.stored.set(
+      found.key,
+      found
+        .filed({ kind: 'task', taskId: TaskId.of('task_fix') }, NOW)
+        .merged(NOW),
+    );
+    const fixing = patterns.stored.get(found.key);
+    await detection({
+      patterns,
+      runs: {},
+      toolCallsCut: true,
+      now: new Date(NOW.getTime() + 5 * DAY_MS),
+    }).sweep();
+    expect(patterns.stored.get(found.key)).toBe(fixing);
+
+    await detection({
+      patterns,
+      runs: {},
+      toolCallsCut: true,
+      now: new Date(NOW.getTime() + 14 * DAY_MS),
+    }).sweep();
+    expect(patterns.stored.has(found.key)).toBe(false);
+  });
+
+  it('measures nothing at a station with a run attempt not yet digested, and reports nothing, since the digests catch up', async () => {
+    const reported: unknown[] = [];
+    const patterns = new Patterns();
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      toolFailures: { station_build: three() },
+      toolCallsCut: 'runs without a digest',
+      reported,
+    }).sweep();
+
+    expect(toolCallPatterns(patterns)).toEqual([]);
+    expect(reported).toEqual([]);
+  });
+
+  it('reports a station where more than a quarter of the run attempts of its 14 days could not be read, with the share, and measures nothing there', async () => {
+    const reported: unknown[] = [];
+    const patterns = new Patterns();
+    await detection({
+      patterns,
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      toolFailures: { station_build: three() },
+      toolCallsUnread: 2,
+      reported,
+    }).sweep();
+
+    expect(toolCallPatterns(patterns)).toEqual([]);
+    expect(reported).toEqual([
+      new UsageReadUnreadError({
+        detector: 'failing-tool-call',
+        lineId: 'line_1',
+        stationId: 'station_build',
+        counts: { attempts: 5, unread: 2 },
+        mostUnread: 0.25,
+      }),
+    ]);
+    expect(String(reported[0])).toContain(
+      'could not read 2 of 5 run attempts (40%), more than the 25% it allows',
+    );
+  });
+
+  it('reads back to its fix, waits the days after it, then settles or opens again on 3 tasks', async () => {
+    const patterns = new Patterns();
+    await detection({
+      patterns,
+      runs: {},
+      toolFailures: { station_build: three() },
+    }).sweep();
+    const [found] = toolCallPatterns(patterns);
+    const fixedAt = new Date(NOW.getTime() - 20 * DAY_MS);
+    const fixing = found
+      .filed({ kind: 'task', taskId: TaskId.of('task_fix') }, fixedAt)
+      .merged(fixedAt);
+    const later = (days: number) => new Date(NOW.getTime() + days * DAY_MS);
+    const afterFix = (tasks: readonly string[]) =>
+      failedCallsOn(tasks, (index) => -24 * (index + 1));
+    const toolCallReads: FailedToolCallsRead[] = [];
+
+    patterns.stored.set(found.key, fixing);
+    await detection({
+      patterns,
+      runs: {},
+      toolFailures: { station_build: three() },
+      toolCallReads,
+      line: { ...LINE, stations: [BUILD] },
+    }).sweep();
+    expect(toolCallReads[0]?.after).toEqual(fixedAt);
+    expect(patterns.stored.get(found.key)?.state).toBe('resolved');
+
+    const fixedNow = found
+      .filed({ kind: 'task', taskId: TaskId.of('task_fix') }, NOW)
+      .merged(NOW);
+    patterns.stored.set(found.key, fixedNow);
+    await detection({
+      patterns,
+      runs: {},
+      toolFailures: {
+        station_build: [...three(), ...afterFix(['task_d', 'task_e'])],
+      },
+      now: later(5),
+    }).sweep();
+    expect(progressOf(patterns.stored.get(found.key))).toEqual({
+      runs: 2,
+      tasks: 2,
+      waitingFor: 'window-end',
+    });
+
+    await detection({
+      patterns,
+      runs: {},
+      toolFailures: {
+        station_build: [
+          ...three(),
+          ...afterFix(['task_d', 'task_e', 'task_f']),
+        ],
+      },
+      now: later(5),
+    }).sweep();
+    expect(patterns.stored.get(found.key)?.state).toBe('surfaced');
   });
 });
 

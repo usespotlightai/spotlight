@@ -1,0 +1,2 @@
+# github.com/acme/api/pkg
+pkg/cache.go:9:9: copylocks: assignment copies lock value to c: sync.Mutex

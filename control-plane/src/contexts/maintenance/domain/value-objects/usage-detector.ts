@@ -10,6 +10,7 @@ export const USAGE_DETECTORS = [
   ...USAGE_RUNS_DETECTORS,
   'hand-off-bounce',
   'checks-after-hand-over',
+  'failing-tool-call',
   'ineffective-memory',
 ] as const;
 
@@ -18,6 +19,7 @@ export type UsageDetector = (typeof USAGE_DETECTORS)[number];
 interface UsageEvidenceMinimum {
   readonly runs: number;
   readonly tasks: number;
+  readonly mostUnread?: number;
 }
 
 export interface RunsSettleWindow {
@@ -40,7 +42,13 @@ export type UsageSettleWindow =
   | TimeSettleWindow
   | ReviewSettleWindow;
 
-export type UsageSubject = 'none' | 'skill' | 'station' | 'check' | 'memory';
+export type UsageSubject =
+  | 'none'
+  | 'skill'
+  | 'station'
+  | 'check'
+  | 'tool'
+  | 'memory';
 
 export interface UsageDetectorRule {
   readonly type: PatternType;
@@ -76,6 +84,12 @@ export const USAGE_DETECTOR_RULES = {
     type: 'codebase',
     subject: 'check',
     evidence: { runs: 3, tasks: 3 },
+    settle: { kind: 'time', withinMs: 14 * DAY_MS },
+  },
+  'failing-tool-call': {
+    type: 'codebase',
+    subject: 'tool',
+    evidence: { runs: 3, tasks: 3, mostUnread: 0.25 },
     settle: { kind: 'time', withinMs: 14 * DAY_MS },
   },
   'ineffective-memory': {

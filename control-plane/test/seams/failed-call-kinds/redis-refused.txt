@@ -1,0 +1,3 @@
+waiting for the cache
+redis:6379 connection refused
+giving up after 30s

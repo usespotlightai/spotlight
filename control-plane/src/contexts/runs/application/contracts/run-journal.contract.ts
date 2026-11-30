@@ -110,6 +110,57 @@ export interface RunJournal {
   readonly background: readonly BackgroundTask[];
 }
 
+type TrailCallEnding = 'completed' | 'failed' | 'unfinished' | 'refused';
+
+export interface TrailOutput {
+  readonly head: string;
+  readonly omittedLines: number;
+  readonly tail: string;
+  readonly failureLines: readonly string[];
+}
+
+export interface TrailCall {
+  readonly step: number;
+  readonly server: string | null;
+  readonly tool: string;
+  readonly kind: string | null;
+  readonly title: string;
+  readonly input: string | null;
+  readonly output: TrailOutput | null;
+  readonly ending: TrailCallEnding;
+  readonly startedAt: Date;
+}
+
+export interface TrailSpend {
+  readonly at: Date;
+  readonly session: string;
+  readonly cost: SpentCost | null;
+}
+
+interface RunTrail {
+  readonly runId: string;
+  readonly attempt: number;
+  readonly steps: number;
+  readonly calls: readonly TrailCall[];
+  readonly spending: readonly TrailSpend[];
+}
+
+export type RunTrailRead =
+  | { readonly kind: 'read'; readonly trail: RunTrail }
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'unbuilt'; readonly error: unknown };
+
+export interface RecordedAttempt {
+  readonly runId: string;
+  readonly attempt: number;
+  readonly recordedAt: Date;
+}
+
+export interface RecordedAttemptsPage {
+  readonly attempts: readonly RecordedAttempt[];
+  readonly next: string | null;
+}
+
 export interface RunChanges {
   readonly runId: string;
   readonly checkouts: readonly string[];

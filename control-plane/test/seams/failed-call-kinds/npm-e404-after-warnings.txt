@@ -1,0 +1,7 @@
+npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory.
+npm warn ERESOLVE overriding peer dependency
+npm warn Could not resolve dependency:
+npm warn invalid config loglevel="loud"
+npm error code E404
+npm error 404 Not Found - GET https://registry.npmjs.org/left-padd - Not found
+npm error A complete log of this run can be found in: /root/.npm/_logs/2026-11-30T11_00_00_000Z-debug-0.log

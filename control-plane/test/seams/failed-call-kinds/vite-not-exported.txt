@@ -1,0 +1,12 @@
+> web@1.0.0 build
+> vite build
+
+vite v5.4.11 building for production...
+transforming...
+✓ 12 modules transformed.
+x Build failed in 120ms
+error during build:
+src/main.ts (3:7): "foo" is not exported by "src/lib.ts", imported by "src/main.ts".
+file: /work/web/src/main.ts:3:7
+1: import { foo } from "./lib";
+          ^

@@ -39,7 +39,8 @@ const filed = (pattern: Pattern): Pattern => {
       pattern.filesTo === 'memory-change'
         ? null
         : pattern.filesTo === 'team' ||
-            pattern.detector === 'checks-after-hand-over'
+            pattern.detector === 'checks-after-hand-over' ||
+            pattern.detector === 'failing-tool-call'
           ? { window: 'time', runs: 0, tasks: 0, settlesAt: daysAgo(-14) }
           : {
               window: 'runs',

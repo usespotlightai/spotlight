@@ -1,0 +1,1 @@
+ALTER TABLE "run_digest" ADD COLUMN "dropped_kinds" integer DEFAULT 0 NOT NULL;

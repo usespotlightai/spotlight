@@ -1,0 +1,3 @@
+Cloning into 'api'...
+fatal: could not read Username for 'https://github.com': terminal prompts disabled
+Exiting.

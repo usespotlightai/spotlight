@@ -65,7 +65,11 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'node',
-          include: ['src/**/*.spec.ts', 'test/architecture/**/*.spec.ts'],
+          include: [
+            'src/**/*.spec.ts',
+            'test/architecture/**/*.spec.ts',
+            'test/seams/**/*.spec.ts',
+          ],
           restoreMocks: true,
         },
       },

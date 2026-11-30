@@ -1,0 +1,216 @@
+> api@1.0.0 test
+> jest
+
+PASS src/noisy-0.test.js
+  ● Console
+
+    console.error
+      Error: request failed with status 500 (attempt 0)
+
+      at Object.error (src/http.js:12:11)
+
+    console.warn
+      Warning: Each child in a list should have a unique "key" prop.
+
+      Check the render method of `List`.
+
+PASS src/noisy-1.test.js
+  ● Console
+
+    console.error
+      Error: request failed with status 500 (attempt 1)
+
+      at Object.error (src/http.js:12:11)
+
+    console.warn
+      Warning: Each child in a list should have a unique "key" prop.
+
+      Check the render method of `List`.
+
+PASS src/noisy-2.test.js
+  ● Console
+
+    console.error
+      Error: request failed with status 500 (attempt 2)
+
+      at Object.error (src/http.js:12:11)
+
+    console.warn
+      Warning: Each child in a list should have a unique "key" prop.
+
+      Check the render method of `List`.
+
+PASS src/noisy-3.test.js
+  ● Console
+
+    console.error
+      Error: request failed with status 500 (attempt 3)
+
+      at Object.error (src/http.js:12:11)
+
+    console.warn
+      Warning: Each child in a list should have a unique "key" prop.
+
+      Check the render method of `List`.
+
+PASS src/noisy-4.test.js
+  ● Console
+
+    console.error
+      Error: request failed with status 500 (attempt 4)
+
+      at Object.error (src/http.js:12:11)
+
+    console.warn
+      Warning: Each child in a list should have a unique "key" prop.
+
+      Check the render method of `List`.
+
+PASS src/noisy-5.test.js
+  ● Console
+
+    console.error
+      Error: request failed with status 500 (attempt 5)
+
+      at Object.error (src/http.js:12:11)
+
+    console.warn
+      Warning: Each child in a list should have a unique "key" prop.
+
+      Check the render method of `List`.
+
+PASS src/noisy-6.test.js
+  ● Console
+
+    console.error
+      Error: request failed with status 500 (attempt 6)
+
+      at Object.error (src/http.js:12:11)
+
+    console.warn
+      Warning: Each child in a list should have a unique "key" prop.
+
+      Check the render method of `List`.
+
+PASS src/noisy-7.test.js
+  ● Console
+
+    console.error
+      Error: request failed with status 500 (attempt 7)
+
+      at Object.error (src/http.js:12:11)
+
+    console.warn
+      Warning: Each child in a list should have a unique "key" prop.
+
+      Check the render method of `List`.
+
+PASS src/noisy-8.test.js
+  ● Console
+
+    console.error
+      Error: request failed with status 500 (attempt 8)
+
+      at Object.error (src/http.js:12:11)
+
+    console.warn
+      Warning: Each child in a list should have a unique "key" prop.
+
+      Check the render method of `List`.
+
+PASS src/noisy-9.test.js
+  ● Console
+
+    console.error
+      Error: request failed with status 500 (attempt 9)
+
+      at Object.error (src/http.js:12:11)
+
+    console.warn
+      Warning: Each child in a list should have a unique "key" prop.
+
+      Check the render method of `List`.
+
+PASS src/case-0.test.js (1.0 s)
+PASS src/case-1.test.js (2.1 s)
+FAIL src/sum.test.js
+  ● sum › parses 3 items
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: 2
+
+      2 | 
+      3 | test('parses 3 items', () => {
+    > 4 |   expect(sum(1, 1)).toBe(3);
+        |                     ^
+      5 | });
+
+      at Object.toBe (src/sum.test.js:4:21)
+
+PASS src/case-2.test.js
+PASS src/case-3.test.js
+PASS src/noisy-100.test.js
+  ● Console
+
+    console.error
+      Error: request failed with status 500 (attempt 100)
+
+      at Object.error (src/http.js:12:11)
+
+    console.warn
+      Warning: Each child in a list should have a unique "key" prop.
+
+      Check the render method of `List`.
+
+PASS src/noisy-101.test.js
+  ● Console
+
+    console.error
+      Error: request failed with status 500 (attempt 101)
+
+      at Object.error (src/http.js:12:11)
+
+    console.warn
+      Warning: Each child in a list should have a unique "key" prop.
+
+      Check the render method of `List`.
+
+PASS src/noisy-102.test.js
+  ● Console
+
+    console.error
+      Error: request failed with status 500 (attempt 102)
+
+      at Object.error (src/http.js:12:11)
+
+    console.warn
+      Warning: Each child in a list should have a unique "key" prop.
+
+      Check the render method of `List`.
+
+PASS src/noisy-103.test.js
+  ● Console
+
+    console.error
+      Error: request failed with status 500 (attempt 103)
+
+      at Object.error (src/http.js:12:11)
+
+    console.warn
+      Warning: Each child in a list should have a unique "key" prop.
+
+      Check the render method of `List`.
+
+
+Test Suites: 1 failed, 18 passed, 19 total
+Tests:       1 failed, 36 passed, 37 total
+Snapshots:   0 total
+Time:        1.900 s
+Ran all test suites.
+npm error Lifecycle script `test` failed with error:
+npm error code 1
+npm error path /work/api
+npm error command failed
+npm error command sh -c jest

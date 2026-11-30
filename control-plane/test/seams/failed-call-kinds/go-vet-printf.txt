@@ -1,0 +1,2 @@
+# github.com/acme/api/pkg
+pkg/format.go:12:2: printf: fmt.Sprintf format %d has arg name of wrong type string

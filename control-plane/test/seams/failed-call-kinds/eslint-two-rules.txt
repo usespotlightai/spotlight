@@ -1,0 +1,13 @@
+> web@1.0.0 lint
+> eslint .
+
+
+/work/web/src/app.ts
+  7:1    error   Unexpected console statement                            no-console
+  12:10  error   'unused' is defined but never used                      no-unused-vars
+
+✖ 2 problems (2 errors, 0 warnings)
+
+npm error Lifecycle script `lint` failed with error:
+npm error code 1
+npm error command sh -c eslint .

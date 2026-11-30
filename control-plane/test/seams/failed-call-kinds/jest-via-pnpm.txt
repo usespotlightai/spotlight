@@ -1,0 +1,74 @@
+> api@1.0.0 test
+> jest
+
+PASS src/case-0.test.js (1.0 s)
+PASS src/case-1.test.js (2.1 s)
+PASS src/case-2.test.js (3.2 s)
+PASS src/case-3.test.js (4.3 s)
+PASS src/case-4.test.js (5.4 s)
+PASS src/case-5.test.js (6.5 s)
+PASS src/case-6.test.js (7.6 s)
+PASS src/case-7.test.js (8.0 s)
+PASS src/case-8.test.js (9.1 s)
+PASS src/case-9.test.js (1.2 s)
+PASS src/case-10.test.js (2.3 s)
+PASS src/case-11.test.js (3.4 s)
+PASS src/case-12.test.js (4.5 s)
+PASS src/case-13.test.js (5.6 s)
+PASS src/case-14.test.js (6.0 s)
+FAIL src/sum.test.js
+  ● sum › adds
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: 7
+
+      2 | 
+      3 | test('adds', () => {
+    > 4 |   expect(sum(1, 1)).toBe(3);
+        |                     ^
+      5 | });
+
+      at Object.toBe (src/sum.test.js:4:21)
+
+PASS src/case-15.test.js
+PASS src/case-16.test.js
+PASS src/case-17.test.js
+PASS src/case-18.test.js
+PASS src/case-19.test.js
+PASS src/case-20.test.js
+PASS src/case-21.test.js
+PASS src/case-22.test.js
+PASS src/case-23.test.js
+PASS src/case-24.test.js
+PASS src/case-25.test.js
+PASS src/case-26.test.js
+PASS src/case-27.test.js
+PASS src/case-28.test.js
+PASS src/case-29.test.js
+
+Summary of all failing tests
+FAIL src/sum.test.js
+  ● sum › adds
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: 7
+
+      2 | 
+      3 | test('adds', () => {
+    > 4 |   expect(sum(1, 1)).toBe(3);
+        |                     ^
+      5 | });
+
+      at Object.toBe (src/sum.test.js:4:21)
+
+
+Test Suites: 1 failed, 30 passed, 31 total
+Tests:       1 failed, 60 passed, 61 total
+Snapshots:   0 total
+Time:        3.100 s
+Ran all test suites.
+ ELIFECYCLE  Command failed with exit code 1.

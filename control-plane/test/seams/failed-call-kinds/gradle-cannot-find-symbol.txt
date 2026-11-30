@@ -1,0 +1,20 @@
+> Task :app:compileJava FAILED
+/work/api/app/src/main/java/acme/App.java:12: error: cannot find symbol
+        return itemz.size();
+               ^
+  symbol:   variable itemz
+  location: class App
+1 error
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileJava'.
+> Compilation failed; see the compiler error output for details.
+
+* Try:
+> Run with --info option to get more log output.
+> Run with --scan to get full insights.
+
+BUILD FAILED in 3s
+1 actionable task: 1 executed

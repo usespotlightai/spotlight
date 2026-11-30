@@ -1,0 +1,8 @@
+╷
+│ Error: Reference to undeclared input variable
+│ 
+│   on main.tf line 12, in resource "aws_s3_bucket" "logs":
+│   12:   bucket = var.bukcet
+│ 
+│ An input variable with the name "bukcet" has not been declared.
+╵
