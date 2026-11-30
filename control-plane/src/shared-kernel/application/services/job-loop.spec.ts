@@ -57,6 +57,7 @@ class Item implements HasPendingJob<Item> {
 const looping = (
   start: Item,
   processed: (item: Item, save: (item: Item) => void) => Promise<Item>,
+  leased: () => Promise<void> = async () => {},
 ) => {
   let stored = start;
   const save = (item: Item) => {
@@ -87,7 +88,13 @@ const looping = (
       process: (item) => processed(item, save),
       stale: () => false,
     },
-    { inTransaction: <T>(work: () => Promise<T>) => work() },
+    {
+      inTransaction: async <T>(work: () => Promise<T>) => {
+        const done = await work();
+        await leased();
+        return done;
+      },
+    },
     { now: () => new Date(0), sleep: async () => {} },
     logger,
     { report },
@@ -95,6 +102,7 @@ const looping = (
   );
 
   return {
+    loop,
     async processOnce() {
       await loop.processDue();
       await loop.idle();
@@ -116,6 +124,41 @@ describe('JobLoop', () => {
     await loop.processOnce();
 
     expect(loop.stored()).toMatchObject({ state: 'pending', spent: 5 });
+  });
+
+  it('waits until idle for a job another caller is still leasing', async () => {
+    let committed = () => {};
+    const committing = new Promise<void>((resolve) => {
+      committed = resolve;
+    });
+    const looped = looping(
+      new Item(0, 'pending', false),
+      async (item) => new Item(item.attempts, 'done', false),
+      () => committing,
+    );
+
+    const ticking = looped.loop.processDue();
+    const idle = looped.loop.idle();
+    committed();
+    await idle;
+
+    expect(looped.stored()).toMatchObject({ state: 'done' });
+    await ticking;
+  });
+
+  it('fails idle when a running job fails outside its own handling', async () => {
+    const looped = looping(new Item(0, 'pending', true), async () => {
+      throw new Error('The code host did not answer.');
+    });
+    looped.report.mockImplementation(() => {
+      throw new Error('The error tracker did not answer.');
+    });
+
+    await looped.loop.processDue();
+
+    await expect(looped.loop.idle()).rejects.toThrow(
+      'The error tracker did not answer.',
+    );
   });
 
   it('processes each job in a span with the ids of the job', async () => {

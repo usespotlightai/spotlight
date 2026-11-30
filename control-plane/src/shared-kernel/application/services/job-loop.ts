@@ -28,6 +28,7 @@ export interface JobSource<Job extends HasPendingJob<Job>, Key> {
 }
 
 export class JobLoop<Job extends HasPendingJob<Job>, Key> {
+  readonly #leasing = new Set<Promise<boolean>>();
   readonly #running = new Set<Promise<void>>();
 
   constructor(
@@ -41,31 +42,45 @@ export class JobLoop<Job extends HasPendingJob<Job>, Key> {
 
   async processDue(): Promise<void> {
     while (this.#running.size < this.source.batchSize) {
-      const leased = await this.leaseNext();
+      const leasing = this.leasedAndStarted();
+      this.#leasing.add(leasing);
 
-      if (leased === null) {
+      if (!(await leasing.finally(() => this.#leasing.delete(leasing)))) {
         return;
       }
-
-      if (leased.deadLettered) {
-        this.counted('dead_lettered');
-        this.reports.report(
-          new Error(
-            `${this.source.name}: dead-lettered a job that kept being interrupted`,
-          ),
-          this.aboutError(leased.deadLettered),
-        );
-      }
-
-      const running: Promise<void> = this.telemetry
-        .inSpan(this.source.name, leased.ids, () => this.run(leased.key))
-        .finally(() => this.#running.delete(running));
-      this.#running.add(running);
     }
   }
 
   async idle(): Promise<void> {
-    await Promise.all(this.#running);
+    while (this.#leasing.size > 0 || this.#running.size > 0) {
+      await Promise.allSettled(this.#leasing);
+      await Promise.all(this.#running);
+    }
+  }
+
+  private async leasedAndStarted(): Promise<boolean> {
+    const leased = await this.leaseNext();
+
+    if (leased === null) {
+      return false;
+    }
+
+    if (leased.deadLettered) {
+      this.counted('dead_lettered');
+      this.reports.report(
+        new Error(
+          `${this.source.name}: dead-lettered a job that kept being interrupted`,
+        ),
+        this.aboutError(leased.deadLettered),
+      );
+    }
+
+    const running: Promise<void> = this.telemetry
+      .inSpan(this.source.name, leased.ids, () => this.run(leased.key))
+      .finally(() => this.#running.delete(running));
+    this.#running.add(running);
+
+    return true;
   }
 
   private leaseNext(): Promise<{
