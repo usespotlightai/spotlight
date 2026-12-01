@@ -22,6 +22,7 @@ export interface TaskPullRequestSummary {
   readonly deletions: number | null;
   readonly changedFiles: number | null;
   readonly updatedAt: Date;
+  readonly checks: TaskPullRequestChecksDto | null;
 }
 
 export const TASK_PULL_REQUEST_CHECKS_STATES = PULL_REQUEST_CHECKS_STATES;
@@ -34,5 +35,4 @@ export interface TaskPullRequestChecksDto {
 export interface TaskPullRequestDto {
   readonly url: string;
   readonly summary: TaskPullRequestSummary | null;
-  readonly checks: TaskPullRequestChecksDto | null;
 }

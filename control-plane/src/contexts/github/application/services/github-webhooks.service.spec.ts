@@ -135,6 +135,7 @@ const hooks = (
     closed: vi.fn(over.closed ?? (async () => {})),
     reopened: vi.fn(async () => {}),
     pushed: vi.fn(async () => {}),
+    checkSuiteCompleted: vi.fn(async () => {}),
     uninstalled: vi.fn(async () => 0),
   };
 
@@ -543,6 +544,34 @@ describe('GitHubWebhooks', () => {
           byBot: false,
           pushedAt,
         },
+      );
+    });
+
+    it('records a completed check suite on the pull request it ran for', async () => {
+      const suite = {
+        id: 42,
+        head: 'a'.repeat(40),
+        app: 'GitHub Actions',
+        conclusion: 'failure',
+        completedAt: new Date('2026-11-30T22:11:59Z'),
+      };
+      const { service, sync } = hooks({
+        installation: '42',
+        events: [
+          {
+            kind: 'check-suite-completed',
+            pullRequest: 'https://github.com/acme/api/pull/7',
+            suite,
+          },
+        ],
+      });
+
+      await service.receive(DELIVERY);
+
+      expect(sync.checkSuiteCompleted).toHaveBeenCalledWith(
+        { installation: GitHubInstallation.of('42'), workspaceId: WORKSPACE },
+        'https://github.com/acme/api/pull/7',
+        suite,
       );
     });
 

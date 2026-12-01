@@ -34798,13 +34798,13 @@
               "none"
             ],
             "example": "failing",
-            "description": "Where the checks on the head commit stand: passing once all passed, pending while any has not finished, failing once any failed, cancelled when a check was cancelled and none failed, or none while GitHub reports no check"
+            "description": "Where the check suites that completed on the head commit stand: failing once any failed, cancelled when one was cancelled and none failed, passing once all that completed passed, or none while none completed since the last push. A suite that still runs is not counted."
           },
           "failed": {
             "example": [
-              "api / test"
+              "GitHub Actions"
             ],
-            "description": "The names of the checks that failed on the head commit",
+            "description": "The apps whose check suites failed on the head commit, such as GitHub Actions",
             "type": "array",
             "items": {
               "type": "string"
@@ -34877,7 +34877,7 @@
           },
           "checks": {
             "nullable": true,
-            "description": "The checks on the head commit, read from GitHub while the pull request is open; null once it is merged or closed, or when GitHub would not report them",
+            "description": "What GitHub last reported of the checks on the head commit, from the check suites that completed on it, while the pull request is open. Null once it is merged or closed, and until GitHub reports a check suite on it.",
             "type": "object",
             "allOf": [
               {

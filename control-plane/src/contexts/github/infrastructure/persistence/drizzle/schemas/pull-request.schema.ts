@@ -43,6 +43,19 @@ export interface StoredDraftPeriod {
   readonly to: string | null;
 }
 
+export interface StoredCheckSuite {
+  readonly id: number;
+  readonly app: string | null;
+  readonly conclusion: string | null;
+  readonly completedAt: string;
+}
+
+export interface StoredHeadChecks {
+  readonly head: string;
+  readonly pushed: boolean;
+  readonly suites: readonly StoredCheckSuite[];
+}
+
 export const githubPullRequestState = pgEnum('github_pull_request_state', [
   'open',
   'merged',
@@ -91,6 +104,7 @@ export const githubPullRequest = pgTable(
     threads: jsonb('threads').$type<StoredThread[]>().notNull().default([]),
     revertedBy: text('reverted_by'),
     mergeable: boolean('mergeable'),
+    headChecks: jsonb('head_checks').$type<StoredHeadChecks>(),
     version: integer('version').notNull().default(0),
   },
   (table) => [

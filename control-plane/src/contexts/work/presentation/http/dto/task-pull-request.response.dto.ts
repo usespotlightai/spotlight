@@ -12,15 +12,16 @@ export class TaskPullRequestChecksResponseDto {
     enum: TASK_PULL_REQUEST_CHECKS_STATES,
     example: 'failing',
     description:
-      'Where the checks on the head commit stand: passing once all passed, pending while any has not finished, failing once any failed, cancelled when a check was cancelled and none failed, or none while GitHub reports no check',
+      'Where the check suites that completed on the head commit stand: failing once any failed, cancelled when one was cancelled and none failed, passing once all that completed passed, or none while none completed since the last push. A suite that still runs is not counted.',
   })
   readonly state: TaskPullRequestChecksDto['state'];
 
   @ApiProperty({
     type: String,
     isArray: true,
-    example: ['api / test'],
-    description: 'The names of the checks that failed on the head commit',
+    example: ['GitHub Actions'],
+    description:
+      'The apps whose check suites failed on the head commit, such as GitHub Actions',
   })
   readonly failed: string[];
 
@@ -88,11 +89,11 @@ export class TaskPullRequestResponseDto {
     type: TaskPullRequestChecksResponseDto,
     nullable: true,
     description:
-      'The checks on the head commit, read from GitHub while the pull request is open; null once it is merged or closed, or when GitHub would not report them',
+      'What GitHub last reported of the checks on the head commit, from the check suites that completed on it, while the pull request is open. Null once it is merged or closed, and until GitHub reports a check suite on it.',
   })
   readonly checks: TaskPullRequestChecksResponseDto | null;
 
-  constructor({ url, summary, checks }: TaskPullRequestDto) {
+  constructor({ url, summary }: TaskPullRequestDto) {
     this.url = url;
     this.state = summary?.state ?? null;
     this.title = summary?.title ?? null;
@@ -102,6 +103,8 @@ export class TaskPullRequestResponseDto {
     this.deletions = summary?.deletions ?? null;
     this.changedFiles = summary?.changedFiles ?? null;
     this.updatedAt = summary?.updatedAt.toISOString() ?? null;
-    this.checks = checks ? new TaskPullRequestChecksResponseDto(checks) : null;
+    this.checks = summary?.checks
+      ? new TaskPullRequestChecksResponseDto(summary.checks)
+      : null;
   }
 }

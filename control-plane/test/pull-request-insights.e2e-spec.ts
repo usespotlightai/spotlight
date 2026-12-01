@@ -4,6 +4,10 @@ import {
   GITHUB_WEBHOOKS,
   type GitHubWebhooksPort,
 } from '@github/application/ports/github-webhooks.port';
+import {
+  PULL_REQUEST_SUMMARIES,
+  type PullRequestSummariesPort,
+} from '@github/application/ports/pull-request-summaries.port';
 import { DrizzlePullRequests } from '@github/infrastructure/persistence/drizzle/repositories/pull-request.repository';
 import { WorkspaceDeleted } from '@identity/domain/events/workspace-deleted.event';
 import { WorkspaceSlug } from '@identity/domain/value-objects/workspace-slug.vo';
@@ -426,6 +430,49 @@ describe('what GitHub said, stored in order and purged in time (e2e)', () => {
     });
 
     expect((await pullRequestOf(91))?.title).toBe('Newer');
+  });
+
+  it('keeps what completed check suites say of the head, from webhooks alone, and shows it while the pull request is open', async () => {
+    await deliver('pull_request', {
+      action: 'opened',
+      pull_request: pullRequest(92),
+    });
+    const suite = (id: number, conclusion: string, at: string) =>
+      deliver('check_suite', {
+        action: 'completed',
+        check_suite: {
+          id,
+          conclusion,
+          head_branch: 'change-92',
+          head_sha: 'b'.repeat(40),
+          updated_at: at,
+          app: { name: id === 1 ? 'GitHub Actions' : 'CodeQL' },
+          pull_requests: [{ number: 92, base: { repo: { id: 1 } } }],
+        },
+        repository: {
+          id: 1,
+          full_name: repository,
+          html_url: `https://github.com/${repository}`,
+        },
+      });
+    const checksOf = async () =>
+      (
+        await app
+          .get<PullRequestSummariesPort>(PULL_REQUEST_SUMMARIES)
+          .of(team.workspaceId, [PullRequestUrl.of(urlOf(92))])
+      )[0]?.checks;
+
+    await suite(1, 'failure', ago(2));
+    await suite(2, 'success', ago(2));
+
+    expect(await checksOf()).toEqual({
+      state: 'failing',
+      failed: ['GitHub Actions'],
+    });
+
+    await suite(1, 'success', ago(1));
+
+    expect(await checksOf()).toEqual({ state: 'passing', failed: [] });
   });
 
   it('keeps a dismissed review as dismissed, and Insights leaves it out of the rounds', async () => {

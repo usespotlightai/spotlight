@@ -394,6 +394,10 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
       });
     }
 
+    if (event.kind === 'check-suite-completed') {
+      await this.sync.checkSuiteCompleted(from, event.pullRequest, event.suite);
+    }
+
     if (event.kind === 'default-branch-pushed') {
       await this.mergeability.baseMoved(
         from,

@@ -14,7 +14,7 @@ const STATES: Readonly<Record<string, PullRequestState>> = {
 };
 
 const CHECKS: Readonly<Record<string, PullRequestChecks>> = {
-  [PULL_431]: { state: 'failing', failed: ['api / e2e'] },
+  [PULL_431]: { state: 'failing', failed: ['GitHub Actions'] },
 };
 
 const checksOf = (

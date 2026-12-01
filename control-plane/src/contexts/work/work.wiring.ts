@@ -2320,7 +2320,6 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     TASK_READER,
     TASK_PULL_REQUEST_SUMMARIES,
     WorkAccess,
-    PULL_REQUEST_CHECKS,
   ]),
 
   ...bindQueryHandler(ListTaskRunsQuery, ListTaskRunsHandler, [
