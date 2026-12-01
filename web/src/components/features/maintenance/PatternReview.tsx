@@ -77,11 +77,21 @@ export function PatternReview({
       )}
 
       <PatternDecision
+        teamId={teamId}
         pattern={pattern}
         blocked={filingBlockOf(detail)}
         pending={decide.isPending}
         onDecide={(decision) =>
           decide.mutate({ slug, teamId, patternId, decision })
+        }
+        onFileTask={(task) =>
+          decide.mutateAsync({
+            slug,
+            teamId,
+            patternId,
+            decision: 'file',
+            task,
+          })
         }
       >
         {children}

@@ -1,6 +1,7 @@
 import type {
   CorrectionResponseDto,
   LineMaintenanceResponseDto,
+  PatternTaskDraftResponseDto,
   PatternFromCorrectionsResponseDto,
   PatternFromUsageResponseDto,
 } from '@/lib/api';
@@ -853,3 +854,34 @@ export const patternDetailOf = (
         corrections: record.corrections,
       };
 };
+
+const TASK_TITLES: Partial<Record<string, string>> = {
+  'checks-after-hand-over': 'Stop handing over work that fails its check',
+  'failing-tool-call': 'Stop a tool call that keeps failing',
+  'retry-loop': 'Stop a retry loop',
+};
+
+const taskTitleOf = (pattern: Pattern): string =>
+  pattern.source === 'corrections'
+    ? `Stop a repeated correction: ${pattern.summary}`
+    : `${TASK_TITLES[pattern.detector] ?? 'Fix a usage pattern'}: ${pattern.summary}`;
+
+export const patternTaskDraftOf = (
+  record: PatternRecord,
+): PatternTaskDraftResponseDto => ({
+  title: taskTitleOf(record.pattern),
+  description: [
+    record.pattern.source === 'corrections'
+      ? `People corrected the agents on this line ${record.pattern.seen} times on ${record.pattern.tasks} tasks for the same thing:`
+      : 'The runs on this line show a usage pattern:',
+    record.pattern.summary,
+    '## What to change',
+    'Make the mistake impossible to repeat: a check that fails on it, a change to the code that removes the cause, or documentation in the repository.',
+  ].join('\n\n'),
+  stationId: BUILD_STATION_ID,
+  stations: [
+    { id: 'station_spec', name: 'Spec' },
+    { id: BUILD_STATION_ID, name: 'Implementation' },
+    { id: REVIEW_STATION_ID, name: 'Code Review' },
+  ],
+});

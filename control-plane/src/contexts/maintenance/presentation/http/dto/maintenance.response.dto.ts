@@ -11,6 +11,7 @@ import type {
   PatternFromUsageDetailDto,
   PatternFromUsageDto,
   PatternRouteDto,
+  PatternTaskDraftDto,
   RateChangeDto,
   UsageFindingDto,
   UsageSettlingByRunsDto,
@@ -865,5 +866,57 @@ export class CheckTallyResponseDto {
     this.missed = tally.missed;
     this.tooWide = tally.tooWide;
     this.notCheckable = tally.notCheckable;
+  }
+}
+
+export class PatternTaskStationResponseDto {
+  @ApiProperty({ example: 'station_build' })
+  readonly id: string;
+
+  @ApiProperty({ example: 'Implementation' })
+  readonly name: string;
+
+  constructor(station: PatternTaskDraftDto['stations'][number]) {
+    this.id = station.id;
+    this.name = station.name;
+  }
+}
+
+export class PatternTaskDraftResponseDto {
+  @ApiProperty({
+    example:
+      'Stop handing over work that fails its check: Implementation hands over work that fails npm test in api, on 3 tasks in 14 days',
+  })
+  readonly title: string;
+
+  @ApiProperty({
+    description:
+      'The brief Spotlight writes for the task, in Markdown, with the evidence of the pattern',
+  })
+  readonly description: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'station_build',
+    description:
+      'The maintenance station of the line, where the task goes unless a person chooses another. None when the line names none',
+  })
+  readonly stationId: string | null;
+
+  @ApiProperty({
+    type: PatternTaskStationResponseDto,
+    isArray: true,
+    description: 'The work stations of the line, in their order on the line',
+  })
+  readonly stations: PatternTaskStationResponseDto[];
+
+  constructor(draft: PatternTaskDraftDto) {
+    this.title = draft.title;
+    this.description = draft.description;
+    this.stationId = draft.stationId;
+    this.stations = draft.stations.map(
+      (each) => new PatternTaskStationResponseDto(each),
+    );
   }
 }

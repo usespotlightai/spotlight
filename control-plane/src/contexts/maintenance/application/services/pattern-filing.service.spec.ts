@@ -37,6 +37,8 @@ const BUILD = { id: StationId.of('station_build'), name: 'Implementation' };
 
 const REVIEW = { id: StationId.of('station_review'), name: 'Review' };
 
+const SPEC = { id: StationId.of('station_spec'), name: 'Spec' };
+
 const bounced = (): Pattern =>
   Pattern.ofFinding({
     id: PatternId.of('pattern_bounce'),
@@ -150,6 +152,23 @@ describe('filing a pattern the team takes', () => {
     expect(filed.fixingSince).toEqual(NOW);
     expect(saved).toEqual([filed]);
     expect(asked).toEqual([]);
+  });
+
+  it('refuses a changed task, since it files none, and has no task to show', async () => {
+    const pattern = bounced();
+    const { filing: files, saved } = filing(pattern);
+
+    await expect(
+      files.file(pattern.id, UserId.of('user_1'), {
+        title: 'Agree on hand-offs',
+        description: null,
+        stationId: null,
+      }),
+    ).rejects.toThrow(PatternNotRoutableError);
+    await expect(files.draft(pattern.id)).rejects.toThrow(
+      PatternNotRoutableError,
+    );
+    expect(saved).toEqual([]);
   });
 });
 
@@ -296,6 +315,81 @@ describe('filing a pattern of checks that fail after hand-over', () => {
     expect(filed.map((each) => each.filedBy)).toEqual([null]);
     expect(stored.get(first.id.value)?.state).toBe('filed');
     expect(stored.get(second.id.value)?.state).toBe('surfaced');
+  });
+
+  it('shows the task it would file, and the work stations it can go to, before filing it', async () => {
+    const pattern = checksPattern();
+    const { service, filed } = checksFiling({
+      patterns: [pattern],
+      line: { ...CHECKS_LINE, stations: [SPEC, BUILD] },
+    });
+
+    const draft = await service.draft(pattern.id);
+
+    expect(draft.title).toBe(
+      'Stop handing over work that fails its check: Implementation hands over work that fails npm test in acme/api, on 3 tasks in 14 days',
+    );
+    expect(draft.description).toContain('```text\nFAIL on task_c\n```');
+    expect(draft.station).toBe(BUILD);
+    expect(draft.stations).toEqual([SPEC, BUILD]);
+    expect(filed).toEqual([]);
+  });
+
+  it('files the task a person changed, at the work station they chose', async () => {
+    const pattern = checksPattern();
+    const { service, filed } = checksFiling({
+      patterns: [pattern],
+      line: { ...CHECKS_LINE, stations: [SPEC, BUILD] },
+    });
+
+    const after = await service.file(pattern.id, UserId.of('user_1'), {
+      title: 'Fix the migration tests that time out',
+      description: 'Give the two migration tests a longer timeout.',
+      stationId: SPEC.id,
+    });
+
+    expect(filed).toEqual([
+      {
+        lineId: CHECKS_LINE.id,
+        stationId: SPEC.id,
+        title: 'Fix the migration tests that time out',
+        description: 'Give the two migration tests a longer timeout.',
+        filedBy: UserId.of('user_1'),
+      },
+    ]);
+    expect(after.state).toBe('filed');
+  });
+
+  it('keeps what a person did not change', async () => {
+    const pattern = checksPattern();
+    const { service, filed } = checksFiling({ patterns: [pattern] });
+
+    await service.file(pattern.id, UserId.of('user_1'), {
+      title: 'Fix the migration tests',
+      description: null,
+      stationId: null,
+    });
+
+    expect(filed[0]).toMatchObject({
+      stationId: BUILD.id,
+      title: 'Fix the migration tests',
+    });
+    expect(filed[0].description).toContain('```text\nFAIL on task_c\n```');
+  });
+
+  it('refuses a station off the line, and files nothing', async () => {
+    const pattern = checksPattern();
+    const { service, filed, stored } = checksFiling({ patterns: [pattern] });
+
+    await expect(
+      service.file(pattern.id, UserId.of('user_1'), {
+        title: null,
+        description: null,
+        stationId: REVIEW.id,
+      }),
+    ).rejects.toThrow(PatternNotRoutableError);
+    expect(filed).toEqual([]);
+    expect(stored.get(pattern.id.value)?.state).toBe('surfaced');
   });
 
   it('waits for a person when the line does not file maintenance tasks', async () => {

@@ -16287,8 +16287,57 @@
         ]
       }
     },
+    "/teams/{teamId}/maintenance/patterns/{patternId}/task-draft": {
+      "get": {
+        "operationId": "readPatternTaskDraft",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "patternId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternTaskDraftResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such team, line, task or pattern for this caller"
+          },
+          "409": {
+            "description": "The pattern does not go to a task"
+          }
+        },
+        "summary": "The maintenance task a codebase pattern would file: its title, its brief and the work stations it can go to, for a person to read and change before filing",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
     "/teams/{teamId}/maintenance/patterns/{patternId}/file": {
       "post": {
+        "description": "For a pattern that goes to a task, the body can change the title and description of the task, and the work station it goes to. A body that changes them for a pattern that goes elsewhere is refused.",
         "operationId": "filePattern",
         "parameters": [
           {
@@ -16308,6 +16357,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilePatternRequestDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -16333,6 +16392,9 @@
               }
             }
           },
+          "400": {
+            "description": "A title, description or station that is not text"
+          },
           "401": {
             "description": "No valid session"
           },
@@ -16340,10 +16402,10 @@
             "description": "No such team, line, task or pattern for this caller"
           },
           "409": {
-            "description": "The line has its most open maintenance tasks, or the pattern cannot be routed"
+            "description": "The line has its most open maintenance tasks, the pattern cannot be routed, or the station is not a work station of the line"
           },
           "422": {
-            "description": "The pattern does not wait for the team"
+            "description": "The pattern does not wait for the team, or the title or description is not valid for a task"
           }
         },
         "summary": "Act on a pattern: a codebase pattern becomes a maintenance task, a station pattern a station search, a process pattern a proposed memory",
@@ -37268,6 +37330,74 @@
           "measures",
           "patterns"
         ]
+      },
+      "PatternTaskStationResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "station_build"
+          },
+          "name": {
+            "type": "string",
+            "example": "Implementation"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "PatternTaskDraftResponseDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "Stop handing over work that fails its check: Implementation hands over work that fails npm test in api, on 3 tasks in 14 days"
+          },
+          "description": {
+            "type": "string",
+            "description": "The brief Spotlight writes for the task, in Markdown, with the evidence of the pattern"
+          },
+          "stationId": {
+            "type": "string",
+            "nullable": true,
+            "example": "station_build",
+            "description": "The maintenance station of the line, where the task goes unless a person chooses another. None when the line names none"
+          },
+          "stations": {
+            "description": "The work stations of the line, in their order on the line",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PatternTaskStationResponseDto"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "stationId",
+          "stations"
+        ]
+      },
+      "FilePatternRequestDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "Fix the migration tests that time out under load",
+            "description": "The title of the maintenance task, when a person changed it. Without it, the task takes the title Spotlight wrote"
+          },
+          "description": {
+            "type": "string",
+            "description": "The description of the maintenance task, in Markdown, when a person changed it. Without it, the task takes the brief Spotlight wrote"
+          },
+          "stationId": {
+            "type": "string",
+            "example": "station_build",
+            "description": "The work station of the line to file the maintenance task at. Without it, the task goes to the maintenance station of the line"
+          }
+        }
       },
       "TaskMaintenanceResponseDto": {
         "type": "object",

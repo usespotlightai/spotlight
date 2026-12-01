@@ -1,6 +1,7 @@
 import type {
   LinesPort,
   MaintainedLine,
+  MaintainedStation,
 } from '@maintenance/application/ports/lines.port';
 import type { RoutesPort } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
@@ -9,6 +10,7 @@ import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-
 import { UnknownPatternError } from '@maintenance/domain/exceptions/unknown-pattern.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import { filingStationOf } from '@maintenance/domain/services/filing-station';
 import {
   maintenanceBrief,
   maintenanceTitle,
@@ -56,6 +58,24 @@ interface SearchClaim {
   readonly at: Date;
 }
 
+export interface TaskEdit {
+  readonly title: string | null;
+  readonly description: string | null;
+  readonly stationId: StationId | null;
+}
+
+const NO_EDIT: TaskEdit = { title: null, description: null, stationId: null };
+
+const edits = (edit: TaskEdit): boolean =>
+  edit.title !== null || edit.description !== null || edit.stationId !== null;
+
+export interface TaskDraft {
+  readonly title: string;
+  readonly description: string;
+  readonly station: MaintainedStation | null;
+  readonly stations: readonly MaintainedStation[];
+}
+
 type Filing =
   | { readonly kind: 'filed'; readonly pattern: Pattern }
   | { readonly kind: 'claimed'; readonly claim: SearchClaim };
@@ -71,7 +91,32 @@ export class PatternFiling {
     private readonly transaction: TransactionPort,
   ) {}
 
-  async file(patternId: PatternId, by: UserId | null): Promise<Pattern> {
+  async draft(patternId: PatternId): Promise<TaskDraft> {
+    const pattern = await this.patterns.find(patternId);
+    const line = pattern && (await this.lines.line(pattern.lineId));
+
+    if (!pattern || !line) {
+      throw new UnknownPatternError(patternId.value);
+    }
+
+    if (pattern.filesTo !== 'task') {
+      throw new PatternNotRoutableError(
+        'only a pattern whose cause is in the code goes to a task',
+      );
+    }
+
+    return {
+      ...(await this.briefOf(pattern)),
+      station: line.station,
+      stations: line.stations,
+    };
+  }
+
+  async file(
+    patternId: PatternId,
+    by: UserId | null,
+    edit: TaskEdit = NO_EDIT,
+  ): Promise<Pattern> {
     const filing = await this.transaction.inTransaction(
       async (): Promise<Filing> => {
         const { pattern, line, onLine } = await this.lockedOrUnknown(patternId);
@@ -79,11 +124,17 @@ export class PatternFiling {
 
         pattern.ensureFileable(now);
 
+        if (pattern.filesTo !== 'task' && edits(edit)) {
+          throw new PatternNotRoutableError(
+            'only a task can be changed before it is filed',
+          );
+        }
+
         switch (pattern.filesTo) {
           case 'task':
             return {
               kind: 'filed',
-              pattern: await this.filedToTask(pattern, line, onLine, by),
+              pattern: await this.filedToTask(pattern, line, onLine, by, edit),
             };
           case 'search':
             return {
@@ -139,7 +190,13 @@ export class PatternFiling {
         return;
       }
 
-      await this.filedToTask(locked.pattern, locked.line, locked.onLine, null);
+      await this.filedToTask(
+        locked.pattern,
+        locked.line,
+        locked.onLine,
+        null,
+        NO_EDIT,
+      );
     });
   }
 
@@ -180,14 +237,9 @@ export class PatternFiling {
     line: MaintainedLine,
     onLine: readonly Pattern[],
     by: UserId | null,
+    edit: TaskEdit,
   ): Promise<Pattern> {
-    const station = line.station;
-
-    if (!station) {
-      throw new PatternNotRoutableError(
-        'the line has no work station to file it at',
-      );
-    }
+    const station = filingStationOf(line, edit.stationId);
 
     ensureSlotFree(onLine, line.maxOpen);
 
@@ -195,8 +247,8 @@ export class PatternFiling {
     const taskId = await this.work.file({
       lineId: pattern.lineId,
       stationId: station.id,
-      title: brief.title,
-      description: brief.description,
+      title: edit.title ?? brief.title,
+      description: edit.description ?? brief.description,
       filedBy: by,
     });
 

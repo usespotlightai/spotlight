@@ -1,34 +1,47 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 
+import { FilePatternDialog } from '@/components/features/maintenance/FilePatternDialog';
 import { DisabledReasonTooltip } from '@/components/shared/DisabledReasonTooltip';
 import { Button } from '@/components/ui/button';
 import {
   type Pattern,
   fileLabelOf,
+  filesTask,
   type PatternDecision as Decision,
+  type PatternTaskEdit,
   waitsForTeam,
 } from '@/lib/maintenance';
 
 type PatternDecisionProps = {
+  teamId: string;
   pattern: Pattern;
   blocked: string | null;
   pending: boolean;
   onDecide: (decision: Decision) => void;
+  onFileTask: (task: PatternTaskEdit) => Promise<unknown>;
   children?: ReactNode;
 };
 
 export function PatternDecision({
+  teamId,
   pattern,
   blocked,
   pending,
   onDecide,
+  onFileTask,
   children,
 }: PatternDecisionProps) {
+  const [previewing, setPreviewing] = useState(false);
   const waits = waitsForTeam(pattern);
 
   if (!waits && children === undefined) {
     return null;
   }
+
+  const fileTask = async (task: PatternTaskEdit) => {
+    await onFileTask(task);
+    setPreviewing(false);
+  };
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -40,7 +53,9 @@ export function PatternDecision({
                 variant="default"
                 disabled={pending || blocked !== null}
                 aria-describedby={describedBy}
-                onClick={() => onDecide('file')}
+                onClick={() =>
+                  filesTask(pattern) ? setPreviewing(true) : onDecide('file')
+                }
               >
                 {fileLabelOf(pattern)}
               </Button>
@@ -53,6 +68,15 @@ export function PatternDecision({
           >
             Dismiss
           </Button>
+          {filesTask(pattern) && (
+            <FilePatternDialog
+              teamId={teamId}
+              patternId={pattern.id}
+              open={previewing}
+              onOpenChange={setPreviewing}
+              onFile={fileTask}
+            />
+          )}
         </>
       )}
       {children}

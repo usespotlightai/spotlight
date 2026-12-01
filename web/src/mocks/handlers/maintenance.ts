@@ -9,6 +9,7 @@ import {
   patternRecords,
   lineMaintenanceOf,
   patternDetailOf,
+  patternTaskDraftOf,
 } from '@/mocks/world/patterns';
 
 const detailOf = (record: Parameters<typeof patternDetailOf>[0]) =>
@@ -80,6 +81,24 @@ export const maintenanceHandlers: RequestHandler[] = [
 
     return found ? json(detailOf(found)) : notFound();
   }),
+
+  api.get(
+    '/teams/:teamId/maintenance/patterns/:patternId/task-draft',
+    ({ params }) => {
+      const found = entryOf(patternRecords(), String(params.patternId));
+
+      if (!found) {
+        return notFound();
+      }
+
+      return found.pattern.filesTo === 'task'
+        ? json(patternTaskDraftOf(found))
+        : problem(
+            409,
+            'The pattern cannot be filed: only a pattern whose cause is in the code goes to a task.',
+          );
+    },
+  ),
 
   ...(['file', 'dismiss'] as const).map((verb) =>
     api.post(
