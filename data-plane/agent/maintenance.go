@@ -682,6 +682,30 @@ func shellWord(word string) string {
 	return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
 }
 
+var uncheckableWords = map[string]string{
+	protocol.MaintenanceUncheckableMessage:           "a message names no commits",
+	protocol.MaintenanceUncheckableRevert:            "a revert names no fixed commit",
+	protocol.MaintenanceUncheckableAwaitingAgentPush: "the agent pushed no commit after the review comment yet",
+	protocol.MaintenanceUncheckableUnknownReviewed:   "Spotlight did not record which commit the review comment was on",
+}
+
+// uncheckableReason says why a correction is not checkable: the reason Spotlight gives, else what is missing.
+func uncheckableReason(correction protocol.MaintenanceCorrection) string {
+	if reason := given(correction.Uncheckable); reason != "" {
+		if words, known := uncheckableWords[reason]; known {
+			return words
+		}
+
+		return reason
+	}
+
+	if given(correction.Repository) == "" {
+		return "it names no repository"
+	}
+
+	return "it has no pair of commits, before and after the fix"
+}
+
 var outcomeWords = map[string]string{
 	protocol.MaintenanceCaught:       "Caught",
 	protocol.MaintenanceMissed:       "Missed",
@@ -703,6 +727,9 @@ func checkSummary(
 	for at, result := range results {
 		correction := task.Corrections[at]
 		fmt.Fprintf(&written, "- %s", outcomeWords[result.Outcome])
+		if result.Outcome == protocol.MaintenanceNotCheckable {
+			fmt.Fprintf(&written, " (%s)", uncheckableReason(correction))
+		}
 		if repository := given(correction.Repository); repository != "" {
 			fmt.Fprintf(&written, " in %s", repository)
 		}

@@ -229,6 +229,7 @@ var maintenanceCheckHelp = help.Command{
 	Notes: []string{
 		"For each correction, it checks out the code before and after the person's fix, runs the repository's setup, and runs the command with and without your files.",
 		"caught: the command fails on the old code at the corrected paths. too-wide: it fails on the fixed code too. missed: it fails on neither.",
+		"not-checkable: the correction has no commit before and after the fix, and the summary says why. A push by a person has both. A review comment has both once the agent pushes after it.",
 		"Failures that the old check reports already do not count.",
 		"It prints a summary in Markdown. Put it in the pull request.",
 	},

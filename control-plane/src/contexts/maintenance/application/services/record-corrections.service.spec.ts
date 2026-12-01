@@ -51,9 +51,14 @@ const REVIEW: SubmittedReview = {
 };
 
 const recording = (
-  over: { task?: boolean; repositories?: readonly string[] } = {},
+  over: {
+    task?: boolean;
+    repositories?: readonly string[];
+    pushedHead?: () => string | null;
+  } = {},
 ) => {
   const added: Correction[] = [];
+  const saved: Correction[] = [];
   const info = vi.fn();
   const service = new RecordCorrections(
     partial<WorkPort>({
@@ -66,6 +71,7 @@ const recording = (
         title: 'Write the README',
         pullRequests: [],
       }),
+      pushedHead: async () => (over.pushedHead ?? (() => null))(),
       agentRunBefore: async () => ({
         runId: RunId.of('run_1'),
         lineId: LINE,
@@ -85,6 +91,11 @@ const recording = (
       add: async (correction) => {
         added.push(correction);
       },
+      awaitingAgentPush: async () =>
+        added.filter((each) => each.reviewedHead !== null),
+      save: async (correction) => {
+        saved.push(correction);
+      },
     }),
     partial<TaskGroupingRepository>({ ofTask: async () => null }),
     { generate: () => 'correction_1' },
@@ -92,7 +103,7 @@ const recording = (
     partial<LoggerPort>({ info }),
   );
 
-  return { service, added, info };
+  return { service, added, saved, info };
 };
 
 describe('recording review feedback as corrections', () => {
@@ -181,5 +192,50 @@ describe('recording review feedback as corrections', () => {
       expect.objectContaining({ reason: 'empty-review-body' }),
       'Did not record review feedback as a correction',
     );
+  });
+
+  it('pairs a review comment with the agent’s next push, so a history check can check it', async () => {
+    let head: string | null = 'abc1234';
+    const { service, added, saved } = recording({ pushedHead: () => head });
+
+    await service.commented(COMMENT);
+    await service.reviewed(REVIEW);
+    expect(added.map((each) => each.uncheckable)).toEqual([
+      'awaiting-agent-push',
+      'awaiting-agent-push',
+    ]);
+
+    await service.agentPushed({
+      workspaceId: WORKSPACE,
+      pullRequest: PULL_REQUEST,
+      repository: 'acme/api',
+      head: 'bcd2345',
+    });
+    expect(saved).toEqual([]);
+
+    head = 'bcd2345';
+    await service.agentPushed({
+      workspaceId: WORKSPACE,
+      pullRequest: PULL_REQUEST,
+      repository: 'acme/api',
+      head: 'bcd2345',
+    });
+
+    expect(
+      saved.map((each) => [each.key, each.pair?.before, each.pair?.after]),
+    ).toEqual([
+      ['comment:300', 'abc1234', 'bcd2345'],
+      ['review:900', 'abc1234', 'bcd2345'],
+    ]);
+  });
+
+  it('records a review comment it cannot pair when the agent pushed nothing yet', async () => {
+    const { service, added } = recording();
+
+    await service.commented(COMMENT);
+
+    expect(added.map((each) => each.uncheckable)).toEqual([
+      'unknown-reviewed-commit',
+    ]);
   });
 });

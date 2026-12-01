@@ -202,6 +202,17 @@ export const maintenanceSubscribers = (
       });
     },
   ),
+  subscribing<PullRequestPushedIntegrationEvent>(
+    'maintenance.pair-review-comments-with-agent-push',
+    [PULL_REQUEST_PUSHED],
+    (event) =>
+      recording.agentPushed({
+        workspaceId: WorkspaceId.of(event.workspaceId),
+        pullRequest: event.pullRequest,
+        repository: event.repository,
+        head: event.head,
+      }),
+  ),
   subscribing<PullRequestUpdatedIntegrationEvent>(
     'maintenance.record-correction-from-revert',
     [PULL_REQUEST_UPDATED],

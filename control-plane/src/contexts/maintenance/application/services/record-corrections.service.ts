@@ -52,6 +52,9 @@ export interface PersonPush {
   readonly at: Date;
 }
 
+// The agent's push, as the pull request shows it: the task's pushed head is this head.
+export type AgentPush = Omit<PersonPush, 'at'>;
+
 export interface PullRequestRevert {
   readonly workspaceId: WorkspaceId;
   readonly pullRequest: string;
@@ -66,6 +69,7 @@ interface Recorded {
   readonly text: string | null;
   readonly place: CorrectionPlace | null;
   readonly pair: CorrectionPair | null;
+  readonly reviewedHead: string | null;
   readonly notePosition: number | null;
   readonly author: UserId | null;
   readonly at: Date;
@@ -156,6 +160,7 @@ export class RecordCorrections {
         lines: comment.lines,
       }),
       pair: null,
+      reviewedHead: await this.work.pushedHead(task.id, comment.repository),
       notePosition: null,
       author: null,
       at: comment.at,
@@ -184,6 +189,7 @@ export class RecordCorrections {
         repository: Repository.of(review.repository),
       }),
       pair: null,
+      reviewedHead: await this.work.pushedHead(task.id, review.repository),
       notePosition: null,
       author: null,
       at: review.at,
@@ -215,10 +221,37 @@ export class RecordCorrections {
       text: null,
       place: CorrectionPlace.of({ repository }),
       pair: CorrectionPair.of({ repository, before, after: push.head }),
+      reviewedHead: null,
       notePosition: null,
       author: null,
       at: push.at,
     });
+  }
+
+  // A push of the pull request's head that the agent made: it answers the review comments since the agent's last push, so each pairs the commit it was on with this head.
+  async agentPushed(push: AgentPush): Promise<void> {
+    const task = await this.taskOf(
+      push.workspaceId,
+      push.pullRequest,
+      push.repository,
+    );
+
+    if (
+      !task ||
+      (await this.work.pushedHead(task.id, push.repository)) !== push.head
+    ) {
+      return;
+    }
+
+    const repository = Repository.of(push.repository);
+
+    for (const awaiting of await this.corrections.awaitingAgentPush(task.id)) {
+      const answered = awaiting.answered(repository, push.head);
+
+      if (answered !== awaiting) {
+        await this.corrections.save(answered);
+      }
+    }
   }
 
   async reverted(revert: PullRequestRevert): Promise<void> {
@@ -240,6 +273,7 @@ export class RecordCorrections {
         repository: Repository.of(revert.repository),
       }),
       pair: null,
+      reviewedHead: null,
       notePosition: null,
       author: null,
       at: revert.at,
@@ -347,6 +381,7 @@ export class RecordCorrections {
       text: note.text,
       place: null,
       pair: null,
+      reviewedHead: null,
       notePosition: note.position,
       author: note.author,
       at: note.at,

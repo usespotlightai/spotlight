@@ -9,6 +9,14 @@ const (
 	MaintenanceNotCheckable = "not-checkable"
 )
 
+// Why Spotlight cannot check a correction, as the control plane says it in MaintenanceCorrection.Uncheckable.
+const (
+	MaintenanceUncheckableMessage           = "message"
+	MaintenanceUncheckableRevert            = "revert"
+	MaintenanceUncheckableAwaitingAgentPush = "awaiting-agent-push"
+	MaintenanceUncheckableUnknownReviewed   = "unknown-reviewed-commit"
+)
+
 const (
 	MaintenanceMaxPaths      = 100
 	MaintenanceMaxPathLength = 1_000
@@ -47,6 +55,8 @@ type MaintenanceCorrection struct {
 	Lines      *MaintenanceLines `json:"lines"`
 	Before     *string           `json:"before"`
 	After      *string           `json:"after"`
+	// Why the correction has no commit pair to check, or nil when it has one.
+	Uncheckable *string `json:"uncheckable,omitempty"`
 }
 
 type MaintenanceLines struct {

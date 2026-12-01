@@ -138,8 +138,10 @@ class FakeWork implements WorkPort {
       : null;
   }
 
+  head: string | null = null;
+
   async pushedHead(): Promise<string | null> {
-    return null;
+    return this.head;
   }
 
   async file(task: FiledMaintenanceTask): Promise<TaskId> {
@@ -395,6 +397,49 @@ describe('maintenance from corrections', () => {
 
     const kept = await corrections.ofTask(taskId);
     expect(kept.map((each) => each.notePosition)).toEqual([2]);
+  });
+
+  it('pairs a review comment with the agent push after it, so a history check can check it', async () => {
+    const taskId = correctedTask();
+    const pullRequest = `https://github.com/acme/api/pull/${randomUUID().slice(0, 4)}`;
+    work.pullRequests.set(pullRequest, taskId);
+    const pushed = (head: string) =>
+      recording.agentPushed({
+        workspaceId: team.workspaceId,
+        pullRequest,
+        repository: 'acme/api',
+        head,
+      });
+
+    work.head = 'abc1234';
+    await recording.commented({
+      workspaceId: team.workspaceId,
+      pullRequest,
+      repository: 'acme/api',
+      commentId: 4100,
+      body: 'Read the timeout from the settings helper',
+      path: 'src/timeout.ts',
+      lines: { start: 3, end: 4 },
+      outside: false,
+      at: AT,
+    });
+    const waiting = firstOf(await corrections.ofTask(taskId));
+    expect(waiting?.uncheckable).toBe('awaiting-agent-push');
+
+    await pushed('cde3456');
+    expect(firstOf(await corrections.ofTask(taskId))?.pair).toBeNull();
+
+    work.head = 'bcd2345';
+    await pushed('bcd2345');
+    work.head = null;
+
+    const paired = firstOf(await corrections.ofTask(taskId));
+    expect(paired?.pair).toMatchObject({
+      before: 'abc1234',
+      after: 'bcd2345',
+    });
+    expect(paired?.reviewedHead).toBeNull();
+    expect(paired?.uncheckable).toBeNull();
   });
 
   it('surfaces a repeated correction, files it as a task and follows it through', async () => {

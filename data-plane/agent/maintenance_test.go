@@ -163,7 +163,10 @@ func TestMaintenanceCheckTellsWhichCorrectionsTheNewRuleCatches(t *testing.T) {
 				Before: pointer(history.before[1]), After: pointer(history.after[1])},
 			{ID: "c3", Source: "message", Repository: repository, Path: pointer("src/d.txt"),
 				Before: pointer(history.before[2]), After: pointer(history.after[2])},
-			{ID: "c4", Source: "message", Text: pointer("Be kinder in reviews.")},
+			{ID: "c4", Source: "message", Text: pointer("Be kinder in reviews."), Uncheckable: pointer(protocol.MaintenanceUncheckableMessage)},
+			{ID: "c5", Source: "review-comment", Text: pointer("Split this function."), Repository: repository, Path: pointer("src/e.txt"),
+				Uncheckable: pointer(protocol.MaintenanceUncheckableAwaitingAgentPush)},
+			{ID: "c6", Source: "review-comment", Text: pointer("Name it after the domain."), Repository: repository},
 		},
 	})
 	t.Chdir(history.clone)
@@ -182,6 +185,8 @@ func TestMaintenanceCheckTellsWhichCorrectionsTheNewRuleCatches(t *testing.T) {
 		{CorrectionID: "c2", Outcome: protocol.MaintenanceTooWide, Paths: []string{"src/c.txt"}},
 		{CorrectionID: "c3", Outcome: protocol.MaintenanceMissed, Paths: []string{"src/d.txt"}},
 		{CorrectionID: "c4", Outcome: protocol.MaintenanceNotCheckable, Paths: []string{}},
+		{CorrectionID: "c5", Outcome: protocol.MaintenanceNotCheckable, Paths: []string{"src/e.txt"}},
+		{CorrectionID: "c6", Outcome: protocol.MaintenanceNotCheckable, Paths: []string{}},
 	}
 	if check.Command != "sh lint.sh" || !slices.EqualFunc(check.Results, want, func(a, b protocol.MaintenanceResult) bool {
 		return a.CorrectionID == b.CorrectionID && a.Outcome == b.Outcome && slices.Equal(a.Paths, b.Paths)
@@ -190,11 +195,13 @@ func TestMaintenanceCheckTellsWhichCorrectionsTheNewRuleCatches(t *testing.T) {
 	}
 
 	for _, line := range []string{
-		"Checked 4 corrections with `sh lint.sh` for the pattern \"Mistakes in text files\":",
+		"Checked 6 corrections with `sh lint.sh` for the pattern \"Mistakes in text files\":",
 		"- Caught in acme/api at src/a.txt: Do not write MISTAKE\n",
 		"- Too wide in acme/api at src/c.txt\n",
 		"- Missed in acme/api at src/d.txt\n",
-		"- Not checkable: Be kinder in reviews.\n",
+		"- Not checkable (a message names no commits): Be kinder in reviews.\n",
+		"- Not checkable (the agent pushed no commit after the review comment yet) in acme/api at src/e.txt: Split this function.\n",
+		"- Not checkable (it has no pair of commits, before and after the fix) in acme/api: Name it after the domain.\n",
 		"Caught 1, missed 1, too wide 1, not checkable 1.",
 	} {
 		if !strings.Contains(out.String(), line) {

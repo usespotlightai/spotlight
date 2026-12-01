@@ -918,6 +918,7 @@ const sentBack = (
     text,
     place: null,
     pair: null,
+    reviewedHead: null,
     notePosition: 1,
     author: null,
     at: run.beganAt,

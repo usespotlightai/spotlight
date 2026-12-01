@@ -35,6 +35,7 @@ const said = (text: string) =>
     text,
     place: null,
     pair: null,
+    reviewedHead: null,
     notePosition: 1,
     author: UserId.of('user_1'),
     at: NOW,
