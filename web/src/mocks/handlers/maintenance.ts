@@ -110,7 +110,12 @@ export const maintenanceHandlers: RequestHandler[] = [
         if (!found) {
           return notFound();
         }
-        if (found.pattern.state !== 'surfaced') {
+        const filesNow =
+          verb === 'file' &&
+          found.pattern.state === 'watching' &&
+          found.pattern.source === 'corrections';
+
+        if (found.pattern.state !== 'surfaced' && !filesNow) {
           return problem(
             409,
             'Sorry, someone has already decided this pattern.',

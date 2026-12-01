@@ -36536,6 +36536,31 @@
           "verdict"
         ]
       },
+      "CorrectionThresholdResponseDto": {
+        "type": "object",
+        "properties": {
+          "seen": {
+            "type": "number",
+            "example": 3,
+            "description": "The corrections it needs within the window to surface"
+          },
+          "tasks": {
+            "type": "number",
+            "example": 2,
+            "description": "The tasks those corrections must be on"
+          },
+          "withinDays": {
+            "type": "number",
+            "example": 14,
+            "description": "The days back that count, to the time of reading"
+          }
+        },
+        "required": [
+          "seen",
+          "tasks",
+          "withinDays"
+        ]
+      },
       "PatternFromCorrectionsResponseDto": {
         "type": "object",
         "properties": {
@@ -36653,6 +36678,14 @@
                 "$ref": "#/components/schemas/CorrectionRateChangeResponseDto"
               }
             ]
+          },
+          "threshold": {
+            "description": "What surfaces the pattern for the team. Until then it is watched, and recentSeen and recentTasks count towards it",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrectionThresholdResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -36675,7 +36708,8 @@
           "filesTo",
           "source",
           "historyCheck",
-          "fix"
+          "fix",
+          "threshold"
         ]
       },
       "CorrectionSource": {

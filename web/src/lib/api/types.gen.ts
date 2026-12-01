@@ -5042,6 +5042,21 @@ export type CorrectionRateChangeResponseDto = {
   verdict: CorrectionRateVerdict;
 };
 
+export type CorrectionThresholdResponseDto = {
+  /**
+   * The corrections it needs within the window to surface
+   */
+  seen: number;
+  /**
+   * The tasks those corrections must be on
+   */
+  tasks: number;
+  /**
+   * The days back that count, to the time of reading
+   */
+  withinDays: number;
+};
+
 export type PatternFromCorrectionsResponseDto = {
   id: string;
   lineId: string;
@@ -5090,6 +5105,10 @@ export type PatternFromCorrectionsResponseDto = {
    * How often people corrected this in the 30 days before the fix against since, per run at its stations
    */
   fix: CorrectionRateChangeResponseDto | null;
+  /**
+   * What surfaces the pattern for the team. Until then it is watched, and recentSeen and recentTasks count towards it
+   */
+  threshold: CorrectionThresholdResponseDto;
 };
 
 export type CorrectionSource = 'message' | 'sent-back' | 'held' | 'review-comment' | 'push' | 'revert';

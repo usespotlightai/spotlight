@@ -145,9 +145,22 @@ const settlingOf = (pattern: Pattern, settling: UsageSettling): string => {
 const IN_MEMORY_REVIEW =
   'Filed, waiting for the team to review the memory change';
 
+export const filesNow = (pattern: Pattern): boolean =>
+  pattern.source === 'corrections' && pattern.state === 'watching';
+
+const watchedOf = (pattern: PatternFromCorrectionsResponseDto): string => {
+  const { threshold } = pattern;
+
+  return `Watching: ${pattern.recentSeen} of ${counted(threshold.seen, 'correction', 'corrections')}, ${pattern.recentTasks} of ${counted(threshold.tasks, 'task', 'tasks')} in ${threshold.withinDays} days`;
+};
+
 export const stateOf = (pattern: Pattern): string => {
   if (pattern.state === 'fixing' && pattern.route?.kind === 'memory-change') {
     return IN_MEMORY_REVIEW;
+  }
+
+  if (pattern.source === 'corrections' && pattern.state === 'watching') {
+    return watchedOf(pattern);
   }
 
   return pattern.source === 'usage' && pattern.settling
@@ -206,7 +219,9 @@ const FILE_LABELS: Record<Pattern['filesTo'], string> = {
 };
 
 export const fileLabelOf = (pattern: Pattern): string =>
-  FILE_LABELS[pattern.filesTo];
+  filesNow(pattern)
+    ? `${FILE_LABELS[pattern.filesTo]} now`
+    : FILE_LABELS[pattern.filesTo];
 
 export const waitsForTeam = (pattern: Pattern): boolean =>
   pattern.state === 'surfaced';
@@ -312,7 +327,7 @@ export const filingBlockOf = (detail: PatternDetail): string | null =>
   detail.filingBlock === null ? null : FILING_BLOCKS[detail.filingBlock];
 
 export const PATTERNS_NOTE =
-  'Mistakes that people keep correcting, stations whose runs cost far more than their own baseline, skills that no run reads, work that one station keeps sending back to another, and memories whose runs end no better than runs without them. Open a pattern to file a fix or dismiss it.';
+  'Mistakes that people keep correcting, stations whose runs cost far more than their own baseline, skills that no run reads, work that one station keeps sending back to another, and memories whose runs end no better than runs without them. Open a pattern to file a fix or dismiss it. A mistake that people corrected too few times to surface is watched, and you can file it now.';
 
 export const PATTERN_HEADINGS: readonly NestedHeading[] = [
   { label: 'Pattern', indent: 'edge', size: 'minmax(16rem,3fr)' },
@@ -328,4 +343,4 @@ export const unpricedOf = (line: LineMaintenance): string | undefined =>
     : ` ${counted(line.spend.unpriced, 'session', 'sessions')} had no price in dollars. Spotlight charged a set rate for them.`;
 
 export const listedPatterns = (line: LineMaintenance): readonly Pattern[] =>
-  line.patterns.filter((each) => each.state !== 'watching');
+  line.patterns.filter((each) => each.state !== 'watching' || filesNow(each));

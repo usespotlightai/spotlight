@@ -17,6 +17,7 @@ import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { checksAfterHandOverFindings } from '@maintenance/domain/services/usage-detectors/checks-after-hand-over';
+import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -517,5 +518,85 @@ describe('filing a pattern of reads the runs repeat', () => {
     ).rejects.toBeInstanceOf(PatternNotRoutableError);
     expect(remembered).toEqual([]);
     expect(saved).toEqual([]);
+  });
+});
+
+const watchedCorrections = (): Pattern =>
+  Pattern.ofCorrection({
+    id: PatternId.of('pattern_watched'),
+    workspaceId: CHECKS_LINE.workspaceId,
+    teamId: CHECKS_LINE.teamId,
+    lineId: CHECKS_LINE.id,
+    key: 'missing-null-check',
+    summary: 'Agents forget the null check on optional settings',
+    type: 'codebase',
+    member: {
+      correctionId: CorrectionId.of('corr_1'),
+      taskId: TaskId.of('task_a'),
+      stationId: BUILD.id,
+      at: NOW,
+    },
+    surfaces: true,
+  });
+
+const watchedFiling = (patterns: Pattern[]) => {
+  const stored = new Map(patterns.map((each) => [each.id.value, each]));
+  const filed: FiledMaintenanceTask[] = [];
+
+  return {
+    stored,
+    filed,
+    service: new PatternFiling(
+      partial<PatternRepository>({
+        find: async (id) => stored.get(id.value) ?? null,
+        ofLineLocked: async () => [...stored.values()],
+        save: async (pattern) => {
+          stored.set(pattern.id.value, pattern);
+        },
+      }),
+      partial<CorrectionRepository>({ find: async () => [] }),
+      { line: async () => CHECKS_LINE, all: async () => [CHECKS_LINE] },
+      partial<WorkPort>({
+        file: async (task) => {
+          filed.push(task);
+          return TaskId.of('task_fix');
+        },
+      }),
+      partial<RoutesPort>({}),
+      { now: () => NOW, sleep: async () => {} },
+      { inTransaction: (each) => each() },
+    ),
+  };
+};
+
+describe('filing a pattern of corrections that is still watched', () => {
+  it('files it now when a person asks, before it reaches 3 corrections on 2 tasks', async () => {
+    const pattern = watchedCorrections();
+    const { service, filed, stored } = watchedFiling([pattern]);
+
+    expect(pattern.state).toBe('watching');
+
+    const after = await service.file(pattern.id, UserId.of('user_1'));
+
+    expect(filed).toHaveLength(1);
+    expect(filed[0].title).toBe(
+      'Stop a repeated correction: Agents forget the null check on optional settings',
+    );
+    expect(after.state).toBe('filed');
+    expect(after.surfacedAt).toEqual(NOW);
+    expect(stored.get(pattern.id.value)).toBe(after);
+  });
+
+  it('leaves it watched when its task cannot be filed', async () => {
+    const pattern = watchedCorrections();
+    const held = checksPattern();
+    const { service, stored } = watchedFiling([pattern, held]);
+
+    await service.file(held.id, null);
+
+    await expect(service.file(pattern.id, UserId.of('user_1'))).rejects.toThrow(
+      MaintenanceSlotsFullError,
+    );
+    expect(stored.get(pattern.id.value)?.state).toBe('watching');
   });
 });

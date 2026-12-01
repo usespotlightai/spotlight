@@ -73,6 +73,7 @@ const never = (): never => {
 
 interface PatternBody {
   readonly id: string;
+  readonly key: string;
   readonly state: string;
   readonly seen: number;
   readonly tasks: number;
@@ -532,6 +533,52 @@ describe('maintenance from corrections', () => {
       )
       .set(TEST_USER_HEADER, randomUUID())
       .expect(404);
+  });
+
+  it('lists a watched pattern with its count towards surfacing, and files it now when a person asks', async () => {
+    classifiedAs = 'missing-retry-limit';
+    try {
+      const first = correctedTask();
+      const second = correctedTask();
+      await said(first, 1, team.owner.value, 'Cap the retries');
+      await said(second, 1, team.owner.value, 'Retry at most three times');
+      await grouped(first, second);
+
+      const watched = (await linePatterns()).patterns.find(
+        (each) => each.key === 'missing-retry-limit',
+      );
+      expect(watched).toMatchObject({
+        state: 'watching',
+        recentSeen: 2,
+        recentTasks: 2,
+        threshold: { seen: 3, tasks: 2, withinDays: 14 },
+      });
+      if (!watched) {
+        throw new Error('the pattern is not watched');
+      }
+      const path = `/api/teams/${team.teamId.value}/maintenance/patterns/${watched.id}`;
+      expect(
+        bodyOf<{ filingBlock: string | null }>(
+          await served(app)
+            .get(path)
+            .set(TEST_USER_HEADER, team.owner.value)
+            .expect(200),
+        ).filingBlock,
+      ).toBeNull();
+
+      const filed = bodyOf<DetailBody>(
+        await served(app)
+          .post(`${path}/file`)
+          .set(TEST_USER_HEADER, team.owner.value)
+          .expect(200),
+      );
+      expect(filed.pattern.state).toBe('filed');
+      expect(itemAt(work.filed, work.filed.length - 1)?.description).toContain(
+        'Retry at most three times',
+      );
+    } finally {
+      classifiedAs = 'missing-null-check';
+    }
   });
 
   it('forgets a deleted task in its patterns and removes a pattern left with no corrections', async () => {

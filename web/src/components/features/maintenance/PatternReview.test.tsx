@@ -78,6 +78,7 @@ const pattern = (
   dismissedUntil: null,
   route: null,
   filesTo: FILES_TO[over.type ?? 'codebase'],
+  threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
   fix: null,
   ...over,
@@ -396,6 +397,40 @@ describe('PatternReview', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
     );
+  });
+
+  it('offers to file a watched pattern of corrections now, with its count towards surfacing, and no dismissal', async () => {
+    showing(
+      pattern({
+        state: 'watching',
+        seen: 2,
+        tasks: 2,
+        recentSeen: 2,
+        recentTasks: 2,
+        surfacedAt: null,
+      }),
+    );
+
+    expect(
+      screen.getByText('Watching: 2 of 3 corrections, 2 of 2 tasks in 14 days'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Dismiss' }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'File a task now' }),
+    );
+
+    expect(
+      await screen.findByRole('dialog', { name: 'File a task' }),
+    ).toBeInTheDocument();
+  });
+
+  it('offers nothing for a watched usage pattern', () => {
+    showing(usage({ state: 'watching' }));
+
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('files the task with the title and station a person chose', async () => {

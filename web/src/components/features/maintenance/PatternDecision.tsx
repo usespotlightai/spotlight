@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import {
   type Pattern,
   fileLabelOf,
+  filesNow,
   filesTask,
   type PatternDecision as Decision,
   type PatternTaskEdit,
@@ -33,8 +34,9 @@ export function PatternDecision({
 }: PatternDecisionProps) {
   const [previewing, setPreviewing] = useState(false);
   const waits = waitsForTeam(pattern);
+  const fileable = waits || filesNow(pattern);
 
-  if (!waits && children === undefined) {
+  if (!fileable && children === undefined) {
     return null;
   }
 
@@ -45,7 +47,7 @@ export function PatternDecision({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {waits && (
+      {fileable && (
         <>
           <DisabledReasonTooltip reason={blocked}>
             {(describedBy) => (
@@ -61,13 +63,15 @@ export function PatternDecision({
               </Button>
             )}
           </DisabledReasonTooltip>
-          <Button
-            variant="outline"
-            disabled={pending}
-            onClick={() => onDecide('dismiss')}
-          >
-            Dismiss
-          </Button>
+          {waits && (
+            <Button
+              variant="outline"
+              disabled={pending}
+              onClick={() => onDecide('dismiss')}
+            >
+              Dismiss
+            </Button>
+          )}
           {filesTask(pattern) && (
             <FilePatternDialog
               teamId={teamId}

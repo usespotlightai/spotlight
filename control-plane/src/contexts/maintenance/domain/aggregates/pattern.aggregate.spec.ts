@@ -108,6 +108,33 @@ describe('a pattern from corrections', () => {
     expect(pattern.state).toBe('watching');
   });
 
+  it('lets a person file it while it is still watched: it waits for the team at once, without a notice', () => {
+    const watched = started().joined(member('task_2'), true);
+    watched.pullEvents();
+
+    expect(watched.state).toBe('watching');
+    expect(watched.filingBlock(NOW)).toBeNull();
+    expect(() => watched.filed(TASK_ROUTE, NOW)).toThrow(InvalidPatternError);
+
+    const forward = watched.broughtForward(at(1));
+
+    expect(forward.state).toBe('surfaced');
+    expect(forward.surfacedAt).toEqual(at(1));
+    expect(kinds(forward)).toEqual([]);
+    expect(forward.filed(TASK_ROUTE, at(1)).state).toBe('filed');
+  });
+
+  it('brings forward only a watched pattern', () => {
+    const ready = surfaced();
+
+    expect(ready.broughtForward(at(1))).toBe(ready);
+
+    const filed = ready.filed(TASK_ROUTE, NOW);
+
+    expect(filed.broughtForward(at(1))).toBe(filed);
+    expect(filed.filingBlock(NOW)).toBe('not-waiting');
+  });
+
   it('takes each correction once', () => {
     const first = member('task_1');
     const pattern = started(first);
@@ -551,6 +578,14 @@ describe('a pattern from usage', () => {
     expect(() => pattern.joined(member('task_1'), true)).toThrow(
       InvalidPatternError,
     );
+  });
+
+  it('is never brought forward by a person while it is watched, since only the runs surface it', () => {
+    const watched = found(findingOf(), false);
+
+    expect(watched.state).toBe('watching');
+    expect(watched.filingBlock(NOW)).toBe('not-waiting');
+    expect(watched.broughtForward(NOW)).toBe(watched);
   });
 
   it('surfaces with what the detector found, on a line that surfaces patterns', () => {

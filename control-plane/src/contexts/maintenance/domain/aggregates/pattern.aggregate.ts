@@ -44,6 +44,12 @@ const READY_TASKS = 2;
 
 export const READY_WITHIN_MS = 14 * DAY_MS;
 
+export const READY_AT = {
+  seen: READY_CORRECTIONS,
+  tasks: READY_TASKS,
+  withinMs: READY_WITHIN_MS,
+} as const;
+
 export type PatternFilingBlock = 'not-waiting' | 'search-asked';
 
 export const RESOLVED_AFTER_MS = 30 * DAY_MS;
@@ -727,7 +733,7 @@ export class Pattern extends EventRecorder {
     this.usageEvidence('is removed from its station only when found in usage');
 
     return this.s.state === 'watching' ||
-      (this.s.state === 'surfaced' && this.filingBlock(now) !== 'search-asked')
+      (this.s.state === 'surfaced' && this.waitingBlock(now) !== 'search-asked')
       ? this.withdrawn()
       : this;
   }
@@ -783,6 +789,22 @@ export class Pattern extends EventRecorder {
   }
 
   filingBlock(now: Date): PatternFilingBlock | null {
+    return this.bringsForward ? null : this.waitingBlock(now);
+  }
+
+  broughtForward(now: Date): Pattern {
+    return this.bringsForward
+      ? this.with({ state: 'surfaced', surfacedAt: now })
+      : this;
+  }
+
+  private get bringsForward(): boolean {
+    return (
+      this.s.state === 'watching' && this.s.evidence.source === 'corrections'
+    );
+  }
+
+  private waitingBlock(now: Date): PatternFilingBlock | null {
     if (this.s.state !== 'surfaced') {
       return 'not-waiting';
     }
@@ -794,7 +816,7 @@ export class Pattern extends EventRecorder {
   }
 
   ensureFileable(now: Date): void {
-    switch (this.filingBlock(now)) {
+    switch (this.waitingBlock(now)) {
       case 'not-waiting':
         throw new InvalidPatternError(
           `is filed only once it surfaced, and this one is ${this.s.state}`,
