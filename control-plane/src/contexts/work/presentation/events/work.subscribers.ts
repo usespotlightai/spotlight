@@ -122,6 +122,7 @@ import type { TaskNotedForChat } from '@work/domain/events/task-noted-for-chat.e
 import type { TaskOpened } from '@work/domain/events/task-opened.event';
 import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import type { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
+import type { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import type { ToolUsed } from '@work/domain/events/tool-used.event';
 import type { NoticedTaskEvent } from '@work/domain/services/outside-notices';
 
@@ -475,6 +476,11 @@ export const workSubscribers = (reactions: {
     'work.retire-sandbox-of-deleted-task',
     ['task.deleted'],
     (event) => reactions.taskSandbox.onDeleted(event),
+  ),
+  subscribing<TaskStartedOver>(
+    'work.retire-sandbox-of-started-over-task',
+    ['task.started-over'],
+    (event) => reactions.taskSandbox.onStartedOver(event),
   ),
   subscribing<ChatResolved | ChatRunEnded | ChatDeleted>(
     'work.retire-sandbox-of-resolved-chat',

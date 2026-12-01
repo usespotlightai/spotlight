@@ -25,6 +25,7 @@ import { TaskFailed } from '@work/domain/events/task-failed.event';
 import { TaskMoved } from '@work/domain/events/task-moved.event';
 import { TaskPassed } from '@work/domain/events/task-passed.event';
 import { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
+import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import { AssignedToAnotherPersonError } from '@work/domain/exceptions/assigned-to-another-person.error';
 import { DraftAlreadySentError } from '@work/domain/exceptions/draft-already-sent.error';
 import { InvalidTaskRevisionError } from '@work/domain/exceptions/invalid-task-revision.error';
@@ -3512,6 +3513,9 @@ describe('Task started over on the line’s current configuration', () => {
     expect(started.claimedBy).toBeNull();
     expect(started.awaitingReview).toBe(false);
     expect(started.wantsRun(LINE)).toBe(true);
+    expect(waiting.openAsk).not.toBeNull();
+    expect(started.openAsk).toBeNull();
+    expect(started.decisionPending).toBe(false);
     expect(started.revision.value).toBe(waiting.revision.value + 1);
     expect(lastOf(started)?.body.value).toContain(
       'does not continue the earlier run’s conversation',
@@ -3530,6 +3534,19 @@ describe('Task started over on the line’s current configuration', () => {
         .filter((each) => each instanceof TaskRunDetached)
         .map((each) => each.runId),
     ).toEqual([RUN]);
+  });
+
+  it('records that it started over, so its old sandbox retires once the task is saved', () => {
+    const waiting = asking();
+    waiting.pullEvents();
+
+    expect(
+      waiting
+        .startOver(LINE, startNote)
+        .pullEvents()
+        .filter((each) => each instanceof TaskStartedOver)
+        .map((each) => each.taskId),
+    ).toEqual([waiting.id]);
   });
 
   it('has nothing to start over before any run worked it', () => {

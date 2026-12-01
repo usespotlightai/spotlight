@@ -1,4 +1,3 @@
-import type { SandboxRetirementPort } from '@runners/application/ports/sandbox-retirement.port';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
@@ -8,7 +7,6 @@ import type { StartTaskOverCommand } from '@work/application/commands/start-task
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { handedToRun } from '@work/application/services/handed-to-run';
 import type { LineLoader } from '@work/application/services/line-loader.service';
-import { WorkRequesters } from '@work/application/services/work-requesters';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
@@ -24,7 +22,6 @@ export class StartTaskOverHandler implements CommandHandlerPort<
     private readonly dispatch: TaskDispatching,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
-    private readonly sandboxes: SandboxRetirementPort,
   ) {}
 
   async execute(command: StartTaskOverCommand): Promise<void> {
@@ -61,11 +58,6 @@ export class StartTaskOverHandler implements CommandHandlerPort<
       voice: Voice.station(),
     });
 
-    // The task's open sandbox would take its next run, in the image it was opened with.
-    await this.sandboxes.retire(
-      task.workspaceId.value,
-      WorkRequesters.taskWorkingCopyKey(task.id),
-    );
     await this.tasks.save(await handedToRun(this.dispatch, started, line));
   }
 }

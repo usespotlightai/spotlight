@@ -1,4 +1,3 @@
-import type { SandboxRetirementPort } from '@runners/application/ports/sandbox-retirement.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -19,8 +18,8 @@ import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { LineLoader } from '@work/application/services/line-loader.service';
 import { workAccessSeeing } from '@work/application/services/work-access.fake-spec';
-import { WorkRequesters } from '@work/application/services/work-requesters';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import {
@@ -130,14 +129,6 @@ const dispatch: TaskDispatching = {
   runIdFor: async () => RunId.of('run_fresh'),
 };
 
-let retired: { workspaceId: string; key: string }[] = [];
-
-const sandboxes: SandboxRetirementPort = {
-  retire: async (workspaceId, key) => {
-    retired.push({ workspaceId, key });
-  },
-};
-
 const startOver = (found: Task | null, teamId = 'team_1') =>
   new StartTaskOverHandler(
     tasks(found),
@@ -148,12 +139,10 @@ const startOver = (found: Task | null, teamId = 'team_1') =>
     dispatch,
     transaction,
     clock,
-    sandboxes,
   ).execute(new StartTaskOverCommand(teamId, 'task_1', 'user_1'));
 
 beforeEach(() => {
   saved = undefined;
-  retired = [];
 });
 
 describe('StartTaskOverHandler', () => {
@@ -164,20 +153,36 @@ describe('StartTaskOverHandler', () => {
     expect(saved?.currentRunId?.value).toBe('run_fresh');
     expect(saved?.session).toBeNull();
     expect(saved?.awaitingReview).toBe(false);
-    expect(retired).toEqual([
-      {
-        workspaceId: 'ws_1',
-        key: WorkRequesters.taskWorkingCopyKey(TaskId.of('task_1')),
-      },
-    ]);
   });
 
-  it('refuses a task that no run has worked yet, and retires nothing', async () => {
+  it('closes the question the earlier run asked, so the inbox no longer waits on an answer', async () => {
+    const asked = waiting();
+
+    expect(asked.openAsk).not.toBeNull();
+    expect(asked.awaitingReview).toBe(true);
+
+    await startOver(asked);
+
+    expect(saved?.openAsk).toBeNull();
+    expect(saved?.awaitingReview).toBe(false);
+  });
+
+  it('leaves retiring the old sandbox to after the task is saved, through the event it records', async () => {
+    await startOver(waiting());
+
+    expect(
+      saved
+        ?.pullEvents()
+        .filter((each) => each instanceof TaskStartedOver)
+        .map((each) => each.taskId),
+    ).toEqual([TaskId.of('task_1')]);
+  });
+
+  it('refuses a task that no run has worked yet', async () => {
     await expect(startOver(added())).rejects.toMatchObject({
       kind: 'conflict',
     });
     expect(saved).toBeUndefined();
-    expect(retired).toEqual([]);
   });
 
   it('refuses a task in the backlog, where no agent runs', async () => {

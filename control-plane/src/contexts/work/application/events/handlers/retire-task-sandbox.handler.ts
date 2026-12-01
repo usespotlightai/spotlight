@@ -4,6 +4,7 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 import { WorkRequesters } from '@work/application/services/work-requesters';
 import type { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import type { TaskFinished } from '@work/domain/events/task-finished.event';
+import type { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 
 export class RetireTaskSandbox {
@@ -21,6 +22,10 @@ export class RetireTaskSandbox {
   }
 
   async onDeleted(event: TaskDeleted): Promise<void> {
+    await this.retire(event.workspaceId, event.taskId);
+  }
+
+  async onStartedOver(event: TaskStartedOver): Promise<void> {
     await this.retire(event.workspaceId, event.taskId);
   }
 

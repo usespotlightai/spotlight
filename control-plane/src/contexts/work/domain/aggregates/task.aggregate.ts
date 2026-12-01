@@ -51,6 +51,7 @@ import { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
 import { TaskRunEnded } from '@work/domain/events/task-run-ended.event';
 import { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
+import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
 import { AssignedToAnotherPersonError } from '@work/domain/exceptions/assigned-to-another-person.error';
 import { DraftAlreadySentError } from '@work/domain/exceptions/draft-already-sent.error';
@@ -1061,7 +1062,7 @@ export class Task extends EventRecorder {
       );
     }
 
-    return this.with({
+    const started = this.with({
       currentRunId: null,
       session: null,
       claimedBy: null,
@@ -1071,6 +1072,11 @@ export class Task extends EventRecorder {
     })
       .acknowledgeNotesAt(newNote.at)
       .detachRun(this.currentRunId);
+
+    // The task's open sandbox would take its next run, in the image it was opened with.
+    started.record(new TaskStartedOver(this.id, this.workspaceId));
+
+    return started;
   }
 
   assignedOnOpening(candidates: OpeningCandidates, members: TeamMembers): Task {

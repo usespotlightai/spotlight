@@ -8,6 +8,7 @@ import { WorkRequesters } from '@work/application/services/work-requesters';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import { TaskFinished } from '@work/domain/events/task-finished.event';
+import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -78,5 +79,13 @@ describe('RetireTaskSandbox', () => {
       WORKSPACE.value,
       KEY,
     );
+  });
+
+  it('retires the sandbox of a task started over, so its fresh run opens one in the line’s current image', async () => {
+    const { handler, sandboxes } = retiring();
+
+    await handler.onStartedOver(new TaskStartedOver(TASK, WORKSPACE));
+
+    expect(sandboxes.retire).toHaveBeenCalledWith(WORKSPACE.value, KEY);
   });
 });

@@ -26,7 +26,6 @@ import type {
   TaskHoldSummary,
 } from '@work/application/ports/task-reader.port';
 import type { RanOn } from '@work/domain/services/config-drift';
-import type { StationConfigParts } from '@work/domain/value-objects/station-config.vo';
 import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
 import type { TaskSearch } from '@work/domain/value-objects/task-search.vo';
 import { progressOfCurrentRuns } from '@work/infrastructure/persistence/drizzle/readers/current-progress';
@@ -55,6 +54,7 @@ import {
   isNull,
   ne,
   or,
+  sql,
   type SQL,
 } from 'drizzle-orm';
 
@@ -70,20 +70,13 @@ type LinksOf = (row: LinkingRow) => Links;
 
 interface LastRanOn {
   readonly stationId: string | null;
-  readonly config: StationConfigParts | null;
+  readonly ranOn: RanOn | null;
 }
 
 const ranOnHere = (
   last: LastRanOn | undefined,
   stationId: string,
-): RanOn | null =>
-  last?.config && last.stationId === stationId
-    ? {
-        image: last.config.image,
-        repositories: last.config.repositories,
-        prompt: last.config.prompt,
-      }
-    : null;
+): RanOn | null => (last?.stationId === stationId ? last.ranOn : null);
 
 const NO_LINKS: Links = { blockedBy: [], blocks: [], related: [] };
 
@@ -328,22 +321,42 @@ export class DrizzleTaskReader implements TaskReaderPort {
       return new Map();
     }
 
+    // Read only the parts that drift compares, not the full configuration. The order agrees with dispatch_task_idx, so Postgres can read that index backwards.
     const rows = await this.db
       .selectDistinctOn([dispatch.taskId], {
         taskId: dispatch.taskId,
         stationId: dispatch.stationId,
-        config: dispatch.stationConfig,
+        configured: sql<boolean>`${dispatch.stationConfig} is not null`,
+        image: sql<string | null>`${dispatch.stationConfig}->>'image'`,
+        prompt: sql<string | null>`${dispatch.stationConfig}->>'prompt'`,
+        repositories: sql<
+          RanOn['repositories'] | null
+        >`${dispatch.stationConfig}->'repositories'`,
       })
       .from(dispatch)
       .where(
         and(inArray(dispatch.taskId, [...taskIds]), eq(dispatch.kind, 'task')),
       )
-      .orderBy(asc(dispatch.taskId), desc(dispatch.orderedAt));
+      .orderBy(desc(dispatch.taskId), desc(dispatch.orderedAt));
 
     return new Map(
       rows.flatMap((row) =>
         nonEmpty(row.taskId)
-          ? [[row.taskId, { stationId: row.stationId, config: row.config }]]
+          ? [
+              [
+                row.taskId,
+                {
+                  stationId: row.stationId,
+                  ranOn: row.configured
+                    ? {
+                        image: row.image,
+                        prompt: row.prompt,
+                        repositories: row.repositories ?? [],
+                      }
+                    : null,
+                },
+              ],
+            ]
           : [],
       ),
     );

@@ -2888,7 +2888,6 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     DispatchTask,
     TRANSACTION,
     CLOCK,
-    SANDBOX_RETIREMENT,
   ]),
 
   ...bindCommandHandler(StopRunCommand, StopRunHandler, [
