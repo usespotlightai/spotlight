@@ -10,10 +10,17 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const TRACEPARENT = 'traceparent';
 
+// Untraced work still stores the trace of the span around it.
 export function activeTraceparent(): string | null {
+  const span = trace.getActiveSpan();
+
+  if (!span) {
+    return null;
+  }
+
   const carrier: Record<string, string> = {};
 
-  propagation.inject(context.active(), carrier);
+  propagation.inject(trace.setSpan(ROOT_CONTEXT, span), carrier);
 
   return carrier[TRACEPARENT] ?? null;
 }
