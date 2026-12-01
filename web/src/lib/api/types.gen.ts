@@ -3333,6 +3333,21 @@ export type NoteResumptionResponseDto = {
   summary: string | null;
 };
 
+export type NoteMoveResponseDto = {
+  /**
+   * The station the task moved to; null once it is gone
+   */
+  station: string | null;
+  /**
+   * Who moved the task: the line, when something happened in the world, a run, or a person
+   */
+  by: 'line' | 'person' | 'run';
+  /**
+   * The person who moved the task, when a person did
+   */
+  person: InboxAuthorResponseDto | null;
+};
+
 export type NoteResponseDto = {
   position: number;
   kind: 'asked' | 'passed' | 'answered' | 'message' | 'reopened';
@@ -3392,6 +3407,10 @@ export type NoteResponseDto = {
    * How a person handed the task back to the line, where the note says so
    */
   resumption: NoteResumptionResponseDto | null;
+  /**
+   * The move of the task that this note records, where it records one
+   */
+  move: NoteMoveResponseDto | null;
   /**
    * Whether the station suggests closing the task, on the question it put to a person
    */

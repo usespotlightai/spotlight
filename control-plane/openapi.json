@@ -32300,6 +32300,42 @@
           "summary"
         ]
       },
+      "NoteMoveResponseDto": {
+        "type": "object",
+        "properties": {
+          "station": {
+            "type": "string",
+            "nullable": true,
+            "example": "Backlog",
+            "description": "The station the task moved to; null once it is gone"
+          },
+          "by": {
+            "type": "string",
+            "enum": [
+              "line",
+              "person",
+              "run"
+            ],
+            "example": "person",
+            "description": "Who moved the task: the line, when something happened in the world, a run, or a person"
+          },
+          "person": {
+            "nullable": true,
+            "description": "The person who moved the task, when a person did",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InboxAuthorResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "station",
+          "by",
+          "person"
+        ]
+      },
       "NoteResponseDto": {
         "type": "object",
         "properties": {
@@ -32446,6 +32482,16 @@
               }
             ]
           },
+          "move": {
+            "nullable": true,
+            "description": "The move of the task that this note records, where it records one",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NoteMoveResponseDto"
+              }
+            ]
+          },
           "suggestsClosing": {
             "type": "boolean",
             "example": false,
@@ -32472,6 +32518,7 @@
           "failure",
           "connection",
           "resumption",
+          "move",
           "suggestsClosing"
         ]
       },

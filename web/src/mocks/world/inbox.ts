@@ -591,6 +591,7 @@ const setupItem = (createdAt: string, resolved: boolean): InboxConversation => {
         failure: null,
         connection: null,
         resumption: null,
+        move: null,
         suggestsClosing: false,
       },
     ],

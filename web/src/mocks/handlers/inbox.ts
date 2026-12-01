@@ -151,6 +151,7 @@ const answer = (item: InboxConversation, reply: AnswerInboxItemRequestDto) => {
     failure: null,
     connection: null,
     resumption: null,
+    move: null,
     suggestsClosing: false,
   });
   item.askedAt = now();
@@ -184,6 +185,7 @@ const notedBySam = (
     failure: null,
     connection: null,
     resumption: null,
+    move: null,
     suggestsClosing: false,
   });
 

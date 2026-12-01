@@ -1,5 +1,8 @@
 import type { InboxNote } from '@work/application/ports/inbox-reader.port';
-import { failureIn } from '@work/infrastructure/persistence/drizzle/readers/task-trail';
+import {
+  failureIn,
+  movedIn,
+} from '@work/infrastructure/persistence/drizzle/readers/task-trail';
 import { describe, expect, it } from 'vitest';
 
 const note = (position: number, failure: InboxNote['failure']): InboxNote => ({
@@ -24,6 +27,7 @@ const note = (position: number, failure: InboxNote['failure']): InboxNote => ({
   failure,
   connection: null,
   resumption: null,
+  move: null,
   suggestsClosing: false,
 });
 
@@ -52,5 +56,37 @@ describe('failureIn', () => {
 
   it('is nothing where the conversation is not about a failure', () => {
     expect(failureIn([note(0, null), note(1, null)])).toBeNull();
+  });
+});
+
+describe('movedIn', () => {
+  const named = new Map([['user_leon', { name: 'Leon', image: null }]]);
+
+  it('names the person who moved the task, where a person did', () => {
+    expect(
+      movedIn(
+        { to: 'station_backlog', by: 'person', who: 'user_leon', why: null },
+        'Backlog',
+        named,
+      ),
+    ).toEqual({
+      station: 'Backlog',
+      by: 'person',
+      person: { id: 'user_leon', name: 'Leon', image: null },
+    });
+  });
+
+  it('names no person where the line moved the task', () => {
+    expect(
+      movedIn(
+        { to: 'station_done', by: 'line', who: null, why: 'Merged.' },
+        'Completed',
+        named,
+      ),
+    ).toEqual({ station: 'Completed', by: 'line', person: null });
+  });
+
+  it('is nothing where the note records no move', () => {
+    expect(movedIn(null, null, named)).toBeNull();
   });
 });

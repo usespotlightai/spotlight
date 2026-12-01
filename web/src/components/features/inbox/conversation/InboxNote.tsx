@@ -4,6 +4,7 @@ import { ApprovalCard } from '@/components/features/inbox/conversation/approval/
 import { ConnectionCard } from '@/components/features/inbox/conversation/connection/ConnectionCard';
 import type { Deciding } from '@/components/features/inbox/conversation/Conversation';
 import { InboxWork } from '@/components/features/inbox/conversation/InboxWork';
+import { MovedByPerson } from '@/components/features/inbox/conversation/MovedByPerson';
 import {
   approvalDecisionId,
   connectionDecisionId,
@@ -118,6 +119,8 @@ export function InboxNote({
           />
         </div>
       )}
+
+      <MovedByPerson note={note} />
 
       {connection && (
         <div className="mt-1.5">

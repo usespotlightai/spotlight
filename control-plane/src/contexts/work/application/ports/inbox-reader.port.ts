@@ -20,6 +20,7 @@ import type { ApprovalSubjectKind } from '@work/domain/value-objects/approval-su
 import type { ApprovalStatus } from '@work/domain/value-objects/approval.vo';
 import type { HoldEnd } from '@work/domain/value-objects/hold-end';
 import type { InboxRequestForm } from '@work/domain/value-objects/inbox-request-form';
+import type { MoveMaker } from '@work/domain/value-objects/note-move.vo';
 import type { NoticeForm } from '@work/domain/value-objects/notice-form';
 import type { Progress } from '@work/domain/value-objects/progress';
 import type { VoiceKind } from '@work/domain/value-objects/voice.vo';
@@ -71,6 +72,12 @@ export interface InboxFailure {
   readonly occurrences: number;
 }
 
+interface InboxMove {
+  readonly station: string | null;
+  readonly by: MoveMaker;
+  readonly person: InboxAuthor | null;
+}
+
 export interface InboxNote {
   readonly position: number;
   readonly kind: TaskNoteKind;
@@ -93,6 +100,7 @@ export interface InboxNote {
   readonly failure: InboxFailure | null;
   readonly connection: InboxConnection | null;
   readonly resumption: InboxResumption | null;
+  readonly move: InboxMove | null;
   readonly suggestsClosing: boolean;
 }
 

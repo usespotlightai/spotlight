@@ -1,5 +1,6 @@
 import { plainPreview } from '@/components/features/inbox/plainPreview';
 import type { FoldedVisit, Note } from '@/lib/inbox';
+import { movedBy, movedTo } from '@/lib/task-move';
 
 export type PlacedVisits = {
   readonly before: ReadonlyMap<number, readonly FoldedVisit[]>;
@@ -9,8 +10,13 @@ export type PlacedVisits = {
 const firstLineOf = (body: string): string =>
   plainPreview(body.split('\n').find((line) => line.trim() !== '') ?? '');
 
+const previewOfNote = (note: Note): string =>
+  note.move && movedBy(note.move) !== null
+    ? movedTo(note.move)
+    : firstLineOf(note.body);
+
 export const previewOf = (visit: FoldedVisit): string =>
-  firstLineOf((visit.closing ?? visit.first).body);
+  previewOfNote(visit.closing ?? visit.first);
 
 export const placeVisits = (
   folded: readonly FoldedVisit[],

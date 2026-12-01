@@ -47,6 +47,7 @@ const note = (failure: InboxNote['failure']): InboxNote => ({
   failure,
   connection: null,
   resumption: null,
+  move: null,
   suggestsClosing: false,
 });
 
