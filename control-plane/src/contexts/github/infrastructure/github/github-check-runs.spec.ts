@@ -63,7 +63,11 @@ const LOG = [
 const requested: string[] = [];
 
 const github = (
-  over: { logs?: number; unreachable?: boolean; runs?: typeof RUNS } = {},
+  over: {
+    logs?: number;
+    unreachable?: boolean;
+    runs?: { total_count: number; check_runs: readonly object[] };
+  } = {},
 ) =>
   vi.stubGlobal('fetch', async (url: string) => {
     requested.push(url);
@@ -102,14 +106,109 @@ afterEach(() => {
 });
 
 describe('GitHubCheckRuns', () => {
+  describe('the checks on the head of a pull request', () => {
+    const headWith = (runs: readonly object[]) =>
+      github({
+        runs: { total_count: runs.length, check_runs: runs },
+      });
+
+    it('is passing once every check has passed, neutral or skipped ones too', async () => {
+      headWith([
+        { id: 1, name: 'test', status: 'completed', conclusion: 'success' },
+        { id: 2, name: 'docs', status: 'completed', conclusion: 'skipped' },
+        { id: 3, name: 'lint', status: 'completed', conclusion: 'neutral' },
+      ]);
+
+      const read = await new GitHubCheckRuns(access).onHead(
+        WORKSPACE,
+        PULL_REQUEST,
+      );
+
+      expect(read.state).toBe('passing');
+      expect(read.failed).toEqual([]);
+    });
+
+    it('is pending while a check has not finished, and names its status', async () => {
+      headWith([
+        { id: 1, name: 'test', status: 'completed', conclusion: 'success' },
+        { id: 2, name: 'build', status: 'in_progress', conclusion: null },
+        { id: 3, name: 'deploy', status: 'queued', conclusion: null },
+      ]);
+
+      const read = await new GitHubCheckRuns(access).onHead(
+        WORKSPACE,
+        PULL_REQUEST,
+      );
+
+      expect(read.state).toBe('pending');
+      expect(
+        read.checks.map(({ name, state, status }) => ({ name, state, status })),
+      ).toEqual([
+        { name: 'test', state: 'passed', status: 'completed' },
+        { name: 'build', state: 'pending', status: 'in_progress' },
+        { name: 'deploy', state: 'pending', status: 'queued' },
+      ]);
+    });
+
+    it('is failing once a check failed, even while others still run', async () => {
+      headWith([
+        { id: 1, name: 'build', status: 'in_progress', conclusion: null },
+        { id: 2, name: 'lint', status: 'completed', conclusion: 'cancelled' },
+      ]);
+
+      const read = await new GitHubCheckRuns(access).onHead(
+        WORKSPACE,
+        PULL_REQUEST,
+      );
+
+      expect(read.state).toBe('failing');
+      expect(read.failed.map((each) => each.conclusion)).toEqual(['cancelled']);
+    });
+
+    it('is none while GitHub reports no check on the head', async () => {
+      headWith([]);
+
+      const read = await new GitHubCheckRuns(access).onHead(
+        WORKSPACE,
+        PULL_REQUEST,
+      );
+
+      expect(read).toMatchObject({ state: 'none', checks: [], failed: [] });
+    });
+  });
+
   describe('the failed checks on a pull request', () => {
     it('reads the checks on the head commit, with the failed step and the end of the log of each Actions job', async () => {
       github();
 
       expect(
-        await new GitHubCheckRuns(access).failedOn(WORKSPACE, PULL_REQUEST),
+        await new GitHubCheckRuns(access).onHead(WORKSPACE, PULL_REQUEST),
       ).toEqual({
         commit: 'abc123',
+        state: 'failing',
+        checks: [
+          {
+            name: 'web / build',
+            state: 'failed',
+            status: 'completed',
+            conclusion: 'failure',
+            url: 'https://github.com/acme/api/actions/runs/1/job/11',
+          },
+          {
+            name: 'web / test',
+            state: 'passed',
+            status: 'completed',
+            conclusion: 'success',
+            url: null,
+          },
+          {
+            name: 'CodeQL',
+            state: 'failed',
+            status: 'completed',
+            conclusion: 'failure',
+            url: 'https://github.com/acme/api/runs/13',
+          },
+        ],
         failed: [
           {
             name: 'web / build',
@@ -141,7 +240,7 @@ describe('GitHubCheckRuns', () => {
     it('still names a failed job whose log GitHub would not hand over', async () => {
       github({ logs: 403 });
 
-      const { failed } = await new GitHubCheckRuns(access).failedOn(
+      const { failed } = await new GitHubCheckRuns(access).onHead(
         WORKSPACE,
         PULL_REQUEST,
       );
@@ -152,7 +251,7 @@ describe('GitHubCheckRuns', () => {
     it('still names a failed job when GitHub cannot be reached for its step or log', async () => {
       github({ unreachable: true });
 
-      const { failed } = await new GitHubCheckRuns(access).failedOn(
+      const { failed } = await new GitHubCheckRuns(access).onHead(
         WORKSPACE,
         PULL_REQUEST,
       );
@@ -185,7 +284,7 @@ describe('GitHubCheckRuns', () => {
         });
       });
 
-      const { failed } = await new GitHubCheckRuns(access).failedOn(
+      const { failed } = await new GitHubCheckRuns(access).onHead(
         WORKSPACE,
         PULL_REQUEST,
       );
@@ -208,7 +307,7 @@ describe('GitHubCheckRuns', () => {
               : answering(200, RUNS),
       );
 
-      const { failed } = await new GitHubCheckRuns(access).failedOn(
+      const { failed } = await new GitHubCheckRuns(access).onHead(
         WORKSPACE,
         PULL_REQUEST,
       );
@@ -220,7 +319,7 @@ describe('GitHubCheckRuns', () => {
 
     it('refuses a pull request that is not on GitHub', async () => {
       await expect(
-        new GitHubCheckRuns(access).failedOn(
+        new GitHubCheckRuns(access).onHead(
           WORKSPACE,
           PullRequestUrl.of('https://gitlab.com/acme/api/-/merge_requests/7'),
         ),
@@ -320,7 +419,7 @@ describe('GitHubCheckRuns', () => {
               : answering(200, RUNS),
       );
 
-      const { failed } = await new GitHubCheckRuns(access).failedOn(
+      const { failed } = await new GitHubCheckRuns(access).onHead(
         WORKSPACE,
         PULL_REQUEST,
       );
@@ -341,7 +440,7 @@ describe('GitHubCheckRuns', () => {
         runs: { total_count: 6, check_runs: [...other, RUNS.check_runs[0]] },
       });
 
-      const { failed } = await new GitHubCheckRuns(access).failedOn(
+      const { failed } = await new GitHubCheckRuns(access).onHead(
         WORKSPACE,
         PULL_REQUEST,
       );

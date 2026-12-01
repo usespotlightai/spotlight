@@ -1,9 +1,10 @@
 import type {
   CheckRunsPort,
   FailedCheckDto,
-  FailedChecksDto,
+  HeadChecksDto,
 } from '@github/application/ports/check-runs.port';
 import type { RepositoryAccessPort } from '@github/application/ports/repository-access.port';
+import { HeadChecks } from '@github/domain/services/head-checks';
 import { answered, call } from '@github/infrastructure/github/github.rest';
 import { InvalidPullRequestError } from '@shared-kernel/domain/exceptions/invalid-pull-request.error';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -41,6 +42,7 @@ const ERROR_ANNOTATION = '##[error]';
 interface CheckRun {
   readonly id: number;
   readonly name: string;
+  readonly status?: string | null;
   readonly conclusion: string | null;
   readonly html_url?: string | null;
   readonly app?: { readonly slug?: string } | null;
@@ -115,10 +117,10 @@ const tailOf = (log: string): string =>
 export class GitHubCheckRuns implements CheckRunsPort {
   constructor(private readonly access: RepositoryAccessPort) {}
 
-  async failedOn(
+  async onHead(
     workspaceId: WorkspaceId,
     pullRequest: PullRequestUrl,
-  ): Promise<FailedChecksDto> {
+  ): Promise<HeadChecksDto> {
     const repository = pullRequest.repository;
     const number = pullRequest.number;
 
@@ -133,18 +135,32 @@ export class GitHubCheckRuns implements CheckRunsPort {
       await call(`${this.at(repository)}/pulls/${number}`, token),
       `GitHub would not return ${repository.value}#${number}`,
     );
-    const runs = failed(
-      await this.runs(
-        `${this.at(repository)}/commits/${head.sha}/check-runs`,
-        token,
-        `GitHub would not list the checks of ${repository.value}#${number}`,
-      ),
+    const runs = await this.runs(
+      `${this.at(repository)}/commits/${head.sha}/check-runs`,
+      token,
+      `GitHub would not list the checks of ${repository.value}#${number}`,
     );
+    const reading = (run: CheckRun) => ({
+      status: run.status ?? null,
+      conclusion: run.conclusion,
+    });
 
     return {
       commit: head.sha,
+      state: HeadChecks.stateOf(runs.map(reading)),
+      checks: runs.map((run) => ({
+        name: run.name,
+        state: HeadChecks.stateOfRun(reading(run)),
+        status: run.status ?? 'completed',
+        conclusion: run.conclusion,
+        url: run.html_url ?? null,
+      })),
       failed: await Promise.all(
-        withLogs(runs).map(({ run, withLog }) =>
+        withLogs(
+          runs.filter(
+            (run) => HeadChecks.stateOfRun(reading(run)) === 'failed',
+          ),
+        ).map(({ run, withLog }) =>
           this.detailed(repository, run, token, withLog),
         ),
       ),
