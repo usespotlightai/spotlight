@@ -5,7 +5,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useTextBarTop } from '@/hooks/useTextBarTop';
 
 const at = (top: number) =>
-  ({ top, bottom: top, left: 0, right: 0, height: 0, width: 0, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  ({
+    top,
+    bottom: top,
+    left: 0,
+    right: 0,
+    height: 0,
+    width: 0,
+    x: 0,
+    y: top,
+    toJSON: () => ({}),
+  }) as DOMRect;
 
 function Probe({ notice }: { notice: boolean }) {
   const footer = useRef<HTMLDivElement>(null);
