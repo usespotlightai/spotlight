@@ -55,8 +55,13 @@ describe('BuiltInSkillFiles', () => {
   });
 
   it('asks for the choices that proposals running at the same time share to be written in each of them', () => {
-    expect(instructionsOf(PROPOSING_TASKS)).toContain(
-      'decide it\nonce and write it, in the same words, in the description of each',
+    const instructions = instructionsOf(PROPOSING_TASKS);
+
+    expect(instructions).toContain(
+      'also when\nthey wait for the same earlier task',
+    );
+    expect(instructions).toContain(
+      'Write it in the same\nwords in the description of each',
     );
   });
 
