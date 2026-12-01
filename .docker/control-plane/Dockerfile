@@ -31,6 +31,11 @@ ENV NODE_ENV=development
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY control-plane/ ./
+CMD ["npm", "run", "db:migrate"]
+
+# Dev only: compose runs the migrations from this stage. The released
+# migrate image above has no entrypoint.
+FROM migrate AS migrate-development
 COPY .docker/node-dev/sync-node-modules.sh /usr/local/bin/sync-node-modules
 ENTRYPOINT ["sync-node-modules"]
 CMD ["npm", "run", "db:migrate"]
