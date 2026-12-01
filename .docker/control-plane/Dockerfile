@@ -6,7 +6,8 @@ ARG NPM_VERSION
 RUN npm install -g npm@${NPM_VERSION}
 WORKDIR /app
 COPY control-plane/package.json control-plane/package-lock.json ./
-RUN npm ci
+# The stamp lets the dev entrypoint tell a stale node_modules volume from this one.
+RUN npm ci && sha256sum package-lock.json | cut -d' ' -f1 > node_modules/.spotlight-lockfile.sha256
 
 FROM node:${NODE_VERSION} AS build
 WORKDIR /app
@@ -21,6 +22,8 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY control-plane/ ./
 COPY data-plane/install.sh /opt/spotlight/installer/install.sh
 EXPOSE 3000 9229
+COPY .docker/node-dev/sync-node-modules.sh /usr/local/bin/sync-node-modules
+ENTRYPOINT ["sync-node-modules"]
 CMD ["npm", "run", "start:dev"]
 
 FROM node:${NODE_VERSION} AS migrate
@@ -28,6 +31,8 @@ ENV NODE_ENV=development
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY control-plane/ ./
+COPY .docker/node-dev/sync-node-modules.sh /usr/local/bin/sync-node-modules
+ENTRYPOINT ["sync-node-modules"]
 CMD ["npm", "run", "db:migrate"]
 
 FROM node:${NODE_VERSION} AS prod-deps
