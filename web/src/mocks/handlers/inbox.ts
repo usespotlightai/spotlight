@@ -187,6 +187,27 @@ const notedBySam = (
     suggestsClosing: false,
   });
 
+// As the control plane does: reading an answer that leaves nothing to decide resolves the chat.
+const answeredWithNothingToDecide = (chatId: string): boolean => {
+  const found = Object.values(teamChats())
+    .flat()
+    .find((each) => each.chat.id === chatId)?.chat;
+
+  return (
+    found !== undefined &&
+    found.progress === null &&
+    found.setup === null &&
+    found.messages.length > 0 &&
+    found.messages.every(
+      (message) =>
+        message.kind !== 'opened' &&
+        (message.proposal === null ||
+          (message.proposal.state !== 'open' &&
+            message.proposal.state !== 'accepted')),
+    )
+  );
+};
+
 const resolveConversation = (item: InboxConversation) => {
   notedBySam(item, 'passed', 'Resolved without an answer.');
   actedOnByTheViewer(taskOf(item.taskId));
@@ -351,6 +372,7 @@ const conversationHandlers = [
     }
     if (chat) {
       chat.unread = false;
+      chat.resolved ||= answeredWithNothingToDecide(chatId);
     }
 
     return noContent();

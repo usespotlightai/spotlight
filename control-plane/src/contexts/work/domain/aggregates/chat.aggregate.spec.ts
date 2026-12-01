@@ -1157,6 +1157,49 @@ describe('Chat', () => {
       );
     });
 
+    it('resolves once the person reads an answer that leaves nothing to decide', () => {
+      const answered = ended(working());
+      answered.pullEvents();
+
+      const read = answered.markRead(LEON, LATEST);
+
+      expect(read.resolvedAt).toEqual(LATEST);
+      expect(read.readAt).toEqual(LATEST);
+      expect(read.pullEvents()).toEqual([
+        new ChatResolved(read.id, read.workspaceId, LEON, LATEST),
+      ]);
+    });
+
+    it('keeps waiting for the person on read while a proposal is open', () => {
+      const read = ended(proposing()).markRead(LEON, LATEST);
+
+      expect(read.resolvedAt).toBeNull();
+      expect(read.readAt).toEqual(LATEST);
+    });
+
+    it('keeps waiting on read while the agent has not answered yet', () => {
+      expect(working().markRead(LEON, LATEST).resolvedAt).toBeNull();
+      expect(started().markRead(LEON, LATEST).resolvedAt).toBeNull();
+      expect(
+        ended(working())
+          .addMessage({
+            by: LEON,
+            body: ChatMessageBody.of('And what about jitter?'),
+            at: LATER,
+          })
+          .markRead(LEON, LATEST).resolvedAt,
+      ).toBeNull();
+    });
+
+    it('keeps waiting on read while a proposal waits for its task', () => {
+      const read = ended(proposing().accept(SECOND, LEON, LATER)).markRead(
+        LEON,
+        LATEST,
+      );
+
+      expect(read.resolvedAt).toBeNull();
+    });
+
     it('resolves and reopens by hand, only for the person who started it', () => {
       const resolved = started().resolve(LEON, LATER);
 
@@ -1478,6 +1521,17 @@ describe('Chat', () => {
 
       expect(again.setup?.pullRequest?.equals(URL)).toBe(true);
       expect(again.pullEvents()).toEqual([]);
+    });
+
+    it('stays open on read, as only merging its pull request resolves it', () => {
+      const answered = settingUp().runEnded(RunId.of('run_1'), {
+        session: HarnessSession.of('session_1'),
+        claimedBy: null,
+        lastWordsAt: null,
+        endedAt: LATER,
+      }).chat;
+
+      expect(answered.markRead(LEON, LATEST).resolvedAt).toBeNull();
     });
 
     it('resolves once its pull request is merged', () => {

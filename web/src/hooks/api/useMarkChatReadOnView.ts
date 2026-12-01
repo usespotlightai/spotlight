@@ -12,13 +12,14 @@ export function useMarkChatReadOnView(
   const seen = useRef<string | null>(null);
   const chatId = chat?.id;
   const messageCount = chat?.messages.length;
+  const answering = chat ? chat.progress !== null : false;
 
   useEffect(() => {
     if (!nonEmpty(slug) || !nonEmpty(chatId)) {
       return;
     }
 
-    const at = `${chatId}:${messageCount}`;
+    const at = `${chatId}:${messageCount}:${answering}`;
 
     if (seen.current === at) {
       return;
@@ -26,5 +27,5 @@ export function useMarkChatReadOnView(
 
     seen.current = at;
     mutate({ slug, chatId });
-  }, [slug, chatId, messageCount, mutate]);
+  }, [slug, chatId, messageCount, answering, mutate]);
 }

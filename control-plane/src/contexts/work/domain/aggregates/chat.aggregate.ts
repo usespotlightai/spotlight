@@ -322,7 +322,26 @@ export class Chat extends EventRecorder {
   markRead(by: UserId, at: Date): Chat {
     this.assertStarter(by);
 
+    if (this.answeredWithNothingToDecide) {
+      return this.resolvedAs(at);
+    }
+
     return this.unread ? this.with({ readAt: at }) : this;
+  }
+
+  // The agent answered and the person owes nothing: no run is in progress,
+  // the agent took up every message, no proposal waits for a decision or
+  // its task, and the chat waits on no pull request of its own.
+  private get answeredWithNothingToDecide(): boolean {
+    return (
+      this.resolvedAt === null &&
+      !this.running &&
+      this.nothingWaits &&
+      this.setup === null &&
+      !this.proposals.some(({ proposal }) => proposal.awaitsTask) &&
+      !this.messages.some((message) => message.kind === 'opened') &&
+      this.messages.some((message) => message.acknowledgedAt !== null)
+    );
   }
 
   get unread(): boolean {

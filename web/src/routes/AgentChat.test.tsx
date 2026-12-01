@@ -348,4 +348,15 @@ describe('AgentChat', () => {
 
     expect(markRead).toHaveBeenCalledWith({ slug: 'acme', chatId: 'chat_1' });
   });
+
+  it('marks the chat read again once the agent has answered, while it stays open', () => {
+    chat.mockReturnValue(planning({ progress: 'in-progress' }));
+    const shown = renderChat();
+    markRead.mockReset();
+
+    chat.mockReturnValue(planning({ progress: null }));
+    shown.rerender(page());
+
+    expect(markRead).toHaveBeenCalledWith({ slug: 'acme', chatId: 'chat_1' });
+  });
 });

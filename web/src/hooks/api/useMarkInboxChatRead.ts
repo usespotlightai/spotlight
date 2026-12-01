@@ -4,6 +4,7 @@ import {
   type UseMutationResult,
 } from '@tanstack/react-query';
 
+import { chatKeys } from '@/hooks/api/useChats';
 import { inboxKeys } from '@/hooks/api/useInbox';
 import { markInboxChatRead } from '@/lib/api';
 import { refreshAfterWrite } from '@/lib/live-writes';
@@ -30,6 +31,7 @@ export function useMarkInboxChatRead(): UseMutationResult<
       });
       await refreshAfterWrite(queryClient, response, [
         inboxKeys.forWorkspace(slug),
+        chatKeys.all,
       ]);
     },
   });

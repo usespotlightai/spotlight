@@ -14,6 +14,7 @@ import {
   listTaskProposals,
   listTaskNotes,
   listTasks,
+  markInboxChatRead,
   markInboxItemRead,
   markInboxRequestRead,
   readInboxItem,
@@ -23,6 +24,7 @@ import {
   readTaskDecisions,
   readTaskJournal,
   rejectMemory,
+  reopenInboxChat,
   reopenInboxItem,
   reopenInboxRequest,
   resolveInboxItem,
@@ -125,6 +127,25 @@ describe('the mock inbox', () => {
     expect(new Set(entries.map((entry) => entry.teamId))).toEqual(
       new Set([PLATFORM_ID, GROWTH_ID]),
     );
+  });
+
+  it('resolves a chat whose answer is read and leaves nothing to decide, and keeps one with an open proposal', async () => {
+    const chatEntry = async (id: string) =>
+      (await inbox()).find((each) => each.kind === 'chat' && each.id === id);
+    const read = (chatId: string) =>
+      markInboxChatRead({ path: { slug: SLUG, chatId }, throwOnError: true });
+
+    await reopenInboxChat({
+      path: { slug: SLUG, chatId: 'chat_quarter' },
+      throwOnError: true,
+    });
+    expect(await chatEntry('chat_quarter')).toMatchObject({ resolved: false });
+
+    await read('chat_quarter');
+    await read('chat_retries');
+
+    expect(await chatEntry('chat_quarter')).toMatchObject({ resolved: true });
+    expect(await chatEntry('chat_retries')).toMatchObject({ resolved: false });
   });
 
   it('answers a question, and its pending review is answered', async () => {
