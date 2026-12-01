@@ -265,6 +265,10 @@ export type StationResponseDto = {
    * The stations this one may pass a task on to
    */
   passesTo: Array<string>;
+  /**
+   * Whether a run here may hand its task over as done: the end of the line. A run at any other station passes its task on.
+   */
+  ends: boolean;
 };
 
 export type ReactionResponseDto = {

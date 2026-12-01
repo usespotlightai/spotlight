@@ -40,7 +40,7 @@ const TALLY = partial<StationTally>({
   mixedCurrencies: false,
 });
 
-const showing = () =>
+const showing = (ends = true) =>
   render(
     <MemoryRouter>
       <StationSummary
@@ -48,6 +48,7 @@ const showing = () =>
         teamId="team_1"
         lineId="line_1"
         stationId="station_1"
+        ends={ends}
         period="live"
       />
     </MemoryRouter>,
@@ -67,6 +68,51 @@ describe('StationSummary', () => {
     expect(
       document.querySelector('[data-slot="station-summary"]'),
     ).toHaveTextContent('42');
+  });
+
+  it('leads with the share accepted at the end of the line', () => {
+    inForce.mockReturnValue({
+      tally: TALLY,
+      taskFailures: [],
+      runFailures: [],
+    });
+
+    showing();
+
+    expect(screen.getByText('2% accepted')).toBeInTheDocument();
+    expect(screen.queryByText('1 task merged')).not.toBeInTheDocument();
+  });
+
+  it('leads with the share that moved on before the end of the line, and counts its merged tasks', () => {
+    inForce.mockReturnValue({
+      tally: {
+        ...TALLY,
+        resolutions: {
+          accepted: 0,
+          sentBack: 0,
+          movedOn: 40,
+          failed: 0,
+          other: 2,
+        },
+        resolutionShares: {
+          accepted: 0,
+          sentBack: 0,
+          movedOn: 40 / 42,
+          failed: 0,
+          other: 2 / 42,
+        },
+        passed: 40,
+        merged: 7,
+      },
+      taskFailures: [],
+      runFailures: [],
+    });
+
+    showing(false);
+
+    expect(screen.getByText('95% moved on')).toBeInTheDocument();
+    expect(screen.getByText('7 tasks merged')).toBeInTheDocument();
+    expect(screen.queryByText(/accepted$/)).not.toBeInTheDocument();
   });
 
   it('says no run has run a config yet, with no tiles', () => {

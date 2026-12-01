@@ -134,6 +134,7 @@ const DELIVERY_STATIONS: StationResponseDto[] = [
     agentPrompt:
       '## Role\n\nReview the pull request on the task.\n\n- Flag what would break in production\n- Approve only what you would merge',
     passesTo: ['station_spec', 'station_implementation'],
+    ends: true,
   }),
   station({
     id: 'station_completed',
@@ -178,6 +179,7 @@ const INCIDENT_STATIONS: StationResponseDto[] = [
     harness: 'claude-code',
     model: 'sonnet',
     effort: 'medium',
+    ends: true,
   }),
   station({
     id: 'station_resolved',

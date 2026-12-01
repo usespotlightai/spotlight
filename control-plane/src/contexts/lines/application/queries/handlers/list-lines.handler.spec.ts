@@ -41,6 +41,7 @@ const bare = {
   skills: [] as string[],
   tools: [] as string[],
   passesTo: [],
+  ends: false,
 };
 
 const board: LineDetail = {
@@ -56,6 +57,7 @@ const board: LineDetail = {
       position: 1,
       ...bare,
       harness: 'dev',
+      ends: true,
     },
   ],
   reactions: [
@@ -106,7 +108,7 @@ const handle = (
   );
 
 describe('ListLinesHandler', () => {
-  it('hands back each line with its stations', async () => {
+  it('hands back each line with its stations, and which station ends it', async () => {
     await expect(handle(reader([board]))).resolves.toEqual([
       {
         id: 'line_1',
@@ -128,6 +130,7 @@ describe('ListLinesHandler', () => {
             position: 1,
             ...bare,
             harness: 'dev',
+            ends: true,
             referenceQuestion: REFERENCE_QUESTION,
           },
         ],

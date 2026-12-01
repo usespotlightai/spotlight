@@ -46,6 +46,7 @@ const station = (
   skills: [],
   tools: [],
   passesTo: [],
+  ends: false,
   ...over,
 });
 
@@ -88,6 +89,7 @@ const LINES: LineResponseDto[] = [
         name: 'Code Review',
         position: 4,
         color: '#56b98d',
+        ends: true,
       }),
       station({
         id: 'station_done',

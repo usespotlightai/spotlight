@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { nonEmpty } from '@/lib/non-empty';
 import {
+  cellOf,
   configFingerprint,
   countedColumnsOf,
   type FingerprintGroup,
@@ -11,8 +12,10 @@ import {
   recentRuns,
   runSpent,
   type StationRunOutcome,
+  type StationTally,
   stationTableColumns,
   resolutionLabel,
+  TYPICAL_COUNTED,
 } from '@/lib/station-insights';
 import { partial } from '@/test/partial';
 
@@ -124,6 +127,31 @@ describe('stationTableColumns', () => {
       'Cost',
       'Median',
     ]);
+  });
+});
+
+describe('cellOf', () => {
+  const accepted = countedColumnsOf(TYPICAL_COUNTED).find(
+    (column) => column.label === 'Accepted',
+  );
+  const tallyWith = (count: number) =>
+    partial<StationTally>({
+      resolutions: {
+        accepted: count,
+        sentBack: 0,
+        movedOn: 0,
+        failed: 0,
+        other: 0,
+      },
+    });
+
+  it('shows no count of accepted runs before the end of the line, where none are', () => {
+    expect(accepted && cellOf(accepted, tallyWith(0), false)).toBe('–');
+  });
+
+  it('counts accepted runs at the end of the line, and anywhere a person accepted one', () => {
+    expect(accepted && cellOf(accepted, tallyWith(0), true)).toBe('0');
+    expect(accepted && cellOf(accepted, tallyWith(2), false)).toBe('2');
   });
 });
 

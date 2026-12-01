@@ -70,6 +70,7 @@ const line = {
       effort: 'high',
       agentPrompt: '## Role\n\n- Sort the queue\n- Ask when unsure',
       kind: 'work',
+      ends: true,
       skills: ['our-migrations', 'grafana-dashboards'],
       tools: [
         {

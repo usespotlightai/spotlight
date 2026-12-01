@@ -25347,6 +25347,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "ends": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether a run here may hand its task over as done: the end of the line. A run at any other station passes its task on."
           }
         },
         "required": [
@@ -25367,7 +25372,8 @@
           "kind",
           "skills",
           "tools",
-          "passesTo"
+          "passesTo",
+          "ends"
         ]
       },
       "ReactionResponseDto": {
