@@ -4,6 +4,7 @@ import type { GitHubWebhooksPort } from '@github/application/ports/github-webhoo
 import type {
   ConflictedPullRequest,
   GitHubHappeningsPort,
+  UnreportedClose,
 } from '@integrations/application/ports/github-happenings.port';
 import type {
   Delivered,
@@ -322,6 +323,29 @@ export class GitHubWebhookProvider
               message: conflictOf(conflict),
               ourOwn: false,
               closedPullRequest: null,
+            }),
+          ]
+        : [],
+    );
+  }
+
+  // The same happenings that the webhook of the close would have raised, placed by the pull request alone.
+  closedUnreported(close: UnreportedClose): readonly Happened[] {
+    return PullRequestHappenings.of({
+      activity: close.merged ? 'merged' : 'closed-unmerged',
+      pullRequest: PullRequestUrl.of(close.pullRequest),
+      branch: null,
+      labelled: false,
+      described: false,
+      body: null,
+      comment: null,
+    }).flatMap((happening) =>
+      happening.kind === 'activity'
+        ? [
+            reported(happening.activity, correlationOf(happening), {
+              message: null,
+              ourOwn: false,
+              closedPullRequest: close.pullRequest,
             }),
           ]
         : [],

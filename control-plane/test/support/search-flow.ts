@@ -255,6 +255,11 @@ const pullRequests: PullRequestPort = {
   changedOn: async () => [],
   changedIn: async () => [],
   ofCommit: async () => [],
+  closingOf: async (at) => ({
+    ...(github.statuses.get(at.number) ?? { state: 'open', closedAt: null }),
+    gitHubId: null,
+    mergeCommit: null,
+  }),
 };
 
 // oxlint-disable-next-line import/no-mutable-exports -- openSearchFlow sets it in beforeAll; specs read the live binding

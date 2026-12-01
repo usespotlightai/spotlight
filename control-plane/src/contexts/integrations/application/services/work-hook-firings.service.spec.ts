@@ -147,6 +147,7 @@ const setUp = (
         changedOn: vi.fn(),
         changedIn,
         ofCommit: vi.fn(),
+        closingOf: vi.fn(),
       },
       clock,
       causation,

@@ -150,6 +150,55 @@ describe('GitHubWebhookProvider', () => {
     });
   });
 
+  it('raises a merge whose webhook never came on the task and the reviews of the pull request', () => {
+    const raised = providerOver([]).provider.closedUnreported({
+      pullRequest: 'https://github.com/acme/api/pull/66',
+      merged: true,
+    });
+
+    expect(raised).toMatchObject([
+      {
+        happening: 'github.pull_request.merged',
+        correlationKeys: {
+          branch: null,
+          marks: [
+            {
+              kind: PULL_REQUEST_MARK,
+              value: 'https://github.com/acme/api/pull/66',
+            },
+          ],
+        },
+        ourOwn: false,
+        closedPullRequest: 'https://github.com/acme/api/pull/66',
+        closedUnmerged: false,
+      },
+      {
+        happening: 'github.pull_request.merged',
+        correlationKeys: {
+          branch: null,
+          marks: [
+            {
+              kind: REVIEW_MARK,
+              value: 'https://github.com/acme/api/pull/66',
+            },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it('raises a close without a merge whose webhook never came', () => {
+    const [raised] = providerOver([]).provider.closedUnreported({
+      pullRequest: 'https://github.com/acme/api/pull/66',
+      merged: false,
+    });
+
+    expect(raised).toMatchObject({
+      happening: 'github.pull_request.closed-unmerged',
+      closedUnmerged: true,
+    });
+  });
+
   it('names the checks that failed, with the failed step and the end of the log', async () => {
     expect(
       (

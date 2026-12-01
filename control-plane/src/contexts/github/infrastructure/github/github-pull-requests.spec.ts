@@ -80,9 +80,12 @@ const repository = (over: { open?: boolean; taken?: boolean } = {}) =>
     }
     if (url.endsWith('/pulls/5')) {
       return answering(200, {
+        id: 505,
         state: 'closed',
         merged: true,
         merged_at: '2026-10-28T10:00:00Z',
+        closed_at: '2026-10-28T10:00:00Z',
+        merge_commit_sha: 'a'.repeat(40),
       });
     }
     if (url.endsWith('/pulls/6')) {
@@ -332,6 +335,24 @@ describe('GitHubPullRequests', () => {
       expect(await pullRequests.statusOf(at(5))).toEqual({
         state: 'merged',
         closedAt: new Date('2026-10-28T10:00:00Z'),
+      });
+    });
+
+    it('says how it ended, as its webhook would', async () => {
+      repository();
+      const pullRequests = new GitHubPullRequests(access);
+
+      expect(await pullRequests.closingOf(at(5))).toEqual({
+        state: 'merged',
+        gitHubId: 505,
+        mergeCommit: 'a'.repeat(40),
+        closedAt: new Date('2026-10-28T10:00:00Z'),
+      });
+      expect(await pullRequests.closingOf(at(6))).toEqual({
+        state: 'open',
+        gitHubId: null,
+        mergeCommit: null,
+        closedAt: null,
       });
     });
 

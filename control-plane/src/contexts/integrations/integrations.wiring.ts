@@ -203,6 +203,7 @@ import { RelistServers } from '@integrations/application/services/relist-servers
 import { ResolveToolForRun } from '@integrations/application/services/resolve-tool-for-run.service';
 import { RunSchedules } from '@integrations/application/services/run-schedules.service';
 import { UnmeteredCalls } from '@integrations/application/services/unmetered-calls.service';
+import { UnreportedCloseReactions } from '@integrations/application/services/unreported-close-reactions.service';
 import { WebhookProviders } from '@integrations/application/services/webhook-providers.service';
 import {
   HOOK_DEFINITIONS,
@@ -460,6 +461,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       InboundDeliveryRetention,
       LOGGER,
       PullRequestConflictReactions,
+      UnreportedCloseReactions,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -479,6 +481,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       deliveries: InboundDeliveryRetention,
       logger: LoggerPort,
       conflicts: PullRequestConflictReactions,
+      unreportedCloses: UnreportedCloseReactions,
     ) => {
       types.register('integrations', INTEGRATIONS_PAYLOAD_TYPES);
       subscribers.register(
@@ -499,6 +502,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
           deliveries,
           new MemberConnections(connections, logger),
           conflicts,
+          unreportedCloses,
         ),
       );
       return true;
@@ -917,6 +921,16 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       reactions: DeliveryReactionsPort,
       logger: LoggerPort,
     ) => new PullRequestConflictReactions(happenings, reactions, logger),
+  },
+
+  {
+    provide: UnreportedCloseReactions,
+    inject: [GITHUB_HAPPENINGS, DELIVERY_REACTIONS, LOGGER],
+    useFactory: (
+      happenings: GitHubHappeningsPort,
+      reactions: DeliveryReactionsPort,
+      logger: LoggerPort,
+    ) => new UnreportedCloseReactions(happenings, reactions, logger),
   },
 
   {

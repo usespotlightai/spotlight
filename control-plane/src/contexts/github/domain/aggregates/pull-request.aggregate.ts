@@ -497,6 +497,38 @@ export class PullRequest extends EventRecorder {
     );
   }
 
+  // GitHub closed the pull request, but its webhook never came, and Spotlight found out by asking GitHub. It changes only a pull request that Spotlight still holds open, so a close that a webhook reported is never noticed twice.
+  closedUnreported(closing: PullRequestClosing): PullRequest {
+    if (this.props.state !== 'open') {
+      return this;
+    }
+
+    const state: PullRequestState = closing.merge ? 'merged' : 'closed';
+    const closedAt = closing.closedAt ?? this.props.closedAt;
+    const updated = this.withEvent({
+      ...this.props,
+      state,
+      closedAt,
+      updatedAt: laterOf(this.props.updatedAt, closedAt),
+    });
+
+    if (state === 'merged') {
+      updated.recordRevertMerged();
+    }
+
+    return updated.noticed(
+      new PullRequestClosed(
+        this.workspaceId,
+        this.url,
+        closing.repository,
+        closing.gitHubId,
+        closing.merge,
+        closing.closedAt,
+        true,
+      ),
+    );
+  }
+
   reopenedBy(reopening: PullRequestReopening): PullRequest {
     return this.noticed(
       new PullRequestReopened(

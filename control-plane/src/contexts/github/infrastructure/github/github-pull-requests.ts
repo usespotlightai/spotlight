@@ -2,6 +2,7 @@ import type {
   CommitPullRequestDto,
   OpenedPullRequestDto,
   PullRequestAt,
+  PullRequestClosingDto,
   PullRequestEditing,
   PullRequestOpening,
   PullRequestMergeabilityDto,
@@ -41,6 +42,7 @@ interface Opened {
   readonly merged_at?: string | null;
   readonly closed_at?: string | null;
   readonly mergeable?: boolean | null;
+  readonly merge_commit_sha?: string | null;
   readonly head?: { readonly ref?: string };
   readonly base?: {
     readonly ref?: string;
@@ -154,6 +156,22 @@ export class GitHubPullRequests implements PullRequestPort {
     return state === 'closed'
       ? { state, closedAt: dateOf(found.closed_at) }
       : { state, closedAt: null };
+  }
+
+  async closingOf(at: PullRequestAt): Promise<PullRequestClosingDto> {
+    const found = await this.found(at);
+    const state = pullRequestStateOf({
+      state: found.state ?? null,
+      merged: found.merged === true,
+      mergedAt: found.merged_at ?? null,
+    });
+
+    return {
+      state,
+      gitHubId: found.id ?? null,
+      mergeCommit: found.merge_commit_sha ?? null,
+      closedAt: state === 'open' ? null : dateOf(found.closed_at),
+    };
   }
 
   async mergeabilityOf(at: PullRequestAt): Promise<PullRequestMergeabilityDto> {

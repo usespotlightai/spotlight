@@ -7,6 +7,7 @@ import type { IntegrationCursors } from '@integrations/application/services/inte
 import type { LifecycleHookTriggers } from '@integrations/application/services/lifecycle-hook-triggers.service';
 import type { MemberConnections } from '@integrations/application/services/member-connections.service';
 import type { PullRequestConflictReactions } from '@integrations/application/services/pull-request-conflict-reactions.service';
+import type { UnreportedCloseReactions } from '@integrations/application/services/unreported-close-reactions.service';
 import type { IntegrationConnected } from '@integrations/domain/events/integration-connected.event';
 import type { IntegrationDeleted } from '@integrations/domain/events/integration-deleted.event';
 import type { IntegrationUpdated } from '@integrations/domain/events/integration-updated.event';
@@ -57,6 +58,7 @@ export const integrationsSubscribers = (
   deliveries: InboundDeliveryRetention,
   memberConnections: MemberConnections,
   conflicts: PullRequestConflictReactions,
+  unreportedCloses: UnreportedCloseReactions,
 ): readonly DomainEventSubscriber[] => [
   subscribing<WorkspaceMemberAccessEndedIntegrationEvent>(
     'integrations.disconnect-connections-of-member-without-access',
@@ -200,6 +202,18 @@ export const integrationsSubscribers = (
     'integrations.fire-hooks-when-a-pull-request-merged',
     [PULL_REQUEST_CLOSED],
     (event) => hookTriggers.pullRequestClosed(event),
+    { callsOut: true },
+  ),
+  subscribing<PullRequestClosedIntegrationEvent>(
+    'integrations.react-to-a-pull-request-close-github-never-reported',
+    [PULL_REQUEST_CLOSED],
+    async (event, record) =>
+      event.reconciled === true &&
+      unreportedCloses.closed(
+        WorkspaceId.of(event.workspaceId),
+        { pullRequest: event.pullRequest, merged: event.merged },
+        `github-unreported-close:${record.id}`,
+      ),
     { callsOut: true },
   ),
   subscribing<PullRequestConflictedIntegrationEvent>(
