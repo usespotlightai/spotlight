@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"usespotlight.ai/data-plane/help"
 	"usespotlight.ai/data-plane/protocol"
 )
 
@@ -180,6 +181,14 @@ func TestRememberRequiresAKindAndABody(t *testing.T) {
 			!strings.Contains(err.Error(), "spotlight remember --kind") {
 			t.Errorf("%v: got %v", args, err)
 		}
+	}
+}
+
+func TestRememberHelpLeavesTheStateOfTheSandboxToTheNote(t *testing.T) {
+	rendered := help.NewRegistry(Commands).Render(rememberHelp)
+
+	if !strings.Contains(rendered, "such as a tool the sandbox image lacks") {
+		t.Errorf("remember --help does not say to leave the sandbox's state to the note:\n%s", rendered)
 	}
 }
 

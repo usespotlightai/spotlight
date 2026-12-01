@@ -330,6 +330,26 @@ describe('TaskBriefing', () => {
     expect(brief(triage())).toContain('## Remembering');
   });
 
+  it('tells every station that remembers to leave the state of its sandbox to its note', () => {
+    const remembering = stationOf({
+      id: StationId.of('station_1'),
+      key: StationKey.of('implementation'),
+      name: StationName.of('Implementation'),
+      position: 0,
+      color: '#93a1b5',
+      harness: HarnessId.of('dev'),
+      memories: true,
+      routes: routesOf({
+        stations: [StationId.of('station_2')],
+        ends: false,
+      }),
+    });
+    const sandbox = 'such as a tool the sandbox image lacks';
+
+    expect(brief(remembering)).toContain(sandbox);
+    expect(brief(triage())).toContain(sandbox);
+  });
+
   it('says nothing of decisions where none are on record', () => {
     expect(brief(triage())).not.toContain('Decisions on record');
   });

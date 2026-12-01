@@ -13,6 +13,8 @@ const flat = (body: string): string => body.replace(/\s+/g, ' ').trim();
 
 const REMEMBERING = `When you learn something the next run should know and the code will not tell it — why an approach was taken or dropped, a trap in the environment, a correction from a person — propose it with \`${REMEMBER_COMMAND} --kind <kind> --body "…" [--scope <scope>] [--path <path>]\`, choosing the widest scope that is still true; a person approves it before the team stores it. Where you know what replaces a memory that is out of date, add \`--supersedes <handle>\`.`;
 
+const NOT_THIS_SANDBOX = `A memory outlives this sandbox and the line's setup. Do not propose what is true only until either changes, such as a tool the sandbox image lacks, a service that is down or a secret that is not set: say it in your note instead, so a person can fix the setup. A trap that comes with the code or the way the team works, such as a test that needs a container the setup starts, is worth remembering.`;
+
 const FORGETTING = `Where one no longer applies and nothing replaces it, run \`${FORGET_COMMAND} <handle> --because "…"\`; a person approves it before the team retires it.`;
 
 const ASKED_TO_REMEMBER = `This station keeps what its runs learn. Before you hand over, propose what later runs should know with \`${REMEMBER_COMMAND}\`, one memory each time. Propose nothing where you learned nothing new.`;
@@ -58,11 +60,16 @@ export const Learned = {
 
   /** How to propose a memory, for a station that leaves it to the agent. */
   remembering(): string {
-    return ['## Remembering', REMEMBERING].join('\n\n');
+    return ['## Remembering', REMEMBERING, NOT_THIS_SANDBOX].join('\n\n');
   },
 
   /** How to propose a memory, and the ask to do it before handing over, for a station that keeps what runs learn. */
   rememberingBeforeHandover(): string {
-    return ['## Remembering', REMEMBERING, ASKED_TO_REMEMBER].join('\n\n');
+    return [
+      '## Remembering',
+      REMEMBERING,
+      NOT_THIS_SANDBOX,
+      ASKED_TO_REMEMBER,
+    ].join('\n\n');
   },
 };
