@@ -17,8 +17,8 @@ not need to: what it takes to open one never leaves Spotlight.
 
 Title it the way the repository titles its pull requests, not with the
 task's title. Where the repository writes down how, in CONTRIBUTING.md,
-AGENTS.md or CLAUDE.md, follow that. Otherwise follow the titles of the
-changes it merged last, which its recent commits on the base branch carry:
+AGENTS.md or CLAUDE.md, follow that. Otherwise, read the subjects of the last
+commits on the base branch, and use the same form:
 
 ```
 git log --format=%s -15 refs/spotlight/base-branch
