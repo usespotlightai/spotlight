@@ -609,8 +609,8 @@ describe('reviewing a harness profile', () => {
             {
               permissions: {
                 allow: [
-                  'Bash(git push --force-with-lease origin *)',
-                  'Bash(git push --force-with-lease -u origin *)',
+                  'Bash(git push --force-with-lease origin HEAD)',
+                  'Bash(git push --force-with-lease -u origin HEAD)',
                 ],
               },
               hooks: CLAUDE_MEMORY_HOOK,
