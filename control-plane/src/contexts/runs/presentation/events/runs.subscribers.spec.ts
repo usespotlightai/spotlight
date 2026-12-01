@@ -4,6 +4,7 @@ import type { RunnerLeases } from '@runs/application/services/runner-leases.serv
 import type { SandboxLeases } from '@runs/application/services/sandbox-leases.service';
 import { orderedFor } from '@runs/domain/aggregates/run.fake-spec';
 import { RunCancelled } from '@runs/domain/events/run-cancelled.event';
+import { RunHeldForUsageLimit } from '@runs/domain/events/run-held-for-usage-limit.event';
 import { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
 import { RunReservationDropped } from '@runs/domain/events/run-reservation-dropped.event';
 import { RunSuspended } from '@runs/domain/events/run-suspended.event';
@@ -90,7 +91,11 @@ describe('runsSubscribers', () => {
       anOutboxRecord(),
     );
 
-    expect(losing?.kinds).toEqual(['run.lease-expired', 'run.suspended']);
+    expect(losing?.kinds).toEqual([
+      'run.lease-expired',
+      'run.suspended',
+      'run.held-for-usage-limit',
+    ]);
     expect(leaseLost.mock.calls).toEqual([
       [{ workspaceId: 'ws_1', runId: 'run_1', attempt: 1 }],
       [{ workspaceId: 'ws_1', runId: 'run_1', attempt: 2 }],
@@ -144,6 +149,7 @@ describe('runsSubscribers', () => {
     expect(named('runs.revoke-tokens-of-ended-attempt')?.kinds).toEqual([
       'run.lease-expired',
       'run.suspended',
+      'run.held-for-usage-limit',
     ]);
     expect(revokeFor.mock.calls).toEqual([
       [WorkspaceId.of('ws_1'), RunId.of('run_1'), null],
@@ -241,8 +247,48 @@ describe('runsSubscribers', () => {
       'run.exhausted',
       'run.cancelled',
     ]);
-    expect(left?.kinds).toEqual(['run.lease-expired', 'run.suspended']);
+    expect(left?.kinds).toEqual([
+      'run.lease-expired',
+      'run.suspended',
+      'run.held-for-usage-limit',
+    ]);
     expect(sandboxes.runLeft.mock.calls).toEqual([[run]]);
     expect(sandboxes.runEnded.mock.calls).toEqual([[run]]);
+  });
+
+  it('frees the sandbox and the runner of an attempt held for a usage limit, so the run can come back to its sandbox at the reset', async () => {
+    const sandboxes = { runLeft: vi.fn(async () => {}) };
+    const runners = { runLeft: vi.fn(async () => {}) };
+    const subscribers = runsSubscribers(
+      partial<Parameters<typeof runsSubscribers>[0]>({
+        sandboxes: partial<SandboxLeases>(sandboxes),
+        runners: partial<RunnerLeases>(runners),
+      }),
+    );
+    const named = (name: string) =>
+      subscribers.find((each) => each.name === name);
+    const run = RunId.of('run_1');
+    const runner = RunnerId.of('runner_1');
+    const at = new Date('2026-11-30T23:46:37.000Z');
+    const held = new RunHeldForUsageLimit(
+      run,
+      WorkspaceId.of('ws_1'),
+      runner,
+      at,
+      RunAttempt.of(run, 1),
+      new Date('2026-11-30T23:52:00.000Z'),
+    );
+
+    await named('runs.release-sandbox-of-left-run')?.handle(
+      held,
+      anOutboxRecord(),
+    );
+    await named('runs.release-runner-that-left-its-run')?.handle(
+      held,
+      anOutboxRecord(),
+    );
+
+    expect(sandboxes.runLeft.mock.calls).toEqual([[run]]);
+    expect(runners.runLeft.mock.calls).toEqual([[runner, at]]);
   });
 });

@@ -5,6 +5,7 @@ import { CompleteRunHandler } from '@runs/application/commands/handlers/complete
 import { CompleteRunCommand } from '@runs/application/commands/runner.commands';
 import type { RunFileSources } from '@runs/application/services/run-file-sources.service';
 import { RunEnded } from '@runs/domain/events/run-ended.event';
+import { RunHeldForUsageLimit } from '@runs/domain/events/run-held-for-usage-limit.event';
 import { DrizzleUsageLimitHolds } from '@runs/infrastructure/persistence/drizzle/ledgers/usage-limit-holds.ledger';
 import { DrizzleAwaitingProvision } from '@runs/infrastructure/persistence/drizzle/readers/awaiting-provision.reader';
 import { DrizzleRunFactsReader } from '@runs/infrastructure/persistence/drizzle/readers/run-facts.reader';
@@ -177,6 +178,13 @@ describe('a harness usage limit', () => {
         (each) => each instanceof RunEnded && each.runId.value === limited,
       ),
     ).toBe(false);
+    // The attempt leaves its runner and sandbox, so the run can return to the sandbox that keeps its working copy.
+    expect(
+      committed.some(
+        (each) =>
+          each instanceof RunHeldForUsageLimit && each.runId.value === limited,
+      ),
+    ).toBe(true);
 
     const soon = new Date(hitAt.getTime() + MINUTE);
     const justBefore = new Date(resetsAt.getTime() - 1);

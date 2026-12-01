@@ -9,6 +9,7 @@ import type { UsageLimitHoldsPort } from '@runs/application/ports/usage-limit-ho
 import { Run } from '@runs/domain/aggregates/run.aggregate';
 import { claimer, orderedFor } from '@runs/domain/aggregates/run.fake-spec';
 import { RunEnded } from '@runs/domain/events/run-ended.event';
+import { RunHeldForUsageLimit } from '@runs/domain/events/run-held-for-usage-limit.event';
 import { RunRequeued } from '@runs/domain/events/run-requeued.event';
 import { RunSuspended } from '@runs/domain/events/run-suspended.event';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
@@ -374,6 +375,10 @@ describe('CompleteRunHandler', () => {
       const events = run.pullEvents();
       expect(events.some((each) => each instanceof RunEnded)).toBe(false);
       expect(events.some((each) => each instanceof RunRequeued)).toBe(true);
+      // The attempt leaves its runner and sandbox, so the run can return to its sandbox at the reset.
+      const left = events.find((each) => each instanceof RunHeldForUsageLimit);
+      expect(left?.attempt.number).toBe(1);
+      expect(left?.resetsAt.toISOString()).toBe('2026-09-17T15:00:00.000Z');
     });
 
     it('holds every run of the harness in the workspace until the reset', async () => {

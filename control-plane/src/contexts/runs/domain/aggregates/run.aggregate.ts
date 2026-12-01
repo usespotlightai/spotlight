@@ -4,6 +4,7 @@ import { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import { RunClaimed } from '@runs/domain/events/run-claimed.event';
 import { RunEnded, type RunEnding } from '@runs/domain/events/run-ended.event';
 import { RunExhausted } from '@runs/domain/events/run-exhausted.event';
+import { RunHeldForUsageLimit } from '@runs/domain/events/run-held-for-usage-limit.event';
 import { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
 import { RunPaused } from '@runs/domain/events/run-paused.event';
 import { RunProvisionFailed } from '@runs/domain/events/run-provision-failed.event';
@@ -1146,6 +1147,16 @@ export class Run extends EventRecorder {
       .backOnTheQueue(now)
       .with({ requeueCount: RequeueCount.heldUntil(limit.resetsAt) });
 
+    held.record(
+      new RunHeldForUsageLimit(
+        this.id,
+        this.workspaceId,
+        by,
+        now,
+        this.attempt,
+        limit.resetsAt,
+      ),
+    );
     held.record(new RunRequeued(this.id, this.workspaceId, by));
 
     return held;

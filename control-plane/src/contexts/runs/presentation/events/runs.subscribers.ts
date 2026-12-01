@@ -9,6 +9,7 @@ import type { RunBriefed } from '@runs/domain/events/run-briefed.event';
 import type { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import type { RunEnded } from '@runs/domain/events/run-ended.event';
 import type { RunExhausted } from '@runs/domain/events/run-exhausted.event';
+import type { RunHeldForUsageLimit } from '@runs/domain/events/run-held-for-usage-limit.event';
 import type { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
 import type { RunPaused } from '@runs/domain/events/run-paused.event';
 import type { RunProvisionFailed } from '@runs/domain/events/run-provision-failed.event';
@@ -21,11 +22,11 @@ import {
 
 const ENDED = ['run.ended', 'run.exhausted', 'run.cancelled'];
 
-const LEFT = ['run.lease-expired', 'run.suspended'];
+const LEFT = ['run.lease-expired', 'run.suspended', 'run.held-for-usage-limit'];
 
 type Ended = RunEnded | RunExhausted | RunCancelled;
 
-type Left = RunLeaseExpired | RunSuspended;
+type Left = RunLeaseExpired | RunSuspended | RunHeldForUsageLimit;
 
 export const runsSubscribers = (reactions: {
   credentials: RunCredentials;

@@ -99,7 +99,9 @@ export function RunRow({
 
             <RunPendingMarker run={run} reviewTo={reviewTo} inTrail={inTrail} />
 
-            {run.progress && <ProgressState progress={run.progress} />}
+            {run.progress && (
+              <ProgressState progress={run.progress} waiting={run.waiting} />
+            )}
 
             <EndedPill run={run} />
 

@@ -90,6 +90,31 @@ describe('RunRow, what a run is doing', () => {
     expect(screen.queryByText('In progress')).not.toBeInTheDocument();
   });
 
+  it('says a queued run held for a usage limit waits for it to reset', () => {
+    shown(
+      <RunRow
+        run={{
+          ...run('queued'),
+          waiting: {
+            reason: 'usage-limit',
+            since: '2026-11-30T23:46:37.000Z',
+            quiet: null,
+            resumesAt: '2026-11-30T23:52:00.000Z',
+          },
+        }}
+        to="/runs/run_1"
+      />,
+    );
+
+    expect(
+      screen.getByText('Waiting for the usage limit to reset'),
+    ).toHaveAttribute(
+      'title',
+      expect.stringMatching(/Starts again at (Nov 30, )?23:52 UTC\.$/),
+    );
+    expect(screen.queryByText('Queued')).not.toBeInTheDocument();
+  });
+
   it('says nothing of a run that has ended', () => {
     shown(<RunRow run={run('completed')} to="/runs/run_1" />);
 

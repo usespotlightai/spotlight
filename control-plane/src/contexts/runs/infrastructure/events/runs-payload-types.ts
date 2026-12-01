@@ -4,6 +4,7 @@ import { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import { RunClaimed } from '@runs/domain/events/run-claimed.event';
 import { RunEnded } from '@runs/domain/events/run-ended.event';
 import { RunExhausted } from '@runs/domain/events/run-exhausted.event';
+import { RunHeldForUsageLimit } from '@runs/domain/events/run-held-for-usage-limit.event';
 import { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
 import { RunPaused } from '@runs/domain/events/run-paused.event';
 import { RunProvisionFailed } from '@runs/domain/events/run-provision-failed.event';
@@ -108,6 +109,7 @@ export const RUNS_PAYLOAD_TYPES = [
   RunEnded,
   RunUsageRecorded,
   RunLeaseExpired,
+  RunHeldForUsageLimit,
   RunSuspended,
   RunPaused,
   RunBriefed,
