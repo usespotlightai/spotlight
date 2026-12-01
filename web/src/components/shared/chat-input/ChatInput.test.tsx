@@ -13,7 +13,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatInput } from '@/components/shared/chat-input/ChatInput';
 import { CommandsProvider } from '@/components/shell/command/CommandsProvider';
 import { htmlElement } from '@/test/elements';
-import { erase, restore, snapshot, textOf, write } from '@/test/lexical';
+import {
+  erase,
+  pressEnter,
+  restore,
+  snapshot,
+  textOf,
+  write,
+} from '@/test/lexical';
 
 const uploaded = vi.fn<(...args: unknown[]) => unknown>();
 
@@ -222,6 +229,22 @@ describe('ChatInput', () => {
 
     expect(opened).toBe(false);
     expect(uploaded).not.toHaveBeenCalled();
+  });
+
+  it('takes typing while it waits to be able to send, and holds the send', async () => {
+    const onSend = vi.fn();
+    input({ locked: true, onSend });
+
+    box().focus();
+    expect(box()).toHaveFocus();
+    expect(box()).toHaveAttribute('contenteditable', 'true');
+
+    await write(box(), 'plan the release');
+    await pressEnter(box());
+
+    expect(textOf(box())).toBe('plan the release');
+    expect(send()).toBeDisabled();
+    expect(onSend).not.toHaveBeenCalled();
   });
 
   it('blocks the send while a file is still going up', async () => {

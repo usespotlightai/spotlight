@@ -141,7 +141,7 @@ export function ChatInput({
                 initialReferences={message.seed.references}
                 initialText={message.seed.text}
                 handle={message.editor}
-                editable={!locked && !disabled}
+                editable={!disabled}
                 disabled={disabled}
                 onEnter={send}
                 blank={message.blank}
