@@ -87,6 +87,13 @@ describe('the built-in Delivery line', () => {
     expect(prompt).toContain('you do not edit');
   });
 
+  it('tells code review to send a conflict back to implementation rather than to a person', () => {
+    const prompt = opening('code-review')?.agentPrompt?.value;
+
+    expect(prompt).toMatch(/do not ask a person to/);
+    expect(prompt).toContain('spotlight handover --next implementation');
+  });
+
   it('tells implementation to leave the pull request to code review', () => {
     expect(opening('implementation')?.agentPrompt?.value).toContain(
       'Do not open a pull request: Code Review opens it.',
