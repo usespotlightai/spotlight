@@ -1,5 +1,4 @@
 import {
-  context,
   isSpanContextValid,
   type Link,
   propagation,
