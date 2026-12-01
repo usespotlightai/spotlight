@@ -2,6 +2,7 @@ import type { PatternNoticesPort } from '@maintenance/application/ports/pattern-
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import type { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
+import type { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import type { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
 import type { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
 
@@ -26,6 +27,17 @@ export class PatternReactions {
       evidence: event.evidence,
     });
     await this.filing.fileAutomatically(event.patternId);
+  }
+
+  onSearchEnded(event: PatternSearchEnded): Promise<void> {
+    return this.notices.searchEnded({
+      patternId: event.patternId,
+      workspaceId: event.workspaceId,
+      teamId: event.teamId,
+      summary: event.summary,
+      reason: event.reason,
+      at: event.at,
+    });
   }
 
   onSettled(event: PatternSettled): Promise<void> {

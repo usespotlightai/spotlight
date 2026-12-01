@@ -286,6 +286,16 @@ const resultsOf = (
   ...ceilingOf(summary, results),
 ];
 
+// How a search ended without a config change for one candidate that a person or a context asked for.
+export type SearchEndWithoutChange =
+  | { readonly kind: 'stopped'; readonly reason: SearchCutShort }
+  | {
+      readonly kind: 'declined';
+      readonly reason: SearchPickDecline;
+      readonly stopReason: SearchStopReason | null;
+      readonly replayed: boolean;
+    };
+
 export const SearchResultWording = {
   opened(picked: PickedResult): NoticeWords {
     return {
@@ -338,6 +348,19 @@ export const SearchResultWording = {
       headline: `The search of ${stationOf(stationName)} stopped before a result`,
       points: [STOPS[reason], ...resultsOf(summary, results)],
     };
+  },
+
+  // One sentence that says why the search proposed no config change for the asked candidate.
+  endedWithoutChange(end: SearchEndWithoutChange): string {
+    if (end.kind === 'stopped') {
+      return STOPS[end.reason];
+    }
+
+    const first = end.stopReason ? ENDED_FIRST[end.stopReason] : undefined;
+
+    return !end.replayed && first !== undefined
+      ? `Spotlight did not replay the candidate: ${first}.`
+      : DECLINES[end.reason];
   },
 
   stalled(stationName: string | null, fixes: readonly string[]): NoticeWords {

@@ -1,4 +1,5 @@
 import { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
+import { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
 import { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
@@ -10,6 +11,7 @@ import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo
 
 export const MAINTENANCE_PAYLOAD_TYPES = [
   PatternReopened,
+  PatternSearchEnded,
   PatternSettled,
   PatternSurfaced,
   CorrectionId,

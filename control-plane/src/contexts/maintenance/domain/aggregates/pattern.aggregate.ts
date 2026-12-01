@@ -1,4 +1,5 @@
 import { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
+import { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
 import {
   PatternSurfaced,
@@ -581,6 +582,27 @@ export class Pattern extends EventRecorder {
     return this.s.route?.kind === 'task' ? this.s.route.taskId : null;
   }
 
+  // The station whose config a search changes for this pattern: the station of its runs, or where most of its corrections were made.
+  get searchedStation(): StationId {
+    const { evidence } = this.s;
+
+    if (evidence.source === 'usage') {
+      return evidence.stationId;
+    }
+
+    const counts = new Map<string, { id: StationId; count: number }>();
+
+    for (const member of evidence.members) {
+      const seen = counts.get(member.stationId.value);
+      counts.set(member.stationId.value, {
+        id: member.stationId,
+        count: (seen?.count ?? 0) + 1,
+      });
+    }
+
+    return [...counts.values()].sort((a, b) => b.count - a.count)[0].id;
+  }
+
   get holdsSlot(): boolean {
     return this.s.state === 'filed' && this.s.route?.kind === 'task';
   }
@@ -873,6 +895,34 @@ export class Pattern extends EventRecorder {
     );
     filed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed'));
     return filed;
+  }
+
+  // The station search it went to ended without a config change, so nothing fixes it: it waits for the team again, which can change the config by hand or dismiss it.
+  searchEnded(reason: string, now: Date): Pattern {
+    if (this.s.state !== 'fixing' || this.s.route?.kind !== 'search') {
+      return this;
+    }
+
+    if (!nonEmpty(reason.trim())) {
+      throw new InvalidPatternError(
+        'goes back to the team after its search only with the reason the search ended',
+      );
+    }
+
+    const waiting = this.with({
+      history: { ...this.s.history, closed: this.s.history.closed + 1 },
+    }).surfaced(now);
+    waiting.record(
+      new PatternSearchEnded(
+        this.s.id,
+        this.s.workspaceId,
+        this.s.teamId,
+        waiting.summary,
+        reason,
+        now,
+      ),
+    );
+    return waiting;
   }
 
   merged(now: Date): Pattern {

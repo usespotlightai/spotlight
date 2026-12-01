@@ -1,3 +1,4 @@
+import type { RoutesPort } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
@@ -20,6 +21,7 @@ export class FollowThrough implements PendingJobsPort {
     private readonly patterns: PatternRepository,
     private readonly recording: RecordCorrections,
     private readonly work: WorkPort,
+    private readonly routes: RoutesPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
@@ -58,6 +60,17 @@ export class FollowThrough implements PendingJobsPort {
     return this.changed(taskId, (pattern, now) => pattern.abandoned(now));
   }
 
+  // A search of the workspace came to its result: each pattern that went to one and whose search ended without a config change waits for the team again.
+  async searchSettled(workspaceId: WorkspaceId): Promise<void> {
+    for (const pattern of await this.patterns.fixingBySearch(workspaceId)) {
+      const ended = await this.searchEnded(pattern);
+
+      if (ended !== pattern) {
+        await this.patterns.save(ended);
+      }
+    }
+  }
+
   async processDue(): Promise<void> {
     const now = this.clock.now();
 
@@ -71,12 +84,28 @@ export class FollowThrough implements PendingJobsPort {
     this.#sweptAt = now;
 
     for (const pattern of await this.patterns.fixing()) {
-      const quiet = pattern.quiet(now);
+      const next = (await this.searchEnded(pattern)).quiet(now);
 
-      if (quiet !== pattern) {
-        await this.savedUnlessChanged(quiet);
+      if (next !== pattern) {
+        await this.savedUnlessChanged(next);
       }
     }
+  }
+
+  private async searchEnded(pattern: Pattern): Promise<Pattern> {
+    if (pattern.state !== 'fixing' || pattern.route?.kind !== 'search') {
+      return pattern;
+    }
+
+    const progress = await this.routes.progress({
+      patternId: pattern.id,
+      workspaceId: pattern.workspaceId,
+      stationId: pattern.searchedStation,
+    });
+
+    return progress.state === 'ended'
+      ? pattern.searchEnded(progress.reason, this.clock.now())
+      : pattern;
   }
 
   private async savedUnlessChanged(pattern: Pattern): Promise<void> {

@@ -79,6 +79,8 @@
   "runner-ended.integration-event.ts:RUNNER_ENDED": "export const RUNNER_ENDED = 'runners.runner-ended.v1';",
   "runner-ended.integration-event.ts:RunnerEndedIntegrationEvent": "export type RunnerEndedIntegrationEvent = { readonly kind: typeof RUNNER_ENDED; readonly runnerId: string; readonly workspaceId: string; readonly poolId: string | null; readonly trustId: string | null; readonly platform: boolean; readonly work: RunnerWorkPublished | null; readonly startedAt: string; readonly claimedAt: string | null; readonly endedAt: string; readonly ending: 'finished' | 'lost' | 'released'; };",
   "runner-ended.integration-event.ts:RunnerWorkPublished": "type RunnerWorkPublished = { readonly kind: 'run' | 'check' | 'diff'; readonly id: string; };",
+  "search-settled.integration-event.ts:SEARCH_SETTLED": "export const SEARCH_SETTLED = 'replays.search-settled.v1';",
+  "search-settled.integration-event.ts:SearchSettledIntegrationEvent": "export type SearchSettledIntegrationEvent = { readonly kind: typeof SEARCH_SETTLED; readonly searchId: string; readonly workspaceId: string; };",
   "station-alert-fired.integration-event.ts:STATION_ALERT_FIRED": "export const STATION_ALERT_FIRED = 'insights.station-alert-fired.v1';",
   "station-alert-fired.integration-event.ts:StationAlertFiredIntegrationEvent": "export type StationAlertFiredIntegrationEvent = { readonly kind: typeof STATION_ALERT_FIRED; readonly alertId: string; readonly workspaceId: string; readonly teamId: string; readonly stationId: string; };",
   "task-acted-on.integration-event.ts:TASK_ACTED_ON": "export const TASK_ACTED_ON = 'work.task-acted-on.v1';",
