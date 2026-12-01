@@ -14,7 +14,7 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, eq, inArray, isNull, lt, lte, or } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, lt, lte, or } from 'drizzle-orm';
 
 type Row = typeof inboundDelivery.$inferSelect;
 
@@ -203,6 +203,25 @@ export class DrizzleInboundDeliveries implements InboundDeliveryRepository {
           lt(inboundDelivery.handledAt, at),
         ),
       )
+      .limit(max);
+
+    return rows.map(toDelivery);
+  }
+
+  async gaveUpSince(
+    since: Date,
+    max: number,
+  ): Promise<readonly InboundDelivery[]> {
+    const rows = await this.context.db
+      .select()
+      .from(inboundDelivery)
+      .where(
+        and(
+          eq(inboundDelivery.state, 'failed'),
+          gte(inboundDelivery.receivedAt, since),
+        ),
+      )
+      .orderBy(asc(inboundDelivery.receivedAt), asc(inboundDelivery.seq))
       .limit(max);
 
     return rows.map(toDelivery);

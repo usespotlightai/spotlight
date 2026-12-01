@@ -31,6 +31,7 @@ import { PostgresReadiness } from '@platform/health/postgres-readiness';
 import { ReadinessChecks } from '@platform/health/readiness-checks';
 import { ReadinessGauges } from '@platform/health/readiness-gauges';
 import { ApiConventions } from '@platform/http/api-conventions';
+import { AdminEventDeliveriesController } from '@platform/http/controllers/admin-event-deliveries.controller';
 import { AdminEventWebhookController } from '@platform/http/controllers/admin-event-webhook.controller';
 import { CustomSettingsPagesController } from '@platform/http/controllers/custom-settings-pages.controller';
 import { ErrorReportingController } from '@platform/http/controllers/error-reporting.controller';
@@ -106,6 +107,7 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     ErrorReportingController,
     CustomSettingsPagesController,
     AdminEventWebhookController,
+    AdminEventDeliveriesController,
   ],
   providers: [
     {

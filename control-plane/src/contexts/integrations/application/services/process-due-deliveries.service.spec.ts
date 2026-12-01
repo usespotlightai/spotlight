@@ -73,6 +73,7 @@ const working = (
     ),
     addressedTo: vi.fn(async () => []),
     finishedBefore: vi.fn(async () => []),
+    gaveUpSince: vi.fn(async () => []),
     remove: vi.fn(async () => {}),
     save: vi.fn(async (delivery: InboundDelivery) => {
       const { progress } = delivery;
@@ -226,18 +227,25 @@ describe('ProcessDueDeliveries', () => {
     ]);
   });
 
-  it('gives a delivery up at once when Spotlight itself fails on it', async () => {
+  it('tries a delivery again when Spotlight itself fails on it, such as on a task it cannot load', async () => {
     const { service, failed, retried, logger } = working(
       [waiting('d_1')],
       async () => {
-        throw new Error('a bug');
+        throw new Error(
+          'A stored task has two pull requests in one repository',
+        );
       },
     );
 
     await service.workOne();
 
-    expect(retried).toEqual([]);
-    expect(failed).toEqual([{ id: 'd_1', because: 'a bug' }]);
+    expect(failed).toEqual([]);
+    expect(retried).toEqual([
+      expect.objectContaining({
+        id: 'd_1',
+        because: 'A stored task has two pull requests in one repository',
+      }),
+    ]);
     expect(logger.error).toHaveBeenCalledWith(
       expect.objectContaining({ deliveryId: 'd_1' }),
       'A delivery failed in Spotlight',

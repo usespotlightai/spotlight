@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
@@ -45,6 +46,8 @@ describe('admin API (e2e)', () => {
   const admin = (token = ADMIN_TOKEN) => ({
     get: (path: string) =>
       served(app).get(path).set('Authorization', `Bearer ${token}`),
+    post: (path: string) =>
+      served(app).post(path).set('Authorization', `Bearer ${token}`),
   });
 
   beforeAll(async () => {
@@ -94,6 +97,14 @@ describe('admin API (e2e)', () => {
       () =>
         http()
           .post('/api/admin/event-webhook/redeliver')
+          .send({ since: '2026-11-01T00:00:00Z' }),
+      () =>
+        http()
+          .post('/api/admin/event-deliveries/redeliver')
+          .send({ since: '2026-11-01T00:00:00Z' }),
+      () =>
+        http()
+          .post('/api/admin/inbound-deliveries/redeliver')
           .send({ since: '2026-11-01T00:00:00Z' }),
     ];
 
@@ -215,6 +226,68 @@ describe('admin API (e2e)', () => {
     await admin()
       .get(`/api/admin/workspaces/${randomUUID()}/members`)
       .expect(404);
+  });
+
+  it('queues the webhook deliveries that Spotlight gave up on again', async () => {
+    const receivedAt = new Date(Date.now() - 60 * 60_000);
+    const id = randomUUID();
+
+    await db.insert(schema.inboundDelivery).values({
+      integration: 'adminnoprovider',
+      id,
+      headers: {},
+      body: {},
+      state: 'failed',
+      attempts: 1,
+      dueAt: receivedAt,
+      failed: 'A stored task has two pull requests in one repository',
+      receivedAt,
+      handledAt: receivedAt,
+    });
+
+    await admin()
+      .post('/api/admin/inbound-deliveries/redeliver')
+      .send({ since: 'yesterday' })
+      .expect(400);
+
+    const answer = await admin()
+      .post('/api/admin/inbound-deliveries/redeliver')
+      .send({ since: new Date(receivedAt.getTime() - 1_000).toISOString() });
+
+    expect(answer.status).toBe(200);
+    expect(bodyOf<{ queued: number; truncated: boolean }>(answer)).toEqual({
+      queued: 1,
+      truncated: false,
+    });
+
+    const rows = await db
+      .select({
+        state: schema.inboundDelivery.state,
+        failed: schema.inboundDelivery.failed,
+      })
+      .from(schema.inboundDelivery)
+      .where(eq(schema.inboundDelivery.id, id));
+
+    // The delivery worker may already have read it again.
+    expect(rows.map((each) => each.state === 'failed')).toEqual([false]);
+    expect(rows.map((each) => each.failed)).toEqual([null]);
+  });
+
+  it('queues dead letters of the outbox again, and refuses a subscriber no one registered', async () => {
+    await admin()
+      .post('/api/admin/event-deliveries/redeliver')
+      .send({ since: '2026-11-01T00:00:00Z', subscriber: 'test.no-such' })
+      .expect(404);
+
+    const answer = await admin()
+      .post('/api/admin/event-deliveries/redeliver')
+      .send({ since: '2999-01-01T00:00:00Z' });
+
+    expect(answer.status).toBe(200);
+    expect(bodyOf<{ queued: number; truncated: boolean }>(answer)).toEqual({
+      queued: 0,
+      truncated: false,
+    });
   });
 
   it('finds no workspace once it is deleted', async () => {

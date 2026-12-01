@@ -44,7 +44,7 @@ import {
   changeActorIn,
 } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -703,6 +703,61 @@ describe('the rows the event outbox keeps', () => {
       deliveredAt: null,
     });
     expect(await Promise.all(untouched.map(stateOf))).toEqual(before);
+  });
+
+  it('queues again the dead letters of every subscriber it registers, up to the limit', async () => {
+    const since = new Date('2026-11-05T00:00:00.000Z');
+    const after = new Date(since.getTime() + 60_000);
+    const ids = {
+      first: randomUUID(),
+      second: randomUUID(),
+      third: randomUUID(),
+      unregistered: randomUUID(),
+    };
+    await deliveryRow(ids.first, 'bell.every', after, 'test.every-0');
+    await deliveryRow(ids.second, 'bell.every', after, 'test.every-1');
+    await deliveryRow(ids.third, 'bell.every', after, 'test.every-1');
+    await deliveryRow(ids.unregistered, 'bell.every', after, 'test.every-gone');
+    const registered = new EventSubscribers();
+    registered.register([
+      subscribing('test.every-0', ['bell.every'], async () => []),
+      subscribing('test.every-1', ['bell.every'], async () => []),
+    ]);
+    const { outbox } = outboxWith();
+    const redelivery = new EventDelivery(
+      context,
+      outbox,
+      registered,
+      partial<ClockPort>({ now: () => after }),
+      logger,
+      causation,
+      { report: vi.fn() },
+      new OtelTelemetry(),
+    );
+    const dead = async () =>
+      (
+        await database.db
+          .select({ id: eventDelivery.eventId })
+          .from(eventDelivery)
+          .where(
+            and(
+              inArray(eventDelivery.eventId, Object.values(ids)),
+              isNotNull(eventDelivery.deadLetteredAt),
+            ),
+          )
+      )
+        .map((each) => each.id)
+        .sort();
+
+    expect(await redelivery.redeliverEvery(since, 2)).toEqual({
+      queued: 2,
+      truncated: true,
+    });
+    expect(await redelivery.redeliverEvery(since, 2)).toEqual({
+      queued: 1,
+      truncated: false,
+    });
+    expect(await dead()).toEqual([ids.unregistered]);
   });
 
   const deliveryRow = async (
