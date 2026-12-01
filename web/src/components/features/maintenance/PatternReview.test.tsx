@@ -392,7 +392,7 @@ describe('PatternReview', () => {
     );
 
     expect(
-      screen.getByText('Fewer corrections: 0.12 per run, 0.31 before'),
+      screen.getByText('0.12 per run. Fewer corrections than the 0.31 before.'),
     ).toBeInTheDocument();
   });
 
