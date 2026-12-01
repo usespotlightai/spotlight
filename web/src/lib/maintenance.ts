@@ -209,6 +209,7 @@ const SOURCES: Record<Correction['source'], string> = {
   'review-comment': 'Review comment',
   push: 'Push',
   revert: 'Revert',
+  'agent-review': 'Agent review',
 };
 
 export const sourceOf = (correction: Correction): string =>

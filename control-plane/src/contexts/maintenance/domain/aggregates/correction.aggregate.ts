@@ -23,6 +23,7 @@ const TEXTUAL: readonly CorrectionSource[] = [
   'sent-back',
   'held',
   'review-comment',
+  'agent-review',
 ];
 
 interface CorrectionFields {

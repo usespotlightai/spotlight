@@ -55,5 +55,7 @@ export interface TaskHistoryPort {
 
   agentRunBefore(taskId: TaskId, at: Date): Promise<AgentRun | null>;
 
+  passedNote(taskId: TaskId, runId: RunId): Promise<HistoryNote | null>;
+
   pushedHead(taskId: TaskId, repository: string): Promise<string | null>;
 }

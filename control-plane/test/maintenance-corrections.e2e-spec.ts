@@ -102,6 +102,7 @@ class FakeWork implements WorkPort {
   readonly filedIds: TaskId[] = [];
   readonly noted: { taskId: string; text: string }[] = [];
   readonly pullRequests = new Map<string, TaskId>();
+  readonly passedNotes = new Map<string, string>();
   stationId = StationId.of('none');
   lineId = LineId.of('none');
 
@@ -136,6 +137,22 @@ class FakeWork implements WorkPort {
           stationId: this.stationId,
         }
       : null;
+  }
+
+  async runBefore(taskId: TaskId, runId: RunId) {
+    return runId.value === `review-of-${taskId.value}`
+      ? {
+          runId: RunId.of(`run-of-${taskId.value}`),
+          lineId: this.lineId,
+          stationId: this.stationId,
+        }
+      : null;
+  }
+
+  async passedNote(taskId: TaskId, runId: RunId) {
+    const text = this.passedNotes.get(`${taskId.value}:${runId.value}`);
+
+    return text === undefined ? null : { position: 3, text, at: AT };
   }
 
   async pushedHead(): Promise<string | null> {
@@ -723,6 +740,55 @@ describe('maintenance from corrections', () => {
     }
     expect((await spendOfTeam()).reserved).not.toContain(sessionOf(waiting));
     await eventually(async () => (await openPatternNotices()).length === 0);
+  });
+
+  it('records what a reviewing agent sent back as a correction of the run it reviewed', async () => {
+    const taskId = correctedTask();
+    const reviewing = RunId.of(`review-of-${taskId.value}`);
+    const review = { id: StationId.of(randomUUID()), name: 'Code Review' };
+    const maintained = lines.maintained ?? never();
+    lines.maintained = {
+      ...maintained,
+      stations: [...maintained.stations, review],
+    };
+    work.passedNotes.set(
+      `${taskId.value}:${reviewing.value}`,
+      'low: Hook and onInvalid are copied a third time. Share them.',
+    );
+    classifiedAs = 'copied-route-helpers';
+
+    try {
+      await recording.passed({
+        taskId,
+        runId: reviewing,
+        from: review.id,
+        to: work.stationId,
+        at: AT,
+      });
+      await grouped(taskId);
+    } finally {
+      lines.maintained = maintained;
+      classifiedAs = 'missing-null-check';
+    }
+
+    const recorded = (await corrections.ofTask(taskId)).map((each) => ({
+      source: each.source,
+      key: each.key,
+      author: each.author,
+      runId: each.runId.value,
+      stationId: each.stationId.value,
+      classified: each.classification?.verdict ?? null,
+    }));
+    expect(recorded).toEqual([
+      {
+        source: 'agent-review',
+        key: `agent-review:${reviewing.value}`,
+        author: null,
+        runId: `run-of-${taskId.value}`,
+        stationId: work.stationId.value,
+        classified: 'pattern',
+      },
+    ]);
   });
 
   it('reserves each grouping session before it orders it and stops at the monthly cap', async () => {

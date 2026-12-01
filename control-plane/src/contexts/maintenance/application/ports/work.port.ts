@@ -29,6 +29,12 @@ export interface PersonNote {
   readonly at: Date;
 }
 
+export interface PassedNote {
+  readonly position: number;
+  readonly text: string;
+  readonly at: Date;
+}
+
 export interface CorrectedRun {
   readonly runId: RunId;
   readonly lineId: LineId;
@@ -60,6 +66,14 @@ export interface WorkPort {
   ): Promise<PersonNote | null>;
 
   agentRunBefore(taskId: TaskId, at: Date): Promise<CorrectedRun | null>;
+
+  runBefore(
+    taskId: TaskId,
+    runId: RunId,
+    at: Date,
+  ): Promise<CorrectedRun | null>;
+
+  passedNote(taskId: TaskId, runId: RunId): Promise<PassedNote | null>;
 
   pushedHead(taskId: TaskId, repository: string): Promise<string | null>;
 

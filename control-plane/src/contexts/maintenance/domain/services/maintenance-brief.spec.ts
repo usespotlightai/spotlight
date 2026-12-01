@@ -225,7 +225,7 @@ describe('the hypothesis of a station search for a pattern', () => {
 
   it('says what people keep correcting for a pattern from corrections', () => {
     expect(searchHypothesisOf(PATTERN)).toBe(
-      'People keep correcting the agents at this station for the same thing: Agents forget the null check on optional settings',
+      'The agents at this station keep being corrected for the same thing: Agents forget the null check on optional settings',
     );
   });
 });

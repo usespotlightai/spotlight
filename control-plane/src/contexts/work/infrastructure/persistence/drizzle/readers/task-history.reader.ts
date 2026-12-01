@@ -179,6 +179,25 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
       : null;
   }
 
+  async passedNote(taskId: TaskId, runId: RunId): Promise<HistoryNote | null> {
+    const row = firstOf(
+      await this.context.db
+        .select(NOTE_COLUMNS)
+        .from(taskNote)
+        .where(
+          and(
+            eq(taskNote.taskId, taskId.value),
+            eq(taskNote.runId, runId.value),
+            eq(taskNote.kind, 'passed'),
+          ),
+        )
+        .orderBy(desc(taskNote.position))
+        .limit(1),
+    );
+
+    return row ? noteOf(row) : null;
+  }
+
   async pushedHead(taskId: TaskId, repository: string): Promise<string | null> {
     const row = firstOf(
       await this.context.db

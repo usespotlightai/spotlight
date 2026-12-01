@@ -5082,17 +5082,17 @@ export type PatternFromCorrectionsResponseDto = {
    */
   filesTo: PatternRouteKind;
   /**
-   * People corrected the agents for the same thing
+   * People or reviewing agents corrected the agents for the same thing
    */
   source: 'corrections';
   historyCheck: HistoryCheckResponseDto | null;
   /**
-   * How often people corrected this in the 30 days before the fix against since, per run at its stations
+   * How often people or reviewing agents corrected this in the 30 days before the fix against since, per run at its stations
    */
   fix: CorrectionRateChangeResponseDto | null;
 };
 
-export type CorrectionSource = 'message' | 'sent-back' | 'held' | 'review-comment' | 'push' | 'revert';
+export type CorrectionSource = 'message' | 'sent-back' | 'held' | 'review-comment' | 'push' | 'revert' | 'agent-review';
 
 /**
  * What the history check found for it
