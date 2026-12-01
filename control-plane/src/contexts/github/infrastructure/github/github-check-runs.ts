@@ -12,8 +12,6 @@ import type { Repository } from '@shared-kernel/domain/value-objects/repository.
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { z } from 'zod';
 
-const FAILED = ['failure', 'timed_out', 'startup_failure'];
-
 const ACTIONS = 'github-actions';
 
 const RUNS_PER_PAGE = 100;
@@ -63,8 +61,13 @@ const JOB = z.object({
     .optional(),
 });
 
+const readingOf = (run: CheckRun) => ({
+  status: run.status ?? null,
+  conclusion: run.conclusion,
+});
+
 const failed = (runs: readonly CheckRun[]): readonly CheckRun[] =>
-  runs.filter((run) => FAILED.includes(run.conclusion ?? ''));
+  runs.filter((run) => HeadChecks.failed(readingOf(run)));
 
 const fromActions = (run: CheckRun): boolean => run.app?.slug === ACTIONS;
 
@@ -140,27 +143,19 @@ export class GitHubCheckRuns implements CheckRunsPort {
       token,
       `GitHub would not list the checks of ${repository.value}#${number}`,
     );
-    const reading = (run: CheckRun) => ({
-      status: run.status ?? null,
-      conclusion: run.conclusion,
-    });
 
     return {
       commit: head.sha,
-      state: HeadChecks.stateOf(runs.map(reading)),
+      state: HeadChecks.stateOf(runs.map(readingOf)),
       checks: runs.map((run) => ({
         name: run.name,
-        state: HeadChecks.stateOfRun(reading(run)),
+        state: HeadChecks.stateOfRun(readingOf(run)),
         status: run.status ?? 'completed',
         conclusion: run.conclusion,
         url: run.html_url ?? null,
       })),
       failed: await Promise.all(
-        withLogs(
-          runs.filter(
-            (run) => HeadChecks.stateOfRun(reading(run)) === 'failed',
-          ),
-        ).map(({ run, withLog }) =>
+        withLogs(failed(runs)).map(({ run, withLog }) =>
           this.detailed(repository, run, token, withLog),
         ),
       ),
@@ -269,8 +264,12 @@ export class GitHubCheckRuns implements CheckRunsPort {
     const { steps } = answer.data;
 
     return (
-      steps?.find((each) => FAILED.includes(each.conclusion ?? ''))?.name ??
-      null
+      steps?.find((each) =>
+        HeadChecks.failed({
+          status: null,
+          conclusion: each.conclusion ?? null,
+        }),
+      )?.name ?? null
     );
   }
 

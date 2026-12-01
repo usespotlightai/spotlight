@@ -1,10 +1,18 @@
 const PASSED_CONCLUSIONS: readonly string[] = ['success', 'neutral', 'skipped'];
 
+// A check that GitHub ended without a verdict, as when a newer push superseded its suite.
+const CANCELLED_CONCLUSIONS: readonly string[] = ['cancelled', 'stale'];
+
 const COMPLETED = 'completed';
 
-export type CheckRunState = 'passed' | 'pending' | 'failed';
+export type CheckRunState = 'passed' | 'pending' | 'failed' | 'cancelled';
 
-export type HeadChecksState = 'passing' | 'pending' | 'failing' | 'none';
+export type HeadChecksState =
+  | 'passing'
+  | 'pending'
+  | 'failing'
+  | 'cancelled'
+  | 'none';
 
 export interface CheckRunReading {
   readonly status: string | null;
@@ -12,17 +20,26 @@ export interface CheckRunReading {
 }
 
 /**
- * Where the checks on the head commit of a pull request stand, the way GitHub rolls them up:
- * failing once any check ended other than passed, pending while any has not ended, passing once
- * all passed, and none while GitHub reports no check at all.
+ * Where the checks of a commit stand. A check passed on success, neutral or skipped, was cancelled on
+ * cancelled or stale, and failed on any other end, such as failure, timed_out, startup_failure or
+ * action_required. The commit is failing once any check failed, pending while any has not ended,
+ * cancelled when a check was cancelled and none failed, passing once all passed, and none while GitHub
+ * reports no check at all.
  */
 export const HeadChecks = {
   stateOfRun({ status, conclusion }: CheckRunReading): CheckRunState {
     if ((status ?? COMPLETED) !== COMPLETED || conclusion === null) {
       return 'pending';
     }
+    if (PASSED_CONCLUSIONS.includes(conclusion)) {
+      return 'passed';
+    }
 
-    return PASSED_CONCLUSIONS.includes(conclusion) ? 'passed' : 'failed';
+    return CANCELLED_CONCLUSIONS.includes(conclusion) ? 'cancelled' : 'failed';
+  },
+
+  failed(run: CheckRunReading): boolean {
+    return HeadChecks.stateOfRun(run) === 'failed';
   },
 
   stateOf(runs: readonly CheckRunReading[]): HeadChecksState {
@@ -34,7 +51,10 @@ export const HeadChecks = {
     if (states.includes('failed')) {
       return 'failing';
     }
+    if (states.includes('pending')) {
+      return 'pending';
+    }
 
-    return states.includes('pending') ? 'pending' : 'passing';
+    return states.includes('cancelled') ? 'cancelled' : 'passing';
   },
 };

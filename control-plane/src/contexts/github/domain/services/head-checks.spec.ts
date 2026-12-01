@@ -11,24 +11,44 @@ describe('HeadChecks', () => {
     ).toBe('pending');
   });
 
-  it('takes success, neutral and skipped as passed, and any other end as failed', () => {
+  it('takes success, neutral and skipped as passed', () => {
     for (const conclusion of ['success', 'neutral', 'skipped']) {
       expect(HeadChecks.stateOfRun({ status: 'completed', conclusion })).toBe(
         'passed',
       );
     }
+  });
+
+  it('takes cancelled and stale as cancelled, not failed, as when a newer push superseded the check', () => {
+    for (const conclusion of ['cancelled', 'stale']) {
+      const run = { status: 'completed', conclusion };
+
+      expect(HeadChecks.stateOfRun(run)).toBe('cancelled');
+      expect(HeadChecks.failed(run)).toBe(false);
+    }
+  });
+
+  it('takes failure, timed_out, startup_failure and action_required as failed', () => {
     for (const conclusion of [
       'failure',
       'timed_out',
       'startup_failure',
-      'cancelled',
       'action_required',
-      'stale',
     ]) {
-      expect(HeadChecks.stateOfRun({ status: 'completed', conclusion })).toBe(
-        'failed',
-      );
+      const run = { status: 'completed', conclusion };
+
+      expect(HeadChecks.stateOfRun(run)).toBe('failed');
+      expect(HeadChecks.failed(run)).toBe(true);
     }
+  });
+
+  it('does not take a check that has not ended as failed', () => {
+    expect(HeadChecks.failed({ status: 'in_progress', conclusion: null })).toBe(
+      false,
+    );
+    expect(
+      HeadChecks.failed({ status: 'completed', conclusion: 'success' }),
+    ).toBe(false);
   });
 
   it('rolls the checks up the way GitHub does', () => {
@@ -40,5 +60,16 @@ describe('HeadChecks', () => {
     expect(HeadChecks.stateOf([passed, passed])).toBe('passing');
     expect(HeadChecks.stateOf([passed, running])).toBe('pending');
     expect(HeadChecks.stateOf([running, failed])).toBe('failing');
+  });
+
+  it('rolls a cancelled check up as cancelled only when none failed and none still runs', () => {
+    const passed = { status: 'completed', conclusion: 'success' };
+    const running = { status: 'in_progress', conclusion: null };
+    const failed = { status: 'completed', conclusion: 'failure' };
+    const cancelled = { status: 'completed', conclusion: 'cancelled' };
+
+    expect(HeadChecks.stateOf([passed, cancelled])).toBe('cancelled');
+    expect(HeadChecks.stateOf([cancelled, running])).toBe('pending');
+    expect(HeadChecks.stateOf([cancelled, failed])).toBe('failing');
   });
 });

@@ -83,7 +83,7 @@ const github = (
       return answering(200, over.runs ?? RUNS);
     }
     if (url.includes('/check-suites/42/check-runs')) {
-      return answering(200, RUNS);
+      return answering(200, over.runs ?? RUNS);
     }
     if (url.endsWith('/actions/jobs/11')) {
       return answering(200, {
@@ -153,7 +153,7 @@ describe('GitHubCheckRuns', () => {
     it('is failing once a check failed, even while others still run', async () => {
       headWith([
         { id: 1, name: 'build', status: 'in_progress', conclusion: null },
-        { id: 2, name: 'lint', status: 'completed', conclusion: 'cancelled' },
+        { id: 2, name: 'lint', status: 'completed', conclusion: 'timed_out' },
       ]);
 
       const read = await new GitHubCheckRuns(access).onHead(
@@ -162,7 +162,28 @@ describe('GitHubCheckRuns', () => {
       );
 
       expect(read.state).toBe('failing');
-      expect(read.failed.map((each) => each.conclusion)).toEqual(['cancelled']);
+      expect(read.failed.map((each) => each.conclusion)).toEqual(['timed_out']);
+    });
+
+    it('is cancelled, not failing, when a check was cancelled and none failed', async () => {
+      headWith([
+        { id: 1, name: 'test', status: 'completed', conclusion: 'success' },
+        { id: 2, name: 'build', status: 'completed', conclusion: 'cancelled' },
+        { id: 3, name: 'lint', status: 'completed', conclusion: 'stale' },
+      ]);
+
+      const read = await new GitHubCheckRuns(access).onHead(
+        WORKSPACE,
+        PULL_REQUEST,
+      );
+
+      expect(read.state).toBe('cancelled');
+      expect(read.checks.map(({ name, state }) => ({ name, state }))).toEqual([
+        { name: 'test', state: 'passed' },
+        { name: 'build', state: 'cancelled' },
+        { name: 'lint', state: 'cancelled' },
+      ]);
+      expect(read.failed).toEqual([]);
     });
 
     it('is none while GitHub reports no check on the head', async () => {
@@ -328,6 +349,37 @@ describe('GitHubCheckRuns', () => {
   });
 
   describe('the failed checks of a check suite', () => {
+    it('leaves out a check that was cancelled or went stale, as when a newer push superseded it', async () => {
+      github({
+        runs: {
+          total_count: 3,
+          check_runs: [
+            {
+              id: 1,
+              name: 'build',
+              status: 'completed',
+              conclusion: 'failure',
+            },
+            {
+              id: 2,
+              name: 'test',
+              status: 'completed',
+              conclusion: 'cancelled',
+            },
+            { id: 3, name: 'lint', status: 'completed', conclusion: 'stale' },
+          ],
+        },
+      });
+
+      const failed = await new GitHubCheckRuns(access).failedInSuite(
+        WORKSPACE,
+        Repository.of('acme/api'),
+        42,
+      );
+
+      expect(failed.map(({ name }) => name)).toEqual(['build']);
+    });
+
     it('reads each failed check with its failed step and the end of its log', async () => {
       github();
 
