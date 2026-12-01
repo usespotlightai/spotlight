@@ -11,6 +11,7 @@ import type { WarmCheckout } from '@runs/domain/value-objects/warm-line.vo';
 import { distinct } from '@shared-kernel/domain/distinct';
 import type { JsonObject } from '@shared-kernel/domain/json-value';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
 import { isEnvironmentVariableName } from '@shared-kernel/domain/value-objects/environment-variable-name';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
@@ -172,8 +173,6 @@ export const RUN_SPEC_FIELDS = [
   'spotlightApi',
   'agentCommands',
 ] as const satisfies readonly (keyof RunSpecParts)[];
-
-const AGENT_COMMAND = /^[a-z][a-z-]*( [a-z][a-z-]*)*$/;
 
 const outside = (path: string): boolean =>
   path.startsWith('/') || path.includes('..');
@@ -518,7 +517,7 @@ export class RunSpec {
     }
 
     for (const path of parts.agentCommands ?? []) {
-      if (!AGENT_COMMAND.test(path)) {
+      if (!AgentCommand.isWellFormed(path)) {
         throw new InvalidRunSpecError(
           `must name each agent command its briefing needs by its words, as in maintenance check, not "${path}"`,
         );

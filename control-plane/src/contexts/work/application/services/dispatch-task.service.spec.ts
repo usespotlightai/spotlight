@@ -20,6 +20,7 @@ import {
 } from '@shared-kernel/domain/built-in-skills';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
 import { Effort } from '@shared-kernel/domain/value-objects/effort.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
@@ -944,7 +945,7 @@ describe('DispatchTask', () => {
     expect(enabledTools(queued[0])).toEqual(['pull-request']);
   });
 
-  it('hands a maintenance task the agent commands its briefing has the agent run, for the runner to check it has them', async () => {
+  it('hands a task the agent commands its description has the agent run, for the runner to check it has them', async () => {
     const filed = Task.add({
       line: lineWith(),
       at: StationId.of('station_2'),
@@ -954,6 +955,7 @@ describe('DispatchTask', () => {
       now: NOW,
       newId: () => 'task_1',
       filedByMaintenance: true,
+      agentCommands: [AgentCommand.of('maintenance check')],
     });
 
     await dispatch(stations[1], filed);

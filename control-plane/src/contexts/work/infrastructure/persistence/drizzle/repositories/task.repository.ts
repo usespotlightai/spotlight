@@ -11,6 +11,7 @@ import {
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
 import { CheckoutHead } from '@shared-kernel/domain/value-objects/checkout-head.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -349,6 +350,7 @@ const toTask = (
       ),
     ),
     blockedBy: row.blockedBy.map((each) => TaskId.of(each)),
+    agentCommands: row.agentCommands.map((each) => AgentCommand.of(each)),
     completedBlockers: row.completedBlockers.map((each) => TaskId.of(each)),
   });
 
@@ -450,6 +452,7 @@ export class DrizzleTaskRepository implements TaskRepository {
         draftGeneration: added.draftGeneration.value,
         blockedBy: added.blockedBy.map((each) => each.value),
         completedBlockers: added.completedBlockers.map((each) => each.value),
+        agentCommands: added.agentCommands.map((each) => each.value),
       }),
     );
 

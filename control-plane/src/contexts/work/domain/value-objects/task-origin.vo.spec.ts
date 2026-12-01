@@ -51,15 +51,4 @@ describe('TaskOrigin', () => {
       InconsistentStateError,
     );
   });
-
-  it('has a maintenance task run spotlight maintenance check, and others no agent command', () => {
-    expect(TaskOrigin.maintenance().agentCommands).toEqual([
-      'maintenance check',
-    ]);
-    expect(TaskOrigin.person().agentCommands).toEqual([]);
-    expect(
-      TaskOrigin.receivedFrom(Happening.of('linear.issue.created'))
-        .agentCommands,
-    ).toEqual([]);
-  });
 });
