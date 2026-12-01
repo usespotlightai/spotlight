@@ -1,5 +1,8 @@
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
-import type { ClaimCursor } from '@runs/domain/services/claim-order';
+import type {
+  ClaimCursor,
+  QueuedRuns,
+} from '@runs/domain/services/claim-order';
 import { RunRequester } from '@runs/domain/value-objects/run-requester.vo';
 import { LEASED_RUN_STATES } from '@runs/domain/value-objects/run-state';
 import type { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
@@ -64,3 +67,19 @@ export const leasedRequestersAmong = async (
     }),
   );
 };
+
+export const withLeasedRequesters = async <Waiting>(
+  db: DrizzleDatabase,
+  waiting: readonly Waiting[],
+  exclusiveRequesterOf: (each: Waiting) => RunRequester | null,
+): Promise<QueuedRuns<Waiting>> => ({
+  waiting,
+  leasedRequesters: await leasedRequestersAmong(
+    db,
+    waiting.flatMap((each) => {
+      const requester = exclusiveRequesterOf(each);
+
+      return requester ? [requester] : [];
+    }),
+  ),
+});

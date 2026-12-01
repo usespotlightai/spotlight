@@ -48,6 +48,7 @@ import {
   claimedAfter,
   keyOf,
   leasedRequestersAmong,
+  withLeasedRequesters,
 } from '@runs/infrastructure/persistence/drizzle/run-queue.sql';
 import { RunRequesterPersistence } from '@runs/infrastructure/persistence/drizzle/run-requester.persistence';
 import {
@@ -210,15 +211,10 @@ export class DrizzleRunRepository implements RunRepository {
     return this.queuedRunsOf(rows.map(toRun));
   }
 
-  private async queuedRunsOf(waiting: readonly Run[]): Promise<QueuedRuns> {
-    return {
-      waiting,
-      leasedRequesters: await this.leasedAmong(
-        waiting
-          .filter((each) => each.policy.exclusive)
-          .map((each) => each.requester),
-      ),
-    };
+  private queuedRunsOf(waiting: readonly Run[]): Promise<QueuedRuns> {
+    return withLeasedRequesters(this.context.db, waiting, (each) =>
+      each.policy.exclusive ? each.requester : null,
+    );
   }
 
   leasedAmong(

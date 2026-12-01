@@ -23,8 +23,8 @@ export interface ClaimCursor {
   readonly id: string;
 }
 
-export interface QueuedRuns {
-  readonly waiting: readonly Run[];
+export interface QueuedRuns<Waiting = Run> {
+  readonly waiting: readonly Waiting[];
   readonly leasedRequesters: readonly RunRequester[];
 }
 
@@ -46,10 +46,7 @@ export interface AwaitingRun {
   readonly requester: RunRequester;
 }
 
-export interface AwaitingRuns {
-  readonly waiting: readonly AwaitingRun[];
-  readonly leasedRequesters: readonly RunRequester[];
-}
+export type AwaitingRuns = QueuedRuns<AwaitingRun>;
 
 export interface ReadyWarm {
   readonly line: LineId;

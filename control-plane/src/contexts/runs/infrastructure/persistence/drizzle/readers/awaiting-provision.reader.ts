@@ -12,7 +12,7 @@ import type { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key
 import {
   avoidingKeys,
   claimedAfter,
-  leasedRequestersAmong,
+  withLeasedRequesters,
 } from '@runs/infrastructure/persistence/drizzle/run-queue.sql';
 import { RunRequesterPersistence } from '@runs/infrastructure/persistence/drizzle/run-requester.persistence';
 import {
@@ -62,6 +62,8 @@ const columns = {
 
 type Row = Pick<typeof run.$inferSelect, keyof typeof columns>;
 
+export const AWAITING_COLUMN_NAMES: readonly string[] = Object.keys(columns);
+
 const toAwaitingRun = (row: Row): AwaitingRun => ({
   id: RunId.of(row.id),
   workspaceId: WorkspaceId.of(row.workspaceId),
@@ -110,15 +112,11 @@ export class DrizzleAwaitingProvision implements AwaitingProvisionPort {
       )
       .orderBy(desc(run.priority), asc(run.createdAt), asc(run.id))
       .limit(page.max);
-    const waiting = rows.map(toAwaitingRun);
-
-    return {
-      waiting,
-      leasedRequesters: await leasedRequestersAmong(
-        this.context.db,
-        waiting.filter((each) => each.exclusive).map((each) => each.requester),
-      ),
-    };
+    return withLeasedRequesters(
+      this.context.db,
+      rows.map(toAwaitingRun),
+      (each) => (each.exclusive ? each.requester : null),
+    );
   }
 
   async workspacesAwaiting(now: Date): Promise<readonly WorkspaceId[]> {
