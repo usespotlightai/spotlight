@@ -15,6 +15,15 @@ Spotlight opens it for the branch this task was worked on, and answers with
 its address, as `{"url": "…"}`. You cannot reach the host yourself, and do
 not need to: what it takes to open one never leaves Spotlight.
 
+Title it the way the repository titles its pull requests, not with the
+task's title. Where the repository writes down how, in CONTRIBUTING.md,
+AGENTS.md or CLAUDE.md, follow that. Otherwise follow the titles of the
+changes it merged last, which its recent commits on the base branch carry:
+
+```
+git log --format=%s -15 refs/spotlight/base-branch
+```
+
 A long body is easier piped in, as `spotlight tools call pull-request --title "…" < body.md`.
 
 Where the line works in several repositories, name the one the change is in

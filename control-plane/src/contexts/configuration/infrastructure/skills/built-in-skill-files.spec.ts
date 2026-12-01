@@ -48,6 +48,15 @@ describe('BuiltInSkillFiles', () => {
     expect(instructions).toContain('spotlight tools call pull-request --title');
   });
 
+  it('says to title a pull request the way the repository titles its own', () => {
+    const instructions = instructionsOf(OPENING_PULL_REQUESTS);
+
+    expect(instructions).toContain(
+      'the way the repository titles its pull requests',
+    );
+    expect(instructions).toContain('CONTRIBUTING.md');
+  });
+
   it('says how to write a handover note, and leaves what a run must do to its briefing', () => {
     const instructions = instructionsOf(HANDING_OVER);
 
