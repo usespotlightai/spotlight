@@ -5,6 +5,7 @@ import type {
   ReplayChecks,
   SkippedChecks,
 } from '@replays/domain/services/replay-checks';
+import type { SearchEndWithoutChange } from '@replays/domain/services/search-ask-progress';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
@@ -285,16 +286,6 @@ const resultsOf = (
   ...checksOf(summary),
   ...ceilingOf(summary, results),
 ];
-
-// How a search ended without a config change for one candidate that a person or a context asked for.
-export type SearchEndWithoutChange =
-  | { readonly kind: 'stopped'; readonly reason: SearchCutShort }
-  | {
-      readonly kind: 'declined';
-      readonly reason: SearchPickDecline;
-      readonly stopReason: SearchStopReason | null;
-      readonly replayed: boolean;
-    };
 
 export const SearchResultWording = {
   opened(picked: PickedResult): NoticeWords {
