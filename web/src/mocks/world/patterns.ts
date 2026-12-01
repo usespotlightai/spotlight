@@ -1,5 +1,6 @@
 import type {
   CorrectionResponseDto,
+  GroupingSpendResponseDto,
   LineMaintenanceResponseDto,
   PatternFromCorrectionsResponseDto,
   PatternFromUsageResponseDto,
@@ -798,13 +799,6 @@ export const lineMaintenanceOf = (
     open: patterns.filter((each) => each.state === 'filed').length,
     station: needsStation ? null : 'Implementation',
     needsStation,
-    spend: {
-      month: '2026-11',
-      spentUsd: 0.42,
-      capUsd: 5,
-      unpriced: 0,
-      estimated: 0,
-    },
     correctionRate: { before: 0.31, after: 0.18, verdict: 'better' },
     measures: {
       filed: patterns.filter((each) => each.route !== null).length,
@@ -853,3 +847,11 @@ export const patternDetailOf = (
         corrections: record.corrections,
       };
 };
+
+export const groupingSpendOf = (): GroupingSpendResponseDto => ({
+  month: '2026-11',
+  spentUsd: 0.42,
+  capUsd: 5,
+  unpriced: 0,
+  estimated: 0,
+});

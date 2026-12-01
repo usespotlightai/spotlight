@@ -1,6 +1,7 @@
 import type {
   CorrectionRateChangeResponseDto,
   CorrectionResponseDto,
+  GroupingSpendResponseDto,
   LineMaintenanceResponseDto,
   PatternFromCorrectionsDetailResponseDto,
   PatternFromCorrectionsResponseDto,
@@ -277,11 +278,13 @@ export const historyCheckOf = (pattern: Pattern): string | null =>
 export const closedOf = (line: LineMaintenance): string =>
   `${line.measures.closed} closed without a merge`;
 
-export const spendOf = (line: LineMaintenance): string =>
-  `$${line.spend.spentUsd.toFixed(2)}`;
+export type GroupingSpend = GroupingSpendResponseDto;
 
-export const capOf = (line: LineMaintenance): string =>
-  `Cap: $${line.spend.capUsd.toFixed(2)} a month`;
+export const spendOf = (spend: GroupingSpend): string =>
+  `$${spend.spentUsd.toFixed(2)}`;
+
+export const capOf = (spend: GroupingSpend): string =>
+  `$${spend.capUsd.toFixed(2)}`;
 
 export const NO_PATTERNS =
   'No repeated correction and no usage pattern in the runs.';
@@ -313,10 +316,15 @@ export const PATTERN_HEADINGS: readonly NestedHeading[] = [
   { label: 'State', size: 'minmax(12rem,1fr)' },
 ];
 
-export const unpricedOf = (line: LineMaintenance): string | undefined =>
-  line.spend.unpriced === 0
+export const unpricedOf = (spend: GroupingSpend): string | undefined =>
+  spend.unpriced === 0
     ? undefined
-    : ` ${counted(line.spend.unpriced, 'session', 'sessions')} had no price in dollars. Spotlight charged a set rate for them.`;
+    : ` ${counted(spend.unpriced, 'session', 'sessions')} had no price in dollars. Spotlight charged a set rate for them.`;
+
+export const GROUPING_SPEND_TILES = [
+  { label: 'Spent this month', detail: true },
+  { label: 'Monthly cap', detail: true },
+] as const;
 
 export const listedPatterns = (line: LineMaintenance): readonly Pattern[] =>
   line.patterns.filter((each) => each.state !== 'watching');
