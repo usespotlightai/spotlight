@@ -12,7 +12,8 @@ import { HandoverReport } from '@runs/domain/value-objects/handover-report.vo';
 import { Handover } from '@runs/domain/value-objects/handover.vo';
 import { HarnessSession } from '@runs/domain/value-objects/harness-session.vo';
 import { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
-import { UsageLimit } from '@runs/domain/value-objects/usage-limit.vo';
+import { UsageLimitHold } from '@runs/domain/value-objects/usage-limit-hold.vo';
+import type { UsageLimit } from '@runs/domain/value-objects/usage-limit.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
@@ -57,10 +58,7 @@ export class CompleteRunHandler implements CommandHandlerPort<
             detail: command.message,
           });
       const now = this.clock.now();
-      const limit =
-        outcome.failure?.code === 'exited'
-          ? UsageLimit.foundIn(outcome.detail, now)
-          : null;
+      const limit = outcome.usageLimitAt(now);
 
       if (limit) {
         await this.heldForUsageLimit(runId, runnerId, limit, now);
@@ -109,13 +107,22 @@ export class CompleteRunHandler implements CommandHandlerPort<
       runId,
       (current) => current.heldForUsageLimit(runnerId, limit, now),
       async (held) => {
-        await this.usageLimits.hold({
-          workspaceId: held.workspaceId,
-          harness: held.harness,
-          limit,
-          runId: held.id,
-          at: now,
-        });
+        const hold = await this.usageLimits.lock(
+          held.workspaceId,
+          held.harness,
+        );
+
+        await this.usageLimits.save(
+          hold
+            ? hold.hit(limit, held.id, now)
+            : UsageLimitHold.started({
+                workspaceId: held.workspaceId,
+                harness: held.harness,
+                limit,
+                runId: held.id,
+                at: now,
+              }),
+        );
       },
     );
   }

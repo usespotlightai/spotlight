@@ -12,9 +12,10 @@ export const RUN_FACTS_READER = Symbol('RUN_FACTS_READER');
 export interface RunFactsReaderPort {
   runs(ids: readonly RunId[]): Promise<readonly Run[]>;
 
-  // Why Spotlight provisions no runner for these runs, as it last noted it.
+  // Why Spotlight provisions no runner for these runs, as it last noted it, or the usage limit in force now that holds them.
   waits(
     ids: readonly RunId[],
+    now: Date,
   ): Promise<readonly (QueuedRunWait & { readonly runId: RunId })[]>;
 
   archives(

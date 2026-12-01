@@ -1,5 +1,6 @@
 import { ExitCode } from '@runs/domain/value-objects/exit-code.vo';
 import { RunFailure } from '@runs/domain/value-objects/run-failure.vo';
+import { UsageLimit } from '@runs/domain/value-objects/usage-limit.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
@@ -133,6 +134,13 @@ export class RunOutcome {
 
   get cancelled(): boolean {
     return this.failure?.cancelled ?? false;
+  }
+
+  // The usage limit that the harness reported when the agent's turn failed, or null. Only an exited run carries the harness error as its detail: the other failures are Spotlight's or the runner's own.
+  usageLimitAt(now: Date): UsageLimit | null {
+    return this.failure?.code === 'exited'
+      ? UsageLimit.foundIn(this.detail, now)
+      : null;
   }
 
   equals(other: RunOutcome): boolean {

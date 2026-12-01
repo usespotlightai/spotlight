@@ -19,6 +19,7 @@ import { HandoverReport } from '@runs/domain/value-objects/handover-report.vo';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
 import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
+import { UsageLimitHold } from '@runs/domain/value-objects/usage-limit-hold.vo';
 import { UsageLimit } from '@runs/domain/value-objects/usage-limit.vo';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -76,7 +77,7 @@ const attaching = (owner = 'requester') => {
 };
 
 const holdsNoLimit = partial<UsageLimitHoldsPort>({
-  hold: async () => {
+  lock: async () => {
     throw new Error('no usage limit was hit');
   },
 });
@@ -344,13 +345,14 @@ describe('CompleteRunHandler', () => {
       "Internal error: You've hit your weekly limit · resets 3pm (UTC)",
     );
 
-    const holding = () => {
-      const holds: Parameters<UsageLimitHoldsPort['hold']>[0][] = [];
+    const holding = (stored: UsageLimitHold | null = null) => {
+      const holds: UsageLimitHold[] = [];
 
       return {
         holds,
         port: partial<UsageLimitHoldsPort>({
-          hold: async (input) => void holds.push(input),
+          lock: async () => stored,
+          save: async (hold) => void holds.push(hold),
         }),
       };
     };
@@ -390,10 +392,34 @@ describe('CompleteRunHandler', () => {
       expect(holds[0].workspaceId.value).toBe('ws_1');
       expect(holds[0].harness.value).toBe('dev');
       expect(holds[0].runId.value).toBe('run_1');
-      expect(holds[0].at).toEqual(NOW);
+      expect(holds[0].since).toEqual(NOW);
       expect(holds[0].limit.resetsAt.toISOString()).toBe(
         '2026-09-17T15:00:00.000Z',
       );
+    });
+
+    it('moves a hold in force to the later reset, and keeps its start, its run and the message of the limit it keeps', async () => {
+      const earlier = new Date('2026-09-17T08:00:00.000Z');
+      const kept = UsageLimit.rehydrate({
+        message: 'Claude AI usage limit reached',
+        resetsAt: new Date('2026-09-18T15:00:00.000Z'),
+        resetKnown: true,
+      });
+      const { holds, port } = holding(
+        UsageLimitHold.started({
+          workspaceId: WorkspaceId.of('ws_1'),
+          harness: HarnessId.of('dev'),
+          limit: kept,
+          runId: RunId.of('run_0'),
+          at: earlier,
+        }),
+      );
+
+      await completing(async () => {}, { usageLimits: port }).execute(limited);
+
+      expect(holds[0].limit).toBe(kept);
+      expect(holds[0].since).toEqual(earlier);
+      expect(holds[0].runId.value).toBe('run_0');
     });
 
     it('holds a chat’s run the same way, which would otherwise end at once', async () => {

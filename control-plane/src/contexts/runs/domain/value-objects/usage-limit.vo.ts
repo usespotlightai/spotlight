@@ -12,8 +12,16 @@ export const USAGE_LIMIT_HOLD_WITHOUT_RESET_MS = HOUR_MS;
 const LONGEST_HOLD_MS = 8 * DAY_MS;
 
 // Claude Code says "You've hit your weekly limit · resets 3pm (UTC)", "5-hour limit reached ∙ resets 2am", "Claude usage limit reached. Your limit will reset at 3pm (Europe/London)", or, from the SDK, "Claude AI usage limit reached|1764514800". A rate limit (429) passes on its own and is not one.
+// The harness error starts with these words. Text that only quotes them later, such as an agent's own words, is not a usage limit.
 const LIMIT_HIT =
-  /\b(?:you(?:'|’)ve hit your [\w\s-]*limit|(?:usage|weekly|session|daily|monthly|5-hour|opus|sonnet) limit (?:reached|hit)|usage limit reached)\b/i;
+  /^(?:you(?:'|’)ve hit your (?:[\w-]+ ){0,3}limit|(?:claude(?: ai)? )?(?:(?:usage|weekly|session|daily|monthly|5-hour|opus|sonnet) ){1,2}limit (?:reached|hit))\b/i;
+
+// What the runner and the harness put in front of the harness error: the ACP method that failed ("session/prompt: "), and the JSON-RPC or SDK error prefixes ("Internal error: ", "API Error: ").
+const HARNESS_ERROR_PREFIX =
+  /^(?:[a-z_]+\/[a-z_]+:\s*)?(?:(?:internal error|api error|error):\s*)*/i;
+
+// A harness error is one short line. Longer text, or text on more than one line, is not one.
+const LONGEST_HARNESS_ERROR = 400;
 
 const EPOCH_RESET = /usage limit reached\|(\d{10,13})\b/i;
 
@@ -172,11 +180,19 @@ const epochResetIn = (detail: string): Date | null => {
   return new Date(match[1].length > 10 ? value : value * 1000);
 };
 
-const messageOf = (detail: string): string =>
-  detail
-    .replace(/^\s*(?:internal error|error|api error):\s*/i, '')
-    .replace(EPOCH_RESET, 'usage limit reached')
-    .trim();
+// The harness error without the prefixes in front of it, or null when the detail is not one short line.
+const harnessErrorIn = (detail: string): string | null => {
+  const error = detail.trim().replace(HARNESS_ERROR_PREFIX, '').trim();
+
+  return nonEmpty(error) &&
+    error.length <= LONGEST_HARNESS_ERROR &&
+    !/[\r\n]/.test(error)
+    ? error
+    : null;
+};
+
+const messageOf = (error: string): string =>
+  error.replace(EPOCH_RESET, 'usage limit reached').trim();
 
 export class UsageLimit {
   private constructor(
@@ -188,25 +204,35 @@ export class UsageLimit {
     readonly resetKnown: boolean,
   ) {}
 
-  // The usage limit a failed run's last words report, or null when they report none.
+  static rehydrate(input: {
+    readonly message: string;
+    readonly resetsAt: Date;
+    readonly resetKnown: boolean;
+  }): UsageLimit {
+    return new UsageLimit(input.message, input.resetsAt, input.resetKnown);
+  }
+
+  // The usage limit that the harness error of a failed turn reports, or null when it reports none. Only an error that starts with the limit counts.
   static foundIn(
     detail: string | null | undefined,
     now: Date,
   ): UsageLimit | null {
-    if (!nonEmpty(detail) || !LIMIT_HIT.test(detail)) {
+    const error = nonEmpty(detail) ? harnessErrorIn(detail) : null;
+
+    if (error === null || !LIMIT_HIT.test(error)) {
       return null;
     }
 
-    const wall = wallTimeIn(detail);
+    const wall = wallTimeIn(error);
     const named =
-      epochResetIn(detail) ?? (wall ? nextOccurrence(wall, now) : null);
+      epochResetIn(error) ?? (wall ? nextOccurrence(wall, now) : null);
     const usable =
       named !== null &&
       named.getTime() > now.getTime() &&
       named.getTime() - now.getTime() <= LONGEST_HOLD_MS;
 
     return new UsageLimit(
-      messageOf(detail),
+      messageOf(error),
       usable
         ? named
         : new Date(now.getTime() + USAGE_LIMIT_HOLD_WITHOUT_RESET_MS),

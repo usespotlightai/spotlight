@@ -78,6 +78,29 @@ describe('UsageLimit', () => {
     }
   });
 
+  it('reads the harness error behind the ACP method that failed', () => {
+    expect(
+      UsageLimit.foundIn(
+        "session/prompt: Internal error: You've hit your weekly limit · resets 3pm (UTC)",
+        at('2026-11-30T03:13:11Z'),
+      )?.message,
+    ).toBe("You've hit your weekly limit · resets 3pm (UTC)");
+  });
+
+  it('is no usage limit when the words come after the start of the error, or in text longer than a harness error', () => {
+    const now = at('2026-11-30T03:00:00Z');
+
+    for (const detail of [
+      "Internal error: The tests failed. The log says: You've hit your weekly limit · resets 3pm (UTC)",
+      'I added a banner for when the usage limit reached its maximum.',
+      "Error: npm test failed\nYou've hit your weekly limit · resets 3pm (UTC)",
+      `Claude usage limit reached. ${'x'.repeat(400)}`,
+      'Usage limits reached a new high in the report.',
+    ]) {
+      expect(UsageLimit.foundIn(detail, now)).toBeNull();
+    }
+  });
+
   it('is no usage limit when a run failed for another reason', () => {
     const now = at('2026-11-30T03:00:00Z');
 

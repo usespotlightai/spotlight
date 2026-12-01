@@ -41,9 +41,9 @@ export class ListUsageLimitsHandler implements QueryHandlerPort<
       return holds.map((each) => ({
         harness: each.harness.value,
         harnessName: names.get(each.harness.value) ?? each.harness.value,
-        message: each.message,
-        resetsAt: each.resetsAt.toISOString(),
-        resetKnown: each.resetKnown,
+        message: each.limit.message,
+        resetsAt: each.limit.resetsAt.toISOString(),
+        resetKnown: each.limit.resetKnown,
         since: each.since.toISOString(),
       }));
     } catch (error) {

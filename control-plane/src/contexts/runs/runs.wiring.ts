@@ -511,8 +511,9 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: RunReadModel,
-    inject: [RUN_FACTS_READER],
-    useFactory: (reader: RunFactsReaderPort) => new RunReadModel(reader),
+    inject: [RUN_FACTS_READER, CLOCK],
+    useFactory: (reader: RunFactsReaderPort, clock: ClockPort) =>
+      new RunReadModel(reader, clock),
   },
 
   { provide: RUN_FACTS_READER, useClass: DrizzleRunFactsReader },

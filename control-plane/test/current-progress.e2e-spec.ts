@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { SystemClock } from '@platform/time/system-clock';
 import { RunReadModel } from '@runs/application/services/run-read-model.service';
 import { DrizzleRunFactsReader } from '@runs/infrastructure/persistence/drizzle/readers/run-facts.reader';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -48,7 +49,10 @@ const progress = () => {
   const context = new DrizzleContext(db);
   const _noEvents = { dispatch: async () => {} };
 
-  return new RunReadModel(new DrizzleRunFactsReader(context));
+  return new RunReadModel(
+    new DrizzleRunFactsReader(context),
+    new SystemClock(),
+  );
 };
 
 type RunState = (typeof schema.run.$inferInsert)['state'];

@@ -13,11 +13,6 @@ export class RequeueCount {
     return new RequeueCount(0, null);
   }
 
-  // Not requeued for want of an answer, but held off the queue until a time, such as when a harness usage limit resets.
-  static heldUntil(until: Date): RequeueCount {
-    return new RequeueCount(0, until);
-  }
-
   static rehydrate(count: number, claimableFrom: Date | null): RequeueCount {
     if (!Number.isInteger(count) || count < 0) {
       throw new InconsistentStateError(
@@ -34,6 +29,11 @@ export class RequeueCount {
       this.claimableFrom === null ||
       this.claimableFrom.getTime() <= now.getTime()
     );
+  }
+
+  // Held off the queue until a time, such as when a harness usage limit resets. The hold is not a requeue for want of an answer, so the count stays as it is.
+  heldUntil(until: Date): RequeueCount {
+    return new RequeueCount(this.count, until);
   }
 
   requeuedAt(now: Date): RequeueCount {

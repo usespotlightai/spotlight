@@ -65,7 +65,7 @@ const clockAt = (at: Date): ClockPort => ({
   sleep: async () => {},
 });
 
-// The run facts reader reads holds against the database's own clock, so the times here follow the real one.
+// The run rows carry real lease times, so the times here follow the real clock.
 const nextThreePm = (after: Date): Date => {
   const today = new Date(
     Date.UTC(
@@ -217,23 +217,30 @@ describe('a harness usage limit', () => {
     const active = await holds.activeIn(WorkspaceId.of(workspaceId), hitAt);
     expect(active).toHaveLength(1);
     expect(active[0]).toMatchObject({
-      message: "You've hit your weekly limit · resets 3pm (UTC)",
-      resetsAt,
-      resetKnown: true,
+      limit: {
+        message: "You've hit your weekly limit · resets 3pm (UTC)",
+        resetsAt,
+        resetKnown: true,
+      },
       since: hitAt,
     });
     expect(await holds.activeIn(WorkspaceId.of(workspaceId), resetsAt)).toEqual(
       [],
     );
 
-    const waits = await reader.waits(
-      [limited, waiting, second].map((each) => RunId.of(each)),
-    );
+    const ids = [limited, waiting, second].map((each) => RunId.of(each));
+    const waits = await reader.waits(ids, hitAt);
     expect(waits).toHaveLength(3);
     for (const wait of waits) {
       expect(wait.reason).toBe('usage-limit');
       expect(wait.resumesAt).toEqual(resetsAt);
     }
+    // The reader takes the time it is given, as the claim does, not the database's clock.
+    expect(
+      (await reader.waits(ids, resetsAt)).some(
+        (each) => each.reason === 'usage-limit',
+      ),
+    ).toBe(false);
   });
 
   it('moves the hold later when a run hits a later reset, and starts afresh once the old one has passed', async () => {
@@ -255,16 +262,81 @@ describe('a harness usage limit', () => {
     expect(
       (await holds.activeIn(WorkspaceId.of(workspaceId), hitAt))[0],
     ).toMatchObject({
-      resetsAt: new Date(Math.floor(later.getTime() / 1000) * 1000),
-      resetKnown: true,
+      limit: {
+        message: 'Claude AI usage limit reached',
+        resetsAt: new Date(Math.floor(later.getTime() / 1000) * 1000),
+        resetKnown: true,
+      },
       since: hitAt,
+      runId: RunId.of(first),
     });
 
+    // An earlier reset leaves the hold as it is, with the message of the limit it keeps.
+    await hitLimit(third, new Date(hitAt.getTime() + MINUTE));
+    expect(
+      (await holds.activeIn(WorkspaceId.of(workspaceId), hitAt))[0],
+    ).toMatchObject({
+      limit: {
+        message: 'Claude AI usage limit reached',
+        resetsAt: new Date(Math.floor(later.getTime() / 1000) * 1000),
+      },
+    });
+
+    const fourth = await inserted(workspaceId, 'claimed');
     const afterwards = new Date(later.getTime() + HOUR);
-    await hitLimit(third, afterwards, unnamed);
+    await hitLimit(fourth, afterwards, unnamed);
 
     expect(
       (await holds.activeIn(WorkspaceId.of(workspaceId), afterwards))[0],
-    ).toMatchObject({ resetKnown: false, since: afterwards });
+    ).toMatchObject({
+      limit: { resetKnown: false },
+      since: afterwards,
+      runId: RunId.of(fourth),
+    });
+  });
+
+  it('keeps the later reset when two runs hit the limit at the same time', async () => {
+    const hitAt = new Date();
+    const workspaceId = `ws_${randomUUID()}`;
+    const later = new Date(hitAt.getTime() + 2 * 24 * HOUR);
+    const [one, two] = await Promise.all([
+      inserted(workspaceId, 'claimed'),
+      inserted(workspaceId, 'claimed'),
+    ]);
+
+    await Promise.all([
+      hitLimit(one, hitAt, 'Claude usage limit reached.'),
+      hitLimit(
+        two,
+        hitAt,
+        `Claude AI usage limit reached|${Math.floor(later.getTime() / 1000)}`,
+      ),
+    ]);
+
+    expect(
+      (await holds.activeIn(WorkspaceId.of(workspaceId), hitAt))[0],
+    ).toMatchObject({
+      limit: {
+        resetsAt: new Date(Math.floor(later.getTime() / 1000) * 1000),
+        resetKnown: true,
+      },
+    });
+  });
+
+  it('does not hold the runs when the limit words only appear in text after another error', async () => {
+    const hitAt = new Date();
+    const workspaceId = `ws_${randomUUID()}`;
+    const run = await inserted(workspaceId, 'claimed');
+
+    await hitLimit(
+      run,
+      hitAt,
+      "session/prompt: Internal error: The tests failed. The log says: You've hit your weekly limit · resets 3pm (UTC)",
+    );
+
+    expect((await runs.findById(RunId.of(run)))?.state).toBe('failed');
+    expect(await holds.activeIn(WorkspaceId.of(workspaceId), hitAt)).toEqual(
+      [],
+    );
   });
 });

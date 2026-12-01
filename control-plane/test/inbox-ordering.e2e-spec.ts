@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { SystemClock } from '@platform/time/system-clock';
 import { RunReadModel } from '@runs/application/services/run-read-model.service';
 import { DrizzleRunFactsReader } from '@runs/infrastructure/persistence/drizzle/readers/run-facts.reader';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -35,7 +36,7 @@ beforeAll(async () => {
   reader = new DrizzleInboxReader(
     database.db,
     partial<PersonReaderPort>({ findMany: async () => new Map() }),
-    new RunReadModel(new DrizzleRunFactsReader(context)),
+    new RunReadModel(new DrizzleRunFactsReader(context), new SystemClock()),
   );
 }, 60_000);
 

@@ -1145,7 +1145,7 @@ export class Run extends EventRecorder {
       suspendedAttempts: [...this.suspendedAttempts, this.attempt],
     })
       .backOnTheQueue(now)
-      .with({ requeueCount: RequeueCount.heldUntil(limit.resetsAt) });
+      .with({ requeueCount: this.requeueCount.heldUntil(limit.resetsAt) });
 
     held.record(
       new RunHeldForUsageLimit(

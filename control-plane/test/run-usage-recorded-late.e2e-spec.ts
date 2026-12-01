@@ -56,7 +56,10 @@ beforeAll(async () => {
     dispatch: async (events) =>
       context.afterCommit(() => raised.push(...events)),
   });
-  facts = new RunReadModel(new DrizzleRunFactsReader(context));
+  facts = new RunReadModel(
+    new DrizzleRunFactsReader(context),
+    new SystemClock(),
+  );
   announcing = new AnnounceRunUsageHandler(usages, silentLogger);
   recording = new RecordRunUsage(
     usages,

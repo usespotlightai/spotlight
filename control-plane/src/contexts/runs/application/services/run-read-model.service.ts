@@ -34,6 +34,7 @@ import {
   type QueuedRunWait,
 } from '@runs/domain/value-objects/run-waiting';
 import type { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-copy-archive-id.vo';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
@@ -188,7 +189,10 @@ export class RunReadModel
     RunArchivesPort,
     TeamRunsPort
 {
-  constructor(private readonly reader: RunFactsReaderPort) {}
+  constructor(
+    private readonly reader: RunFactsReaderPort,
+    private readonly clock: ClockPort,
+  ) {}
 
   async of(runIds: readonly RunId[]): Promise<readonly RunFactsDto[]> {
     const found = await this.found(runIds);
@@ -217,10 +221,12 @@ export class RunReadModel
     }
 
     return new Map(
-      (await this.reader.waits(queued.map((run) => run.id))).map((each) => [
-        each.runId.value,
-        each,
-      ]),
+      (
+        await this.reader.waits(
+          queued.map((run) => run.id),
+          this.clock.now(),
+        )
+      ).map((each) => [each.runId.value, each]),
     );
   }
 

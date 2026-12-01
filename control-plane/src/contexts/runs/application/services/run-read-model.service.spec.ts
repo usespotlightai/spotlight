@@ -50,6 +50,7 @@ const reading = ({
         archives.filter((each) => ids.some((id) => id.equals(each.id))),
       newestArchiveOf: async () => newest,
     }),
+    { now: () => new Date('2026-11-01T00:00:00.000Z'), sleep: async () => {} },
   );
 
 const RUN = RunId.of('run_1');

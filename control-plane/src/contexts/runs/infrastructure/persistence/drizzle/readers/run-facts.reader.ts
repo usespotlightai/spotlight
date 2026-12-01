@@ -31,7 +31,6 @@ import {
   isNotNull,
   lt,
   or,
-  sql,
 } from 'drizzle-orm';
 
 @Injectable()
@@ -52,6 +51,7 @@ export class DrizzleRunFactsReader implements RunFactsReaderPort {
 
   async waits(
     ids: readonly RunId[],
+    now: Date,
   ): Promise<readonly (QueuedRunWait & { readonly runId: RunId })[]> {
     const wanted = [...new Set(ids.map((each) => each.value))];
 
@@ -63,7 +63,7 @@ export class DrizzleRunFactsReader implements RunFactsReaderPort {
       .select()
       .from(runWait)
       .where(inArray(runWait.runId, wanted));
-    const held = await this.heldForUsageLimit(wanted);
+    const held = await this.heldForUsageLimit(wanted, now);
 
     return [
       ...held,
@@ -85,6 +85,7 @@ export class DrizzleRunFactsReader implements RunFactsReaderPort {
   // Queued runs whose harness account hit a usage limit that has not reset: they wait for it whatever else they would wait for.
   private async heldForUsageLimit(
     wanted: readonly string[],
+    now: Date,
   ): Promise<readonly (QueuedRunWait & { readonly runId: RunId })[]> {
     const rows = await this.context.db
       .select({
@@ -105,7 +106,7 @@ export class DrizzleRunFactsReader implements RunFactsReaderPort {
         and(
           inArray(run.id, [...wanted]),
           eq(run.state, 'queued'),
-          gt(usageLimitHold.resetsAt, sql`now()`),
+          gt(usageLimitHold.resetsAt, now),
         ),
       );
 

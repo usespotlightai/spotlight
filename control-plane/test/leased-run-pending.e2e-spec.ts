@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { RepositorySettingsPort } from '@github/application/ports/repository-settings.port';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { SystemClock } from '@platform/time/system-clock';
 import type { RunsPort } from '@runs/application/ports/runs.port';
 import { RunReadModel } from '@runs/application/services/run-read-model.service';
 import { DrizzleRunFactsReader } from '@runs/infrastructure/persistence/drizzle/readers/run-facts.reader';
@@ -34,7 +35,7 @@ beforeAll(async () => {
   db = database.db;
   const context = new DrizzleContext(db);
   works = new RunWorks(
-    new RunReadModel(new DrizzleRunFactsReader(context)),
+    new RunReadModel(new DrizzleRunFactsReader(context), new SystemClock()),
     partial<RunsPort>({}),
     new DrizzleTaskRepository(context, NO_EVENTS),
     new DrizzleChatRepository(context, NO_EVENTS),

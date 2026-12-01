@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { SystemClock } from '@platform/time/system-clock';
 import { RunReadModel } from '@runs/application/services/run-read-model.service';
 import { DrizzleRunWaits } from '@runs/infrastructure/persistence/drizzle/ledgers/run-waits.ledger';
 import { DrizzleRunFactsReader } from '@runs/infrastructure/persistence/drizzle/readers/run-facts.reader';
@@ -24,7 +25,10 @@ beforeAll(async () => {
   database = await openDatabase('run_waits');
   const context = new DrizzleContext(database.db);
   waits = new DrizzleRunWaits(context);
-  facts = new RunReadModel(new DrizzleRunFactsReader(context));
+  facts = new RunReadModel(
+    new DrizzleRunFactsReader(context),
+    new SystemClock(),
+  );
 }, 60_000);
 
 afterAll(async () => {
