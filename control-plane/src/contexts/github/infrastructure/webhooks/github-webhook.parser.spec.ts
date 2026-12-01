@@ -480,6 +480,82 @@ describe('GitHubWebhookParser', () => {
       });
     });
 
+    it('names the pull request a failing check suite ran for, from the repository', () => {
+      // Shaped like GitHub's check_suite payload: its pull_requests carry an API
+      // url and a number, never an html_url.
+      expect(
+        activity('check_suite', {
+          action: 'completed',
+          check_suite: {
+            id: 42,
+            conclusion: 'failure',
+            head_branch: 'feature/login',
+            head_sha: 'abc123',
+            pull_requests: [
+              {
+                url: 'https://api.github.com/repos/acme/fork/pulls/3',
+                id: 3003,
+                number: 3,
+                head: { ref: 'feature/login', sha: 'abc123', repo: { id: 99 } },
+                base: { ref: 'main', sha: 'def456', repo: { id: 99 } },
+              },
+              {
+                url: 'https://api.github.com/repos/acme/api/pulls/7',
+                id: 7007,
+                number: 7,
+                head: {
+                  ref: 'feature/login',
+                  sha: 'abc123',
+                  repo: {
+                    id: 1,
+                    url: 'https://api.github.com/repos/acme/api',
+                    name: 'api',
+                  },
+                },
+                base: {
+                  ref: 'main',
+                  sha: 'def456',
+                  repo: {
+                    id: 1,
+                    url: 'https://api.github.com/repos/acme/api',
+                    name: 'api',
+                  },
+                },
+              },
+            ],
+          },
+          repository: {
+            id: 1,
+            full_name: 'acme/api',
+            html_url: 'https://github.com/acme/api',
+            url: 'https://api.github.com/repos/acme/api',
+          },
+        }),
+      ).toMatchObject({
+        activity: 'checks-failed',
+        branch: 'feature/login',
+        pullRequest: 'https://github.com/acme/api/pull/7',
+      });
+    });
+
+    it('names no pull request for a check suite that lists none of its repository', () => {
+      expect(
+        activity('check_suite', {
+          action: 'completed',
+          check_suite: {
+            conclusion: 'failure',
+            head_branch: 'spotlight/task_1',
+            pull_requests: [{ number: 3, base: { repo: { id: 99 } } }],
+          },
+          repository: {
+            id: 1,
+            full_name: 'acme/api',
+            html_url: 'https://github.com/acme/api',
+          },
+        }),
+      ).toMatchObject({ branch: 'spotlight/task_1', pullRequest: null });
+    });
+
     it('keeps the check suite, to name its failed checks', () => {
       expect(
         activity('check_suite', {
