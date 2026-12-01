@@ -379,6 +379,7 @@ const trialsOf = () =>
         description: null,
         steps: [],
         blockedTools: [],
+        handover: null,
         hunks: [
           {
             id: 'h1',

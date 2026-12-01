@@ -96,6 +96,10 @@ import {
 } from '@work/domain/services/hand-moves';
 import { handsOverOnWait } from '@work/domain/services/hand-over';
 import {
+  handedOverBy,
+  type RunHandover,
+} from '@work/domain/services/handed-over-by';
+import {
   type MessageAddress,
   MessageEffect,
   type MessagedTask,
@@ -2718,6 +2722,11 @@ export class Task extends EventRecorder {
 
   private get trail(): Trail {
     return Trail.of(this.notes);
+  }
+
+  /** The note a run of this task left when it handed the task over, and where it handed it. */
+  handoverOf(run: RunId): RunHandover | null {
+    return handedOverBy(this.notes, run);
   }
 
   get pendingConversation(): Conversation | null {

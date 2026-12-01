@@ -55,6 +55,8 @@ const REFERENCE_SOURCES: Readonly<Record<ReferenceSource, string>> = {
     'the change people accepted for this task: the last diff pushed to its pull request, so it holds the fixes people pushed after the agent',
   'accepted-run':
     'the change people accepted for this task: the change of the run they accepted, as the agent made it',
+  'accepted-handover':
+    'what people accepted at this station for this task: the run they accepted changed no file, so this is the note it handed the task over with, and where it handed it',
 };
 
 export const referenceDescriptionOf = (source: ReferenceSource): string =>

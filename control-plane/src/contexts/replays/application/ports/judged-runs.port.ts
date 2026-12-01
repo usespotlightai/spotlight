@@ -1,4 +1,5 @@
 import type {
+  JudgedHandover,
   JudgedHunk,
   JudgedStep,
 } from '@replays/domain/services/judge-evidence';
@@ -12,6 +13,8 @@ export interface JudgedRun {
   readonly steps: readonly JudgedStep[];
   readonly hunks: readonly JudgedHunk[];
   readonly blockedTools: readonly string[];
+  /** The note the run handed its task over with, where it handed one over itself; never for a replay. */
+  readonly handover: JudgedHandover | null;
 }
 
 export interface JudgedRunsPort {

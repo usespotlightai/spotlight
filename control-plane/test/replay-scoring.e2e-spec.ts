@@ -696,8 +696,10 @@ describe('a replay at a station that checks and judges', () => {
     expect(steady?.verdict?.passes).toBe(true);
 
     expect(
-      requests.every((each) =>
-        each.reference.hunks[0]?.lines.includes('+drainInOrder()'),
+      requests.every(
+        (each) =>
+          each.reference.source !== 'accepted-handover' &&
+          each.reference.hunks[0]?.lines.includes('+drainInOrder()'),
       ),
     ).toBe(true);
     expect(requests.every((each) => each.claims.join() === CLAIMS.join())).toBe(

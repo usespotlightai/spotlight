@@ -34,18 +34,46 @@ export interface JudgedHunk {
   readonly lines: readonly string[];
 }
 
-export type ReferenceSource = 'pull-request' | 'accepted-run';
+/** Where the change a replay is compared with comes from. */
+type ChangeSource = 'pull-request' | 'accepted-run';
 
-export interface AcceptedChange {
-  readonly source: ReferenceSource;
-  readonly hunks: readonly JudgedHunk[];
+/**
+ * Where what a replay is compared with comes from: a change, or, where the accepted run changed no file, the note it
+ * handed the task over with.
+ */
+export type ReferenceSource = ChangeSource | 'accepted-handover';
+
+/** Where a run handed its task: to a person, to the station named, or on to the end of its line. */
+export type HandedTo =
+  | { readonly kind: 'person' }
+  | { readonly kind: 'station'; readonly name: string }
+  | { readonly kind: 'onward' };
+
+/** The note a run handed its task over with, and where it handed it. */
+export interface JudgedHandover {
+  readonly note: string;
+  readonly to: HandedTo;
 }
 
-export interface ReferenceChange {
-  readonly source: ReferenceSource;
+export type AcceptedChange =
+  | { readonly source: ChangeSource; readonly hunks: readonly JudgedHunk[] }
+  | {
+      readonly source: 'accepted-handover';
+      readonly handover: JudgedHandover;
+    };
+
+export interface ChangeReference {
+  readonly source: ChangeSource;
   readonly hunks: readonly JudgedHunk[];
   readonly hunksLeftOut: number;
 }
+
+interface HandoverReference {
+  readonly source: 'accepted-handover';
+  readonly handover: JudgedHandover;
+}
+
+export type ReferenceChange = ChangeReference | HandoverReference;
 
 export interface CitedReason {
   readonly text: string;
@@ -145,6 +173,16 @@ export class JudgeEvidence {
   }
 
   referenceOf(accepted: AcceptedChange): ReferenceChange | null {
+    if (accepted.source === 'accepted-handover') {
+      return {
+        source: accepted.source,
+        handover: {
+          note: clipped(accepted.handover.note, MAX_PROMPT_DESCRIPTION_CHARS),
+          to: accepted.handover.to,
+        },
+      };
+    }
+
     const selected = firstWithin(
       accepted.hunks.map((hunk) => ({
         ...hunk,

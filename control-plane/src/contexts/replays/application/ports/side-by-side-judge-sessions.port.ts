@@ -4,7 +4,7 @@ import type {
   SettledSession,
 } from '@replays/application/ports/session-outcomes';
 import type { PairVerdict } from '@replays/domain/services/grounded-pair';
-import type { ReferenceChange } from '@replays/domain/services/judge-evidence';
+import type { ChangeReference } from '@replays/domain/services/judge-evidence';
 import type { PairedChange } from '@replays/domain/services/pair-evidence';
 import type { PairOrder } from '@replays/domain/value-objects/pair-order';
 import type { SideBySideJudgingRound } from '@replays/domain/value-objects/side-by-side-judging-round.vo';
@@ -22,7 +22,7 @@ export interface SideBySideJudgeRequest {
   readonly description: string | null;
   readonly a: PairedChange;
   readonly b: PairedChange;
-  readonly reference: ReferenceChange;
+  readonly reference: ChangeReference;
 }
 
 export interface SideBySideJudgeAnswer {

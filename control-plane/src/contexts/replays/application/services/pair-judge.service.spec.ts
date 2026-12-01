@@ -31,6 +31,7 @@ const evidenceOf = (line: string): JudgedRun => ({
     },
   ],
   blockedTools: [],
+  handover: null,
 });
 
 const ROUND = SideBySideJudgingRound.of({

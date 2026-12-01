@@ -25,7 +25,7 @@ import {
   pairRoundOf,
   pairSessionOf,
 } from '@replays/infrastructure/judging/assist-rounds';
-import { REFERENCE_QUESTION } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
+import { CHANGE_QUESTION } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { z } from 'zod';
 
 const EVIDENCE_FILE = 'evidence.json';
@@ -44,7 +44,7 @@ const criteriaOf = (request: SideBySideJudgeRequest): string => {
   const question = `The better change is the one that answers this question better:
 
 <reference_question>
-${REFERENCE_QUESTION}
+${CHANGE_QUESTION}
 </reference_question>
 `;
 

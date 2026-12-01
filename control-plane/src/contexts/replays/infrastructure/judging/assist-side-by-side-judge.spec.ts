@@ -11,7 +11,7 @@ import {
   PAIR_RESULT,
 } from '@replays/infrastructure/judging/assist-side-by-side-judge';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { REFERENCE_QUESTION } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
+import { CHANGE_QUESTION } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -62,7 +62,7 @@ describe('judging two changes side by side in an assist session', () => {
       key: 'side-by-side-judging:replay_1:replay_2:1:run-first',
       basedOnRun: 'replay_1',
     });
-    expect(order?.briefing).toContain(REFERENCE_QUESTION);
+    expect(order?.briefing).toContain(CHANGE_QUESTION);
     expect(order?.briefing).toContain('0. It drains.');
     expect(order?.briefing).toContain('.spotlight/assist/evidence.json');
     expect(order?.briefing).toContain('spotlight submit');

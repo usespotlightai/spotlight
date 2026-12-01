@@ -8,8 +8,17 @@ export const MAX_CLAIMS = 20;
 
 export const MAX_CLAIM_LENGTH = 500;
 
-export const REFERENCE_QUESTION =
+/** What the judge asks of a replay whose accepted run changed files. */
+export const CHANGE_QUESTION =
   'Does the candidate’s change do what the accepted change did?';
+
+/** What the judge asks of a replay whose accepted run changed no file, as at a station that only decides or plans. */
+export const HANDOVER_QUESTION =
+  'Does the candidate’s note come to what the accepted run’s note came to, and hand the task to the same place?';
+
+/** The question the judge asks of every replay of a station, as a station shows it: one of the two above, by what the accepted run did. */
+export const REFERENCE_QUESTION =
+  'Does the candidate’s change do what the accepted change did? Where the accepted run changed no file: does the candidate’s note come to what the accepted run’s note came to, and hand the task to the same place?';
 
 export class JudgeCriteria {
   private constructor(

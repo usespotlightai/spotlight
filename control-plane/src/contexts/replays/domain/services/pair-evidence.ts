@@ -1,9 +1,9 @@
 import { InvalidJudgeReasonError } from '@replays/domain/exceptions/invalid-judge-reason.error';
 import {
   type AcceptedChange,
+  type ChangeReference,
   type JudgedHunk,
   JudgeEvidence,
-  type ReferenceChange,
 } from '@replays/domain/services/judge-evidence';
 import type { PairOrder } from '@replays/domain/value-objects/pair-order';
 import { PairReason } from '@replays/domain/value-objects/pair-reason.vo';
@@ -42,7 +42,7 @@ export class PairEvidence {
     readonly description: string | null,
     readonly a: PairedChange,
     readonly b: PairedChange,
-    readonly reference: ReferenceChange | null,
+    readonly reference: ChangeReference | null,
   ) {}
 
   static of(input: {
@@ -55,11 +55,14 @@ export class PairEvidence {
   }): PairEvidence {
     const run = evidenceOf(input.run, input.title, input.description);
     const other = evidenceOf(input.other, input.title, input.description);
+    const accepted = input.reference;
     const reference = evidenceOf(
-      input.reference.hunks.map((each) => ({
-        ...each,
-        id: `${REFERENCE}${each.id}`,
-      })),
+      accepted.source === 'accepted-handover'
+        ? []
+        : accepted.hunks.map((each) => ({
+            ...each,
+            id: `${REFERENCE}${each.id}`,
+          })),
       input.title,
       input.description,
     );
@@ -72,9 +75,9 @@ export class PairEvidence {
       run.description,
       labelled(A, first),
       labelled(B, second),
-      reference.hunks.length > 0
+      reference.hunks.length > 0 && accepted.source !== 'accepted-handover'
         ? {
-            source: input.reference.source,
+            source: accepted.source,
             hunks: reference.hunks,
             hunksLeftOut: reference.hunksLeftOut,
           }

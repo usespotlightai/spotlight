@@ -8,6 +8,7 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunOrdersMapper } from '@work/application/mappers/run-orders.mapper';
 import type {
+  EvidencedHandover,
   EvidencedRun,
   EvidencedStep,
   RunEvidencePort,
@@ -16,6 +17,7 @@ import type { RunJournalReaderPort } from '@work/application/ports/run-journal-r
 import type { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
 import type { DispatchRepository } from '@work/domain/repositories/dispatch.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import type { RunHandover } from '@work/domain/services/handed-over-by';
 
 const MAX_TEXT = 4_000;
 
@@ -23,7 +25,19 @@ interface TaskOfRun {
   readonly taskId: string;
   readonly title: string;
   readonly description: string | null;
+  readonly handover: EvidencedHandover | null;
 }
+
+const evidencedHandover = (
+  handover: RunHandover | null,
+): EvidencedHandover | null =>
+  handover && {
+    note: clipped(handover.note.value, MAX_TEXT),
+    to:
+      handover.to.kind === 'station'
+        ? { kind: 'station', name: handover.to.name.value }
+        : handover.to,
+  };
 
 const MAX_TOOL_IO_CHARS = 2_000;
 
@@ -54,7 +68,8 @@ export class RunEvidences implements RunEvidencePort {
   async of(runId: string): Promise<EvidencedRun | null> {
     const run = await this.found(RunId.of(runId));
     const dispatch = run ? await this.dispatches.find(run.runId) : null;
-    const task = dispatch ? await this.taskOf(dispatch) : null;
+    const task =
+      dispatch && run ? await this.taskOf(dispatch, run.runId) : null;
     const numbered = run
       ? this.readings.stepsThrough(
           await this.journals.attemptsOfRun(run.runId),
@@ -87,7 +102,10 @@ export class RunEvidences implements RunEvidencePort {
     return run ?? null;
   }
 
-  private async taskOf(dispatch: Dispatch): Promise<TaskOfRun | null> {
+  private async taskOf(
+    dispatch: Dispatch,
+    runId: RunId,
+  ): Promise<TaskOfRun | null> {
     const { subject } = dispatch;
 
     if (subject.kind === 'trial') {
@@ -99,6 +117,7 @@ export class RunEvidences implements RunEvidencePort {
             taskId: original.subject.taskId.value,
             title: briefed.title,
             description: briefed.description,
+            handover: null,
           }
         : null;
     }
@@ -111,6 +130,7 @@ export class RunEvidences implements RunEvidencePort {
         taskId: task.id.value,
         title: task.title.value,
         description: task.description?.value ?? null,
+        handover: evidencedHandover(task.handoverOf(runId)),
       }
     );
   }

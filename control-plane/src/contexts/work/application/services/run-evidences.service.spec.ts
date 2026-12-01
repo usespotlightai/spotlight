@@ -11,6 +11,7 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
@@ -29,6 +30,7 @@ import { DispatchOrder } from '@work/domain/value-objects/dispatch-order.vo';
 import type { DispatchSubject } from '@work/domain/value-objects/dispatch-subject';
 import { StationConfig } from '@work/domain/value-objects/station-config.vo';
 import { TaskDescription } from '@work/domain/value-objects/task-description.vo';
+import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { describe, expect, it, vi } from 'vitest';
@@ -235,6 +237,13 @@ const evidences = () =>
           id: TaskId.of('task_1'),
           title: TaskTitle.of('Retry uploads'),
           description: TaskDescription.of('They fail on a flaky network.'),
+          handoverOf: (run: RunId) =>
+            run.equals(TASK_RUN.runId)
+              ? {
+                  note: TaskNoteBody.of('Retry in the request.'),
+                  to: { kind: 'station', name: StationName.of('Code Review') },
+                }
+              : null,
         }),
     }),
     partial<RunJournalReaderPort>({
@@ -286,6 +295,14 @@ describe('RunEvidences', () => {
     ]);
     expect((await evidences().of('replay_1'))?.blockedTools).toEqual([]);
     expect((await evidences().of('run_1'))?.blockedTools).toEqual([]);
+  });
+
+  it('hands on the note a task run handed its task over with, and none for a replay, whose handover never reached the task', async () => {
+    expect((await evidences().of('run_1'))?.handover).toEqual({
+      note: 'Retry in the request.',
+      to: { kind: 'station', name: 'Code Review' },
+    });
+    expect((await evidences().of('replay_1'))?.handover).toBeNull();
   });
 
   it('hands on the hunks cut from the steps of every attempt in the run’s checkouts', async () => {
