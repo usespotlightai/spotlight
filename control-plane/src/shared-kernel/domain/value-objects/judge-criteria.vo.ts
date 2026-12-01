@@ -17,8 +17,7 @@ export const HANDOVER_QUESTION =
   'Does the candidate’s note come to what the accepted run’s note came to, and hand the task to the same place?';
 
 /** The question the judge asks of every replay of a station, as a station shows it: one of the two above, by what the accepted run did. */
-export const REFERENCE_QUESTION =
-  'Does the candidate’s change do what the accepted change did? Where the accepted run changed no file: does the candidate’s note come to what the accepted run’s note came to, and hand the task to the same place?';
+export const REFERENCE_QUESTION = `${CHANGE_QUESTION} Where the accepted run changed no file: ${HANDOVER_QUESTION.charAt(0).toLowerCase()}${HANDOVER_QUESTION.slice(1)}`;
 
 export class JudgeCriteria {
   private constructor(

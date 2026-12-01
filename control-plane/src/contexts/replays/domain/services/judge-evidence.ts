@@ -73,7 +73,29 @@ interface HandoverReference {
   readonly handover: JudgedHandover;
 }
 
-export type ReferenceChange = ChangeReference | HandoverReference;
+/** What the judge compares a replay with: the accepted change, or the note the accepted run handed the task over with. */
+export type JudgedReference = ChangeReference | HandoverReference;
+
+/**
+ * What the run people accepted gives the judge where its pinned stacks give no change: the change the run made, or,
+ * where it changed no file and pinned no stack, the note it handed the task over with. A run that pinned a stack
+ * changed code, so its note is never the reference.
+ */
+export const acceptedChangeOfRun = (
+  run: {
+    readonly hunks: readonly JudgedHunk[];
+    readonly handover: JudgedHandover | null;
+  } | null,
+  pinnedStacks: boolean,
+): AcceptedChange | null => {
+  if (run && run.hunks.length > 0) {
+    return { source: 'accepted-run', hunks: run.hunks };
+  }
+
+  return !pinnedStacks && run?.handover
+    ? { source: 'accepted-handover', handover: run.handover }
+    : null;
+};
 
 export interface CitedReason {
   readonly text: string;
@@ -172,7 +194,7 @@ export class JudgeEvidence {
     );
   }
 
-  referenceOf(accepted: AcceptedChange): ReferenceChange | null {
+  referenceOf(accepted: AcceptedChange): JudgedReference | null {
     if (accepted.source === 'accepted-handover') {
       return {
         source: accepted.source,

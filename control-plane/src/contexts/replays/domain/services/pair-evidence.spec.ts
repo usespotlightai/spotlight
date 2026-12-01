@@ -79,4 +79,24 @@ describe('PairEvidence', () => {
       }).isEmpty,
     ).toBe(true);
   });
+
+  it('has nothing to compare where the accepted run changed no file and gave only its note', () => {
+    const evidence = PairEvidence.of({
+      run: [hunk('api/q.ts#1', '+drainFast()')],
+      other: [hunk('api/q.ts#1', '+drain()')],
+      order: 'run-first',
+      title: 'Drain',
+      description: null,
+      reference: {
+        source: 'accepted-handover',
+        handover: {
+          note: 'Clear to plan: yes.',
+          to: { kind: 'station', name: 'Spec' },
+        },
+      },
+    });
+
+    expect(evidence.reference).toBeNull();
+    expect(evidence.isEmpty).toBe(true);
+  });
 });

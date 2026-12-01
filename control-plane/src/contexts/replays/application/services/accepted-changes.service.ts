@@ -1,7 +1,10 @@
 import type { InsightsPort } from '@replays/application/ports/insights.port';
 import type { JudgedRunsPort } from '@replays/application/ports/judged-runs.port';
 import type { PulledChangesPort } from '@replays/application/ports/pulled-changes.port';
-import type { AcceptedChange } from '@replays/domain/services/judge-evidence';
+import {
+  type AcceptedChange,
+  acceptedChangeOfRun,
+} from '@replays/domain/services/judge-evidence';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
@@ -59,14 +62,9 @@ export class AcceptedChanges {
       };
     }
 
-    const run = await this.runs.of(reference.run);
-
-    if (run && run.hunks.length > 0) {
-      return { source: 'accepted-run', hunks: run.hunks };
-    }
-
-    return reference.stacks.length === 0 && run?.handover
-      ? { source: 'accepted-handover', handover: run.handover }
-      : null;
+    return acceptedChangeOfRun(
+      await this.runs.of(reference.run),
+      reference.stacks.length > 0,
+    );
   }
 }

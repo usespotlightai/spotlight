@@ -13,7 +13,7 @@ import type {
 import { MAX_REASONS_PER_CRITERION } from '@replays/domain/services/grounded-verdict';
 import type {
   HandedTo,
-  ReferenceChange,
+  JudgedReference,
 } from '@replays/domain/services/judge-evidence';
 import type { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import { MAX_GUIDANCE_LENGTH } from '@replays/domain/value-objects/judge-guidance';
@@ -127,7 +127,7 @@ const handedToOf = (to: HandedTo): string => {
   }
 };
 
-const referenceEvidenceOf = (reference: ReferenceChange): string =>
+const referenceEvidenceOf = (reference: JudgedReference): string =>
   reference.source === 'accepted-handover'
     ? `${referenceDescriptionOf(reference.source)}: its "note", and "handed_to", the station it handed the task to, a person, or the end of the line. It is not the candidate's: compare the candidate's steps with it, and say where the candidate comes to something else, or hands the task elsewhere.`
     : `${referenceDescriptionOf(reference.source)}, as hunks of its own, with how many were left out for length. It is not the candidate's change: compare the candidate with it, and say where the candidate falls short of it or goes beyond it.`;
