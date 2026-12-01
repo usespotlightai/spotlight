@@ -2,6 +2,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import { authClient } from '@/lib/authClient';
 import { isRecord } from '@/lib/record';
+import { isGatewayStatus } from '@/lib/request-failure';
 import {
   retryWhileUnreachable,
   ServerUnreachable,
@@ -23,8 +24,11 @@ export const sessionQueryKey = ['auth', 'session'] as const;
 
 const SIGNED_OUT_STATUSES = new Set([401]);
 
-// Statuses a proxy, a gateway or a restarting server sends: try again later.
-const UNREACHABLE_STATUSES = new Set([408, 429, 502, 503, 504]);
+// A timeout, a rate limit or a gateway status (502, 503, 504) means the API
+// did not answer: try again later. A 500 is the API's own answer, an error to
+// show, not an outage.
+const isUnreachableStatus = (status: number): boolean =>
+  status === 408 || status === 429 || isGatewayStatus(status);
 
 const askForSession = async () => {
   try {
@@ -41,7 +45,7 @@ const readSession = async (): Promise<Session | null> => {
     if (SIGNED_OUT_STATUSES.has(error.status)) {
       return null;
     }
-    if (UNREACHABLE_STATUSES.has(error.status) || error.status >= 500) {
+    if (isUnreachableStatus(error.status)) {
       throw new ServerUnreachable();
     }
     throw new Error(error.message ?? 'Sorry, your session could not be read.');
