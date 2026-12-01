@@ -63,13 +63,22 @@ interface Payload {
     readonly id?: unknown;
     readonly conclusion?: unknown;
     readonly head_branch?: unknown;
-    readonly pull_requests?: readonly { readonly html_url?: unknown }[];
+    readonly pull_requests?: readonly CheckSuitePull[];
   };
   readonly sender?: { readonly type?: unknown; readonly login?: unknown };
   readonly repository?: {
+    readonly id?: unknown;
     readonly full_name?: unknown;
+    readonly html_url?: unknown;
     readonly default_branch?: unknown;
   };
+}
+
+// GitHub lists a check suite's pull requests by API url and number only, with
+// no html_url, so the pull request's address is built from the repository's.
+interface CheckSuitePull {
+  readonly number?: unknown;
+  readonly base?: { readonly repo?: { readonly id?: unknown } };
 }
 
 interface DetailsPayload {
@@ -224,6 +233,18 @@ const checkSuiteOf = (payload: Payload): CheckSuite | null => {
     : null;
 };
 
+const checkSuitePullRequestOf = (payload: Payload): string | null => {
+  const repository = payload.repository;
+  const home = text(repository?.html_url)?.replace(/\/+$/, '');
+  const pulls = payload.check_suite?.pull_requests ?? [];
+  const pull =
+    pulls.find((each) => at(each.base?.repo?.id) === at(repository?.id)) ??
+    null;
+  const number = at(pull?.number);
+
+  return nonEmpty(home) && number !== null ? `${home}/pull/${number}` : null;
+};
+
 const pullRequestActivity = (
   event: string | undefined,
   payload: Payload,
@@ -249,7 +270,7 @@ const pullRequestActivity = (
     pullRequest:
       text(payload.pull_request?.html_url) ??
       text(payload.issue?.pull_request?.html_url) ??
-      text(payload.check_suite?.pull_requests?.[0]?.html_url),
+      checkSuitePullRequestOf(payload),
     label:
       activity === 'labelled'
         ? (text(payload.label?.name)?.trim() ?? null)
