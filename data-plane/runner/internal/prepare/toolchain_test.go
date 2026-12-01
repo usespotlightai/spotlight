@@ -121,7 +121,61 @@ func TestSetupLooksPastCdAndAssignmentsForTheTool(t *testing.T) {
 		"UV_CACHE_DIR=/tmp/uv uv sync --frozen",
 		"export CI=1; uv sync --frozen",
 	} {
-		_, err := prepare.Setup(context.Background(), t.TempDir(), command, nil, time.Minute, sandboxPath(t, nil))
+		tree := t.TempDir()
+		if err := os.Mkdir(filepath.Join(tree, "api"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		_, err := prepare.Setup(context.Background(), tree, command, nil, time.Minute, sandboxPath(t, nil))
+
+		var missing *prepare.MissingToolError
+		if !errors.As(err, &missing) || missing.Tool != "`uv`" {
+			t.Errorf("%q: %v, want uv missing", command, err)
+		}
+	}
+}
+
+func TestSetupLooksForTheToolWhereItsOwnPathPutsIt(t *testing.T) {
+	home := t.TempDir()
+	tools := sandboxPath(t, map[string]string{"uv": "exit 0", "go": "exit 0"})["PATH"]
+	if err := os.MkdirAll(filepath.Join(home, ".local"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(tools, filepath.Join(home, ".local", "bin")); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, command := range []string{
+		"export PATH=$HOME/.local/bin:$PATH && uv sync",
+		"export PATH=" + tools + ":$PATH; uv sync",
+		"PATH=" + tools + ":$PATH go build ./...",
+		"cd api && PATH=$HOME/.local/bin:$PATH uv sync",
+	} {
+		tree := t.TempDir()
+		if err := os.Mkdir(filepath.Join(tree, "api"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		env := sandboxPath(t, nil)
+		env["HOME"] = home
+
+		_, err := prepare.Setup(context.Background(), tree, command, nil, time.Minute, env)
+
+		if err != nil {
+			t.Errorf("%q: %v, want the setup run", command, err)
+		}
+	}
+}
+
+func TestSetupChecksATooNarrowPathItSetsItself(t *testing.T) {
+	empty := t.TempDir()
+
+	for _, command := range []string{
+		"export PATH=" + empty + " && uv sync",
+		"PATH=" + empty + " uv sync",
+	} {
+		env := sandboxPath(t, map[string]string{"uv": "exit 0"})
+
+		_, err := prepare.Setup(context.Background(), t.TempDir(), command, nil, time.Minute, env)
 
 		var missing *prepare.MissingToolError
 		if !errors.As(err, &missing) || missing.Tool != "`uv`" {

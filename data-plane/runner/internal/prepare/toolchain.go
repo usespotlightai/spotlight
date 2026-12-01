@@ -55,24 +55,35 @@ var knownTools = []string{
 	"go", "cargo", "bundle", "gem", "composer", "make",
 }
 
-// requiredTools gives what a setup's first command needs. Only the first is checked: a later one may use what an
-// earlier one installs, as in `pip install --user poetry && poetry install`. Leading `cd` and `export` commands
-// and variable assignments are skipped over, so `cd api && uv sync` checks uv.
-func requiredTools(command string) []toolCheck {
+// requiredTools gives what a setup's first command needs, and the shell lines that come before it. Only the first
+// command is checked: a later one may use what an earlier one installs, as in `pip install --user poetry && poetry
+// install`. Leading `cd` and `export` commands and variable assignments are passed over, so `cd api && uv sync`
+// checks uv, but they are kept in the prelude: the check runs them first, so `export PATH=$HOME/.local/bin:$PATH &&
+// uv sync` looks for uv where the setup itself would.
+func requiredTools(command string) (prelude []string, checks []toolCheck) {
 	for segment := range strings.FieldsFuncSeq(command, func(r rune) bool { return strings.ContainsRune("&|;\n", r) }) {
 		words := strings.Fields(segment)
+		var assignments []string
 		for len(words) > 0 && isAssignment(words[0]) {
-			words = words[1:]
+			assignments, words = append(assignments, words[0]), words[1:]
 		}
 		if len(words) == 0 || words[0] == "cd" || words[0] == "export" {
+			if strings.TrimSpace(segment) != "" {
+				prelude = append(prelude, strings.TrimSpace(segment))
+			}
 			continue
 		}
 
 		program := words[0]
 		if !slices.Contains(knownTools, program) {
-			return nil
+			return nil, nil
 		}
-		checks := []toolCheck{{tool: "`" + program + "`", test: "command -v " + program}}
+		// Assignments before the program, as in `PATH=/opt/go/bin:$PATH go build`, set its environment, so the
+		// check exports them before it looks the program up.
+		for _, assignment := range assignments {
+			prelude = append(prelude, "export "+assignment)
+		}
+		checks = []toolCheck{{tool: "`" + program + "`", test: "command -v " + program}}
 		if strings.HasPrefix(program, "python") && venvWithPip(words[1:]) {
 			checks = append(checks, toolCheck{
 				tool: "Python's venv module with pip (Debian's python3-venv)",
@@ -82,9 +93,9 @@ func requiredTools(command string) []toolCheck {
 				test: program + " -c 'import ensurepip'",
 			})
 		}
-		return checks
+		return prelude, checks
 	}
-	return nil
+	return nil, nil
 }
 
 func isAssignment(word string) bool {
@@ -99,16 +110,20 @@ func venvWithPip(args []string) bool {
 }
 
 // missingTool checks, in the sandbox as the setup would run, that the setup's first command has what it needs. A
-// check that can't run at all says nothing is missing: the setup then runs and fails, or not, on its own.
+// check that can't run at all, or whose prelude fails, says nothing is missing: the setup then runs and fails, or
+// not, on its own.
 func missingTool(
 	ctx context.Context, tree, command string, as *account.User, env map[string]string,
 ) *MissingToolError {
-	checks := requiredTools(command)
+	prelude, checks := requiredTools(command)
 	if len(checks) == 0 {
 		return nil
 	}
 
 	var script strings.Builder
+	for _, line := range prelude {
+		fmt.Fprintf(&script, "%s || exit 0\n", line)
+	}
 	for i, check := range checks {
 		fmt.Fprintf(&script, "if ! %s >/dev/null 2>&1; then echo missing:%d; exit 0; fi\n", check.test, i)
 	}
