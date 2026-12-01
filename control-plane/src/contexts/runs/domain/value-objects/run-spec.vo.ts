@@ -144,6 +144,8 @@ export interface RunSpecParts {
   readonly sandboxEnv?: readonly RunSandboxVariable[];
   readonly harnessKeys?: readonly string[];
   readonly spotlightApi?: boolean;
+  /** The agent commands the briefing has the agent run, as in `maintenance check`; a runner whose CLI lacks one refuses the run. */
+  readonly agentCommands?: readonly string[];
 }
 
 export const RUN_SPEC_FIELDS = [
@@ -168,7 +170,10 @@ export const RUN_SPEC_FIELDS = [
   'sandboxEnv',
   'harnessKeys',
   'spotlightApi',
+  'agentCommands',
 ] as const satisfies readonly (keyof RunSpecParts)[];
+
+const AGENT_COMMAND = /^[a-z][a-z-]*( [a-z][a-z-]*)*$/;
 
 const outside = (path: string): boolean =>
   path.startsWith('/') || path.includes('..');
@@ -333,6 +338,9 @@ const copied = (parts: RunSpecParts): RunSpecParts => ({
     ? { harnessKeys: [...parts.harnessKeys] }
     : {}),
   ...(parts.spotlightApi ? { spotlightApi: true } : {}),
+  ...(parts.agentCommands !== undefined && parts.agentCommands.length > 0
+    ? { agentCommands: [...parts.agentCommands] }
+    : {}),
 });
 
 export const actsBeyondItselfIn = (parts: RunSpecParts): string | null => {
@@ -505,6 +513,14 @@ export class RunSpec {
       ) {
         throw new InvalidRunSpecError(
           `must set environment variable ${variable} once`,
+        );
+      }
+    }
+
+    for (const path of parts.agentCommands ?? []) {
+      if (!AGENT_COMMAND.test(path)) {
+        throw new InvalidRunSpecError(
+          `must name each agent command its briefing needs by its words, as in maintenance check, not "${path}"`,
         );
       }
     }

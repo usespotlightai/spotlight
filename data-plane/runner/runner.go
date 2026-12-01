@@ -12,8 +12,10 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
+	"usespotlight.ai/data-plane/agent"
 	"usespotlight.ai/data-plane/control"
 	"usespotlight.ai/data-plane/protocol"
 	"usespotlight.ai/data-plane/runner/internal/account"
@@ -118,7 +120,7 @@ func run(args []string, version string) error {
 		return nil
 	}
 
-	r := runner{cfg: cfg, agentUser: agentUser, log: log, sandbox: new(session.Sandbox)}
+	r := runner{cfg: cfg, agentUser: agentUser, log: log, sandbox: new(session.Sandbox), release: version}
 	if egress != nil {
 		r.transport = egress.Transport(nil)
 
@@ -153,6 +155,7 @@ type runner struct {
 	transport  http.RoundTripper
 	proxyEnv   map[string]string
 	unready    error
+	release    string
 	supervised bool
 	archives   *control.Sandbox
 }
@@ -365,7 +368,7 @@ func (r runner) execute(ctx context.Context, client *control.Client, run protoco
 		Transport:      r.transport,
 		ProxyEnv:       r.proxyEnv,
 		Enforced:       r.enforced(),
-		Unready:        r.unready,
+		Unready:        r.unreadyFor(run),
 		BackgroundWait: r.cfg.BackgroundWait,
 		Sandbox:        sandbox,
 		HarnessFrames:  r.cfg.HarnessFrames,
@@ -379,6 +382,27 @@ func (r runner) execute(ctx context.Context, client *control.Client, run protoco
 	if errors.Is(running.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
 		r.timedOut(ctx, journal, run.ID)
 	}
+}
+
+func (r runner) unreadyFor(run protocol.Run) error {
+	if r.unready != nil {
+		return r.unready
+	}
+
+	return lackingCommands(run, r.release)
+}
+
+// lackingCommands refuses a run whose briefing has the agent run a command that this runner's CLI does not have,
+// as when the runner image is older than the control plane.
+func lackingCommands(run protocol.Run, release string) error {
+	lacking := agent.Lacking(run.Spec.AgentCommands)
+	if len(lacking) == 0 {
+		return nil
+	}
+
+	return fmt.Errorf("this runner's spotlight CLI (release %s) has no `spotlight %s`, which this run needs: "+
+		"the runner image is older than Spotlight. Update or rebuild the runner image, then run it again",
+		release, strings.Join(lacking, "` or `spotlight "))
 }
 
 // Stop the agent's processes before Complete: the host re-keys egress for the next run once the control plane has the completion.

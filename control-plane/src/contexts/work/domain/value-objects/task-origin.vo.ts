@@ -8,6 +8,9 @@ const INTEGRATION = 'integration:';
 
 const MAINTENANCE = 'spotlight:maintenance';
 
+// A maintenance task is done when `spotlight maintenance check` says the new check catches the corrections.
+const MAINTENANCE_CHECK = 'maintenance check';
+
 export const TASK_ORIGIN_KINDS = [
   'person',
   'integration',
@@ -74,6 +77,11 @@ export class TaskOrigin {
 
   get kind(): TaskOriginKind {
     return this.origin.kind;
+  }
+
+  /** The agent commands that a task of this origin is briefed to run, which the runner's CLI must have. */
+  get agentCommands(): readonly string[] {
+    return this.origin.kind === 'maintenance' ? [MAINTENANCE_CHECK] : [];
   }
 
   get integration(): IntegrationName | null {

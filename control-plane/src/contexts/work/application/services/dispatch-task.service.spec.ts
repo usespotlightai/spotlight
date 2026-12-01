@@ -944,6 +944,29 @@ describe('DispatchTask', () => {
     expect(enabledTools(queued[0])).toEqual(['pull-request']);
   });
 
+  it('hands a maintenance task the agent commands its briefing has the agent run, for the runner to check it has them', async () => {
+    const filed = Task.add({
+      line: lineWith(),
+      at: StationId.of('station_2'),
+      title: TaskTitle.of('Stop bare 404s'),
+      rank: TaskRank.of('i'),
+      createdBy: UserId.of('user_1'),
+      now: NOW,
+      newId: () => 'task_1',
+      filedByMaintenance: true,
+    });
+
+    await dispatch(stations[1], filed);
+
+    expect(written(queued[0]).agentCommands).toEqual(['maintenance check']);
+  });
+
+  it('hands any other task no agent commands to check', async () => {
+    await dispatch(stations[1]);
+
+    expect(written(queued[0]).agentCommands).toBeUndefined();
+  });
+
   it('hands a station with no tools none', async () => {
     await dispatch(stations[1]);
 

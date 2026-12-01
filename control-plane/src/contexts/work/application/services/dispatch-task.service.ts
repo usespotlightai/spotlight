@@ -213,6 +213,9 @@ export class DispatchTask implements TaskDispatching {
           manifest: described.map(toolManifestOf),
           ...(catalog.length > 0 ? { catalog } : {}),
           startingPoint: true,
+          ...(task.openedFrom.agentCommands.length > 0
+            ? { agentCommands: [...task.openedFrom.agentCommands] }
+            : {}),
           ...(injected.length > 0 ? { injectedSecrets: injected } : {}),
           ...(sandboxEnv.length > 0 ? { sandboxEnv } : {}),
         },
