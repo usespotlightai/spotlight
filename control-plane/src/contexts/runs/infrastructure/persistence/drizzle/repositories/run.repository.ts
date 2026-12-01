@@ -6,7 +6,6 @@ import {
 } from '@platform/persistence/drizzle/violations';
 import { activeTraceparent } from '@platform/telemetry/trace-context';
 import { Run } from '@runs/domain/aggregates/run.aggregate';
-import { InvalidRunOrderError } from '@runs/domain/exceptions/invalid-run-order.error';
 import { RunAlreadyExistsError } from '@runs/domain/exceptions/run-already-exists.error';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
@@ -44,7 +43,17 @@ import {
   WorkingCopyKey,
 } from '@runs/domain/value-objects/working-copy-key.vo';
 import { placementMatches } from '@runs/infrastructure/persistence/drizzle/placement-matches';
+import {
+  avoidingKeys,
+  claimedAfter,
+  keyOf,
+  leasedRequestersAmong,
+} from '@runs/infrastructure/persistence/drizzle/run-queue.sql';
 import { RunRequesterPersistence } from '@runs/infrastructure/persistence/drizzle/run-requester.persistence';
+import {
+  placementFrom,
+  storedAs,
+} from '@runs/infrastructure/persistence/drizzle/run-row.persistence';
 import { RunSpecPersistence } from '@runs/infrastructure/persistence/drizzle/run-spec.persistence';
 import { run } from '@runs/infrastructure/persistence/drizzle/schemas/run.schema';
 import {
@@ -62,7 +71,6 @@ import { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.v
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
-import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { RunnerReservation } from '@shared-kernel/domain/value-objects/runner-reservation.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import {
@@ -74,22 +82,11 @@ import {
   gte,
   inArray,
   isNull,
-  lt,
   lte,
   or,
   type SQL,
   sql,
 } from 'drizzle-orm';
-
-const keyOf = sql`coalesce(${run.workingCopyKey}, '')`;
-
-const avoidingKeys = (avoiding: readonly WorkingCopyKey[]): SQL =>
-  avoiding.length === 0
-    ? sql`true`
-    : sql`${keyOf} NOT IN (${sql.join(
-        avoiding.map((each) => sql`${each.value}`),
-        sql`, `,
-      )})`;
 
 const FIRST_RUNS_PER_LINE = 20;
 
@@ -119,18 +116,6 @@ type Row = typeof run.$inferSelect;
 interface Selected {
   readonly run: Row;
 }
-
-// A queued run that no runner is reserved for, and that Spotlight can provision a runner for now.
-const awaitingProvisionAt = (now: Date) =>
-  and(
-    eq(run.state, 'queued'),
-    isNull(run.reservedFor),
-    or(
-      isNull(run.nextProvisionAttemptAt),
-      lte(run.nextProvisionAttemptAt, now),
-    ),
-    or(isNull(run.claimableFrom), lte(run.claimableFrom, now)),
-  );
 
 @Injectable()
 export class DrizzleRunRepository implements RunRepository {
@@ -236,39 +221,10 @@ export class DrizzleRunRepository implements RunRepository {
     };
   }
 
-  async leasedAmong(
+  leasedAmong(
     requesters: readonly RunRequester[],
   ): Promise<readonly RunRequester[]> {
-    if (requesters.length === 0) {
-      return [];
-    }
-
-    const leased = await this.context.db
-      .selectDistinct({
-        requesterOwner: run.requesterOwner,
-        requesterKind: run.requesterKind,
-        requesterId: run.requesterId,
-      })
-      .from(run)
-      .where(
-        and(
-          eq(run.exclusive, true),
-          inArray(run.state, [...LEASED_RUN_STATES]),
-          inArray(run.requesterId, [
-            ...new Set(requesters.map((each) => each.id)),
-          ]),
-        ),
-      );
-
-    return leased.map((row) =>
-      RunRequester.of({
-        owner: row.requesterOwner,
-        kind: row.requesterKind,
-        id: row.requesterId,
-        token: null,
-        team: null,
-      }),
-    );
+    return leasedRequestersAmong(this.context.db, requesters);
   }
 
   private selected() {
@@ -416,43 +372,6 @@ export class DrizzleRunRepository implements RunRepository {
     return found ? toRun(found) : null;
   }
 
-  async awaitingProvision(
-    workspaceId: WorkspaceId,
-    now: Date,
-    page: {
-      readonly after: ClaimCursor | null;
-      readonly max: number;
-      readonly withSecrets: boolean;
-      readonly avoiding: readonly WorkingCopyKey[];
-    },
-  ): Promise<QueuedRuns> {
-    const rows = await this.selected()
-      .where(
-        and(
-          eq(run.workspaceId, workspaceId.value),
-          awaitingProvisionAt(now),
-          page.withSecrets ? undefined : eq(run.injectsSecrets, false),
-          routedBy({ avoiding: page.avoiding }),
-          page.after ? claimedAfter(page.after) : undefined,
-        ),
-      )
-      .orderBy(desc(run.priority), asc(run.createdAt), asc(run.id))
-      .limit(page.max);
-
-    return this.queuedRunsOf(rows.map(toRun));
-  }
-
-  async workspacesAwaitingProvision(
-    now: Date,
-  ): Promise<readonly WorkspaceId[]> {
-    const rows = await this.context.db
-      .selectDistinct({ workspaceId: run.workspaceId })
-      .from(run)
-      .where(awaitingProvisionAt(now));
-
-    return rows.map((row) => WorkspaceId.of(row.workspaceId));
-  }
-
   async withExpiredReservations(now: Date): Promise<readonly Run[]> {
     const rows = await this.selected().where(
       and(eq(run.state, 'queued'), lte(run.reservedUntil, now)),
@@ -490,21 +409,6 @@ const orderedOf = (added: Run) => {
     lineFingerprint: added.lineFingerprint?.value ?? null,
     apiGrant: added.apiGrant?.parts ?? null,
   };
-};
-
-const storedAs = <T>(id: string, read: () => T): T => {
-  try {
-    return read();
-  } catch (error) {
-    if (error instanceof InvalidRunOrderError) {
-      throw new InconsistentStateError(
-        'run',
-        `has an order that no longer reads: ${error.message} (${id})`,
-      );
-    }
-
-    throw error;
-  }
 };
 
 const apiGrantFrom = (row: Row): RunApiGrant | null => {
@@ -689,18 +593,6 @@ const turnFrom = (row: Row): RunTurn | null => {
   });
 };
 
-const claimedAfter = (after: ClaimCursor) =>
-  or(
-    lt(run.priority, after.priority),
-    and(
-      eq(run.priority, after.priority),
-      or(
-        gt(run.createdAt, after.createdAt),
-        and(eq(run.createdAt, after.createdAt), gt(run.id, after.id)),
-      ),
-    ),
-  );
-
 export const toRun = ({ run: row }: Selected): Run =>
   Run.rehydrate({
     id: RunId.of(row.id),
@@ -729,10 +621,7 @@ export const toRun = ({ run: row }: Selected): Run =>
         : WarmFingerprint.of(row.lineFingerprint),
     apiGrant: apiGrantFrom(row),
     spec: RunSpecPersistence.fromRow(row.spec),
-    placement: RunnerPlacement.ofLabelGroups(
-      row.placement,
-      nonEmpty(row.placementImage) ? RunnerImage.of(row.placementImage) : null,
-    ),
+    placement: placementFrom(row),
     state: row.state,
     claimedBy: nonEmpty(row.claimedBy) ? RunnerId.of(row.claimedBy) : null,
     leaseExpiresAt: row.leaseExpiresAt,

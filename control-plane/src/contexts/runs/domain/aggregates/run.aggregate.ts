@@ -59,6 +59,7 @@ import {
 } from '@runs/domain/value-objects/run-state';
 import { RunTags } from '@runs/domain/value-objects/run-tags.vo';
 import { RunTurn } from '@runs/domain/value-objects/run-turn.vo';
+import { isProvisionableAt } from '@runs/domain/value-objects/run-waiting';
 import type { RunnerSource } from '@runs/domain/value-objects/runner-source.vo';
 import {
   type ReportedStart,
@@ -736,12 +737,16 @@ export class Run extends EventRecorder {
   }
 
   provisionableAt(now: Date, withEgress = false): boolean {
-    return (
-      this.state === 'queued' &&
-      this.reservation === null &&
-      (withEgress || !this.injectsSecrets) &&
-      this.provisioning.isDue(now) &&
-      this.requeueCount.claimableAt(now)
+    return isProvisionableAt(
+      {
+        state: this.state,
+        claimableFrom: this.requeueCount.claimableFrom,
+        reserved: this.reservation !== null,
+        provisioning: this.provisioning,
+        injectsSecrets: this.injectsSecrets,
+      },
+      now,
+      withEgress,
     );
   }
 

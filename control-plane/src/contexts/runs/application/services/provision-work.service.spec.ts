@@ -9,6 +9,7 @@ import type {
   RunnersPort,
 } from '@runners/application/ports/runners.port';
 import type { SandboxesPort } from '@runners/application/ports/sandboxes.port';
+import type { AwaitingProvisionPort } from '@runs/application/ports/awaiting-provision.port';
 import type {
   ReviewWorkProvisioningPort,
   ExpiredReviewWork,
@@ -22,7 +23,10 @@ import { Run } from '@runs/domain/aggregates/run.aggregate';
 import { orderedFor } from '@runs/domain/aggregates/run.fake-spec';
 import { RunReservationDropped } from '@runs/domain/events/run-reservation-dropped.event';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
-import type { ClaimCursor } from '@runs/domain/services/claim-order';
+import type {
+  AwaitingRun,
+  ClaimCursor,
+} from '@runs/domain/services/claim-order';
 import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
 import { RunTags } from '@runs/domain/value-objects/run-tags.vo';
 import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
@@ -135,6 +139,23 @@ const hostsServing = (
   quiet,
 });
 
+const awaitingOf = (run: Run): AwaitingRun => ({
+  id: run.id,
+  workspaceId: run.workspaceId,
+  priority: run.priority,
+  createdAt: run.createdAt,
+  queuedAt: run.queuedAt,
+  state: run.state,
+  claimableFrom: run.requeueCount.claimableFrom,
+  reserved: run.reservation !== null,
+  provisioning: run.provisioning,
+  tags: run.tags,
+  placement: run.placement,
+  injectsSecrets: run.injectsSecrets,
+  exclusive: run.policy.exclusive,
+  requester: run.requester,
+});
+
 const provisioning = (
   queue: readonly Run[],
   pools: readonly BoundedPool[],
@@ -178,11 +199,22 @@ const provisioning = (
               each.workspaceId.equals(workspaceId) &&
               each.provisionableAt(at, page.withSecrets),
           )
-          .slice(0, page.max),
+          .slice(0, page.max)
+          .map(awaitingOf),
         leasedRequesters: [],
       };
     },
   );
+  const awaitingRuns = {
+    awaiting: awaitingProvision,
+    workspacesAwaiting: async (at: Date) => [
+      ...new Map(
+        [...stored.values()]
+          .filter((each) => each.provisionableAt(at, true))
+          .map((each) => [each.workspaceId.value, each.workspaceId]),
+      ).values(),
+    ],
+  } satisfies AwaitingProvisionPort;
   const recorded: DomainEvent[] = [];
   const waits = {
     note: vi.fn<RunWaitsPort['note']>(async () => {}),
@@ -194,14 +226,6 @@ const provisioning = (
       recorded.push(...run.pullEvents());
       stored.set(run.id.value, run);
     },
-    awaitingProvision,
-    workspacesAwaitingProvision: async (at: Date) => [
-      ...new Map(
-        [...stored.values()]
-          .filter((each) => each.provisionableAt(at, true))
-          .map((each) => [each.workspaceId.value, each.workspaceId]),
-      ).values(),
-    ],
     withExpiredReservations: async (at: Date) =>
       [...stored.values()].filter((each) => each.reservationExpiredAt(at)),
   });
@@ -263,6 +287,7 @@ const provisioning = (
     },
     provisioner: new ProvisionWork(
       runs,
+      awaitingRuns,
       checks,
       partial<RunnerPoolsPort>({
         offersIn: offering,

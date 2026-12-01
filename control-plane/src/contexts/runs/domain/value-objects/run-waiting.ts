@@ -1,4 +1,5 @@
 import type { RunState } from '@runs/domain/value-objects/run-state';
+import type { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
 
 interface WaitingFacts {
   readonly state: RunState;
@@ -6,13 +7,35 @@ interface WaitingFacts {
   readonly reservedUntil: Date | null;
 }
 
-export const claimableAt = (run: WaitingFacts, now: Date): boolean =>
+export const claimableAt = (
+  run: Pick<WaitingFacts, 'state' | 'claimableFrom'>,
+  now: Date,
+): boolean =>
   run.state === 'queued' &&
   (run.claimableFrom === null || run.claimableFrom <= now);
 
 export const waitsForAnyRunnerAt = (run: WaitingFacts, now: Date): boolean =>
   claimableAt(run, now) &&
   (run.reservedUntil === null || run.reservedUntil <= now);
+
+interface ProvisionFacts {
+  readonly state: RunState;
+  readonly claimableFrom: Date | null;
+  readonly reserved: boolean;
+  readonly provisioning: Provisioning;
+  readonly injectsSecrets: boolean;
+}
+
+// Spotlight may reserve a new runner for a queued run once nothing holds it, its provisioning backoff is over, and a runner may claim it. A run that carries secrets needs a sandbox with egress.
+export const isProvisionableAt = (
+  run: ProvisionFacts,
+  now: Date,
+  withEgress: boolean,
+): boolean =>
+  claimableAt(run, now) &&
+  !run.reserved &&
+  (withEgress || !run.injectsSecrets) &&
+  run.provisioning.isDue(now);
 
 // Why Spotlight provisions no runner for a queued run: only the hosts of a pull pool or a trust take it, only such hosts take it and none of them reports in, the pools that fit it are full, only the platform pool could take it and the operator does not allow it that work, or no pool fits it.
 export const WAIT_REASONS = [

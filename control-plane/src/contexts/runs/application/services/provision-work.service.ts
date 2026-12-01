@@ -9,6 +9,7 @@ import type {
   WorkToProvision,
 } from '@runners/application/ports/runners.port';
 import type { SandboxesPort } from '@runners/application/ports/sandboxes.port';
+import type { AwaitingProvisionPort } from '@runs/application/ports/awaiting-provision.port';
 import type {
   ReviewWorkCursor,
   ReviewWorkProvisioningPort,
@@ -20,10 +21,10 @@ import type {
 } from '@runs/application/ports/run-waits.port';
 import type { ProvisionFailures } from '@runs/application/services/provision-failures.service';
 import { Sweeps } from '@runs/application/services/sweeps';
-import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
 import {
+  type AwaitingRun,
   type ClaimCursor,
   ClaimOrder,
 } from '@runs/domain/services/claim-order';
@@ -142,6 +143,7 @@ export class ProvisionWork {
 
   constructor(
     private readonly runs: RunRepository,
+    private readonly awaitingRuns: AwaitingProvisionPort,
     private readonly reviewWork: ReviewWorkProvisioningPort,
     private readonly pools: RunnerPoolsPort,
     private readonly runners: RunnersPort,
@@ -186,7 +188,7 @@ export class ProvisionWork {
   // Every workspace can have the platform pool, so the tick visits only the workspaces with work that waits.
   private async workspacesAwaiting(): Promise<readonly WorkspaceId[]> {
     const [runs, reviewWork] = await Promise.all([
-      this.runs.workspacesAwaitingProvision(this.clock.now()),
+      this.awaitingRuns.workspacesAwaiting(this.clock.now()),
       this.reviewWork.workspacesAwaiting(this.clock.now()),
     ]);
 
@@ -274,7 +276,7 @@ export class ProvisionWork {
       sweeps: this.#runSweeps,
       notesWaits: true,
       page: async (from: ClaimCursor | null) => {
-        const queued = await this.runs.awaitingProvision(
+        const queued = await this.awaitingRuns.awaiting(
           workspaceId,
           this.clock.now(),
           {
@@ -417,7 +419,7 @@ export class ProvisionWork {
     );
   }
 
-  private provisionableRun(queued: Run): Provisionable {
+  private provisionableRun(queued: AwaitingRun): Provisionable {
     return {
       key: `run:${queued.id.value}`,
       ids: {
@@ -448,7 +450,7 @@ export class ProvisionWork {
   }
 
   private async runOn(
-    queued: Run,
+    queued: AwaitingRun,
     pool: OfferedPool,
     last: boolean,
   ): Promise<Provisioned> {
