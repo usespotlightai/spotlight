@@ -66,6 +66,7 @@ export interface UsageFindingColumn {
     readonly note: string;
     readonly output: string | null;
     readonly steps?: readonly number[];
+    readonly failedTests?: readonly string[];
   }[];
   readonly namedTasks: readonly {
     readonly taskId: string;

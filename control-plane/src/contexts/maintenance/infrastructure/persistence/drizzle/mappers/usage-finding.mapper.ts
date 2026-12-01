@@ -48,7 +48,8 @@ const isExample = (
   isText(value.note) &&
   'output' in value &&
   isTextOrNone(value.output) &&
-  (value.steps === undefined || isListOf(value.steps, isNumber));
+  (value.steps === undefined || isListOf(value.steps, isNumber)) &&
+  (value.failedTests === undefined || isListOf(value.failedTests, isText));
 
 const isNamedTask = (
   value: unknown,
@@ -111,6 +112,7 @@ export const findingOfColumn = (stored: StoredFinding): UsageFinding => {
         note: each.note,
         output: each.output,
         steps: each.steps ?? [],
+        failedTests: each.failedTests ?? [],
       })),
       namedTasks: finding.namedTasks.map((each) => ({
         taskId: TaskId.of(each.taskId),
@@ -149,6 +151,7 @@ export const findingColumnOf = (finding: UsageFinding): UsageFindingColumn => ({
     note: each.note,
     output: each.output,
     steps: [...each.steps],
+    ...(each.failedTests ? { failedTests: [...each.failedTests] } : {}),
   })),
   namedTasks: finding.namedTasks.map((each) => ({
     taskId: each.taskId.value,

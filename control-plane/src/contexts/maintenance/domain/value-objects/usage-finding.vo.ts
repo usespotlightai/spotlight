@@ -19,6 +19,8 @@ export const MAX_EXAMPLE_STEPS = 20;
 
 export const MAX_FINDING_TARGETS = 30;
 
+const MAX_EXAMPLE_TESTS = 10;
+
 export interface UsageMeasure {
   readonly value: number;
   readonly threshold: number;
@@ -38,6 +40,7 @@ export interface UsageExample {
   readonly note: string;
   readonly output: string | null;
   readonly steps: readonly number[];
+  readonly failedTests?: readonly string[];
 }
 
 export interface NamedTask {
@@ -98,6 +101,18 @@ const subjectFits = (parts: UsageFindingParts): boolean => {
 const counted = (count: number): boolean =>
   Number.isSafeInteger(count) && count >= 0;
 
+const testsOf = (example: UsageExample): readonly string[] =>
+  example.failedTests ?? [];
+
+const exampleOf = (example: UsageExample): UsageExample => {
+  const { failedTests, ...rest } = example;
+  const copied = { ...rest, steps: [...example.steps] };
+
+  return failedTests === undefined || failedTests.length === 0
+    ? copied
+    : { ...copied, failedTests: [...failedTests] };
+};
+
 const sameExamples = (
   a: readonly UsageExample[],
   b: readonly UsageExample[],
@@ -110,7 +125,8 @@ const sameExamples = (
       each.beganAt.getTime() === b[index].beganAt.getTime() &&
       each.note === b[index].note &&
       each.output === b[index].output &&
-      each.steps.join() === b[index].steps.join(),
+      each.steps.join() === b[index].steps.join() &&
+      testsOf(each).join('\n') === testsOf(b[index]).join('\n'),
   );
 
 const sameFacts = (a: readonly UsageFact[], b: readonly UsageFact[]): boolean =>
@@ -247,6 +263,22 @@ export class UsageFinding implements UsageFindingParts {
     }
 
     if (
+      parts.examples.some((each) => {
+        const tests = testsOf(each);
+
+        return (
+          tests.length > MAX_EXAMPLE_TESTS ||
+          tests.some((test) => !nonEmpty(test.trim())) ||
+          new Set(tests).size !== tests.length
+        );
+      })
+    ) {
+      throw new InvalidPatternError(
+        `finding names at most ${MAX_EXAMPLE_TESTS} failed tests of an example run, each once`,
+      );
+    }
+
+    if (
       parts.namedTasks.length > MAX_NAMED_TASKS ||
       parts.namedTasks.length > parts.tasks ||
       parts.namedTasks.some((each) => !nonEmpty(each.name.trim())) ||
@@ -283,7 +315,7 @@ export class UsageFinding implements UsageFindingParts {
       parts.to,
       parts.agentFingerprint,
       parts.facts.map((each) => ({ ...each })),
-      parts.examples.map((each) => ({ ...each, steps: [...each.steps] })),
+      parts.examples.map(exampleOf),
       parts.namedTasks.map((each) => ({ ...each })),
       [...targets],
     );

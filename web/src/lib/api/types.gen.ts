@@ -5191,6 +5191,14 @@ export type UsageExampleResponseDto = {
   runId: string;
   beganAt: string;
   note: string;
+  /**
+   * What the run printed that shows the pattern, as plain text lines, such as why a check failed. None when the pattern quotes no output
+   */
+  output: string | null;
+  /**
+   * The tests that failed in the run, as the test runner names them. Empty when the pattern is not about a failed check, or the output names no test
+   */
+  failedTests: Array<string>;
 };
 
 export type UsageFindingResponseDto = {

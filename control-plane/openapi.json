@@ -36887,12 +36887,30 @@
           "note": {
             "type": "string",
             "example": "$2.10, accepted"
+          },
+          "output": {
+            "type": "string",
+            "nullable": true,
+            "example": "FAIL test/db.test.ts > migrates an old db\nTestTimeoutError: Test timed out in 5000ms.",
+            "description": "What the run printed that shows the pattern, as plain text lines, such as why a check failed. None when the pattern quotes no output"
+          },
+          "failedTests": {
+            "example": [
+              "test/db.test.ts > migrates an old db"
+            ],
+            "description": "The tests that failed in the run, as the test runner names them. Empty when the pattern is not about a failed check, or the output names no test",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "runId",
           "beganAt",
-          "note"
+          "note",
+          "output",
+          "failedTests"
         ]
       },
       "UsageFindingResponseDto": {
