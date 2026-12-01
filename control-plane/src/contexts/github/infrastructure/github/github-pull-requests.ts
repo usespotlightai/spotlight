@@ -16,6 +16,7 @@ import { pullRequestStateOf } from '@github/domain/value-objects/pull-request-st
 import {
   answered,
   call,
+  callRetrying,
   sending,
 } from '@github/infrastructure/github/github.rest';
 import { Inject, Injectable } from '@nestjs/common';
@@ -124,7 +125,7 @@ export class GitHubPullRequests implements PullRequestPort {
     }
 
     await answered(
-      await call(
+      await callRetrying(
         `${this.at(repository)}/pulls/${number}`,
         await this.tokenFor(editing.workspaceId),
         {
@@ -173,7 +174,7 @@ export class GitHubPullRequests implements PullRequestPort {
 
   async close(at: PullRequestAt): Promise<void> {
     await answered(
-      await call(
+      await callRetrying(
         `${this.at(at.repository)}/pulls/${at.number}`,
         await this.tokenFor(at.workspaceId),
         { ...sending({ state: 'closed' }), method: 'PATCH' },
@@ -187,14 +188,19 @@ export class GitHubPullRequests implements PullRequestPort {
     const into = base ?? (await this.defaultBranch(at.repository, token));
 
     await answered(
-      await call(`${this.at(at.repository)}/pulls/${at.number}`, token, {
-        ...sending({ base: into }),
-        method: 'PATCH',
-      }),
+      await callRetrying(
+        `${this.at(at.repository)}/pulls/${at.number}`,
+        token,
+        {
+          ...sending({ base: into }),
+          method: 'PATCH',
+        },
+      ),
       `GitHub would not move ${at.repository.value}#${at.number} into ${into}`,
     );
   }
 
+  // Not sent again on a passing failure: GitHub may have posted it already.
   async comment(at: PullRequestAt, body: string): Promise<void> {
     await answered(
       await call(
@@ -262,7 +268,7 @@ export class GitHubPullRequests implements PullRequestPort {
     sha: string,
   ): Promise<readonly CommitPullRequestDto[]> {
     const found = await answered<Associated[]>(
-      await call(
+      await callRetrying(
         `${this.at(repository)}/commits/${encodeURIComponent(sha)}/pulls?per_page=${FILES_PER_PAGE}`,
         await this.tokenFor(workspaceId),
       ),
@@ -274,7 +280,7 @@ export class GitHubPullRequests implements PullRequestPort {
 
   private async found(at: PullRequestAt): Promise<Opened> {
     return answered<Opened>(
-      await call(
+      await callRetrying(
         `${this.at(at.repository)}/pulls/${at.number}`,
         await this.tokenFor(at.workspaceId),
       ),
@@ -290,7 +296,7 @@ export class GitHubPullRequests implements PullRequestPort {
     const changed = new Set<string>();
 
     for (let page = 1; changed.size < MAX_CHANGED; page += 1) {
-      const files = await filesIn(await call(pageAt(page), token));
+      const files = await filesIn(await callRetrying(pageAt(page), token));
       const before = changed.size;
 
       for (const file of files) {
@@ -313,7 +319,7 @@ export class GitHubPullRequests implements PullRequestPort {
     into: string,
   ): Promise<OpenedPullRequestDto | null> {
     const open = await answered<Opened[]>(
-      await call(
+      await callRetrying(
         `${this.at(opening.repository)}/pulls?state=open&base=${encodeURIComponent(into)}&head=${encodeURIComponent(`${opening.repository.owner}:${opening.branch}`)}`,
         token,
       ),
@@ -328,7 +334,7 @@ export class GitHubPullRequests implements PullRequestPort {
     token: string,
     into: string,
   ): Promise<OpenedPullRequestDto> {
-    const response = await call(
+    const response = await callRetrying(
       `${this.at(opening.repository)}/pulls`,
       token,
       sending({
@@ -370,7 +376,7 @@ export class GitHubPullRequests implements PullRequestPort {
     token: string,
   ): Promise<string> {
     const found = await answered<{ default_branch: string }>(
-      await call(this.at(repository), token),
+      await callRetrying(this.at(repository), token),
       `GitHub would not return the default branch of ${repository.value}`,
     );
 

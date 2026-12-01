@@ -171,6 +171,68 @@ describe('GitHubPullRequests', () => {
       ).rejects.toThrow(/already exists/);
     });
 
+    // GitHub's edge answers 502 now and then, or a connection drops, and the
+    // same call goes through at once when sent again.
+    const failingFirst = (times: number, failure: () => unknown) => {
+      repository();
+      const routed = globalThis.fetch;
+      let left = times;
+
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+        if (url.endsWith('/pulls') && left > 0) {
+          left -= 1;
+          sent.push({ url, method: init.method ?? 'GET', body: {} });
+
+          return failure();
+        }
+
+        return routed(url, init);
+      });
+    };
+
+    it('sends it again where GitHub answered with a passing server error', async () => {
+      failingFirst(2, () => answering(502, { message: 'Bad Gateway' }));
+
+      expect(await new GitHubPullRequests(access).open(opening)).toMatchObject({
+        url: 'https://github.com/acme/api/pull/9',
+      });
+      expect(
+        sentTo('/pulls').filter((each) => each.method === 'POST'),
+      ).toHaveLength(3);
+    });
+
+    it('sends it again where GitHub sent no answer', async () => {
+      failingFirst(1, () => {
+        throw new TypeError('fetch failed');
+      });
+
+      expect(await new GitHubPullRequests(access).open(opening)).toMatchObject({
+        url: 'https://github.com/acme/api/pull/9',
+      });
+    });
+
+    it('stops after a few tries, carrying GitHub’s error', async () => {
+      failingFirst(5, () => answering(503, { message: 'Service Unavailable' }));
+
+      await expect(
+        new GitHubPullRequests(access).open(opening),
+      ).rejects.toMatchObject({ status: 503, retryable: true });
+      expect(
+        sentTo('/pulls').filter((each) => each.method === 'POST'),
+      ).toHaveLength(3);
+    });
+
+    it('does not send again what GitHub refused', async () => {
+      repository({ open: false, taken: true });
+
+      await expect(
+        new GitHubPullRequests(access).open(opening),
+      ).rejects.toThrow(/already exists/);
+      expect(
+        sentTo('/pulls').filter((each) => each.method === 'POST'),
+      ).toHaveLength(1);
+    });
+
     it('writes no commit of its own', async () => {
       repository();
 
@@ -273,6 +335,18 @@ describe('GitHubPullRequests', () => {
           body: { body: 'Spotlight closed this pull request.' },
         },
       ]);
+    });
+
+    it('never comments twice where GitHub sent no answer', async () => {
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+        sent.push({ url, method: init.method ?? 'GET', body: {} });
+        throw new TypeError('fetch failed');
+      });
+
+      await expect(
+        new GitHubPullRequests(access).comment(at(), 'Closed.'),
+      ).rejects.toThrow(/sent no answer/);
+      expect(sent).toHaveLength(1);
     });
 
     it('moves it into another base branch', async () => {
