@@ -356,14 +356,3 @@ func TestSaysWhyItCouldNotLookForATool(t *testing.T) {
 		t.Errorf("err = %v, which reads as a tool that is not there", err)
 	}
 }
-
-func TestNamesTheAgentCommandsItLacks(t *testing.T) {
-	lacking := Lacking([]string{"maintenance check", " tools  call ", "maintenance replay", "handover"})
-
-	if len(lacking) != 1 || lacking[0] != "maintenance replay" {
-		t.Errorf("lacking %q, want only maintenance replay", lacking)
-	}
-	if lacking := Lacking(nil); len(lacking) != 0 {
-		t.Errorf("lacking %q for a run that needs none", lacking)
-	}
-}

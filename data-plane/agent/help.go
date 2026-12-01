@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"slices"
 	"strings"
 
 	"usespotlight.ai/data-plane/help"
@@ -289,17 +288,4 @@ var Commands = []help.Command{
 	handoverHelp, replyHelp, traceHelp, historyHelp, recallHelp, rememberHelp, forgetHelp, hookHelp,
 	candidateHelp, causeHelp, decideHelp, submitHelp, toolsHelp, toolsSearchHelp, toolsDescribeHelp, toolsCallHelp,
 	maintenanceHelp, maintenanceCheckHelp,
-}
-
-// Lacking names each of the agent commands, as in "maintenance check", that this CLI does not have.
-func Lacking(needed []string) []string {
-	var lacking []string
-	for _, path := range needed {
-		path = strings.Join(strings.Fields(path), " ")
-		if !slices.ContainsFunc(Commands, func(each help.Command) bool { return each.Path == path }) {
-			lacking = append(lacking, path)
-		}
-	}
-
-	return lacking
 }
