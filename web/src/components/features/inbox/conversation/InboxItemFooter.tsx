@@ -6,6 +6,40 @@ import { useTaskStation } from '@/hooks/api/useTaskStation';
 import { answerPlaceholder, followed, type InboxItem } from '@/lib/inbox';
 import { type Progress, stoppable } from '@/lib/run';
 
+type TaskStation = ReturnType<typeof useTaskStation>;
+
+function TaskNotices({
+  teamId,
+  station,
+  task,
+}: {
+  teamId: string;
+  station: TaskStation['station'];
+  task: TaskStation['task'];
+}) {
+  if (!station || !task) {
+    return null;
+  }
+
+  return (
+    <>
+      {task.runNotStarted ? (
+        <RunNotStartedNotice
+          teamId={teamId}
+          taskId={task.id}
+          station={station.name}
+          harness={task.runNotStarted.harness}
+        />
+      ) : null}
+      <ConfigurationChangedNotice
+        teamId={teamId}
+        task={task}
+        station={station.name}
+      />
+    </>
+  );
+}
+
 type InboxItemFooterProps = {
   slug: string;
   item: InboxItem;
@@ -50,21 +84,7 @@ export function InboxItemFooter({
   if (!item.resolved) {
     return (
       <>
-        {station && task?.runNotStarted ? (
-          <RunNotStartedNotice
-            teamId={item.teamId}
-            taskId={item.taskId}
-            station={station.name}
-            harness={task.runNotStarted.harness}
-          />
-        ) : null}
-        {station && task ? (
-          <ConfigurationChangedNotice
-            teamId={item.teamId}
-            task={task}
-            station={station.name}
-          />
-        ) : null}
+        <TaskNotices teamId={item.teamId} station={station} task={task} />
         <InboxComposer
           slug={slug}
           itemId={conversationId}
