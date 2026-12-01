@@ -1,5 +1,9 @@
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import {
+  type ConfigPart,
+  partOfSubject,
+} from '@maintenance/domain/value-objects/config-part';
+import {
   USAGE_DETECTOR_RULES,
   type UsageDetector,
   type UsageSubject,
@@ -46,7 +50,9 @@ export interface NamedTask {
 }
 
 interface UsageFindingAbout {
-  readonly kind: Exclude<UsageSubject, 'none'>;
+  readonly kind:
+    | Exclude<UsageSubject, 'none' | 'config-part'>
+    | ConfigPart['kind'];
   readonly name: string;
 }
 
@@ -84,7 +90,7 @@ const subjectFits = (parts: UsageFindingParts): boolean => {
   switch (USAGE_DETECTOR_RULES[parts.detector].subject) {
     case 'none':
       return parts.subject === null;
-    case 'skill':
+    case 'config-part':
     case 'check':
     case 'tool':
     case 'memory':
@@ -308,8 +314,12 @@ export class UsageFinding implements UsageFindingParts {
   get about(): UsageFindingAbout | null {
     const kind = USAGE_DETECTOR_RULES[this.detector].subject;
 
-    return kind === 'none' || this.subject === null
-      ? null
+    if (kind === 'none' || this.subject === null) {
+      return null;
+    }
+
+    return kind === 'config-part'
+      ? partOfSubject(this.subject)
       : { kind, name: this.subject };
   }
 

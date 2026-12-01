@@ -218,6 +218,10 @@ import {
   type NoticesPort,
 } from '@work/application/ports/notices.port';
 import {
+  RUN_TOOL_USES,
+  type RunToolUsesPort,
+} from '@work/application/ports/run-tool-uses.port';
+import {
   TASK_HISTORY,
   type TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
@@ -288,8 +292,9 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: USAGE_RUNS,
-    inject: [STATION_RUN_USAGE],
-    useFactory: (runs: StationRunUsagePort) => new UsageRuns(runs),
+    inject: [STATION_RUN_USAGE, RUN_TOOL_USES],
+    useFactory: (runs: StationRunUsagePort, tools: RunToolUsesPort) =>
+      new UsageRuns(runs, tools),
   },
   {
     provide: HAND_OFFS,

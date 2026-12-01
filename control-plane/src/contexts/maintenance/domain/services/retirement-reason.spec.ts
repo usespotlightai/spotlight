@@ -28,6 +28,8 @@ const run = (index: number, accepted: boolean, reached: boolean): UsageRun => ({
   agentFingerprint: null,
   skills: [],
   skillsRead: [],
+  tools: [],
+  toolsUsed: [],
   memories: { briefed: reached ? ['memory_pnpm'] : [], duringRun: [] },
 });
 
