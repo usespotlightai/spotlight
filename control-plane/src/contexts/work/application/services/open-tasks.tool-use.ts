@@ -11,7 +11,11 @@ import type {
   OpenTaskReaderPort,
   OpenTaskReading,
 } from '@work/application/ports/open-task-reader.port';
-import { excerptOf } from '@work/application/rendering/excerpt';
+import {
+  exceeds,
+  excerptOf,
+  wholeOf,
+} from '@work/application/rendering/excerpt';
 import { InvalidToolInputError } from '@work/domain/exceptions/invalid-tool-input.error';
 import { UnknownStationError } from '@work/domain/exceptions/unknown-station.error';
 import { OPEN_TASKS } from '@work/domain/value-objects/built-in-tools';
@@ -30,15 +34,6 @@ interface Listed {
   readonly line: LineMap;
   readonly task: OpenTaskReading;
 }
-
-const wholeOf = (text: string | null): string | null => {
-  const trimmed = text?.trim();
-
-  return nonEmpty(trimmed) ? trimmed : null;
-};
-
-const cutShort = (text: string | null): boolean =>
-  Array.from(wholeOf(text) ?? '').length > EXCERPT_LENGTH;
 
 export class OpenTasksToolUse implements BuiltInToolUse {
   readonly tool = OPEN_TASKS;
@@ -76,7 +71,9 @@ export class OpenTasksToolUse implements BuiltInToolUse {
         listed.length > MAX_TASKS ||
         tasks.length < Math.min(listed.length, MAX_TASKS),
       ...(shown.some(
-        ({ task }) => cutShort(task.description) || cutShort(task.lastNote),
+        ({ task }) =>
+          exceeds(task.description, EXCERPT_LENGTH) ||
+          exceeds(task.lastNote, EXCERPT_LENGTH),
       ) && { next: CUT_SHORT }),
     };
   }
