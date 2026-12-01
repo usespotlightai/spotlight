@@ -24,6 +24,17 @@ const HARNESS = 'claude-code';
 
 const CLAUDE_SETTINGS = 'claude/settings.json';
 
+/**
+ * The pushes Claude Code may make without asking, for a station that names no profile. Without a profile Claude Code
+ * starts in its own default mode, where a model decides each command; it lets a rebased branch's force-push through on
+ * one run and refuses it on the next. Spotlight's git proxy is what keeps a run to its task's own branch, and to commits
+ * that are its own, so these are safe to allow outright, and a push anywhere else is still refused there.
+ */
+const OWN_BRANCH_PUSHES: readonly string[] = [
+  'Bash(git push --force-with-lease origin *)',
+  'Bash(git push --force-with-lease -u origin *)',
+];
+
 const TOOL: Readonly<Record<PermissionKind, string>> = {
   read: 'Read',
   edit: 'Edit',
@@ -59,7 +70,12 @@ export const claudeCodeProfile: ProfileTranslator = {
   native: 'json',
   lays: [CLAUDE_SETTINGS],
 
-  bare: () => [jsonFile(CLAUDE_SETTINGS, withClaudeMemoryHook({}))],
+  bare: () => [
+    jsonFile(
+      CLAUDE_SETTINGS,
+      withClaudeMemoryHook({ permissions: { allow: [...OWN_BRANCH_PUSHES] } }),
+    ),
+  ],
 
   translate(profile: HarnessSettings): TranslatedProfile {
     const lists: Lists = { allow: [], ask: [], deny: [] };
