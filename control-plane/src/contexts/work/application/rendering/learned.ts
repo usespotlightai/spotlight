@@ -13,7 +13,7 @@ const flat = (body: string): string => body.replace(/\s+/g, ' ').trim();
 
 const REMEMBERING = `When you learn something the next run should know and the code will not tell it — why an approach was taken or dropped, a trap in the environment, a correction from a person — propose it with \`${REMEMBER_COMMAND} --kind <kind> --body "…" [--scope <scope>] [--path <path>]\`, choosing the widest scope that is still true; a person approves it before the team stores it. Where you know what replaces a memory that is out of date, add \`--supersedes <handle>\`.`;
 
-const NOT_THIS_SANDBOX = `A memory outlives this sandbox and the line's setup. Do not propose what is true only until either changes, such as a tool the sandbox image lacks, a service that is down or a secret that is not set: say it in your note instead, so a person can fix the setup. A trap that comes with the code or the way the team works, such as a test that needs a container the setup starts, is worth remembering.`;
+const NOT_THIS_SANDBOX = `A memory outlives this sandbox and the line's setup. Do not propose a fact that is true only until one of them changes, such as a tool the sandbox image lacks, a service that is down or a secret that is not set. Write it in your note instead, so that a person can fix the setup. A trap that comes with the code or with how the team works is worth remembering, such as a test that needs a container that the setup starts.`;
 
 const FORGETTING = `Where one no longer applies and nothing replaces it, run \`${FORGET_COMMAND} <handle> --because "…"\`; a person approves it before the team retires it.`;
 

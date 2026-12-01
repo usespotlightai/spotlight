@@ -107,7 +107,7 @@ var rememberHelp = help.Command{
 		{Name: "supersedes", Value: "<handle>", Usage: "The memory this one corrects, as M-12."},
 	},
 	Notes: []string{
-		"A memory outlives this sandbox and the line's setup. Do not propose what is true only until either changes, such as a tool the sandbox image lacks or a service that is down: say it in your handover note instead, so a person can fix the setup.",
+		"A memory outlives this sandbox and the line's setup. Do not propose a fact that is true only until one of them changes, such as a tool the sandbox image lacks or a service that is down. Write it in your handover note instead, so that a person can fix the setup.",
 	},
 	Examples: []help.Example{
 		{Command: `spotlight remember --kind environment --body "Integration tests need the queue container." --path test/integration`},
