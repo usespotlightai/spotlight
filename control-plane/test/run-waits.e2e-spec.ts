@@ -72,6 +72,7 @@ describe('why a queued run waits', () => {
       reason: 'no-pool-has-room',
       since: NOTED_AT,
       quiet: null,
+      resumesAt: null,
     });
   });
 
@@ -91,6 +92,7 @@ describe('why a queued run waits', () => {
       reason: 'hosts-pull',
       since: LATER,
       quiet: null,
+      resumesAt: null,
     });
   });
 
@@ -114,6 +116,7 @@ describe('why a queued run waits', () => {
       reason: 'no-pool-matches',
       since: LATER,
       quiet: null,
+      resumesAt: null,
     });
   });
 
@@ -141,6 +144,7 @@ describe('why a queued run waits', () => {
       reason: 'hosts-offline',
       since: NOTED_AT,
       quiet: { hosts: ['dev-host', 'ci-host'], since: NOTED_AT },
+      resumesAt: null,
     });
   });
 
