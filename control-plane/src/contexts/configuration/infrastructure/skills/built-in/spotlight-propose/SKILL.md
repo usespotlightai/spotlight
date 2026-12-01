@@ -34,6 +34,12 @@ when your station has that tool. To make it wait for this task, name this
 task's id. The new task then waits in Backlog and starts by itself when each
 is completed.
 
+Proposals that do not wait for each other run at the same time, and none of
+them sees what the others do. Where two of them make the same kind of choice,
+such as an error message, a flag, a name or the shape of a response, decide it
+once and write it, in the same words, in the description of each, so that
+their changes agree when they are merged.
+
 When a new proposal takes the place of earlier ones, name each with
 `--replaces <number>`.
 

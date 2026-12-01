@@ -183,6 +183,12 @@ describe('ChatBriefing', () => {
     expect(briefed).toContain('Read its history first.');
   });
 
+  it('asks for the choices that tasks of one plan share to be written in each of them', () => {
+    expect(brief(started())).toContain(
+      'decide it once and write it, in the same words, in the description of each',
+    );
+  });
+
   it('says nothing of a target station where none was shared', () => {
     expect(brief(started())).not.toContain('spotlight history --line');
   });

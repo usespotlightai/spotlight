@@ -16,8 +16,14 @@ const readSkill = (folder: string, text: string) =>
 
 const HANDING_OVER = 'spotlight-handover';
 const OPENING_PULL_REQUESTS = 'spotlight-pull-request';
+const PROPOSING_TASKS = 'spotlight-propose';
 const USING_TOOLS = 'spotlight-tools';
-const BUILT_IN_SKILL_KEYS = [HANDING_OVER, OPENING_PULL_REQUESTS, USING_TOOLS];
+const BUILT_IN_SKILL_KEYS = [
+  HANDING_OVER,
+  OPENING_PULL_REQUESTS,
+  PROPOSING_TASKS,
+  USING_TOOLS,
+];
 
 describe('BuiltInSkillFiles', () => {
   const builtIn = new BuiltInSkillFiles(BUILT_IN_SKILL_KEYS);
@@ -46,6 +52,12 @@ describe('BuiltInSkillFiles', () => {
 
     expect(instructions).toContain('\n## Opening a pull request');
     expect(instructions).toContain('spotlight tools call pull-request --title');
+  });
+
+  it('asks for the choices that proposals running at the same time share to be written in each of them', () => {
+    expect(instructionsOf(PROPOSING_TASKS)).toContain(
+      'decide it\nonce and write it, in the same words, in the description of each',
+    );
   });
 
   it('says how to write a handover note, and leaves what a run must do to its briefing', () => {
