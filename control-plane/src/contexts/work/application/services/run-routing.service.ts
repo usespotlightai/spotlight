@@ -1,6 +1,7 @@
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { PullRequestChecksPort } from '@work/application/ports/pull-request-checks.port';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { handedToRun } from '@work/application/services/handed-to-run';
@@ -9,6 +10,7 @@ import { HandoverFor } from '@work/domain/services/handover-for';
 import { Placement } from '@work/domain/services/placement';
 import { routeAfterRun } from '@work/domain/services/route-after-run';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
+import type { PullRequestChecks } from '@work/domain/value-objects/pull-request-checks.vo';
 import { ResolvedHandover } from '@work/domain/value-objects/resolved-handover.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 
@@ -28,7 +30,19 @@ export class RunRouting {
     private readonly placements: TaskPlacementsPort,
     private readonly dispatch: TaskDispatching,
     private readonly clock: ClockPort,
+    private readonly checks: PullRequestChecksPort,
   ) {}
+
+  private async checksBeforeDone(
+    handover: ResolvedHandover,
+    task: Task,
+  ): Promise<readonly PullRequestChecks[]> {
+    const open = task.openPullRequests;
+
+    return handover.kind === 'done' && open.length > 0
+      ? this.checks.onHeads(task.workspaceId, open)
+      : [];
+  }
 
   private newNoteOf(
     handover: ResolvedHandover,
@@ -61,7 +75,11 @@ export class RunRouting {
     line: LineMap | null,
     run: RunId,
   ): Promise<Task> {
-    const handover = HandoverFor.finishing(given, task.abandonedPullRequests);
+    const handover = HandoverFor.finishing(
+      given,
+      task.abandonedPullRequests,
+      await this.checksBeforeDone(given, task),
+    );
     const newNote = this.newNoteOf(handover, line, run);
     const routing = routeAfterRun(handover, line, task);
 

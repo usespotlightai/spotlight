@@ -23,10 +23,13 @@ interface CheckRunDto {
   readonly url: string | null;
 }
 
-export interface HeadChecksDto {
+export interface HeadStateDto {
   readonly commit: string;
   readonly state: HeadChecksState;
   readonly checks: readonly CheckRunDto[];
+}
+
+export interface HeadChecksDto extends HeadStateDto {
   readonly failed: readonly FailedCheckDto[];
 }
 
@@ -37,6 +40,12 @@ export interface CheckRunsPort {
     workspaceId: WorkspaceId,
     pullRequest: PullRequestUrl,
   ): Promise<HeadChecksDto>;
+
+  /** The state of the checks on the head commit of a pull request, without the steps and logs of the failed ones. */
+  headState(
+    workspaceId: WorkspaceId,
+    pullRequest: PullRequestUrl,
+  ): Promise<HeadStateDto>;
 
   failedInSuite(
     workspaceId: WorkspaceId,

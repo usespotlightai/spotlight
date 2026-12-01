@@ -196,6 +196,41 @@ describe('GitHubCheckRuns', () => {
 
       expect(read).toMatchObject({ state: 'none', checks: [], failed: [] });
     });
+
+    it('reads only the state of the head, without the step or log of a failed check', async () => {
+      headWith([
+        {
+          id: 11,
+          name: 'api / test',
+          status: 'completed',
+          conclusion: 'failure',
+          app: { slug: 'github-actions' },
+        },
+        {
+          id: 12,
+          name: 'web / test',
+          status: 'completed',
+          conclusion: 'success',
+        },
+      ]);
+
+      const read = await new GitHubCheckRuns(access).headState(
+        WORKSPACE,
+        PULL_REQUEST,
+      );
+
+      expect(read).toEqual({
+        commit: 'abc123',
+        state: 'failing',
+        checks: [
+          expect.objectContaining({ name: 'api / test', state: 'failed' }),
+          expect.objectContaining({ name: 'web / test', state: 'passed' }),
+        ],
+      });
+      expect(requested.some((url) => url.includes('/actions/jobs/'))).toBe(
+        false,
+      );
+    });
   });
 
   describe('the failed checks on a pull request', () => {

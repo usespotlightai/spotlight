@@ -70,6 +70,7 @@ const using = (
     onHead: vi.fn(
       async (_workspaceId: WorkspaceId, _pullRequest: PullRequestUrl) => FAILED,
     ),
+    headState: vi.fn(),
     failedInSuite: vi.fn(),
   } satisfies CheckRunsPort;
   const tasks = partial<TaskLookupReaderPort>({

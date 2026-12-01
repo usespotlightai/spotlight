@@ -4352,6 +4352,17 @@ export type SendMessageRequestDto = {
   draftGeneration?: number | null;
 };
 
+export type TaskPullRequestChecksResponseDto = {
+  /**
+   * Where the checks on the head commit stand: passing once all passed, pending while any has not finished, failing once any failed, cancelled when a check was cancelled and none failed, or none while GitHub reports no check
+   */
+  state: 'passing' | 'pending' | 'failing' | 'cancelled' | 'none';
+  /**
+   * The names of the checks that failed on the head commit
+   */
+  failed: Array<string>;
+};
+
 export type TaskPullRequestResponseDto = {
   url: string;
   /**
@@ -4377,6 +4388,10 @@ export type TaskPullRequestResponseDto = {
    * When the pull request last changed on GitHub
    */
   updatedAt: string | null;
+  /**
+   * The checks on the head commit, read from GitHub while the pull request is open; null once it is merged or closed, or when GitHub would not report them
+   */
+  checks: TaskPullRequestChecksResponseDto | null;
 };
 
 export type TaskRunResponseDto = {

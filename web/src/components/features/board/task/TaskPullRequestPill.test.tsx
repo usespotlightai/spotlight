@@ -15,6 +15,7 @@ const PULL_REQUEST: TaskPullRequest = {
   deletions: 64786,
   changedFiles: 105,
   updatedAt: '2026-11-21T16:00:00.000Z',
+  checks: null,
 };
 
 describe('TaskPullRequestPill', () => {
@@ -26,6 +27,24 @@ describe('TaskPullRequestPill', () => {
         name: 'Pull request 770 in acme/api, merged',
       }),
     ).toHaveAttribute('href', PULL_REQUEST.url);
+  });
+
+  it('says in its name that checks fail on the head', () => {
+    render(
+      <TaskPullRequestPill
+        pullRequest={{
+          ...PULL_REQUEST,
+          state: 'open',
+          checks: { state: 'failing', failed: ['api / test'] },
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByRole('link', {
+        name: 'Pull request 770 in acme/api, open, checks failing',
+      }),
+    ).toHaveAttribute('data-checks', 'failing');
   });
 
   it('shows the pull request card while you hover the pill', async () => {

@@ -13245,6 +13245,37 @@
           "body"
         ]
       },
+      "TaskPullRequestChecksResponseDto": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "passing",
+              "pending",
+              "failing",
+              "cancelled",
+              "none"
+            ],
+            "example": "failing",
+            "description": "Where the checks on the head commit stand: passing once all passed, pending while any has not finished, failing once any failed, cancelled when a check was cancelled and none failed, or none while GitHub reports no check"
+          },
+          "failed": {
+            "example": [
+              "api / test"
+            ],
+            "description": "The names of the checks that failed on the head commit",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "state",
+          "failed"
+        ]
+      },
       "TaskPullRequestResponseDto": {
         "type": "object",
         "properties": {
@@ -13303,6 +13334,16 @@
             "nullable": true,
             "example": "2026-11-21T10:00:00.000Z",
             "description": "When the pull request last changed on GitHub"
+          },
+          "checks": {
+            "nullable": true,
+            "description": "The checks on the head commit, read from GitHub while the pull request is open; null once it is merged or closed, or when GitHub would not report them",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskPullRequestChecksResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -13314,7 +13355,8 @@
           "additions",
           "deletions",
           "changedFiles",
-          "updatedAt"
+          "updatedAt",
+          "checks"
         ]
       },
       "TaskRunResponseDto": {

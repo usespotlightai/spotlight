@@ -116,6 +116,7 @@ const hooks = (
   });
   const checkRuns = {
     onHead: vi.fn(),
+    headState: vi.fn(),
     failedInSuite: vi.fn(over.failedInSuite ?? (async () => [BUILD_FAILED])),
   } satisfies CheckRunsPort;
   const visibilities = { record: vi.fn(async () => {}) };

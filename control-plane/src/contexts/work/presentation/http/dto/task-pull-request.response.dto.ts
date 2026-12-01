@@ -1,9 +1,34 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  TASK_PULL_REQUEST_CHECKS_STATES,
   TASK_PULL_REQUEST_STATE_NAMES,
+  type TaskPullRequestChecksDto,
   type TaskPullRequestDto,
   type TaskPullRequestState,
 } from '@work/application/dto/task-pull-request.dto';
+
+export class TaskPullRequestChecksResponseDto {
+  @ApiProperty({
+    enum: TASK_PULL_REQUEST_CHECKS_STATES,
+    example: 'failing',
+    description:
+      'Where the checks on the head commit stand: passing once all passed, pending while any has not finished, failing once any failed, cancelled when a check was cancelled and none failed, or none while GitHub reports no check',
+  })
+  readonly state: TaskPullRequestChecksDto['state'];
+
+  @ApiProperty({
+    type: String,
+    isArray: true,
+    example: ['api / test'],
+    description: 'The names of the checks that failed on the head commit',
+  })
+  readonly failed: string[];
+
+  constructor({ state, failed }: TaskPullRequestChecksDto) {
+    this.state = state;
+    this.failed = [...failed];
+  }
+}
 
 export class TaskPullRequestResponseDto {
   @ApiProperty({ example: 'https://github.com/acme/api/pull/42' })
@@ -59,7 +84,15 @@ export class TaskPullRequestResponseDto {
   })
   readonly updatedAt: string | null;
 
-  constructor({ url, summary }: TaskPullRequestDto) {
+  @ApiProperty({
+    type: TaskPullRequestChecksResponseDto,
+    nullable: true,
+    description:
+      'The checks on the head commit, read from GitHub while the pull request is open; null once it is merged or closed, or when GitHub would not report them',
+  })
+  readonly checks: TaskPullRequestChecksResponseDto | null;
+
+  constructor({ url, summary, checks }: TaskPullRequestDto) {
     this.url = url;
     this.state = summary?.state ?? null;
     this.title = summary?.title ?? null;
@@ -69,5 +102,6 @@ export class TaskPullRequestResponseDto {
     this.deletions = summary?.deletions ?? null;
     this.changedFiles = summary?.changedFiles ?? null;
     this.updatedAt = summary?.updatedAt.toISOString() ?? null;
+    this.checks = checks ? new TaskPullRequestChecksResponseDto(checks) : null;
   }
 }

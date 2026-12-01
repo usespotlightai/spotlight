@@ -139,6 +139,7 @@ import {
 } from '@work/domain/value-objects/proposal-origin.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
+import { PullRequestChecks } from '@work/domain/value-objects/pull-request-checks.vo';
 import { PullRequestTitle } from '@work/domain/value-objects/pull-request-title.vo';
 import { PushedHead } from '@work/domain/value-objects/pushed-head.vo';
 import { Reaction } from '@work/domain/value-objects/reaction.vo';
@@ -226,6 +227,7 @@ export const WORK_PAYLOAD_TYPES = [
   NoteMove,
   ReviewedPullRequest,
   OwnedPullRequest,
+  PullRequestChecks,
   PushedHead,
   PullRequestTitle,
   CiSetup,

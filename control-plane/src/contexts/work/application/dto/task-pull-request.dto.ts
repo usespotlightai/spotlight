@@ -1,3 +1,8 @@
+import {
+  PULL_REQUEST_CHECKS_STATES,
+  type PullRequestChecksState,
+} from '@work/domain/value-objects/pull-request-checks.vo';
+
 export const TASK_PULL_REQUEST_STATE_NAMES = [
   'draft',
   'open',
@@ -19,7 +24,15 @@ export interface TaskPullRequestSummary {
   readonly updatedAt: Date;
 }
 
+export const TASK_PULL_REQUEST_CHECKS_STATES = PULL_REQUEST_CHECKS_STATES;
+
+export interface TaskPullRequestChecksDto {
+  readonly state: PullRequestChecksState;
+  readonly failed: readonly string[];
+}
+
 export interface TaskPullRequestDto {
   readonly url: string;
   readonly summary: TaskPullRequestSummary | null;
+  readonly checks: TaskPullRequestChecksDto | null;
 }
