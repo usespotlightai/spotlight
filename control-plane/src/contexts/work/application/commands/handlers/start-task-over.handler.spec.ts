@@ -167,7 +167,7 @@ describe('StartTaskOverHandler', () => {
     expect(saved?.awaitingReview).toBe(false);
   });
 
-  it('leaves retiring the old sandbox to after the task is saved, through the event it records', async () => {
+  it('saves the event that replaces the old sandbox in the same transaction', async () => {
     await startOver(waiting());
 
     expect(

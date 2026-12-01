@@ -37,7 +37,10 @@ const retiring = (
           keepsNoLiveWorkingCopy: input.task?.keepsNoLiveWorkingCopy ?? false,
         });
   const tasks = partial<TaskRepository>({ find: vi.fn(async () => task) });
-  const sandboxes: SandboxRetirementPort = { retire: vi.fn(async () => {}) };
+  const sandboxes: SandboxRetirementPort = {
+    retire: vi.fn(async () => {}),
+    replace: vi.fn(async () => {}),
+  };
 
   return { handler: new RetireTaskSandbox(tasks, sandboxes), sandboxes };
 };
@@ -81,11 +84,12 @@ describe('RetireTaskSandbox', () => {
     );
   });
 
-  it('retires the sandbox of a task started over, so its fresh run opens one in the line’s current image', async () => {
+  it('replaces the sandbox of a task started over at once, so its fresh run opens one in the line’s current image', async () => {
     const { handler, sandboxes } = retiring();
 
     await handler.onStartedOver(new TaskStartedOver(TASK, WORKSPACE));
 
-    expect(sandboxes.retire).toHaveBeenCalledWith(WORKSPACE.value, KEY);
+    expect(sandboxes.replace).toHaveBeenCalledWith(WORKSPACE.value, KEY);
+    expect(sandboxes.retire).not.toHaveBeenCalled();
   });
 });

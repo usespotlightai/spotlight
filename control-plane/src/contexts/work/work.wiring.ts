@@ -64,6 +64,7 @@ import { publicUrlOf } from '@platform/config/env';
 import type { Env } from '@platform/config/env.schema';
 import { bindCommandHandler } from '@platform/cqrs/bind-command-handler';
 import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
+import { EventProjections } from '@platform/events/event-projections';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import { IntegrationEventMappers } from '@platform/events/integration-event-mappers';
 import { PayloadTypes } from '@platform/events/payload-types';
@@ -736,6 +737,7 @@ import { S3Readiness } from '@work/infrastructure/storage/s3-readiness';
 import { HashedTraceParent } from '@work/infrastructure/tracing/hashed-trace-parent';
 import { TaskDraftCollab } from '@work/presentation/collab/task-draft.collab';
 import { workStationSubscribers } from '@work/presentation/events/work-stations.subscribers';
+import { workProjections } from '@work/presentation/events/work.projections';
 import { workSubscribers } from '@work/presentation/events/work.subscribers';
 import { AttachmentController } from '@work/presentation/http/controllers/attachment.controller';
 import { ChatController } from '@work/presentation/http/controllers/chat.controller';
@@ -2112,6 +2114,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       IntegrationEventMappers,
       ChangeNotices,
       EventSubscribers,
+      EventProjections,
       ID_GENERATOR,
       CLOCK,
       CreateTaskFromProposal,
@@ -2151,6 +2154,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       mappers: IntegrationEventMappers,
       changeNotices: ChangeNotices,
       subscribers: EventSubscribers,
+      projections: EventProjections,
       ids: IdGeneratorPort,
       clock: ClockPort,
       acceptances: CreateTaskFromProposal,
@@ -2188,6 +2192,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       types.register('work', WORK_PAYLOAD_TYPES);
       mappers.register(WORK_EVENT_MAPPERS);
       changeNotices.register(WORK_CHANGE_NOTICES);
+      const taskSandbox = new RetireTaskSandbox(tasks, retirement);
+      projections.register(workProjections(taskSandbox));
       subscribers.register([
         ...workSubscribers({
           handOver: new HandOver(tasks, lines, routing, journals, readings),
@@ -2254,7 +2260,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
           ),
           deletedTaskProposals: new DeleteTaskProposals(proposalSets),
           taskDraft: new DeleteTaskDraft(draftStates),
-          taskSandbox: new RetireTaskSandbox(tasks, retirement),
+          taskSandbox,
           chatSandbox: new RetireChatSandbox(chats, retirement),
           toolUsedHooks,
           notices,

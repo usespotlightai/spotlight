@@ -3536,7 +3536,7 @@ describe('Task started over on the line’s current configuration', () => {
     ).toEqual([RUN]);
   });
 
-  it('records that it started over, so its old sandbox retires once the task is saved', () => {
+  it('records that it started over, so its old sandbox takes no next run', () => {
     const waiting = asking();
     waiting.pullEvents();
 

@@ -25,8 +25,12 @@ export class RetireTaskSandbox {
     await this.retire(event.workspaceId, event.taskId);
   }
 
+  // Runs in the transaction that saves the task, so the old sandbox can never take the fresh run, and a rollback keeps it. Its host tears it down only after the commit.
   async onStartedOver(event: TaskStartedOver): Promise<void> {
-    await this.retire(event.workspaceId, event.taskId);
+    await this.sandboxes.replace(
+      event.workspaceId.value,
+      WorkRequesters.taskWorkingCopyKey(event.taskId),
+    );
   }
 
   private retire(workspaceId: WorkspaceId, taskId: TaskId): Promise<void> {
