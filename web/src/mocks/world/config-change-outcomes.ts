@@ -48,6 +48,28 @@ export const WORSE_MEASURES: readonly ChangeMeasureOutcomeResponseDto[] = [
     runsAfter: 7,
     likeWithLike: true,
   },
+  {
+    measure: 'asked-a-person-rate',
+    before: 0.03,
+    after: 0.9,
+    difference: { estimate: 0.87, low: 0.67, high: 1 },
+    verdict: 'worse',
+    currency: null,
+    runsBefore: 30,
+    runsAfter: 10,
+    likeWithLike: true,
+  },
+  {
+    measure: 'run-time',
+    before: 20_000,
+    after: 264_000,
+    difference: { estimate: 244_000, low: 198_000, high: 290_000 },
+    verdict: 'worse',
+    currency: null,
+    runsBefore: 30,
+    runsAfter: 10,
+    likeWithLike: true,
+  },
 ];
 
 export const UNCOMPARED_MEASURES: readonly ChangeMeasureOutcomeResponseDto[] =

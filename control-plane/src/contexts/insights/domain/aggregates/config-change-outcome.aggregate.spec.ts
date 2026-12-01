@@ -94,6 +94,8 @@ const runAt = (
   sentBackOrHeld: shape.sentBack ?? false,
   accepted: !(shape.sentBack ?? false),
   cost: { amount: 1, currency: 'USD' },
+  asked: false,
+  runTimeMs: 20_000,
 });
 
 const afterRuns = (
@@ -592,6 +594,46 @@ describe('ConfigChangeOutcome', () => {
           measures: closed.closing?.measures.slice(1) ?? [],
         },
       }),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('rehydrates an outcome closed before the newer measures, with only the measures it had, in their order', () => {
+    const closed = opened().measured(
+      sampleOf({
+        before: beforeRuns(30),
+        after: afterRuns(OUTCOME_WINDOW_RUNS),
+      }),
+      AT,
+    );
+    const measures = present(closed.closing).measures;
+    const parts = {
+      remeasureAt: null,
+      id: closed.id,
+      station,
+      change,
+      link: { pullRequest: null, commit: null, lookups: 0, job: null },
+      collected: OUTCOME_WINDOW_RUNS,
+      version: 3,
+    };
+    const closedWith = (kept: typeof measures) =>
+      ConfigChangeOutcome.rehydrate({
+        ...parts,
+        closing: { at: AT, window: 'closed', measures: kept },
+      });
+
+    expect(measures.map((each) => each.measure)).toEqual([
+      'follow-ups-per-run',
+      'sent-back-or-held-rate',
+      'cost-per-accepted-run',
+      'asked-a-person-rate',
+      'run-time',
+    ]);
+    expect(closedWith(measures.slice(0, 3)).closing?.measures).toHaveLength(3);
+    expect(() => closedWith(measures.slice(0, 2))).toThrow(
+      InconsistentStateError,
+    );
+    expect(() =>
+      closedWith([...measures.slice(0, 3), ...measures.slice(4)]),
     ).toThrow(InconsistentStateError);
   });
 

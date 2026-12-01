@@ -46,7 +46,7 @@ export class ChangeMeasureOutcomeResponseDto {
   @ApiProperty({
     enum: CHANGE_MEASURES,
     description:
-      'Person messages on the task per run between the run end and the decision on it, the share of runs sent back or held as wrong, or the cost per accepted run. Lower is better for each',
+      'Person messages on the task per run between the run end and the decision on it, the share of runs sent back or held as wrong, the cost per accepted run, the share of runs that asked a person, or the run time in milliseconds from the start of a run to its end, with any wait for an answer. Lower is better for each. An outcome closed before a measure was added has none for it',
   })
   readonly measure: string;
 

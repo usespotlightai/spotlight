@@ -24,6 +24,8 @@ export interface MeasuredRun {
   readonly sentBackOrHeld: boolean;
   readonly accepted: boolean;
   readonly cost: Money | null;
+  readonly asked: boolean;
+  readonly runTimeMs: number;
 }
 
 export interface MeasureOutcome {
@@ -65,6 +67,11 @@ const READERS: Readonly<Record<ChangeMeasure, Reader>> = {
     numerator: run.cost?.amount ?? 0,
     denominator: run.accepted ? 1 : 0,
   }),
+  'asked-a-person-rate': (run) => ({
+    numerator: run.asked ? 1 : 0,
+    denominator: 1,
+  }),
+  'run-time': (run) => ({ numerator: run.runTimeMs, denominator: 1 }),
 };
 
 const sizedStrataOf = (

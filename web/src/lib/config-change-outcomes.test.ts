@@ -105,8 +105,28 @@ describe('config change outcomes', () => {
       ),
     ).toBe('$1.50');
     expect(
+      formatMeasureValue(measure({ measure: 'asked-a-person-rate' }), 0.9375),
+    ).toBe('94%');
+    expect(
+      formatMeasureValue(measure({ measure: 'run-time' }), 264_400.4),
+    ).toBe('4m 24s');
+    expect(
       formatMeasureValue(measure({ measure: 'follow-ups-per-run' }), null),
     ).toBe('–');
+  });
+
+  it('gives the interval of a run time difference in times', () => {
+    expect(
+      measureNote(
+        measure({
+          measure: 'run-time',
+          difference: { estimate: 244_000, low: -5_000, high: 250_000 },
+        }),
+        10,
+      ),
+    ).toBe(
+      'Difference: -5s to +4m 10s, 95% interval. 30 runs before and 10 after the change. Runs are compared by size.',
+    );
   });
 
   it('gives the interval and the runs compared, or why it compared nothing', () => {

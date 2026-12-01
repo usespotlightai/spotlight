@@ -4,6 +4,7 @@ import type {
   InsightsConfigChangeOutcomesResponseDto,
 } from '@/lib/api';
 import { spentIn } from '@/lib/inbox';
+import { formatDuration } from '@/lib/insights';
 import type { ChangeAt } from '@/lib/insights-changes';
 import { formatPercent } from '@/lib/percent';
 
@@ -21,6 +22,8 @@ const MEASURE_LABELS: Readonly<Record<ChangeMeasureName, string>> = {
   'follow-ups-per-run': 'Follow-ups per run',
   'sent-back-or-held-rate': 'Sent back or held',
   'cost-per-accepted-run': 'Cost per accepted run',
+  'asked-a-person-rate': 'Asked a person',
+  'run-time': 'Run time',
 };
 
 export type ShownVerdict = ChangeVerdict | 'not-compared';
@@ -60,7 +63,10 @@ const amountOf = (measure: ChangeMeasureOutcome, value: number): string => {
     case 'follow-ups-per-run':
       return value.toFixed(2);
     case 'sent-back-or-held-rate':
+    case 'asked-a-person-rate':
       return formatPercent(value);
+    case 'run-time':
+      return formatDuration(Math.round(value));
     case 'cost-per-accepted-run':
       return measure.currency === null
         ? value.toFixed(2)
@@ -101,7 +107,7 @@ export const windowLabel = (outcome: ConfigChangeOutcome): string =>
   `${outcome.collected} of ${outcome.windowRuns} runs`;
 
 export const OUTCOME_NOTE =
-  'Spotlight compares the first runs after the change that a person accepted, sent back or held as wrong, with the runs before it. It gives a verdict for each measure when the window is full.';
+  'Spotlight compares the first runs after the change that a person accepted, sent back or held as wrong, with the runs before it. It gives a verdict for each measure when the window is full. Run time is from the start of a run to its end, with the time it waited for an answer from a person.';
 
 export const SUPERSEDED_NOTE =
   'A newer config change took effect before the window was full. Spotlight gives no verdict for this change.';

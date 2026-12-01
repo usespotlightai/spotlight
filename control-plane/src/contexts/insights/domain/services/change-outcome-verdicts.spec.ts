@@ -14,6 +14,8 @@ interface Shape {
   readonly amount?: number | null;
   readonly currency?: string;
   readonly size?: RunSize | null;
+  readonly asked?: boolean;
+  readonly runTimeMs?: number;
 }
 
 let made = 0;
@@ -32,6 +34,8 @@ const run = (shape: Shape = {}): MeasuredRun => {
     accepted: !sentBack,
     cost:
       amount === null ? null : { amount, currency: shape.currency ?? 'USD' },
+    asked: shape.asked ?? false,
+    runTimeMs: shape.runTimeMs ?? 20_000,
   };
 };
 
@@ -77,6 +81,8 @@ describe('measureOutcomesOf', () => {
       'follow-ups-per-run',
       'sent-back-or-held-rate',
       'cost-per-accepted-run',
+      'asked-a-person-rate',
+      'run-time',
     ]);
   });
 
@@ -92,6 +98,8 @@ describe('measureOutcomesOf', () => {
       'follow-ups-per-run': 'better',
       'sent-back-or-held-rate': 'better',
       'cost-per-accepted-run': 'better',
+      'asked-a-person-rate': 'no-clear-difference',
+      'run-time': 'no-clear-difference',
     });
     expect(outcomeOf('cost-per-accepted-run', before, after)).toMatchObject({
       before: 2,
@@ -114,6 +122,8 @@ describe('measureOutcomesOf', () => {
       'follow-ups-per-run': 'worse',
       'sent-back-or-held-rate': 'worse',
       'cost-per-accepted-run': 'worse',
+      'asked-a-person-rate': 'no-clear-difference',
+      'run-time': 'no-clear-difference',
     });
   });
 
@@ -132,9 +142,47 @@ describe('measureOutcomesOf', () => {
       'follow-ups-per-run': 'no-clear-difference',
       'sent-back-or-held-rate': 'no-clear-difference',
       'cost-per-accepted-run': 'no-clear-difference',
+      'asked-a-person-rate': 'no-clear-difference',
+      'run-time': 'no-clear-difference',
     });
     expect(followUps.difference?.low).toBeLessThan(0);
     expect(followUps.difference?.high).toBeGreaterThan(0);
+  });
+
+  it('reads worse when runs start to ask a person and take longer, though no follow-up and no send-back says so', () => {
+    const before = runs(30, (at) => ({
+      asked: at === 0,
+      runTimeMs: 18_000 + (at % 5) * 1_000,
+    }));
+    const after = runs(10, (at) => ({
+      asked: at !== 0,
+      runTimeMs: 250_000 + (at % 3) * 10_000,
+    }));
+
+    expect(verdictsOf(before, after)).toEqual({
+      'follow-ups-per-run': 'no-clear-difference',
+      'sent-back-or-held-rate': 'no-clear-difference',
+      'cost-per-accepted-run': 'no-clear-difference',
+      'asked-a-person-rate': 'worse',
+      'run-time': 'worse',
+    });
+    expect(outcomeOf('asked-a-person-rate', before, after)).toMatchObject({
+      before: 1 / 30,
+      after: 0.9,
+      runsBefore: 30,
+      runsAfter: 10,
+    });
+    expect(outcomeOf('run-time', before, after).after).toBeCloseTo(259_000);
+  });
+
+  it('reads better when fewer runs ask a person and runs take less time', () => {
+    const before = runs(30, () => ({ asked: true, runTimeMs: 300_000 }));
+    const after = runs(10, () => ({ asked: false, runTimeMs: 30_000 }));
+
+    expect(verdictsOf(before, after)).toMatchObject({
+      'asked-a-person-rate': 'better',
+      'run-time': 'better',
+    });
   });
 
   it('brackets the difference with its bootstrap interval, the same each time it is read', () => {

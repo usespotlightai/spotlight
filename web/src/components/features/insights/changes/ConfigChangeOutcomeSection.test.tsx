@@ -61,6 +61,32 @@ describe('ConfigChangeOutcomeSection', () => {
     ).toHaveTextContent('$1.80$1.20Better');
   });
 
+  it('shows the share of runs that asked a person and the run time, with their verdicts', () => {
+    answer.current = queried({ outcomes: [outcome] });
+    shown();
+
+    const table = screen.getByRole('table', { name: 'Outcome of the change' });
+
+    expect(
+      within(table).getByRole('row', { name: /Asked a person/ }),
+    ).toHaveTextContent('3%90%Worse');
+    expect(
+      within(table).getByRole('row', { name: /Run time/ }),
+    ).toHaveTextContent('20s4m 24sWorse');
+  });
+
+  it('shows only the measures an older outcome has', () => {
+    answer.current = queried({
+      outcomes: [{ ...outcome, measures: WORSE_MEASURES.slice(0, 3) }],
+    });
+    shown();
+
+    const table = screen.getByRole('table', { name: 'Outcome of the change' });
+
+    expect(within(table).getAllByRole('row')).toHaveLength(4);
+    expect(within(table).queryByText('Asked a person')).toBeNull();
+  });
+
   it('shows how many runs it collected while the window is open', () => {
     answer.current = queried({
       outcomes: [

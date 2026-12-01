@@ -13,6 +13,8 @@ const MEASURE_LABELS: Readonly<Record<ChangeMeasure, string>> = {
   'follow-ups-per-run': 'Follow-ups per run',
   'sent-back-or-held-rate': 'Sent back or held',
   'cost-per-accepted-run': 'Cost per accepted run',
+  'asked-a-person-rate': 'Asked a person',
+  'run-time': 'Run time',
 };
 
 const VERDICT_LABELS: Readonly<Record<ChangeVerdict, string>> = {
@@ -24,6 +26,32 @@ const VERDICT_LABELS: Readonly<Record<ChangeVerdict, string>> = {
 const signed = (value: string, raw: number): string =>
   raw > 0 ? `+${value}` : value;
 
+const SIXTY = 60;
+
+const lengthOf = (seconds: number): string => {
+  const minutes = Math.floor(seconds / SIXTY);
+  const hours = Math.floor(minutes / SIXTY);
+
+  if (minutes === 0) {
+    return `${seconds}s`;
+  }
+  if (hours === 0) {
+    return seconds % SIXTY === 0
+      ? `${minutes}m`
+      : `${minutes}m ${seconds % SIXTY}s`;
+  }
+
+  return minutes % SIXTY === 0 ? `${hours}h` : `${hours}h ${minutes % SIXTY}m`;
+};
+
+const timeOf = (ms: number): string => {
+  const seconds = Math.round(Math.abs(ms) / 1000);
+
+  return ms < 0 && seconds > 0 ? `-${lengthOf(seconds)}` : lengthOf(seconds);
+};
+
+const percentOf = (value: number): string => `${Math.round(value * 100)}%`;
+
 const amountOf = (
   outcome: MeasureOutcome,
   value: number,
@@ -32,12 +60,17 @@ const amountOf = (
   switch (outcome.measure) {
     case 'follow-ups-per-run':
       return sign ? signed(value.toFixed(2), value) : value.toFixed(2);
-    case 'sent-back-or-held-rate': {
-      const shown = `${Math.round(value * 100)}%`;
+    case 'sent-back-or-held-rate':
+    case 'asked-a-person-rate': {
+      const shown = percentOf(value);
       return sign ? signed(shown, value) : shown;
     }
     case 'cost-per-accepted-run': {
       const shown = `${value.toFixed(2)}${outcome.currency === null ? '' : ` ${outcome.currency}`}`;
+      return sign ? signed(shown, value) : shown;
+    }
+    case 'run-time': {
+      const shown = timeOf(value);
       return sign ? signed(shown, value) : shown;
     }
   }

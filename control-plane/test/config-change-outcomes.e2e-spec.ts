@@ -477,6 +477,18 @@ describe('the outcome of a station config change (e2e)', () => {
             difference: null,
             verdict: null,
           }),
+          expect.objectContaining({
+            measure: 'asked-a-person-rate',
+            before: 0,
+            after: 0,
+            verdict: 'no-clear-difference',
+          }),
+          expect.objectContaining({
+            measure: 'run-time',
+            before: 2 * MINUTE,
+            after: 2 * MINUTE,
+            verdict: 'no-clear-difference',
+          }),
         ],
       }),
     ]);

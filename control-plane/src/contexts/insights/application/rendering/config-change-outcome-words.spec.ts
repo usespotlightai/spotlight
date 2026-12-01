@@ -163,6 +163,51 @@ describe('config change outcome words', () => {
     expect(comment).toContain('| Sent back or held | 10% | 60% |\n');
   });
 
+  it('comments and points out runs that ask a person and take longer, in plain shares and times', () => {
+    const asking = closedWith([
+      measured({ measure: 'follow-ups-per-run', before: 0, after: 0 }),
+      measured({ measure: 'sent-back-or-held-rate', before: 0, after: 0 }),
+      measured({
+        measure: 'cost-per-accepted-run',
+        before: 0.1,
+        after: 0.15,
+        currency: 'USD',
+        difference: { estimate: 0.05, low: 0.02, high: 0.07 },
+        verdict: 'worse',
+      }),
+      measured({
+        measure: 'asked-a-person-rate',
+        before: 0,
+        after: 0.9,
+        difference: { estimate: 0.9, low: 0.7, high: 1 },
+        verdict: 'worse',
+      }),
+      measured({
+        measure: 'run-time',
+        before: 20_000,
+        after: 264_400,
+        difference: { estimate: 244_400, low: 200_000, high: 3_725_000 },
+        verdict: 'worse',
+      }),
+    ]);
+
+    const comment = outcomesCommentOf([
+      { outcome: asking, stationName: 'Code Review' },
+    ]);
+
+    expect(comment).toContain(
+      '| Asked a person | 0% | 90% | +70% to +100% | Worse |',
+    );
+    expect(comment).toContain(
+      '| Run time | 20s | 4m 24s | +3m 20s to +1h 2m | Worse |',
+    );
+    expect(worsePointsOf(asking)).toEqual([
+      'Cost per accepted run: 0.10 USD before, 0.15 USD after.',
+      'Asked a person: 0% before, 90% after.',
+      'Run time: 20s before, 4m 24s after.',
+    ]);
+  });
+
   it('names the pull request in the headline and gives the numbers of each worse measure only', () => {
     expect(worseHeadlineOf(closed, 'Build')).toBe(
       'The Build station got worse after its config change in acme/config#7',

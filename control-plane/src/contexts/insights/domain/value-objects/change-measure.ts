@@ -1,7 +1,13 @@
-export const CHANGE_MEASURES = [
+export const FIRST_CHANGE_MEASURES = [
   'follow-ups-per-run',
   'sent-back-or-held-rate',
   'cost-per-accepted-run',
+] as const;
+
+export const CHANGE_MEASURES = [
+  ...FIRST_CHANGE_MEASURES,
+  'asked-a-person-rate',
+  'run-time',
 ] as const;
 
 export type ChangeMeasure = (typeof CHANGE_MEASURES)[number];

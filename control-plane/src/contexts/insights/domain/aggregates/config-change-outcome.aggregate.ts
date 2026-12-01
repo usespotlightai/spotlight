@@ -15,6 +15,7 @@ import {
 import {
   CHANGE_MEASURES,
   type ClosedWindow,
+  FIRST_CHANGE_MEASURES,
   type OutcomeWindow,
 } from '@insights/domain/value-objects/change-measure';
 import type { ConfigChangeOutcomeId } from '@insights/domain/value-objects/config-change-outcome-id.vo';
@@ -149,14 +150,14 @@ const consistent = (parts: OutcomeParts): OutcomeParts => {
   }
   if (
     closing !== null &&
-    (closing.measures.length !== CHANGE_MEASURES.length ||
-      !CHANGE_MEASURES.every(
-        (measure, at) => closing.measures[at]?.measure === measure,
+    (closing.measures.length < FIRST_CHANGE_MEASURES.length ||
+      !closing.measures.every(
+        (each, at) => CHANGE_MEASURES[at] === each.measure,
       ))
   ) {
     throw new InconsistentStateError(
       'config change outcome',
-      'closes with one outcome for each measure',
+      'closes with one outcome for each measure it had when it closed, in their order',
     );
   }
   if (
