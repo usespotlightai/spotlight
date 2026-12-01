@@ -8312,11 +8312,15 @@ export type ChangeMeasureOutcomeResponseDto = {
    */
   verdict: 'better' | 'worse' | 'no-clear-difference' | null;
   /**
+   * Why the measure has no verdict: fewer than 10 counted runs before or after the change, costs in different currencies, no accepted run to price on one side, or a newer change that took effect before the window was full. None where it has a verdict
+   */
+  uncompared: 'few-runs-before' | 'few-runs-after' | 'mixed-currencies' | 'no-accepted-run' | 'superseded' | null;
+  /**
    * The currency of a cost; none for the other measures
    */
   currency: string | null;
   /**
-   * Runs before the change that count for the measure, at most the last 30
+   * Runs the change is compared with that count for the measure, at most the last 30
    */
   runsBefore: number;
   /**
@@ -8361,6 +8365,10 @@ export type ConfigChangeOutcomeResponseDto = {
    * When the window closed or a newer change superseded it; none while it collects
    */
   closedAt: string | null;
+  /**
+   * The runs the runs after the change are compared with: the last 30 runs on the config before the change, or, where those are fewer than 10 and the change brings back a config that ran earlier, the last 30 earlier runs on that config. None while it collects
+   */
+  baseline: 'previous-config' | 'restored-config' | null;
   /**
    * One outcome for each measure once the window is closed or superseded; none while it collects
    */

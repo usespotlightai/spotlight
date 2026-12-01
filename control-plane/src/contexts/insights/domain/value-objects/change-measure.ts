@@ -20,6 +20,23 @@ export const CHANGE_VERDICTS = [
 
 export type ChangeVerdict = (typeof CHANGE_VERDICTS)[number];
 
+export const OUTCOME_BASELINES = [
+  'previous-config',
+  'restored-config',
+] as const;
+
+export type OutcomeBaseline = (typeof OUTCOME_BASELINES)[number];
+
+export const UNCOMPARED_CAUSES = [
+  'few-runs-before',
+  'few-runs-after',
+  'mixed-currencies',
+  'no-accepted-run',
+  'superseded',
+] as const;
+
+export type UncomparedCause = (typeof UNCOMPARED_CAUSES)[number];
+
 export const OUTCOME_WINDOWS = ['collecting', 'closed', 'superseded'] as const;
 
 export type OutcomeWindow = (typeof OUTCOME_WINDOWS)[number];
@@ -31,3 +48,6 @@ export const changeMeasureOf = (raw: string): ChangeMeasure | null =>
 
 export const changeVerdictOf = (raw: string): ChangeVerdict | null =>
   CHANGE_VERDICTS.find((each) => each === raw) ?? null;
+
+export const uncomparedCauseOf = (raw: string): UncomparedCause | null =>
+  UNCOMPARED_CAUSES.find((each) => each === raw) ?? null;

@@ -111,10 +111,24 @@ export class DrizzleConfigChangeRuns implements ConfigChangeRunsPort {
       )
       .orderBy(...descending)
       .limit(max);
+    const restored = await this.context.db
+      .select()
+      .from(runFact)
+      .where(
+        and(
+          configRuns,
+          countsForItsStation,
+          eq(runFact.agentFingerprint, at.change.after),
+          sql`${started} < ${startOf(change)}`,
+        ),
+      )
+      .orderBy(...descending)
+      .limit(max);
 
     return {
       after: facts(after),
       before: facts(before),
+      restored: facts(restored),
       superseded: next !== null,
     };
   }

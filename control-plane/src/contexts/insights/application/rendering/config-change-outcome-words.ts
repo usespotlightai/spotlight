@@ -92,13 +92,59 @@ export interface NamedOutcome {
   readonly stationName: string | null;
 }
 
+const comparedRunsOf = (outcome: ConfigChangeOutcome): number =>
+  Math.max(
+    0,
+    ...(outcome.closing?.measures ?? []).map((each) => each.runsBefore),
+  );
+
+const comparedWithOf = (outcome: ConfigChangeOutcome): string => {
+  const runs = comparedRunsOf(outcome);
+
+  return outcome.closing?.baseline === 'restored-config'
+    ? `This change brings back an earlier config. Spotlight compared them with ${runs} earlier runs on that config, because the config before ran too few runs.`
+    : `Spotlight compared them with ${runs} runs on the config before it.`;
+};
+
+const causeWordsOf = (outcome: MeasureOutcome): string => {
+  switch (outcome.uncompared) {
+    case 'few-runs-before':
+      return `only ${outcome.runsBefore} runs before the change can be compared, and a comparison needs ${OUTCOME_WINDOW_RUNS}.`;
+    case 'few-runs-after':
+      return `only ${outcome.runsAfter} runs after the change can be compared, and a comparison needs ${OUTCOME_WINDOW_RUNS}.`;
+    case 'mixed-currencies':
+      return 'the costs are in different currencies.';
+    case 'no-accepted-run':
+      return 'no run on one side was accepted, so there is no cost per accepted run.';
+    case 'superseded':
+      return 'a newer config change took effect before the window was full.';
+    case null:
+      return '';
+  }
+};
+
+const uncomparedLinesOf = (
+  measures: readonly MeasureOutcome[],
+): readonly string[] => {
+  const uncompared = measures.filter((each) => each.uncompared !== null);
+
+  return uncompared.length === 0
+    ? []
+    : [
+        '',
+        ...uncompared.map(
+          (each) =>
+            `- ${MEASURE_LABELS[each.measure]} is not compared: ${causeWordsOf(each)}`,
+        ),
+      ];
+};
+
 const closedSectionOf = ({ outcome, stationName }: NamedOutcome): string[] => {
   const measures = outcome.closing?.measures ?? [];
-  const runsBefore = Math.max(0, ...measures.map((each) => each.runsBefore));
   const likeWithLike = measures.some((each) => each.likeWithLike);
 
   return [
-    `${stationOf(stationName)} ran ${outcome.collected} runs on this config. Spotlight compared them with ${runsBefore} runs on the config before it.`,
+    `${stationOf(stationName)} ran ${outcome.collected} runs on this config. ${comparedWithOf(outcome)}`,
     '',
     '| Measure | Before | After | 95% interval of the difference | Verdict |',
     '| --- | --- | --- | --- | --- |',
@@ -106,6 +152,7 @@ const closedSectionOf = ({ outcome, stationName }: NamedOutcome): string[] => {
       (each) =>
         `| ${MEASURE_LABELS[each.measure]} | ${valueOf(each, each.before)} | ${valueOf(each, each.after)} | ${intervalOf(each)} | ${each.verdict === null ? 'Not compared' : VERDICT_LABELS[each.verdict]} |`,
     ),
+    ...uncomparedLinesOf(measures),
     '',
     likeWithLike
       ? 'Runs are compared by size, small with small and large with large.'
@@ -160,10 +207,16 @@ export const worseHeadlineOf = (
 
 export const worsePointsOf = (
   outcome: ConfigChangeOutcome,
-): readonly string[] =>
-  (outcome.closing?.measures ?? [])
+): readonly string[] => [
+  ...(outcome.closing?.measures ?? [])
     .filter((each) => each.verdict === 'worse')
     .map(
       (each) =>
         `${MEASURE_LABELS[each.measure]}: ${valueOf(each, each.before)} before, ${valueOf(each, each.after)} after.`,
-    );
+    ),
+  ...(outcome.closing?.baseline === 'restored-config'
+    ? [
+        `"Before" is ${comparedRunsOf(outcome)} earlier runs on the config that this change brings back.`,
+      ]
+    : []),
+];

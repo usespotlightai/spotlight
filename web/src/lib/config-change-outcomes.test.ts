@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type ChangeMeasureOutcome,
+  comparedWithNote,
   type ConfigChangeOutcome,
   type ConfigChangeOutcomes,
   formatMeasureValue,
   measureNote,
+  notComparedNote,
   outcomeOfChange,
   shownVerdictOf,
   verdictLabel,
@@ -19,6 +21,7 @@ const measure = (
   after: 0.6,
   difference: { estimate: 0.4, low: 0.1, high: 0.7 },
   verdict: 'worse',
+  uncompared: null,
   currency: null,
   runsBefore: 30,
   runsAfter: 10,
@@ -37,6 +40,7 @@ const outcome: ConfigChangeOutcome = {
   collected: 4,
   windowRuns: 10,
   closedAt: null,
+  baseline: null,
   measures: [],
 };
 
@@ -140,13 +144,54 @@ describe('config change outcomes', () => {
         measure({
           measure: 'follow-ups-per-run',
           difference: null,
+          verdict: null,
+          uncompared: 'few-runs-before',
           runsBefore: 6,
           likeWithLike: false,
         }),
         10,
       ),
     ).toBe(
-      'Not compared. 6 runs before and 10 after the change. A comparison needs 10 runs on each side, and costs in one currency.',
+      'Not compared. Only 6 runs before the change can be compared. A comparison needs 10.',
+    );
+    expect(
+      measureNote(
+        measure({
+          measure: 'cost-per-accepted-run',
+          difference: null,
+          verdict: null,
+          uncompared: 'mixed-currencies',
+        }),
+        10,
+      ),
+    ).toBe('Not compared. The costs are in different currencies.');
+  });
+
+  it('says why a whole outcome was not compared, and otherwise what it was compared with', () => {
+    const closed: ConfigChangeOutcome = {
+      ...outcome,
+      window: 'closed',
+      collected: 10,
+      baseline: 'previous-config',
+      measures: [measure({ measure: 'follow-ups-per-run' })],
+    };
+    const uncompared = measure({
+      measure: 'follow-ups-per-run',
+      difference: null,
+      verdict: null,
+      uncompared: 'few-runs-before',
+      runsBefore: 8,
+    });
+
+    expect(notComparedNote(closed)).toBeNull();
+    expect(comparedWithNote(closed)).toBe(
+      'Compared with 30 runs on the config before the change.',
+    );
+    expect(notComparedNote({ ...closed, measures: [uncompared] })).toBe(
+      'Spotlight could not compare this change. Only 8 runs before the change can be compared. A comparison needs 10.',
+    );
+    expect(comparedWithNote({ ...closed, baseline: 'restored-config' })).toBe(
+      'This change brought back an earlier config. The config before it ran too few runs, so Spotlight compared with 30 earlier runs on the config it brought back. "No clear difference" means the station works as it did on that config.',
     );
   });
 });

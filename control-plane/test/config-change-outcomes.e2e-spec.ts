@@ -314,9 +314,13 @@ interface OutcomesBody {
     readonly collected: number;
     readonly windowRuns: number;
     readonly pullRequest: string | null;
+    readonly baseline: string | null;
+    readonly tookEffectAt: string;
     readonly measures: readonly {
       readonly measure: string;
       readonly verdict: string | null;
+      readonly uncompared: string | null;
+      readonly runsBefore: number;
       readonly difference: unknown;
     }[];
   }[];
@@ -369,6 +373,8 @@ let cutShort: Bench;
 
 let waiting: Bench;
 
+let reverted: Bench;
+
 beforeAll(async () => {
   app = await openApp((module) =>
     module
@@ -384,6 +390,7 @@ beforeAll(async () => {
   applied = await benched();
   cutShort = await benched();
   waiting = await benched();
+  reverted = await benched();
   const { team, stationId } = searched;
   await db.insert(schema.configPullRequest).values({
     id: randomUUID(),
@@ -702,6 +709,89 @@ describe('the outcome of a station config change (e2e)', () => {
     ).toEqual([expect.objectContaining({ collected: 1 })]);
     expect(await outcomeNotices(cutShort)).toEqual([]);
   }, 600_000);
+
+  it('compares a quick revert with the earlier runs of the config it brings back, and says so', async () => {
+    await runsDecided(reverted, BEFORE, 'accepted', 700, WINDOW);
+    await runsDecided(reverted, AFTER, 'sent-back', 600, 4);
+    await runsDecided(reverted, BEFORE, 'accepted', 500, WINDOW);
+
+    const read = await eventually(async () => {
+      await drained();
+      const found = await outcomesRead(reverted);
+      return found.outcomes.some((each) => each.window === 'closed')
+        ? found
+        : null;
+    }, 60_000);
+    const revert = read.outcomes.find((each) => each.window === 'closed');
+
+    expect(revert?.baseline).toBe('restored-config');
+    expect(revert?.measures).toContainEqual(
+      expect.objectContaining({
+        measure: 'sent-back-or-held-rate',
+        verdict: 'no-clear-difference',
+        uncompared: null,
+        runsBefore: WINDOW,
+      }),
+    );
+    expect(read.outcomes).toContainEqual(
+      expect.objectContaining({
+        window: 'superseded',
+        baseline: 'previous-config',
+      }),
+    );
+  }, 600_000);
+
+  it('reads an outcome closed before the newer measures and causes, with the measures it had', async () => {
+    const { team, stationId } = reverted;
+    const measure = (name: string, verdict: string | null) => ({
+      measure: name,
+      before: 0,
+      after: 0,
+      difference: verdict === null ? null : { estimate: 0, low: 0, high: 0 },
+      verdict,
+      currency: null,
+      runsBefore: 8,
+      runsAfter: WINDOW,
+      likeWithLike: true,
+    });
+
+    await db.insert(schema.configChangeOutcome).values({
+      id: randomUUID(),
+      workspaceId: team.workspaceId.value,
+      teamId: team.teamId.value,
+      lineId: team.line.id.value,
+      stationId,
+      fingerprintBefore: NEWER,
+      fingerprintAfter: AFTER,
+      firstRunId: randomUUID(),
+      tookEffectAt: ago(20),
+      pending: false,
+      collected: WINDOW,
+      closedAt: ago(10),
+      closedAs: 'closed',
+      measures: [
+        measure('follow-ups-per-run', null),
+        measure('sent-back-or-held-rate', null),
+        measure('cost-per-accepted-run', null),
+      ],
+    });
+
+    const old = (await outcomesRead(reverted)).outcomes.find(
+      (each) => each.tookEffectAt === ago(20).toISOString(),
+    );
+
+    expect(old).toMatchObject({
+      window: 'closed',
+      baseline: 'previous-config',
+    });
+    expect(
+      old?.measures.map((each) => [each.measure, each.uncompared]),
+    ).toEqual([
+      ['follow-ups-per-run', 'few-runs-before'],
+      ['sent-back-or-held-rate', 'few-runs-before'],
+      ['cost-per-accepted-run', 'few-runs-before'],
+    ]);
+  }, 60_000);
 
   it('measures a waiting outcome again once the label wait of its early run ends, with no other event', async () => {
     const quiet = await addedTask(app.get(DrizzleTaskRepository), waiting.team);

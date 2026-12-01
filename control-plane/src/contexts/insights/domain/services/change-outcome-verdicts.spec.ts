@@ -1,4 +1,6 @@
 import {
+  baselineRunsOf,
+  causeOfOlderOutcome,
   type MeasuredRun,
   measureOutcomesOf,
   OUTCOME_WINDOW_RUNS,
@@ -206,8 +208,16 @@ describe('measureOutcomesOf', () => {
       after: 5,
       difference: null,
       verdict: null,
+      uncompared: 'few-runs-before',
       runsBefore: OUTCOME_WINDOW_RUNS - 1,
     });
+    expect(
+      outcomeOf(
+        'follow-ups-per-run',
+        runs(30, () => ({})),
+        runs(9, () => ({})),
+      ).uncompared,
+    ).toBe('few-runs-after');
   });
 
   it('prices only runs with a known cost, and compares no costs in two currencies, giving no verdict', () => {
@@ -226,6 +236,7 @@ describe('measureOutcomesOf', () => {
       currency: null,
       difference: null,
       verdict: null,
+      uncompared: 'mixed-currencies',
     });
   });
 
@@ -237,6 +248,7 @@ describe('measureOutcomesOf', () => {
       after: null,
       difference: null,
       verdict: null,
+      uncompared: 'no-accepted-run',
     });
     expect(outcomeOf('sent-back-or-held-rate', before, after).verdict).toBe(
       'worse',
@@ -291,5 +303,38 @@ describe('measureOutcomesOf', () => {
       likeWithLike: false,
       verdict: 'better',
     });
+  });
+});
+
+describe('baselineRunsOf', () => {
+  it('compares with the config before the change unless it ran too few runs and the config brought back ran enough', () => {
+    const enough = runs(OUTCOME_WINDOW_RUNS, () => ({}));
+    const few = runs(OUTCOME_WINDOW_RUNS - 1, () => ({}));
+
+    expect(baselineRunsOf(enough, enough).baseline).toBe('previous-config');
+    expect(baselineRunsOf(few, enough)).toEqual({
+      baseline: 'restored-config',
+      runs: enough,
+    });
+    expect(baselineRunsOf(few, few)).toEqual({
+      baseline: 'previous-config',
+      runs: few,
+    });
+  });
+});
+
+describe('causeOfOlderOutcome', () => {
+  it('gives an outcome stored without causes the cause its counts and window show', () => {
+    const counts = { runsBefore: 8, runsAfter: OUTCOME_WINDOW_RUNS };
+
+    expect(
+      causeOfOlderOutcome('closed', { ...counts, verdict: 'better' }),
+    ).toBeNull();
+    expect(causeOfOlderOutcome('closed', { ...counts, verdict: null })).toBe(
+      'few-runs-before',
+    );
+    expect(
+      causeOfOlderOutcome('superseded', { ...counts, verdict: null }),
+    ).toBe('superseded');
   });
 });

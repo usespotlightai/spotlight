@@ -89,6 +89,26 @@ const signed = (measure: ChangeMeasureOutcome, value: number): string => {
   return value < 0 ? `-${shown}` : shown;
 };
 
+const uncomparedReason = (
+  measure: ChangeMeasureOutcome,
+  windowRuns: number,
+): string | null => {
+  switch (measure.uncompared) {
+    case 'few-runs-before':
+      return `Only ${measure.runsBefore} runs before the change can be compared. A comparison needs ${windowRuns}.`;
+    case 'few-runs-after':
+      return `Only ${measure.runsAfter} runs after the change can be compared. A comparison needs ${windowRuns}.`;
+    case 'mixed-currencies':
+      return 'The costs are in different currencies.';
+    case 'no-accepted-run':
+      return 'No run on one side was accepted, so there is no cost per accepted run.';
+    case 'superseded':
+      return 'A newer change took effect before the window was full.';
+    case null:
+      return null;
+  }
+};
+
 export const measureNote = (
   measure: ChangeMeasureOutcome,
   windowRuns: number,
@@ -100,7 +120,32 @@ export const measureNote = (
 
   return measure.difference
     ? `Difference: ${signed(measure, measure.difference.low)} to ${signed(measure, measure.difference.high)}, 95% interval. ${runs} ${compared}`
-    : `Not compared. ${runs} A comparison needs ${windowRuns} runs on each side, and costs in one currency.`;
+    : `Not compared. ${uncomparedReason(measure, windowRuns) ?? runs}`;
+};
+
+const comparedRunsOf = (outcome: ConfigChangeOutcome): number =>
+  Math.max(0, ...outcome.measures.map((each) => each.runsBefore));
+
+export const comparedWithNote = (outcome: ConfigChangeOutcome): string => {
+  const runs = comparedRunsOf(outcome);
+
+  return outcome.baseline === 'restored-config'
+    ? `This change brought back an earlier config. The config before it ran too few runs, so Spotlight compared with ${runs} earlier runs on the config it brought back. "No clear difference" means the station works as it did on that config.`
+    : `Compared with ${runs} runs on the config before the change.`;
+};
+
+export const notComparedNote = (
+  outcome: ConfigChangeOutcome,
+): string | null => {
+  const reason =
+    outcome.measures
+      .map((each) => uncomparedReason(each, outcome.windowRuns))
+      .find((each) => each !== null) ?? null;
+
+  return reason !== null &&
+    outcome.measures.every((each) => each.uncompared !== null)
+    ? `Spotlight could not compare this change. ${reason}`
+    : null;
 };
 
 export const windowLabel = (outcome: ConfigChangeOutcome): string =>

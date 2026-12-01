@@ -1,0 +1,2 @@
+CREATE TYPE "public"."config_change_outcome_baseline" AS ENUM('previous-config', 'restored-config');--> statement-breakpoint
+ALTER TABLE "config_change_outcome" ADD COLUMN "baseline" "config_change_outcome_baseline";

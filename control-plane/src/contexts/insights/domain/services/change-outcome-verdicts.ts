@@ -3,6 +3,9 @@ import {
   CHANGE_MEASURES,
   type ChangeMeasure,
   type ChangeVerdict,
+  type ClosedWindow,
+  type OutcomeBaseline,
+  type UncomparedCause,
 } from '@insights/domain/value-objects/change-measure';
 import type { Money } from '@insights/domain/value-objects/run-usage.vo';
 import {
@@ -34,6 +37,7 @@ export interface MeasureOutcome {
   readonly after: number | null;
   readonly difference: BootstrapInterval | null;
   readonly verdict: ChangeVerdict | null;
+  readonly uncompared: UncomparedCause | null;
   readonly currency: string | null;
   readonly runsBefore: number;
   readonly runsAfter: number;
@@ -159,6 +163,40 @@ const verdictOf = (
   return difference.low > ROUNDING ? 'worse' : 'no-clear-difference';
 };
 
+export interface ComparedCounts {
+  readonly runsBefore: number;
+  readonly runsAfter: number;
+  readonly mixedCurrencies: boolean;
+}
+
+export const causeOfNoComparison = (
+  counts: ComparedCounts,
+): UncomparedCause => {
+  if (counts.mixedCurrencies) {
+    return 'mixed-currencies';
+  }
+  if (counts.runsBefore < OUTCOME_WINDOW_RUNS) {
+    return 'few-runs-before';
+  }
+
+  return counts.runsAfter < OUTCOME_WINDOW_RUNS
+    ? 'few-runs-after'
+    : 'no-accepted-run';
+};
+
+export const causeOfOlderOutcome = (
+  window: ClosedWindow,
+  measure: Pick<MeasureOutcome, 'verdict' | 'runsBefore' | 'runsAfter'>,
+): UncomparedCause | null => {
+  if (measure.verdict !== null) {
+    return null;
+  }
+
+  return window === 'superseded'
+    ? 'superseded'
+    : causeOfNoComparison({ ...measure, mixedCurrencies: false });
+};
+
 const currenciesOf = (runs: readonly MeasuredRun[]): ReadonlySet<string> =>
   new Set(runs.flatMap((each) => (each.cost ? [each.cost.currency] : [])));
 
@@ -217,6 +255,14 @@ const outcomeOf = (
     after: valueOf(given.after),
     difference,
     verdict: verdictOf(difference),
+    uncompared:
+      difference === null
+        ? causeOfNoComparison({
+            runsBefore: used.before,
+            runsAfter: used.after,
+            mixedCurrencies: !oneCurrency,
+          })
+        : null,
     currency: priced && oneCurrency ? ([...currencies][0] ?? null) : null,
     runsBefore: used.before,
     runsAfter: used.after,
@@ -240,7 +286,22 @@ export const partialOutcomesOf = (
     ...each,
     difference: null,
     verdict: null,
+    uncompared: 'superseded',
   }));
+
+export interface OutcomeBaselineRuns {
+  readonly baseline: OutcomeBaseline;
+  readonly runs: readonly MeasuredRun[];
+}
+
+export const baselineRunsOf = (
+  previous: readonly MeasuredRun[],
+  restored: readonly MeasuredRun[],
+): OutcomeBaselineRuns =>
+  previous.length < OUTCOME_WINDOW_RUNS &&
+  restored.length >= OUTCOME_WINDOW_RUNS
+    ? { baseline: 'restored-config', runs: restored }
+    : { baseline: 'previous-config', runs: previous };
 
 export interface WindowRun {
   readonly runId: RunId;
