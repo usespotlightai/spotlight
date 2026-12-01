@@ -151,7 +151,7 @@ describe('GitHubWebhookProvider', () => {
   });
 
   it('raises a merge whose webhook never came on the task and the reviews of the pull request', () => {
-    const raised = providerOver([]).provider.closedUnreported({
+    const raised = providerOver([]).provider.reconciledClose({
       pullRequest: 'https://github.com/acme/api/pull/66',
       merged: true,
     });
@@ -188,7 +188,7 @@ describe('GitHubWebhookProvider', () => {
   });
 
   it('raises a close without a merge whose webhook never came', () => {
-    const [raised] = providerOver([]).provider.closedUnreported({
+    const [raised] = providerOver([]).provider.reconciledClose({
       pullRequest: 'https://github.com/acme/api/pull/66',
       merged: false,
     });

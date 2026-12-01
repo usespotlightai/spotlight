@@ -2,13 +2,13 @@ import { ReactionDeferredError } from '@integrations/application/errors/reaction
 import type { DeliveryReactionsPort } from '@integrations/application/ports/delivery-reactions.port';
 import type {
   GitHubHappeningsPort,
-  UnreportedClose,
+  ReconciledClose,
 } from '@integrations/application/ports/github-happenings.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 // A merge or close that GitHub never sent a webhook for reaches no delivery, so the lines react to it here, as they would have to the delivery.
-export class UnreportedCloseReactions {
+export class ReconciledCloseReactions {
   constructor(
     private readonly happenings: GitHubHappeningsPort,
     private readonly reactions: DeliveryReactionsPort,
@@ -17,13 +17,13 @@ export class UnreportedCloseReactions {
 
   async closed(
     workspaceId: WorkspaceId,
-    close: UnreportedClose,
+    close: ReconciledClose,
     key: string,
   ): Promise<void> {
     const failure = await this.reactions.react(
       workspaceId,
       null,
-      this.happenings.closedUnreported(close),
+      this.happenings.reconciledClose(close),
       key,
     );
 

@@ -1,5 +1,5 @@
 import type {
-  PullRequestClosingDto,
+  PullRequestStatusDto,
   PullRequestPort,
 } from '@github/application/ports/pull-request.port';
 import { PullRequestReconciliation } from '@github/application/services/pull-request-reconciliation.service';
@@ -55,11 +55,11 @@ const open = (): PullRequest => {
 };
 
 const reconciling = (
-  answer: PullRequestClosingDto,
+  answer: PullRequestStatusDto,
   stored: PullRequest | null = open(),
 ) => {
   const saved: PullRequest[] = [];
-  const closingOf = vi.fn(async () => answer);
+  const statusOf = vi.fn(async () => answer);
   const service = new PullRequestReconciliation(
     partial<PullRequestRepository>({
       lockedAt: async () => stored,
@@ -67,17 +67,17 @@ const reconciling = (
         saved.push(each);
       },
     }),
-    partial<PullRequestPort>({ closingOf }),
+    partial<PullRequestPort>({ statusOf }),
     { inTransaction: async (work) => work() } satisfies TransactionPort,
     partial<LoggerPort>({ warn: vi.fn() }),
   );
 
-  return { service, saved, closingOf };
+  return { service, saved, statusOf };
 };
 
 describe('PullRequestReconciliation', () => {
   it('applies a merge that GitHub never sent the webhook of, as found by asking', async () => {
-    const { service, saved, closingOf } = reconciling({
+    const { service, saved, statusOf } = reconciling({
       state: 'merged',
       gitHubId: 6606,
       mergeCommit: COMMIT,
@@ -85,7 +85,7 @@ describe('PullRequestReconciliation', () => {
     });
 
     expect(await service.reconcile(WORKSPACE, URL_66)).toBe(true);
-    expect(closingOf).toHaveBeenCalledWith({
+    expect(statusOf).toHaveBeenCalledWith({
       workspaceId: WORKSPACE,
       repository: REPOSITORY,
       number: 66,

@@ -1,5 +1,5 @@
 import { ReactionDeferredError } from '@integrations/application/errors/reaction-deferred.error';
-import { UnreportedCloseReactions } from '@integrations/application/services/unreported-close-reactions.service';
+import { ReconciledCloseReactions } from '@integrations/application/services/reconciled-close-reactions.service';
 import { DeliveryFailure } from '@integrations/domain/value-objects/delivery-failure.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -18,33 +18,33 @@ const RAISED = partial<Happened>({ happening: 'github.pull_request.merged' });
 
 const reactionsWith = (failure: DeliveryFailure | null) => {
   const react = vi.fn(async () => failure);
-  const closedUnreported = vi.fn(() => [RAISED]);
+  const reconciledClose = vi.fn(() => [RAISED]);
   const logger = partial<LoggerPort>({ warn: vi.fn() });
 
   return {
     react,
-    closedUnreported,
+    reconciledClose,
     logger,
-    service: new UnreportedCloseReactions(
-      { conflicted: () => [], closedUnreported },
+    service: new ReconciledCloseReactions(
+      { conflicted: () => [], reconciledClose },
       { react },
       logger,
     ),
   };
 };
 
-describe('UnreportedCloseReactions', () => {
+describe('ReconciledCloseReactions', () => {
   it('hands work what the webhook of the close would have raised, once for its key', async () => {
-    const { service, react, closedUnreported } = reactionsWith(null);
+    const { service, react, reconciledClose } = reactionsWith(null);
 
-    await service.closed(WORKSPACE, CLOSE, 'github-unreported-close:evt_1');
+    await service.closed(WORKSPACE, CLOSE, 'github-reconciled-close:evt_1');
 
-    expect(closedUnreported).toHaveBeenCalledWith(CLOSE);
+    expect(reconciledClose).toHaveBeenCalledWith(CLOSE);
     expect(react).toHaveBeenCalledWith(
       WORKSPACE,
       null,
       [RAISED],
-      'github-unreported-close:evt_1',
+      'github-reconciled-close:evt_1',
     );
   });
 
@@ -52,7 +52,7 @@ describe('UnreportedCloseReactions', () => {
     const { service } = reactionsWith(DeliveryFailure.transient('busy'));
 
     await expect(
-      service.closed(WORKSPACE, CLOSE, 'github-unreported-close:evt_1'),
+      service.closed(WORKSPACE, CLOSE, 'github-reconciled-close:evt_1'),
     ).rejects.toBeInstanceOf(ReactionDeferredError);
   });
 
@@ -61,7 +61,7 @@ describe('UnreportedCloseReactions', () => {
       DeliveryFailure.permanent('no such line'),
     );
 
-    await service.closed(WORKSPACE, CLOSE, 'github-unreported-close:evt_1');
+    await service.closed(WORKSPACE, CLOSE, 'github-reconciled-close:evt_1');
 
     expect(logger.warn).toHaveBeenCalled();
   });

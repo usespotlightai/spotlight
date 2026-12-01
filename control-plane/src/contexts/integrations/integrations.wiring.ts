@@ -198,12 +198,12 @@ import { ProcessDuePolls } from '@integrations/application/services/process-due-
 import { ProvidedTools } from '@integrations/application/services/provided-tools.service';
 import { ProviderForDelivery } from '@integrations/application/services/provider-for-delivery.service';
 import { PullRequestConflictReactions } from '@integrations/application/services/pull-request-conflict-reactions.service';
+import { ReconciledCloseReactions } from '@integrations/application/services/reconciled-close-reactions.service';
 import { RefreshConnections } from '@integrations/application/services/refresh-connections.service';
 import { RelistServers } from '@integrations/application/services/relist-servers.service';
 import { ResolveToolForRun } from '@integrations/application/services/resolve-tool-for-run.service';
 import { RunSchedules } from '@integrations/application/services/run-schedules.service';
 import { UnmeteredCalls } from '@integrations/application/services/unmetered-calls.service';
-import { UnreportedCloseReactions } from '@integrations/application/services/unreported-close-reactions.service';
 import { WebhookProviders } from '@integrations/application/services/webhook-providers.service';
 import {
   HOOK_DEFINITIONS,
@@ -461,7 +461,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       InboundDeliveryRetention,
       LOGGER,
       PullRequestConflictReactions,
-      UnreportedCloseReactions,
+      ReconciledCloseReactions,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -481,7 +481,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       deliveries: InboundDeliveryRetention,
       logger: LoggerPort,
       conflicts: PullRequestConflictReactions,
-      unreportedCloses: UnreportedCloseReactions,
+      reconciledCloses: ReconciledCloseReactions,
     ) => {
       types.register('integrations', INTEGRATIONS_PAYLOAD_TYPES);
       subscribers.register(
@@ -502,7 +502,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
           deliveries,
           new MemberConnections(connections, logger),
           conflicts,
-          unreportedCloses,
+          reconciledCloses,
         ),
       );
       return true;
@@ -924,13 +924,13 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
   },
 
   {
-    provide: UnreportedCloseReactions,
+    provide: ReconciledCloseReactions,
     inject: [GITHUB_HAPPENINGS, DELIVERY_REACTIONS, LOGGER],
     useFactory: (
       happenings: GitHubHappeningsPort,
       reactions: DeliveryReactionsPort,
       logger: LoggerPort,
-    ) => new UnreportedCloseReactions(happenings, reactions, logger),
+    ) => new ReconciledCloseReactions(happenings, reactions, logger),
   },
 
   {

@@ -801,7 +801,7 @@ describe('PullRequest', () => {
         merge: { commit: 'c'.repeat(40) },
         closedAt: at(2),
       };
-      const merged = opened().closedUnreported(closing);
+      const merged = opened().reconcileClose(closing);
 
       expect(merged.state).toBe('merged');
       expect(merged.closedAt).toEqual(at(2));
@@ -825,7 +825,7 @@ describe('PullRequest', () => {
     });
 
     it('applies a close without a merge whose webhook never came', () => {
-      const closed = opened().closedUnreported({
+      const closed = opened().reconcileClose({
         repository: Repository.of('acme/api'),
         gitHubId: 707,
         merge: null,
@@ -844,7 +844,7 @@ describe('PullRequest', () => {
       });
 
       expect(
-        merged.closedUnreported({
+        merged.reconcileClose({
           repository: Repository.of('acme/api'),
           gitHubId: 707,
           merge: { commit: 'c'.repeat(40) },

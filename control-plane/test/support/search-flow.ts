@@ -168,7 +168,7 @@ export const github = {
   opened: [] as PullRequestOpening[],
   closed: [] as PullRequestAt[],
   comments: [] as { number: number; body: string }[],
-  statuses: new Map<number, PullRequestStatusDto>(),
+  statuses: new Map<number, Pick<PullRequestStatusDto, 'state' | 'closedAt'>>(),
   failing: null as Error | null,
   commentFailing: null as Error | null,
 };
@@ -228,7 +228,11 @@ const pullRequests: PullRequestPort = {
       throw github.failing;
     }
 
-    return github.statuses.get(at.number) ?? { state: 'open', closedAt: null };
+    return {
+      gitHubId: null,
+      mergeCommit: null,
+      ...(github.statuses.get(at.number) ?? { state: 'open', closedAt: null }),
+    };
   },
   mergeabilityOf: async () => ({
     state: 'open',
@@ -255,11 +259,6 @@ const pullRequests: PullRequestPort = {
   changedOn: async () => [],
   changedIn: async () => [],
   ofCommit: async () => [],
-  closingOf: async (at) => ({
-    ...(github.statuses.get(at.number) ?? { state: 'open', closedAt: null }),
-    gitHubId: null,
-    mergeCommit: null,
-  }),
 };
 
 // oxlint-disable-next-line import/no-mutable-exports -- openSearchFlow sets it in beforeAll; specs read the live binding

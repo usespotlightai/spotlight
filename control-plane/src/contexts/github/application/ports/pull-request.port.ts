@@ -12,14 +12,8 @@ export interface OpenedPullRequestDto {
 export interface PullRequestStatusDto {
   readonly state: 'open' | 'merged' | 'closed';
   readonly closedAt: Date | null;
-}
-
-// How GitHub says a pull request ended, as its webhook would.
-export interface PullRequestClosingDto {
-  readonly state: 'open' | 'merged' | 'closed';
   readonly gitHubId: number | null;
   readonly mergeCommit: string | null;
-  readonly closedAt: Date | null;
 }
 
 export interface PullRequestMergeabilityDto {
@@ -66,8 +60,6 @@ export interface PullRequestPort {
   edit(editing: PullRequestEditing): Promise<void>;
 
   statusOf(at: PullRequestAt): Promise<PullRequestStatusDto>;
-
-  closingOf(at: PullRequestAt): Promise<PullRequestClosingDto>;
 
   // GitHub answers null while it still computes whether the pull request merges.
   mergeabilityOf(at: PullRequestAt): Promise<PullRequestMergeabilityDto>;

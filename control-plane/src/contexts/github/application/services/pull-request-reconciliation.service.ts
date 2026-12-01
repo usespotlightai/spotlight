@@ -14,7 +14,7 @@ const ATTEMPTS = 3;
 export class PullRequestReconciliation implements PullRequestReconciliationPort {
   constructor(
     private readonly pullRequests: PullRequestRepository,
-    private readonly github: Pick<PullRequestPort, 'closingOf'>,
+    private readonly github: Pick<PullRequestPort, 'statusOf'>,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
   ) {}
@@ -29,7 +29,7 @@ export class PullRequestReconciliation implements PullRequestReconciliationPort 
       return false;
     }
 
-    const closing = await this.github.closingOf({
+    const closing = await this.github.statusOf({
       workspaceId,
       repository,
       number,
@@ -47,7 +47,7 @@ export class PullRequestReconciliation implements PullRequestReconciliationPort 
     }
 
     const applied = await this.changing(workspaceId, pullRequest, (known) =>
-      known.closedUnreported({
+      known.reconcileClose({
         repository,
         gitHubId: closing.gitHubId,
         merge: merge.outcome === 'merged' ? merge.merge : null,

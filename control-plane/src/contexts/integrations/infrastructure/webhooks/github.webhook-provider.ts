@@ -4,7 +4,7 @@ import type { GitHubWebhooksPort } from '@github/application/ports/github-webhoo
 import type {
   ConflictedPullRequest,
   GitHubHappeningsPort,
-  UnreportedClose,
+  ReconciledClose,
 } from '@integrations/application/ports/github-happenings.port';
 import type {
   Delivered,
@@ -330,7 +330,7 @@ export class GitHubWebhookProvider
   }
 
   // The same happenings that the webhook of the close would have raised, placed by the pull request alone.
-  closedUnreported(close: UnreportedClose): readonly Happened[] {
+  reconciledClose(close: ReconciledClose): readonly Happened[] {
     return PullRequestHappenings.of({
       activity: close.merged ? 'merged' : 'closed-unmerged',
       pullRequest: PullRequestUrl.of(close.pullRequest),

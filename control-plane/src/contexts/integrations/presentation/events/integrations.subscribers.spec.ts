@@ -6,7 +6,7 @@ import type { IntegrationCursors } from '@integrations/application/services/inte
 import type { LifecycleHookTriggers } from '@integrations/application/services/lifecycle-hook-triggers.service';
 import type { MemberConnections } from '@integrations/application/services/member-connections.service';
 import type { PullRequestConflictReactions } from '@integrations/application/services/pull-request-conflict-reactions.service';
-import type { UnreportedCloseReactions } from '@integrations/application/services/unreported-close-reactions.service';
+import type { ReconciledCloseReactions } from '@integrations/application/services/reconciled-close-reactions.service';
 import { IntegrationConnection } from '@integrations/domain/aggregates/integration-connection.aggregate';
 import { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
 import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
@@ -59,7 +59,7 @@ const subscribersWith = (
     partial<InboundDeliveryRetention>({}),
     partial<MemberConnections>({}),
     partial<PullRequestConflictReactions>({}),
-    partial<UnreportedCloseReactions>({}),
+    partial<ReconciledCloseReactions>({}),
   );
 
 const handledBy = async (
@@ -141,7 +141,7 @@ describe('integrationsSubscribers', () => {
       partial<InboundDeliveryRetention>({}),
       partial<MemberConnections>({ disconnect }),
       partial<PullRequestConflictReactions>({}),
-      partial<UnreportedCloseReactions>({}),
+      partial<ReconciledCloseReactions>({}),
     ).find((each) => each.kinds.includes(WORKSPACE_MEMBER_ACCESS_ENDED));
 
     const ended: WorkspaceMemberAccessEndedIntegrationEvent = {
@@ -170,7 +170,7 @@ describe('integrationsSubscribers', () => {
       partial<InboundDeliveryRetention>({}),
       partial<MemberConnections>({}),
       partial<PullRequestConflictReactions>({ conflicted }),
-      partial<UnreportedCloseReactions>({}),
+      partial<ReconciledCloseReactions>({}),
     ).find((each) => each.kinds.includes(PULL_REQUEST_CONFLICTED));
 
     const event: PullRequestConflictedIntegrationEvent = {
@@ -207,11 +207,10 @@ describe('integrationsSubscribers', () => {
       partial<InboundDeliveryRetention>({}),
       partial<MemberConnections>({}),
       partial<PullRequestConflictReactions>({}),
-      partial<UnreportedCloseReactions>({ closed }),
+      partial<ReconciledCloseReactions>({ closed }),
     ).find(
       (each) =>
-        each.name ===
-        'integrations.react-to-a-pull-request-close-github-never-reported',
+        each.name === 'integrations.react-to-a-reconciled-pull-request-close',
     );
 
     const event: PullRequestClosedIntegrationEvent = {
@@ -236,7 +235,7 @@ describe('integrationsSubscribers', () => {
     expect(closed).toHaveBeenCalledExactlyOnceWith(
       WorkspaceId.of('ws_1'),
       { pullRequest: 'https://github.com/acme/api/pull/66', merged: true },
-      'github-unreported-close:evt_2',
+      'github-reconciled-close:evt_2',
     );
   });
 });

@@ -9,7 +9,7 @@ export interface ConflictedPullRequest {
 }
 
 // A pull request that GitHub merged or closed, whose webhook never came.
-export interface UnreportedClose {
+export interface ReconciledClose {
   readonly pullRequest: string;
   readonly merged: boolean;
 }
@@ -17,5 +17,5 @@ export interface UnreportedClose {
 export interface GitHubHappeningsPort {
   conflicted(conflict: ConflictedPullRequest): readonly Happened[];
 
-  closedUnreported(close: UnreportedClose): readonly Happened[];
+  reconciledClose(close: ReconciledClose): readonly Happened[];
 }

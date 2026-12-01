@@ -2,7 +2,6 @@ import type {
   CommitPullRequestDto,
   OpenedPullRequestDto,
   PullRequestAt,
-  PullRequestClosingDto,
   PullRequestEditing,
   PullRequestOpening,
   PullRequestMergeabilityDto,
@@ -148,30 +147,18 @@ export class GitHubPullRequests implements PullRequestPort {
       merged: found.merged === true,
       mergedAt: found.merged_at ?? null,
     });
+    const known = {
+      gitHubId: found.id ?? null,
+      mergeCommit: found.merge_commit_sha ?? null,
+    };
 
     if (state === 'merged') {
-      return { state, closedAt: dateOf(found.merged_at) };
+      return { state, closedAt: dateOf(found.merged_at), ...known };
     }
 
     return state === 'closed'
-      ? { state, closedAt: dateOf(found.closed_at) }
-      : { state, closedAt: null };
-  }
-
-  async closingOf(at: PullRequestAt): Promise<PullRequestClosingDto> {
-    const found = await this.found(at);
-    const state = pullRequestStateOf({
-      state: found.state ?? null,
-      merged: found.merged === true,
-      mergedAt: found.merged_at ?? null,
-    });
-
-    return {
-      state,
-      gitHubId: found.id ?? null,
-      mergeCommit: found.merge_commit_sha ?? null,
-      closedAt: state === 'open' ? null : dateOf(found.closed_at),
-    };
+      ? { state, closedAt: dateOf(found.closed_at), ...known }
+      : { state, closedAt: null, ...known };
   }
 
   async mergeabilityOf(at: PullRequestAt): Promise<PullRequestMergeabilityDto> {
