@@ -64,6 +64,7 @@ import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import type { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
+import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
 import type { PullRequestStep } from '@work/domain/value-objects/pull-request-step';
 import { Resume } from '@work/domain/value-objects/resume.vo';
 import type { TargetStation } from '@work/domain/value-objects/target-station.vo';
@@ -859,10 +860,15 @@ export class Chat extends EventRecorder {
     blockedByTasks?: readonly TaskId[];
     at: Date;
   }): Chat {
-    const replaced = this.replacedBy(input.replaces ?? [], input.at);
+    const position = this.proposalPositionFor(input.runId);
+    const replaced = this.replacedBy(
+      input.replaces ?? [],
+      ProposalPosition.of(position.value),
+      input.at,
+    );
     const message = ChatMessage.propose({
       ...input,
-      position: this.proposalPositionFor(input.runId),
+      position,
       blockedBy: ProposalList.positionsOf(
         replaced.chat.proposals,
         input.blockedBy ?? [],
@@ -900,9 +906,10 @@ export class Chat extends EventRecorder {
 
   private replacedBy(
     numbers: readonly number[],
+    by: ProposalPosition,
     at: Date,
   ): { chat: Chat; positions: MessagePosition[] } {
-    const replaced = ProposalList.replacedBy(this.proposals, numbers, at);
+    const replaced = ProposalList.replacedBy(this.proposals, numbers, by, at);
 
     return {
       chat: replaced.reduce<Chat>(

@@ -62,6 +62,8 @@ const toEntry = (
     decidedAt: row.decidedAt,
     blockedBy: row.blockedBy.map((each) => ProposalPosition.of(each)),
     blockedByTasks: row.blockedByTasks.map((each) => TaskId.of(each)),
+    replacedBy:
+      row.replacedBy === null ? null : ProposalPosition.of(row.replacedBy),
   }),
 });
 
@@ -186,6 +188,7 @@ export class DrizzleTaskProposalSetRepository implements TaskProposalSetReposito
         state: proposal.state,
         createdTaskId: proposal.taskId?.value ?? null,
         decidedAt: proposal.decidedAt,
+        replacedBy: proposal.replacedBy?.value ?? null,
       };
 
       await this.context.db

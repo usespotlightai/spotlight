@@ -30,6 +30,7 @@ import {
   momentsOf,
   phaseOf,
   proposalsWaitedFor,
+  replacementIn,
   runsOfTurn,
   stillOpen,
   turnsOf,
@@ -82,6 +83,7 @@ export function ChatThread({
       position={moment.message.position}
       proposal={moment.proposal}
       blockerTitles={proposalsWaitedFor(chat.messages, moment.proposal)}
+      replacement={replacementIn(chat.messages, moment.proposal)}
       attachments={moment.message.attachments}
       awaiting={awaiting}
     />

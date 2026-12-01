@@ -928,6 +928,7 @@ describe('Chat', () => {
     });
 
     expect(replacing.proposalAt(SECOND).state).toBe('replaced');
+    expect(replacing.proposalAt(SECOND).replacedBy?.value).toBe(third.value);
     expect(replacing.proposalAt(third).isOpen).toBe(true);
     expect(replacing.pullEvents()).toEqual([
       new ProposalsReplaced(

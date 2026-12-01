@@ -4487,6 +4487,10 @@ export type ProposalResponseDto = {
    * The existing tasks of the team it waits for. It starts when each is completed
    */
   blockedByTasks: Array<ProposalBlockerResponseDto>;
+  /**
+   * The later proposal that replaced it, by the position of its message in a chat or by its number on a task. Null unless it is replaced, and for a proposal replaced before Spotlight kept this
+   */
+  replacedBy: number | null;
 };
 
 export type TaskProposalResponseDto = {

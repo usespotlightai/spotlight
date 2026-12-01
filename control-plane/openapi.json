@@ -35160,6 +35160,12 @@
             "items": {
               "$ref": "#/components/schemas/ProposalBlockerResponseDto"
             }
+          },
+          "replacedBy": {
+            "type": "number",
+            "nullable": true,
+            "example": 9,
+            "description": "The later proposal that replaced it, by the position of its message in a chat or by its number on a task. Null unless it is replaced, and for a proposal replaced before Spotlight kept this"
           }
         },
         "required": [
@@ -35175,7 +35181,8 @@
           "state",
           "taskId",
           "blockedBy",
-          "blockedByTasks"
+          "blockedByTasks",
+          "replacedBy"
         ]
       },
       "TaskProposalResponseDto": {

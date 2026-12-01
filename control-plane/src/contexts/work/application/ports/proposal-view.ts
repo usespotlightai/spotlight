@@ -17,4 +17,5 @@ export interface ProposalView {
   readonly taskId: string | null;
   readonly blockedBy: readonly number[];
   readonly blockedByTasks: readonly ProposalBlockerView[];
+  readonly replacedBy: number | null;
 }
