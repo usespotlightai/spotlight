@@ -690,3 +690,24 @@ func TestPerformChecksWithoutAnInstallFoundFromTheLockfilesThatFailed(t *testing
 		t.Errorf("the check says %q, want the failed npm ci named", output)
 	}
 }
+
+func TestPerformSaysWhichToolTheLinesSetupLacks(t *testing.T) {
+	r := setUp(t)
+	reported := &reporter{}
+
+	check := r.check(whole(r.whole))
+	check.Setup = "uv sync --frozen"
+	options := r.options()
+	options.Env = map[string]string{"PATH": t.TempDir()}
+
+	stackcheck.Perform(context.Background(), reported, check, options)
+
+	skipped := reported.only().Skipped
+	if skipped == nil || skipped.Code != protocol.SkipSetupFailed {
+		t.Fatalf("skipped %+v", skipped)
+	}
+	if !strings.Contains(skipped.Detail, "The line's setup failed in this checkout: the sandbox's image has no `uv`") ||
+		!strings.Contains(skipped.Detail, "Set `image` on the line's repository") {
+		t.Fatalf("detail %q", skipped.Detail)
+	}
+}

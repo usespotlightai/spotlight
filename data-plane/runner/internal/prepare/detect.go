@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -270,6 +271,10 @@ func SetupAll(
 			if err != nil {
 				outcome = "failed"
 				failures[i] = fmt.Errorf("setup failed %s (`%s`): %w", where(step.Dir), step.Command, err)
+			}
+			var missing *MissingToolError
+			if errors.As(err, &missing) {
+				output = missing.Error() + "\n\n" + output
 			}
 			outputs[i] = fmt.Sprintf("== `%s` %s · %s in %s ==\n%s",
 				step.Command, where(step.Dir), outcome, time.Since(started).Round(time.Second), strings.TrimSpace(output))
