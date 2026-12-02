@@ -935,4 +935,26 @@ describe('maintenance from corrections', () => {
       spend.spentUsd + spend.reserved.length * ESTIMATED_SESSION_USD,
     ).toBeLessThan(MONTHLY_GROUPING_CAP_USD + ESTIMATED_SESSION_USD);
   });
+
+  it('gives the grouping spend once for the team, not for each line, and only to its people', async () => {
+    const spend = await spendOfTeam();
+    const path = `/api/teams/${team.teamId.value}/maintenance/grouping-spend`;
+
+    expect(
+      bodyOf(
+        await served(app)
+          .get(path)
+          .set(TEST_USER_HEADER, team.owner.value)
+          .expect(200),
+      ),
+    ).toEqual({
+      month: spend.month,
+      spentUsd: spend.spentUsd,
+      capUsd: MONTHLY_GROUPING_CAP_USD,
+      unpriced: spend.unpriced,
+      estimated: spend.estimated,
+    });
+    expect(await linePatterns()).not.toHaveProperty('spend');
+    await served(app).get(path).set(TEST_USER_HEADER, randomUUID()).expect(404);
+  });
 });

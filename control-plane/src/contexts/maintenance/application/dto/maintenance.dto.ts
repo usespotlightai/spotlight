@@ -158,6 +158,14 @@ export type PatternDetailDto =
   | PatternFromCorrectionsDetailDto
   | PatternFromUsageDetailDto;
 
+export interface GroupingSpendDto {
+  readonly month: string;
+  readonly spentUsd: number;
+  readonly unpriced: number;
+  readonly estimated: number;
+  readonly capUsd: number;
+}
+
 export interface LineMaintenanceDto {
   readonly lineId: string;
   readonly enabled: boolean;
@@ -166,13 +174,6 @@ export interface LineMaintenanceDto {
   readonly open: number;
   readonly station: string | null;
   readonly needsStation: boolean;
-  readonly spend: {
-    readonly month: string;
-    readonly spentUsd: number;
-    readonly unpriced: number;
-    readonly estimated: number;
-    readonly capUsd: number;
-  };
   readonly measures: MaintenanceMeasures;
   readonly correctionRate: RateChangeDto;
   readonly patterns: readonly PatternDto[];

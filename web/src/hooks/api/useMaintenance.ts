@@ -14,12 +14,14 @@ import {
   filePattern,
   listLinePatterns,
   type PatternMatchResponseDto,
+  readGroupingSpend,
   readPattern,
   readTaskMaintenance,
   searchTeamPatterns,
   type TaskMaintenanceResponseDto,
 } from '@/lib/api';
 import type {
+  GroupingSpend,
   PatternDetail,
   LineMaintenance,
   PatternDecision,
@@ -29,6 +31,8 @@ import { required } from '@/lib/required';
 
 const maintenanceKeys = {
   all: (teamId: string) => ['maintenance', teamId] as const,
+  spend: (teamId?: string) =>
+    ['maintenance', teamId ?? null, 'grouping-spend'] as const,
   line: (teamId?: string, lineId?: string) =>
     ['maintenance', teamId ?? null, 'line', lineId ?? null] as const,
   pattern: (teamId?: string, patternId?: string) =>
@@ -72,6 +76,22 @@ export function useLineMaintenance(
     queryFn: async () => {
       const { data } = await listLinePatterns({
         path: { teamId: required(teamId), lineId: required(lineId) },
+        throwOnError: true,
+      });
+      return data;
+    },
+  });
+}
+
+export function useGroupingSpend(
+  teamId?: string,
+): UseQueryResult<GroupingSpend> {
+  return useQuery({
+    queryKey: maintenanceKeys.spend(teamId),
+    enabled: nonEmpty(teamId),
+    queryFn: async () => {
+      const { data } = await readGroupingSpend({
+        path: { teamId: required(teamId) },
         throwOnError: true,
       });
       return data;

@@ -16347,6 +16347,43 @@
         ]
       }
     },
+    "/teams/{teamId}/maintenance/grouping-spend": {
+      "get": {
+        "operationId": "readGroupingSpend",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupingSpendResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such team, line, task or pattern for this caller"
+          }
+        },
+        "summary": "What grouping corrections cost the team this month, against the monthly cap of the team. All lines of the team share it",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
     "/teams/{teamId}/maintenance/patterns": {
       "get": {
         "operationId": "searchTeamPatterns",
@@ -37677,40 +37714,6 @@
           "filingBlock"
         ]
       },
-      "GroupingSpendResponseDto": {
-        "type": "object",
-        "properties": {
-          "month": {
-            "type": "string",
-            "example": "2026-11"
-          },
-          "spentUsd": {
-            "type": "number",
-            "example": 1.25
-          },
-          "capUsd": {
-            "type": "number",
-            "example": 5
-          },
-          "unpriced": {
-            "type": "number",
-            "example": 0,
-            "description": "Sessions that ran with no price in USD, each charged 0.25 USD against the cap"
-          },
-          "estimated": {
-            "type": "number",
-            "example": 0,
-            "description": "Sessions whose cost was never reported, because they failed to finish, waited too long or their task was deleted, each charged 0.25 USD against the cap"
-          }
-        },
-        "required": [
-          "month",
-          "spentUsd",
-          "capUsd",
-          "unpriced",
-          "estimated"
-        ]
-      },
       "MaintenanceMeasuresResponseDto": {
         "type": "object",
         "properties": {
@@ -37788,9 +37791,6 @@
             "type": "boolean",
             "description": "Whether maintenance is off because the line has several work stations and names none for maintenance tasks"
           },
-          "spend": {
-            "$ref": "#/components/schemas/GroupingSpendResponseDto"
-          },
           "correctionRate": {
             "description": "Corrections per run on the line in the last 30 days against the 30 before",
             "allOf": [
@@ -37831,10 +37831,43 @@
           "open",
           "station",
           "needsStation",
-          "spend",
           "correctionRate",
           "measures",
           "patterns"
+        ]
+      },
+      "GroupingSpendResponseDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-11"
+          },
+          "spentUsd": {
+            "type": "number",
+            "example": 1.25
+          },
+          "capUsd": {
+            "type": "number",
+            "example": 5
+          },
+          "unpriced": {
+            "type": "number",
+            "example": 0,
+            "description": "Sessions that ran with no price in USD, each charged 0.25 USD against the cap"
+          },
+          "estimated": {
+            "type": "number",
+            "example": 0,
+            "description": "Sessions whose cost was never reported, because they failed to finish, waited too long or their task was deleted, each charged 0.25 USD against the cap"
+          }
+        },
+        "required": [
+          "month",
+          "spentUsd",
+          "capUsd",
+          "unpriced",
+          "estimated"
         ]
       },
       "PatternMatchResponseDto": {

@@ -5414,20 +5414,6 @@ export type PatternFromUsageDetailResponseDto = {
   filingBlock: 'not-waiting' | 'search-asked' | 'no-station' | 'slots-full' | null;
 };
 
-export type GroupingSpendResponseDto = {
-  month: string;
-  spentUsd: number;
-  capUsd: number;
-  /**
-   * Sessions that ran with no price in USD, each charged 0.25 USD against the cap
-   */
-  unpriced: number;
-  /**
-   * Sessions whose cost was never reported, because they failed to finish, waited too long or their task was deleted, each charged 0.25 USD against the cap
-   */
-  estimated: number;
-};
-
 export type MaintenanceMeasuresResponseDto = {
   /**
    * Patterns filed as a maintenance task, a station search or a memory
@@ -5478,13 +5464,26 @@ export type LineMaintenanceResponseDto = {
    * Whether maintenance is off because the line has several work stations and names none for maintenance tasks
    */
   needsStation: boolean;
-  spend: GroupingSpendResponseDto;
   /**
    * Corrections per run on the line in the last 30 days against the 30 before
    */
   correctionRate: CorrectionRateChangeResponseDto;
   measures: MaintenanceMeasuresResponseDto;
   patterns: Array<PatternFromCorrectionsResponseDto | PatternFromUsageResponseDto>;
+};
+
+export type GroupingSpendResponseDto = {
+  month: string;
+  spentUsd: number;
+  capUsd: number;
+  /**
+   * Sessions that ran with no price in USD, each charged 0.25 USD against the cap
+   */
+  unpriced: number;
+  /**
+   * Sessions whose cost was never reported, because they failed to finish, waited too long or their task was deleted, each charged 0.25 USD against the cap
+   */
+  estimated: number;
 };
 
 export type PatternMatchResponseDto = {
@@ -19672,6 +19671,32 @@ export type ListLinePatternsResponses = {
 };
 
 export type ListLinePatternsResponse = ListLinePatternsResponses[keyof ListLinePatternsResponses];
+
+export type ReadGroupingSpendData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/maintenance/grouping-spend';
+};
+
+export type ReadGroupingSpendErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+};
+
+export type ReadGroupingSpendResponses = {
+  200: GroupingSpendResponseDto;
+};
+
+export type ReadGroupingSpendResponse = ReadGroupingSpendResponses[keyof ReadGroupingSpendResponses];
 
 export type SearchTeamPatternsData = {
   body?: never;
