@@ -125,6 +125,16 @@ export function AgentChat() {
             chat={chat}
             journals={journal.data ?? []}
             runs={journal.demand.runs}
+            notice={
+              failed(journal) && (
+                <CouldNotLoad
+                  what="The agent’s replies"
+                  retrying={journal.isFetching}
+                  onRetry={journal.refetch}
+                  className="mt-6"
+                />
+              )
+            }
             footer={
               <ChatComposer
                 key={chat.id}

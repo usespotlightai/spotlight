@@ -12,6 +12,8 @@ const chatError =
   vi.fn<() => { statusCode: number; message?: string } | null>();
 const refetch = vi.fn();
 const journal = vi.fn<(...args: unknown[]) => unknown>();
+const journalFailures = vi.fn(() => 0);
+const journalRefetch = vi.fn();
 
 vi.mock('@/hooks/api/useChats', () => ({
   chatKeys: {
@@ -35,7 +37,9 @@ vi.mock('@/hooks/api/useChatJournal', () => ({
   useChatJournal: () => ({
     data: journal(),
     isPending: journal() === undefined,
-    errorUpdateCount: 0,
+    isFetching: false,
+    errorUpdateCount: journalFailures(),
+    refetch: journalRefetch,
     demand: { runs: [], want: () => {} },
   }),
 }));
@@ -140,6 +144,35 @@ describe('AgentChat', () => {
     refetch.mockReset();
     markRead.mockReset();
     journal.mockReturnValue([]);
+    journalFailures.mockReturnValue(0);
+    journalRefetch.mockReset();
+  });
+
+  describe('when the agent’s replies could not be loaded (QA R6-31)', () => {
+    beforeEach(() => {
+      journal.mockReturnValue(undefined);
+      journalFailures.mockReturnValue(1);
+    });
+
+    it('says so, and keeps the messages that did load', () => {
+      renderChat();
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'The agent’s replies could not be loaded.',
+      );
+      expect(screen.getByText('Help me plan the retries.')).toBeInTheDocument();
+      expect(
+        screen.getByRole('textbox', { name: 'Message the agent' }),
+      ).toBeInTheDocument();
+    });
+
+    it('tries again on request', async () => {
+      renderChat();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+      expect(journalRefetch).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('while it loads', () => {
