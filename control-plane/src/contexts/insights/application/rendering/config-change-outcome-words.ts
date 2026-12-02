@@ -92,13 +92,72 @@ export interface NamedOutcome {
   readonly stationName: string | null;
 }
 
+const comparedRunsOf = (outcome: ConfigChangeOutcome): number =>
+  Math.max(
+    0,
+    ...(outcome.closing?.measures ?? []).map((each) => each.runsBefore),
+  );
+
+const comparedWithOf = (outcome: ConfigChangeOutcome): string => {
+  const runs = comparedRunsOf(outcome);
+
+  return outcome.closing?.baseline === 'restored-config'
+    ? `This change brings back an earlier config. Spotlight compared them with ${runs} earlier runs on that config, because too few runs on the config before it count.`
+    : `Spotlight compared them with ${runs} runs on the config before it.`;
+};
+
+const countedOf = (outcome: MeasureOutcome): string =>
+  [
+    'A run counts only when a person accepted it, sent it back or held it, or its pull request merged.',
+    ...(outcome.measure === 'cost-per-accepted-run'
+      ? ['For cost, it must also have a known cost.']
+      : []),
+    ...(outcome.likeWithLike
+      ? [
+          'Runs before the change count only when they are the same size as runs after it.',
+        ]
+      : []),
+  ].join(' ');
+
+const causeWordsOf = (outcome: MeasureOutcome): string => {
+  switch (outcome.uncompared) {
+    case 'few-runs-before':
+      return `only ${outcome.runsBefore} runs before the change count, and a comparison needs ${OUTCOME_WINDOW_RUNS}. ${countedOf(outcome)}`;
+    case 'few-runs-after':
+      return `only ${outcome.runsAfter} runs after the change count, and a comparison needs ${OUTCOME_WINDOW_RUNS}. ${countedOf(outcome)}`;
+    case 'mixed-currencies':
+      return 'the costs are in different currencies.';
+    case 'no-accepted-run':
+      return 'no run on one side was accepted, so there is no cost per accepted run.';
+    case 'superseded':
+      return 'a newer config change took effect before the window was full.';
+    case null:
+      return '';
+  }
+};
+
+const uncomparedLinesOf = (
+  measures: readonly MeasureOutcome[],
+): readonly string[] => {
+  const uncompared = measures.filter((each) => each.uncompared !== null);
+
+  return uncompared.length === 0
+    ? []
+    : [
+        '',
+        ...uncompared.map(
+          (each) =>
+            `- ${MEASURE_LABELS[each.measure]} is not compared: ${causeWordsOf(each)}`,
+        ),
+      ];
+};
+
 const closedSectionOf = ({ outcome, stationName }: NamedOutcome): string[] => {
   const measures = outcome.closing?.measures ?? [];
-  const runsBefore = Math.max(0, ...measures.map((each) => each.runsBefore));
   const likeWithLike = measures.some((each) => each.likeWithLike);
 
   return [
-    `${stationOf(stationName)} ran ${outcome.collected} runs on this config. Spotlight compared them with ${runsBefore} runs on the config before it.`,
+    `${stationOf(stationName)} ran ${outcome.collected} runs on this config. ${comparedWithOf(outcome)}`,
     '',
     '| Measure | Before | After | 95% interval of the difference | Verdict |',
     '| --- | --- | --- | --- | --- |',
@@ -106,6 +165,7 @@ const closedSectionOf = ({ outcome, stationName }: NamedOutcome): string[] => {
       (each) =>
         `| ${MEASURE_LABELS[each.measure]} | ${valueOf(each, each.before)} | ${valueOf(each, each.after)} | ${intervalOf(each)} | ${each.verdict === null ? 'Not compared' : VERDICT_LABELS[each.verdict]} |`,
     ),
+    ...uncomparedLinesOf(measures),
     '',
     likeWithLike
       ? 'Runs are compared by size, small with small and large with large.'
@@ -160,10 +220,16 @@ export const worseHeadlineOf = (
 
 export const worsePointsOf = (
   outcome: ConfigChangeOutcome,
-): readonly string[] =>
-  (outcome.closing?.measures ?? [])
+): readonly string[] => [
+  ...(outcome.closing?.measures ?? [])
     .filter((each) => each.verdict === 'worse')
     .map(
       (each) =>
         `${MEASURE_LABELS[each.measure]}: ${valueOf(each, each.before)} before, ${valueOf(each, each.after)} after.`,
-    );
+    ),
+  ...(outcome.closing?.baseline === 'restored-config'
+    ? [
+        `"Before" is ${comparedRunsOf(outcome)} earlier runs on the config that this change brings back.`,
+      ]
+    : []),
+];

@@ -7092,6 +7092,19 @@
             "nullable": true,
             "description": "Better or worse where the whole interval is below or above zero, otherwise no clear difference. None where the measure was not compared: no difference, or an outcome a newer change superseded"
           },
+          "uncompared": {
+            "type": "string",
+            "enum": [
+              "few-runs-before",
+              "few-runs-after",
+              "mixed-currencies",
+              "no-accepted-run",
+              "superseded",
+              null
+            ],
+            "nullable": true,
+            "description": "Why the measure has no verdict: fewer than 10 counted runs before or after the change, costs in different currencies, no accepted run to price on one side, or a newer change that took effect before the window was full. None where it has a verdict"
+          },
           "currency": {
             "type": "string",
             "nullable": true,
@@ -7101,7 +7114,7 @@
           "runsBefore": {
             "type": "number",
             "example": 30,
-            "description": "Runs before the change that count for the measure, at most the last 30"
+            "description": "Runs the change is compared with that count for the measure, at most the last 30"
           },
           "runsAfter": {
             "type": "number",
@@ -7119,6 +7132,7 @@
           "after",
           "difference",
           "verdict",
+          "uncompared",
           "currency",
           "runsBefore",
           "runsAfter",
@@ -7181,6 +7195,16 @@
             "example": "2026-11-14T09:30:00.000Z",
             "description": "When the window closed or a newer change superseded it; none while it collects"
           },
+          "baseline": {
+            "type": "string",
+            "enum": [
+              "previous-config",
+              "restored-config",
+              null
+            ],
+            "nullable": true,
+            "description": "The runs the runs after the change are compared with: the last 30 runs on the config before the change, or, where those are fewer than 10 and the change brings back a config that ran earlier, the last 30 earlier runs on that config. None while it collects"
+          },
           "measures": {
             "description": "One outcome for each measure once the window is closed or superseded; none while it collects",
             "type": "array",
@@ -7200,6 +7224,7 @@
           "collected",
           "windowRuns",
           "closedAt",
+          "baseline",
           "measures"
         ]
       },

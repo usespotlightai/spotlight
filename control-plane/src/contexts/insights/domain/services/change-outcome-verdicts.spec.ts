@@ -1,4 +1,6 @@
 import {
+  baselineRunsOf,
+  causeOfOlderOutcome,
   type MeasuredRun,
   measureOutcomesOf,
   OUTCOME_WINDOW_RUNS,
@@ -217,8 +219,16 @@ describe('measureOutcomesOf', () => {
       after: 5,
       difference: null,
       verdict: null,
+      uncompared: 'few-runs-before',
       runsBefore: OUTCOME_WINDOW_RUNS - 1,
     });
+    expect(
+      outcomeOf(
+        'follow-ups-per-run',
+        runs(30, () => ({})),
+        runs(9, () => ({})),
+      ).uncompared,
+    ).toBe('few-runs-after');
   });
 
   it('prices only runs with a known cost, and compares no costs in two currencies, giving no verdict', () => {
@@ -237,6 +247,7 @@ describe('measureOutcomesOf', () => {
       currency: null,
       difference: null,
       verdict: null,
+      uncompared: 'mixed-currencies',
     });
   });
 
@@ -248,6 +259,7 @@ describe('measureOutcomesOf', () => {
       after: null,
       difference: null,
       verdict: null,
+      uncompared: 'no-accepted-run',
     });
     expect(outcomeOf('sent-back-or-held-rate', before, after).verdict).toBe(
       'worse',
@@ -302,5 +314,74 @@ describe('measureOutcomesOf', () => {
       likeWithLike: false,
       verdict: 'better',
     });
+  });
+});
+
+describe('baselineRunsOf', () => {
+  it('compares with the config before the change unless it ran too few runs and the config brought back ran enough', () => {
+    const enough = runs(OUTCOME_WINDOW_RUNS, () => ({}));
+    const few = runs(OUTCOME_WINDOW_RUNS - 1, () => ({}));
+    const after = runs(OUTCOME_WINDOW_RUNS, () => ({}));
+
+    expect(baselineRunsOf(enough, enough, after).baseline).toBe(
+      'previous-config',
+    );
+    expect(baselineRunsOf(few, enough, after)).toEqual({
+      baseline: 'restored-config',
+      runs: enough,
+    });
+    expect(baselineRunsOf(few, few, after)).toEqual({
+      baseline: 'previous-config',
+      runs: few,
+    });
+  });
+
+  it('counts only the runs before that can be compared with the runs after, size for size', () => {
+    const previous = [
+      ...runs(4, () => ({ size: 'small' })),
+      ...runs(9, () => ({ size: 'large' })),
+    ];
+    const restored = runs(30, (at) => ({
+      size: at % 2 === 0 ? 'small' : 'large',
+    }));
+    const after = runs(OUTCOME_WINDOW_RUNS, () => ({ size: 'small' }));
+
+    expect(baselineRunsOf(previous, restored, after).baseline).toBe(
+      'restored-config',
+    );
+    expect(outcomeOf('follow-ups-per-run', previous, after)).toMatchObject({
+      runsBefore: 4,
+      uncompared: 'few-runs-before',
+    });
+    expect(outcomeOf('follow-ups-per-run', restored, after)).toMatchObject({
+      runsBefore: 15,
+      uncompared: null,
+    });
+  });
+});
+
+describe('causeOfOlderOutcome', () => {
+  it('gives an outcome stored without causes the cause its counts and window show', () => {
+    const counts = { runsBefore: 8, runsAfter: OUTCOME_WINDOW_RUNS };
+
+    expect(
+      causeOfOlderOutcome('closed', { ...counts, verdict: 'better' }),
+    ).toBeNull();
+    expect(causeOfOlderOutcome('closed', { ...counts, verdict: null })).toBe(
+      'few-runs-before',
+    );
+    expect(
+      causeOfOlderOutcome('superseded', { ...counts, verdict: null }),
+    ).toBe('superseded');
+  });
+
+  it('names no cause where the counts were enough, since an older outcome did not record whether the costs were in two currencies', () => {
+    expect(
+      causeOfOlderOutcome('closed', {
+        runsBefore: OUTCOME_WINDOW_RUNS,
+        runsAfter: OUTCOME_WINDOW_RUNS,
+        verdict: null,
+      }),
+    ).toBeNull();
   });
 });

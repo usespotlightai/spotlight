@@ -4,6 +4,7 @@ import { ConfigChangeOutcomeOpened } from '@insights/domain/events/config-change
 import { InvalidConfigChangeOutcomeError } from '@insights/domain/exceptions/invalid-config-change-outcome.error';
 import {
   BASELINE_RUNS,
+  baselineRunsOf,
   type MeasuredRun,
   type MeasureOutcome,
   measureOutcomesOf,
@@ -16,6 +17,7 @@ import {
   CHANGE_MEASURES,
   type ClosedWindow,
   FIRST_CHANGE_MEASURES,
+  type OutcomeBaseline,
   type OutcomeWindow,
 } from '@insights/domain/value-objects/change-measure';
 import type { ConfigChangeOutcomeId } from '@insights/domain/value-objects/config-change-outcome-id.vo';
@@ -49,6 +51,7 @@ export interface ConfigChange {
 
 export interface OutcomeSample {
   readonly before: readonly MeasuredRun[];
+  readonly restored: readonly MeasuredRun[];
   readonly after: readonly WindowRun[];
   readonly superseded: boolean;
 }
@@ -72,6 +75,7 @@ export const MAX_LOOKUPS = LOOKUP_DELAYS_MS.length + 1;
 export interface OutcomeClosing {
   readonly at: Date;
   readonly window: ClosedWindow;
+  readonly baseline: OutcomeBaseline;
   readonly measures: readonly MeasureOutcome[];
 }
 
@@ -164,19 +168,25 @@ const consistent = (parts: OutcomeParts): OutcomeParts => {
     closing?.window === 'closed' &&
     (collected !== OUTCOME_WINDOW_RUNS ||
       closing.measures.some(
-        (each) => (each.verdict === null) !== (each.difference === null),
+        (each) =>
+          (each.verdict === null) !== (each.difference === null) ||
+          (each.verdict === null) !== (each.uncompared !== null) ||
+          each.uncompared === 'superseded',
       ))
   ) {
     throw new InconsistentStateError(
       'config change outcome',
-      'closes over its whole window with a verdict for each measure it compared, and none for one it could not',
+      'closes over its whole window with a verdict for each measure it compared, and the cause for one it could not',
     );
   }
   if (
     closing?.window === 'superseded' &&
     (collected >= OUTCOME_WINDOW_RUNS ||
       closing.measures.some(
-        (each) => each.verdict !== null || each.difference !== null,
+        (each) =>
+          each.verdict !== null ||
+          each.difference !== null ||
+          each.uncompared !== 'superseded',
       ))
   ) {
     throw new InconsistentStateError(
@@ -321,10 +331,16 @@ export class ConfigChangeOutcome
         .sort(inStartOrder),
     );
     const after = window.measured;
-    const before = sample.before
-      .filter((run) => !tookEffectBy(run, change))
-      .sort(inStartOrder)
-      .slice(-BASELINE_RUNS);
+    const lastBefore = (runs: readonly MeasuredRun[]) =>
+      runs
+        .filter((run) => !tookEffectBy(run, change))
+        .sort(inStartOrder)
+        .slice(-BASELINE_RUNS);
+    const { baseline, runs: before } = baselineRunsOf(
+      lastBefore(sample.before),
+      lastBefore(sample.restored),
+      after,
+    );
     const seed = this.parts.id.value;
 
     if (!window.full && !(sample.superseded && window.settled)) {
@@ -346,11 +362,13 @@ export class ConfigChangeOutcome
         ? {
             at,
             window: 'closed',
+            baseline,
             measures: measureOutcomesOf(before, after, seed),
           }
         : {
             at,
             window: 'superseded',
+            baseline,
             measures: partialOutcomesOf(before, after, seed),
           },
     });

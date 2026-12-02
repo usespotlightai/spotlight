@@ -124,10 +124,12 @@ const windowed = (run: MeasuredRun, pending = false): WindowRun => ({
 
 const sampleOf = (sample: {
   before: readonly MeasuredRun[];
+  restored?: readonly MeasuredRun[];
   after: readonly (MeasuredRun | WindowRun)[];
   superseded?: boolean;
 }): OutcomeSample => ({
   before: sample.before,
+  restored: sample.restored ?? [],
   after: sample.after.map((each) =>
     'waitsUntil' in each ? each : windowed(each),
   ),
@@ -225,6 +227,7 @@ describe('ConfigChangeOutcome', () => {
     expect(closed.closing).toEqual({
       at: AT,
       window: 'closed',
+      baseline: 'previous-config',
       measures: measureOutcomesOf(before, window, 'outcome_1'),
     });
     expect(closed.worse).toBe(true);
@@ -309,11 +312,15 @@ describe('ConfigChangeOutcome', () => {
     expect(superseded.closing).toEqual({
       at: AT,
       window: 'superseded',
+      baseline: 'previous-config',
       measures: partialOutcomesOf(before, window, 'outcome_1'),
     });
     expect(
       superseded.closing?.measures.every(
-        (each) => each.verdict === null && each.difference === null,
+        (each) =>
+          each.verdict === null &&
+          each.difference === null &&
+          each.uncompared === 'superseded',
       ),
     ).toBe(true);
     expect(
@@ -451,7 +458,12 @@ describe('ConfigChangeOutcome', () => {
       collected: OUTCOME_WINDOW_RUNS,
       version: 1,
     };
-    const uncompared = { ...present(first), difference: null, verdict: null };
+    const uncompared = {
+      ...present(first),
+      difference: null,
+      verdict: null,
+      uncompared: 'few-runs-before' as const,
+    };
 
     expect(
       ConfigChangeOutcome.rehydrate({
@@ -480,6 +492,77 @@ describe('ConfigChangeOutcome', () => {
         },
       }),
     ).toThrow(InconsistentStateError);
+    expect(() =>
+      ConfigChangeOutcome.rehydrate({
+        ...parts,
+        closing: {
+          ...closing,
+          measures: [{ ...uncompared, uncompared: null }, ...rest],
+        },
+      }),
+    ).toThrow(InconsistentStateError);
+  });
+
+  describe('a change that brings back an earlier config', () => {
+    const restoredRuns = (count: number): MeasuredRun[] =>
+      Array.from({ length: count }, (_, at) =>
+        runAt(`run_restored_${String(at).padStart(2, '0')}`, -(1000 + at)),
+      );
+
+    it('compares with the earlier runs of the config it brings back when the config before ran too few runs', () => {
+      const before = beforeRuns(OUTCOME_WINDOW_RUNS - 2);
+      const restored = restoredRuns(40);
+      const after = afterRuns(OUTCOME_WINDOW_RUNS);
+      const closed = opened().measured(
+        sampleOf({ before, restored, after }),
+        AT,
+      );
+      const compared = [...restored]
+        .sort((one, other) => one.beganAt.getTime() - other.beganAt.getTime())
+        .slice(-30);
+
+      expect(closed.closing).toEqual({
+        at: AT,
+        window: 'closed',
+        baseline: 'restored-config',
+        measures: measureOutcomesOf(compared, after, 'outcome_1'),
+      });
+      expect(
+        closed.closing?.measures.every(
+          (each) => each.verdict !== null && each.runsBefore === 30,
+        ),
+      ).toBe(true);
+    });
+
+    it('compares with the config before it when that config ran enough runs', () => {
+      const closed = opened().measured(
+        sampleOf({
+          before: beforeRuns(OUTCOME_WINDOW_RUNS),
+          restored: restoredRuns(40),
+          after: afterRuns(OUTCOME_WINDOW_RUNS),
+        }),
+        AT,
+      );
+
+      expect(closed.closing?.baseline).toBe('previous-config');
+      expect(closed.closing?.measures[0]?.runsBefore).toBe(OUTCOME_WINDOW_RUNS);
+    });
+
+    it('compares nothing, and says the runs before were too few, when neither config ran enough runs', () => {
+      const closed = opened().measured(
+        sampleOf({
+          before: beforeRuns(8),
+          restored: restoredRuns(OUTCOME_WINDOW_RUNS - 1),
+          after: afterRuns(OUTCOME_WINDOW_RUNS),
+        }),
+        AT,
+      );
+
+      expect(closed.closing?.baseline).toBe('previous-config');
+      expect(
+        closed.closing?.measures.map((each) => [each.verdict, each.uncompared]),
+      ).toEqual(closed.closing?.measures.map(() => [null, 'few-runs-before']));
+    });
   });
 
   it('keeps its verdicts once closed', () => {
@@ -591,6 +674,7 @@ describe('ConfigChangeOutcome', () => {
         closing: {
           at: AT,
           window: 'closed',
+          baseline: 'previous-config',
           measures: closed.closing?.measures.slice(1) ?? [],
         },
       }),
@@ -618,7 +702,12 @@ describe('ConfigChangeOutcome', () => {
     const closedWith = (kept: typeof measures) =>
       ConfigChangeOutcome.rehydrate({
         ...parts,
-        closing: { at: AT, window: 'closed', measures: kept },
+        closing: {
+          at: AT,
+          window: 'closed',
+          baseline: 'previous-config',
+          measures: kept,
+        },
       });
 
     expect(measures.map((each) => each.measure)).toEqual([

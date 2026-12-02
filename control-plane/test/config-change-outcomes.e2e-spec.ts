@@ -55,6 +55,10 @@ import {
   type DispatchEndedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/dispatch-ended.integration-event';
 import {
+  RUN_USAGE_RECORDED,
+  type RunUsageRecordedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/run-usage-recorded.integration-event';
+import {
   TASK_ACTED_ON,
   type TaskActedOnIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-acted-on.integration-event';
@@ -183,11 +187,56 @@ const commented = async () => {
 
 const commentJobs = () => db.select().from(schema.configChangeOutcomeComment);
 
+type Size = 'small' | 'large';
+
+const STEPS: Readonly<Record<Size, number>> = { small: 5, large: 200 };
+
+const usageOf = (
+  { team }: Bench,
+  runId: string,
+  taskId: string,
+  size: Size,
+): RunUsageRecordedIntegrationEvent => ({
+  kind: RUN_USAGE_RECORDED,
+  runId,
+  workspaceId: team.workspaceId.value,
+  requester: {
+    owner: 'work',
+    kind: 'task',
+    id: taskId,
+    token: '0',
+    team: team.teamId.value,
+  },
+  listed: true,
+  attempt: 1,
+  usage: {
+    known: true,
+    ms: 60_000,
+    steps: STEPS[size],
+    errors: 0,
+    changedLines: 0,
+    contextTokens: null,
+    contextWindow: null,
+    harnessCost: 0.1,
+    harnessCurrency: 'USD',
+    spentCosts: [{ amount: 0.1, currency: 'USD' }],
+    unpricedCalls: 0,
+    inputTokens: null,
+    outputTokens: null,
+    cacheReadTokens: null,
+    cacheWriteTokens: null,
+    servers: [],
+    skillsRead: [],
+    metered: { calls: 0, inputTokens: 0, outputTokens: 0, cost: null },
+  },
+});
+
 const ranAndEnded = async (
   { team, stationId }: Bench,
   fingerprint: string,
   minutesAgo: number,
   taskId = team.list.id.value,
+  size: Size | null = null,
 ): Promise<string> => {
   const runId = randomUUID();
 
@@ -233,7 +282,13 @@ const ranAndEnded = async (
     stopped: false,
   };
 
-  await app.get(EventOutbox).record([ended]);
+  await app
+    .get(EventOutbox)
+    .record(
+      size === null
+        ? [ended]
+        : [ended, usageOf({ team, stationId }, runId, taskId, size)],
+    );
 
   return runId;
 };
@@ -266,17 +321,30 @@ const runsDecided = async (
   action: 'sent-back' | 'accepted',
   startingAgo: number,
   count: number,
+  sizeAt: ((at: number) => Size) | null = null,
 ) => {
   for (let at = 0; at < count; at += 1) {
     const minutesAgo = startingAgo - at * 5;
-    const runId = await ranAndEnded(bench, fingerprint, minutesAgo);
+    const size = sizeAt?.(at) ?? null;
+    const runId = await ranAndEnded(
+      bench,
+      fingerprint,
+      minutesAgo,
+      bench.team.list.id.value,
+      size,
+    );
 
     await eventually(async () => {
       await drained();
       const facts = await db
         .select()
         .from(schema.runFact)
-        .where(eq(schema.runFact.runId, runId));
+        .where(
+          and(
+            eq(schema.runFact.runId, runId),
+            size === null ? undefined : eq(schema.runFact.usageRecorded, true),
+          ),
+        );
       return facts.length > 0 ? facts : null;
     }, 60_000);
     await decided(bench, runId, action, minutesAgo - 1);
@@ -314,9 +382,13 @@ interface OutcomesBody {
     readonly collected: number;
     readonly windowRuns: number;
     readonly pullRequest: string | null;
+    readonly baseline: string | null;
+    readonly tookEffectAt: string;
     readonly measures: readonly {
       readonly measure: string;
       readonly verdict: string | null;
+      readonly uncompared: string | null;
+      readonly runsBefore: number;
       readonly difference: unknown;
     }[];
   }[];
@@ -369,6 +441,8 @@ let cutShort: Bench;
 
 let waiting: Bench;
 
+let reverted: Bench;
+
 beforeAll(async () => {
   app = await openApp((module) =>
     module
@@ -384,6 +458,7 @@ beforeAll(async () => {
   applied = await benched();
   cutShort = await benched();
   waiting = await benched();
+  reverted = await benched();
   const { team, stationId } = searched;
   await db.insert(schema.configPullRequest).values({
     id: randomUUID(),
@@ -702,6 +777,99 @@ describe('the outcome of a station config change (e2e)', () => {
     ).toEqual([expect.objectContaining({ collected: 1 })]);
     expect(await outcomeNotices(cutShort)).toEqual([]);
   }, 600_000);
+
+  it('compares a quick revert with the earlier runs of the config it brings back, and says so', async () => {
+    const mixed = (at: number): Size => (at % 2 === 0 ? 'small' : 'large');
+
+    // Shaped like R5-31 on tidepool: the bad config has more than a window of
+    // labelled runs, but fewer than a window of the sizes run after the revert.
+    await runsDecided(reverted, BEFORE, 'accepted', 900, 2 * WINDOW, mixed);
+    await runsDecided(reverted, AFTER, 'sent-back', 790, WINDOW + 2, (at) =>
+      at < 4 ? 'small' : 'large',
+    );
+    await runsDecided(reverted, BEFORE, 'accepted', 500, WINDOW, () => 'small');
+
+    const read = await eventually(async () => {
+      await drained();
+      const found = await outcomesRead(reverted);
+      return found.outcomes.filter((each) => each.window === 'closed')
+        .length === 2
+        ? found
+        : null;
+    }, 60_000);
+    const newestFirst = [...read.outcomes].sort((one, other) =>
+      other.tookEffectAt.localeCompare(one.tookEffectAt),
+    );
+    const revert = present(itemAt(newestFirst, 0));
+    const bad = present(itemAt(newestFirst, 1));
+
+    expect(bad.baseline).toBe('previous-config');
+
+    expect(revert.baseline).toBe('restored-config');
+    expect(revert.measures).toContainEqual(
+      expect.objectContaining({
+        measure: 'sent-back-or-held-rate',
+        verdict: 'no-clear-difference',
+        uncompared: null,
+        runsBefore: WINDOW,
+      }),
+    );
+    expect(revert.measures.every((each) => each.uncompared === null)).toBe(
+      true,
+    );
+  }, 600_000);
+
+  it('reads an outcome closed before the newer measures and causes, with the measures it had', async () => {
+    const { team, stationId } = reverted;
+    const measure = (name: string, verdict: string | null) => ({
+      measure: name,
+      before: 0,
+      after: 0,
+      difference: verdict === null ? null : { estimate: 0, low: 0, high: 0 },
+      verdict,
+      currency: null,
+      runsBefore: 8,
+      runsAfter: WINDOW,
+      likeWithLike: true,
+    });
+
+    await db.insert(schema.configChangeOutcome).values({
+      id: randomUUID(),
+      workspaceId: team.workspaceId.value,
+      teamId: team.teamId.value,
+      lineId: team.line.id.value,
+      stationId,
+      fingerprintBefore: NEWER,
+      fingerprintAfter: AFTER,
+      firstRunId: randomUUID(),
+      tookEffectAt: ago(20),
+      pending: false,
+      collected: WINDOW,
+      closedAt: ago(10),
+      closedAs: 'closed',
+      measures: [
+        measure('follow-ups-per-run', null),
+        measure('sent-back-or-held-rate', null),
+        measure('cost-per-accepted-run', null),
+      ],
+    });
+
+    const old = (await outcomesRead(reverted)).outcomes.find(
+      (each) => each.tookEffectAt === ago(20).toISOString(),
+    );
+
+    expect(old).toMatchObject({
+      window: 'closed',
+      baseline: 'previous-config',
+    });
+    expect(
+      old?.measures.map((each) => [each.measure, each.uncompared]),
+    ).toEqual([
+      ['follow-ups-per-run', 'few-runs-before'],
+      ['sent-back-or-held-rate', 'few-runs-before'],
+      ['cost-per-accepted-run', 'few-runs-before'],
+    ]);
+  }, 60_000);
 
   it('measures a waiting outcome again once the label wait of its early run ends, with no other event', async () => {
     const quiet = await addedTask(app.get(DrizzleTaskRepository), waiting.team);

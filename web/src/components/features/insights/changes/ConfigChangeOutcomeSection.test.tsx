@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ConfigChangeOutcomeSection } from '@/components/features/insights/changes/ConfigChangeOutcomeSection';
 import type { ConfigChangeOutcome } from '@/lib/config-change-outcomes';
 import {
+  RESTORED_MEASURES,
   SUPERSEDED_MEASURES,
   UNCOMPARED_MEASURES,
   WORSE_MEASURES,
@@ -34,6 +35,7 @@ const outcome: ConfigChangeOutcome = {
   collected: 10,
   windowRuns: 10,
   closedAt: '2026-11-13T12:00:00.000Z',
+  baseline: 'previous-config',
   measures: [...WORSE_MEASURES],
 };
 
@@ -95,6 +97,7 @@ describe('ConfigChangeOutcomeSection', () => {
           window: 'collecting',
           collected: 4,
           closedAt: null,
+          baseline: null,
           measures: [],
         },
       ],
@@ -136,6 +139,46 @@ describe('ConfigChangeOutcomeSection', () => {
       within(table).getByRole('row', { name: /Follow-ups per run/ }),
     ).toHaveTextContent('Not compared');
     expect(within(table).queryByText('No clear difference')).toBeNull();
+    expect(
+      screen.getByText(
+        'Spotlight could not compare this change. Only 6 runs before the change count. A comparison needs 10. A run counts only when a person accepted it, sent it back or held it, or its pull request merged.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says what the runs after the change were compared with', () => {
+    answer.current = queried({ outcomes: [outcome] });
+    shown();
+
+    expect(
+      screen.getByText(
+        'Compared with 30 runs on the config before the change. A run counts only when a person accepted it, sent it back or held it, or its pull request merged. Runs before the change count only when they are the same size as runs after it.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says a change that brought back an earlier config was compared with that config', () => {
+    answer.current = queried({
+      outcomes: [
+        {
+          ...outcome,
+          baseline: 'restored-config',
+          measures: [...RESTORED_MEASURES],
+        },
+      ],
+    });
+    shown();
+
+    expect(
+      screen.getByText(/This change brought back an earlier config\./),
+    ).toHaveTextContent(
+      'Too few runs on the config before it count, so Spotlight compared with 30 earlier runs on the config it brought back.',
+    );
+    expect(
+      within(
+        screen.getByRole('table', { name: 'Outcome of the change' }),
+      ).getAllByText('No clear difference'),
+    ).toHaveLength(5);
   });
 
   it('says so when the change has no outcome on record', () => {
