@@ -13409,6 +13409,37 @@
           "body"
         ]
       },
+      "TaskPullRequestChecksResponseDto": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "passing",
+              "pending",
+              "failing",
+              "cancelled",
+              "none"
+            ],
+            "example": "failing",
+            "description": "Where the check suites that completed on the head commit stand: failing once any failed, cancelled when one was cancelled and none failed, passing once all that completed passed, or none while none completed since the last push. A suite that still runs is not counted."
+          },
+          "failed": {
+            "example": [
+              "api / test"
+            ],
+            "description": "The checks that failed on the head commit, such as api / test, or the app of a failed check suite whose checks GitHub did not name, such as GitHub Actions",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "state",
+          "failed"
+        ]
+      },
       "TaskPullRequestResponseDto": {
         "type": "object",
         "properties": {
@@ -13467,6 +13498,16 @@
             "nullable": true,
             "example": "2026-11-21T10:00:00.000Z",
             "description": "When the pull request last changed on GitHub"
+          },
+          "checks": {
+            "nullable": true,
+            "description": "What GitHub last reported of the checks on the head commit, from the check suites that completed on it, while the pull request is open. Null once it is merged or closed, and until GitHub reports a check suite on it.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskPullRequestChecksResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -13478,7 +13519,8 @@
           "additions",
           "deletions",
           "changedFiles",
-          "updatedAt"
+          "updatedAt",
+          "checks"
         ]
       },
       "TaskRunResponseDto": {

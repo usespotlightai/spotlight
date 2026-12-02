@@ -6,6 +6,7 @@ import {
   PULL_REQUEST_UPDATED,
   type PullRequestUpdatedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/pull-request-updated.integration-event';
+import { RUN_ENDED } from '@shared-kernel/application/integration-events/run-ended.integration-event';
 import {
   RUN_SUSPENDED,
   type RunSuspendedIntegrationEvent,
@@ -150,6 +151,17 @@ describe('workSubscribers', () => {
     expect(taking?.kinds).toEqual(['runs.run-suspended.v1']);
     expect(taking?.callsOut).toBe(true);
     expect(take).toHaveBeenCalledWith(RunId.of('run_1'), 2);
+  });
+
+  it('hands over the task of a run that ended outside the transaction that ended it, since it may read checks from GitHub', () => {
+    const handing = workSubscribers(
+      partial<Reactions>({
+        handOver: partial<Reactions['handOver']>({}),
+      }),
+    ).find((each) => each.name === 'work.hand-over');
+
+    expect(handing?.kinds).toEqual([RUN_ENDED]);
+    expect(handing?.callsOut).toBe(true);
   });
 
   it('hands each update of a pull request, with its branch and whether it is open, to the task pull requests', async () => {

@@ -6,6 +6,10 @@ import { DraftPeriod } from '@github/domain/value-objects/draft-period.vo';
 import { PullRequestReview } from '@github/domain/value-objects/pull-request-review.vo';
 import { PullRequestThread } from '@github/domain/value-objects/pull-request-thread.vo';
 import {
+  headChecksOf,
+  storedHeadChecksOf,
+} from '@github/infrastructure/persistence/drizzle/head-checks.mapping';
+import {
   githubPullRequest,
   type StoredBotComment,
   type StoredReview,
@@ -76,6 +80,7 @@ const toPullRequest = (row: PullRequestRow): PullRequest =>
       : null,
     revertedBecause: row.revertedBecause,
     mergeable: row.mergeable,
+    headChecks: headChecksOf(row.headChecks),
     version: row.version,
   });
 
@@ -128,6 +133,7 @@ const columnsOf = (pullRequest: PullRequest) => ({
   revertedBy: pullRequest.revertedBy?.value ?? null,
   revertedBecause: pullRequest.revertedBecause,
   mergeable: pullRequest.mergeable,
+  headChecks: storedHeadChecksOf(pullRequest.headChecks),
 });
 
 const at = (workspaceId: WorkspaceId, url: PullRequestUrl) =>

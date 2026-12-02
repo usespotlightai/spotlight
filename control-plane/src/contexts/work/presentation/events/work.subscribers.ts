@@ -236,7 +236,8 @@ export const workSubscribers = (reactions: {
     [TEAM_DELETED],
     (event) => reactions.welcoming.forget(TeamId.of(event.teamId)),
   ),
-  reactingToEndings('work.hand-over', reactions.handOver),
+  // A run that hands its task over as done has the checks on its pull requests read from GitHub first.
+  reactingToEndings('work.hand-over', reactions.handOver, { callsOut: true }),
   reactingToEndings('work.chat-outcomes', reactions.chatOutcomes),
   reactingToEndings('work.notify-channel', reactions.channel, {
     callsOut: true,

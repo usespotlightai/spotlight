@@ -118,6 +118,7 @@ const hooks = (
   });
   const checkRuns = {
     onHead: vi.fn(),
+    headState: vi.fn(),
     failedInSuite: vi.fn(over.failedInSuite ?? (async () => [BUILD_FAILED])),
   } satisfies CheckRunsPort;
   const visibilities = { record: vi.fn(async () => {}) };
@@ -136,6 +137,7 @@ const hooks = (
     closed: vi.fn(over.closed ?? (async () => {})),
     reopened: vi.fn(async () => {}),
     pushed: vi.fn(async () => {}),
+    checkSuiteCompleted: vi.fn(async () => {}),
     uninstalled: vi.fn(async () => 0),
   };
 
@@ -270,6 +272,68 @@ describe('GitHubWebhooks', () => {
       expect(read?.activity).toBe('checks-failed');
       expect(read?.failedChecks).toEqual([]);
       expect(logger.warn).toHaveBeenCalled();
+    });
+
+    it('keeps the names it read on the suite of the stored pull request, with no further call to GitHub', async () => {
+      const suite = {
+        id: 42,
+        head: 'a'.repeat(40),
+        app: 'GitHub Actions',
+        conclusion: 'failure',
+        completedAt: new Date('2026-11-30T22:11:59Z'),
+      };
+      const { service, sync, checkRuns } = hooks({
+        installation: '158876513',
+        events: [
+          FAILED,
+          {
+            kind: 'check-suite-completed',
+            pullRequest: 'https://github.com/acme/api/pull/7',
+            suite,
+          },
+        ],
+      });
+
+      await service.activityIn(DELIVERY);
+
+      expect(sync.checkSuiteCompleted).toHaveBeenCalledWith(
+        {
+          installation: GitHubInstallation.of('158876513'),
+          workspaceId: WORKSPACE,
+        },
+        'https://github.com/acme/api/pull/7',
+        { ...suite, failed: ['web / build'] },
+      );
+      expect(checkRuns.failedInSuite).toHaveBeenCalledTimes(1);
+      expect(checkRuns.onHead).not.toHaveBeenCalled();
+      expect(checkRuns.headState).not.toHaveBeenCalled();
+    });
+
+    it('still names the checks when it cannot keep their names', async () => {
+      const { service, sync } = hooks({
+        installation: '158876513',
+        events: [
+          FAILED,
+          {
+            kind: 'check-suite-completed',
+            pullRequest: 'https://github.com/acme/api/pull/7',
+            suite: {
+              id: 42,
+              head: 'a'.repeat(40),
+              app: null,
+              conclusion: 'failure',
+              completedAt: new Date('2026-11-30T22:11:59Z'),
+            },
+          },
+        ],
+      });
+      sync.checkSuiteCompleted.mockRejectedValueOnce(new Error('conflict'));
+
+      const read = firstOf(await service.activityIn(DELIVERY));
+
+      expect(read?.failedChecks.map((each) => each.name)).toEqual([
+        'web / build',
+      ]);
     });
 
     it('asks nothing of GitHub for other activity', async () => {
@@ -546,6 +610,34 @@ describe('GitHubWebhooks', () => {
           byBot: false,
           pushedAt,
         },
+      );
+    });
+
+    it('records a completed check suite on the pull request it ran for', async () => {
+      const suite = {
+        id: 42,
+        head: 'a'.repeat(40),
+        app: 'GitHub Actions',
+        conclusion: 'failure',
+        completedAt: new Date('2026-11-30T22:11:59Z'),
+      };
+      const { service, sync } = hooks({
+        installation: '42',
+        events: [
+          {
+            kind: 'check-suite-completed',
+            pullRequest: 'https://github.com/acme/api/pull/7',
+            suite,
+          },
+        ],
+      });
+
+      await service.receive(DELIVERY);
+
+      expect(sync.checkSuiteCompleted).toHaveBeenCalledWith(
+        { installation: GitHubInstallation.of('42'), workspaceId: WORKSPACE },
+        'https://github.com/acme/api/pull/7',
+        suite,
       );
     });
 

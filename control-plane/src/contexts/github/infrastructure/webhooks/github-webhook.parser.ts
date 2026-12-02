@@ -63,6 +63,9 @@ interface Payload {
     readonly id?: unknown;
     readonly conclusion?: unknown;
     readonly head_branch?: unknown;
+    readonly head_sha?: unknown;
+    readonly updated_at?: unknown;
+    readonly app?: { readonly name?: unknown };
     readonly pull_requests?: readonly CheckSuitePull[];
   };
   readonly sender?: { readonly type?: unknown; readonly login?: unknown };
@@ -248,6 +251,38 @@ const checkSuitePullRequestOf = (payload: Payload): string | null => {
   const number = at(pull?.number);
 
   return nonEmpty(home) && number !== null ? `${home}/pull/${number}` : null;
+};
+
+const checkSuiteCompleted = (payload: Payload): WebhookEvent[] => {
+  const suite = payload.check_suite;
+  const id = at(suite?.id);
+  const pullRequest = checkSuitePullRequestOf(payload);
+  const head = commit(suite?.head_sha);
+  const completedAt = writtenAt(suite?.updated_at);
+
+  if (
+    payload.action !== 'completed' ||
+    id === null ||
+    !nonEmpty(pullRequest) ||
+    !nonEmpty(head) ||
+    !completedAt
+  ) {
+    return [];
+  }
+
+  return [
+    {
+      kind: 'check-suite-completed',
+      pullRequest,
+      suite: {
+        id,
+        head,
+        app: text(suite?.app?.name),
+        conclusion: text(suite?.conclusion),
+        completedAt,
+      },
+    },
+  ];
 };
 
 const pullRequestActivity = (
@@ -713,6 +748,7 @@ const eventsIn = (
     ...(event === 'pull_request_review' ? pullRequestReviewed(payload) : []),
     ...(event === 'pull_request_review' ? reviewDismissed(payload) : []),
     ...(event === 'push' ? defaultBranchPushed(payload) : []),
+    ...(event === 'check_suite' ? checkSuiteCompleted(payload) : []),
     ...pullRequestActivity(event, payload),
   ];
 };

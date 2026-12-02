@@ -374,6 +374,10 @@ import {
   type ProcessedEventsPort,
 } from '@work/application/ports/processed-events.port';
 import {
+  PULL_REQUEST_CHECKS,
+  type PullRequestChecksPort,
+} from '@work/application/ports/pull-request-checks.port';
+import {
   PULL_REQUEST_REVIEW_LOCKS,
   type PullRequestReviewLocksPort,
 } from '@work/application/ports/pull-request-review-locks.port';
@@ -700,6 +704,7 @@ import { HocuspocusLiveTaskDrafts } from '@work/infrastructure/collab/hocuspocus
 import { WORK_PAYLOAD_TYPES } from '@work/infrastructure/events/work-payload-types';
 import { GitReceivePack } from '@work/infrastructure/git/receive-pack';
 import { GitHubAccessibleRepositories } from '@work/infrastructure/github/github-accessible-repositories';
+import { GitHubPullRequestChecks } from '@work/infrastructure/github/github-pull-request-checks';
 import { GitHubTaskPullRequestSummaries } from '@work/infrastructure/github/github-task-pull-request-summaries';
 import { WebTaskLinks } from '@work/infrastructure/links/web-task-links';
 import { DrizzleProcessedEvents } from '@work/infrastructure/persistence/drizzle/ledgers/processed-events.ledger';
@@ -894,12 +899,13 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: RunRouting,
-    inject: [TASK_PLACEMENTS, DispatchTask, CLOCK],
+    inject: [TASK_PLACEMENTS, DispatchTask, CLOCK, PULL_REQUEST_CHECKS],
     useFactory: (
       placements: TaskPlacementsPort,
       dispatch: DispatchTask,
       clock: ClockPort,
-    ) => new RunRouting(placements, dispatch, clock),
+      checks: PullRequestChecksPort,
+    ) => new RunRouting(placements, dispatch, clock, checks),
   },
 
   {
@@ -1418,6 +1424,13 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       chatRepository: ChatRepository,
     ) =>
       new SetupStatus(connections, permissions, runners, chats, chatRepository),
+  },
+
+  {
+    provide: PULL_REQUEST_CHECKS,
+    inject: [CHECK_RUNS, LOGGER],
+    useFactory: (checkRuns: CheckRunsPort, logger: LoggerPort) =>
+      new GitHubPullRequestChecks(checkRuns, logger),
   },
 
   {

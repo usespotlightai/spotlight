@@ -119,6 +119,7 @@ const stored = (pullRequest: PullRequest) =>
     revertedBy: pullRequest.revertedBy,
     revertedBecause: pullRequest.revertedBecause,
     mergeable: pullRequest.mergeable,
+    headChecks: pullRequest.headChecks,
     version: pullRequest.isStored
       ? pullRequest.version + 1
       : pullRequest.version,
@@ -1310,6 +1311,50 @@ describe('PullRequest', () => {
           MergeabilityRead.of({ ...CONFLICTS, mergeable: null }),
         ),
       ).toBe(open);
+    });
+  });
+  describe('the checks on its head', () => {
+    const SUITE = {
+      id: 9,
+      head: 'b0236dc6',
+      app: 'GitHub Actions',
+      conclusion: 'failure',
+      completedAt: at(2),
+    };
+
+    it('keeps what a completed check suite says, without saying anything', () => {
+      const red = stored(opened()).reportCheckSuite(SUITE);
+
+      expect(red.headChecks?.state).toBe('failing');
+      expect(red.headChecks?.failed).toEqual(['GitHub Actions']);
+      expect(kinds(red)).toEqual([]);
+    });
+
+    it('forgets the checks of the commit before a push', () => {
+      const pushed = stored(
+        stored(opened()).reportCheckSuite(SUITE),
+      ).recordPush({
+        repository: Repository.of('acme/api'),
+        head: 'c'.repeat(40),
+        baseTip: 'b'.repeat(40),
+        pushedBy: 'ada',
+        byBot: false,
+        pushedAt: at(3),
+      });
+
+      expect(pushed.headChecks).toMatchObject({
+        head: 'c'.repeat(40),
+        state: 'none',
+      });
+      expect(pushed.reportCheckSuite({ ...SUITE, completedAt: at(4) })).toBe(
+        pushed,
+      );
+    });
+
+    it('keeps nothing for a pull request that is no longer open', () => {
+      const closed = stored(opened({ state: 'closed', closedAt: MERGED }));
+
+      expect(closed.reportCheckSuite(SUITE)).toBe(closed);
     });
   });
 });

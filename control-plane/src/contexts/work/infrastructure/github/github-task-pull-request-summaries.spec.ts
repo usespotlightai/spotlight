@@ -23,6 +23,7 @@ const summary = (
   deletions: 3,
   changedFiles: 2,
   updatedAt: new Date('2026-11-21T10:00:00.000Z'),
+  checks: null,
 });
 
 const imageOf = async (stored: PullRequestSummaryDto) => {
@@ -46,6 +47,27 @@ describe('GitHubTaskPullRequestSummaries', () => {
 
   it('gives no picture to a bot author, whose login has no picture URL', async () => {
     await expect(imageOf(summary('dependabot[bot]', true))).resolves.toBeNull();
+  });
+
+  it('carries what GitHub reported of the checks on the head', async () => {
+    const summaries: PullRequestSummariesPort = {
+      of: async () => [
+        {
+          ...summary('octocat'),
+          state: 'open',
+          checks: { state: 'failing', failed: ['GitHub Actions'] },
+        },
+      ],
+    };
+    const found = await new GitHubTaskPullRequestSummaries(summaries).of(
+      WORKSPACE,
+      [PullRequestUrl.of(URL)],
+    );
+
+    expect(found.get(URL)?.checks).toEqual({
+      state: 'failing',
+      failed: ['GitHub Actions'],
+    });
   });
 
   it('gives no picture when the author is not known', async () => {

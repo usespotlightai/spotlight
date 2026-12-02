@@ -27,6 +27,10 @@ import {
 } from '@github/domain/services/revert-convention';
 import { BotComment } from '@github/domain/value-objects/bot-comment.vo';
 import { DraftPeriod } from '@github/domain/value-objects/draft-period.vo';
+import {
+  type CheckSuiteReport,
+  HeadCheckSuites,
+} from '@github/domain/value-objects/head-check-suites.vo';
 import type { MergeabilityRead } from '@github/domain/value-objects/mergeability-read.vo';
 import {
   type PullRequestMerge,
@@ -137,6 +141,7 @@ interface Props {
   // Why it was reverted, as the description of the revert says.
   readonly revertedBecause: string | null;
   readonly mergeable: boolean | null;
+  readonly headChecks: HeadCheckSuites | null;
 }
 
 const UPDATED = 'pull-request.updated';
@@ -226,6 +231,7 @@ export class PullRequest extends EventRecorder {
         revertedBy: null,
         revertedBecause: null,
         mergeable: null,
+        headChecks: null,
       },
       0,
       false,
@@ -266,7 +272,8 @@ export class PullRequest extends EventRecorder {
       repository: Repository;
       number: number;
       version: number;
-    } & Props,
+      headChecks?: HeadCheckSuites | null;
+    } & Omit<Props, 'headChecks'>,
   ): PullRequest {
     if (!Number.isInteger(input.version) || input.version < 0) {
       throw new InconsistentStateError(
@@ -311,6 +318,7 @@ export class PullRequest extends EventRecorder {
         revertedBy: input.revertedBy,
         revertedBecause: input.revertedBecause,
         mergeable: input.mergeable,
+        headChecks: input.headChecks ?? null,
       },
       input.version,
       true,
@@ -407,6 +415,10 @@ export class PullRequest extends EventRecorder {
 
   get mergeable(): boolean | null {
     return this.props.mergeable;
+  }
+
+  get headChecks(): HeadCheckSuites | null {
+    return this.props.headChecks;
   }
 
   get merged(): boolean {
@@ -573,7 +585,11 @@ export class PullRequest extends EventRecorder {
   }
 
   recordPush(pushing: PullRequestPushing): PullRequest {
-    return this.withoutEvent({ ...this.props, mergeable: null }).noticed(
+    return this.withoutEvent({
+      ...this.props,
+      mergeable: null,
+      headChecks: HeadCheckSuites.pushedTo(pushing.head),
+    }).noticed(
       new PullRequestPushed(
         this.workspaceId,
         this.url,
@@ -628,6 +644,20 @@ export class PullRequest extends EventRecorder {
             read.base,
           ),
         );
+  }
+
+  // Keeps what GitHub reported of the checks on the head while the pull request is open, so nobody has to ask GitHub to show it.
+  reportCheckSuite(report: CheckSuiteReport): PullRequest {
+    if (this.props.state !== 'open') {
+      return this;
+    }
+
+    const known = this.props.headChecks;
+    const next = known ? known.reported(report) : HeadCheckSuites.first(report);
+
+    return next === known
+      ? this
+      : this.withoutEvent({ ...this.props, headChecks: next });
   }
 
   dismissReview(id: number): PullRequest {
