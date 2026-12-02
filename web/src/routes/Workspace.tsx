@@ -176,6 +176,7 @@ export function Workspace({ pages }: WorkspaceProps) {
               </>
             ),
           }))}
+          notice={<StillTrying />}
         />
 
         {workspace.data && (
@@ -187,8 +188,6 @@ export function Workspace({ pages }: WorkspaceProps) {
         )}
 
         <ShortcutSheet {...overlays.sheet} />
-
-        <StillTrying />
       </TabDrag>
     </WorkspaceContextMenu>
   );

@@ -30,6 +30,7 @@ type DashboardLayoutProps = {
   panes?: Pane[];
   focused?: SectionName;
   onCollapse?: (section: SectionName) => void;
+  notice?: ReactNode;
   children?: ReactNode;
 };
 
@@ -97,6 +98,7 @@ export function DashboardLayout({
   panes,
   focused = 'main',
   onCollapse,
+  notice,
   children,
 }: DashboardLayoutProps) {
   const collapsed = useSidebarCollapsedSetting();
@@ -195,7 +197,7 @@ export function DashboardLayout({
         <div
           ref={paneRef}
           style={PANE_SPACING}
-          className="relative flex min-h-0 flex-1 gap-(--pane-gap)"
+          className="group/panes relative flex min-h-0 flex-1 gap-(--pane-gap)"
         >
           {columns.map((column, index) => {
             const section: SectionName = index === 0 ? 'main' : 'split';
@@ -234,6 +236,8 @@ export function DashboardLayout({
               </PaneColumn>
             );
           })}
+
+          {notice}
         </div>
       </div>
     </div>

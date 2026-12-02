@@ -1,20 +1,20 @@
 import { Button } from '@/components/ui/button';
 import { useStillTrying } from '@/hooks/useStillTrying';
 
-// Said over the page while it waits on a server it can't reach. The words
-// match the outage screen of the shell (QA R5-37, R6-32).
 export function StillTrying() {
   const { shown, retry } = useStillTrying();
 
   return (
-    <div
-      role="status"
-      className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4"
-    >
+    <div role="status" className="contents">
       {shown && (
-        <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-border bg-popover py-1.5 pr-1.5 pl-4 text-popover-foreground text-sm shadow-md">
-          <span>Spotlight can’t reach its server. Still trying…</span>
-          <Button type="button" variant="outline" size="sm" onClick={retry}>
+        <div
+          data-slot="still-trying"
+          className="-translate-x-1/2 absolute bottom-4 left-1/2 z-20 flex w-max max-w-[calc(100%-2rem)] animate-in items-center gap-1 rounded-full border-[0.5px] border-border bg-popover py-1.5 px-2 shadow-overlay transition-[bottom] duration-150 fade-in slide-in-from-bottom-2 ease-out-quad group-has-[[data-slot$=selection-bar]]/panes:bottom-18"
+        >
+          <span className="px-2 text-muted-foreground text-xs">
+            Spotlight can’t reach its server. Still trying…
+          </span>
+          <Button type="button" variant="outline" onClick={retry}>
             Try now
           </Button>
         </div>
