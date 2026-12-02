@@ -11,6 +11,7 @@ import {
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
 import { CheckoutHead } from '@shared-kernel/domain/value-objects/checkout-head.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -94,6 +95,7 @@ import {
   gt,
   inArray,
   isNotNull,
+  isNull,
   lt,
   not,
   or,
@@ -349,6 +351,7 @@ const toTask = (
       ),
     ),
     blockedBy: row.blockedBy.map((each) => TaskId.of(each)),
+    agentCommands: row.agentCommands.map((each) => AgentCommand.of(each)),
     completedBlockers: row.completedBlockers.map((each) => TaskId.of(each)),
   });
 
@@ -450,6 +453,7 @@ export class DrizzleTaskRepository implements TaskRepository {
         draftGeneration: added.draftGeneration.value,
         blockedBy: added.blockedBy.map((each) => each.value),
         completedBlockers: added.completedBlockers.map((each) => each.value),
+        agentCommands: added.agentCommands.map((each) => each.value),
       }),
     );
 
@@ -1044,6 +1048,38 @@ export class DrizzleTaskRepository implements TaskRepository {
           lt(task.answeredTurnAt, before),
         ),
       );
+
+    return this.whole(found);
+  }
+
+  async waitingOnPullRequestsOpenedBefore(
+    before: Date,
+    max: number,
+  ): Promise<readonly Task[]> {
+    const found = await this.context.db
+      .select()
+      .from(task)
+      .where(
+        and(
+          isNull(task.currentRunId),
+          isNull(task.finishedAt),
+          inArray(
+            task.id,
+            this.context.db
+              .select({ id: taskPullRequest.taskId })
+              .from(taskPullRequest)
+              .where(
+                and(
+                  isNull(taskPullRequest.closedAt),
+                  lt(taskPullRequest.openedAt, before),
+                ),
+              ),
+          ),
+        ),
+      )
+      // At random, so that past max, each tick checks others.
+      .orderBy(sql`random()`)
+      .limit(max);
 
     return this.whole(found);
   }

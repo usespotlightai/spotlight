@@ -127,4 +127,5 @@ export interface RunSpecShape {
   readonly sandboxEnv?: readonly RunSandboxVariableShape[];
   readonly harnessKeys?: readonly string[];
   readonly spotlightApi?: boolean;
+  readonly agentCommands?: readonly string[];
 }

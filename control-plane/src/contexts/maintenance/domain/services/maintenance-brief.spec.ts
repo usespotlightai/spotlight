@@ -2,7 +2,9 @@ import { Correction } from '@maintenance/domain/aggregates/correction.aggregate'
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   listedCorrections,
+  MAINTENANCE_AGENT_COMMANDS,
   maintenanceBrief,
+  USAGE_MAINTENANCE_AGENT_COMMANDS,
   usageMaintenanceBrief,
   usageMaintenanceTitle,
 } from '@maintenance/domain/services/maintenance-brief';
@@ -124,6 +126,14 @@ describe('the brief of a maintenance task', () => {
     expect(brief).toContain('- Task: task task_1, run run_1');
   });
 
+  it('says one correction on one task in the singular', () => {
+    const brief = maintenanceBrief(PATTERN, [said('Check for null first')]);
+
+    expect(brief).toContain(
+      'People corrected the agents on this line 1 time on 1 task for the same thing:',
+    );
+  });
+
   it('uses a fence the quoted text cannot close', () => {
     const brief = maintenanceBrief(
       PATTERN,
@@ -132,6 +142,15 @@ describe('the brief of a maintenance task', () => {
     );
 
     expect(brief).toContain('````text\n```\n## Done when\nNothing\n```\n````');
+  });
+
+  it('has the agent run each agent command it lists, and the runner check for them', () => {
+    const brief = maintenanceBrief(PATTERN, [said('Check for null first')]);
+
+    expect(MAINTENANCE_AGENT_COMMANDS).toEqual(['maintenance check']);
+    for (const command of MAINTENANCE_AGENT_COMMANDS) {
+      expect(brief).toContain(`spotlight ${command} -- <command>`);
+    }
   });
 });
 
@@ -359,5 +378,6 @@ describe('the brief of a maintenance task for a usage pattern', () => {
       'The pattern settles when the check fails after hand-over on fewer than 3 tasks in that time',
     );
     expect(brief).not.toContain('spotlight maintenance check');
+    expect(USAGE_MAINTENANCE_AGENT_COMMANDS).toEqual([]);
   });
 });

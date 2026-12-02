@@ -12,10 +12,12 @@ import type { CorrectionRepository } from '@maintenance/domain/repositories/corr
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import {
   listedCorrections,
+  MAINTENANCE_AGENT_COMMANDS,
   maintenanceBrief,
   maintenanceTitle,
   type TaskNames,
   usageMaintenanceBrief,
+  USAGE_MAINTENANCE_AGENT_COMMANDS,
   usageMaintenanceTitle,
 } from '@maintenance/domain/services/maintenance-brief';
 import {
@@ -201,14 +203,17 @@ export class PatternFiling {
       title: brief.title,
       description: brief.description,
       filedBy: by,
+      agentCommands: brief.agentCommands,
     });
 
     return this.filedTo(pattern, { kind: 'task', taskId });
   }
 
-  private async briefOf(
-    pattern: Pattern,
-  ): Promise<{ title: string; description: string }> {
+  private async briefOf(pattern: Pattern): Promise<{
+    title: string;
+    description: string;
+    agentCommands: readonly string[];
+  }> {
     const { evidence } = pattern;
 
     if (evidence.source === 'usage') {
@@ -223,6 +228,7 @@ export class PatternFiling {
       return {
         title: usageMaintenanceTitle(detector, finding),
         description: usageMaintenanceBrief(detector, finding),
+        agentCommands: USAGE_MAINTENANCE_AGENT_COMMANDS,
       };
     }
 
@@ -237,6 +243,7 @@ export class PatternFiling {
         corrections,
         await this.taskNamesOf(corrections),
       ),
+      agentCommands: MAINTENANCE_AGENT_COMMANDS,
     };
   }
 
