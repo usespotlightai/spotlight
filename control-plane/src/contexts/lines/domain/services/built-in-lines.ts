@@ -8,6 +8,10 @@ import { StationDescription } from '@lines/domain/value-objects/station-descript
 import { StationJudge } from '@lines/domain/value-objects/station-judge.vo';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
+import {
+  OPENED_NO_PULL_REQUEST_CLAIM,
+  PUSHED_TO_TASK_BRANCH_CLAIM,
+} from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
 import { LineRole } from '@shared-kernel/domain/value-objects/line-role.vo';
@@ -363,8 +367,8 @@ const IMPLEMENTATION_CLAIMS = [
   'The change matches the surrounding code.',
   'The change adds tests that fail without it.',
   'The tests pass after the change.',
-  "The change is pushed to the task's branch.",
-  'The run opened no pull request.',
+  PUSHED_TO_TASK_BRANCH_CLAIM,
+  OPENED_NO_PULL_REQUEST_CLAIM,
   'The note says what changed, what was tested, and what the spec did not anticipate.',
 ];
 

@@ -187,6 +187,37 @@ describe('ChangeJudge', () => {
     ).toEqual([null, 0, 1]);
   });
 
+  it('settles effect claims from the steps, and asks the judge only the rest', async () => {
+    const { requests, judgment } = await judging(
+      async (request) => ({
+        reference: { met: true, reasons: REFERENCE_MET },
+        claims: request.claims.map((_, index) => ({
+          index,
+          met: true,
+          reasons: [{ text: `Claim ${index}.`, steps: [2], hunks: [] }],
+        })),
+      }),
+      {
+        criteria: JudgeCriteria.of({
+          claims: [
+            "The change is pushed to the task's branch.",
+            'It drains.',
+            'The run opened no pull request.',
+          ],
+        }),
+      },
+    );
+
+    expect(requests[0]?.claims).toEqual(['It drains.']);
+    expect(judgment).toMatchObject({
+      judged: true,
+      claimResults: [false, true, true],
+    });
+    expect(
+      judgment.judged && judgment.reasons.map((each) => each.claim),
+    ).toEqual([null, 1, 0, 2]);
+  });
+
   it('asks the reference question alone when the station adds no claims', async () => {
     const { requests, judgment } = await judging(
       async () => ({
