@@ -1,5 +1,5 @@
 import type { TaskTraceResponseDto, TraceNodeResponseDto } from '@/lib/api';
-import { spentIn } from '@/lib/inbox';
+import { spentIn, spentOn } from '@/lib/inbox';
 import { HOOK_NAMES, shownStep } from '@/lib/journal-step';
 import { nonEmpty } from '@/lib/non-empty';
 
@@ -100,9 +100,13 @@ export const runCostOf = (spend: TraceNode['spend']): string | null => {
     return 'Cost unknown';
   }
 
-  return spend.totalCost === null
-    ? null
-    : spentIn(spend.totalCost, spend.currency);
+  if (spend.totalCost === null) {
+    return null;
+  }
+
+  return nonEmpty(spend.currency)
+    ? spentIn(spend.totalCost, spend.currency)
+    : spentOn(spend.totalCost);
 };
 
 const RUN = 'run:';
