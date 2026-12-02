@@ -72,7 +72,10 @@ export function ReplayedScatter({ points, currency }: ReplayedScatterProps) {
       >
         <div {...cursor.area}>
           <ResponsiveChart height={HEIGHT}>
-            <ScatterChart margin={{ top: 20, right: 4, bottom: 4, left: 0 }}>
+            <ScatterChart
+              title="Replay success against cost per run"
+              margin={{ top: 20, right: 4, bottom: 4, left: 0 }}
+            >
               <XAxis
                 type="number"
                 dataKey="cost"

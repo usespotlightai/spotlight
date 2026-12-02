@@ -1,6 +1,13 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import { authClient } from '@/lib/authClient';
+import { isRecord } from '@/lib/record';
+import { isGatewayStatus } from '@/lib/request-failure';
+import {
+  retryWhileUnreachable,
+  ServerUnreachable,
+  unreachableRetryDelay,
+} from '@/lib/server-outage';
 
 export interface SessionUser {
   readonly id: string;
@@ -15,15 +22,39 @@ export interface Session {
 
 export const sessionQueryKey = ['auth', 'session'] as const;
 
+const SIGNED_OUT_STATUSES = new Set([401]);
+
+const isUnreachableStatus = (status: number): boolean =>
+  status === 408 || status === 429 || isGatewayStatus(status);
+
+const askForSession = async () => {
+  try {
+    return await authClient.getSession();
+  } catch {
+    throw new ServerUnreachable();
+  }
+};
+
 const readSession = async (): Promise<Session | null> => {
-  const { data, error } = await authClient.getSession();
+  const { data, error } = await askForSession();
 
   if (error) {
+    if (SIGNED_OUT_STATUSES.has(error.status)) {
+      return null;
+    }
+    if (isUnreachableStatus(error.status)) {
+      throw new ServerUnreachable();
+    }
     throw new Error(error.message ?? 'Sorry, your session could not be read.');
   }
 
-  if (!data) {
+  if (data === null) {
     return null;
+  }
+
+  const answered: unknown = data;
+  if (!isRecord(answered) || !isRecord(answered.user)) {
+    throw new ServerUnreachable();
   }
 
   const { id, name, email, image } = data.user;
@@ -32,5 +63,10 @@ const readSession = async (): Promise<Session | null> => {
 };
 
 export function useSession(): UseQueryResult<Session | null> {
-  return useQuery({ queryKey: sessionQueryKey, queryFn: readSession });
+  return useQuery({
+    queryKey: sessionQueryKey,
+    queryFn: readSession,
+    retry: retryWhileUnreachable(1),
+    retryDelay: unreachableRetryDelay,
+  });
 }

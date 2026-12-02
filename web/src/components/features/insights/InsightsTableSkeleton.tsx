@@ -2,6 +2,7 @@ import {
   EDGE_INDENT,
   ROW_DIVIDER,
 } from '@/components/shared/nested-table/nested-rows';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { columnTemplate, SPREAD } from '@/lib/nested-table';
@@ -30,42 +31,46 @@ export function InsightsTableSkeleton({
   );
 
   return (
-    <ScrollArea orientation="horizontal" role="status" aria-label={label}>
-      <div
-        aria-hidden
-        className="grid min-w-min gap-x-6 text-xs"
-        style={{ gridTemplateColumns: template }}
-      >
+    <ScrollArea orientation="horizontal">
+      <LoadingStatus label={label}>
         <div
-          className={cn(
-            ROW,
-            'border-border border-y bg-surface py-1.5 text-xs text-muted-foreground',
-          )}
+          aria-hidden
+          className="grid min-w-min gap-x-6 text-xs"
+          style={{ gridTemplateColumns: template }}
         >
-          {headers.map((header, at) => (
-            <span
-              // oxlint-disable-next-line react/no-array-index-key -- columns keep their place
-              key={at}
-              className={cn(
-                'block truncate',
-                at === 0 ? EDGE_INDENT : 'text-right',
-              )}
-            >
-              {header ?? <SkeletonLine className="ml-auto w-10" />}
-            </span>
-          ))}
-        </div>
-        {Array.from({ length: rows }, (_, row) => (
-          <div key={row} className={cn(ROW, 'py-2', ROW_DIVIDER)}>
-            {headers.map((_, at) => (
-              // oxlint-disable-next-line react/no-array-index-key -- columns keep their place
-              <span key={at} className={cn(at === 0 && EDGE_INDENT)}>
-                <SkeletonLine className={at === 0 ? 'w-24' : 'ml-auto w-10'} />
+          <div
+            className={cn(
+              ROW,
+              'border-border border-y bg-surface py-1.5 text-xs text-muted-foreground',
+            )}
+          >
+            {headers.map((header, at) => (
+              <span
+                // oxlint-disable-next-line react/no-array-index-key -- columns keep their place
+                key={at}
+                className={cn(
+                  'block truncate',
+                  at === 0 ? EDGE_INDENT : 'text-right',
+                )}
+              >
+                {header ?? <SkeletonLine className="ml-auto w-10" />}
               </span>
             ))}
           </div>
-        ))}
-      </div>
+          {Array.from({ length: rows }, (_, row) => (
+            <div key={row} className={cn(ROW, 'py-2', ROW_DIVIDER)}>
+              {headers.map((_, at) => (
+                // oxlint-disable-next-line react/no-array-index-key -- columns keep their place
+                <span key={at} className={cn(at === 0 && EDGE_INDENT)}>
+                  <SkeletonLine
+                    className={at === 0 ? 'w-24' : 'ml-auto w-10'}
+                  />
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+      </LoadingStatus>
     </ScrollArea>
   );
 }

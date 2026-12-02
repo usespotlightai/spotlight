@@ -20,6 +20,7 @@ import type {
   OpenTaskReading,
 } from '@work/application/ports/open-task-reader.port';
 import { OpenTasksToolUse } from '@work/application/services/open-tasks.tool-use';
+import { InvalidToolInputError } from '@work/domain/exceptions/invalid-tool-input.error';
 import { UnknownStationError } from '@work/domain/exceptions/unknown-station.error';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import {
@@ -27,8 +28,11 @@ import {
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+
+const NONE = ToolInputs.of({});
 
 const CONTEXT: TaskToolContext = {
   kind: 'task',
@@ -114,6 +118,9 @@ const using = (
   });
   const tasks = {
     newest: vi.fn<OpenTaskReaderPort['newest']>(async () => found),
+    find: vi.fn<OpenTaskReaderPort['find']>(
+      async (id) => found.find((each) => each.id.equals(id)) ?? null,
+    ),
   } satisfies OpenTaskReaderPort;
 
   return { tasks, tool: new OpenTasksToolUse(lines, tasks) };
@@ -130,6 +137,7 @@ const answerOf = (answer: unknown) =>
         }),
       ),
       more: z.boolean(),
+      next: z.string().optional(),
     })
     .parse(answer);
 
@@ -146,7 +154,7 @@ describe('OpenTasksToolUse', () => {
       }),
     ]);
 
-    expect(await tool.call(CONTEXT)).toEqual({
+    expect(await tool.call(CONTEXT, NONE)).toEqual({
       tasks: [
         {
           id: 'task_2',
@@ -171,7 +179,7 @@ describe('OpenTasksToolUse', () => {
       reading('task_2', 'station_spec'),
     ]);
 
-    expect(await tool.call(IN_CHAT)).toEqual({
+    expect(await tool.call(IN_CHAT, NONE)).toEqual({
       tasks: [
         {
           id: 'task_2',
@@ -196,18 +204,81 @@ describe('OpenTasksToolUse', () => {
       }),
     ]);
 
-    const answered = firstOf(answerOf(await tool.call(CONTEXT)).tasks);
+    const answered = firstOf(answerOf(await tool.call(CONTEXT, NONE)).tasks);
 
     expect(answered?.description).toBe(`${'x'.repeat(600)}…`);
     expect(answered?.lastNote).toBe(`${'y'.repeat(600)}…`);
   });
+
+  it('says how to read the whole of a description or last note it cut short', async () => {
+    const { tool } = using(delivery, [
+      reading('task_2', 'station_spec', { lastNote: 'y'.repeat(601) }),
+    ]);
+
+    expect(answerOf(await tool.call(CONTEXT, NONE)).next).toContain(
+      'spotlight tools call open-tasks --task <id>',
+    );
+  });
+
+  it('says nothing of the whole where nothing was cut short', async () => {
+    const { tool } = using(delivery, [
+      reading('task_2', 'station_spec', { lastNote: 'y'.repeat(600) }),
+    ]);
+
+    expect(answerOf(await tool.call(CONTEXT, NONE)).next).toBeUndefined();
+  });
+
+  it('gives the whole description and last note of the one task it is asked for', async () => {
+    const { tool } = using(delivery, [
+      reading('task_2', 'station_spec', {
+        description: 'x'.repeat(700),
+        lastNote: ` ${'y'.repeat(5000)}\n`,
+      }),
+    ]);
+
+    expect(
+      await tool.call(IN_CHAT, ToolInputs.of({ task: ' task_2 ' })),
+    ).toEqual({
+      task: {
+        id: 'task_2',
+        title: 'Task task_2',
+        line: 'delivery',
+        station: 'spec',
+        createdAt: '2026-11-14T11:35:00.000Z',
+        description: 'x'.repeat(700),
+        lastNote: 'y'.repeat(5000),
+      },
+    });
+  });
+
+  it.each([
+    ['an unknown task', [] as OpenTaskReading[]],
+    [
+      'a task on a station the line does not have',
+      [reading('task_2', 'station_elsewhere')],
+    ],
+  ])(
+    'refuses to read %s, and says where to take an id from',
+    async (_, found) => {
+      const { tool } = using(delivery, found);
+
+      await expect(
+        tool.call(CONTEXT, ToolInputs.of({ task: 'task_2' })),
+      ).rejects.toThrow(
+        new InvalidToolInputError(
+          'open-tasks',
+          'has no open task task_2 on the line of this task. Take its id from the list: spotlight tools call open-tasks',
+        ),
+      );
+    },
+  );
 
   it('gives no description where it is only blank space', async () => {
     const { tool } = using(delivery, [
       reading('task_2', 'station_spec', { description: ' \n ' }),
     ]);
 
-    const answered = firstOf(answerOf(await tool.call(CONTEXT)).tasks);
+    const answered = firstOf(answerOf(await tool.call(CONTEXT, NONE)).tasks);
 
     expect(answered?.description).toBeNull();
   });
@@ -220,7 +291,7 @@ describe('OpenTasksToolUse', () => {
       ),
     );
 
-    const answer = answerOf(await tool.call(CONTEXT));
+    const answer = answerOf(await tool.call(CONTEXT, NONE));
 
     expect(answer.tasks).toHaveLength(50);
     expect(answer.more).toBe(true);
@@ -232,15 +303,15 @@ describe('OpenTasksToolUse', () => {
       reading('task_3', 'station_spec'),
     ]);
 
-    const answer = answerOf(await tool.call(CONTEXT));
+    const answer = answerOf(await tool.call(CONTEXT, NONE));
 
     expect(answer.tasks.map((each) => each.id)).toEqual(['task_3']);
     expect(answer.more).toBe(true);
   });
 
   it('fails when the station of the task is on no line', async () => {
-    await expect(using(null, []).tool.call(CONTEXT)).rejects.toBeInstanceOf(
-      UnknownStationError,
-    );
+    await expect(
+      using(null, []).tool.call(CONTEXT, NONE),
+    ).rejects.toBeInstanceOf(UnknownStationError);
   });
 });

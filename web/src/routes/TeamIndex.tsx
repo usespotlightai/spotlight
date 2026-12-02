@@ -2,6 +2,7 @@ import { Navigate, useParams } from 'react-router';
 
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { PageNotice } from '@/components/shared/PageNotice';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { PageHeader } from '@/components/shell/layout/PageHeader';
 import { useLines } from '@/hooks/api/useLines';
 import { nonEmpty } from '@/lib/non-empty';
@@ -34,13 +35,12 @@ export function TeamIndex() {
 
   if (loading(lines)) {
     return (
-      <div
-        role="status"
-        aria-label="Loading the team"
+      <LoadingStatus
+        label="Loading the team"
         className="flex min-h-0 flex-1 flex-col"
       >
         <PageHeader />
-      </div>
+      </LoadingStatus>
     );
   }
 

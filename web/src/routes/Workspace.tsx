@@ -4,6 +4,7 @@ import { useMatch, useParams } from 'react-router';
 import { SettingUpWorkspace } from '@/components/features/onboarding/SettingUpWorkspace';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { PageNotice } from '@/components/shared/PageNotice';
+import { CantReachServer } from '@/components/shell/auth/CantReachServer';
 import { CommandPalette } from '@/components/shell/command/CommandPalette';
 import { ShortcutSheet } from '@/components/shell/command/ShortcutSheet';
 import { WorkspaceContextMenu } from '@/components/shell/context-menu/WorkspaceContextMenu';
@@ -29,6 +30,7 @@ import { useWorkspaceOverlays } from '@/hooks/useWorkspaceOverlays';
 import type { SplitSide } from '@/lib/app-tabs';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
+import { waitingForServer } from '@/lib/server-outage';
 import { WORKSPACE_URL_PREFIX } from '@/lib/workspace';
 
 type WorkspaceProps = {
@@ -100,6 +102,10 @@ export function Workspace({ pages }: WorkspaceProps) {
 
   if (!nonEmpty(slug)) {
     return null;
+  }
+
+  if (waitingForServer(workspace)) {
+    return <CantReachServer onRetry={() => void workspace.refetch()} />;
   }
 
   if (failed(workspace)) {

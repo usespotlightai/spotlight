@@ -34,13 +34,9 @@ type SignalRowProps = {
 
 export function SignalRow({ reading, nested = true, action }: SignalRowProps) {
   const acted = Boolean(action);
-  const pictured = acted
-    ? {}
-    : { role: 'img' as const, 'aria-label': formatSignal(reading) };
 
   return (
     <li
-      {...pictured}
       data-slot="signal-reading"
       className={cn(
         TABLE_ROW,
@@ -58,9 +54,8 @@ export function SignalRow({ reading, nested = true, action }: SignalRowProps) {
       </span>
 
       <div
-        {...(acted
-          ? { role: 'img' as const, 'aria-label': formatSignal(reading) }
-          : {})}
+        role="img"
+        aria-label={formatSignal(reading)}
         className="col-span-full min-w-0 pl-(--cell-indent,0.5rem) @4xl:col-span-1 @4xl:pl-0 @lg:group-data-compact/nested:col-span-1 @lg:group-data-compact/nested:pl-0"
       >
         <SignalDumbbell reading={reading} />
