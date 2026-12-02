@@ -23,7 +23,6 @@ export const sendsBack = (
   return from >= 0 && to >= 0 && to < from;
 };
 
-// A run that passes work back gives its own finding on the work only when it was ordered on the hand-over of the station it passes back to. Ordered on a request, such as a pull request comment, it relays what a person asked for.
 export const reviewsTheHandOver = (
   pass: StationPass,
   trigger: RunTrigger,
