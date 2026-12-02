@@ -163,3 +163,38 @@ describe('the open tasks a run reads on its line', () => {
     expect(titlesOf(found)).toEqual(['Three', 'Two']);
   });
 });
+
+describe('one open task a run reads whole', () => {
+  it('gives its whole description and last note', async () => {
+    const { stationId, added } = await seedTeam(['Reviewed']);
+    const reviewed = added.get('Reviewed');
+    const note = `## Answer\n${'x'.repeat(5_000)}`;
+
+    expect(reviewed).toBeDefined();
+
+    await db.insert(schema.taskNote).values({
+      taskId: reviewed?.id.value ?? '',
+      position: 0,
+      stationId: stationId.value,
+      body: note,
+      at: new Date('2026-11-14T12:00:00.000Z'),
+      kind: 'message' as const,
+    });
+
+    const found = await reader.find(reviewed?.id ?? TaskId.of(randomUUID()));
+
+    expect(found?.title.value).toBe('Reviewed');
+    expect(found?.stationId).toEqual(stationId);
+    expect(found?.lastNote).toBe(note);
+  });
+
+  it('finds no task at the completed station, nor one that does not exist', async () => {
+    const { line, added } = await seedTeam(['Done']);
+    const done = added.get('Done');
+
+    await move(done, line.completed.id.value);
+
+    expect(await reader.find(done?.id ?? TaskId.of(randomUUID()))).toBeNull();
+    expect(await reader.find(TaskId.of(randomUUID()))).toBeNull();
+  });
+});

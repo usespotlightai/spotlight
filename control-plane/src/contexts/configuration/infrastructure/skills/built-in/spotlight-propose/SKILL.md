@@ -25,9 +25,14 @@ see this task. Give the new task each file of this task it needs with
 ## Order
 
 Spotlight answers with the number of the proposal, as `{"number": 2}`.
+Proposals are numbered from 1 in the order you make them. Propose the steps
+of a plan in the order they are built, and refer to each by its proposal
+number, in descriptions too. Do not number the titles yourself, as in 1/5:
+the person sees each proposal with its number.
 
 When a task can only start after an earlier proposal of this task is done,
-name it with `--blocked-by <number>`. When it waits for a task that already
+name it with `--blocked-by <number>`, once for each or as one list, as in
+`--blocked-by 1,2`. When it waits for a task that already
 exists, name it with `--blocked-by <task id>`. It can be any open task of the
 team. `spotlight tools call open-tasks` lists the open tasks of this line,
 when your station has that tool. To make it wait for this task, name this
