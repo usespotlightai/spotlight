@@ -15,7 +15,7 @@ import { ReplaySetInUseError } from '@replays/domain/exceptions/replay-set-in-us
 import { ReplaySetStationGoneError } from '@replays/domain/exceptions/replay-set-station-gone.error';
 import { UnknownReplaySetEntryError } from '@replays/domain/exceptions/unknown-replay-set-entry.error';
 import { UnreplayableEntryError } from '@replays/domain/exceptions/unreplayable-entry.error';
-import { aSet, NOW, STATION } from '@replays/domain/replays.fake-spec';
+import { aSet, NOW, STATION, sha256 } from '@replays/domain/replays.fake-spec';
 import {
   acceptedOf,
   referenced,
@@ -333,6 +333,32 @@ describe('ReplaySet', () => {
     expect(aSet(1).hasRunsToReplay).toBe(true);
     expect(aSet(0).hasRunsToReplay).toBe(false);
     expect(aSet(1).stationLeft(NOW).hasRunsToReplay).toBe(false);
+  });
+
+  it('digests its runs with the change each is pinned to, so a re-pin of the same runs reads as another set', () => {
+    const digest = (set: ReplaySet) => set.digestOfEntries(sha256);
+    const set = aSet().refresh(
+      adding(replayable('run_1')),
+      NOW,
+      SetUsers.none(),
+    );
+    const repinned = set.refresh(
+      {
+        add: [replayable('run_1')],
+        remove: [RunId.of('run_1')],
+        references: new Map([
+          ['run_1', acceptedOf(RunId.of('run_1'), ['cs_fix'])],
+        ]),
+      },
+      LATER,
+      SetUsers.none(),
+    );
+
+    expect(repinned.runs).toEqual(set.runs);
+    expect(digest(repinned)).not.toBe(digest(set));
+    expect(digest(set.refresh(adding(), LATER, SetUsers.none()))).toBe(
+      digest(set),
+    );
   });
 
   it('notes once that its station is gone', () => {
