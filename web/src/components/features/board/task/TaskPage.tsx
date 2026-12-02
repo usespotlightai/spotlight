@@ -80,7 +80,7 @@ export function TaskPage({ slug, teamId, task, line, trail }: TaskPageProps) {
 
       <ScrollArea className="min-h-0 flex-1" contentClassName="min-h-full">
         <div className={TASK_LAYOUT}>
-          <main className="flex min-w-0 flex-col gap-3">
+          <div className="flex min-w-0 flex-col gap-3">
             <PageTitle>{task.title}</PageTitle>
 
             {nonEmpty(task.description) ? (
@@ -96,7 +96,7 @@ export function TaskPage({ slug, teamId, task, line, trail }: TaskPageProps) {
             )}
 
             <AttachmentTiles attachments={task.attachments} />
-          </main>
+          </div>
 
           <TaskProperties slug={slug} teamId={teamId} task={task} line={line} />
 

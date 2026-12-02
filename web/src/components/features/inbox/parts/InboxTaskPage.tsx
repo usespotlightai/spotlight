@@ -17,7 +17,7 @@ export function InboxTaskPage({
   trail,
 }: InboxTaskPageProps) {
   return (
-    <InboxDetailLayout trail={trail}>
+    <InboxDetailLayout trail={trail} heading={false}>
       <h1 className="mb-6 font-medium text-foreground text-sm">{item.title}</h1>
 
       <InboxTaskParts slug={slug} item={item} openAt={openAt} />

@@ -1,8 +1,9 @@
 import { ChevronRight } from 'lucide-react';
-import { Fragment, type ReactElement } from 'react';
+import { Fragment, type ReactElement, use } from 'react';
 import { Link } from 'react-router';
 
 import { InitialAvatar } from '@/components/shared/avatar/InitialAvatar';
+import { CrumbHeadingContext } from '@/components/shell/layout/crumb-heading';
 import { nonEmpty } from '@/lib/non-empty';
 import { useTabTitle } from '@/lib/tab-title';
 import { cn } from '@/lib/utils';
@@ -34,6 +35,7 @@ export function Breadcrumbs({
   namesTab = true,
 }: BreadcrumbsProps): ReactElement[] {
   useTabTitle(namesTab ? segments.at(-1)?.label : undefined);
+  const heading = use(CrumbHeadingContext);
 
   const last = segments.length - 1;
 
@@ -84,6 +86,10 @@ export function Breadcrumbs({
           >
             {content}
           </Link>
+        ) : heading && index === last ? (
+          <h1 title={label} className={crumb}>
+            {content}
+          </h1>
         ) : (
           <span title={label} className={crumb}>
             {content}

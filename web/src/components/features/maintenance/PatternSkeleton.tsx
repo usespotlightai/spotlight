@@ -1,13 +1,10 @@
 import { FactRow } from '@/components/shared/FactRow';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 
 export function PatternSkeleton({ titled }: { titled: boolean }) {
   return (
-    <div
-      role="status"
-      aria-label="Loading the pattern"
-      className="flex flex-col gap-6"
-    >
+    <LoadingStatus label="Loading the pattern" className="flex flex-col gap-6">
       {titled && <SkeletonLine className="w-72 text-base leading-6" />}
       <div>
         {['w-40', 'w-28', 'w-24'].map((width) => (
@@ -18,6 +15,6 @@ export function PatternSkeleton({ titled }: { titled: boolean }) {
         ))}
       </div>
       <SkeletonLine className="w-24 font-medium text-sm leading-5" />
-    </div>
+    </LoadingStatus>
   );
 }

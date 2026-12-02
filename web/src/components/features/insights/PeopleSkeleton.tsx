@@ -5,6 +5,7 @@ import {
   TILE_ROW,
 } from '@/components/features/insights/overview-layout';
 import { NestedTableSkeleton } from '@/components/shared/nested-table/NestedTableSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { PEOPLE_HEADINGS } from '@/lib/insights';
 import type { TileBones } from '@/lib/insights-tiles';
 
@@ -17,11 +18,7 @@ const LOAD: readonly TileBones[] = [
 
 export function PeopleSkeleton() {
   return (
-    <div
-      role="status"
-      aria-label="Loading the people"
-      className={OVERVIEW_LAYOUT}
-    >
+    <LoadingStatus label="Loading the people" className={OVERVIEW_LAYOUT}>
       <InsightsSection title="What the work asks of people">
         <InsightsTilesSkeleton
           label="Human load"
@@ -37,6 +34,6 @@ export function PeopleSkeleton() {
           compact
         />
       </InsightsSection>
-    </div>
+    </LoadingStatus>
   );
 }

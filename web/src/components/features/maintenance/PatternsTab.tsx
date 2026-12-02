@@ -4,6 +4,7 @@ import { OVERVIEW_LAYOUT } from '@/components/features/insights/overview-layout'
 import { LinePatterns } from '@/components/features/maintenance/LinePatterns';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { useLines } from '@/hooks/api/useLines';
 import { failed, loading } from '@/lib/query';
@@ -18,9 +19,9 @@ export function PatternsTab({ slug, teamId }: PatternsTabProps) {
 
   if (loading(lines)) {
     return (
-      <div role="status" aria-label="Loading the lines">
+      <LoadingStatus label="Loading the lines">
         <SkeletonLine className="w-32 text-base leading-7" />
-      </div>
+      </LoadingStatus>
     );
   }
 
