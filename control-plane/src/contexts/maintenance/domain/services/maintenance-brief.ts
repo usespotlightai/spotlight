@@ -42,8 +42,8 @@ export type TaskNames = ReadonlyMap<string, string>;
 
 const SOURCE_NAMES: Readonly<Record<CorrectionSource, string>> = {
   message: 'A message',
-  'sent-back': 'A send-back',
-  held: 'A hold',
+  'sent-back': 'Sent back',
+  held: 'Held as wrong',
   'review-comment': 'A review comment',
   push: 'A push',
   revert: 'A revert',
@@ -63,15 +63,14 @@ interface Cited {
 // Where the agent finds what the brief cites: people read the names above, the agent needs the ids.
 const forTheAgent = (cited: readonly Cited[], names: TaskNames): string => {
   const ids = [
-    ...new Map(
+    ...new Set(
       cited.map((each) => {
         const name = names.get(each.taskId.value);
         const task = nonEmpty(name) ? `“${name}”` : 'Task';
-        const line = `- ${task}: task ${each.taskId.value}${each.runId ? `, run ${each.runId.value}` : ''}`;
 
-        return [line, line] as const;
+        return `- ${task}: task ${each.taskId.value}${each.runId ? `, run ${each.runId.value}` : ''}`;
       }),
-    ).values(),
+    ),
   ];
 
   return [
