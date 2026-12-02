@@ -9,8 +9,8 @@ import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { Leadership } from '@platform/redis/leadership';
 import { ageInSeconds, observeGauges } from '@platform/telemetry/gauges';
 import { OPEN_RUN_STATES } from '@runs/domain/value-objects/run-state';
-import { oldestClaimableByWorkspace } from '@runs/domain/value-objects/run-waiting';
 import { run } from '@runs/infrastructure/persistence/drizzle/schemas/run.schema';
+import { oldestClaimableByWorkspace } from '@runs/infrastructure/telemetry/oldest-claimable';
 import {
   CLOCK,
   type ClockPort,

@@ -114,25 +114,3 @@ export const currentWait = (
   wait.queuedAt.getTime() === run.queuedAt.getTime()
     ? { reason: wait.reason, quiet: wait.quiet, since: wait.since }
     : null;
-
-interface QueuedFacts extends WaitingFacts {
-  readonly workspaceId: string;
-  readonly queuedAt: Date;
-}
-
-export const oldestClaimableByWorkspace = (
-  runs: readonly QueuedFacts[],
-  now: Date,
-): ReadonlyMap<string, Date> => {
-  const oldest = new Map<string, Date>();
-
-  for (const each of runs.filter((one) => claimableAt(one, now))) {
-    const first = oldest.get(each.workspaceId);
-
-    if (!first || each.queuedAt < first) {
-      oldest.set(each.workspaceId, each.queuedAt);
-    }
-  }
-
-  return oldest;
-};

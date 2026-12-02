@@ -2,7 +2,6 @@ import {
   claimableAt,
   currentWait,
   isProvisionableAt,
-  oldestClaimableByWorkspace,
   waitsForAnyRunnerAt,
 } from '@runs/domain/value-objects/run-waiting';
 import { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
@@ -102,44 +101,5 @@ describe('a waiting run', () => {
     expect(currentWait({ ...facts, queuedAt: LATER }, wait)).toBeNull();
     expect(currentWait({ ...facts, reserved: true }, wait)).toBeNull();
     expect(currentWait({ ...facts, state: 'claimed' }, wait)).toBeNull();
-  });
-});
-
-describe('the oldest claimable run of each workspace', () => {
-  const waiting = (workspaceId: string, queuedAt: Date) => ({
-    ...queued,
-    workspaceId,
-    queuedAt,
-  });
-
-  it('keeps the earliest queued run for each workspace', () => {
-    expect(
-      oldestClaimableByWorkspace(
-        [waiting('w-1', NOW), waiting('w-1', EARLIER), waiting('w-2', NOW)],
-        NOW,
-      ),
-    ).toEqual(
-      new Map([
-        ['w-1', EARLIER],
-        ['w-2', NOW],
-      ]),
-    );
-  });
-
-  it('leaves out a run that cannot be claimed yet', () => {
-    expect(
-      oldestClaimableByWorkspace(
-        [
-          { ...waiting('w-1', EARLIER), claimableFrom: LATER },
-          waiting('w-1', NOW),
-          { ...waiting('w-2', EARLIER), claimableFrom: LATER },
-        ],
-        NOW,
-      ),
-    ).toEqual(new Map([['w-1', NOW]]));
-  });
-
-  it('has no workspace when no run waits', () => {
-    expect(oldestClaimableByWorkspace([], NOW).size).toBe(0);
   });
 });
