@@ -19,6 +19,7 @@ import {
 import {
   type CorrectedTask,
   type FiledMaintenanceTask,
+  type HandoverNote,
   type PersonNote,
   WORK,
   type WorkPort,
@@ -108,7 +109,7 @@ class FakeWork implements WorkPort {
   readonly filedIds: TaskId[] = [];
   readonly noted: { taskId: string; text: string }[] = [];
   readonly pullRequests = new Map<string, TaskId>();
-  readonly passedNotes = new Map<string, string>();
+  readonly handoverNotesOf = new Map<string, string>();
   stationId = StationId.of('none');
   lineId = LineId.of('none');
 
@@ -166,10 +167,12 @@ class FakeWork implements WorkPort {
     );
   }
 
-  async passedNote(taskId: TaskId, runId: RunId) {
-    const text = this.passedNotes.get(`${taskId.value}:${runId.value}`);
+  async handoverNotes(runIds: readonly RunId[]): Promise<HandoverNote[]> {
+    return runIds.flatMap((runId) => {
+      const text = this.handoverNotesOf.get(runId.value);
 
-    return text === undefined ? null : { position: 3, text, at: AT };
+      return text === undefined ? [] : [{ runId, position: 3, text, at: AT }];
+    });
   }
 
   async pushedHead(): Promise<string | null> {
@@ -784,8 +787,8 @@ describe('maintenance from corrections', () => {
       ...maintained,
       stations: [...maintained.stations, review],
     };
-    work.passedNotes.set(
-      `${taskId.value}:${reviewing.value}`,
+    work.handoverNotesOf.set(
+      reviewing.value,
       'low: Hook and onInvalid are copied a third time. Share them.',
     );
     classifiedAs = 'copied-route-helpers';
