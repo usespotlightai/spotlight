@@ -190,6 +190,25 @@ const going = (index: number): HarnessEvent[] => [
   editing('e1', '/workspace/api/src/app.ts'),
 ];
 
+// The runs of this test have run facts but no run records. Add their tasks
+// without events: when insights projects the opening of a task, it builds the
+// run facts of the task again from its run records and deletes these facts.
+const taskAt = async (): Promise<string> => {
+  const id = randomUUID();
+
+  await db.insert(schema.task).values({
+    id,
+    branch: `feat/test-${id}`,
+    openedFrom: 'person',
+    workspaceId: team.workspaceId.value,
+    stationId: team.stationId.value,
+    title: 'Add a route',
+    createdById: team.owner.value,
+  });
+
+  return id;
+};
+
 const ranTask = async (input: {
   taskId: string;
   beganAt: Date;
@@ -379,7 +398,7 @@ beforeAll(async () => {
     `rediscovery-${randomUUID().slice(0, 8)}`,
   );
   lineId = team.line.id.value;
-  taskIds = [randomUUID(), randomUUID(), randomUUID(), team.list.id.value];
+  taskIds = [await taskAt(), await taskAt(), await taskAt(), await taskAt()];
   stationId = randomUUID();
   await db
     .update(schema.station)
