@@ -14,6 +14,9 @@ export interface InboundDeliveryRepository {
 
   finishedBefore(at: Date, max: number): Promise<readonly InboundDelivery[]>;
 
+  // The deliveries received at or after the time that Spotlight gave up on, oldest first.
+  failedSince(since: Date, max: number): Promise<readonly InboundDelivery[]>;
+
   save(delivery: InboundDelivery): Promise<void>;
 
   remove(delivery: InboundDelivery): Promise<void>;

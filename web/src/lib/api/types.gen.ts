@@ -85,6 +85,32 @@ export type RedeliverEventWebhookResponseDto = {
   truncated: boolean;
 };
 
+export type RedeliverEventDeliveriesRequestDto = {
+  /**
+   * Send again the dead letters of the events recorded at or after this time, as an ISO 8601 time
+   */
+  since: string;
+  /**
+   * Only the dead letters of this subscriber, as the log names it. Left out, the dead letters of every subscriber
+   */
+  subscriber?: string;
+  /**
+   * At most this many dead letters, 1000 when left out, up to 100000. While the answer is truncated, send the same request again
+   */
+  limit?: number;
+};
+
+export type RedeliverEventDeliveriesResponseDto = {
+  /**
+   * How many dead letters Spotlight queued again. Each gets all its attempts again
+   */
+  queued: number;
+  /**
+   * Spotlight stopped at the limit, and more dead letters may wait. Send the same request again to queue them
+   */
+  truncated: boolean;
+};
+
 export type StationJudgeResponseDto = {
   /**
    * Checkable claims the judge marks met or not met, in order
@@ -10671,6 +10697,28 @@ export type ConfigurationResponseDto = {
   integrations: Array<IntegrationViewResponseDto>;
 };
 
+export type RedeliverFailedDeliveriesRequestDto = {
+  /**
+   * Send again the deliveries that failed at or after this time, as an ISO 8601 time
+   */
+  since: string;
+  /**
+   * At most this many deliveries, 100 when left out, up to 1000. While the answer is truncated, send the same request again
+   */
+  limit?: number;
+};
+
+export type RedeliverFailedDeliveriesResponseDto = {
+  /**
+   * How many deliveries Spotlight queued again. Each gets all its attempts again
+   */
+  queued: number;
+  /**
+   * Spotlight stopped at the limit, and more deliveries may wait. Send the same request again to queue them
+   */
+  truncated: boolean;
+};
+
 export type HookMatchDto = {
   /**
    * Tools the hook fires for, as integration.tool; only on tool.using and tool.used
@@ -10998,6 +11046,34 @@ export type RedeliverEventWebhookResponses = {
 };
 
 export type RedeliverEventWebhookResponse = RedeliverEventWebhookResponses[keyof RedeliverEventWebhookResponses];
+
+export type RedeliverEventDeliveriesData = {
+  body: RedeliverEventDeliveriesRequestDto;
+  path?: never;
+  query?: never;
+  url: '/admin/event-deliveries/redeliver';
+};
+
+export type RedeliverEventDeliveriesErrors = {
+  /**
+   * A body without since as an ISO 8601 time, with a subscriber that is not a name, or with a limit that is not a whole number from 1 to 100000
+   */
+  400: unknown;
+  /**
+   * The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token
+   */
+  401: unknown;
+  /**
+   * No admin token is set, or no subscriber has the name
+   */
+  404: unknown;
+};
+
+export type RedeliverEventDeliveriesResponses = {
+  200: RedeliverEventDeliveriesResponseDto;
+};
+
+export type RedeliverEventDeliveriesResponse = RedeliverEventDeliveriesResponses[keyof RedeliverEventDeliveriesResponses];
 
 export type ListTeamLinesData = {
   body?: never;
@@ -23473,6 +23549,34 @@ export type ReadConfigurationResponses = {
 };
 
 export type ReadConfigurationResponse = ReadConfigurationResponses[keyof ReadConfigurationResponses];
+
+export type RedeliverInboundDeliveriesData = {
+  body: RedeliverFailedDeliveriesRequestDto;
+  path?: never;
+  query?: never;
+  url: '/admin/inbound-deliveries/redeliver';
+};
+
+export type RedeliverInboundDeliveriesErrors = {
+  /**
+   * A body without since as an ISO 8601 time, or with a limit that is not a whole number from 1 to 1000
+   */
+  400: unknown;
+  /**
+   * The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token
+   */
+  401: unknown;
+  /**
+   * No admin token is set
+   */
+  404: unknown;
+};
+
+export type RedeliverInboundDeliveriesResponses = {
+  200: RedeliverFailedDeliveriesResponseDto;
+};
+
+export type RedeliverInboundDeliveriesResponse = RedeliverInboundDeliveriesResponses[keyof RedeliverInboundDeliveriesResponses];
 
 export type CreateHookData = {
   body: HookDefinitionRequestDtoWritable;
