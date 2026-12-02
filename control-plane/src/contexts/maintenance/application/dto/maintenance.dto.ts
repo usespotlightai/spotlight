@@ -1,6 +1,10 @@
 import type { PatternState } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { RateVerdict } from '@maintenance/domain/services/correction-rate';
 import type { FilingBlock } from '@maintenance/domain/services/filing-block';
+import type {
+  FixProofConclusion,
+  FixProofKind,
+} from '@maintenance/domain/services/fix-proof';
 import type { MaintenanceMeasures } from '@maintenance/domain/services/maintenance-measures';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import type { CorrectionUncheckable } from '@maintenance/domain/value-objects/correction-uncheckable';
@@ -79,6 +83,17 @@ export interface PatternMatchDto {
   readonly state: PatternState;
 }
 
+// Spotlight's verdict on the head of an open pull request of the fix, in the words of the check it posts there.
+export interface FixProofDto {
+  readonly pullRequest: string;
+  readonly head: string;
+  readonly kind: FixProofKind;
+  readonly conclusion: FixProofConclusion;
+  readonly title: string;
+  readonly summary: string;
+  readonly at: string;
+}
+
 interface PatternBaseDto {
   readonly id: string;
   readonly lineId: string;
@@ -97,6 +112,7 @@ interface PatternBaseDto {
   readonly searchEnd: PatternSearchEndDto | null;
   readonly configFix: PatternConfigFixDto | null;
   readonly fixRevert: PatternFixRevertDto | null;
+  readonly fixProofs: readonly FixProofDto[];
   readonly dismissedUntil: string | null;
   readonly route: PatternRouteDto | null;
   readonly filesTo: PatternRouteKind;

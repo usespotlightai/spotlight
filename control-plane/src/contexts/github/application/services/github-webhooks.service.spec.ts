@@ -149,6 +149,7 @@ const hooks = (
     headState: vi.fn(),
     failedInSuite: vi.fn(over.failedInSuite ?? (async () => [BUILD_FAILED])),
     branchState: vi.fn(over.branchState ?? (async () => MAIN_RED)),
+    publish: vi.fn(),
   } satisfies CheckRunsPort;
   const visibilities = { record: vi.fn(async () => {}) };
   const collaborators = {

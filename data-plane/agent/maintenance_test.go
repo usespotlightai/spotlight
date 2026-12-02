@@ -203,10 +203,15 @@ func TestMaintenanceCheckTellsWhichCorrectionsTheNewRuleCatches(t *testing.T) {
 		"- Not checkable (the agent pushed no commit after the review comment yet) in acme/api at src/e.txt: Split this function.\n",
 		"- Not checkable (it has no pair of commits, before and after the fix) in acme/api: Name it after the domain.\n",
 		"Caught 1, missed 1, too wide 1, not checkable 1.",
+		"Ran on uncommitted changes, so on no commit: commit the fix and run the check again",
 	} {
 		if !strings.Contains(out.String(), line) {
 			t.Errorf("missing %q in\n%s", line, out.String())
 		}
+	}
+
+	if len(check.Commits) != 0 {
+		t.Errorf("a check of uncommitted changes names commits %+v", check.Commits)
 	}
 
 	if listed := git(t, history.clone, "worktree", "list"); strings.Count(listed, "\n") != 0 {
@@ -234,6 +239,64 @@ func TestMaintenanceCheckSaysAResultThatCheckedNothingShowsNothing(t *testing.T)
 	caught := checkSummary(task, []string{"npm", "test"}, results, protocol.MaintenanceCheckAnswer{Caught: 1, NotCheckable: 1})
 	if strings.Contains(caught, nothingChecked) {
 		t.Errorf("a check that caught a correction says it shows nothing:\n%s", caught)
+	}
+}
+
+func TestMaintenanceCheckNamesTheCommitItRanOnWhenNothingIsUncommitted(t *testing.T) {
+	history := correctedRepository(t)
+	head := commit(t, history.clone, "fix c", map[string]string{})
+	api := servingMaintenance(t, protocol.MaintenanceCorrections{
+		PatternID: "p1",
+		Setups:    map[string]string{"acme/api": "touch .setup-ran"},
+		Corrections: []protocol.MaintenanceCorrection{
+			{ID: "c1", Source: "push", Repository: pointer("acme/api"),
+				Before: pointer(history.before[0]), After: pointer(history.after[0])},
+		},
+	})
+	t.Chdir(history.clone)
+	out := new(bytes.Buffer)
+
+	if err := run([]string{"maintenance", "check", "--", "sh", "lint.sh"}, strings.NewReader(""), out); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	want := []protocol.MaintenanceCommit{{Repository: "acme/api", Commit: head}}
+	if len(api.recorded) != 1 || !slices.Equal(api.recorded[0].Commits, want) {
+		t.Fatalf("recorded %+v, want commits %+v", api.recorded, want)
+	}
+	if line := "Ran on commit " + short(head) + " of acme/api"; !strings.Contains(out.String(), line) {
+		t.Errorf("missing %q in\n%s", line, out.String())
+	}
+}
+
+func TestMaintenanceCheckNamesTheCommitWhenTheCheckItselfWritesIntoTheClone(t *testing.T) {
+	history := correctedRepository(t)
+	head := commit(t, history.clone, "fix c", map[string]string{})
+	api := servingMaintenance(t, protocol.MaintenanceCorrections{
+		PatternID: "p1",
+		Setups:    map[string]string{"acme/api": "touch .setup-ran"},
+		Corrections: []protocol.MaintenanceCorrection{
+			{ID: "c1", Source: "push", Repository: pointer("acme/api"),
+				Before: pointer(history.before[0]), After: pointer(history.after[0])},
+		},
+	})
+	t.Chdir(history.clone)
+	t.Setenv("SPOTLIGHT_TEST_CLONE", history.clone)
+	out := new(bytes.Buffer)
+
+	if err := run([]string{"maintenance", "check", "--", "sh", "-c", `mkdir -p "$SPOTLIGHT_TEST_CLONE/.cache" && touch "$SPOTLIGHT_TEST_CLONE/.cache/out" && sh lint.sh`}, strings.NewReader(""), out); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	if status := git(t, history.clone, "status", "--porcelain"); status != "?? .cache/" {
+		t.Fatalf("the check did not write into the clone: %q", status)
+	}
+	want := []protocol.MaintenanceCommit{{Repository: "acme/api", Commit: head}}
+	if len(api.recorded) != 1 || !slices.Equal(api.recorded[0].Commits, want) {
+		t.Fatalf("recorded %+v, want commits %+v", api.recorded, want)
+	}
+	if strings.Contains(out.String(), "Ran on uncommitted changes") {
+		t.Errorf("blames uncommitted changes the check wrote:\n%s", out.String())
 	}
 }
 

@@ -67,6 +67,13 @@ type MaintenanceLines struct {
 type MaintenanceCheck struct {
 	Command string              `json:"command"`
 	Results []MaintenanceResult `json:"results"`
+	// Commits are the commits the check ran on: for each repository whose clone had nothing uncommitted, its HEAD. Spotlight shows a check only on the head of a pull request that it ran on.
+	Commits []MaintenanceCommit `json:"commits,omitempty"`
+}
+
+type MaintenanceCommit struct {
+	Repository string `json:"repository"`
+	Commit     string `json:"commit"`
 }
 
 type MaintenanceResult struct {

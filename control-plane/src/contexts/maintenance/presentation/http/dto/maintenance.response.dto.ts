@@ -4,6 +4,7 @@ import type {
   CheckCorrectionsDto,
   CorrectionDto,
   CorrectionThresholdDto,
+  FixProofDto,
   GroupingSpendDto,
   HistoryCheckDto,
   LineMaintenanceDto,
@@ -32,6 +33,7 @@ import {
   FILING_BLOCKS,
   type FilingBlock,
 } from '@maintenance/domain/services/filing-block';
+import { FIX_PROOF_KINDS } from '@maintenance/domain/services/fix-proof';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
 import { CORRECTION_UNCHECKABLE_REASONS } from '@maintenance/domain/value-objects/correction-uncheckable';
 import {
@@ -198,6 +200,53 @@ class PatternFixRevertResponseDto {
     this.reason = revert.reason;
     this.fix = revert.fix;
     this.fixNumber = revert.fixNumber;
+  }
+}
+
+class FixProofResponseDto {
+  @ApiProperty({ example: 'https://github.com/acme/api/pull/7' })
+  readonly pullRequest: string;
+
+  @ApiProperty({
+    example: '3f9c2a1b7d4e5f60718293a4b5c6d7e8f9012345',
+    description: 'The head commit the verdict is about',
+  })
+  readonly head: string;
+
+  @ApiProperty({
+    enum: FIX_PROOF_KINDS,
+    enumName: 'FixProofKind',
+    description:
+      'proved: a History check on the head caught a correction and missed none. missed, too-wide: it ran on the head and does not tell the mistake apart. not-checked: no History check ran on the head. nothing-checkable: it could check no correction. after-config-apply, after-settling: a usage pattern, shown by its detector after the merge',
+  })
+  readonly kind: FixProofDto['kind'];
+
+  @ApiProperty({
+    enum: ['success', 'failure', 'neutral'],
+    enumName: 'FixProofConclusion',
+    description: 'How the check on GitHub shows it',
+  })
+  readonly conclusion: FixProofDto['conclusion'];
+
+  @ApiProperty({
+    example: 'No History check ran on this commit',
+  })
+  readonly title: string;
+
+  @ApiProperty()
+  readonly summary: string;
+
+  @ApiProperty({ example: '2026-12-02T10:23:16.000Z' })
+  readonly at: string;
+
+  constructor(proof: FixProofDto) {
+    this.pullRequest = proof.pullRequest;
+    this.head = proof.head;
+    this.kind = proof.kind;
+    this.conclusion = proof.conclusion;
+    this.title = proof.title;
+    this.summary = proof.summary;
+    this.at = proof.at;
   }
 }
 
@@ -448,6 +497,14 @@ class PatternBaseResponseDto {
   })
   readonly fixRevert: PatternFixRevertResponseDto | null;
 
+  @ApiProperty({
+    type: FixProofResponseDto,
+    isArray: true,
+    description:
+      'Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”',
+  })
+  readonly fixProofs: readonly FixProofResponseDto[];
+
   @ApiProperty({ type: String, nullable: true })
   readonly dismissedUntil: string | null;
 
@@ -490,6 +547,9 @@ class PatternBaseResponseDto {
     this.fixRevert = pattern.fixRevert
       ? new PatternFixRevertResponseDto(pattern.fixRevert)
       : null;
+    this.fixProofs = pattern.fixProofs.map(
+      (each) => new FixProofResponseDto(each),
+    );
     this.dismissedUntil = pattern.dismissedUntil;
     this.route = pattern.route
       ? new PatternRouteResponseDto(pattern.route)

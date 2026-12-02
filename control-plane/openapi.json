@@ -36986,6 +36986,78 @@
           "fixNumber"
         ]
       },
+      "FixProofKind": {
+        "type": "string",
+        "enum": [
+          "proved",
+          "missed",
+          "too-wide",
+          "not-checked",
+          "nothing-checkable",
+          "after-config-apply",
+          "after-settling"
+        ],
+        "description": "proved: a History check on the head caught a correction and missed none. missed, too-wide: it ran on the head and does not tell the mistake apart. not-checked: no History check ran on the head. nothing-checkable: it could check no correction. after-config-apply, after-settling: a usage pattern, shown by its detector after the merge"
+      },
+      "FixProofConclusion": {
+        "type": "string",
+        "enum": [
+          "success",
+          "failure",
+          "neutral"
+        ],
+        "description": "How the check on GitHub shows it"
+      },
+      "FixProofResponseDto": {
+        "type": "object",
+        "properties": {
+          "pullRequest": {
+            "type": "string",
+            "example": "https://github.com/acme/api/pull/7"
+          },
+          "head": {
+            "type": "string",
+            "example": "3f9c2a1b7d4e5f60718293a4b5c6d7e8f9012345",
+            "description": "The head commit the verdict is about"
+          },
+          "kind": {
+            "description": "proved: a History check on the head caught a correction and missed none. missed, too-wide: it ran on the head and does not tell the mistake apart. not-checked: no History check ran on the head. nothing-checkable: it could check no correction. after-config-apply, after-settling: a usage pattern, shown by its detector after the merge",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FixProofKind"
+              }
+            ]
+          },
+          "conclusion": {
+            "description": "How the check on GitHub shows it",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FixProofConclusion"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "example": "No History check ran on this commit"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "example": "2026-12-02T10:23:16.000Z"
+          }
+        },
+        "required": [
+          "pullRequest",
+          "head",
+          "kind",
+          "conclusion",
+          "title",
+          "summary",
+          "at"
+        ]
+      },
       "PatternRouteKind": {
         "type": "string",
         "enum": [
@@ -37259,6 +37331,13 @@
               }
             ]
           },
+          "fixProofs": {
+            "description": "Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FixProofResponseDto"
+            }
+          },
           "dismissedUntil": {
             "type": "string",
             "nullable": true
@@ -37344,6 +37423,7 @@
           "searchEnd",
           "configFix",
           "fixRevert",
+          "fixProofs",
           "dismissedUntil",
           "route",
           "filesTo",
@@ -37782,6 +37862,13 @@
               }
             ]
           },
+          "fixProofs": {
+            "description": "Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FixProofResponseDto"
+            }
+          },
           "dismissedUntil": {
             "type": "string",
             "nullable": true
@@ -37857,6 +37944,7 @@
           "searchEnd",
           "configFix",
           "fixRevert",
+          "fixProofs",
           "dismissedUntil",
           "route",
           "filesTo",
@@ -38352,6 +38440,23 @@
           "pathsOmitted"
         ]
       },
+      "CheckedCommitRequestDto": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string",
+            "example": "acme/api"
+          },
+          "commit": {
+            "type": "string",
+            "example": "3f9c2a1b7d4e"
+          }
+        },
+        "required": [
+          "repository",
+          "commit"
+        ]
+      },
       "HistoryCheckRequestDto": {
         "type": "object",
         "properties": {
@@ -38363,6 +38468,14 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CheckedCorrectionRequestDto"
+            }
+          },
+          "commits": {
+            "maxItems": 20,
+            "description": "The commit the check ran on in each repository whose clone had nothing uncommitted. Spotlight shows the check on a pull request only while one of these is its head.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckedCommitRequestDto"
             }
           }
         },

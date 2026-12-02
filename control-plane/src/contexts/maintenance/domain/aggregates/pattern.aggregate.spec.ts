@@ -835,6 +835,7 @@ const fieldsOf = (pattern: Pattern) => ({
   searchEnd: pattern.searchEnd,
   configFix: pattern.configFix,
   fixRevert: pattern.fixRevert,
+  fixProofs: pattern.fixProofs,
   dismissal: pattern.dismissal,
   history: pattern.history,
   version: pattern.version,
