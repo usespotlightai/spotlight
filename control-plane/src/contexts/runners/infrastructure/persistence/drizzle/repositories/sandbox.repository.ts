@@ -370,7 +370,7 @@ export class DrizzleSandboxRepository implements SandboxRepository {
   }
 
   async purgeGoneBefore(cutoff: Date, max: number): Promise<number> {
-    // Reads only the id and version, so a row that no longer loads as a sandbox is removed too.
+    // Deliberate exception: this purge skips the Sandbox aggregate, because loading a row that breaks its invariants stopped all clean-up (R7-3).
     const expired = await this.context.db
       .select({ id: sandbox.id, version: sandbox.version })
       .from(sandbox)

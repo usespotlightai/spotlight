@@ -38,7 +38,6 @@ export interface SandboxRepository {
 
   withArchiveLeaseRenewedBefore(cutoff: Date): Promise<readonly Sandbox[]>;
 
-  // Removes up to max sandboxes gone at or before the cutoff (see Sandbox.goneBefore) without loading them, so a row that no longer loads cannot hold back the others. Returns how many it removed.
   purgeGoneBefore(cutoff: Date, max: number): Promise<number>;
 
   remove(sandbox: Sandbox): Promise<void>;
