@@ -27,6 +27,42 @@ describe('ChatTitle', () => {
     expect(title).toBe(`${'x'.repeat(79)}…`);
   });
 
+  it('keeps a title of exactly the longest length whole', () => {
+    const title = `${'word '.repeat(15)}words`;
+
+    expect(ChatTitle.of(title).value).toBe(title);
+  });
+
+  it('cuts a title one character longer than that', () => {
+    expect(ChatTitle.of(`${'word '.repeat(15)}wordss`).value).toBe(
+      `${'word '.repeat(14)}word…`,
+    );
+  });
+
+  it('drops punctuation before the ellipsis', () => {
+    expect(
+      ChatTitle.of(`${'word '.repeat(14)}code, more words here`).value,
+    ).toBe(`${'word '.repeat(14)}code…`);
+  });
+
+  it('cuts mid-word when the only space is in the first half', () => {
+    expect(ChatTitle.of(`a ${'x'.repeat(100)}`).value).toBe(
+      `a ${'x'.repeat(77)}…`,
+    );
+  });
+
+  it('cuts after a long first word when the space is past the first half', () => {
+    expect(ChatTitle.of(`${'x'.repeat(45)} ${'y'.repeat(50)}`).value).toBe(
+      `${'x'.repeat(45)}…`,
+    );
+  });
+
+  it('keeps an emoji at the cut whole', () => {
+    expect(ChatTitle.of(`${'x'.repeat(78)}😀😀😀`).value).toBe(
+      `${'x'.repeat(78)}😀…`,
+    );
+  });
+
   it('stays the same when read back', () => {
     const title = ChatTitle.of(LONG);
 

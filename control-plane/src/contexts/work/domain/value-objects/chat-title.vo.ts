@@ -2,8 +2,9 @@ import { InvalidChatMessageError } from '@work/domain/exceptions/invalid-chat-me
 
 const MAX_LENGTH = 80;
 
-// A title too long to keep whole ends at the last whole word that fits, with
-// an ellipsis, so it never stops in the middle of a word.
+const SHORTEST_WORD_CUT = MAX_LENGTH / 2;
+const TRAILING_PUNCTUATION = /[\s,;:.\-–—]+$/u;
+
 const cut = (text: string): string => {
   const characters = Array.from(text);
 
@@ -13,9 +14,9 @@ const cut = (text: string): string => {
 
   const kept = characters.slice(0, MAX_LENGTH - 1).join('');
   const space = kept.search(/\s\S*$/);
-  const words = space > MAX_LENGTH / 2 ? kept.slice(0, space) : kept;
+  const words = space > SHORTEST_WORD_CUT ? kept.slice(0, space) : kept;
 
-  return `${words.trimEnd()}…`;
+  return `${words.replace(TRAILING_PUNCTUATION, '') || words}…`;
 };
 
 export class ChatTitle {
