@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"strings"
@@ -29,7 +30,8 @@ func (o Options) journalDiff(
 		diff, err := diffing(ctx, filepath.Join(dir, checkout.Path))
 		if err != nil {
 			log.Warn("could not diff a checkout for the journal", "path", checkout.Path, "error", err)
-			return
+			diffed = protocol.WorkingCopyDiff{Failed: fmt.Sprintf("could not diff %s: %v", checkout.Path, err)}
+			break
 		}
 
 		kept := cutDiff(diff, left)

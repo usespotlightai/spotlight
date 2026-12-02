@@ -302,6 +302,8 @@ const (
 // WorkingCopyDiff is what each checkout changed since the run began, as a unified diff, at the end of a turn.
 type WorkingCopyDiff struct {
 	Checkouts []CheckoutDiff `json:"checkouts"`
+	// Failed says why the working copy could not be diffed; Checkouts is then null.
+	Failed string `json:"failed,omitempty"`
 }
 
 type CheckoutDiff struct {

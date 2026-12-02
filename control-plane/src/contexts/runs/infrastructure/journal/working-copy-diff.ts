@@ -33,6 +33,7 @@ export const workingCopyDiffOf = (
     if (
       typeof parsed !== 'object' ||
       parsed === null ||
+      ('failed' in parsed && parsed.failed !== undefined) ||
       !('checkouts' in parsed) ||
       !Array.isArray(parsed.checkouts)
     ) {

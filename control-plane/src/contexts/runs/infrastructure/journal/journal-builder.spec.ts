@@ -322,19 +322,42 @@ describe('JournalBuilder', () => {
     expect(detail).toMatch(/lines omitted …\n[\s\S]*Tests: 177 passed$/);
   });
 
-  it('keeps the latest diff of the working copy the runner journalled, and none it could not read', () => {
+  it('keeps the latest diff of the working copy the runner journalled', () => {
     const diffed = {
       checkouts: [
         { path: 'api', diff: '@@ -1 +1 @@\n-a\n+b', changedLines: 2 },
       ],
     };
-    const builder = read(
-      event(WORKING_COPY_DIFF, diffed),
-      event(WORKING_COPY_DIFF, { checkouts: [{ path: 'api' }] }),
-    );
 
-    expect(builder.workingCopyDiff()).toEqual(diffed.checkouts);
+    expect(
+      read(
+        event(WORKING_COPY_DIFF, { checkouts: [] }),
+        event(WORKING_COPY_DIFF, diffed),
+      ).workingCopyDiff(),
+    ).toEqual(diffed.checkouts);
     expect(read().workingCopyDiff()).toBeNull();
+  });
+
+  it('drops an earlier diff of the working copy once a later one failed or cannot be read', () => {
+    const diffed = {
+      checkouts: [{ path: 'api', diff: '', changedLines: 0 }],
+    };
+
+    expect(
+      read(
+        event(WORKING_COPY_DIFF, diffed),
+        event(WORKING_COPY_DIFF, {
+          checkouts: null,
+          failed: 'could not diff api',
+        }),
+      ).workingCopyDiff(),
+    ).toBeNull();
+    expect(
+      read(
+        event(WORKING_COPY_DIFF, diffed),
+        event(WORKING_COPY_DIFF, { checkouts: [{ path: 'api' }] }),
+      ).workingCopyDiff(),
+    ).toBeNull();
   });
 
   it('keeps the locations a tool touched, down to the line', () => {

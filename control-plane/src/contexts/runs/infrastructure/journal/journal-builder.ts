@@ -463,8 +463,7 @@ export class JournalBuilder {
         this.#ready = event.at;
         break;
       case WORKING_COPY_DIFF:
-        this.#workingCopyDiff =
-          workingCopyDiffOf(event.data) ?? this.#workingCopyDiff;
+        this.#workingCopyDiff = workingCopyDiffOf(event.data);
         break;
       case STEP_STARTED:
         this.stepStarted(event);
