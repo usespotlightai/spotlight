@@ -156,6 +156,7 @@ export const maintenanceSubscribers = (
         path: event.path,
         lines: linesOf(event),
         outside: event.outside,
+        reviewedHead: event.commitId,
         at: nonEmpty(event.writtenAt)
           ? new Date(event.writtenAt)
           : record.recordedAt,
@@ -179,6 +180,7 @@ export const maintenanceSubscribers = (
         reviewId: event.reviewId,
         body: event.body,
         outside: event.outside,
+        reviewedHead: event.commitId,
         at: nonEmpty(event.submittedAt)
           ? new Date(event.submittedAt)
           : record.recordedAt,
@@ -205,13 +207,19 @@ export const maintenanceSubscribers = (
   subscribing<PullRequestPushedIntegrationEvent>(
     'maintenance.pair-review-comments-with-agent-push',
     [PULL_REQUEST_PUSHED],
-    (event) =>
-      recording.agentPushed({
+    async (event) => {
+      if (!event.byBot) {
+        return;
+      }
+
+      await recording.agentPushed({
         workspaceId: WorkspaceId.of(event.workspaceId),
         pullRequest: event.pullRequest,
         repository: event.repository,
         head: event.head,
-      }),
+        at: new Date(event.pushedAt),
+      });
+    },
   ),
   subscribing<PullRequestUpdatedIntegrationEvent>(
     'maintenance.record-correction-from-revert',

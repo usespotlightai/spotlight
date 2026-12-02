@@ -82,6 +82,7 @@ export const GITHUB_EVENT_MAPPERS = [
       byBot: comment.byBot,
       outside: comment.outside,
       writtenAt: comment.writtenAt?.toISOString() ?? null,
+      commitId: comment.commitId,
     }),
   ),
   mapping<PullRequestReviewSubmitted>(
@@ -101,6 +102,7 @@ export const GITHUB_EVENT_MAPPERS = [
       byBot: review.byBot,
       outside: review.outside,
       submittedAt: review.submittedAt?.toISOString() ?? null,
+      commitId: review.commitId,
     }),
   ),
   mapping<PullRequestClosed>(

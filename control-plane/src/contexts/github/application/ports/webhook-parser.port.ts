@@ -81,6 +81,7 @@ export type WebhookEvent =
       readonly byBot: boolean;
       readonly outside: boolean;
       readonly submittedAt: Date | null;
+      readonly commitId: string | null;
     }
   | {
       readonly kind: 'pull-request-review-dismissed';

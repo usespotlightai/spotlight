@@ -45,6 +45,7 @@ const COMMENT = {
   outside: false,
   byBot: false,
   writtenAt: new Date('2026-09-16T09:00:00Z'),
+  commitId: 'abc1234',
 };
 
 const MERGED: Extract<WebhookEvent, { kind: 'pull-request-activity' }> = {
@@ -593,6 +594,7 @@ describe('GitHubWebhooks', () => {
             byBot: false,
             outside: false,
             submittedAt,
+            commitId: 'abc1234',
           },
         ],
       });
@@ -610,7 +612,7 @@ describe('GitHubWebhooks', () => {
           byBot: false,
           at: submittedAt,
         },
-        { body: '', outside: false },
+        { body: '', outside: false, commitId: 'abc1234' },
       );
     });
 
@@ -642,6 +644,7 @@ describe('GitHubWebhooks', () => {
             byBot: false,
             outside: true,
             submittedAt: null,
+            commitId: null,
           },
         ],
       });
@@ -759,6 +762,7 @@ describe('GitHubWebhooks', () => {
         expect(sync.reviewed.mock.calls[0]?.[4]).toEqual({
           body: 'The README must list every page',
           outside: false,
+          commitId: null,
         });
       });
 
@@ -773,6 +777,7 @@ describe('GitHubWebhooks', () => {
         expect(sync.reviewed.mock.calls[0]?.[4]).toEqual({
           body: '',
           outside: true,
+          commitId: null,
         });
       });
 
@@ -874,6 +879,7 @@ describe('GitHubWebhooks', () => {
             body: COMMENT.body,
             outside: false,
             writtenAt: COMMENT.writtenAt,
+            commitId: COMMENT.commitId,
           },
         },
       );

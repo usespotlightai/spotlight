@@ -109,6 +109,7 @@ interface CommentPayload {
   readonly start_line?: unknown;
   readonly original_start_line?: unknown;
   readonly subject_type?: unknown;
+  readonly commit_id?: unknown;
 }
 
 interface ReviewComment {
@@ -411,6 +412,7 @@ const reviewComment = (payload: Payload): WebhookEvent[] => {
           .isOutside,
         byBot: comment.user?.type === 'Bot',
         writtenAt: writtenAt(comment.created_at),
+        commitId: text(comment.commit_id),
       },
       snapshot: snapshotOf(payload),
     },
@@ -606,6 +608,7 @@ const pullRequestReviewed = (payload: Payload): WebhookEvent[] => {
       byBot: review.user?.type === 'Bot',
       outside: AuthorAssociation.of(text(review.author_association)).isOutside,
       submittedAt: writtenAt(review.submitted_at),
+      commitId: text(review.commit_id),
     },
   ];
 };

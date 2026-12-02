@@ -1,3 +1,4 @@
+import { AgentPushNotKeptError } from '@maintenance/application/errors/agent-push-not-kept.error';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { PeoplePort } from '@maintenance/application/ports/people.port';
 import type {
@@ -13,6 +14,7 @@ import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -31,6 +33,7 @@ export interface ReviewComment {
   readonly path: string;
   readonly lines: { readonly start: number; readonly end: number } | null;
   readonly outside: boolean;
+  readonly reviewedHead: string | null;
   readonly at: Date;
 }
 
@@ -41,6 +44,7 @@ export interface SubmittedReview {
   readonly reviewId: number;
   readonly body: string;
   readonly outside: boolean;
+  readonly reviewedHead: string | null;
   readonly at: Date;
 }
 
@@ -52,8 +56,9 @@ export interface PersonPush {
   readonly at: Date;
 }
 
-// The agent's push, as the pull request shows it: the task's pushed head is this head.
-export type AgentPush = Omit<PersonPush, 'at'>;
+export type AgentPush = PersonPush;
+
+export const AGENT_PUSH_KEPT_WITHIN_MS = 2 * 60_000;
 
 export interface PullRequestRevert {
   readonly workspaceId: WorkspaceId;
@@ -97,6 +102,7 @@ export class RecordCorrections {
     private readonly ids: IdGeneratorPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
+    private readonly clock: ClockPort,
   ) {}
 
   async noted(
@@ -160,7 +166,7 @@ export class RecordCorrections {
         lines: comment.lines,
       }),
       pair: null,
-      reviewedHead: await this.work.pushedHead(task.id, comment.repository),
+      reviewedHead: comment.reviewedHead,
       notePosition: null,
       author: null,
       at: comment.at,
@@ -189,7 +195,7 @@ export class RecordCorrections {
         repository: Repository.of(review.repository),
       }),
       pair: null,
-      reviewedHead: await this.work.pushedHead(task.id, review.repository),
+      reviewedHead: review.reviewedHead,
       notePosition: null,
       author: null,
       at: review.at,
@@ -228,7 +234,6 @@ export class RecordCorrections {
     });
   }
 
-  // A push of the pull request's head that the agent made: it answers the review comments since the agent's last push, so each pairs the commit it was on with this head.
   async agentPushed(push: AgentPush): Promise<void> {
     const task = await this.taskOf(
       push.workspaceId,
@@ -236,10 +241,18 @@ export class RecordCorrections {
       push.repository,
     );
 
-    if (
-      !task ||
-      (await this.work.pushedHead(task.id, push.repository)) !== push.head
-    ) {
+    if (!task) {
+      return;
+    }
+
+    if ((await this.work.pushedHead(task.id, push.repository)) !== push.head) {
+      if (
+        this.clock.now().getTime() - push.at.getTime() <
+        AGENT_PUSH_KEPT_WITHIN_MS
+      ) {
+        throw new AgentPushNotKeptError(task.id.value, push.head);
+      }
+
       return;
     }
 

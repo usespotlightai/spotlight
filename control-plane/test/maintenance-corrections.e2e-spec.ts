@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { AgentPushNotKeptError } from '@maintenance/application/errors/agent-push-not-kept.error';
 import {
   CORRECTION_GROUPER,
   type CorrectionGrouperPort,
@@ -403,15 +404,16 @@ describe('maintenance from corrections', () => {
     const taskId = correctedTask();
     const pullRequest = `https://github.com/acme/api/pull/${randomUUID().slice(0, 4)}`;
     work.pullRequests.set(pullRequest, taskId);
-    const pushed = (head: string) =>
+    const pushed = (head: string, at = new Date()) =>
       recording.agentPushed({
         workspaceId: team.workspaceId,
         pullRequest,
         repository: 'acme/api',
         head,
+        at,
       });
 
-    work.head = 'abc1234';
+    work.head = 'fed9876';
     await recording.commented({
       workspaceId: team.workspaceId,
       pullRequest,
@@ -421,12 +423,14 @@ describe('maintenance from corrections', () => {
       path: 'src/timeout.ts',
       lines: { start: 3, end: 4 },
       outside: false,
+      reviewedHead: 'abc1234',
       at: AT,
     });
     const waiting = firstOf(await corrections.ofTask(taskId));
     expect(waiting?.uncheckable).toBe('awaiting-agent-push');
 
-    await pushed('cde3456');
+    await expect(pushed('cde3456')).rejects.toThrow(AgentPushNotKeptError);
+    await pushed('cde3456', AT);
     expect(firstOf(await corrections.ofTask(taskId))?.pair).toBeNull();
 
     work.head = 'bcd2345';
