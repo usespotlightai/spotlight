@@ -13,8 +13,10 @@ interface StationRunTokens {
 }
 
 interface StationRunContext {
-  readonly tokens: number;
-  readonly window: number;
+  // Null only for a run that overflowed before the harness reported any reading.
+  readonly tokens: number | null;
+  readonly window: number | null;
+  readonly overflowed: boolean;
 }
 
 interface StationRunMemories {
@@ -26,7 +28,8 @@ export interface StationRunUsage {
   readonly runId: string;
   readonly taskId: string;
   readonly beganAt: Date;
-  readonly accepted: boolean;
+  // Null for a run nobody labelled.
+  readonly accepted: boolean | null;
   readonly cost: StationRunCost | null;
   readonly tokens: StationRunTokens;
   readonly context: StationRunContext | null;
@@ -50,9 +53,13 @@ export type StationRunsKept =
   | 'reads-known'
   | 'context-known';
 
+// Whether a run nobody labelled is read: left out, or kept when it overflowed its context window.
+export type StationRunsUnlabelled = 'left-out' | 'kept-when-overflowed';
+
 export interface LatestRunsRead {
   readonly count: number;
   readonly kept: StationRunsKept;
+  readonly unlabelled: StationRunsUnlabelled;
 }
 
 export interface RunsBeforeRead {
@@ -66,6 +73,7 @@ export interface RunsBeforeRead {
 export interface RunsAfterRead {
   readonly count: number;
   readonly kept: StationRunsKept;
+  readonly unlabelled: StationRunsUnlabelled;
   readonly after: Date;
   readonly otherThan: string | null;
 }

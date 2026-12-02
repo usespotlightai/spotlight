@@ -226,16 +226,12 @@ export class Sandboxes
   }
 
   async liveKeysIn(workspaceId: string, at: Date): Promise<readonly string[]> {
-    const workspace = WorkspaceId.of(workspaceId);
-    const hosts = await this.hosts.inWorkspace(workspace);
-    const hostOf = (sandbox: Sandbox) =>
-      hosts.find((host) => sandbox.isOn(host.id)) ?? null;
-
-    return (await this.sandboxes.liveIn(workspace)).flatMap((sandbox) =>
-      sandbox.key && sandbox.isLiveOn(hostOf(sandbox), at)
-        ? [sandbox.key.value]
-        : [],
+    const keys = await this.placements.liveKeysOnHostsHeardAfter(
+      WorkspaceId.of(workspaceId),
+      RunnerHost.onlineCutoff(at),
     );
+
+    return keys.map((key) => key.value);
   }
 
   async releaseRun(runId: string, at: Date): Promise<void> {
@@ -280,6 +276,19 @@ export class Sandboxes
           state: retired.current,
         },
         'Retired the sandbox of finished work',
+      );
+    }
+  }
+
+  async replace(workspaceId: string, key: string): Promise<void> {
+    const open = await this.sandboxes.openFor(
+      WorkspaceId.of(workspaceId),
+      SandboxKey.of(key),
+    );
+
+    if (open) {
+      await reviseSandbox(this.sandboxes, open, (sandbox) =>
+        sandbox.replacedForRun(),
       );
     }
   }

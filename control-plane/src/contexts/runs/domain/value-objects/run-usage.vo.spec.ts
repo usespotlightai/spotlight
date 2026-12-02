@@ -22,6 +22,7 @@ const attempt = (over: Partial<AttemptReading> = {}): AttemptReading => ({
   metered: ModelUsage.none(),
   calls: [],
   usageUnreadable: false,
+  contextOverflowed: false,
   ...over,
 });
 
@@ -163,6 +164,32 @@ describe('RunUsage.across', () => {
     expect(usage.harnessCost).toEqual(Money.of(1.5, 'USD'));
     expect(usage.contextTokens).toBe(5);
     expect(usage.contextWindow).toBe(200_000);
+  });
+
+  it('says the context overflowed when a handed-over attempt overflowed, keeping its last reading', () => {
+    const usage = measured(
+      [
+        attempt({
+          ...sessions(['session_1', spent(145_948, 0.4)]),
+          contextOverflowed: true,
+        }),
+      ],
+      [],
+    );
+
+    expect(usage.contextOverflowed).toBe(true);
+    expect(usage.contextTokens).toBe(145_948);
+    expect(usage.contextWindow).toBe(200_000);
+  });
+
+  it('does not say the context overflowed for an attempt that never reached the agent, or when none overflowed', () => {
+    expect(
+      measured(
+        [attempt({ handedOver: false, contextOverflowed: true }), attempt()],
+        [],
+      ).contextOverflowed,
+    ).toBe(false);
+    expect(measured([attempt(), attempt()], []).contextOverflowed).toBe(false);
   });
 
   it('reports each session’s spend in its own currency and counts the unpriced ones, never dropping either', () => {

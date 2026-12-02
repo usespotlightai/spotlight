@@ -70,6 +70,7 @@ import { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
 import { TaskRunEnded } from '@work/domain/events/task-run-ended.event';
 import { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
+import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
 import { ToolUsed } from '@work/domain/events/tool-used.event';
 import { Anchor } from '@work/domain/value-objects/anchor.vo';
@@ -327,6 +328,7 @@ export const WORK_PAYLOAD_TYPES = [
   TaskNotesAcknowledged,
   TaskRunEnded,
   TaskSessionKept,
+  TaskStartedOver,
   TaskDraftSent,
   TaskMarkReleased,
   TaskApprovalReturned,

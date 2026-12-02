@@ -3,6 +3,7 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { PageRequest } from '@work/application/dto/page.dto';
 import type { AttachmentSummary } from '@work/application/ports/attachment-reader.port';
+import type { RanOn } from '@work/domain/services/config-drift';
 import type { OpenAsk } from '@work/domain/services/conversation-audience';
 import type { Progress } from '@work/domain/value-objects/progress';
 import type { TaskOriginKind } from '@work/domain/value-objects/task-origin.vo';
@@ -66,6 +67,8 @@ export interface TaskSummary {
   readonly origin: TaskOriginKind;
   readonly hold: TaskHoldSummary | null;
   readonly runNotStarted: TaskRunNotStartedSummary | null;
+  readonly keepsSession: boolean;
+  readonly ranOn: RanOn | null;
   readonly blocked: boolean;
   readonly blockedBy: readonly LinkedTaskSummary[];
   readonly blocks: readonly LinkedTaskSummary[];

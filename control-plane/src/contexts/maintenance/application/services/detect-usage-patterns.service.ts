@@ -1022,7 +1022,11 @@ export class DetectUsagePatterns implements PendingJobsPort {
           teamId: line.teamId,
           stationId: station.id,
         },
-        { count: INEFFECTIVE_MEMORY_WINDOW_RUNS, kept: 'any' },
+        {
+          count: INEFFECTIVE_MEMORY_WINDOW_RUNS,
+          kept: 'any',
+          unlabelled: 'left-out',
+        },
       );
       reads.push({ station, runs, known: known.get(station.id.value) ?? [] });
     }
@@ -1184,7 +1188,11 @@ export class DetectUsagePatterns implements PendingJobsPort {
       stationId: station.id,
     };
     const newest = itemAt(
-      await this.runs.latest(place, { count: 1, kept: 'any' }),
+      await this.runs.latest(place, {
+        count: 1,
+        kept: 'any',
+        unlabelled: 'left-out',
+      }),
       0,
     );
 
@@ -1233,6 +1241,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
     const runs = await this.runs.latest(place, {
       count: detection.read.latest(baselineRuns),
       kept: detection.read.kept,
+      unlabelled: detection.read.unlabelled ?? 'left-out',
     });
 
     for (const finding of detection.findings({
@@ -1356,6 +1365,7 @@ export class DetectUsagePatterns implements PendingJobsPort {
       const afterFix = await this.runs.firstAfter(input.place, {
         count,
         kept: read.kept,
+        unlabelled: read.unlabelled ?? 'left-out',
         after: input.fixingSince,
         otherThan: input.scope.otherThan,
       });

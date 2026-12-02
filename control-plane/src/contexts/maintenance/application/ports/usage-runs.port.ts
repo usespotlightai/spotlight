@@ -1,4 +1,5 @@
 import type {
+  UnlabelledUsageRuns,
   UsageRun,
   UsageRunsKept,
 } from '@maintenance/domain/value-objects/usage-run';
@@ -17,6 +18,7 @@ export interface UsageRunsPlace {
 export interface LatestRunsRead {
   readonly count: number;
   readonly kept: UsageRunsKept;
+  readonly unlabelled: UnlabelledUsageRuns;
 }
 
 export interface RunsBeforeRead {
@@ -30,6 +32,7 @@ export interface RunsBeforeRead {
 export interface RunsAfterRead {
   readonly count: number;
   readonly kept: UsageRunsKept;
+  readonly unlabelled: UnlabelledUsageRuns;
   readonly after: Date;
   readonly otherThan: string | null;
 }

@@ -289,6 +289,7 @@ export const runUsage = pgTable(
     changedLines: integer('changed_lines'),
     contextTokens: integer('context_tokens'),
     contextWindow: integer('context_window'),
+    contextOverflowed: boolean('context_overflowed').notNull().default(false),
     harnessCost: amount('harness_cost'),
     harnessCurrency: text('harness_currency'),
     inputTokens: bigint('input_tokens', { mode: 'number' }),
