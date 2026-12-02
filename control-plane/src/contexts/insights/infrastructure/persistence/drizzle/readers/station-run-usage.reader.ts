@@ -1,8 +1,10 @@
 import type {
   LatestRunsRead,
   RunsAfterRead,
+  RunsBeforeRead,
   StationRunsKept,
   StationRunsPlace,
+  StationRunsUnlabelled,
   StationRunUsage,
   StationRunUsagePort,
 } from '@insights/application/ports/station-run-usage.port';
@@ -20,29 +22,54 @@ import { runFact } from '@insights/infrastructure/persistence/drizzle/schemas/in
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { itemAt } from '@shared-kernel/domain/item-at';
-import { and, eq, gt, isNotNull, lt, ne, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  lt,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 const PAGE_ROWS = 200;
 
 const MAX_PAGES = 5;
 
-const usageOf = (row: RunFactRow): StationRunUsage | null => {
+const UNLABELLED: Readonly<
+  Record<StationRunsUnlabelled, (fact: RunFact) => boolean>
+> = {
+  'left-out': () => false,
+  'kept-when-overflowed': (fact) => fact.usage?.contextOverflowed ?? false,
+};
+
+const usageOf = (
+  row: RunFactRow,
+  unlabelled: StationRunsUnlabelled,
+): StationRunUsage | null => {
   const fact: RunFact = factOfRow(row);
   const label = fact.humanLabel;
 
-  if (!label) {
+  if (!label && !UNLABELLED[unlabelled](fact)) {
     return null;
   }
 
   const tokens = fact.usage?.tokens;
   const contextTokens = fact.usage?.contextTokens ?? null;
   const contextWindow = fact.usage?.contextWindow ?? null;
+  const contextOverflowed = fact.usage?.contextOverflowed ?? false;
+  const contextRead =
+    contextTokens !== null && contextWindow !== null && contextWindow > 0;
 
   return {
     runId: fact.runId.value,
     taskId: fact.taskId.value,
     beganAt: fact.end.beganAt,
-    accepted: label.passes,
+    accepted: label ? label.passes : null,
     cost: fact.usage?.spend ?? null,
     tokens: {
       input: tokens?.input ?? null,
@@ -51,8 +78,12 @@ const usageOf = (row: RunFactRow): StationRunUsage | null => {
       cacheWrite: tokens?.cacheWrite ?? null,
     },
     context:
-      contextTokens !== null && contextWindow !== null && contextWindow > 0
-        ? { tokens: contextTokens, window: contextWindow }
+      contextRead || contextOverflowed
+        ? {
+            tokens: contextRead ? contextTokens : null,
+            window: contextRead ? contextWindow : null,
+            overflowed: contextOverflowed,
+          }
         : null,
     model: fact.end.agentConfig.model,
     effort: fact.end.agentConfig.effort,
@@ -86,7 +117,7 @@ const KEPT: Readonly<
     kept: (usage) => usage.skillsRead !== null,
   },
   'context-known': {
-    where: sql`${runFact.usageRecorded} and ${runFact.contextTokens} is not null and ${runFact.contextWindow} > 0`,
+    where: sql`${runFact.usageRecorded} and ((${runFact.contextTokens} is not null and ${runFact.contextWindow} > 0) or ${runFact.contextOverflowed})`,
     kept: (usage) => usage.context !== null,
   },
 };
@@ -125,6 +156,7 @@ interface Paged {
   readonly count: number;
   readonly order: Order;
   readonly kept: StationRunsKept;
+  readonly unlabelled: StationRunsUnlabelled;
   readonly where: SQL | undefined;
 }
 
@@ -144,7 +176,31 @@ export class DrizzleStationRunUsage implements StationRunUsagePort {
         count: read.count,
         order: 'newest',
         kept: read.kept,
+        unlabelled: read.unlabelled,
         where: undefined,
+      })
+    ).reverse();
+  }
+
+  async lastBefore(
+    place: StationRunsPlace,
+    read: RunsBeforeRead,
+  ): Promise<readonly StationRunUsage[]> {
+    return (
+      await this.paged({
+        place,
+        count: read.count,
+        order: 'newest',
+        kept: read.kept,
+        // Earlier runs stand in for a missing comparison group: only labelled runs can.
+        unlabelled: 'left-out',
+        where: and(
+          gte(runFact.beganAt, read.from),
+          lt(runFact.beganAt, read.before),
+          read.setups.length === 0
+            ? sql`false`
+            : inArray(runFact.agentFingerprint, [...read.setups]),
+        ),
       })
     ).reverse();
   }
@@ -158,6 +214,7 @@ export class DrizzleStationRunUsage implements StationRunUsagePort {
       count: read.count,
       order: 'oldest',
       kept: read.kept,
+      unlabelled: read.unlabelled,
       where: and(
         gt(runFact.beganAt, read.after),
         read.otherThan === null
@@ -193,7 +250,7 @@ export class DrizzleStationRunUsage implements StationRunUsagePort {
         .limit(PAGE_ROWS);
 
       for (const row of rows) {
-        const usage = usageOf(row);
+        const usage = usageOf(row, read.unlabelled);
 
         if (usage && KEPT[read.kept].kept(usage) && found.length < read.count) {
           found.push(usage);

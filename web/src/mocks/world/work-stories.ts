@@ -344,7 +344,7 @@ export const RUN_STORIES: Record<string, RunStory> = {
     ],
     notes: [
       asked(
-        'Nothing needs to change. `serviceUnavailable` in `src/http/errors.ts` already sets `Retry-After` on every 503, and `errors.test.ts` checks it.\n\nI suggest closing the task.',
+        '## Triage: nothing needs to change\n\n`serviceUnavailable` in `src/http/errors.ts` already sets `Retry-After` on every 503, and `errors.test.ts` checks it.\n\nI suggest closing the task.',
         { suggestsClosing: true },
       ),
     ],

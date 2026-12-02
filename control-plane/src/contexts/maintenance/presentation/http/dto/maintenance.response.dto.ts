@@ -312,7 +312,8 @@ class PatternBaseResponseDto {
 class PatternFromCorrectionsResponseDto extends PatternBaseResponseDto {
   @ApiProperty({
     enum: ['corrections'],
-    description: 'People corrected the agents for the same thing',
+    description:
+      'People or reviewing agents corrected the agents for the same thing',
   })
   readonly source = 'corrections' as const;
 
@@ -323,7 +324,7 @@ class PatternFromCorrectionsResponseDto extends PatternBaseResponseDto {
     type: CorrectionRateChangeResponseDto,
     nullable: true,
     description:
-      'How often people corrected this in the 30 days before the fix against since, per run at its stations',
+      'How often people or reviewing agents corrected this in the 30 days before the fix against since, per run at its stations',
   })
   readonly fix: CorrectionRateChangeResponseDto | null;
 

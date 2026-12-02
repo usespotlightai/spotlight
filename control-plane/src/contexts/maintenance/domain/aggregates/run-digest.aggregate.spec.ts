@@ -4,6 +4,7 @@ import {
   type EarlyReads,
   earlyReadKeyOf,
   earlyReadOfKey,
+  SHELL_CONTENT_SEARCHES,
   RUN_DIGEST_STATES,
   RunDigest,
   type RunDigestState,
@@ -112,6 +113,23 @@ describe('the key of an early read', () => {
       expect({ key, read: earlyReadOfKey(key) }).toEqual({ key, read: null });
     }
   });
+
+  it('keys a search by grep, rg or git grep in the shell as the Grep tool keys it, and keeps other search tools apart', () => {
+    const keyOf = (tool: string): string =>
+      earlyReadKeyOf({ kind: 'search', tool, target: 'statusSchema' });
+
+    for (const tool of SHELL_CONTENT_SEARCHES) {
+      expect(keyOf(tool)).toBe(keyOf('Grep'));
+    }
+
+    expect(keyOf('Glob')).not.toBe(keyOf('Grep'));
+    expect(keyOf('Bash')).not.toBe(keyOf('Grep'));
+    expect(earlyReadOfKey(keyOf('rg'))).toEqual({
+      kind: 'search',
+      tool: 'Grep',
+      target: 'statusSchema',
+    });
+  });
 });
 
 describe('a run digest', () => {
@@ -122,6 +140,7 @@ describe('a run digest', () => {
       loops: 7,
       earlyReads: 8,
       wastedLookups: 9,
+      shellLookups: 10,
     });
     expect(Math.max(...Object.values(DIGEST_PART_SHAPES))).toBe(DIGEST_SHAPE);
   });

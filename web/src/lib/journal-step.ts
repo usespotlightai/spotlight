@@ -125,18 +125,27 @@ export const shownStep = (step: JournalStep): ShownStep => {
 
 const UNNAMED = new Set(['Terminal']);
 
-const HOOK_DOING = new Map([
-  ['restore', 'Restoring the workspace'],
-  ['prepare', 'Preparing the workspace'],
-  ['setup', 'Running setup'],
-  ['archive', 'Saving the workspace'],
+const HOOKS: ReadonlyMap<string, { name: string; doing: string }> = new Map([
+  [
+    'restore',
+    { name: 'Restore the workspace', doing: 'Restoring the workspace' },
+  ],
+  [
+    'prepare',
+    { name: 'Prepare the workspace', doing: 'Preparing the workspace' },
+  ],
+  ['setup', { name: 'Run setup', doing: 'Running setup' }],
+  ['archive', { name: 'Save the workspace', doing: 'Saving the workspace' }],
 ]);
+
+export const hookNameOf = (hook: string): string | null =>
+  HOOKS.get(hook)?.name ?? null;
 
 export const doingOf = (step: JournalStep): string => {
   if (step.kind === 'thought') {
     return 'Thinking';
   }
-  const hook = step.kind === 'hook' ? HOOK_DOING.get(step.text) : undefined;
+  const hook = step.kind === 'hook' ? HOOKS.get(step.text)?.doing : undefined;
   if (nonEmpty(hook)) {
     return hook;
   }

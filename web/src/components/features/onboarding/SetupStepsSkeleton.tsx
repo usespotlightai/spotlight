@@ -2,6 +2,7 @@ import {
   SetupAbout,
   type SetupAboutProps,
 } from '@/components/features/onboarding/SetupAbout';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Skeleton } from '@/components/shared/skeleton/Skeleton';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 
@@ -13,9 +14,8 @@ type SetupStepsSkeletonProps = {
 
 export function SetupStepsSkeleton({ about }: SetupStepsSkeletonProps) {
   return (
-    <div
-      role="status"
-      aria-label="Loading the setup steps"
+    <LoadingStatus
+      label="Loading the setup steps"
       className="flex flex-col gap-6"
     >
       {about && (
@@ -35,6 +35,6 @@ export function SetupStepsSkeleton({ about }: SetupStepsSkeletonProps) {
           </li>
         ))}
       </ul>
-    </div>
+    </LoadingStatus>
   );
 }

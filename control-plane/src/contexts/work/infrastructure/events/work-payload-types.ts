@@ -70,6 +70,7 @@ import { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
 import { TaskRunEnded } from '@work/domain/events/task-run-ended.event';
 import { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
+import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
 import { ToolUsed } from '@work/domain/events/tool-used.event';
 import { Anchor } from '@work/domain/value-objects/anchor.vo';
@@ -105,6 +106,7 @@ import { DiffSide } from '@work/domain/value-objects/diff-side.vo';
 import { DispatchEnding } from '@work/domain/value-objects/dispatch-ending.vo';
 import { DispatchOrder } from '@work/domain/value-objects/dispatch-order.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
+import { GitHubNotConnected } from '@work/domain/value-objects/github-not-connected.vo';
 import { HandoverOption } from '@work/domain/value-objects/handover-option.vo';
 import { Handover } from '@work/domain/value-objects/handover.vo';
 import { HarnessCatalogue } from '@work/domain/value-objects/harness-catalogue.vo';
@@ -214,6 +216,7 @@ export const WORK_PAYLOAD_TYPES = [
   HarnessPermission,
   ProfileMissing,
   RepositoriesMissing,
+  GitHubNotConnected,
   SecretAwaitingValue,
   SecretSandboxNotAllowed,
   HandoverOption,
@@ -325,6 +328,7 @@ export const WORK_PAYLOAD_TYPES = [
   TaskNotesAcknowledged,
   TaskRunEnded,
   TaskSessionKept,
+  TaskStartedOver,
   TaskDraftSent,
   TaskMarkReleased,
   TaskApprovalReturned,

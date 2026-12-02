@@ -684,6 +684,29 @@ export const workHandlers: RequestHandler[] = [
       : problem(409, `Task ${task.id} is not waiting for its run to start.`);
   }),
 
+  api.post('/teams/:teamId/tasks/:taskId/start-over', ({ params }) => {
+    const teamId = String(params.teamId);
+    const task = findTask(teamId, String(params.taskId));
+
+    if (!task) {
+      return notFound();
+    }
+
+    if (!task.startsOver) {
+      return problem(409, `Task ${task.id} has no run to start over.`);
+    }
+
+    replaceTask(teamId, {
+      ...task,
+      startsOver: false,
+      configurationChanged: [],
+      awaitingReview: null,
+      progress: 'in-progress',
+    });
+
+    return json(findTask(teamId, task.id));
+  }),
+
   api.post('/teams/:teamId/runs/:runId/stop', ({ params }) => {
     const teamId = String(params.teamId);
     const located = locateRun(teamId, String(params.runId));

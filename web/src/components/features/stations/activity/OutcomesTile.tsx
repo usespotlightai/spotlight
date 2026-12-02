@@ -3,9 +3,9 @@ import { TONE_FILL } from '@/components/shared/outcome-tones';
 import { formatShare, type ShownDelta } from '@/lib/insights';
 import { nonEmpty } from '@/lib/non-empty';
 import {
-  OUTCOME_NOTE,
   OUTCOMES_TITLE,
   type OutcomePart,
+  outcomeLeadOf,
   outcomePartsOf,
   type StationTally,
 } from '@/lib/station-insights';
@@ -18,6 +18,7 @@ type OutcomesTileProps = {
     StationTally,
     'runs' | 'resolutions' | 'resolutionShares' | 'merged'
   >;
+  ends: boolean;
   changes?: Partial<Record<OutcomeKey, ShownDelta | null>>;
 };
 
@@ -27,11 +28,13 @@ const runsOf = (count: number): string =>
 const tasksOf = (count: number): string =>
   `${count} ${count === 1 ? 'task' : 'tasks'}`;
 
-export function OutcomesTile({ tally, changes }: OutcomesTileProps) {
+export function OutcomesTile({ tally, ends, changes }: OutcomesTileProps) {
   const parts = outcomePartsOf(tally);
-  const accepted = parts.at(0);
-  const rest = parts.slice(1);
-  const keyed = rest.filter((part) => part.key !== 'other' && part.count > 0);
+  const { lead, label, note } = outcomeLeadOf(ends);
+  const headline = parts.find((part) => part.key === lead);
+  const keyed = parts.filter(
+    (part) => part.key !== lead && part.key !== 'other' && part.count > 0,
+  );
   const withChange = (shown: string, key: OutcomeKey) => {
     const change = changes?.[key]?.shown;
 
@@ -41,7 +44,8 @@ export function OutcomesTile({ tally, changes }: OutcomesTileProps) {
   return (
     <InsightsTile
       label={OUTCOMES_TITLE}
-      value={`${formatShare(accepted?.share ?? null)} accepted`}
+      value={`${formatShare(headline?.share ?? null)} ${label}`}
+      detail={ends ? undefined : `${tasksOf(tally.merged)} merged`}
       tooltip={{
         title: OUTCOMES_TITLE,
         rows: [
@@ -51,7 +55,7 @@ export function OutcomesTile({ tally, changes }: OutcomesTileProps) {
           ]),
           ['Merged', withChange(tasksOf(tally.merged), 'merged')],
         ],
-        body: OUTCOME_NOTE,
+        body: note,
       }}
       visual={
         <span data-slot="outcome-parts" className="flex flex-col gap-1.5">

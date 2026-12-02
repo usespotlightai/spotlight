@@ -117,6 +117,7 @@ export function OutputAgainstCost({
           <div {...cursor.area}>
             <ResponsiveChart height={OUTPUT_CHART_HEIGHT}>
               <ComposedChart
+                title="Output against cost"
                 data={data}
                 margin={priced ? PRICED_MARGIN : UNPRICED_MARGIN}
               >

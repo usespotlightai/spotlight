@@ -2,6 +2,7 @@ import { MessageCard } from '@/components/features/inbox/conversation/MessageCar
 import { ChatInputSkeleton } from '@/components/shared/chat-input/ChatInputSkeleton';
 import { ComposerFooter } from '@/components/shared/ComposerFooter';
 import { CrumbSeparator } from '@/components/shared/skeleton/CrumbSeparator';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Skeleton } from '@/components/shared/skeleton/Skeleton';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { THREAD_COLUMN } from '@/components/shared/thread-column';
@@ -12,9 +13,8 @@ import { cn } from '@/lib/utils';
 
 export function AgentChatSkeleton() {
   return (
-    <div
-      role="status"
-      aria-label="Loading the chat"
+    <LoadingStatus
+      label="Loading the chat"
       className="flex min-h-0 flex-1 flex-col"
     >
       <PageHeader
@@ -55,6 +55,6 @@ export function AgentChatSkeleton() {
           </div>
         </div>
       </ScrollArea>
-    </div>
+    </LoadingStatus>
   );
 }

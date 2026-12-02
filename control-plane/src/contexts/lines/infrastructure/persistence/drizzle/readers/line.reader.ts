@@ -49,6 +49,7 @@ const STATION_COLUMNS = {
   stationAlerts: station.alerts,
   stationSearch: station.search,
   stationKind: station.kind,
+  stationFinishes: station.finishes,
 };
 
 type StationRow = {
@@ -66,6 +67,7 @@ type StationRow = {
   stationAlerts: StationAlertRow[];
   stationSearch: StationSearchRow | null;
   stationKind: StationKind;
+  stationFinishes: boolean;
 };
 
 type Row = {
@@ -213,6 +215,7 @@ const summaryOf = (
   passesTo: routes
     .filter((each) => each.stationId === row.stationId)
     .map((each) => each.to),
+  ends: row.stationFinishes,
 });
 
 const group = (

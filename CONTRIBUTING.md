@@ -105,6 +105,7 @@ see.
 | Processed event | A record that a subscriber processed one event, so it does not process the event again (`processed_event`). |
 | Provisioning | The retry state when Spotlight asks a push pool for a runner (`provision_attempts`, `next_provision_attempt_at`). |
 | Purpose | What an assist session is for, named `<context>.<name>` by the context that orders it, such as `insights.judge` (`AssistPurpose`). |
+| Reconciled close | A merge or close of a task's pull request that GitHub never sent the webhook of, and that Spotlight found by asking GitHub (`ReconcileTaskPullRequests`, every 10 minutes, for the open pull requests opened over 10 minutes ago of the tasks that no run works). A snapshot from another delivery that shows the close (`PullRequest.updateFrom`) is one too. The pull request applies it as the webhook would have (`PullRequest.reconcileClose`), and `github.pull-request-closed.v1` says `reconciled: true`, so the lines react to its happening (`ReconciledCloseReactions`) as they would have to the delivery. A pull request announces each close once, whichever way it learned of it, and each close is one occurrence (`Happened.occurrence`), so work reacts once whether the webhook, which may still come late, or the reconciled close brings it. |
 | Recipient | The public key that Spotlight seals a run's secrets to: one key for each run in an egress sidecar, one key for each process in a shared egress. |
 | Refused run | A run that Spotlight creates and ends failed before it starts, because the station needs something that is missing (`RefusalReason`, such as `SecretAwaitingValue`). A reply to its inbox item orders a new run. Compare run not started. |
 | Resume key | The key of a working copy archive (`task-<id>` or `chat-<id>`). A run restores the archive of its resume key. |
@@ -127,6 +128,33 @@ builds an image `FROM` it on the host with the harnesses the person picks.
 `data-plane/host/internal/harnesses/dockerfiles/` has the Dockerfile for each harness, with
 `BASE`, `CLAUDE_CODE_VERSION`, `CLAUDE_AGENT_ACP_VERSION`,
 `CODEX_ACP_VERSION` and `OPENCODE_VERSION` as build arguments. No image with a harness is published.
+
+The runner image's toolchains are Node.js 24 with npm, Python 3 with `venv`
+and `pip`, uv, make, g++, git, gh and Terraform. Those cover the setups
+Spotlight detects from `package-lock.json`, `uv.lock` and `requirements.txt`
+(`data-plane/runner/internal/prepare/detect.go`). The other detected setups
+(pnpm, Yarn, Bun, Poetry, Go, Cargo, Bundler, Composer) need a team image built
+`FROM` the runner image, named as `image` on the line's repository and allowed
+by the host's comma-separated `SPOTLIGHT_RUNNER_IMAGE`. Setup runs as `agent`
+with the runner's `PATH`, so it can't install system packages. When a setup
+fails because a program is not found (exit status 127), or because Python
+can't make a virtual environment with pip, the runner reads which tool is
+missing from the output (`prepare/toolchain.go`). The run's setup step, the
+agent's opening note and stack checks then say what is missing and what to
+change. For example, for Go and Python's linters:
+
+```dockerfile
+FROM golang:1.26-bookworm AS go
+FROM ghcr.io/usespotlightai/spotlight-runner:<release>
+COPY --from=go /usr/local/go /usr/local/go
+ENV PATH=/usr/local/go/bin:$PATH
+RUN uv tool install --tool-dir /opt/uv-tools --tool-bin-dir /usr/local/bin ruff \
+    && uv tool install --tool-dir /opt/uv-tools --tool-bin-dir /usr/local/bin pytest
+```
+
+On the dev stack, build it `FROM spotlight-runner:dev-harnesses` instead, add
+its tag to the host's `SPOTLIGHT_RUNNER_IMAGE`, and set it as the line's
+`repository.image`.
 
 Releases use semantic versioning (`v0.4.1`) and come from
 [release-please](https://github.com/googleapis/release-please) on `develop`:

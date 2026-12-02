@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+
 import { GitHubUnansweredError } from '@github/application/errors/github-unanswered.error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 
@@ -34,6 +36,43 @@ export const call = (
   }).catch((error: unknown) => {
     throw new GitHubUnansweredError(`${init.method ?? 'GET'} ${path}`, error);
   });
+
+const PASSING_FAILURE_WAITS_MS = [250, 1_000] as const;
+
+const PASSING_STATUSES: ReadonlySet<number> = new Set([500, 502, 503, 504]);
+
+const timedOut = (error: GitHubUnansweredError): boolean =>
+  error.cause instanceof Error && error.cause.name === 'TimeoutError';
+
+const failedInPassing = (error: unknown): boolean =>
+  error instanceof GitHubUnansweredError && !timedOut(error);
+
+/** Only for a call safe to send twice: a read, an edit that sets a value, or a create GitHub refuses as already done. */
+export const callRetrying = async (
+  path: string,
+  token: string,
+  init: RequestInit = {},
+): Promise<Response> => {
+  for (const wait of PASSING_FAILURE_WAITS_MS) {
+    try {
+      const response = await call(path, token, init);
+
+      if (!PASSING_STATUSES.has(response.status)) {
+        return response;
+      }
+
+      await response.body?.cancel();
+    } catch (error) {
+      if (!failedInPassing(error)) {
+        throw error;
+      }
+    }
+
+    await sleep(wait);
+  }
+
+  return call(path, token, init);
+};
 
 const headerOf = (
   headers: Partial<Pick<Headers, 'get'>> | undefined,

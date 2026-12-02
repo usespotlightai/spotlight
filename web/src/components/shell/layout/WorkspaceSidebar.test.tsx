@@ -36,7 +36,7 @@ const renderSidebar = () =>
   );
 
 describe('WorkspaceSidebar', () => {
-  it('counts in the badge everything unread, as the items count it', () => {
+  it('labels the badge with the count of new things', () => {
     inbox.mockReturnValue([
       { unread: true, unreadCount: 4 },
       { unread: false, unreadCount: 0 },
@@ -46,7 +46,7 @@ describe('WorkspaceSidebar', () => {
     renderSidebar();
 
     expect(
-      screen.getByRole('link', { name: /^Inbox\s*5 unread$/ }),
+      screen.getByRole('link', { name: /^Inbox\s*5 new$/ }),
     ).toBeInTheDocument();
   });
 

@@ -49,5 +49,7 @@ export const measuredRunOf = (
     sentBackOrHeld: !label.passes,
     accepted: label.passes,
     cost: fact.usage?.spend ?? null,
+    asked: fact.asked,
+    runTimeMs: fact.end.endedAt.getTime() - fact.end.beganAt.getTime(),
   };
 };

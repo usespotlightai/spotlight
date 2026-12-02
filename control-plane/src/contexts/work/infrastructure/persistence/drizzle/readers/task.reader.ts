@@ -27,6 +27,7 @@ import type {
   TaskSummary,
   TaskHoldSummary,
 } from '@work/application/ports/task-reader.port';
+import type { RanOn } from '@work/domain/services/config-drift';
 import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
 import { progressOfCurrentRuns } from '@work/infrastructure/persistence/drizzle/readers/current-progress';
 import {
@@ -35,6 +36,7 @@ import {
   awaitedReviewsFor,
   stationsPerLine,
 } from '@work/infrastructure/persistence/drizzle/readers/task-trail';
+import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import {
   task,
   taskNote,
@@ -52,6 +54,7 @@ import {
   isNull,
   ne,
   or,
+  sql,
   type SQL,
 } from 'drizzle-orm';
 
@@ -64,6 +67,16 @@ interface LinkingRow {
 type Links = Pick<TaskSummary, 'blockedBy' | 'blocks' | 'related'>;
 
 type LinksOf = (row: LinkingRow) => Links;
+
+interface LastRanOn {
+  readonly stationId: string | null;
+  readonly ranOn: RanOn | null;
+}
+
+const ranOnHere = (
+  last: LastRanOn | undefined,
+  stationId: string,
+): RanOn | null => (last?.stationId === stationId ? last.ranOn : null);
 
 const NO_LINKS: Links = { blockedBy: [], blocks: [], related: [] };
 
@@ -175,6 +188,7 @@ export class DrizzleTaskReader implements TaskReaderPort {
         openedFrom: task.openedFrom,
         notStartedStationId: task.notStartedStationId,
         notStartedHarness: task.notStartedHarness,
+        sessionId: task.sessionId,
         blockedBy: task.blockedBy,
         completedBlockers: task.completedBlockers,
         hold: {
@@ -196,31 +210,44 @@ export class DrizzleTaskReader implements TaskReaderPort {
       .$dynamic();
     const rows = await (limit === null ? listed : listed.limit(limit));
 
-    const [notes, pulled, awaited, attached, people, progressOf, links] =
-      await Promise.all([
-        this.latestNotes(rows.map((row) => row.id)),
-        this.ownedPullRequests(rows.map((row) => row.id)),
-        awaitedReviewsFor(
-          this.db,
-          rows.map((row) => row.id),
+    const [
+      notes,
+      pulled,
+      awaited,
+      attached,
+      people,
+      progressOf,
+      links,
+      lastRanOn,
+    ] = await Promise.all([
+      this.latestNotes(rows.map((row) => row.id)),
+      this.ownedPullRequests(rows.map((row) => row.id)),
+      awaitedReviewsFor(
+        this.db,
+        rows.map((row) => row.id),
+      ),
+      attachmentsFor(
+        this.db,
+        rows.map((row) => row.id),
+      ),
+      this.people.findMany(
+        [
+          ...rows.flatMap((row) => [row.createdById, row.assigneeId]),
+          ...rows.map((row) => row.hold?.heldBy),
+        ].flatMap((id) => (nonEmpty(id) ? [UserId.of(id)] : [])),
+      ),
+      progressOfCurrentRuns(
+        this.progress,
+        rows.map((row) => row.currentRunId),
+        true,
+      ),
+      this.links(rows),
+      this.lastRanOn(
+        rows.flatMap((row) =>
+          nonEmpty(row.currentRunId) || nonEmpty(row.sessionId) ? [row.id] : [],
         ),
-        attachmentsFor(
-          this.db,
-          rows.map((row) => row.id),
-        ),
-        this.people.findMany(
-          [
-            ...rows.flatMap((row) => [row.createdById, row.assigneeId]),
-            ...rows.map((row) => row.hold?.heldBy),
-          ].flatMap((id) => (nonEmpty(id) ? [UserId.of(id)] : [])),
-        ),
-        progressOfCurrentRuns(
-          this.progress,
-          rows.map((row) => row.currentRunId),
-          true,
-        ),
-        this.links(rows),
-      ]);
+      ),
+    ]);
     const person = (id: string) => ({
       id,
       name: people.get(id)?.name ?? '',
@@ -238,6 +265,7 @@ export class DrizzleTaskReader implements TaskReaderPort {
         hold,
         notStartedStationId,
         notStartedHarness,
+        sessionId,
         blockedBy,
         completedBlockers,
         ...rest
@@ -264,9 +292,60 @@ export class DrizzleTaskReader implements TaskReaderPort {
           finishedAt === null
             ? { harness: notStartedHarness }
             : null,
+        keepsSession: nonEmpty(sessionId),
+        ranOn: ranOnHere(lastRanOn.get(rest.id), rest.stationId),
         blocked: blockedBy.length > 0,
         ...links({ id: rest.id, blockedBy, completedBlockers }),
       }),
+    );
+  }
+
+  // The configuration the task's latest run was ordered with, for the run a person's answer would continue.
+  private async lastRanOn(
+    taskIds: readonly string[],
+  ): Promise<ReadonlyMap<string, LastRanOn>> {
+    if (taskIds.length === 0) {
+      return new Map();
+    }
+
+    // Read only the parts that drift compares, not the full configuration. The order agrees with dispatch_task_idx, so Postgres can read that index backwards.
+    const rows = await this.db
+      .selectDistinctOn([dispatch.taskId], {
+        taskId: dispatch.taskId,
+        stationId: dispatch.stationId,
+        configured: sql<boolean>`${dispatch.stationConfig} is not null`,
+        image: sql<string | null>`${dispatch.stationConfig}->>'image'`,
+        prompt: sql<string | null>`${dispatch.stationConfig}->>'prompt'`,
+        repositories: sql<
+          RanOn['repositories'] | null
+        >`${dispatch.stationConfig}->'repositories'`,
+      })
+      .from(dispatch)
+      .where(
+        and(inArray(dispatch.taskId, [...taskIds]), eq(dispatch.kind, 'task')),
+      )
+      .orderBy(desc(dispatch.taskId), desc(dispatch.orderedAt));
+
+    return new Map(
+      rows.flatMap((row) =>
+        nonEmpty(row.taskId)
+          ? [
+              [
+                row.taskId,
+                {
+                  stationId: row.stationId,
+                  ranOn: row.configured
+                    ? {
+                        image: row.image,
+                        prompt: row.prompt,
+                        repositories: row.repositories ?? [],
+                      }
+                    : null,
+                },
+              ],
+            ]
+          : [],
+      ),
     );
   }
 

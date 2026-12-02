@@ -177,7 +177,13 @@ const proposing = ({
   );
 };
 
-const using = ({ proposed = false, tasks = [] as readonly Task[] } = {}) => {
+const using = ({
+  proposed = false,
+  tasks = [],
+}: {
+  readonly proposed?: boolean | number;
+  readonly tasks?: readonly Task[];
+} = {}) => {
   const started = Chat.start({
     lines: [],
     workspaceId: WorkspaceId.of('ws_1'),
@@ -189,8 +195,9 @@ const using = ({ proposed = false, tasks = [] as readonly Task[] } = {}) => {
     now: NOW,
     newId: () => 'chat_1',
   }).assignRun(RunId.of('run_1'), NOW);
-  const chat = proposed
-    ? started.propose({
+  const chat = Array.from({ length: Number(proposed) }).reduce<Chat>(
+    (proposing) =>
+      proposing.propose({
         runId: RunId.of('run_1'),
         placement: ProposalPlacement.of({
           lineId: LineId.of('line_1'),
@@ -200,8 +207,9 @@ const using = ({ proposed = false, tasks = [] as readonly Task[] } = {}) => {
         description: null,
         base: null,
         at: NOW,
-      })
-    : started;
+      }),
+    started,
+  );
   chat.pullEvents();
 
   const dispatch = vi.fn(async (_events: readonly unknown[]) => undefined);
@@ -281,24 +289,30 @@ describe('ProposeTaskToolUse', () => {
     });
   });
 
-  it('replaces the earlier proposals it names by number, and says so', async () => {
-    const { tool, context, save } = using({ proposed: true });
+  it.each([
+    ['once', ['1']],
+    ['twice', ['1', '#1']],
+  ])(
+    'replaces the earlier proposal it names by number %s, and says so once',
+    async (_, replaces) => {
+      const { tool, context, save } = using({ proposed: true });
 
-    const answer = await tool.call(
-      context,
-      ToolInputs.of({
-        line: 'delivery',
-        station: 'backlog',
-        title: 'Back off with jitter',
-        replaces: ['1'],
-      }),
-    );
+      const answer = await tool.call(
+        context,
+        ToolInputs.of({
+          line: 'delivery',
+          station: 'backlog',
+          title: 'Back off with jitter',
+          replaces,
+        }),
+      );
 
-    const saved = firstOf(save.mock.calls)?.[0];
-    expect(saved?.proposalAt(MessagePosition.of(1)).state).toBe('replaced');
-    expect(saved?.proposalAt(MessagePosition.of(2)).isOpen).toBe(true);
-    expect(answer).toMatchObject({ number: 2, replaced: [1] });
-  });
+      const saved = firstOf(save.mock.calls)?.[0];
+      expect(saved?.proposalAt(MessagePosition.of(1)).state).toBe('replaced');
+      expect(saved?.proposalAt(MessagePosition.of(2)).isOpen).toBe(true);
+      expect(answer).toMatchObject({ number: 2, replaced: [1] });
+    },
+  );
 
   it('proposes nothing where a replaced proposal is not named by its number', async () => {
     const { tool, context, save } = using({ proposed: true });
@@ -335,6 +349,67 @@ describe('ProposeTaskToolUse', () => {
       ProposalPosition.of(1),
     ]);
     expect(answer).toMatchObject({ number: 2, blockedBy: [1] });
+  });
+
+  it.each([
+    ['one list', ['1,2']],
+    ['the flag repeated', ['1', '2']],
+    ['the same one named twice', ['1', '#1', '2', ' 2 ']],
+  ])(
+    'makes a proposal wait for the earlier ones named as %s, each once',
+    async (_, blockedBy) => {
+      const { tool, context, save } = using({ proposed: 2 });
+
+      const answer = await tool.call(
+        context,
+        ToolInputs.of({
+          line: 'delivery',
+          station: 'backlog',
+          title: 'Web 3/4',
+          'blocked-by': blockedBy,
+        }),
+      );
+
+      expect(
+        firstOf(save.mock.calls)?.[0].proposalAt(MessagePosition.of(3))
+          .blockedBy,
+      ).toEqual([ProposalPosition.of(1), ProposalPosition.of(2)]);
+      expect(answer).toMatchObject({ number: 3, blockedBy: [1, 2] });
+    },
+  );
+
+  it('answers with the number to name the proposal by', async () => {
+    const { tool, context } = using({ proposed: true });
+
+    const answer = await tool.call(
+      context,
+      ToolInputs.of({ line: 'delivery', station: 'backlog', title: 'Web' }),
+    );
+
+    expect(answer).toMatchObject({
+      number: 2,
+      next: expect.stringContaining(
+        'This is proposal 2. Name it by that number wherever you refer to it, as in --blocked-by 2',
+      ) as unknown,
+    });
+  });
+
+  it('says the form a proposal number takes where one is not', async () => {
+    const { tool, context } = using({ proposed: true });
+
+    await expect(
+      tool.call(
+        context,
+        ToolInputs.of({
+          line: 'delivery',
+          station: 'backlog',
+          title: 'Web',
+          replaces: ['first'],
+        }),
+      ),
+    ).rejects.toThrow(
+      'replaces takes proposal numbers, not "first". Write --replaces 2 for one, and --replaces 2,3 or --replaces 2 --replaces 3 for more',
+    );
   });
 
   it('makes a proposal wait for an open task of the team, named by its id', async () => {

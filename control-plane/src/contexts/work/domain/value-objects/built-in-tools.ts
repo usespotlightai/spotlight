@@ -77,7 +77,7 @@ export const BUILT_IN_TOOLS: readonly BuiltInTool[] = [
       tool: CHECKS,
       readOnly: true,
       description:
-        'List the failed checks on each pull request of this task, with the failed step and the end of the log of each job from GitHub Actions.',
+        'Read the checks on the head commit of each pull request of this task: its state (passing, pending while any check has not finished, failing once any check failed, cancelled when a check was cancelled or went stale and none failed, as when a newer push superseded it, or none while GitHub reports no check yet), each check with its state (passed, pending, failed or cancelled), status and conclusion, and for each failed one the failed step and the end of the log of its job from GitHub Actions.',
       inputs: [],
     }),
   },
@@ -169,8 +169,18 @@ export const BUILT_IN_TOOLS: readonly BuiltInTool[] = [
       tool: OPEN_TASKS,
       readOnly: true,
       description:
-        'List the open tasks, each with its id, the start of its description and its last note. A station run sees the other tasks on the line of its task. A chat sees the tasks on the lines of its team, with the line of each.',
-      inputs: [],
+        'List the open tasks, each with its id, the start of its description and its last note. A station run sees the other tasks on the line of its task. A chat sees the tasks on the lines of its team, with the line of each. Name one task to read its whole description and last note.',
+      inputs: [
+        {
+          name: 'task',
+          schema: InputSchema.ofType('string'),
+          description:
+            'The id of one of these tasks, to read its whole description and last note instead of the list',
+          required: false,
+          defaulted: false,
+          stdin: false,
+        },
+      ],
     }),
   },
   {
@@ -236,7 +246,7 @@ export const BUILT_IN_TOOLS: readonly BuiltInTool[] = [
           name: 'replaces',
           schema: InputSchema.of({ type: 'array', items: { type: 'string' } }),
           description:
-            'The number of an earlier proposal that this one replaces. Repeat for each proposal.',
+            'The number of an earlier proposal that this one replaces. Repeat for each proposal, or name them as one list, as in 1,2.',
           required: false,
           defaulted: false,
           stdin: false,
@@ -245,7 +255,7 @@ export const BUILT_IN_TOOLS: readonly BuiltInTool[] = [
           name: 'blocked-by',
           schema: InputSchema.of({ type: 'array', items: { type: 'string' } }),
           description:
-            'The number of an earlier proposal, the id of this task, or the id of any open task of the team, that must be completed before the new task starts. open-tasks lists the open tasks of this line in a station run, and of the team in a chat. The new task waits in Backlog and starts by itself when each is completed. Repeat for each one.',
+            'The number of an earlier proposal, the id of this task, or the id of any open task of the team, that must be completed before the new task starts. open-tasks lists the open tasks of this line in a station run, and of the team in a chat. The new task waits in Backlog and starts by itself when each is completed. Repeat for each one, or name them as one list, as in 1,2.',
           required: false,
           defaulted: false,
           stdin: false,
