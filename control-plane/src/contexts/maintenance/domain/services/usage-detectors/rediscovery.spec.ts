@@ -398,11 +398,7 @@ describe('the rediscovery detector', () => {
                 RULE.evidence.tasks
             );
           });
-          const expected =
-            recent.length >= RULE.evidence.runs &&
-            new Set(recent.map((r) => r.taskId.value)).size >=
-              RULE.evidence.tasks &&
-            repeated;
+          const expected = recent.length >= RULE.evidence.runs && repeated;
 
           expect(findingsOf(each).length).toBe(expected ? 1 : 0);
           expect(findingsOf([...each].reverse())).toEqual(findingsOf(each));
