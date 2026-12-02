@@ -57,8 +57,6 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: git fetch --no-tags --depth=1 origin "${BASE_REF}"
 
-      # Warnings only: a rename or a drop can be the right change, and the
-      # rehearse job finds the migrations that fail on staging's data.
       - name: Lint the new migrations with Squawk
         env:
           BASE_REF: ${{ github.base_ref }}
@@ -69,14 +67,22 @@ jobs:
             exit 0
           fi
 
-          npx -y squawk-cli@2.74.0 --reporter json "${added[@]}" > squawk.json || true
+          status=0
+          npx -y squawk-cli@2.74.0 --reporter json "${added[@]}" > squawk.json || status=$?
           node -e '
+            const [status, added] = process.argv.slice(1).map(Number);
             const findings = JSON.parse(require("node:fs").readFileSync("squawk.json", "utf8"));
-            for (const { file, line, column, rule_name, message } of findings) {
-              console.log(`::warning file=control-plane/${file},line=${line + 1},col=${column + 1},title=Squawk ${rule_name}::${message}`);
+            if (status !== (findings.length > 0 ? 1 : 0)) {
+              console.log(`::error::Squawk exited with ${status} and reported ${findings.length} finding(s).`);
+              process.exit(1);
             }
-            console.log(`${findings.length} finding(s) in ${process.argv[1]} new migration(s).`);
-          ' "${#added[@]}"
+            const data = (text) => text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+            const property = (text) => data(text).replaceAll(":", "%3A").replaceAll(",", "%2C");
+            for (const { file, line, column, rule_name, message } of findings) {
+              console.log(`::warning file=${property(`control-plane/${file}`)},line=${line + 1},col=${column + 1},title=${property(`Squawk ${rule_name}`)}::${data(message)}`);
+            }
+            console.log(`${findings.length} finding(s) in ${added} new migration(s).`);
+          ' "${status}" "${#added[@]}"
 
   rehearse:
     name: migrations run on a copy of staging

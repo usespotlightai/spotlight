@@ -1,6 +1,3 @@
-# Drizzle runs every pending migration in one transaction, and migrations are
-# generated, so these rules ask for SQL we cannot write: CONCURRENTLY, NOT VALID
-# then VALIDATE, SET lock_timeout, BEFORE/AFTER on enum values.
 assume_in_transaction = true
 pg_version = "19.0"
 excluded_rules = [
