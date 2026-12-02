@@ -153,6 +153,56 @@ describe('the failure a check output shows', () => {
     });
   });
 
+  it('names two long tests that read the same once cut only once', () => {
+    const shared = 'a'.repeat(250);
+    const failure = checkFailureOf(
+      [`   × ${shared} with 1`, `   × ${shared} with 2`].join('\n'),
+    );
+
+    expect(failure).toMatchObject({ kind: 'shown' });
+    expect(failure.kind === 'shown' ? failure.tests : []).toHaveLength(1);
+  });
+
+  it('keeps the failure counts when many failed tests fill the quote', () => {
+    const failure = checkFailureOf(
+      [
+        ...Array.from(
+          { length: 40 },
+          (_, index) => `FAIL src/a.test.ts > reads it > case ${index}`,
+        ),
+        ' Test Files  1 failed (1)',
+        '      Tests  40 failed (40)',
+      ].join('\n'),
+    );
+
+    expect(failure.kind === 'shown' ? failure.lines : []).toHaveLength(30);
+    expect((failure.kind === 'shown' ? failure.lines : []).slice(-2)).toEqual([
+      'Test Files 1 failed (1)',
+      'Tests 40 failed (40)',
+    ]);
+  });
+
+  it('shows no failure for a passing run that logs an error', () => {
+    expect(
+      checkFailureOf(
+        [
+          ' ✓ src/db.test.ts (3 tests) 81ms',
+          'Error: connection refused',
+          '      Tests  3 passed (3)',
+          '      Tests  0 failed | 3 passed (3)',
+        ].join('\n'),
+      ),
+    ).toEqual({
+      kind: 'unshown',
+      tail: [
+        '✓ src/db.test.ts (3 tests) 81ms',
+        'Error: connection refused',
+        'Tests 3 passed (3)',
+        'Tests 0 failed | 3 passed (3)',
+      ],
+    });
+  });
+
   it('never quotes more than 30 lines of 200 characters, nor more than 10 tests, each once', () => {
     fc.assert(
       fc.property(fc.array(fc.string({ maxLength: 400 })), (lines) => {

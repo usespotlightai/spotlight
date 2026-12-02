@@ -31,17 +31,23 @@ const TEST_HEADERS: readonly RegExp[] = [
 
 const LISTED_TEST = /^\s*[×✗✕]\s+(\S.*?)(?:\s+\d+\s?ms)?$/;
 
-const WHY: readonly RegExp[] = [
+const FAILURE_COUNTS: readonly RegExp[] = [
+  /^\s*(?:Test Files|Tests)\s+[1-9]\d* failed\b/,
+  /^=+ .*\b[1-9]\d* failed\b.* =+$/,
+  /^FAIL\s+\S+\s+[\d.]+s$/,
+  /^\s*Tests:\s+[1-9]\d* failed\b/,
+];
+
+const FAILURES: readonly RegExp[] = [
   /\berror TS\d+\b/,
+  /^E\s{2,}\S/,
+  /^\s*panic:/,
+];
+
+const ERRORS: readonly RegExp[] = [
   /^\s*(?:[A-Z]\w*)?Error\b:?/,
   /\bAssertionError\b/,
   /\btimed out\b/i,
-  /^E\s{2,}\S/,
-  /^\s*panic:/,
-  /^\s*(?:Test Files|Tests)\s+\d+ failed\b/,
-  /^=+ .*\bfailed\b.* =+$/,
-  /^FAIL\s+\S+\s+[\d.]+s$/,
-  /^\s*Tests:\s+\d+ failed\b/,
 ];
 
 const FRAME = /^\s*(?:\d+\s*)?\|/;
@@ -101,6 +107,18 @@ const unique = (items: readonly string[]): string[] => [...new Set(items)];
 const shownLine = (line: string): string =>
   cut(line.trim().replace(/\s+/g, ' '), MAX_LINE);
 
+const shownOnce = (lines: readonly string[]): string[] =>
+  unique(lines.filter((each) => each.trim().length > 0).map(shownLine));
+
+const matches = (patterns: readonly RegExp[], line: string): boolean =>
+  patterns.some((each) => each.test(line));
+
+const indexesOf = (
+  lines: readonly string[],
+  patterns: readonly RegExp[],
+): number[] =>
+  lines.flatMap((line, index) => (matches(patterns, line) ? [index] : []));
+
 export const checkFailureOf = (output: string): CheckFailure => {
   const lines = plainOf(output);
   const headers = lines.flatMap((line, index) => {
@@ -108,25 +126,37 @@ export const checkFailureOf = (output: string): CheckFailure => {
 
     return name === null ? [] : [{ index, name }];
   });
-  const tests =
+  const tests = shownOnce(
     headers.length > 0
-      ? unique(headers.map((each) => each.name))
-      : unique(listedTestsOf(lines));
+      ? headers.map((each) => each.name)
+      : listedTestsOf(lines),
+  );
+  const counts = indexesOf(lines, FAILURE_COUNTS);
+  const failures = indexesOf(lines, FAILURES);
+  const failed = tests.length > 0 || counts.length > 0 || failures.length > 0;
   const kept = new Set<number>([
     ...headers.flatMap((each) => [
       each.index,
       ...messageAfter(lines, each.index),
     ]),
-    ...lines.flatMap((line, index) =>
-      WHY.some((each) => each.test(line)) ? [index] : [],
-    ),
+    ...failures,
+    ...(failed ? indexesOf(lines, ERRORS) : []),
   ]);
-  const why = unique(
-    [...kept].sort((a, b) => a - b).map((index) => lines[index] ?? ''),
-  )
-    .filter((each) => each.trim().length > 0)
-    .slice(0, MAX_FAILURE_LINES)
-    .map(shownLine);
+  const summary = shownOnce(counts.map((index) => lines[index] ?? '')).slice(
+    0,
+    MAX_FAILURE_LINES,
+  );
+  const summaryShown = new Set(summary);
+  const details = shownOnce(
+    [...kept]
+      .filter((index) => !counts.includes(index))
+      .sort((a, b) => a - b)
+      .map((index) => lines[index] ?? ''),
+  ).filter((each) => !summaryShown.has(each));
+  const why = [
+    ...details.slice(0, MAX_FAILURE_LINES - summary.length),
+    ...summary,
+  ];
 
   if (tests.length === 0 && why.length === 0) {
     return {
@@ -140,7 +170,7 @@ export const checkFailureOf = (output: string): CheckFailure => {
 
   return {
     kind: 'shown',
-    tests: tests.slice(0, MAX_FAILED_TESTS).map(shownLine),
+    tests: tests.slice(0, MAX_FAILED_TESTS),
     lines: why,
   };
 };
