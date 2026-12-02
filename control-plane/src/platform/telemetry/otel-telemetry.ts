@@ -1,12 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import {
   type Attributes,
+  context,
   type Counter,
   type Histogram,
   metrics,
   SpanStatusCode,
   trace,
 } from '@opentelemetry/api';
+import { suppressTracing } from '@opentelemetry/core';
 import { withLogContext } from '@platform/logging/log-context';
 import { SCOPE } from '@platform/telemetry/scope';
 import { linksTo } from '@platform/telemetry/trace-context';
@@ -65,6 +67,10 @@ export class OtelTelemetry implements TelemetryPort {
     }
 
     counter.add(1, attributes);
+  }
+
+  untraced<T>(work: () => Promise<T>): Promise<T> {
+    return context.with(suppressTracing(context.active()), work);
   }
 
   inSpan<T>(
