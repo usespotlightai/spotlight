@@ -153,6 +153,21 @@ describe('previewOf', () => {
     ).toBe('Planning asks: Which queue?');
   });
 
+  it('shows the station’s question as plain text after its name', () => {
+    expect(
+      previewOf(
+        item(
+          {
+            form: 'words',
+            body: '## Triage: which label?\n\n**Two** fit.',
+            voice: 'station',
+          },
+          { latest: { kind: 'question', count: 1 } },
+        ),
+      ),
+    ).toBe('Planning asks: Triage: which label? Two fit.');
+  });
+
   it('shows a person’s answer to the open question as it is, not as the station’s question', () => {
     expect(
       previewOf(

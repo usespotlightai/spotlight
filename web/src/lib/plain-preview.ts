@@ -1,3 +1,6 @@
+// A one-line preview or short quote shows Markdown as plain text. A quote
+// that was cut short, or that had its lines joined, can keep a mark that no
+// longer starts a line or has lost its pair, so those go too.
 export const plainPreview = (markdown: string): string =>
   markdown
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, (_, label: string) => label)
@@ -8,5 +11,7 @@ export const plainPreview = (markdown: string): string =>
     )
     .replace(/`+([^`]*)`+/g, (_, code: string) => code)
     .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+)/gm, '')
+    .replace(/(^|[\s“"‘'(])#{1,6}\s+/g, (_, before: string) => before)
+    .replace(/\*\*|~~/g, '')
     .replace(/\s+/g, ' ')
     .trim();
