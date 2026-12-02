@@ -64,6 +64,15 @@ describe('TeamNav', () => {
     expect(row('Örebro Co')).toBeInTheDocument();
   });
 
+  it('shows a focus ring on each team row', () => {
+    renderNav();
+
+    expect(row('Platform')).toHaveClass(
+      'focus-visible:ring-2',
+      'focus-visible:ring-ring',
+    );
+  });
+
   it('starts expanded so the sections are discoverable', () => {
     renderNav();
 
