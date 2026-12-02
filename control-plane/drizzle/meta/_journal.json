@@ -337,6 +337,27 @@
       "when": 1796238600874,
       "tag": "20261202191000_agent_review_corrections",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796240531860,
+      "tag": "20261202194211_correction_patterns",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796240533499,
+      "tag": "20261202194213_correction_patterns_from_one",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796240535376,
+      "tag": "20261202194215_correction_patterns_only",
+      "breakpoints": true
     }
   ]
 }
