@@ -216,6 +216,70 @@ func TestAStoppedTaskRunHandsOverNoChange(t *testing.T) {
 	}
 }
 
+func fetchingAgent(t *testing.T) string {
+	return harness(t, `try {
+		execSync("git -C api fetch --quiet origin", { stdio: "pipe" });
+		output = "fetched";
+	} catch (error) {
+		output = String(error.stderr);
+	}`, "end_turn")
+}
+
+func TestAReplaysAgentCannotFetchWhatWasPushedAfterItsStart(t *testing.T) {
+	served := servingGit(t, "run_1")
+	written := &journal{}
+
+	err := session.Execute(context.Background(), protocol.Run{
+		ID: "run_1",
+		Spec: protocol.Spec{
+			Command:   protocol.Command{Executable: fetchingAgent(t)},
+			Resume:    protocol.Resume{Key: "replay-run_1"},
+			Checkouts: []protocol.Checkout{{Remote: "spotlight:repository", Path: "api", Ref: served.commit}},
+			Replay:    &protocol.Replay{Checkouts: []protocol.CheckoutHead{{Path: "api", Commit: served.commit}}},
+		},
+	}, session.Options{
+		Workspace:    t.TempDir(),
+		Journal:      written,
+		Log:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+		ControlPlane: served.url,
+		Token:        "runner-token",
+	})
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+
+	if got := agentOutput(t, written); !strings.Contains(got, "403") {
+		t.Errorf("the replay's agent fetched: %q", got)
+	}
+}
+
+func TestATaskRunsAgentStillFetches(t *testing.T) {
+	served := servingGit(t, "run_1")
+	written := &journal{}
+
+	err := session.Execute(context.Background(), protocol.Run{
+		ID: "run_1",
+		Spec: protocol.Spec{
+			Command:   protocol.Command{Executable: fetchingAgent(t)},
+			Resume:    protocol.Resume{Key: "task-1"},
+			Checkouts: []protocol.Checkout{{Remote: "spotlight:repository", Path: "api", Ref: served.commit}},
+		},
+	}, session.Options{
+		Workspace:    t.TempDir(),
+		Journal:      written,
+		Log:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+		ControlPlane: served.url,
+		Token:        "runner-token",
+	})
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+
+	if got := agentOutput(t, written); got != "fetched" {
+		t.Errorf("the task run's agent could not fetch: %q", got)
+	}
+}
+
 func TestARunJournalsWhatItsWorkingCopyChangedWithoutAnEditTool(t *testing.T) {
 	served := servingGit(t, "run_1")
 	written := &journal{}

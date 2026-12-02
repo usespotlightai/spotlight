@@ -187,3 +187,50 @@ func TestAFetchOnlyRunFetchesButNeverPushes(t *testing.T) {
 		t.Errorf("a push reached the control plane at %q", seen.path)
 	}
 }
+
+func TestAFrozenRemoteRefusesFetchesAndPushes(t *testing.T) {
+	seen := &forwarded{}
+	control := upstream(t, seen)
+	defer control.Close()
+
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", true, nil)
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	defer func() { _ = served.Close() }()
+
+	before, err := http.Get(served.Remote + "/info/refs?service=git-upload-pack")
+	if err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	_ = before.Body.Close()
+	if before.StatusCode != http.StatusOK {
+		t.Fatalf("fetching before the freeze answered %d, want 200", before.StatusCode)
+	}
+
+	served.Freeze()
+	seen.path = ""
+
+	advertised, err := http.Get(served.Remote + "/info/refs?service=git-upload-pack")
+	if err != nil {
+		t.Fatalf("advertise: %v", err)
+	}
+	said, _ := io.ReadAll(advertised.Body)
+	_ = advertised.Body.Close()
+
+	fetched, err := http.Post(served.Remote+"/git-upload-pack", "application/x-git-upload-pack-request", strings.NewReader("0000"))
+	if err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	_ = fetched.Body.Close()
+
+	if advertised.StatusCode != http.StatusForbidden || fetched.StatusCode != http.StatusForbidden {
+		t.Errorf("fetching answered %d and %d, want 403 for both", advertised.StatusCode, fetched.StatusCode)
+	}
+	if !strings.Contains(string(said), "commits it started with") {
+		t.Errorf("the refusal says %q, want it to name why", said)
+	}
+	if seen.path != "" {
+		t.Errorf("a frozen fetch reached the control plane at %q", seen.path)
+	}
+}

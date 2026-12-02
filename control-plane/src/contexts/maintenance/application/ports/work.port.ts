@@ -30,7 +30,8 @@ export interface PersonNote {
   readonly at: Date;
 }
 
-export interface PassedNote {
+export interface HandoverNote {
+  readonly runId: RunId;
   readonly position: number;
   readonly text: string;
   readonly at: Date;
@@ -74,7 +75,7 @@ export interface WorkPort {
     runIds: readonly RunId[],
   ): Promise<ReadonlyMap<string, RunTrigger>>;
 
-  passedNote(taskId: TaskId, runId: RunId): Promise<PassedNote | null>;
+  handoverNotes(runIds: readonly RunId[]): Promise<HandoverNote[]>;
 
   pushedHead(taskId: TaskId, repository: string): Promise<string | null>;
 
