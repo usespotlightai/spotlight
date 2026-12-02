@@ -367,6 +367,7 @@ let memoryFails = false;
 let awaitingValue: readonly string[] = [];
 let sandboxNotAllowed: readonly string[] = [];
 let granted: InstallationPermissionsDto | null = null;
+let connected = true;
 
 const dispatch = async (
   station: Station,
@@ -414,6 +415,7 @@ const dispatch = async (
     },
     { of: async () => granted },
     { ofTeam: async () => [line] },
+    { isConnected: async () => connected },
   );
   const working = existing ?? task(station.id.value);
   const runId = await service.runIdFor({ task: working, line });
@@ -439,6 +441,7 @@ describe('DispatchTask', () => {
     awaitingValue = [];
     sandboxNotAllowed = [];
     granted = null;
+    connected = true;
     readyAs = {};
     briefedAt = [];
     remembered = { briefed: [], omitted: [], folder: null };
@@ -738,6 +741,28 @@ describe('DispatchTask', () => {
       expect(refusedAs(queued[0])).toEqual([
         'The Default line has no repository yet. Add one in your team’s Terraform, as a `repository` block on the line’s `spotlight_line`. If the team has no configuration as code yet, start with “Set up configuration as code” on the setup checklist.',
       ]);
+    });
+
+    it('fails the run, saying how to connect GitHub, where the workspace has no GitHub to check its repositories out through', async () => {
+      connected = false;
+
+      await dispatch(stations[1], undefined, [
+        repositoryOf(Repository.of('acme/api')),
+      ]);
+
+      expect(refusedAs(queued[0])).toEqual([
+        'Spotlight can’t check out acme/api, because this workspace hasn’t connected GitHub. Choose **Connect GitHub** on the team’s Integrations settings and install the GitHub App on the repository.',
+      ]);
+    });
+
+    it('asks for no GitHub where the run checks nothing out', async () => {
+      connected = false;
+
+      await dispatch(stations[1]);
+
+      expect(refusedAs(queued[0])).not.toContainEqual(
+        expect.stringContaining('connected GitHub'),
+      );
     });
 
     it('runs a review of a pull request on a line that works no repository, as it checks out the pull request', async () => {

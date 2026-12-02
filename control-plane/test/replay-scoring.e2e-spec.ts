@@ -5,6 +5,7 @@ import {
   type ChangeStackGeneratorPort,
 } from '@change-review/application/ports/change-stack-generator.port';
 import { WorkChangeStacks } from '@change-review/application/services/work-change-stacks.service';
+import { WORKSPACE_CONNECTIONS } from '@github/application/ports/workspace-connections.port';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
@@ -360,6 +361,9 @@ const processed = async () => {
   await app.get(WorkSideBySideJudgings).idle();
 };
 
+// The line's trials check out a repository, which needs a workspace connected to GitHub.
+const connectedToGitHub = { isConnected: async () => true };
+
 beforeAll(async () => {
   app = await openApp((module) =>
     module
@@ -372,7 +376,9 @@ beforeAll(async () => {
       .overrideProvider(CHANGE_JUDGE_SESSIONS)
       .useValue(judge)
       .overrideProvider(SIDE_BY_SIDE_JUDGE_SESSIONS)
-      .useValue(tiedPairJudge),
+      .useValue(tiedPairJudge)
+      .overrideProvider(WORKSPACE_CONNECTIONS)
+      .useValue(connectedToGitHub),
   );
   db = app.get(DRIZZLE);
   team = await createTeam(

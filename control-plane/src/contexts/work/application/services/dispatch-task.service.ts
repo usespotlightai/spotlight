@@ -1,4 +1,5 @@
 import type { InstallationPermissionsPort } from '@github/application/ports/installation-permissions.port';
+import type { WorkspaceConnectionsPort } from '@github/application/ports/workspace-connections.port';
 import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.port';
 import type { BoundSecretsPort } from '@secrets/application/ports/bound-secrets.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -66,6 +67,7 @@ export class DispatchTask implements TaskDispatching {
     bound: BoundSecretsPort,
     private readonly permissions: InstallationPermissionsPort,
     private readonly lines: Pick<LineMapsPort, 'ofTeam'>,
+    connections: WorkspaceConnectionsPort,
   ) {
     this.ordering = new StationOrdering(
       harnesses,
@@ -76,6 +78,7 @@ export class DispatchTask implements TaskDispatching {
       profiles,
       hash,
       bound,
+      connections,
     );
   }
 
