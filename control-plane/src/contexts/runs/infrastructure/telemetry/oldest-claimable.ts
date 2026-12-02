@@ -1,9 +1,9 @@
 import { claimableAt } from '@runs/domain/value-objects/run-waiting';
 
-interface QueuedRun extends Parameters<typeof claimableAt>[0] {
+type QueuedRun = Parameters<typeof claimableAt>[0] & {
   readonly workspaceId: string;
   readonly queuedAt: Date;
-}
+};
 
 export const oldestClaimableByWorkspace = (
   runs: readonly QueuedRun[],
