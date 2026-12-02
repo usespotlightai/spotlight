@@ -13,6 +13,7 @@ import type { PatternRepository } from '@maintenance/domain/repositories/pattern
 import {
   ensureFilesTask,
   ensureTaskChangeFits,
+  ensureTaskTextGiven,
   filingStationOf,
 } from '@maintenance/domain/services/filing-station';
 import {
@@ -125,6 +126,7 @@ export class PatternFiling {
         pattern.ensureFileable(now);
 
         ensureTaskChangeFits(pattern.filesTo, edits(edit));
+        ensureTaskTextGiven(edit);
 
         switch (pattern.filesTo) {
           case 'task':
