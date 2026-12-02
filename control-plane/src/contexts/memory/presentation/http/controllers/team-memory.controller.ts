@@ -29,6 +29,7 @@ import {
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
+  ApiBadRequestResponse,
   ApiBody,
   ApiConflictResponse,
   ApiCreatedResponse,
@@ -43,6 +44,8 @@ import {
 } from '@nestjs/swagger';
 import type { AuthenticatedUser } from '@platform/http/authenticated-user';
 import { CurrentUser } from '@platform/http/decorators/current-user.decorator';
+import { pageLimitOf } from '@platform/http/page-limit';
+import { LONGEST_PAGE } from '@shared-kernel/application/dto/page.dto';
 
 const text = (value: unknown): string =>
   typeof value === 'string' ? value : '';
@@ -95,6 +98,15 @@ export class TeamMemoryController {
     description:
       'Only the memories whose text holds each word, in any case. At most 200 characters',
   })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    description: `At most this many, the latest first, up to ${LONGEST_PAGE}. All of them by default`,
+  })
+  @ApiBadRequestResponse({
+    description: 'A limit that is not a whole number above 0',
+  })
   @ApiOkResponse({ type: TeamMemoryResponseDto, isArray: true })
   @ApiNotFoundResponse({ description: 'No such team for this caller' })
   @ApiUnprocessableEntityResponse({
@@ -117,6 +129,10 @@ export class TeamMemoryController {
         repository: optional(query.repository),
         path: optional(query.path),
         search: optional(query.search),
+        limit:
+          query.limit === undefined
+            ? null
+            : pageLimitOf(typeof query.limit === 'string' ? query.limit : ''),
       }),
     );
 

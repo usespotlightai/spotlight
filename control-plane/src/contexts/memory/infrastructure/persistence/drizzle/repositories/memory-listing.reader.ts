@@ -49,7 +49,7 @@ export class DrizzleMemoryListing implements MemoryListingPort {
           ? desc(memory.retiredAt)
           : desc(memory.approvedAt),
       )
-      .limit(MAX_LISTED);
+      .limit(Math.min(criteria.limit ?? MAX_LISTED, MAX_LISTED));
 
     return rows.map((row) => MemoryId.of(row.id));
   }

@@ -6,6 +6,8 @@ export interface MemoryListing {
   readonly repository: string | null;
   readonly path: string | null;
   readonly search: string | null;
+  // At most this many, when the caller asks for fewer than the reader lists.
+  readonly limit: number | null;
 }
 
 export class ListTeamMemoriesQuery {

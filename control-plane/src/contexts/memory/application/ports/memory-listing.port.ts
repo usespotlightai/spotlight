@@ -18,6 +18,8 @@ export interface MemoryCriteria {
   readonly path: string | null;
   // Only the memories whose text holds each word.
   readonly search: SearchWords | null;
+  // At most this many, the latest first; null for as many as the reader lists.
+  readonly limit: number | null;
 }
 
 export interface MemoryListingPort {

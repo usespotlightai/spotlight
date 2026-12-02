@@ -205,10 +205,12 @@ const memoryHandlers = [
       return problem(422, 'Sorry, no memory has that status or kind.');
     }
 
+    const limit = Number(query.get('limit') ?? Number.POSITIVE_INFINITY);
+
     return json(
-      listed(memories, query).filter((memory) =>
-        searchHolds(request, memory.body),
-      ),
+      listed(memories, query)
+        .filter((memory) => searchHolds(request, memory.body))
+        .slice(0, limit),
     );
   }),
 

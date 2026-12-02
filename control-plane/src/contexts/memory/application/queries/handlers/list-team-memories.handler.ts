@@ -56,6 +56,7 @@ const criteriaOf = (listing: MemoryListing): MemoryCriteria => {
     repository: nonEmpty(repository) ? Repository.of(repository) : null,
     path: pathOf(listing.path),
     search: nonEmpty(search) ? SearchWords.of(search) : null,
+    limit: listing.limit,
   };
 };
 

@@ -19822,6 +19822,10 @@ export type ListTeamMemoriesData = {
   };
   query?: {
     /**
+     * At most this many, the latest first, up to 200. All of them by default
+     */
+    limit?: number;
+    /**
      * Only the memories whose text holds each word, in any case. At most 200 characters
      */
     search?: string;
@@ -19839,6 +19843,10 @@ export type ListTeamMemoriesData = {
 };
 
 export type ListTeamMemoriesErrors = {
+  /**
+   * A limit that is not a whole number above 0
+   */
+  400: unknown;
   /**
    * No valid session
    */

@@ -35,11 +35,11 @@ export const searchedMemoriesQuery = (
     queryFn: async ({ signal }) => {
       const { data } = await listTeamMemories({
         path: { teamId },
-        query: { status: 'active', search },
+        query: { status: 'active', search, limit: SEARCHED_AT_MOST },
         signal,
         throwOnError: true,
       });
-      return data.slice(0, SEARCHED_AT_MOST);
+      return data;
     },
   });
 

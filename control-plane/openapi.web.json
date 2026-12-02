@@ -5528,6 +5528,15 @@
             }
           },
           {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "At most this many, the latest first, up to 200. All of them by default",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
             "name": "search",
             "required": false,
             "in": "query",
@@ -5603,6 +5612,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "A limit that is not a whole number above 0"
           },
           "401": {
             "description": "No valid session"
