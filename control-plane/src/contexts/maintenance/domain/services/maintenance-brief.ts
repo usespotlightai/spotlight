@@ -17,6 +17,16 @@ const MAX_QUOTED = 600;
 
 const MAX_LISTED = 20;
 
+const MAINTENANCE_CHECK = 'maintenance check';
+
+/** The agent commands that the brief of a repeated correction has the agent run. A runner whose CLI lacks one refuses the task's run. */
+export const MAINTENANCE_AGENT_COMMANDS: readonly string[] = [
+  MAINTENANCE_CHECK,
+];
+
+/** The agent commands that the brief of a usage pattern has the agent run: none. */
+export const USAGE_MAINTENANCE_AGENT_COMMANDS: readonly string[] = [];
+
 const fenceFor = (text: string): string => {
   const longest = Math.max(
     0,
@@ -130,7 +140,7 @@ export const maintenanceBrief = (
     ].join('\n'),
     '## Done when',
     [
-      'Run `spotlight maintenance check -- <command>` with the check you added. It replays the corrected history and reports, for each correction, whether the check caught the mistake.',
+      `Run \`spotlight ${MAINTENANCE_CHECK} -- <command>\` with the check you added. It replays the corrected history and reports, for each correction, whether the check caught the mistake.`,
       'The change is done when the check catches the corrections it can, flags nothing outside them, and passes on the current code.',
     ].join('\n'),
   ].join('\n\n');

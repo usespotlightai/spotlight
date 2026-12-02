@@ -1,6 +1,7 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
 import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -225,6 +226,33 @@ describe('Task, the station a note is written at', () => {
 
   it('names no station when its line no longer has it', () => {
     expect(lastOf(added().notedByStation(newNote))?.station).toBeNull();
+  });
+});
+
+describe('Task, the agent commands its description has the agent run', () => {
+  const filed = (agentCommands?: readonly AgentCommand[]) =>
+    Task.add({
+      line: LINE,
+      at: StationId.of('station_1'),
+      title: TaskTitle.of('Stop bare 404s'),
+      rank: TaskRank.of('i'),
+      filedByMaintenance: true,
+      ...(agentCommands && { agentCommands }),
+      now: NOW,
+      newId: () => 'task_1',
+    });
+
+  it('keeps each once, as it was filed with them', () => {
+    const check = AgentCommand.of('maintenance check');
+
+    expect(
+      filed([check, AgentCommand.of('maintenance check')]).agentCommands,
+    ).toEqual([check]);
+  });
+
+  it('has none unless it is filed with some, whatever its origin', () => {
+    expect(filed().agentCommands).toEqual([]);
+    expect(added().agentCommands).toEqual([]);
   });
 });
 
