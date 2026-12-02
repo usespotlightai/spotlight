@@ -13,6 +13,7 @@ import {
   originalOutcomeOf,
 } from '@replays/domain/services/composition';
 import type { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
+import type { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -84,6 +85,20 @@ const filled = (
   return picks;
 };
 
+/** Gives the judge nothing, or was pinned with no stacks and now has some. */
+const needsRepin = (
+  entry: ReplaySetEntry,
+  references: ReadonlyMap<string, AcceptedReference>,
+  unresolved: ReadonlySet<string>,
+): boolean => {
+  const fresh = references.get(entry.runId.value);
+
+  return (
+    unresolved.has(entry.runId.value) ||
+    (fresh !== undefined && entry.reference.isOutdatedBy(fresh))
+  );
+};
+
 export const refreshOf = (
   set: ReplaySet,
   recent: readonly Replayable[],
@@ -97,13 +112,13 @@ export const refreshOf = (
         isTooOld(each.endedAt, at) ||
         taskCaused.has(each.taskId.value) ||
         !references.has(each.runId.value) ||
-        unresolved.has(each.runId.value),
+        needsRepin(each, references, unresolved),
     )
     .sort((one, other) => one.endedAt.getTime() - other.endedAt.getTime());
   const repinned = retired
     .filter(
       (each) =>
-        unresolved.has(each.runId.value) &&
+        needsRepin(each, references, unresolved) &&
         references.has(each.runId.value) &&
         !isTooOld(each.endedAt, at) &&
         !taskCaused.has(each.taskId.value),

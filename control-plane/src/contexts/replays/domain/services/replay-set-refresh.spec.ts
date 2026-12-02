@@ -183,12 +183,10 @@ describe('refreshOf', () => {
       [],
       {
         outcomes: NO_OUTCOMES,
-        references: new Map(
-          ['kept', 'repinned'].map((run) => [
-            run,
-            acceptedOf(RunId.of(run), ['cs_own']),
-          ]),
-        ),
+        references: new Map([
+          ['kept', acceptedOf(RunId.of('kept'))],
+          ['repinned', acceptedOf(RunId.of('repinned'), ['cs_own'])],
+        ]),
         unresolved: new Set(['repinned', 'dropped']),
       },
       NOW,
@@ -206,6 +204,31 @@ describe('refreshOf', () => {
     expect(
       refreshed.entries.find((each) => each.runId.value === 'repinned')
         ?.reference.stacks,
+    ).toEqual(['cs_own']);
+  });
+
+  it('re-pins an entry pinned with no stacks once its run has stacks, though the empty pin still resolves', () => {
+    const set = setOf([entry('kept', NOW), entry('stackless', daysAgo(1))]);
+    const changes = refreshOf(
+      set,
+      [],
+      {
+        outcomes: NO_OUTCOMES,
+        references: new Map([
+          ['kept', acceptedOf(RunId.of('kept'))],
+          ['stackless', acceptedOf(RunId.of('stackless'), ['cs_own'])],
+        ]),
+      },
+      NOW,
+    );
+
+    expect(removed(changes)).toEqual(['stackless']);
+    expect(added(changes)).toEqual(['stackless']);
+    expect(
+      set
+        .refresh(changes, NOW, SetUsers.none())
+        .entries.find((each) => each.runId.value === 'stackless')?.reference
+        .stacks,
     ).toEqual(['cs_own']);
   });
 
