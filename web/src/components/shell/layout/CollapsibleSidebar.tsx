@@ -58,8 +58,8 @@ type CollapsibleSidebarProps = {
 export function CollapsibleSidebar({ children }: CollapsibleSidebarProps) {
   const [closing, setClosing] = useState(false);
   const [leaving, setLeaving] = useSettling<true>();
-  const asideRef = useRef<HTMLElement | null>(null);
-  const pane = usePaneWidth<HTMLDivElement>({
+  const asideRef = useRef<HTMLDivElement | null>(null);
+  const pane = usePaneWidth({
     ...WORKSPACE_SIDEBAR,
     onDrag: (dragged) => {
       const aside = asideRef.current;
@@ -146,8 +146,9 @@ export function CollapsibleSidebar({ children }: CollapsibleSidebarProps) {
         />
       )}
 
-      <div
+      <aside
         ref={paneRef}
+        aria-label="Sidebar"
         data-slot="sidebar-gutter"
         className={cn(
           'relative shrink-0 max-md:w-0',
@@ -200,7 +201,7 @@ export function CollapsibleSidebar({ children }: CollapsibleSidebarProps) {
             collapsed && 'hidden',
           )}
         />
-      </div>
+      </aside>
 
       <SidebarExpand
         toggleRef={toggleRef}
