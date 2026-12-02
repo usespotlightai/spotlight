@@ -1,4 +1,5 @@
 import type { InstallationPermissionsPort } from '@github/application/ports/installation-permissions.port';
+import type { WorkspaceConnectionsPort } from '@github/application/ports/workspace-connections.port';
 import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.port';
 import type { BoundSecretsPort } from '@secrets/application/ports/bound-secrets.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -35,9 +36,13 @@ import { WorkRequesters } from '@work/application/services/work-requesters';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { describedTools } from '@work/domain/services/enabled-for-run';
 import { launchAt, taskOrderedAt } from '@work/domain/services/run-order';
-import { repositoriesForTask } from '@work/domain/services/task-checkouts';
+import {
+  repositoriesForTask,
+  type TaskCheckout,
+} from '@work/domain/services/task-checkouts';
 import { BriefedMemories } from '@work/domain/value-objects/briefed-memories.vo';
 import { PROPOSE_TASK } from '@work/domain/value-objects/built-in-tools';
+import { GitHubNotConnected } from '@work/domain/value-objects/github-not-connected.vo';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 
 export interface TaskDispatching {
@@ -66,6 +71,7 @@ export class DispatchTask implements TaskDispatching {
     bound: BoundSecretsPort,
     private readonly permissions: InstallationPermissionsPort,
     private readonly lines: Pick<LineMapsPort, 'ofTeam'>,
+    private readonly connections: WorkspaceConnectionsPort,
   ) {
     this.ordering = new StationOrdering(
       harnesses,
@@ -216,7 +222,10 @@ export class DispatchTask implements TaskDispatching {
           ...(injected.length > 0 ? { injectedSecrets: injected } : {}),
           ...(sandboxEnv.length > 0 ? { sandboxEnv } : {}),
         },
-        refusals: order.refusals,
+        refusals: [
+          ...(await this.unreachable(task, order.checkouts)),
+          ...order.refusals,
+        ],
       }),
       briefedTask: briefed,
       briefedMemories: BriefedMemories.of({
@@ -229,6 +238,17 @@ export class DispatchTask implements TaskDispatching {
         described.some((tool) => tool.tool.equals(each)),
       ),
     };
+  }
+
+  // Every checkout is fetched through the workspace's GitHub App, so without one the run could only fail in the runner's git clone.
+  private async unreachable(
+    task: Task,
+    checkouts: readonly TaskCheckout[],
+  ): Promise<readonly GitHubNotConnected[]> {
+    return checkouts.length > 0 &&
+      !(await this.connections.isConnected(task.workspaceId))
+      ? [GitHubNotConnected.of(checkouts.map((each) => each.repository))]
+      : [];
   }
 
   private notDispatched(

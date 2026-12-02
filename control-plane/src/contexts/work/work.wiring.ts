@@ -1842,6 +1842,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       BOUND_SECRETS,
       INSTALLATION_PERMISSIONS,
       LINE_MAPS,
+      WORKSPACE_CONNECTIONS,
     ],
     useFactory: (
       ids: IdGeneratorPort,
@@ -1862,6 +1863,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       bound: BoundSecretsPort,
       permissions: InstallationPermissionsPort,
       lines: LineMapsPort,
+      connections: WorkspaceConnectionsPort,
     ) =>
       new DispatchTask(
         ids,
@@ -1882,6 +1884,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         bound,
         permissions,
         lines,
+        connections,
       ),
   },
 
