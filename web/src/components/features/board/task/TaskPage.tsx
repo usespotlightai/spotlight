@@ -18,7 +18,7 @@ import { useDeleteTask } from '@/hooks/api/useDeleteTask';
 import type { LineResponseDto } from '@/lib/api';
 import { holdPathOf } from '@/lib/hold';
 import { nonEmpty } from '@/lib/non-empty';
-import type { Task } from '@/lib/task';
+import { type Task, taskPath } from '@/lib/task';
 import { linePath, teamPath } from '@/lib/team';
 
 type TaskPageProps = {
@@ -60,6 +60,14 @@ export function TaskPage({ slug, teamId, task, line, trail }: TaskPageProps) {
         trailing={
           <TaskActions
             title={task.title}
+            href={
+              nonEmpty(slug) && nonEmpty(teamId)
+                ? new URL(
+                    taskPath(slug, teamId, task.id),
+                    window.location.origin,
+                  ).href
+                : window.location.href
+            }
             running={task.progress === 'in-progress'}
             onDelete={remove}
           />

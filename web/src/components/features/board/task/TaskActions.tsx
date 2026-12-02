@@ -1,4 +1,4 @@
-import { MoreHorizontal, Trash } from 'lucide-react';
+import { Link, MoreHorizontal, Trash } from 'lucide-react';
 import { useState } from 'react';
 
 import { ShortcutKeys } from '@/components/shared/shortcut/ShortcutKeys';
@@ -15,17 +15,25 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useCommands } from '@/hooks/useCommands';
+import { copyLink } from '@/lib/copy-link';
 
 type TaskActionsProps = {
   title: string;
+  href: string;
   running: boolean;
   onDelete: () => void;
 };
 
-export function TaskActions({ title, running, onDelete }: TaskActionsProps) {
+export function TaskActions({
+  title,
+  href,
+  running,
+  onDelete,
+}: TaskActionsProps) {
   const [confirming, setConfirming] = useState(false);
   useCommands([{ id: 'task.delete', run: () => setConfirming(true) }]);
 
@@ -40,7 +48,18 @@ export function TaskActions({ title, running, onDelete }: TaskActionsProps) {
         </DropdownMenuTrigger>
 
         <DropdownMenuContent align="start" sideOffset={6} className="min-w-44">
-          <DropdownMenuItem closeOnClick onClick={() => setConfirming(true)}>
+          <DropdownMenuItem closeOnClick onClick={() => void copyLink(href)}>
+            <Link className="size-3.5" aria-hidden />
+            Copy link
+          </DropdownMenuItem>
+
+          <DropdownMenuSeparator />
+
+          <DropdownMenuItem
+            closeOnClick
+            variant="destructive"
+            onClick={() => setConfirming(true)}
+          >
             <Trash className="size-3.5" aria-hidden />
             Delete task
             <ShortcutKeys id="task.delete" plain className="ml-auto pl-4" />
