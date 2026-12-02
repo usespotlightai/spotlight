@@ -5011,6 +5011,19 @@ export type PatternConfigFixResponseDto = {
   unappliedAt: string | null;
 };
 
+export type PatternFixRevertResponseDto = {
+  at: string;
+  /**
+   * The pull request that reverted the fix
+   */
+  pullRequest: string;
+  number: number | null;
+  /**
+   * Why, as the description of the revert says, when it says more than what it reverts
+   */
+  reason: string | null;
+};
+
 /**
  * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about
  */
@@ -5096,6 +5109,10 @@ export type PatternFromCorrectionsResponseDto = {
    * A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team
    */
   configFix: PatternConfigFixResponseDto | null;
+  /**
+   * When and how a person reverted the merged fix of the task the pattern was filed to, while the pattern waits for the team
+   */
+  fixRevert: PatternFixRevertResponseDto | null;
   dismissedUntil: string | null;
   /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
@@ -5270,6 +5287,10 @@ export type PatternFromUsageResponseDto = {
    * A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team
    */
   configFix: PatternConfigFixResponseDto | null;
+  /**
+   * When and how a person reverted the merged fix of the task the pattern was filed to, while the pattern waits for the team
+   */
+  fixRevert: PatternFixRevertResponseDto | null;
   dismissedUntil: string | null;
   /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox

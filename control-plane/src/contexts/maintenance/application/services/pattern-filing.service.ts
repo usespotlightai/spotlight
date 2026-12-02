@@ -109,8 +109,7 @@ export class PatternFiling {
 
       if (
         !locked?.line.files ||
-        locked.pattern.type !== 'codebase' ||
-        locked.pattern.state !== 'surfaced' ||
+        !locked.pattern.filesAutomatically ||
         !locked.line.station
       ) {
         return;

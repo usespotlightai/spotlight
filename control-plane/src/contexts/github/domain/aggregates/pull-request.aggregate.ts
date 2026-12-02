@@ -21,6 +21,7 @@ import {
 import { pastRetention } from '@github/domain/services/pull-request-retention';
 import {
   type RevertTarget,
+  revertReasonOf,
   revertTargetOf,
   sameRevertTarget,
 } from '@github/domain/services/revert-convention';
@@ -118,6 +119,8 @@ interface Props {
   readonly closedAt: Date | null;
   readonly updatedAt: Date;
   readonly reverts: RevertTarget | null;
+  // Why this revert reverts, as its description says.
+  readonly revertReason: string | null;
   readonly reviews: readonly PullRequestReview[];
   readonly dismissedReviews: readonly number[];
   readonly comments: readonly number[];
@@ -125,6 +128,8 @@ interface Props {
   readonly botComments: readonly BotComment[];
   readonly threads: readonly PullRequestThread[];
   readonly revertedBy: PullRequestUrl | null;
+  // Why it was reverted, as the description of the revert says.
+  readonly revertedBecause: string | null;
   readonly mergeable: boolean | null;
 }
 
@@ -205,6 +210,7 @@ export class PullRequest extends EventRecorder {
         closedAt,
         updatedAt,
         reverts: revertTargetOf({ ...snapshot, repository }),
+        revertReason: revertReasonOf({ ...snapshot, repository }),
         reviews: [],
         dismissedReviews: [],
         comments: [],
@@ -212,6 +218,7 @@ export class PullRequest extends EventRecorder {
         botComments: [],
         threads: [],
         revertedBy: null,
+        revertedBecause: null,
         mergeable: null,
       },
       0,
@@ -268,6 +275,7 @@ export class PullRequest extends EventRecorder {
         closedAt: input.closedAt,
         updatedAt: input.updatedAt,
         reverts: input.reverts,
+        revertReason: input.revertReason,
         reviews: input.reviews,
         dismissedReviews: input.dismissedReviews,
         comments: input.comments,
@@ -275,6 +283,7 @@ export class PullRequest extends EventRecorder {
         botComments: input.botComments,
         threads: input.threads,
         revertedBy: input.revertedBy,
+        revertedBecause: input.revertedBecause,
         mergeable: input.mergeable,
       },
       input.version,
@@ -334,6 +343,10 @@ export class PullRequest extends EventRecorder {
     return this.props.reverts;
   }
 
+  get revertReason(): string | null {
+    return this.props.revertReason;
+  }
+
   get reviews(): readonly PullRequestReview[] {
     return this.props.reviews;
   }
@@ -360,6 +373,10 @@ export class PullRequest extends EventRecorder {
 
   get revertedBy(): PullRequestUrl | null {
     return this.props.revertedBy;
+  }
+
+  get revertedBecause(): string | null {
+    return this.props.revertedBecause;
   }
 
   get mergeable(): boolean | null {
@@ -435,6 +452,11 @@ export class PullRequest extends EventRecorder {
       closedAt,
       updatedAt: laterOf(this.props.updatedAt, snapshot.updatedAt),
       reverts: revertTargetOf({
+        title: snapshot.title,
+        body: snapshot.body,
+        repository: this.repository,
+      }),
+      revertReason: revertReasonOf({
         title: snapshot.title,
         body: snapshot.body,
         repository: this.repository,
@@ -657,16 +679,21 @@ export class PullRequest extends EventRecorder {
     });
   }
 
-  recordRevert(revert: PullRequestUrl): PullRequest {
+  recordRevert(revert: PullRequestUrl, because: string | null): PullRequest {
     if (
       !this.merged ||
       revert.equals(this.url) ||
-      this.props.revertedBy?.equals(revert)
+      (this.props.revertedBy?.equals(revert) &&
+        this.props.revertedBecause === because)
     ) {
       return this;
     }
 
-    return this.withEvent({ ...this.props, revertedBy: revert });
+    return this.withEvent({
+      ...this.props,
+      revertedBy: revert,
+      revertedBecause: because,
+    });
   }
 
   purge(): PullRequest {
@@ -756,7 +783,8 @@ export class PullRequest extends EventRecorder {
       DraftPeriod.sameAll(next.draftPeriods, this.props.draftPeriods) &&
       next.state === this.props.state &&
       sameTime(next.closedAt, this.props.closedAt) &&
-      sameRevertTarget(next.reverts, this.props.reverts)
+      sameRevertTarget(next.reverts, this.props.reverts) &&
+      next.revertReason === this.props.revertReason
     );
   }
 
@@ -810,6 +838,7 @@ export class PullRequest extends EventRecorder {
           this.url,
           this.repository,
           this.props.reverts,
+          this.props.revertReason,
           this.props.closedAt,
         ),
       );
@@ -841,6 +870,7 @@ export class PullRequest extends EventRecorder {
       threads: this.props.threads,
       isRevert: this.props.reverts !== null,
       revertedBy: this.props.revertedBy,
+      revertedBecause: this.props.revertedBecause,
       version: this.isStored ? this.version + 1 : this.version,
     };
   }

@@ -2,12 +2,15 @@ import type { RoutesPort } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
+import { lastRevertOf } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
+import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -20,6 +23,7 @@ export class FollowThrough implements PendingJobsPort {
 
   constructor(
     private readonly patterns: PatternRepository,
+    private readonly corrections: CorrectionRepository,
     private readonly recording: RecordCorrections,
     private readonly work: WorkPort,
     private readonly routes: RoutesPort,
@@ -60,6 +64,32 @@ export class FollowThrough implements PendingJobsPort {
     );
   }
 
+  // A person reverted a merged pull request: when it is the fix of a pattern's task, the fix failed.
+  async reverted(input: {
+    workspaceId: WorkspaceId;
+    pullRequest: string;
+    revertedBy: string;
+    reason: string | null;
+  }): Promise<void> {
+    const taskId = await this.work.taskWithPullRequest(
+      input.workspaceId,
+      input.pullRequest,
+    );
+
+    if (!taskId) {
+      return;
+    }
+
+    const revert = {
+      by: PullRequestUrl.of(input.revertedBy),
+      reason: input.reason,
+    };
+
+    await this.changed(taskId, (pattern, now) =>
+      pattern.fixReverted(revert, now),
+    );
+  }
+
   taskDismissed(taskId: TaskId): Promise<void> {
     return this.changed(taskId, (pattern, now) => pattern.abandoned(now));
   }
@@ -91,7 +121,10 @@ export class FollowThrough implements PendingJobsPort {
     for (const pattern of await this.patterns.fixing()) {
       // The config of a fix is read before the pattern counts as resolved, so that a fix that did not reach the runs does not resolve it.
       const next = (
-        await this.configRead(await this.searchEnded(pattern), now)
+        await this.configRead(
+          await this.fixRevertedEarlier(await this.searchEnded(pattern)),
+          now,
+        )
       ).quiet(now);
 
       if (next !== pattern) {
@@ -140,6 +173,19 @@ export class FollowThrough implements PendingJobsPort {
     return progress.state === 'ended'
       ? pattern.searchEnded(progress.reason, this.clock.now())
       : pattern;
+  }
+
+  // The revert of a task's fix that the corrections recorded before Spotlight followed reverts through, or while no one heard it.
+  private async fixRevertedEarlier(pattern: Pattern): Promise<Pattern> {
+    const taskId = pattern.state === 'fixing' ? pattern.fixedIn : null;
+
+    if (!taskId) {
+      return pattern;
+    }
+
+    const revert = lastRevertOf(await this.corrections.ofTask(taskId));
+
+    return revert ? pattern.fixReverted(revert, this.clock.now()) : pattern;
   }
 
   private async savedUnlessChanged(pattern: Pattern): Promise<void> {

@@ -7,6 +7,7 @@ import type { WorkPort } from '@maintenance/application/ports/work.port';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
+import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { RESOLVED_AFTER_MS } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
@@ -16,13 +17,24 @@ import {
   aSearchedPattern,
 } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
+import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import {
   CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
   type StationConfigRead,
 } from '@maintenance/domain/services/config-fix';
+import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import {
+  revertKeyOf,
+  revertTextOf,
+} from '@maintenance/domain/value-objects/correction-revert';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -44,6 +56,7 @@ describe('following maintenance through', () => {
           saved.push(pattern);
         },
       }),
+      partial<CorrectionRepository>({ ofTask: async () => [] }),
       partial<RecordCorrections>({}),
       partial<WorkPort>({}),
       partial<RoutesPort>({}),
@@ -77,6 +90,7 @@ describe('following maintenance through', () => {
           saved.push(pattern);
         },
       }),
+      partial<CorrectionRepository>({ ofTask: async () => [] }),
       partial<RecordCorrections>({}),
       partial<WorkPort>({}),
       partial<RoutesPort>({
@@ -202,6 +216,7 @@ describe('following maintenance through', () => {
             saved.push(pattern);
           },
         }),
+        partial<CorrectionRepository>({ ofTask: async () => [] }),
         partial<RecordCorrections>({ decided: async () => {} }),
         partial<WorkPort>({
           taskWithPullRequest: async () => TaskId.of('fix_pattern_config'),
@@ -268,6 +283,7 @@ describe('following maintenance through', () => {
             saved.push(pattern);
           },
         }),
+        partial<CorrectionRepository>({ ofTask: async () => [] }),
         partial<RecordCorrections>({}),
         partial<WorkPort>({}),
         partial<RoutesPort>({}),
@@ -352,6 +368,91 @@ describe('following maintenance through', () => {
       await following.processDue();
 
       expect(saved).toEqual([]);
+    });
+  });
+
+  const REVERT = 'https://github.com/acme/api/pull/162';
+  const BECAUSE = 'It hides slow tests instead of fixing them.';
+
+  const followingReverts = (
+    fixing: Pattern,
+    corrections: readonly Correction[],
+    saved: Pattern[],
+  ) =>
+    new FollowThrough(
+      partial<PatternRepository>({
+        fixing: async () => [fixing],
+        fixedIn: async (taskId) =>
+          fixing.fixedIn?.equals(taskId) ? fixing : null,
+        save: async (pattern) => {
+          saved.push(pattern);
+        },
+      }),
+      partial<CorrectionRepository>({
+        ofTask: async (taskId) =>
+          corrections.filter((each) => each.taskId.equals(taskId)),
+      }),
+      partial<RecordCorrections>({}),
+      partial<WorkPort>({
+        taskWithPullRequest: async () => fixing.fixedIn,
+      }),
+      partial<RoutesPort>({}),
+      partial<StationConfigChecks>({}),
+      { now: () => FIXED_AT, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+    );
+
+  it('sends a pattern back to the team, with the reason, once a person reverts the merged fix of its task', async () => {
+    const saved: Pattern[] = [];
+    const fixing = aFixingPattern('pattern_reverted', FIXED_AT);
+
+    await followingReverts(fixing, [], saved).reverted({
+      workspaceId: WorkspaceId.of('ws_1'),
+      pullRequest: 'https://github.com/acme/api/pull/155',
+      revertedBy: REVERT,
+      reason: BECAUSE,
+    });
+
+    expect(saved.map((each) => [each.id.value, each.state])).toEqual([
+      ['pattern_reverted', 'surfaced'],
+    ]);
+    expect(saved[0]?.fixRevert).toEqual({
+      at: FIXED_AT,
+      by: PullRequestUrl.of(REVERT),
+      reason: BECAUSE,
+    });
+    expect(saved[0]?.history).toMatchObject({ merged: 0, closed: 1 });
+  });
+
+  it('finds on its sweep a fix reverted before Spotlight followed reverts through, by the revert its corrections recorded', async () => {
+    const saved: Pattern[] = [];
+    const fixing = aFixingPattern('pattern_old', FIXED_AT);
+    const recorded = Correction.noted({
+      id: CorrectionId.of('corr_revert'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      lineId: LineId.of('line_1'),
+      stationId: StationId.of('station_build'),
+      taskId: TaskId.of('fix_pattern_old'),
+      runId: RunId.of('run_1'),
+      source: 'revert',
+      key: revertKeyOf(PullRequestUrl.of(REVERT)),
+      text: revertTextOf({ by: PullRequestUrl.of(REVERT), reason: null }),
+      place: null,
+      pair: null,
+      notePosition: null,
+      author: null,
+      at: FIXED_AT,
+    });
+
+    await followingReverts(fixing, [recorded], saved).processDue();
+
+    expect(saved.map((each) => [each.id.value, each.state])).toEqual([
+      ['pattern_old', 'surfaced'],
+    ]);
+    expect(saved[0]?.fixRevert).toMatchObject({
+      by: PullRequestUrl.of(REVERT),
+      reason: null,
     });
   });
 });

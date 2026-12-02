@@ -2,6 +2,7 @@ import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { PatternNoticesPort } from '@maintenance/application/ports/pattern-notices.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import type { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import type { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
 import type { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import type { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
@@ -42,6 +43,17 @@ export class PatternReactions {
       workspaceId: event.workspaceId,
       teamId: event.teamId,
       stationName: station?.name ?? null,
+      reason: event.reason,
+      at: event.at,
+    });
+  }
+
+  onFixReverted(event: PatternFixReverted): Promise<void> {
+    return this.notices.fixReverted({
+      patternId: event.patternId,
+      workspaceId: event.workspaceId,
+      teamId: event.teamId,
+      revertedBy: event.revertedBy,
       reason: event.reason,
       at: event.at,
     });

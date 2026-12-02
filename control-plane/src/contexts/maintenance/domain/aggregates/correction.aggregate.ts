@@ -3,6 +3,10 @@ import type { CorrectionClassification } from '@maintenance/domain/value-objects
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import type { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import type { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
+import {
+  type CorrectionRevert,
+  revertOf,
+} from '@maintenance/domain/value-objects/correction-revert';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -158,6 +162,11 @@ export class Correction {
     return this.s.pair;
   }
 
+  // The revert this correction records, or null when it records something else.
+  get revert(): CorrectionRevert | null {
+    return this.s.source === 'revert' ? revertOf(this.s) : null;
+  }
+
   get notePosition(): number | null {
     return this.s.notePosition;
   }
@@ -204,3 +213,12 @@ export class Correction {
     return new Correction({ ...this.s, classification });
   }
 }
+
+// The last revert that the corrections of a task record, or null when none does.
+export const lastRevertOf = (
+  corrections: readonly Correction[],
+): CorrectionRevert | null =>
+  [...corrections]
+    .sort((a, b) => b.at.getTime() - a.at.getTime())
+    .map((each) => each.revert)
+    .find((each) => each !== null) ?? null;

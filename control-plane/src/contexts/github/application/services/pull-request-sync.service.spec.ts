@@ -163,6 +163,7 @@ class PullRequestsInMemory implements PullRequestRepository {
         closedAt: pullRequest.closedAt,
         updatedAt: pullRequest.updatedAt,
         reverts: pullRequest.reverts,
+        revertReason: pullRequest.revertReason,
         reviews: pullRequest.reviews,
         dismissedReviews: pullRequest.dismissedReviews,
         comments: pullRequest.comments,
@@ -170,6 +171,7 @@ class PullRequestsInMemory implements PullRequestRepository {
         botComments: pullRequest.botComments,
         threads: pullRequest.threads,
         revertedBy: pullRequest.revertedBy,
+        revertedBecause: pullRequest.revertedBecause,
         mergeable: pullRequest.mergeable,
         version: pullRequest.version + 1,
       }),
@@ -341,11 +343,15 @@ describe('PullRequestSync', () => {
         urlOf(9),
         Repository.of('acme/api'),
         { kind: 'number', number: 7 },
+        'It broke the nightly build.',
         null,
       ),
     );
 
     expect(pullRequests.rows.get(urlOf(7).value)?.revertedBy).toEqual(urlOf(9));
+    expect(pullRequests.rows.get(urlOf(7).value)?.revertedBecause).toBe(
+      'It broke the nightly build.',
+    );
   });
 
   it('marks the last merged pull request of a reverted title reverted', async () => {
@@ -361,6 +367,7 @@ describe('PullRequestSync', () => {
         urlOf(9),
         Repository.of('acme/api'),
         { kind: 'title', title: 'Change 7' },
+        null,
         null,
       ),
     );

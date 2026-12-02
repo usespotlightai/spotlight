@@ -51,6 +51,13 @@ export interface PatternConfigFixDto {
   readonly unappliedAt: string | null;
 }
 
+export interface PatternFixRevertDto {
+  readonly at: string;
+  readonly pullRequest: string;
+  readonly number: number | null;
+  readonly reason: string | null;
+}
+
 interface PatternBaseDto {
   readonly id: string;
   readonly lineId: string;
@@ -68,6 +75,7 @@ interface PatternBaseDto {
   readonly fixingSince: string | null;
   readonly searchEnd: PatternSearchEndDto | null;
   readonly configFix: PatternConfigFixDto | null;
+  readonly fixRevert: PatternFixRevertDto | null;
   readonly dismissedUntil: string | null;
   readonly route: PatternRouteDto | null;
   readonly filesTo: PatternRouteKind;

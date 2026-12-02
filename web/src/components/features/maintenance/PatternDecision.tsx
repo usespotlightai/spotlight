@@ -1,12 +1,12 @@
+import { PatternFailedFix } from '@/components/features/maintenance/PatternFailedFix';
 import { DisabledReasonTooltip } from '@/components/shared/DisabledReasonTooltip';
 import { Button } from '@/components/ui/button';
 import { ButtonLink } from '@/components/ui/button-link';
 import {
   type Pattern,
   fileLabelOf,
+  failedFixOf,
   type PatternDecision as Decision,
-  backWithoutChangeOf,
-  configFixUnappliedOf,
   waitsForTeam,
 } from '@/lib/maintenance';
 
@@ -15,31 +15,21 @@ export type PatternLink = {
   label: string;
 };
 
+export type PatternExternalLink = {
+  url: string;
+  label: string;
+};
+
 type PatternDecisionProps = {
   pattern: Pattern;
   blocked: string | null;
   pending: boolean;
   onDecide: (decision: Decision) => void;
-  // A link beside the decision, as a notice gives it. The notice then says why a search ended in its own points.
+  // A link beside the decision, as a notice gives it. The notice then says why a search ended, or why the fix was reverted, in its own points.
   link?: PatternLink;
+  // A link out of Spotlight that the notice gives, such as the revert of the pattern's fix.
+  externalLink?: PatternExternalLink | null;
 };
-
-// Why the pattern is back with no change to the station. With a link, the notice says why a search ended, so only an unapplied fix shows.
-function BackWithoutChange({
-  pattern,
-  linked,
-}: {
-  pattern: Pattern;
-  linked: boolean;
-}) {
-  const note = linked
-    ? configFixUnappliedOf(pattern)
-    : backWithoutChangeOf(pattern);
-
-  return note === null ? null : (
-    <p className="text-muted-foreground text-sm">{note}</p>
-  );
-}
 
 export function PatternDecision({
   pattern,
@@ -47,10 +37,11 @@ export function PatternDecision({
   pending,
   onDecide,
   link,
+  externalLink = null,
 }: PatternDecisionProps) {
   const waits = waitsForTeam(pattern);
-  // One primary action: filing, while the pattern waits and its last search or fix did not just end without a change to the station; else the link.
-  const filesFirst = waits && backWithoutChangeOf(pattern) === null;
+  // One primary action: filing, while the pattern waits and its last search or fix did not just fail; else the link.
+  const filesFirst = waits && !failedFixOf(pattern);
 
   if (!waits && link === undefined) {
     return null;
@@ -80,14 +71,16 @@ export function PatternDecision({
     </Button>
   );
   const linked = link && (
-    <ButtonLink variant={filesFirst ? 'outline' : 'default'} to={link.to}>
-      {link.label}
-    </ButtonLink>
+    <PatternLinks
+      link={link}
+      externalLink={externalLink}
+      primary={!filesFirst}
+    />
   );
 
   return (
     <div className="flex flex-col gap-3">
-      <BackWithoutChange pattern={pattern} linked={link !== undefined} />
+      <PatternFailedFix pattern={pattern} linked={link !== undefined} />
       <div className="flex flex-wrap items-center gap-2">
         {filesFirst ? (
           <>
@@ -108,5 +101,26 @@ export function PatternDecision({
         )}
       </div>
     </div>
+  );
+}
+
+type PatternLinksProps = {
+  link: PatternLink;
+  externalLink: PatternExternalLink | null;
+  primary: boolean;
+};
+
+function PatternLinks({ link, externalLink, primary }: PatternLinksProps) {
+  return (
+    <>
+      <ButtonLink variant={primary ? 'default' : 'outline'} to={link.to}>
+        {link.label}
+      </ButtonLink>
+      {externalLink && (
+        <ButtonLink variant="outline" href={externalLink.url}>
+          {externalLink.label}
+        </ButtonLink>
+      )}
+    </>
   );
 }

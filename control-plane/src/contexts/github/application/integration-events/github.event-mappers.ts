@@ -202,6 +202,7 @@ export const GITHUB_EVENT_MAPPERS = [
       })),
       isRevert: updated.isRevert,
       revertedBy: updated.revertedBy?.value ?? null,
+      revertedBecause: updated.revertedBecause,
       version: updated.version,
     }),
   ),

@@ -1,4 +1,5 @@
 import type {
+  FixRevertNotice,
   PatternNotice,
   PatternNoticesPort,
   SearchEndNotice,
@@ -81,6 +82,31 @@ export class PatternNotices implements PatternNoticesPort {
       points: [
         notice.reason,
         'Nothing fixes the pattern now. Change the station config by hand, or dismiss the pattern.',
+      ],
+      autoResolve: false,
+    });
+  }
+
+  // One notice for each revert of a fix, as for an ended search. A person resolves it once read.
+  fixReverted(notice: FixRevertNotice): Promise<void> {
+    const number = notice.revertedBy.number;
+    const url = notice.revertedBy.value;
+
+    return this.notices.create({
+      workspaceId: notice.workspaceId,
+      teamId: notice.teamId,
+      addressee: null,
+      form: 'pattern',
+      subject: `${subjectOf(notice.patternId)} fix reverted ${notice.at.toISOString()}`,
+      link: `insights?tab=patterns&pattern=${notice.patternId.value}`,
+      linkLabel: 'Open the pattern',
+      externalLink: this.notices.allowsExternalLink(url)
+        ? { url, label: 'Open the revert' }
+        : null,
+      headline: `The fix was reverted${number === null ? '' : ` in #${number}`}`,
+      points: [
+        notice.reason ?? 'The revert does not say why.',
+        'The pattern waits for the team again. File a new task, or dismiss the pattern.',
       ],
       autoResolve: false,
     });

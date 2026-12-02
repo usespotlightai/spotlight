@@ -10,6 +10,9 @@ const REVERTS_IN_BODY =
 
 const REVERT_TITLE = /^Revert\s+"(.+)"\s*$/;
 
+const REVERTS_LINES =
+  /^\s*Reverts\s+[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+#\d+\s*$/gim;
+
 export const revertTargetOf = (pullRequest: {
   readonly title: string;
   readonly body: string | null;
@@ -33,6 +36,21 @@ export const revertTargetOf = (pullRequest: {
   const title = REVERT_TITLE.exec(pullRequest.title.trim())?.[1];
 
   return nonEmpty(title) ? { kind: 'title', title } : null;
+};
+
+// Why a revert reverts, as the person wrote it in its description: the description without GitHub's "Reverts owner/repo#N" line. Null when that line is all it says, or when the pull request reverts nothing.
+export const revertReasonOf = (pullRequest: {
+  readonly title: string;
+  readonly body: string | null;
+  readonly repository: Repository;
+}): string | null => {
+  if (revertTargetOf(pullRequest) === null) {
+    return null;
+  }
+
+  const reason = pullRequest.body?.replace(REVERTS_LINES, '').trim();
+
+  return nonEmpty(reason) ? reason : null;
 };
 
 export const sameRevertTarget = (

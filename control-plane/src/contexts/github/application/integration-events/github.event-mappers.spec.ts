@@ -192,6 +192,7 @@ describe('GITHUB_EVENT_MAPPERS', () => {
           ],
           isRevert: true,
           revertedBy: PullRequestUrl.of('https://github.com/acme/api/pull/9'),
+          revertedBecause: 'It broke the nightly build.',
           version: 3,
         }),
       ),
@@ -259,6 +260,7 @@ describe('GITHUB_EVENT_MAPPERS', () => {
         ],
         isRevert: true,
         revertedBy: 'https://github.com/acme/api/pull/9',
+        revertedBecause: 'It broke the nightly build.',
         version: 3,
       },
     ]);

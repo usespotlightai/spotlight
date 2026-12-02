@@ -17,6 +17,7 @@ import {
 } from '@maintenance/domain/value-objects/usage-finding.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -274,6 +275,109 @@ describe('a pattern from corrections', () => {
       'pattern.reopened',
     ]);
     expect(events[1]).toMatchObject({ fixedIn: TaskId.of('task_fix') });
+  });
+
+  const REVERT = {
+    by: PullRequestUrl.of('https://github.com/acme/api/pull/162'),
+    reason: 'Raising the timeout hides slow tests instead of fixing them.',
+  };
+
+  it('waits for the team again with no route once a person reverts the merged fix of its task, and counts the filing as closed, not merged', () => {
+    const fixing = surfaced().filed(TASK_ROUTE, NOW).merged(NOW);
+    fixing.pullEvents();
+
+    expect(fixing.history).toMatchObject({ filed: 1, merged: 1, closed: 0 });
+
+    const reverted = fixing.fixReverted(REVERT, at(1));
+
+    expect(reverted.state).toBe('surfaced');
+    expect(reverted.route).toBeNull();
+    expect(reverted.fixingSince).toBeNull();
+    expect(reverted.history).toMatchObject({ filed: 1, merged: 0, closed: 1 });
+    expect(reverted.fixRevert).toEqual({ at: at(1), ...REVERT });
+    expect(reverted.pullEvents()).toEqual([
+      expect.objectContaining({ kind: 'pattern.surfaced' }),
+      expect.objectContaining({
+        kind: 'pattern.fix-reverted',
+        patternId: PatternId.of('pattern_1'),
+        teamId: TeamId.of('team_1'),
+        revertedBy: REVERT.by,
+        reason: REVERT.reason,
+        at: at(1),
+      }),
+    ]);
+  });
+
+  it('takes a revert without a reason, or with only blanks, as one that does not say why', () => {
+    const fixing = surfaced().filed(TASK_ROUTE, NOW).merged(NOW);
+
+    expect(
+      fixing.fixReverted({ by: REVERT.by, reason: '  ' }, at(1)).fixRevert
+        ?.reason,
+    ).toBeNull();
+    expect(
+      fixing.fixReverted({ by: REVERT.by, reason: null }, at(1)).fixRevert
+        ?.reason,
+    ).toBeNull();
+  });
+
+  it('goes back to the team when the revert comes before Spotlight followed the merge, or after the fix resolved', () => {
+    const filed = surfaced().filed(TASK_ROUTE, NOW);
+    const early = filed.fixReverted(REVERT, at(1));
+
+    expect(early.state).toBe('surfaced');
+    expect(early.history).toMatchObject({ filed: 1, merged: 0, closed: 1 });
+    expect(early.followed([{ merged: true, closed: true }], at(2))).toBe(early);
+
+    const resolved = filed.merged(NOW).quiet(at(RESOLVED_AFTER_MS / DAY_MS));
+
+    expect(resolved.state).toBe('resolved');
+    expect(resolved.fixReverted(REVERT, at(40)).state).toBe('surfaced');
+  });
+
+  it('hears a revert only while a task fixes it', () => {
+    const waiting = surfaced();
+    const dismissed = surfaced().dismissed(UserId.of('user_1'), NOW);
+    const bySearch = surfacedStation().filed({ kind: 'search' }, NOW);
+    const reverted = surfaced()
+      .filed(TASK_ROUTE, NOW)
+      .merged(NOW)
+      .fixReverted(REVERT, at(1));
+
+    expect(waiting.fixReverted(REVERT, at(1))).toBe(waiting);
+    expect(dismissed.fixReverted(REVERT, at(1))).toBe(dismissed);
+    expect(bySearch.fixReverted(REVERT, at(1))).toBe(bySearch);
+    expect(reverted.fixReverted(REVERT, at(2))).toBe(reverted);
+  });
+
+  it('keeps how its fix was reverted only while it waits for the team, and leaves the next filing to the team', () => {
+    const reverted = surfaced()
+      .filed(TASK_ROUTE, NOW)
+      .merged(NOW)
+      .fixReverted(REVERT, at(1));
+
+    expect(surfaced().filesAutomatically).toBe(true);
+    expect(reverted.filesAutomatically).toBe(false);
+    expect(reverted.joined(member('task_3', at(2)), true).fixRevert).toEqual(
+      reverted.fixRevert,
+    );
+    expect(reverted.filed(TASK_ROUTE, at(2)).fixRevert).toBeNull();
+    expect(reverted.dismissed(UserId.of('user_1'), at(2)).fixRevert).toBeNull();
+    expect(() =>
+      Pattern.rehydrate({
+        ...fieldsOf(surfaced().filed(TASK_ROUTE, NOW)),
+        fixRevert: { at: NOW, ...REVERT },
+      }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Pattern.rehydrate({
+        ...fieldsOf(surfacedStation()),
+        fixRevert: { at: NOW, ...REVERT },
+      }),
+    ).toThrow(InconsistentStateError);
+    expect(Pattern.rehydrate(fieldsOf(reverted)).fixRevert).toEqual(
+      reverted.fixRevert,
+    );
   });
 
   it('is dismissed when its filed task is closed without a merge', () => {
@@ -597,6 +701,7 @@ const fieldsOf = (pattern: Pattern) => ({
   searchClaimedAt: pattern.searchClaimedAt,
   searchEnd: pattern.searchEnd,
   configFix: pattern.configFix,
+  fixRevert: pattern.fixRevert,
   dismissal: pattern.dismissal,
   history: pattern.history,
   version: pattern.version,

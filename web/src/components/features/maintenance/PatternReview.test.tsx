@@ -59,6 +59,7 @@ const pattern = (
   fixingSince: null,
   searchEnd: null,
   configFix: null,
+  fixRevert: null,
   dismissedUntil: null,
   route: null,
   filesTo: FILES_TO[over.type ?? 'codebase'],
@@ -90,6 +91,7 @@ const usage = (
   fixingSince: null,
   searchEnd: null,
   configFix: null,
+  fixRevert: null,
   dismissedUntil: null,
   route: null,
   filesTo: 'search',
@@ -501,6 +503,75 @@ describe('PatternReview', () => {
       'data-variant',
       'outline',
     );
+  });
+
+  const FIX_REVERT = {
+    at: '2026-12-02T03:34:50.000Z',
+    pullRequest: 'https://github.com/acme/api/pull/162',
+    number: 162,
+    reason: 'Raising the timeout hides slow tests instead of fixing them.',
+  };
+
+  it('says in Insights that the fix was reverted, why, and links the revert', () => {
+    showing(pattern({ fixRevert: FIX_REVERT }));
+
+    expect(
+      screen.getByText(/The fix was reverted in/, { selector: 'p' }),
+    ).toHaveTextContent(
+      'The fix was reverted in #162. The reason: Raising the timeout hides slow tests instead of fixing them. File a new task, or dismiss the pattern.',
+    );
+    expect(
+      screen.getByRole('link', { name: 'Pull request 162 in acme/api' }),
+    ).toHaveAttribute('href', FIX_REVERT.pullRequest);
+    expect(
+      screen.getByRole('button', { name: 'File a new task' }),
+    ).toHaveAttribute('data-variant', 'outline');
+  });
+
+  it('says when the revert of the fix does not say why', () => {
+    showing(pattern({ fixRevert: { ...FIX_REVERT, reason: null } }));
+
+    expect(
+      screen.getByText(/The fix was reverted in/, { selector: 'p' }),
+    ).toHaveTextContent(
+      'The fix was reverted in #162. The revert does not say why. File a new task, or dismiss the pattern.',
+    );
+  });
+
+  it('leads with the link of the notice once the fix was reverted, and offers the revert and a new task as secondary actions', () => {
+    found.data = {
+      source: 'corrections',
+      pattern: pattern({ fixRevert: FIX_REVERT }),
+      corrections: [correction],
+      filingBlock: null,
+    };
+    render(
+      <MemoryRouter>
+        <PatternReview
+          slug="acme"
+          teamId="team_1"
+          patternId="pattern_1"
+          link={{ to: '/pattern', label: 'Open the pattern' }}
+          externalLink={{
+            url: FIX_REVERT.pullRequest,
+            label: 'Open the revert',
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole('link', { name: 'Open the pattern' }),
+    ).toHaveAttribute('data-variant', 'default');
+    expect(
+      screen.getByRole('link', { name: 'Open the revert' }),
+    ).toHaveAttribute('data-variant', 'outline');
+    expect(
+      screen.getByRole('button', { name: 'File a new task' }),
+    ).toHaveAttribute('data-variant', 'outline');
+    expect(
+      screen.queryByText(/The fix was reverted in/),
+    ).not.toBeInTheDocument();
   });
 
   it('links a filed pattern to its maintenance task and offers no choice', () => {

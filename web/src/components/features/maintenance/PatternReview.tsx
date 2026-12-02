@@ -3,6 +3,7 @@ import { SearchX } from 'lucide-react';
 import { CorrectionList } from '@/components/features/maintenance/CorrectionList';
 import {
   PatternDecision,
+  type PatternExternalLink,
   type PatternLink,
 } from '@/components/features/maintenance/PatternDecision';
 import { PatternFacts } from '@/components/features/maintenance/PatternFacts';
@@ -21,6 +22,7 @@ type PatternReviewProps = {
   patternId: string;
   titled?: boolean;
   link?: PatternLink;
+  externalLink?: PatternExternalLink | null;
 };
 
 export function PatternReview({
@@ -29,6 +31,7 @@ export function PatternReview({
   patternId,
   titled = false,
   link,
+  externalLink = null,
 }: PatternReviewProps) {
   const found = usePattern(teamId, patternId);
   const decide = useDecidePattern();
@@ -86,6 +89,7 @@ export function PatternReview({
           decide.mutate({ slug, teamId, patternId, decision })
         }
         link={link}
+        externalLink={externalLink}
       />
 
       {detail.source === 'usage' ? (

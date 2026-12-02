@@ -9,6 +9,7 @@ import type {
   PatternFromCorrectionsDetailDto,
   PatternFromCorrectionsDto,
   PatternFromUsageDetailDto,
+  PatternFixRevertDto,
   PatternFromUsageDto,
   PatternRouteDto,
   PatternConfigFixDto,
@@ -102,6 +103,35 @@ class PatternConfigFixResponseDto {
   constructor(fix: PatternConfigFixDto) {
     this.mergedAt = fix.mergedAt;
     this.unappliedAt = fix.unappliedAt;
+  }
+}
+
+class PatternFixRevertResponseDto {
+  @ApiProperty({ example: '2026-12-02T03:34:50.000Z' })
+  readonly at: string;
+
+  @ApiProperty({
+    example: 'https://github.com/acme/api/pull/162',
+    description: 'The pull request that reverted the fix',
+  })
+  readonly pullRequest: string;
+
+  @ApiProperty({ type: Number, nullable: true, example: 162 })
+  readonly number: number | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'Why, as the description of the revert says, when it says more than what it reverts',
+  })
+  readonly reason: string | null;
+
+  constructor(revert: PatternFixRevertDto) {
+    this.at = revert.at;
+    this.pullRequest = revert.pullRequest;
+    this.number = revert.number;
+    this.reason = revert.reason;
   }
 }
 
@@ -302,6 +332,14 @@ class PatternBaseResponseDto {
   })
   readonly configFix: PatternConfigFixResponseDto | null;
 
+  @ApiProperty({
+    type: PatternFixRevertResponseDto,
+    nullable: true,
+    description:
+      'When and how a person reverted the merged fix of the task the pattern was filed to, while the pattern waits for the team',
+  })
+  readonly fixRevert: PatternFixRevertResponseDto | null;
+
   @ApiProperty({ type: String, nullable: true })
   readonly dismissedUntil: string | null;
 
@@ -340,6 +378,9 @@ class PatternBaseResponseDto {
       : null;
     this.configFix = pattern.configFix
       ? new PatternConfigFixResponseDto(pattern.configFix)
+      : null;
+    this.fixRevert = pattern.fixRevert
+      ? new PatternFixRevertResponseDto(pattern.fixRevert)
       : null;
     this.dismissedUntil = pattern.dismissedUntil;
     this.route = pattern.route

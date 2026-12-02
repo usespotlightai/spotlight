@@ -316,6 +316,13 @@
       "when": 1796200142661,
       "tag": "20261202082902_pattern_config_fix",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796200727140,
+      "tag": "20261202083847_reverted_fix_reopens_pattern",
+      "breakpoints": true
     }
   ]
 }

@@ -107,6 +107,7 @@ const stored = (pullRequest: PullRequest) =>
     closedAt: pullRequest.closedAt,
     updatedAt: pullRequest.updatedAt,
     reverts: pullRequest.reverts,
+    revertReason: pullRequest.revertReason,
     reviews: pullRequest.reviews,
     dismissedReviews: pullRequest.dismissedReviews,
     comments: pullRequest.comments,
@@ -114,6 +115,7 @@ const stored = (pullRequest: PullRequest) =>
     botComments: pullRequest.botComments,
     threads: pullRequest.threads,
     revertedBy: pullRequest.revertedBy,
+    revertedBecause: pullRequest.revertedBecause,
     mergeable: pullRequest.mergeable,
     version: pullRequest.isStored
       ? pullRequest.version + 1
@@ -659,8 +661,52 @@ describe('PullRequest', () => {
           kind: 'pull-request.revert-merged',
           pullRequest: PullRequestUrl.of('https://github.com/acme/api/pull/9'),
           reverts: { kind: 'number', number: 7 },
+          reason: null,
         }),
       );
+    });
+
+    it('says why a revert reverts, as its description says, once it merges', () => {
+      const why = 'It hides slow tests instead of fixing them.';
+      const body = `Reverts acme/api#7\n\n${why}`;
+      const merged = revert({ body }).updateFrom(
+        snapshotOf({
+          url: PullRequestUrl.of('https://github.com/acme/api/pull/9'),
+          number: 9,
+          title: 'Revert "Retry failed uploads"',
+          body,
+          state: 'merged',
+          closedAt: MERGED,
+        }),
+      );
+
+      expect(merged.revertReason).toBe(why);
+      expect(merged.pullEvents()).toContainEqual(
+        expect.objectContaining({
+          kind: 'pull-request.revert-merged',
+          reason: why,
+        }),
+      );
+    });
+
+    it('takes an edited description of a revert as its new reason', () => {
+      const edited = stored(revert()).updateFrom(
+        snapshotOf({
+          url: PullRequestUrl.of('https://github.com/acme/api/pull/9'),
+          number: 9,
+          title: 'Revert "Retry failed uploads"',
+          body: 'Reverts acme/api#7\n\nIt broke the nightly build.',
+        }),
+      );
+
+      expect(edited.revertReason).toBe('It broke the nightly build.');
+      expect(edited.hasEvents).toBe(true);
+    });
+
+    it('keeps no reason for a pull request that reverts nothing', () => {
+      expect(
+        opened({ body: 'Retry failed uploads three times.' }).revertReason,
+      ).toBeNull();
     });
 
     it('says nothing of a revert that has not merged', () => {
@@ -672,11 +718,17 @@ describe('PullRequest', () => {
     it('marks a merged pull request reverted, once', () => {
       const merged = opened({ state: 'merged', closedAt: MERGED });
       const by = PullRequestUrl.of('https://github.com/acme/api/pull/9');
-      const reverted = merged.recordRevert(by);
+      const reverted = merged.recordRevert(by, 'It broke the nightly build.');
 
       expect(reverted.revertedBy).toEqual(by);
-      expect(updated(reverted)).toMatchObject({ revertedBy: by });
-      expect(stored(reverted).recordRevert(by).hasEvents).toBe(false);
+      expect(updated(reverted)).toMatchObject({
+        revertedBy: by,
+        revertedBecause: 'It broke the nightly build.',
+      });
+      expect(
+        stored(reverted).recordRevert(by, 'It broke the nightly build.')
+          .hasEvents,
+      ).toBe(false);
     });
 
     it('marks no open pull request reverted, nor one reverting itself', () => {
@@ -685,11 +737,12 @@ describe('PullRequest', () => {
       expect(
         original.recordRevert(
           PullRequestUrl.of('https://github.com/acme/api/pull/9'),
+          null,
         ),
       ).toBe(original);
 
       const merged = opened({ state: 'merged', closedAt: MERGED });
-      expect(merged.recordRevert(URL_7)).toBe(merged);
+      expect(merged.recordRevert(URL_7, null)).toBe(merged);
     });
   });
 
