@@ -72,7 +72,6 @@ const failed = (
     runId: RunId.of(`run_${String(made).padStart(4, '0')}`),
     taskId: TaskId.of(task),
     beganAt,
-    failedAt: beganAt,
     tool: 'Bash',
     command: 'npm test',
     errorKind: ERROR,
@@ -251,12 +250,12 @@ describe('the failing tool call detector', () => {
     ).toEqual([
       [
         'task_c',
-        'Failed on Nov 29, then 40 more steps and $0.40',
+        'Failed, then 40 more steps and $0.40',
         'Error: Cannot find module "vitest" on task_c',
       ],
       [
         'task_b',
-        'Failed on Nov 28, then 10 more steps and $0.10',
+        'Failed, then 10 more steps and $0.10',
         'Error: Cannot find module "vitest" on task_b',
       ],
     ]);
@@ -284,8 +283,8 @@ describe('the failing tool call detector', () => {
       'Steps after the first failure',
     ]);
     expect(finding.examples.map((each) => [each.note, each.output])).toEqual([
-      ['Failed on Nov 28, then 10 more steps', null],
-      ['Failed on Nov 28, then 10 more steps', null],
+      ['Failed, then 10 more steps', null],
+      ['Failed, then 10 more steps', null],
     ]);
   });
 
@@ -296,7 +295,7 @@ describe('the failing tool call detector', () => {
     ]);
 
     expect(finding.examples[0]?.note).toBe(
-      'Failed on Nov 29, then 1 more step and $0.10',
+      'Failed, then 1 more step and $0.10',
     );
     expect(factOf(finding, 'Cost after the first failure')).toBe(
       '$0.10 over 1 run',
@@ -321,14 +320,11 @@ describe('the failing tool call detector', () => {
     ).toBe('$0.20 over 2 runs');
   });
 
-  it('shows the raw error line of the latest failure, cut to 60 characters, and dates each example by its failure', () => {
+  it('shows the raw error line of the latest failure, cut to 60 characters', () => {
     const long = `Error: connect ECONNREFUSED 127.0.0.1:5432 ${'x'.repeat(80)}`;
     const finding = foundOn([
       ...onTasks(['task_a', 'task_b']),
-      failed('task_c', 1, {
-        errorLine: long,
-        failedAt: new Date('2026-11-20T00:00:00.000Z'),
-      }),
+      failed('task_c', 1, { errorLine: long }),
     ]);
     const shown = `${long.slice(0, 58)} …`;
 
@@ -336,7 +332,7 @@ describe('the failing tool call detector', () => {
       `Implementation runs fail npm test on 3 tasks in 14 days: ${shown}`,
     );
     expect(factOf(finding, 'Error')).toBe(shown);
-    expect(finding.examples[0]?.note).toMatch(/^Failed on Nov 20, /);
+    expect(finding.examples[0]?.note).toMatch(/^Failed, /);
   });
 
   it('leaves the tags a harness wraps its error in out of the summary and the facts', () => {
@@ -758,7 +754,6 @@ describe('the failed tool calls of a run', () => {
     ).toEqual([
       {
         ...RUN,
-        failedAt: NOW,
         tool: 'Bash',
         command: 'npm test',
         errorKind: ERROR,

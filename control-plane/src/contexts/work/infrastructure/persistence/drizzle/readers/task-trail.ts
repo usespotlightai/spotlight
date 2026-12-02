@@ -35,6 +35,7 @@ import type { HeldFor } from '@work/domain/services/hold-rights';
 import { Approval } from '@work/domain/value-objects/approval.vo';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ConversationId } from '@work/domain/value-objects/conversation-id.vo';
+import { NoteMove } from '@work/domain/value-objects/note-move.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import {
   toApprovalSubject,
@@ -45,6 +46,7 @@ import {
   type ApprovalRow,
   type ConnectionAskRow,
   type FailureRow,
+  type NoteMoveRow,
   task,
   taskAttachment,
   taskHold,
@@ -67,6 +69,7 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 
 const deferredStation = alias(workStation, 'deferred_station');
+const movedTo = alias(workStation, 'moved_to');
 
 export interface TaskAttachments {
   readonly own: readonly AttachmentSummary[];
@@ -207,6 +210,8 @@ const NOTE_COLUMNS = {
   failure: taskNote.failure,
   connectionAsk: taskNote.connectionAsk,
   resumption: taskNote.resumption,
+  move: taskNote.move,
+  movedTo: movedTo.name,
   suggestsClosing: taskNote.suggestsClosing,
 };
 
@@ -230,11 +235,13 @@ type NoteRow = Pick<
   | 'failure'
   | 'connectionAsk'
   | 'resumption'
+  | 'move'
   | 'suggestsClosing'
 > & {
   readonly stationColor: string | null;
   readonly stationPosition: number | null;
   readonly deferredTo: string | null;
+  readonly movedTo: string | null;
 };
 
 const waitingDeferralsFor = async (
@@ -272,6 +279,41 @@ const waitingDeferralsFor = async (
   );
 };
 
+const nameOrSomeone = (name: string | undefined): string => {
+  const trimmed = name?.trim();
+
+  return nonEmpty(trimmed) ? trimmed : 'Someone';
+};
+
+export const movedIn = (
+  row: NoteMoveRow | null,
+  station: string | null,
+  named: ReadonlyMap<
+    string,
+    { readonly name: string; readonly image: string | null }
+  >,
+): InboxNote['move'] => {
+  if (!row) {
+    return null;
+  }
+
+  const move = NoteMove.rehydrate(row);
+  const who = move.who?.value;
+
+  return {
+    station,
+    by: move.by,
+    person: nonEmpty(who)
+      ? {
+          id: who,
+          name: nameOrSomeone(named.get(who)?.name),
+          image: named.get(who)?.image ?? null,
+        }
+      : null,
+    why: move.why,
+  };
+};
+
 const inboxNotesOf = async (
   db: DrizzleDatabase,
   people: PersonReaderPort,
@@ -295,6 +337,7 @@ const inboxNotesOf = async (
         ...(nonEmpty(row.approval?.askedOf)
           ? [UserId.of(row.approval.askedOf)]
           : []),
+        ...(nonEmpty(row.move?.who) ? [UserId.of(row.move.who)] : []),
       ]),
     ),
     waitingDeferralsFor(db, taskIds),
@@ -340,6 +383,7 @@ const inboxNotesOf = async (
       failure: failed(row.failure),
       connection: connecting(row.connectionAsk, authors),
       resumption: row.resumption,
+      move: movedIn(row.move, row.movedTo, authors),
       suggestsClosing: row.suggestsClosing,
     };
   });
@@ -374,6 +418,7 @@ export const trailsFor = async (
       deferredStation,
       eq(deferredStation.stationId, sql`${taskNote.deferredMove} ->> 'to'`),
     )
+    .leftJoin(movedTo, eq(movedTo.stationId, sql`${taskNote.move} ->> 'to'`))
     .where(inArray(taskNote.taskId, [...taskIds]))
     .orderBy(asc(taskNote.taskId), asc(taskNote.position));
 
@@ -395,6 +440,7 @@ export const notesBetween = async (
       deferredStation,
       eq(deferredStation.stationId, sql`${taskNote.deferredMove} ->> 'to'`),
     )
+    .leftJoin(movedTo, eq(movedTo.stationId, sql`${taskNote.move} ->> 'to'`))
     .where(
       and(eq(taskNote.taskId, taskId), between(taskNote.position, from, to)),
     )
@@ -404,8 +450,6 @@ export const notesBetween = async (
     ({ taskId: _task, ...note }) => note,
   );
 };
-
-const movedTo = alias(workStation, 'moved_to');
 
 export const movesOf = async (
   db: DrizzleDatabase,
@@ -468,6 +512,7 @@ export const newestNotesFor = async (
       deferredStation,
       eq(deferredStation.stationId, sql`${taskNote.deferredMove} ->> 'to'`),
     )
+    .leftJoin(movedTo, eq(movedTo.stationId, sql`${taskNote.move} ->> 'to'`))
     .where(inArray(taskNote.taskId, named))
     .orderBy(taskNote.taskId, desc(taskNote.position));
 
@@ -502,6 +547,7 @@ export const notesAt = async (
       deferredStation,
       eq(deferredStation.stationId, sql`${taskNote.deferredMove} ->> 'to'`),
     )
+    .leftJoin(movedTo, eq(movedTo.stationId, sql`${taskNote.move} ->> 'to'`))
     .where(
       or(
         ...at.map((each) =>

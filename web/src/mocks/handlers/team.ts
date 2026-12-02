@@ -680,6 +680,7 @@ const chatHandlers = [
       }
 
       proposal.state = 'open';
+      proposal.replacedBy = null;
 
       return noContent();
     },

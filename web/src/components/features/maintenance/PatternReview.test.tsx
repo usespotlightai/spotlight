@@ -110,6 +110,8 @@ const usage = (
         runId: 'run_costly',
         beganAt: '2026-11-27T09:00:00.000Z',
         note: '$3.10, accepted',
+        output: null,
+        failedTests: [],
       },
     ],
   },
@@ -187,6 +189,48 @@ describe('PatternReview', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('shows the failed tests of a check that fails after hand-over, and why they failed', () => {
+    showing(
+      usage({
+        detector: 'checks-after-hand-over',
+        type: 'codebase',
+        filesTo: 'task',
+        finding: {
+          proposal: 'Find out why the same tests fail on different tasks',
+          facts: [{ label: 'Check', value: 'npm test' }],
+          examples: [
+            {
+              runId: 'run_check',
+              beganAt: '2026-11-27T09:00:00.000Z',
+              note: 'Failed after hand-over',
+              output:
+                'FAIL test/db.test.ts > migrates an old db\nTestTimeoutError: Test timed out in 5000ms.',
+              failedTests: ['test/db.test.ts > migrates an old db'],
+            },
+          ],
+        },
+      }),
+    );
+
+    expect(
+      within(screen.getByRole('list', { name: 'Failed tests' })).getByText(
+        'test/db.test.ts > migrates an old db',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/TestTimeoutError: Test timed out in 5000ms\./),
+    ).toBeInTheDocument();
+  });
+
+  it('lists no failed tests and quotes no output for a run that has none', () => {
+    showing(usage());
+
+    expect(
+      screen.queryByRole('list', { name: 'Failed tests' }),
+    ).not.toBeInTheDocument();
+    expect(document.querySelector('pre')).toBeNull();
+  });
+
   it('sends a usage pattern to a search of its station', async () => {
     showing(usage());
 
@@ -251,6 +295,8 @@ describe('PatternReview', () => {
               runId: 'run_review',
               beganAt: '2026-11-27T10:00:00.000Z',
               note: '“## Review: **The migration is missing.** Add `0042_retry.sql`…”',
+              output: null,
+              failedTests: [],
             },
           ],
         },

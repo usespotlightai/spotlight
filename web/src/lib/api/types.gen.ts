@@ -3363,6 +3363,25 @@ export type NoteResumptionResponseDto = {
   summary: string | null;
 };
 
+export type NoteMoveResponseDto = {
+  /**
+   * The station the task moved to; null once it is gone
+   */
+  station: string | null;
+  /**
+   * Who moved the task: the line, when something happened in the world, a run, or a person
+   */
+  by: 'line' | 'person' | 'run';
+  /**
+   * The person who moved the task, when a person did
+   */
+  person: InboxAuthorResponseDto | null;
+  /**
+   * The reason given for the move, where one was given
+   */
+  why: string | null;
+};
+
 export type NoteResponseDto = {
   position: number;
   kind: 'asked' | 'passed' | 'answered' | 'message' | 'reopened';
@@ -3422,6 +3441,10 @@ export type NoteResponseDto = {
    * How a person handed the task back to the line, where the note says so
    */
   resumption: NoteResumptionResponseDto | null;
+  /**
+   * The move of the task that this note records, where it records one
+   */
+  move: NoteMoveResponseDto | null;
   /**
    * Whether the station suggests closing the task, on the question it put to a person
    */
@@ -4536,6 +4559,10 @@ export type ProposalResponseDto = {
    * The existing tasks of the team it waits for. It starts when each is completed
    */
   blockedByTasks: Array<ProposalBlockerResponseDto>;
+  /**
+   * The later proposal that replaced it, by the position of its message in a chat or by its number on a task. Null unless it is replaced, and for a proposal replaced before Spotlight kept this
+   */
+  replacedBy: number | null;
 };
 
 export type TaskProposalResponseDto = {
@@ -5286,6 +5313,14 @@ export type UsageExampleResponseDto = {
   runId: string;
   beganAt: string;
   note: string;
+  /**
+   * What the run printed that shows the pattern, as plain text lines, such as why a check failed. None when the pattern quotes no output
+   */
+  output: string | null;
+  /**
+   * The tests that failed in the run, as the test runner names them. Empty when the pattern is not about a failed check, or the output names no test
+   */
+  failedTests: Array<string>;
 };
 
 export type UsageFindingResponseDto = {

@@ -57,6 +57,35 @@ describe('a stored usage finding', () => {
     ).toBe(true);
   });
 
+  it('reads back the failed tests of an example, and reads none from a finding stored before them', () => {
+    const column = findingColumnOf(bounce);
+    const [example] = column.examples;
+    const withTests = {
+      ...column,
+      examples: [{ ...example, failedTests: ['test/db.test.ts > migrates'] }],
+    };
+
+    expect(findingOfColumn(stored(withTests)).examples[0].failedTests).toEqual([
+      'test/db.test.ts > migrates',
+    ]);
+    expect(findingColumnOf(findingOfColumn(stored(withTests)))).toEqual(
+      withTests,
+    );
+    expect(
+      findingOfColumn(stored(column)).examples[0].failedTests,
+    ).toBeUndefined();
+    expect(() =>
+      findingOfColumn(
+        stored({ ...column, examples: [{ ...example, failedTests: [1] }] }),
+      ),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      findingOfColumn(
+        stored({ ...column, examples: [{ ...example, failedTests: [' '] }] }),
+      ),
+    ).toThrow(InconsistentStateError);
+  });
+
   it('is inconsistent, not a type error, when its shape is broken', () => {
     const column = findingColumnOf(bounce);
     const { subject: _subject, ...withoutSubject } = column;

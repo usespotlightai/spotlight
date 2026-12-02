@@ -15,7 +15,6 @@ import {
 import {
   counted,
   cut,
-  DAY_FORMAT,
   medianOf,
 } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { moneyOf } from '@maintenance/domain/services/usage-detectors/money';
@@ -69,7 +68,6 @@ export const runFailuresOf = (
               runId: run.runId,
               taskId: run.taskId,
               beganAt: run.beganAt,
-              failedAt: failure.at,
               tool: failure.tool,
               command: failure.command,
               errorKind: failure.errorKind,
@@ -110,7 +108,7 @@ const noteOf = (failure: FailedToolCall): string => {
     ? ` and ${moneyOf(failure.costAfter.amount, failure.costAfter.currency)}`
     : '';
 
-  return `Failed on ${DAY_FORMAT.format(failure.failedAt)}, then ${counted(failure.stepsAfter, 'more step', 'more steps')}${cost}`;
+  return `Failed, then ${counted(failure.stepsAfter, 'more step', 'more steps')}${cost}`;
 };
 
 const examplesOf = (failures: readonly FailedToolCall[]): UsageExample[] =>

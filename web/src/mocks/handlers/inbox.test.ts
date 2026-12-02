@@ -129,6 +129,18 @@ describe('the mock inbox', () => {
     );
   });
 
+  it('names the person who moved a task in its conversation', async () => {
+    const disk = await itemIn('task_disk:0');
+    const notes = disk?.kind === 'task' ? disk.notes : [];
+
+    expect(notes.find((each) => each.move !== null)?.move).toEqual({
+      station: 'Resolved',
+      by: 'person',
+      person: { id: 'user_4', name: 'Tom Becker', image: null },
+      why: 'The disk alert is in place.',
+    });
+  });
+
   it('resolves a chat whose answer is read and leaves nothing to decide, and keeps one with an open proposal', async () => {
     const chatEntry = async (id: string) =>
       (await inbox()).find((each) => each.kind === 'chat' && each.id === id);

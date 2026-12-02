@@ -138,6 +138,7 @@ export class TaskProposalSet extends EventRecorder {
     const replacing = ProposalList.replacedBy(
       this.proposals,
       input.replaces ?? [],
+      ProposalPosition.of(number),
       input.at,
     );
     const replaced = replacing.reduce<TaskProposalSet>(

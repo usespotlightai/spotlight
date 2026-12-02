@@ -103,6 +103,7 @@ const note = (body: string, seconds: number): Note => ({
   failure: null,
   connection: null,
   resumption: null,
+  move: null,
   suggestsClosing: false,
 });
 

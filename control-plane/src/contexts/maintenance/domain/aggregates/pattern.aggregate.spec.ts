@@ -1066,6 +1066,41 @@ describe('a pattern from usage', () => {
     ).not.toThrow();
   });
 
+  it('names at most 10 failed tests of an example run, each once and by a name', () => {
+    const withTests = (failedTests: readonly string[]) => ({
+      ...findingOf(),
+      examples: [
+        {
+          runId: RunId.of('run_check'),
+          taskId: TaskId.of('task_check'),
+          beganAt: at(-1),
+          note: 'Failed after hand-over',
+          output: 'TestTimeoutError: Test timed out in 5000ms.',
+          steps: [],
+          failedTests,
+        },
+      ],
+    });
+    const tests = Array.from(
+      { length: 11 },
+      (_, index) => `test/db.test.ts > migrates ${index}`,
+    );
+
+    expect(
+      UsageFinding.found(withTests(tests.slice(0, 10))).examples[0]
+        ?.failedTests,
+    ).toEqual(tests.slice(0, 10));
+    expect(() => UsageFinding.found(withTests(tests))).toThrow(
+      InvalidPatternError,
+    );
+    expect(() => UsageFinding.found(withTests(['a > b', 'a > b']))).toThrow(
+      InvalidPatternError,
+    );
+    expect(() => UsageFinding.found(withTests([' ']))).toThrow(
+      InvalidPatternError,
+    );
+  });
+
   it('keys an unused skill by its station and skill, and holds it to 30 runs on 2 tasks', () => {
     const skill = (runs: number, tasks: number) =>
       findingOf({
@@ -1554,7 +1589,7 @@ const checksFindingOf = (
         runId: RunId.of('run_3'),
         taskId: TaskId.of('task_3'),
         beganAt: at(-1),
-        note: 'Failed after hand-over on Nov 28',
+        note: 'Failed after hand-over',
         output: 'FAIL src/settings.spec.ts',
         steps: [],
       },
@@ -1562,7 +1597,7 @@ const checksFindingOf = (
         runId: RunId.of('run_2'),
         taskId: TaskId.of('task_2'),
         beganAt: at(-1),
-        note: 'Failed after hand-over on Nov 27',
+        note: 'Failed after hand-over',
         output: null,
         steps: [],
       },
@@ -1675,7 +1710,7 @@ describe('a pattern from checks that fail after hand-over', () => {
             runId: RunId.of('run_3'),
             taskId: TaskId.of('task_3'),
             beganAt: at(-1),
-            note: 'Failed after hand-over on Nov 28',
+            note: 'Failed after hand-over',
             output: '  ',
             steps: [],
           },

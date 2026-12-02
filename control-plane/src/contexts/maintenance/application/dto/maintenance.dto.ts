@@ -38,6 +38,8 @@ export interface UsageFindingDto {
     readonly runId: string;
     readonly beganAt: string;
     readonly note: string;
+    readonly output: string | null;
+    readonly failedTests: readonly string[];
   }[];
 }
 
