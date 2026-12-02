@@ -93,11 +93,13 @@ export const ChangeMarkerRow = memo(function ChangeMarkerRow({
         {station}
       </InsightsLink>
 
-      <div className="col-span-full max-h-4 min-w-0 overflow-hidden @4xl:col-span-1 @lg:group-data-compact/nested:col-span-1">
+      <div className="col-span-full min-w-0 @4xl:col-span-1 @lg:group-data-compact/nested:col-span-1">
         {marker.changes.length > 0 ? (
-          <ConfigPlan entries={entries} firstLine />
+          <div className="max-h-4 overflow-hidden">
+            <ConfigPlan entries={entries} firstLine />
+          </div>
         ) : (
-          <p className="text-muted-foreground">Config not on record</p>
+          <p className="truncate text-muted-foreground">Config not on record</p>
         )}
       </div>
 
