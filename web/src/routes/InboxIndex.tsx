@@ -28,7 +28,7 @@ export function InboxIndex() {
       ) : (
         <p className="text-muted-foreground text-sm">
           Choose an item in the list to open it. Tasks and chats show what they
-          wait on. Notices tell you about your team's work.
+          wait on. Notices tell you about your team’s work.
         </p>
       )}
     </PageNotice>
