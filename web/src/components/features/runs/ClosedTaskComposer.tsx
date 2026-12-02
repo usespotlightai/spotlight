@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { FixedAgent } from '@/components/features/stations/FixedAgent';
 import { FixedRepositories } from '@/components/features/stations/FixedRepositories';
 import { ClosedChatInput } from '@/components/shared/chat-input/ClosedChatInput';
@@ -14,6 +16,7 @@ type ClosedTaskComposerProps = {
   label: string;
   placeholder: string;
   because: string;
+  next?: ReactNode;
   stopRunId?: string | null;
 };
 
@@ -25,6 +28,7 @@ export function ClosedTaskComposer({
   label,
   placeholder,
   because,
+  next,
   stopRunId = null,
 }: ClosedTaskComposerProps) {
   const { line, station: current } = useTaskStation(teamId, taskId);
@@ -37,6 +41,7 @@ export function ClosedTaskComposer({
       label={label}
       placeholder={placeholder}
       because={because}
+      next={next}
       settings={<FixedAgent agent={agent} />}
       onStop={
         nonEmpty(stopRunId)

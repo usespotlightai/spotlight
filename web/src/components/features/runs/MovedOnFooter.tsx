@@ -1,16 +1,23 @@
+import { Link } from 'react-router';
+
 import { ClosedTaskComposer } from '@/components/features/runs/ClosedTaskComposer';
 import {
   RunComposer,
   WRITE_A_MESSAGE,
 } from '@/components/features/runs/RunComposer';
+import { TEXT_LINK } from '@/components/shared/text-link';
 import { useTaskRuns } from '@/hooks/api/useTaskRuns';
+import type { StationResponseDto } from '@/lib/api';
+import { nonEmpty } from '@/lib/non-empty';
 import { messageRefusal, newestRunAt, stoppable } from '@/lib/run';
+import { taskPath } from '@/lib/task';
+import { teamSectionPath } from '@/lib/team';
 
 type MovedOnFooterProps = {
   slug: string;
   teamId: string;
   taskId: string | undefined;
-  current: { id: string; name: string };
+  current: Pick<StationResponseDto, 'id' | 'name' | 'kind'>;
   station: string;
   onSent?: () => void;
 };
@@ -62,6 +69,8 @@ export function MovedOnFooter({
     );
   }
 
+  const completed = current.kind === 'completed';
+
   return (
     <ClosedTaskComposer
       slug={slug}
@@ -70,7 +79,27 @@ export function MovedOnFooter({
       station={station}
       label={`Message ${station}`}
       placeholder={WRITE_A_MESSAGE}
-      because={`The task has moved to ${current.name}. Messages here reach no one.`}
+      because={
+        completed
+          ? 'This run is finished and the task is completed. Messages here reach no one.'
+          : `The task has moved to ${current.name}. Messages here reach no one.`
+      }
+      next={
+        completed ? (
+          <Link
+            to={teamSectionPath(slug, teamId, 'agent')}
+            className={TEXT_LINK}
+          >
+            Ask the agent for more work
+          </Link>
+        ) : (
+          nonEmpty(taskId) && (
+            <Link to={taskPath(slug, teamId, taskId)} className={TEXT_LINK}>
+              Open the task
+            </Link>
+          )
+        )
+      }
     />
   );
 }

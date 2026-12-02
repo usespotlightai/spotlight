@@ -827,6 +827,65 @@ describe('Run', () => {
       ).toHaveAttribute('aria-disabled', 'true');
     });
 
+    it('says in sight why the text bar takes no message, and offers to open the task (QA R6-41)', () => {
+      taskStation.mockReturnValue(left);
+      conversation.mockReturnValue({
+        ...conversation(),
+        latestRun: {
+          id: 'run_2',
+          progress: null,
+          state: 'queued',
+          yourMessage: 'moved-on',
+        },
+      });
+
+      renderRun();
+
+      expect(
+        screen.getByText(
+          'The task has moved to Review. Messages here reach no one.',
+        ),
+      ).toBeVisible();
+      expect(
+        screen.getByRole('link', { name: 'Open the task' }),
+      ).toHaveAttribute('href', expect.stringMatching(/\/tasks\/task_1$/));
+    });
+
+    it('says a run of a completed task is finished, and offers the agent for more work (QA R6-41)', () => {
+      taskStation.mockReturnValue({
+        ...idle,
+        station: {
+          ...idle.station,
+          id: 'station_done',
+          name: 'Completed',
+          kind: 'completed',
+        },
+      });
+      conversation.mockReturnValue({
+        ...conversation(),
+        latestRun: {
+          id: 'run_2',
+          progress: null,
+          state: 'completed',
+          yourMessage: 'moved-on',
+        },
+      });
+
+      renderRun();
+
+      expect(
+        screen.getByText(
+          'This run is finished and the task is completed. Messages here reach no one.',
+        ),
+      ).toBeVisible();
+      expect(
+        screen.getByRole('link', { name: 'Ask the agent for more work' }),
+      ).toHaveAttribute('href', expect.stringMatching(/\/agent$/));
+      expect(
+        screen.getByRole('textbox', { name: 'Message Implementation' }),
+      ).toHaveAttribute('aria-disabled', 'true');
+    });
+
     it('says nothing about the station the task moved to until its runs load', () => {
       taskStation.mockReturnValue(left);
       runs.mockReturnValue([run({ yourMessage: 'moved-on' })]);
