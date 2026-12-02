@@ -5,7 +5,7 @@ import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Skeleton } from '@/components/shared/skeleton/Skeleton';
 
 describe('LoadingStatus', () => {
-  it('says in text what is loading, and marks the region busy', () => {
+  it('says in text what is loading, without marking the region busy', () => {
     render(
       <LoadingStatus label="Loading the tokens">
         <Skeleton />
@@ -13,7 +13,7 @@ describe('LoadingStatus', () => {
     );
 
     const status = screen.getByRole('status', { name: 'Loading the tokens' });
-    expect(status).toHaveAttribute('aria-busy', 'true');
+    expect(status).not.toHaveAttribute('aria-busy');
     expect(status).toHaveTextContent('Loading the tokens');
   });
 });

@@ -33,7 +33,9 @@ type CrumbLinkProps = {
   children: ReactNode;
 };
 
-/** A linked current crumb (as on an error page) is still the page's H1. */
+const CRUMB_LINK =
+  '-mx-1.5 rounded-md px-1.5 py-0.5 outline-none transition-colors hover:bg-accent';
+
 function CrumbLink({
   to,
   label,
@@ -41,20 +43,25 @@ function CrumbLink({
   heading,
   children,
 }: CrumbLinkProps) {
-  const link = (
-    <Link
-      to={to}
-      title={label}
-      className={cn(
-        className,
-        '-mx-1.5 rounded-md px-1.5 py-0.5 outline-none transition-colors hover:bg-accent',
-      )}
-    >
-      {children}
-    </Link>
-  );
+  if (!heading) {
+    return (
+      <Link to={to} title={label} className={cn(className, CRUMB_LINK)}>
+        {children}
+      </Link>
+    );
+  }
 
-  return heading ? <h1 className={className}>{link}</h1> : link;
+  return (
+    <h1 className={className}>
+      <Link
+        to={to}
+        title={label}
+        className={cn('flex min-w-0 items-center gap-1.5', CRUMB_LINK)}
+      >
+        {children}
+      </Link>
+    </h1>
+  );
 }
 
 type BreadcrumbsProps = {
