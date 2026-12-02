@@ -606,6 +606,11 @@ describe('maintenance of a memory with no effect', () => {
           notePosition: 1,
           authorId: team.owner.value,
           at: new Date(approvedAt + (index + 11) * 60_000),
+          // A message counts against its run once classified as a mistake.
+          verdict: 'pattern',
+          patternKey: 'acronym-api-section',
+          patternSummary: 'Acronym entries leave out the API section.',
+          patternType: 'station',
         });
       }
     }
