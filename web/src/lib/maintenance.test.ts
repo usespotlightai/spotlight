@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
 import { patternOf, viewOf } from '@/lib/insights';
-import { patternIdOfLink, patternPath } from '@/lib/maintenance';
+import {
+  configFixUnappliedOf,
+  patternIdOfLink,
+  patternPath,
+  stateOf,
+} from '@/lib/maintenance';
+import {
+  FIXING_PATTERN_ID,
+  UNAPPLIED_FIX_PATTERN_ID,
+  patternRecords,
+} from '@/mocks/world/patterns';
 
 describe('pattern links', () => {
   it('opens a pattern beside the Patterns tab', () => {
@@ -31,5 +41,34 @@ describe('pattern links', () => {
     );
     expect(patternIdOfLink('insights?tab=cost&pattern=pattern_1')).toBeNull();
     expect(patternIdOfLink('lines/line_1/stations/station_1')).toBeNull();
+  });
+});
+
+describe('a fix that changed the station config', () => {
+  const fixing = () => patternRecords()[FIXING_PATTERN_ID].pattern;
+
+  it('does not read as fixed while the runs have not taken the new config', () => {
+    expect(
+      stateOf({
+        ...fixing(),
+        configFix: {
+          mergedAt: '2026-11-28T10:00:00.000Z',
+          unappliedAt: null,
+        },
+      }),
+    ).toBe('Fixed in the station config, waiting for runs on the new config');
+    expect(stateOf(fixing())).toBe('Fixed, watching for new corrections');
+  });
+
+  it('says why a waiting pattern came back once the runs did not take the new config', () => {
+    const unapplied = patternRecords()[UNAPPLIED_FIX_PATTERN_ID].pattern;
+
+    expect(configFixUnappliedOf(unapplied)).toContain(
+      'but the runs of the station still use the config from before it',
+    );
+    expect(configFixUnappliedOf(unapplied)).toContain(
+      'Apply it and dismiss the pattern, or file the pattern again.',
+    );
+    expect(configFixUnappliedOf(fixing())).toBeNull();
   });
 });

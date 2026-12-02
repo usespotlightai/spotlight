@@ -22,6 +22,7 @@ import {
 import { memoryDraftOf } from '@maintenance/domain/services/memory-draft';
 import { retirementReasonOf } from '@maintenance/domain/services/retirement-reason';
 import { searchHypothesisOf } from '@maintenance/domain/services/search-hypothesis';
+import type { ConfigSource } from '@maintenance/domain/value-objects/config-source';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { PatternRoute } from '@maintenance/domain/value-objects/pattern-route';
 import { filesTasks } from '@maintenance/domain/value-objects/usage-detector';
@@ -33,6 +34,7 @@ interface SearchClaim {
   readonly pattern: Pattern;
   readonly by: UserId;
   readonly at: Date;
+  readonly source: ConfigSource | null;
 }
 
 type Filing =
@@ -67,7 +69,7 @@ export class PatternFiling {
           case 'search':
             return {
               kind: 'claimed',
-              claim: await this.claimedForSearch(pattern, by, now),
+              claim: await this.claimedForSearch(pattern, line, by, now),
             };
           case 'memory':
             return {
@@ -170,7 +172,7 @@ export class PatternFiling {
 
     ensureSlotFree(onLine, line.maxOpen);
 
-    const brief = await this.briefOf(pattern);
+    const brief = await this.briefOf(pattern, line.source);
     const taskId = await this.work.file({
       lineId: pattern.lineId,
       stationId: station.id,
@@ -184,6 +186,7 @@ export class PatternFiling {
 
   private async briefOf(
     pattern: Pattern,
+    source: ConfigSource | null,
   ): Promise<{ title: string; description: string }> {
     const { evidence } = pattern;
 
@@ -198,7 +201,7 @@ export class PatternFiling {
 
       return {
         title: usageMaintenanceTitle(detector, finding),
-        description: usageMaintenanceBrief(detector, finding),
+        description: usageMaintenanceBrief(detector, finding, source),
       };
     }
 
@@ -208,12 +211,13 @@ export class PatternFiling {
 
     return {
       title: maintenanceTitle(pattern),
-      description: maintenanceBrief(pattern, corrections),
+      description: maintenanceBrief(pattern, corrections, source),
     };
   }
 
   private async claimedForSearch(
     pattern: Pattern,
+    line: MaintainedLine,
     by: UserId | null,
     now: Date,
   ): Promise<SearchClaim> {
@@ -226,11 +230,11 @@ export class PatternFiling {
     const claimed = pattern.claimedForSearch(now);
 
     await this.patterns.save(claimed);
-    return { pattern: claimed, by, at: now };
+    return { pattern: claimed, by, at: now, source: line.source };
   }
 
   private async searched(claim: SearchClaim): Promise<Pattern> {
-    const { pattern, by, at } = claim;
+    const { pattern, by, at, source } = claim;
     const outcome = await this.routes
       .search({
         patternId: pattern.id,
@@ -239,7 +243,7 @@ export class PatternFiling {
         lineId: pattern.lineId,
         stationId: pattern.searchedStation,
         requester: by,
-        hypothesis: searchHypothesisOf(pattern),
+        hypothesis: searchHypothesisOf(pattern, source),
       })
       .catch(async (error: unknown) => {
         await this.released(claim);

@@ -102,6 +102,7 @@ const filing = (pattern: Pattern) => {
       needsStation: false,
       station: BUILD,
       stations: [BUILD, REVIEW],
+      source: null,
     }),
   });
   const work = partial<WorkPort>({
@@ -165,6 +166,7 @@ const CHECKS_LINE: MaintainedLine = {
   needsStation: false,
   station: BUILD,
   stations: [BUILD],
+  source: null,
 };
 
 let made = 0;

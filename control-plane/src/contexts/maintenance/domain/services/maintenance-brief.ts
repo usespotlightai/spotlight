@@ -3,6 +3,7 @@ import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { CHECKS_AFTER_HAND_OVER_TASK } from '@maintenance/domain/services/usage-detectors/checks-after-hand-over';
 import { FAILING_TOOL_CALL_TASK } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
 import { RETRY_LOOP_TASK } from '@maintenance/domain/services/usage-detectors/retry-loop';
+import type { ConfigSource } from '@maintenance/domain/value-objects/config-source';
 import type { TaskDetector } from '@maintenance/domain/value-objects/usage-detector';
 import type {
   UsageExample,
@@ -55,6 +56,28 @@ const evidenceOf = (correction: Correction): string => {
     : head;
 };
 
+const terraformOf = (source: ConfigSource | null): string =>
+  source
+    ? `Spotlight takes it from Terraform: \`${source.path}\` in the \`${source.repository}\` repository, and the files that it uses, such as skills and prompts.`
+    : 'Spotlight takes it from the Terraform of the team. The line does not say which repository and file have it.';
+
+/** Where the live config of the line's stations is, and what to do when the fix is a change to it. Both briefs have it, so that a fix of the config does not land in a copy that no run reads. */
+const stationConfigSection = (source: ConfigSource | null): string =>
+  [
+    '## Station config',
+    [
+      `The config of the stations on this line is not read from the code that you work on. It is each station's prompt, skills, tools and harness, and the setup of the line's repositories. ${terraformOf(source)} A change to it reaches the runs only when a person applies that Terraform.`,
+      'A copy of a skill, a prompt or a tool config in the code repository does not change a station. A change on a branch that Terraform does not apply does not change it either.',
+      'If the fix is a change to the station config, you cannot make it from here. Make no change in the repository. Put the task to a person with `spotlight handover --next review`, and give the exact change in your note: the file, the block or the skill, and the new text or value.',
+    ].join('\n'),
+  ].join('\n\n');
+
+/** A fix that works only after something else happens is not done. Code Review reads the same task description, so it has the same rule to send such a change to a person. */
+const TAKES_EFFECT_WHEN_MERGED = [
+  'The change must work when it merges. A change that works only after something else happens, such as a Terraform apply, a merge to another branch or a step by a person, is not done. Put the task to a person, and say what they must do.',
+  'If you review this task: when the change or its hand-over note says that it takes effect only after something else happens, do not pass it. Put the task to a person, and say what must happen.',
+].join('\n');
+
 interface UsageTask {
   readonly title: string;
   readonly quotes: string;
@@ -90,6 +113,7 @@ const exampleOf = (example: UsageExample): string => {
 export const usageMaintenanceBrief = (
   detector: TaskDetector,
   finding: UsageFinding,
+  source: ConfigSource | null,
 ): string => {
   const task = USAGE_TASKS[detector];
 
@@ -105,14 +129,17 @@ export const usageMaintenanceBrief = (
       : []),
     '## What to change',
     task.change.join('\n'),
+    stationConfigSection(source),
     '## Done when',
     task.doneWhen.join('\n'),
+    TAKES_EFFECT_WHEN_MERGED,
   ].join('\n\n');
 };
 
 export const maintenanceBrief = (
   pattern: Pattern,
   corrections: readonly Correction[],
+  source: ConfigSource | null,
 ): string =>
   [
     `People corrected the agents on this line ${pattern.tally.seen} times on ${pattern.tally.tasks} tasks for the same thing:`,
@@ -127,9 +154,11 @@ export const maintenanceBrief = (
       '2. A change to the code that removes the cause: a helper, a safer default or a clearer interface.',
       '3. Documentation in the repository, only when neither of the above is possible.',
     ].join('\n'),
+    stationConfigSection(source),
     '## Done when',
     [
       'Run `spotlight maintenance check -- <command>` with the check you added. It replays the corrected history and reports, for each correction, whether the check caught the mistake.',
       'The change is done when the check catches the corrections it can, flags nothing outside them, and passes on the current code.',
     ].join('\n'),
+    TAKES_EFFECT_WHEN_MERGED,
   ].join('\n\n');

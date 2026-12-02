@@ -1,6 +1,7 @@
 import type { RoutesPort } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
@@ -22,6 +23,7 @@ export class FollowThrough implements PendingJobsPort {
     private readonly recording: RecordCorrections,
     private readonly work: WorkPort,
     private readonly routes: RoutesPort,
+    private readonly configs: StationConfigChecks,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
@@ -51,8 +53,10 @@ export class FollowThrough implements PendingJobsPort {
       { url: input.pullRequest, merged: input.merged, closed: true },
     ];
 
+    const changesConfig = await this.changesConfig(taskId, pullRequests);
+
     await this.changed(taskId, (pattern, now) =>
-      pattern.followed(pullRequests, now),
+      pattern.followed(pullRequests, now, changesConfig),
     );
   }
 
@@ -85,12 +89,41 @@ export class FollowThrough implements PendingJobsPort {
     this.#sweptAt = now;
 
     for (const pattern of await this.patterns.fixing()) {
-      const next = (await this.searchEnded(pattern)).quiet(now);
+      // The config of a fix is read before the pattern counts as resolved, so that a fix that did not reach the runs does not resolve it.
+      const next = (
+        await this.configRead(await this.searchEnded(pattern), now)
+      ).quiet(now);
 
       if (next !== pattern) {
         await this.savedUnlessChanged(next);
       }
     }
+  }
+
+  // Read before the transaction, since it asks GitHub: whether the fix that merges now changed files of the line's station config.
+  private async changesConfig(
+    taskId: TaskId,
+    pullRequests: readonly { url: string; merged: boolean }[],
+  ): Promise<boolean> {
+    const pattern = await this.patterns.fixedIn(taskId);
+
+    return pattern?.state === 'filed'
+      ? this.configs.changesConfig(
+          pattern,
+          pullRequests.filter((each) => each.merged).map((each) => each.url),
+        )
+      : false;
+  }
+
+  private async configRead(pattern: Pattern, now: Date): Promise<Pattern> {
+    const mergedAt = pattern.configFix?.mergedAt;
+
+    return pattern.checksConfigFix && mergedAt
+      ? pattern.stationConfigRead(
+          await this.configs.read(pattern, mergedAt, now),
+          now,
+        )
+      : pattern;
   }
 
   private async searchEnded(pattern: Pattern): Promise<Pattern> {

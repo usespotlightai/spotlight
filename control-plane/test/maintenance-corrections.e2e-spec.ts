@@ -377,6 +377,7 @@ beforeAll(async () => {
     needsStation: false,
     station: build,
     stations: [build],
+    source: null,
   };
   recording = app.get(RecordCorrections);
   grouping = app.get(GroupCorrections);

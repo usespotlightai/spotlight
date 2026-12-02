@@ -309,6 +309,13 @@
       "when": 1796176620800,
       "tag": "20261202015700_pattern_search_end",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796200142661,
+      "tag": "20261202082902_pattern_config_fix",
+      "breakpoints": true
     }
   ]
 }

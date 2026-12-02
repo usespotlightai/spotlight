@@ -58,6 +58,7 @@ const pattern = (
   surfacedAt: '2026-11-27T10:00:00.000Z',
   fixingSince: null,
   searchEnd: null,
+  configFix: null,
   dismissedUntil: null,
   route: null,
   filesTo: FILES_TO[over.type ?? 'codebase'],
@@ -88,6 +89,7 @@ const usage = (
   surfacedAt: '2026-11-27T11:00:00.000Z',
   fixingSince: null,
   searchEnd: null,
+  configFix: null,
   dismissedUntil: null,
   route: null,
   filesTo: 'search',
@@ -478,6 +480,27 @@ describe('PatternReview', () => {
     expect(
       screen.getByRole('button', { name: 'Search the station again' }),
     ).toHaveAttribute('data-variant', 'outline');
+  });
+
+  it('says that a merged fix did not change the station, and offers filing again only as a secondary action', () => {
+    showing(
+      pattern({
+        configFix: {
+          mergedAt: '2026-11-28T10:00:00.000Z',
+          unappliedAt: '2026-12-01T10:00:00.000Z',
+        },
+      }),
+    );
+
+    expect(
+      screen.getByText(
+        /^The fix merged on Nov 28 and changed the station config files, but the runs of the station still use the config from before it\. The change reaches the runs only when a person applies the Terraform of the line\./,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'File a task' })).toHaveAttribute(
+      'data-variant',
+      'outline',
+    );
   });
 
   it('links a filed pattern to its maintenance task and offers no choice', () => {

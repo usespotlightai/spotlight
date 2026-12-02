@@ -5,7 +5,8 @@ import {
   type Pattern,
   fileLabelOf,
   type PatternDecision as Decision,
-  searchEndedOf,
+  backWithoutChangeOf,
+  configFixUnappliedOf,
   waitsForTeam,
 } from '@/lib/maintenance';
 
@@ -23,6 +24,23 @@ type PatternDecisionProps = {
   link?: PatternLink;
 };
 
+// Why the pattern is back with no change to the station. With a link, the notice says why a search ended, so only an unapplied fix shows.
+function BackWithoutChange({
+  pattern,
+  linked,
+}: {
+  pattern: Pattern;
+  linked: boolean;
+}) {
+  const note = linked
+    ? configFixUnappliedOf(pattern)
+    : backWithoutChangeOf(pattern);
+
+  return note === null ? null : (
+    <p className="text-muted-foreground text-sm">{note}</p>
+  );
+}
+
 export function PatternDecision({
   pattern,
   blocked,
@@ -31,9 +49,8 @@ export function PatternDecision({
   link,
 }: PatternDecisionProps) {
   const waits = waitsForTeam(pattern);
-  const searchEnded = searchEndedOf(pattern);
-  // One primary action: filing, while the pattern waits and its last search did not just end without a change; else the link.
-  const filesFirst = waits && searchEnded === null;
+  // One primary action: filing, while the pattern waits and its last search or fix did not just end without a change to the station; else the link.
+  const filesFirst = waits && backWithoutChangeOf(pattern) === null;
 
   if (!waits && link === undefined) {
     return null;
@@ -70,9 +87,7 @@ export function PatternDecision({
 
   return (
     <div className="flex flex-col gap-3">
-      {searchEnded !== null && link === undefined && (
-        <p className="text-muted-foreground text-sm">{searchEnded}</p>
-      )}
+      <BackWithoutChange pattern={pattern} linked={link !== undefined} />
       <div className="flex flex-wrap items-center gap-2">
         {filesFirst ? (
           <>

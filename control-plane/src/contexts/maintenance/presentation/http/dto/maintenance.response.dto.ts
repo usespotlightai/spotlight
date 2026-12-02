@@ -11,6 +11,7 @@ import type {
   PatternFromUsageDetailDto,
   PatternFromUsageDto,
   PatternRouteDto,
+  PatternConfigFixDto,
   PatternSearchEndDto,
   RateChangeDto,
   UsageFindingDto,
@@ -79,6 +80,28 @@ class PatternSearchEndResponseDto {
   constructor(end: PatternSearchEndDto) {
     this.at = end.at;
     this.reason = end.reason;
+  }
+}
+
+class PatternConfigFixResponseDto {
+  @ApiProperty({
+    example: '2026-12-02T03:26:17.052Z',
+    description: 'When the fix merged',
+  })
+  readonly mergedAt: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '2026-12-05T03:30:00.000Z',
+    description:
+      'When Spotlight found that the runs of the station still used the config from before the fix. Null while Spotlight still checks',
+  })
+  readonly unappliedAt: string | null;
+
+  constructor(fix: PatternConfigFixDto) {
+    this.mergedAt = fix.mergedAt;
+    this.unappliedAt = fix.unappliedAt;
   }
 }
 
@@ -271,6 +294,14 @@ class PatternBaseResponseDto {
   })
   readonly searchEnd: PatternSearchEndResponseDto | null;
 
+  @ApiProperty({
+    type: PatternConfigFixResponseDto,
+    nullable: true,
+    description:
+      'A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team',
+  })
+  readonly configFix: PatternConfigFixResponseDto | null;
+
   @ApiProperty({ type: String, nullable: true })
   readonly dismissedUntil: string | null;
 
@@ -306,6 +337,9 @@ class PatternBaseResponseDto {
     this.fixingSince = pattern.fixingSince;
     this.searchEnd = pattern.searchEnd
       ? new PatternSearchEndResponseDto(pattern.searchEnd)
+      : null;
+    this.configFix = pattern.configFix
+      ? new PatternConfigFixResponseDto(pattern.configFix)
       : null;
     this.dismissedUntil = pattern.dismissedUntil;
     this.route = pattern.route

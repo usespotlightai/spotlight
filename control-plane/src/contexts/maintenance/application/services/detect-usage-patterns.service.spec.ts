@@ -89,6 +89,7 @@ const LINE: MaintainedLine = {
   needsStation: false,
   station: BUILD,
   stations: [BUILD, REVIEW],
+  source: null,
 };
 
 let made = 0;
