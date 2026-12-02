@@ -30,8 +30,6 @@ export function WorkspaceSidebar({
 }: WorkspaceSidebarProps) {
   const { data: waiting } = useInbox(slug);
   const unseen = unreadCountOf(waiting ?? []);
-  // "new", as an inbox row says "3 new": this counts unread things, not the
-  // open items that the Open section of the inbox counts.
   const unread = unseen > 0 ? `${unseen} new` : undefined;
 
   return (
