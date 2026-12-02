@@ -19,14 +19,14 @@ const COMMAND = new RecordHistoryCheckCommand('run_1', 'runner_1', 'npm test', [
   },
 ]);
 
-const handlerWith = (conflicts: number, trial = false) => {
+const handlerWith = (conflicts: number, replayedAsOf: Date | null = null) => {
   const read = aFiledPattern('pattern_1', AT);
   const latest = aFiledPattern('pattern_1', AT);
   const saved: Pattern[] = [];
   let refused = 0;
   const handler = new RecordHistoryCheckHandler(
     partial<CheckedRuns>({
-      held: async () => ({ pattern: read, setups: new Map(), trial }),
+      held: async () => ({ pattern: read, setups: new Map(), replayedAsOf }),
     }),
     partial<PatternRepository>({
       find: async () => latest,
@@ -56,7 +56,7 @@ describe('recording a history check', () => {
   });
 
   it('tallies a replay’s check without recording it on the pattern', async () => {
-    const { handler, saved } = handlerWith(0, true);
+    const { handler, saved } = handlerWith(0, AT);
 
     await expect(handler.execute(COMMAND)).resolves.toMatchObject({
       caught: 1,
@@ -65,7 +65,7 @@ describe('recording a history check', () => {
   });
 
   it('refuses a replay’s check about another pattern’s correction', async () => {
-    const { handler } = handlerWith(0, true);
+    const { handler } = handlerWith(0, AT);
 
     await expect(
       handler.execute(

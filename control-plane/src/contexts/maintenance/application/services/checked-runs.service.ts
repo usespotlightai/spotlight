@@ -8,7 +8,7 @@ import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 export interface CheckedRun {
   readonly pattern: Pattern;
   readonly setups: ReadonlyMap<string, string>;
-  readonly trial: boolean;
+  readonly replayedAsOf: Date | null;
 }
 
 export class CheckedRuns {
@@ -27,6 +27,6 @@ export class CheckedRuns {
       throw new UnknownRunError(runId);
     }
 
-    return { pattern, setups: run.setups, trial: run.trial };
+    return { pattern, setups: run.setups, replayedAsOf: run.replayedAsOf };
   }
 }

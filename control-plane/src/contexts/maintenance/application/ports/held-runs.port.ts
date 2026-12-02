@@ -9,8 +9,7 @@ export interface HeldRun {
   readonly runId: RunId;
   readonly teamId: TeamId;
   readonly taskId: TaskId | null;
-  // A replay: taskId is the task it replays.
-  readonly trial: boolean;
+  readonly replayedAsOf: Date | null;
   readonly setups: ReadonlyMap<string, string>;
 }
 

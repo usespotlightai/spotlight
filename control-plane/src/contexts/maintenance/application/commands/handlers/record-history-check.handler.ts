@@ -27,7 +27,7 @@ export class RecordHistoryCheckHandler implements CommandHandlerPort<
 
   async execute(command: RecordHistoryCheckCommand): Promise<CheckTally> {
     try {
-      const { pattern, trial } = await this.runs.held(
+      const { pattern, replayedAsOf } = await this.runs.held(
         command.runId,
         command.runnerId,
       );
@@ -42,8 +42,8 @@ export class RecordHistoryCheckHandler implements CommandHandlerPort<
         })),
       });
 
-      if (trial) {
-        pattern.assertReplayCheck(check);
+      if (replayedAsOf) {
+        pattern.assertReplayCheck(check, replayedAsOf);
       } else {
         await this.savedOnLatest(pattern, check);
       }

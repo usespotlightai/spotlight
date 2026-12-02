@@ -25,6 +25,7 @@ const heldAs = (leased: Partial<LeasedRunLookup> | null) =>
           taskId: null,
           replayedTaskId: null,
           trial: false,
+          asOf: null,
           ...leased,
         }),
       run: async () =>
@@ -37,18 +38,20 @@ describe('HeldRuns', () => {
     const held = await heldAs({ taskId: TaskId.of('task_1') });
 
     expect(held?.taskId?.value).toBe('task_1');
-    expect(held?.trial).toBe(false);
+    expect(held?.replayedAsOf).toBeNull();
     expect(held?.setups.get('web')).toBe('npm ci');
   });
 
-  it('holds a replay for the task it replays, as a trial', async () => {
+  it('holds a replay for the task it replays, as of when its original started', async () => {
+    const asOf = new Date('2026-11-29T23:21:28.858Z');
     const held = await heldAs({
       replayedTaskId: TaskId.of('task_1'),
       trial: true,
+      asOf,
     });
 
     expect(held?.taskId?.value).toBe('task_1');
-    expect(held?.trial).toBe(true);
+    expect(held?.replayedAsOf).toEqual(asOf);
   });
 
   it('holds no run the runner does not lease', async () => {

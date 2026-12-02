@@ -492,8 +492,9 @@ describe('a pattern from corrections', () => {
     expect(() => pattern.checked(check)).toThrow(InvalidPatternError);
   });
 
-  it('takes a replay’s check of its own corrections in any state, without keeping it', () => {
-    const pattern = surfaced();
+  it('takes a replay’s check of the corrections it had then, in any state, without keeping it', () => {
+    const later = member('task_3', at(2));
+    const pattern = surfaced().joined(later, true);
     const check = (correctionId: CorrectionId) =>
       HistoryCheck.of({
         command: 'npm run lint',
@@ -504,11 +505,15 @@ describe('a pattern from corrections', () => {
       });
 
     expect(() =>
-      pattern.assertReplayCheck(check(pattern.members[0].correctionId)),
+      pattern.assertReplayCheck(check(pattern.members[0].correctionId), at(1)),
     ).not.toThrow();
     expect(pattern.historyCheck).toBeNull();
+    expect(pattern.membersAsOf(at(1))).toHaveLength(3);
     expect(() =>
-      pattern.assertReplayCheck(check(CorrectionId.of('elsewhere'))),
+      pattern.assertReplayCheck(check(later.correctionId), at(1)),
+    ).toThrow(InvalidPatternError);
+    expect(() =>
+      pattern.assertReplayCheck(check(CorrectionId.of('elsewhere')), at(3)),
     ).toThrow(InvalidPatternError);
   });
 
@@ -1276,6 +1281,7 @@ describe('a pattern from usage', () => {
             },
           ],
         }),
+        NOW,
       ),
     ).toThrow(InvalidPatternError);
   });
