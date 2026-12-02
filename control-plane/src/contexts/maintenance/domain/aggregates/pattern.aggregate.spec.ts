@@ -90,6 +90,12 @@ describe('a pattern from corrections', () => {
     expect(kinds(ready)).toEqual(['pattern.surfaced']);
   });
 
+  it('has surfaced to the team once it stops only watching, and stays so', () => {
+    expect(started().hasSurfaced).toBe(false);
+    expect(surfaced().hasSurfaced).toBe(true);
+    expect(surfaced().filed(TASK_ROUTE, NOW).hasSurfaced).toBe(true);
+  });
+
   it('does not count corrections older than its window', () => {
     const old = member('task_1', at(-1 - READY_WITHIN_MS / DAY_MS));
     const pattern = started(old)
