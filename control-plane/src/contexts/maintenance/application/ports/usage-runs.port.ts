@@ -21,6 +21,14 @@ export interface LatestRunsRead {
   readonly unlabelled: UnlabelledUsageRuns;
 }
 
+export interface RunsBeforeRead {
+  readonly count: number;
+  readonly kept: UsageRunsKept;
+  readonly from: Date;
+  readonly before: Date;
+  readonly setups: readonly string[];
+}
+
 export interface RunsAfterRead {
   readonly count: number;
   readonly kept: UsageRunsKept;
@@ -35,6 +43,11 @@ export interface UsageRunsPort {
   latest(
     place: UsageRunsPlace,
     read: LatestRunsRead,
+  ): Promise<readonly UsageRun[]>;
+
+  lastBefore(
+    place: UsageRunsPlace,
+    read: RunsBeforeRead,
   ): Promise<readonly UsageRun[]>;
 
   firstAfter(
