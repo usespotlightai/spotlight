@@ -1,4 +1,5 @@
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
+import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import {
   inStartOrder,
   tasksOf,
@@ -75,8 +76,8 @@ const findingOf = (input: {
     subject: skill,
     proposal: null,
     summary: input.afterFix
-      ? `${station.name} still had the skill ${skill} on ${runs.length} runs in a row after the fix, and none of them read it`
-      : `${station.name} had the skill ${skill} on ${runs.length} runs in a row, and none of them read it`,
+      ? `${station.name} still had the skill ${skill} on ${counted(runs.length, 'run', 'runs')} in a row after the fix, and none of them read it`
+      : `${station.name} had the skill ${skill} on ${counted(runs.length, 'run', 'runs')} in a row, and none of them read it`,
     measure: {
       value: runs.length,
       threshold: EVIDENCE.runs,

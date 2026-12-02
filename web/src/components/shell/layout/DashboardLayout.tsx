@@ -358,6 +358,7 @@ function PaneColumn({
       >
         <section
           data-slot="pane"
+          role={main ? 'main' : undefined}
           tabIndex={-1}
           data-focused={(focused && !cramped) || undefined}
           data-collapsing={collapsing || undefined}

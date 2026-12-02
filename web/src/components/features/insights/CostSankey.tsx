@@ -186,6 +186,7 @@ function SankeyChart({
     >
       {width > 0 && (
         <Sankey
+          title="Where the spend goes"
           width={width}
           height={COST_SANKEY_HEIGHT}
           data={{ nodes: shown.nodes, links: shown.links }}

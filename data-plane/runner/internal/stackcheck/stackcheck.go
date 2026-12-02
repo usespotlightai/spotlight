@@ -251,7 +251,7 @@ func (o Options) step(
 		return protocol.CheckStepResult{
 			Step:       step.ID,
 			Passed:     false,
-			Output:     shell.Tail(output),
+			Output:     shell.Excerpt(output),
 			DurationMs: time.Since(started).Milliseconds(),
 		}
 	}
@@ -298,7 +298,7 @@ func (o Options) step(
 	return protocol.CheckStepResult{
 		Step:       step.ID,
 		Passed:     err == nil,
-		Output:     shell.Tail(output) + warning,
+		Output:     shell.Excerpt(output) + warning,
 		DurationMs: time.Since(started).Milliseconds(),
 	}, true
 }

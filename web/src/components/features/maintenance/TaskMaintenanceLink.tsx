@@ -1,5 +1,6 @@
 import { Repeat } from 'lucide-react';
 
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useTaskMaintenance } from '@/hooks/api/useMaintenance';
@@ -25,10 +26,10 @@ export function TaskMaintenanceLink({
 
   if (loading(found)) {
     return (
-      <div role="status" aria-label="Loading the pattern" className={ROW}>
+      <LoadingStatus label="Loading the pattern" className={ROW}>
         <Repeat className="size-4 text-muted-foreground" aria-hidden />
         <SkeletonLine className="w-40" />
-      </div>
+      </LoadingStatus>
     );
   }
 

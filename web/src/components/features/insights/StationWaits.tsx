@@ -94,6 +94,7 @@ export function StationWaits({
           <div {...cursor.area}>
             <ResponsiveChart height={rows.length * WAIT_ROW_HEIGHT + 16}>
               <BarChart
+                title="Where tasks wait"
                 data={rows}
                 layout="vertical"
                 barSize={12}

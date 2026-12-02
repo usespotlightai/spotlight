@@ -120,6 +120,10 @@ import {
 import type { ArchiveReferencesPort } from '@runs/application/ports/archive-references.port';
 import { ARCHIVE_REFERENCES } from '@runs/application/ports/archive-references.port';
 import {
+  AWAITING_PROVISION,
+  type AwaitingProvisionPort,
+} from '@runs/application/ports/awaiting-provision.port';
+import {
   CONTENT_HASH,
   type ContentHashPort,
 } from '@runs/application/ports/content-hash.port';
@@ -327,6 +331,7 @@ import { DrizzleRunUsages } from '@runs/infrastructure/persistence/drizzle/ledge
 import { DrizzleRunWaits } from '@runs/infrastructure/persistence/drizzle/ledgers/run-waits.ledger';
 import { DrizzleSnapshotRemovals } from '@runs/infrastructure/persistence/drizzle/ledgers/snapshot-removals.ledger';
 import { DrizzleArchiveReferences } from '@runs/infrastructure/persistence/drizzle/readers/archive-references.reader';
+import { DrizzleAwaitingProvision } from '@runs/infrastructure/persistence/drizzle/readers/awaiting-provision.reader';
 import { DrizzleQueuedPlacements } from '@runs/infrastructure/persistence/drizzle/readers/queued-placements.reader';
 import { DrizzleRunFactsReader } from '@runs/infrastructure/persistence/drizzle/readers/run-facts.reader';
 import { DrizzleRunJournalEntryReader } from '@runs/infrastructure/persistence/drizzle/readers/run-journal-entry.reader';
@@ -1099,6 +1104,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
   ]),
 
   { provide: QUEUED_PLACEMENTS, useClass: DrizzleQueuedPlacements },
+  { provide: AWAITING_PROVISION, useClass: DrizzleAwaitingProvision },
   {
     provide: QUEUED_WORK,
     inject: [QUEUED_PLACEMENTS],
@@ -1132,6 +1138,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     provide: ProvisionWork,
     inject: [
       RUN_REPOSITORY,
+      AWAITING_PROVISION,
       REVIEW_WORK_PROVISIONING,
       RUNNER_POOLS,
       RUNNERS,
@@ -1144,6 +1151,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     ],
     useFactory: (
       runs: RunRepository,
+      awaitingRuns: AwaitingProvisionPort,
       checks: ReviewWorkProvisioningPort,
       pools: RunnerPoolsPort,
       runners: RunnersPort,
@@ -1156,6 +1164,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     ) =>
       new ProvisionWork(
         runs,
+        awaitingRuns,
         checks,
         pools,
         runners,

@@ -8,6 +8,7 @@ import { ComposerFooter } from '@/components/shared/ComposerFooter';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ShowMore } from '@/components/shared/ShowMore';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { THREAD_COLUMN } from '@/components/shared/thread-column';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { usePrefetchChatJournal } from '@/hooks/api/useChatJournal';
@@ -48,9 +49,11 @@ export function AgentChats({ slug, teamId }: AgentChatsProps) {
       <ScrollArea className="min-h-16 flex-1" contentClassName="min-h-full">
         <div className={cn(THREAD_COLUMN, 'flex flex-col')}>
           {loading(chats) && (
-            <ol role="status" aria-label="Loading the chats" className={LIST}>
-              <ChatRowSkeleton />
-            </ol>
+            <LoadingStatus label="Loading the chats">
+              <ol className={LIST}>
+                <ChatRowSkeleton />
+              </ol>
+            </LoadingStatus>
           )}
 
           {failed(chats) && (

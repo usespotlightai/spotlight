@@ -5,6 +5,7 @@ import { MAINTENANCE_TILES } from '@/components/features/maintenance/maintenance
 import { MaintenanceTiles } from '@/components/features/maintenance/MaintenanceTiles';
 import { PatternTable } from '@/components/features/maintenance/PatternTable';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { useLineMaintenance } from '@/hooks/api/useMaintenance';
 import {
   listedPatterns,
@@ -32,9 +33,8 @@ export function LinePatterns({
   if (loading(found)) {
     return (
       <InsightsSection title={name}>
-        <div
-          role="status"
-          aria-label={`Loading the patterns on ${name}`}
+        <LoadingStatus
+          label={`Loading the patterns on ${name} `}
           className="flex flex-col gap-10"
         >
           <InsightsTilesSkeleton
@@ -46,7 +46,7 @@ export function LinePatterns({
             headers={PATTERN_HEADINGS.map((heading) => heading.label)}
             rows={1}
           />
-        </div>
+        </LoadingStatus>
       </InsightsSection>
     );
   }

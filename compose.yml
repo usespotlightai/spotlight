@@ -76,7 +76,7 @@ services:
     build:
       context: .
       dockerfile: .docker/control-plane/Dockerfile
-      target: migrate
+      target: migrate-development
     environment: *control-plane-env
     depends_on:
       db:
