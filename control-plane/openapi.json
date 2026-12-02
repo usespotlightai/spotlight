@@ -36641,7 +36641,7 @@
             "enum": [
               "corrections"
             ],
-            "description": "People corrected the agents for the same thing"
+            "description": "People or reviewing agents corrected the agents for the same thing"
           },
           "historyCheck": {
             "nullable": true,
@@ -36654,7 +36654,7 @@
           },
           "fix": {
             "nullable": true,
-            "description": "How often people corrected this in the 30 days before the fix against since, per run at its stations",
+            "description": "How often people or reviewing agents corrected this in the 30 days before the fix against since, per run at its stations",
             "type": "object",
             "allOf": [
               {
@@ -36694,7 +36694,8 @@
           "held",
           "review-comment",
           "push",
-          "revert"
+          "revert",
+          "agent-review"
         ]
       },
       "CorrectionCheckOutcome": {
