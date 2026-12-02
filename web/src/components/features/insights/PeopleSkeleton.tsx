@@ -9,7 +9,7 @@ import { PEOPLE_HEADINGS } from '@/lib/insights';
 import type { TileBones } from '@/lib/insights-tiles';
 
 const LOAD: readonly TileBones[] = [
-  { label: 'Asks per task', delta: true, detail: true },
+  { label: 'Conversations per task', delta: true, detail: true },
   { label: 'Time to answer', delta: true, detail: true },
   { label: 'Sent-back rate', delta: true, detail: true },
   { label: 'Dismissed', delta: true },

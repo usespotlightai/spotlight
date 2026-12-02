@@ -809,6 +809,8 @@ describe('TeamInsights', () => {
 
     showing('?tab=people');
 
+    expect(screen.getByText('Conversations per task')).toBeInTheDocument();
+    expect(screen.queryByText('Asks per task')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: '2.0' })).toHaveAttribute(
       'href',
       '/w/acme/team/team_1/insights?tab=traces&asked=true',
