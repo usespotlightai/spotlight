@@ -304,6 +304,7 @@ export class DrizzleChatReader implements ChatReaderPort {
                 ...proposal,
                 blockedBy: proposal.blockedBy ?? [],
                 blockedByTasks: proposal.blockedByTasks ?? [],
+                replacedBy: proposal.replacedBy ?? null,
               },
               (position) => {
                 const earlier = messages.find(

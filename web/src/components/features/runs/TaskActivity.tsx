@@ -10,7 +10,11 @@ import { useTaskRuns } from '@/hooks/api/useTaskRuns';
 import type { TaskHoldResponseDto } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
 import { runPath } from '@/lib/run';
-import { type TaskProposal, waitedForIn } from '@/lib/task-proposal';
+import {
+  replacementIn,
+  type TaskProposal,
+  waitedForIn,
+} from '@/lib/task-proposal';
 
 type TaskActivityProps = {
   slug: string | undefined;
@@ -60,6 +64,7 @@ export function TaskActivity({
           taskId={taskId}
           entry={entry}
           blockerTitles={waitedForIn(proposals, entry)}
+          replacement={replacementIn(proposals, entry)}
           awaiting={awaiting}
         />
       </li>

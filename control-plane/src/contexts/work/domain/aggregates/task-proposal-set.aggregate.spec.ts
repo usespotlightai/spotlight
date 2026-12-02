@@ -135,6 +135,7 @@ describe('TaskProposalSet', () => {
 
     expect(set.entryOf(1).proposal.state).toBe('replaced');
     expect(set.entryOf(2).proposal.state).toBe('replaced');
+    expect(set.entryOf(1).proposal.replacedBy?.value).toBe(set.entries.length);
     expect(set.openOf(RUN)).toBe(0);
     expect(set.openOf(NEXT_RUN)).toBe(1);
     expect(set.pullEvents().slice(2)).toEqual([
