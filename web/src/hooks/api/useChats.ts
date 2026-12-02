@@ -27,10 +27,11 @@ export const searchedChatsQuery = (
 > =>
   queryOptions({
     queryKey: chatKeys.searched(teamId, search),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const { data } = await listChats({
         path: { teamId },
         query: { search, limit: SEARCHED_AT_MOST },
+        signal,
         throwOnError: true,
       });
       return data.items;

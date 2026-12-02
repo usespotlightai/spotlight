@@ -51,10 +51,11 @@ export const searchedPatternsQuery = (
 > =>
   queryOptions({
     queryKey: maintenanceKeys.searched(teamId, search),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const { data } = await searchTeamPatterns({
         path: { teamId },
         query: { search },
+        signal,
         throwOnError: true,
       });
       return data.slice(0, SEARCHED_AT_MOST);

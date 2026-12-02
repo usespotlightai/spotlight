@@ -28,10 +28,11 @@ export const searchedTeamRunsQuery = (
 ): SharedQuery<TeamRunResponseDto[], ReturnType<typeof teamRunKeys.searched>> =>
   queryOptions({
     queryKey: teamRunKeys.searched(teamId, search),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const { data } = await listTeamRuns({
         path: { teamId },
         query: { search, limit: SEARCHED_AT_MOST },
+        signal,
         throwOnError: true,
       });
       return data.items;

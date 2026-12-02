@@ -32,10 +32,11 @@ export const searchedMemoriesQuery = (
 > =>
   queryOptions({
     queryKey: teamMemoryKeys.searched(teamId, search),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const { data } = await listTeamMemories({
         path: { teamId },
         query: { status: 'active', search },
+        signal,
         throwOnError: true,
       });
       return data.slice(0, SEARCHED_AT_MOST);
