@@ -55,6 +55,8 @@ describe('BuiltInSkillFiles', () => {
       'the way the repository titles its pull requests',
     );
     expect(instructions).toContain('CONTRIBUTING.md');
+    expect(instructions).toContain('git log --no-merges');
+    expect(instructions).not.toContain('<what it does>');
   });
 
   it('says how to write a handover note, and leaves what a run must do to its briefing', () => {

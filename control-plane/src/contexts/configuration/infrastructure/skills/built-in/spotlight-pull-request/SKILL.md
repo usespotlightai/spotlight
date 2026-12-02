@@ -8,7 +8,7 @@ description: Open a pull request for the branch this task was worked on, or chan
 Run this, from anywhere in the workspace:
 
 ```
-spotlight tools call pull-request --title "<what it does>" --body "<the detail>"
+spotlight tools call pull-request --title "<a title in the repository's form>" --body "<the detail>"
 ```
 
 Spotlight opens it for the branch this task was worked on, and answers with
@@ -18,10 +18,10 @@ not need to: what it takes to open one never leaves Spotlight.
 Title it the way the repository titles its pull requests, not with the
 task's title. Where the repository writes down how, in CONTRIBUTING.md,
 AGENTS.md or CLAUDE.md, follow that. Otherwise, read the subjects of the last
-commits on the base branch, and use the same form:
+commits on the base branch, leaving out merge commits, and use the same form:
 
 ```
-git log --format=%s -15 refs/spotlight/base-branch
+git log --no-merges --format=%s -15 refs/spotlight/base-branch
 ```
 
 A long body is easier piped in, as `spotlight tools call pull-request --title "…" < body.md`.
