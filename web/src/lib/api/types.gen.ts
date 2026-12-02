@@ -3346,6 +3346,10 @@ export type NoteMoveResponseDto = {
    * The person who moved the task, when a person did
    */
   person: InboxAuthorResponseDto | null;
+  /**
+   * The reason given for the move, where one was given
+   */
+  why: string | null;
 };
 
 export type NoteResponseDto = {

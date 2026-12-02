@@ -1,5 +1,6 @@
 import { plainPreview } from '@/components/features/inbox/plainPreview';
 import type { FoldedVisit, Note } from '@/lib/inbox';
+import { nonEmpty } from '@/lib/non-empty';
 import { movedBy, movedTo } from '@/lib/task-move';
 
 export type PlacedVisits = {
@@ -10,9 +11,12 @@ export type PlacedVisits = {
 const firstLineOf = (body: string): string =>
   plainPreview(body.split('\n').find((line) => line.trim() !== '') ?? '');
 
+const withReason = (move: NonNullable<Note['move']>): string =>
+  nonEmpty(move.why) ? `${movedTo(move)}: ${move.why}` : movedTo(move);
+
 const previewOfNote = (note: Note): string =>
   note.move && movedBy(note.move) !== null
-    ? movedTo(note.move)
+    ? withReason(note.move)
     : firstLineOf(note.body);
 
 export const previewOf = (visit: FoldedVisit): string =>

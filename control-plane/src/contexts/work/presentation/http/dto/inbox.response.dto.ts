@@ -393,6 +393,14 @@ export class NoteMoveResponseDto {
   })
   readonly person: InboxAuthorResponseDto | null;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Wrong image.',
+    description: 'The reason given for the move, where one was given',
+  })
+  readonly why: string | null;
+
   constructor(move: NoteMoveDto) {
     this.station = move.station;
     this.by = move.by;
@@ -403,6 +411,7 @@ export class NoteMoveResponseDto {
           move.person.image,
         )
       : null;
+    this.why = move.why;
   }
 }
 

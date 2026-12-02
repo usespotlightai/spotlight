@@ -76,6 +76,7 @@ interface InboxMove {
   readonly station: string | null;
   readonly by: MoveMaker;
   readonly person: InboxAuthor | null;
+  readonly why: string | null;
 }
 
 export interface InboxNote {

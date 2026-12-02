@@ -548,6 +548,7 @@ describe('Conversation', () => {
         station: 'Backlog',
         by: 'person',
         person: { id: 'user_ada', name: 'Ada Lovelace', image: null },
+        why: null,
       },
     };
 
@@ -562,7 +563,12 @@ describe('Conversation', () => {
         ...note(2, LATER, 'Implementation'),
         kind: 'passed',
         body: 'Moved to Completed. The pull request merged.',
-        move: { station: 'Completed', by: 'line', person: null },
+        move: {
+          station: 'Completed',
+          by: 'line',
+          person: null,
+          why: 'The pull request merged.',
+        },
       },
     ]);
 

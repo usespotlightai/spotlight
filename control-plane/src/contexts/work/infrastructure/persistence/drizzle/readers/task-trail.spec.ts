@@ -73,6 +73,27 @@ describe('movedIn', () => {
       station: 'Backlog',
       by: 'person',
       person: { id: 'user_leon', name: 'Leon', image: null },
+      why: null,
+    });
+  });
+
+  it('names someone, with the reason given, where the person is no longer known', () => {
+    expect(
+      movedIn(
+        {
+          to: 'station_backlog',
+          by: 'person',
+          who: 'user_gone',
+          why: 'Wrong image.',
+        },
+        'Backlog',
+        named,
+      ),
+    ).toEqual({
+      station: 'Backlog',
+      by: 'person',
+      person: { id: 'user_gone', name: 'Someone', image: null },
+      why: 'Wrong image.',
     });
   });
 
@@ -83,7 +104,12 @@ describe('movedIn', () => {
         'Completed',
         named,
       ),
-    ).toEqual({ station: 'Completed', by: 'line', person: null });
+    ).toEqual({
+      station: 'Completed',
+      by: 'line',
+      person: null,
+      why: 'Merged.',
+    });
   });
 
   it('is nothing where the note records no move', () => {

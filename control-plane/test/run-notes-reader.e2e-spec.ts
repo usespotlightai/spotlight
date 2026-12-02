@@ -290,6 +290,7 @@ describe('the notes of a run', () => {
         station: 'Triage',
         by: 'person',
         person: { id: 'user_1', name: 'Leon Liang', image: null },
+        why: null,
       },
     ]);
   });

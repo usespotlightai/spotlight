@@ -48,11 +48,12 @@ describe('previewOf', () => {
               station: 'Backlog',
               by: 'person',
               person: { id: 'user_ada', name: 'Ada Lovelace', image: null },
+              why: 'Wrong image.',
             },
           }),
         ),
       ),
-    ).toBe('Moved to Backlog by Ada Lovelace');
+    ).toBe('Moved to Backlog by Ada Lovelace: Wrong image.');
   });
 
   it('shows what the line said, where the line moved the task', () => {
@@ -61,7 +62,12 @@ describe('previewOf', () => {
         closedBy(
           note({
             body: 'Moved to Completed. The pull request merged.',
-            move: { station: 'Completed', by: 'line', person: null },
+            move: {
+              station: 'Completed',
+              by: 'line',
+              person: null,
+              why: 'The pull request merged.',
+            },
           }),
         ),
       ),

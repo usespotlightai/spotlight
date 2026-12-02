@@ -116,6 +116,7 @@ export interface NoteMoveDto {
   readonly station: string | null;
   readonly by: MoveMaker;
   readonly person: InboxAuthorDto | null;
+  readonly why: string | null;
 }
 
 export interface NoteDto {

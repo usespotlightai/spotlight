@@ -10788,12 +10788,19 @@
                 "$ref": "#/components/schemas/InboxAuthorResponseDto"
               }
             ]
+          },
+          "why": {
+            "type": "string",
+            "nullable": true,
+            "example": "Wrong image.",
+            "description": "The reason given for the move, where one was given"
           }
         },
         "required": [
           "station",
           "by",
-          "person"
+          "person",
+          "why"
         ]
       },
       "NoteResponseDto": {

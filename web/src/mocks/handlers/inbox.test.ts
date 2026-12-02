@@ -135,6 +135,7 @@ describe('the mock inbox', () => {
       station: 'Resolved',
       by: 'person',
       person: { id: 'user_4', name: 'Tom Becker', image: null },
+      why: 'The disk alert is in place.',
     });
   });
 

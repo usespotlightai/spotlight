@@ -843,7 +843,12 @@ export const RUN_STORIES: Record<string, RunStory> = {
         kind: 'passed',
         minutesAfterEnd: 40,
         body: 'Moved to Resolved. The person who moved it gave this reason:\n\nThe disk alert is in place.',
-        move: { station: 'Resolved', by: 'person', person: TOM },
+        move: {
+          station: 'Resolved',
+          by: 'person',
+          person: TOM,
+          why: 'The disk alert is in place.',
+        },
       },
     ],
     output: 'Logging back at info; disk at 38%.',

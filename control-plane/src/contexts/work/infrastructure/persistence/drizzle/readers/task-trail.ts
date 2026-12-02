@@ -279,6 +279,12 @@ const waitingDeferralsFor = async (
   );
 };
 
+const nameOrSomeone = (name: string | undefined): string => {
+  const trimmed = name?.trim();
+
+  return nonEmpty(trimmed) ? trimmed : 'Someone';
+};
+
 export const movedIn = (
   row: NoteMoveRow | null,
   station: string | null,
@@ -300,10 +306,11 @@ export const movedIn = (
     person: nonEmpty(who)
       ? {
           id: who,
-          name: named.get(who)?.name ?? '',
+          name: nameOrSomeone(named.get(who)?.name),
           image: named.get(who)?.image ?? null,
         }
       : null,
+    why: move.why,
   };
 };
 
