@@ -245,6 +245,8 @@ const task = (
   blocks: [],
   related: [],
   blockable: false,
+  startsOver: false,
+  configurationChanged: [],
   createdBy: SAM,
   assignee: null,
   note: null,

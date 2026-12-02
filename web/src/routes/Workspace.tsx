@@ -4,11 +4,13 @@ import { useMatch, useParams } from 'react-router';
 import { SettingUpWorkspace } from '@/components/features/onboarding/SettingUpWorkspace';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { PageNotice } from '@/components/shared/PageNotice';
+import { CantReachServer } from '@/components/shell/auth/CantReachServer';
 import { CommandPalette } from '@/components/shell/command/CommandPalette';
 import { ShortcutSheet } from '@/components/shell/command/ShortcutSheet';
 import { WorkspaceContextMenu } from '@/components/shell/context-menu/WorkspaceContextMenu';
 import { AppSidebar } from '@/components/shell/layout/AppSidebar';
 import { DashboardLayout } from '@/components/shell/layout/DashboardLayout';
+import { PageAnnouncer } from '@/components/shell/layout/PageAnnouncer';
 import { AppTabStrip } from '@/components/shell/tabs/AppTabStrip';
 import { SplitDropZones } from '@/components/shell/tabs/SplitDropZones';
 import { TabDrag } from '@/components/shell/tabs/TabDrag';
@@ -26,9 +28,11 @@ import { useNarrowViewport } from '@/hooks/useNarrowViewport';
 import { useSlideFrom } from '@/hooks/useSlideFrom';
 import { useTabLinks } from '@/hooks/useTabLinks';
 import { useWorkspaceOverlays } from '@/hooks/useWorkspaceOverlays';
+import { useWorkspaceTitle } from '@/hooks/useWorkspaceTitle';
 import type { SplitSide } from '@/lib/app-tabs';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
+import { waitingForServer } from '@/lib/server-outage';
 import { WORKSPACE_URL_PREFIX } from '@/lib/workspace';
 
 type WorkspaceProps = {
@@ -49,6 +53,7 @@ export function Workspace({ pages }: WorkspaceProps) {
   useDesktopBadge(slug);
   useDesktopCommands(slug, tabs);
   useTabLinks(slug, tabs.openAt);
+  const announced = useWorkspaceTitle(tabs, workspace.data?.name);
   const strip = (
     <AppTabStrip
       tabs={tabs.tabs}
@@ -100,6 +105,10 @@ export function Workspace({ pages }: WorkspaceProps) {
 
   if (!nonEmpty(slug)) {
     return null;
+  }
+
+  if (waitingForServer(workspace)) {
+    return <CantReachServer onRetry={() => void workspace.refetch()} />;
   }
 
   if (failed(workspace)) {
@@ -180,6 +189,8 @@ export function Workspace({ pages }: WorkspaceProps) {
         )}
 
         <ShortcutSheet {...overlays.sheet} />
+
+        <PageAnnouncer title={announced} />
       </TabDrag>
     </WorkspaceContextMenu>
   );

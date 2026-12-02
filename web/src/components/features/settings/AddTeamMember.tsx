@@ -1,6 +1,7 @@
 import { RotateCw, UserPlus } from 'lucide-react';
 
 import { PersonAvatar } from '@/components/shared/avatar/PersonAvatar';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { Button } from '@/components/ui/button';
 import {
@@ -46,14 +47,13 @@ export function AddTeamMember({ slug, teamId, onInvite }: AddTeamMemberProps) {
           </DropdownMenuLabel>
 
           {loading(members) && (
-            <div
-              role="status"
-              aria-label="Loading the workspace’s members"
+            <LoadingStatus
+              label="Loading the workspace’s members"
               className="flex flex-col gap-2 px-1.5 py-1.5"
             >
               <SkeletonLine className="w-36 text-sm" />
               <SkeletonLine className="w-28 text-sm" />
-            </div>
+            </LoadingStatus>
           )}
 
           {failed(members) && (

@@ -203,6 +203,7 @@ const tally = ({
 };
 
 const TALLY_UNCHANGED: TallyDeltasResponseDto = {
+  runsBefore: 10,
   runs: NO_CHANGE,
   failed: NO_CHANGE,
   resolutions: {
@@ -369,6 +370,7 @@ const STATIONS: InsightsStations = {
   teamSeen: { accepted: true, sentBack: true, merged: true },
   teamCounted: countedOf(STATION_REPORTS),
   teamChanges: {
+    runsBefore: 40,
     runs: change(0.25),
     failed: change(null, 'bad'),
     resolutions: {

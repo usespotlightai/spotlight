@@ -5,6 +5,7 @@ import { ChartLegend } from '@/components/features/insights/shipping/ChartLegend
 import { WAIT_ROW_HEIGHT } from '@/components/features/insights/StationWaits';
 import { TileGroup } from '@/components/features/insights/TileGroup';
 import { ChartSkeleton } from '@/components/shared/skeleton/ChartSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { DELIVERY_NOTE, DELIVERY_SCOPE, WAITS_NOTE } from '@/lib/insights';
 
 const DELIVERY = ['PRs opened', 'First human reviews', 'PRs merged'];
@@ -13,11 +14,7 @@ const LEGEND = WAIT_SERIES.map(({ label, fill }) => ({ label, color: fill }));
 
 export function FlowSkeleton({ stations }: { stations: number }) {
   return (
-    <div
-      role="status"
-      aria-label="Loading the flow"
-      className="flex flex-col gap-10"
-    >
+    <LoadingStatus label="Loading the flow" className="flex flex-col gap-10">
       <InsightsCardSkeleton
         flat
         switchable
@@ -39,6 +36,6 @@ export function FlowSkeleton({ stations }: { stations: number }) {
           <InsightsTileSkeleton key={label} label={label} delta detail />
         ))}
       </TileGroup>
-    </div>
+    </LoadingStatus>
   );
 }

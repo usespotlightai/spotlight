@@ -29,6 +29,8 @@ const task = (id: string, stationId: string): Task => ({
   blocks: [],
   related: [],
   blockable: false,
+  startsOver: false,
+  configurationChanged: [],
 });
 
 const board = [task('a', 'triage'), task('b', 'triage'), task('c', 'spec')];

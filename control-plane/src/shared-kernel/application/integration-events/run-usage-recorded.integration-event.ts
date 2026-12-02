@@ -35,6 +35,7 @@ export type MeasuredUsagePublished = {
   readonly changedLines: number;
   readonly contextTokens: number | null;
   readonly contextWindow: number | null;
+  readonly contextOverflowed: boolean;
   readonly harnessCost: number | null;
   readonly harnessCurrency: string | null;
   readonly spentCosts: readonly CostPublished[];

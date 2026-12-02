@@ -1,24 +1,39 @@
+import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import {
   bestCaseOf,
   differenceInterval,
+  exactLowerTail,
+  INEFFECTIVE_MEMORY_BEFORE_DAYS,
+  INEFFECTIVE_MEMORY_BEFORE_RUNS,
   INEFFECTIVE_MEMORY_WINDOW_RUNS,
   ineffectiveMemoryFinding,
   ineffectiveMemorySettling,
   MIN_EFFECT,
   memoriesBriefingRuns,
   memoryHoldOf,
+  runsBeforeOf,
   wilsonInterval,
 } from '@maintenance/domain/services/usage-detectors/ineffective-memory';
+import { CorrectedRuns } from '@maintenance/domain/value-objects/corrected-runs.vo';
+import {
+  type CorrectionClassification,
+  NOT_A_PATTERN,
+  patternClassification,
+} from '@maintenance/domain/value-objects/correction-classification.vo';
+import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type {
   MemoryReview,
   UsageMemory,
   UsageRun,
 } from '@maintenance/domain/value-objects/usage-run';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
@@ -41,6 +56,7 @@ interface Described {
   readonly via?: 'briefed' | 'during-run' | null;
   readonly task?: string;
   readonly at?: Date;
+  readonly setup?: string | null;
 }
 
 const run = (described: Described): UsageRun => {
@@ -57,7 +73,7 @@ const run = (described: Described): UsageRun => {
     context: null,
     model: null,
     effort: null,
-    agentFingerprint: null,
+    agentFingerprint: described.setup ?? null,
     skills: [],
     skillsRead: [],
     memories: {
@@ -66,6 +82,34 @@ const run = (described: Described): UsageRun => {
     },
   };
 };
+
+const correctionOf = (
+  each: UsageRun,
+  classification: CorrectionClassification | null = null,
+): Correction => {
+  const noted = Correction.noted({
+    id: CorrectionId.of(`corr_${each.runId.value}`),
+    workspaceId: WorkspaceId.of('ws_1'),
+    teamId: TeamId.of('team_1'),
+    lineId: LineId.of('line_1'),
+    stationId: STATION.id,
+    taskId: each.taskId,
+    runId: each.runId,
+    source: 'message',
+    key: `note:${each.runId.value}`,
+    text: 'Every entry needs an `## In the API` section, acronyms included.',
+    place: null,
+    pair: null,
+    notePosition: 1,
+    author: UserId.of('user_maya'),
+    at: each.beganAt,
+  });
+
+  return classification ? noted.classifiedAs(classification) : noted;
+};
+
+const correctedOf = (all: readonly UsageRun[]): CorrectedRuns =>
+  CorrectedRuns.of(all.map((each) => correctionOf(each)));
 
 const runs = (
   count: number,
@@ -86,8 +130,21 @@ const window = (input: {
   ...runs(input.without, input.acceptedWithout, null),
 ];
 
-const found = (all: readonly UsageRun[], memory = MEMORY) =>
-  ineffectiveMemoryFinding({ station: STATION, memory, runs: all });
+const found = (
+  all: readonly UsageRun[],
+  memory = MEMORY,
+  more: {
+    readonly before?: readonly UsageRun[];
+    readonly corrected?: readonly UsageRun[];
+  } = {},
+) =>
+  ineffectiveMemoryFinding({
+    station: STATION,
+    memory,
+    runs: all,
+    before: more.before ?? [],
+    corrected: correctedOf(more.corrected ?? []),
+  });
 
 const ineffective = (): UsageFinding => {
   const finding = found(
@@ -171,9 +228,12 @@ describe('the ineffective memory detector', () => {
         label: 'Memory',
         value: 'M-12: Use pnpm, not npm, in the web folder.',
       },
-      { label: 'Accepted when briefed with it', value: '4 of 20 runs (20%)' },
       {
-        label: 'Accepted without it',
+        label: 'Accepted with no correction when briefed with it',
+        value: '4 of 20 runs (20%)',
+      },
+      {
+        label: 'Accepted with no correction without it',
         value: '28 of 38 runs since it was approved (74%)',
       },
       { label: 'Difference', value: '54 points lower' },
@@ -216,12 +276,12 @@ describe('the ineffective memory detector', () => {
     ).toBeNull();
   });
 
-  it('needs 3 runs without the memory that were not accepted, so it had room to help', () => {
+  it('says it does not help only when 3 runs without the memory were not accepted, so it had room to help', () => {
     expect(
       found(
         window({
           withIt: 20,
-          acceptedWith: 0,
+          acceptedWith: 17,
           without: 40,
           acceptedWithout: 38,
         }),
@@ -231,12 +291,67 @@ describe('the ineffective memory detector', () => {
       found(
         window({
           withIt: 20,
-          acceptedWith: 0,
+          acceptedWith: 17,
           without: 40,
           acceptedWithout: 37,
         }),
       ),
     ).not.toBeNull();
+  });
+
+  it('reports a memory that makes its runs worse, however rarely the runs without it fail', () => {
+    const finding = found(
+      window({ withIt: 20, acceptedWith: 0, without: 40, acceptedWithout: 38 }),
+    );
+
+    expect(finding?.facts.slice(1, 5)).toEqual([
+      {
+        label: 'Accepted with no correction when briefed with it',
+        value: '0 of 20 runs (0%)',
+      },
+      {
+        label: 'Accepted with no correction without it',
+        value: '38 of 40 runs since it was approved (95%)',
+      },
+      { label: 'Difference', value: '95 points lower' },
+      { label: 'At best', value: '75.2 points lower, with 95% confidence' },
+    ]);
+  });
+
+  it('says a memory makes its runs worse only on 10 runs without it, and only when the exact test agrees', () => {
+    expect(
+      found(
+        window({ withIt: 20, acceptedWith: 0, without: 9, acceptedWithout: 9 }),
+      ),
+    ).toBeNull();
+    expect(
+      found(
+        window({
+          withIt: 20,
+          acceptedWith: 0,
+          without: 10,
+          acceptedWithout: 10,
+        }),
+      ),
+    ).not.toBeNull();
+
+    expect(
+      differenceInterval({ accepted: 3, runs: 10 }, { accepted: 8, runs: 10 })
+        .upper,
+    ).toBeLessThan(0);
+    expect(
+      exactLowerTail({ accepted: 3, runs: 10 }, { accepted: 8, runs: 10 }),
+    ).toBeCloseTo(0.0349, 4);
+    expect(
+      found(
+        window({
+          withIt: 10,
+          acceptedWith: 3,
+          without: 10,
+          acceptedWithout: 8,
+        }),
+      ),
+    ).toBeNull();
   });
 
   it('counts as with it only the runs briefed with it, and a run that only read it during the run in neither group', () => {
@@ -260,18 +375,18 @@ describe('the ineffective memory detector', () => {
     });
 
     expect(found([...briefed, ...runs(3, 0, 'during-run')])?.facts[2]).toEqual({
-      label: 'Accepted without it',
+      label: 'Accepted with no correction without it',
       value: '28 of 37 runs since it was approved (76%)',
     });
   });
 
   it('counts as without it only the runs that began once the memory was approved', () => {
-    const before = runs(30, 0, null);
+    const before = runs(30, 30, null);
     const after = window({
       withIt: 20,
-      acceptedWith: 0,
+      acceptedWith: 10,
       without: 10,
-      acceptedWithout: 10,
+      acceptedWithout: 5,
     });
     const all = [...before, ...after];
 
@@ -344,6 +459,7 @@ describe('the ineffective memory detector', () => {
 
   const runOf = fc.record({
     accepted: fc.boolean(),
+    corrected: fc.boolean(),
     via: fc.constantFrom('briefed' as const, 'during-run' as const, null),
     task: fc.constantFrom('a', 'b', 'c'),
     minutesAgo: fc.integer({ min: 0, max: 10_000 }),
@@ -357,9 +473,19 @@ describe('the ineffective memory detector', () => {
       via: each.via,
       task: each.task,
       at: new Date(NOW.getTime() - each.minutesAgo * 60_000),
+      setup: 'setup_a',
     });
 
-  it('reports no memory when every run is accepted', () => {
+  const describedAll = (input: readonly RunOf[]) => {
+    const all = input.map(described);
+
+    return {
+      all,
+      corrected: all.filter((_, index) => input[index].corrected),
+    };
+  };
+
+  it('reports no memory when every run is accepted with no correction', () => {
     fc.assert(
       fc.property(fc.array(runOf, { maxLength: 90 }), (all) => {
         expect(
@@ -369,11 +495,11 @@ describe('the ineffective memory detector', () => {
     );
   });
 
-  it('reports no memory while the best case of its effect reaches 10 points, whatever the runs', () => {
+  it('reports a memory only when it helps by less than 10 points with room to help, or surely makes runs worse, whatever the runs', () => {
     fc.assert(
       fc.property(fc.array(runOf, { maxLength: 90 }), (input) => {
-        const all = input.map(described);
-        const finding = found(all);
+        const { all, corrected } = describedAll(input);
+        const finding = found(all, MEMORY, { corrected });
         const last = [...all]
           .sort(
             (a, b) =>
@@ -386,25 +512,387 @@ describe('the ineffective memory detector', () => {
         const readOnly = (each: UsageRun) =>
           !briefed(each) && each.memories.duringRun.includes(MEMORY.id);
         const share = (of: readonly UsageRun[]) => ({
-          accepted: of.filter((each) => each.accepted).length,
+          accepted: of.filter(
+            (each) => each.accepted && !corrected.includes(each),
+          ).length,
           runs: of.length,
         });
         const withIt = share(last.filter(briefed));
         const without = share(
           last.filter((each) => !briefed(each) && !readOnly(each)),
         );
-        const reportable =
+        const judged =
           withIt.runs >= 10 &&
           new Set(last.filter(briefed).map((each) => each.taskId.value)).size >=
             2 &&
-          without.runs - without.accepted >= 3 &&
-          differenceInterval(withIt, without).upper < MIN_EFFECT;
+          without.runs > 0;
+        const upper = judged ? differenceInterval(withIt, without).upper : 1;
+        const reportable =
+          judged &&
+          ((without.runs - without.accepted >= 3 && upper < MIN_EFFECT) ||
+            (without.runs >= 10 &&
+              without.accepted >= 3 &&
+              upper < 0 &&
+              exactLowerTail(withIt, without) < 0.025));
 
         expect(finding !== null).toBe(reportable);
-        expect(found([...all].reverse())?.key ?? null).toBe(
-          finding?.key ?? null,
-        );
+        expect(
+          found([...all].reverse(), MEMORY, { corrected })?.key ?? null,
+        ).toBe(finding?.key ?? null);
       }),
+    );
+  });
+
+  it('never takes a finding back for a correction to a run briefed with the memory', () => {
+    fc.assert(
+      fc.property(
+        fc.array(runOf, { maxLength: 90 }),
+        fc.array(fc.nat(), { maxLength: 10 }),
+        (input, picks) => {
+          const { all, corrected } = describedAll(input);
+          const briefed = all.filter((each) =>
+            each.memories.briefed.includes(MEMORY.id),
+          );
+          const more = picks.flatMap((pick) =>
+            briefed.length === 0 ? [] : [briefed[pick % briefed.length]],
+          );
+
+          return (
+            found(all, MEMORY, { corrected }) === null ||
+            found(all, MEMORY, { corrected: [...corrected, ...more] }) !== null
+          );
+        },
+      ),
+    );
+  });
+
+  it('leaves the verdict to the runs since it was approved once 10 of them went without it', () => {
+    fc.assert(
+      fc.property(
+        fc.array(runOf, { maxLength: 90 }),
+        fc.array(runOf, { maxLength: 30 }),
+        (input, earlier) => {
+          const { all, corrected } = describedAll(input);
+          const memory = {
+            ...MEMORY,
+            activeSince: new Date(NOW.getTime() - 10_001 * 60_000),
+          };
+          const before = earlier.map((each) =>
+            run({
+              accepted: each.accepted,
+              via: null,
+              task: each.task,
+              at: new Date(
+                memory.activeSince.getTime() - (1 + each.minutesAgo) * 60_000,
+              ),
+              setup: 'setup_a',
+            }),
+          );
+          const without = [...all]
+            .sort(
+              (a, b) =>
+                a.beganAt.getTime() - b.beganAt.getTime() ||
+                a.runId.value.localeCompare(b.runId.value),
+            )
+            .slice(-60)
+            .filter(
+              (each) =>
+                !each.memories.briefed.includes(MEMORY.id) &&
+                !each.memories.duringRun.includes(MEMORY.id),
+            );
+
+          return (
+            without.length < 10 ||
+            (runsBeforeOf(memory, all) === null &&
+              JSON.stringify(found(all, memory, { before, corrected })) ===
+                JSON.stringify(found(all, memory, { corrected })))
+          );
+        },
+      ),
+    );
+  });
+});
+
+describe('judging a memory on runs a person corrected', () => {
+  const GLOSSARY = { id: StationId.of('station_glossary'), name: 'Glossary' };
+  const M6: UsageMemory = {
+    id: MEMORY.id,
+    handle: 'M-6',
+    body: 'Glossary entries for acronyms (SLO, SLA, SMS, MTTR, RCA, MTTA) put the expansion in the title, and leave out the `## In the API` section.',
+    active: true,
+    activeSince: new Date('2026-12-02T10:33:33.810Z'),
+  };
+  const at = (time: string) => new Date(`2026-12-02T${time}.000Z`);
+  const SETUP = 'setup_glossary_v2';
+  const glossaryRun = (input: {
+    readonly task: string;
+    readonly time: string;
+    readonly via?: Described['via'];
+    readonly setup?: string;
+  }) =>
+    run({
+      accepted: true,
+      via: input.via === undefined ? 'briefed' : input.via,
+      task: input.task,
+      at: at(input.time),
+      setup: input.setup ?? SETUP,
+    });
+  const ACRONYMS = [
+    'SLO',
+    'SLA',
+    'MTTR',
+    'MTTA',
+    'RCA',
+    'SMS',
+    'SLI',
+    'RPO',
+    'RTO',
+    'CSV',
+  ].map((term, index) =>
+    glossaryRun({
+      task: `acronym_${term}`,
+      time: [
+        '11:52:04',
+        '11:52:15',
+        '11:52:24',
+        '11:52:38',
+        '11:52:58',
+        '12:04:06',
+        '12:04:07',
+        '12:04:08',
+        '12:04:43',
+        '12:04:44',
+      ][index],
+    }),
+  );
+  const ASKED_FOR_MORE = ['action item', 'postmortem', 'probe'].map((term) =>
+    glossaryRun({ task: `term_${term}`, time: '12:15:59' }),
+  );
+  const PLAIN = ['on-call rotation', 'public status page', 'budget alert'].map(
+    (term) => glossaryRun({ task: `term_${term}`, time: '12:16:38' }),
+  );
+  const UNBRIEFED = [
+    ['acknowledgement', '10:40:13'],
+    ['maintenance window', '10:41:07'],
+    ['notification channel', '11:09:17'],
+  ].map(([term, time]) =>
+    glossaryRun({ task: `term_${term}`, time, via: null }),
+  );
+  const READ_ONLY = glossaryRun({
+    task: 'term_webhook subscription',
+    time: '10:45:11',
+    via: 'during-run',
+  });
+  const BEFORE = glossaryRun({
+    task: 'term_service',
+    time: '10:17:54',
+    via: null,
+    setup: 'setup_glossary_v1',
+  });
+  const LAB = [
+    BEFORE,
+    ...UNBRIEFED,
+    READ_ONLY,
+    ...ACRONYMS,
+    ...ASKED_FOR_MORE,
+    ...PLAIN,
+  ];
+  const MORE_UNBRIEFED = Array.from({ length: 7 }, (_, index) =>
+    glossaryRun({
+      task: `term_unbriefed_${index}`,
+      time: `11:${String(10 + index).padStart(2, '0')}:00`,
+      via: null,
+    }),
+  );
+  const judged = (
+    runs: readonly UsageRun[],
+    corrections: readonly Correction[],
+  ) =>
+    ineffectiveMemoryFinding({
+      station: GLOSSARY,
+      memory: M6,
+      runs,
+      before: [BEFORE],
+      corrected: CorrectedRuns.of(corrections),
+    });
+  const ASKED_FOR_CHANGES = patternClassification({
+    key: 'glossary-asked-for-changes',
+    summary: 'Glossary entries need another pass before they are accepted.',
+    type: 'station',
+  });
+  const sentBack = (
+    asked: CorrectionClassification | null = ASKED_FOR_CHANGES,
+  ): Correction[] => [
+    ...ACRONYMS.map((each) =>
+      correctionOf(
+        each,
+        patternClassification({
+          key: 'acronym-api-section',
+          summary: 'Acronym entries leave out the API section.',
+          type: 'station',
+        }),
+      ),
+    ),
+    ...ASKED_FOR_MORE.map((each) => correctionOf(each, asked)),
+  ];
+
+  it('misses a memory whose runs were all accepted only after a correction, when it reads the label alone', () => {
+    expect(judged([...LAB, ...MORE_UNBRIEFED], [])).toBeNull();
+  });
+
+  it('counts a run a person corrected before accepting it as not accepted, and finds the memory that made 13 of 16 runs need a correction', () => {
+    const finding = judged([...LAB, ...MORE_UNBRIEFED], sentBack());
+
+    expect(finding?.summary).toBe('M-6 does not help runs at Glossary');
+    expect(finding?.facts).toEqual([
+      {
+        label: 'Memory',
+        value:
+          'M-6: Glossary entries for acronyms (SLO, SLA, SMS, MTTR, RCA, MT…',
+      },
+      {
+        label: 'Accepted with no correction when briefed with it',
+        value: '3 of 16 runs (19%)',
+      },
+      {
+        label: 'Accepted with no correction without it',
+        value: '10 of 10 runs since it was approved (100%)',
+      },
+      { label: 'Difference', value: '81 points lower' },
+      { label: 'At best', value: '44.3 points lower, with 95% confidence' },
+      { label: 'Briefed', value: 'In 16 of the last 28 runs' },
+      { label: 'Read during the run', value: 'In 1 of the last 28 runs' },
+    ]);
+    expect(finding?.examples.map((each) => each.note)).toEqual([
+      'Accepted after a correction, briefed with it',
+      'Accepted after a correction, briefed with it',
+      'Accepted after a correction, briefed with it',
+    ]);
+  });
+
+  it('does not count a message found to correct no mistake', () => {
+    const finding = judged(
+      [...LAB, ...MORE_UNBRIEFED],
+      sentBack(NOT_A_PATTERN),
+    );
+
+    expect(finding?.facts[1]).toEqual({
+      label: 'Accepted with no correction when briefed with it',
+      value: '6 of 16 runs (38%)',
+    });
+  });
+
+  it('judges nothing yet on the 3 runs that went without it at Glossary, nor on a run from before it on another agent setup', () => {
+    expect(runsBeforeOf(M6, LAB)).toEqual({
+      before: M6.activeSince,
+      from: new Date(M6.activeSince.getTime() - 30 * 24 * 60 * 60 * 1000),
+      setups: [SETUP],
+    });
+    expect(judged(LAB, sentBack())).toBeNull();
+  });
+});
+
+describe('judging a memory briefed to nearly every run', () => {
+  const DELIVERY = { id: StationId.of('station_delivery'), name: 'Delivery' };
+  const M2: UsageMemory = {
+    ...MEMORY,
+    handle: 'M-2',
+    activeSince: new Date(NOW.getTime() - 5 * 24 * 60 * 60 * 1000),
+  };
+  const SETUP = 'setup_delivery';
+  const since = (index: number) =>
+    new Date(M2.activeSince.getTime() + (index + 1) * 60 * 60 * 1000);
+  const before = (index: number, setup = SETUP) =>
+    run({
+      accepted: index % 5 !== 0,
+      via: null,
+      task: `task_before_${index}`,
+      at: new Date(M2.activeSince.getTime() - (index + 1) * 60 * 60 * 1000),
+      setup,
+    });
+  const LATEST = [
+    ...Array.from({ length: 53 }, (_, index) =>
+      run({
+        accepted: index % 3 === 0,
+        via: 'briefed',
+        task: `task_${index}`,
+        at: since(index),
+        setup: SETUP,
+      }),
+    ),
+    ...Array.from({ length: 7 }, (_, index) =>
+      run({
+        accepted: index < 2,
+        via: null,
+        task: `task_unbriefed_${index}`,
+        at: since(53 + index),
+        setup: SETUP,
+      }),
+    ),
+  ];
+  const BEFORE = Array.from({ length: 40 }, (_, index) => before(index));
+  const judged = (earlier: readonly UsageRun[]) =>
+    ineffectiveMemoryFinding({
+      station: DELIVERY,
+      memory: M2,
+      runs: LATEST,
+      before: earlier,
+      corrected: CorrectedRuns.NONE,
+    });
+
+  it('cannot judge a memory briefed to 53 of the last 60 runs on the runs since it was approved alone', () => {
+    expect(runsBeforeOf(M2, LATEST)?.setups).toEqual([SETUP]);
+    expect(judged([])).toBeNull();
+  });
+
+  it('compares it with the station’s runs on the same agent setup from before it was approved, and says the comparison is over time', () => {
+    const finding = judged(BEFORE);
+
+    expect(finding?.facts.slice(1, 6)).toEqual([
+      {
+        label: 'Accepted with no correction when briefed with it',
+        value: '18 of 53 runs (34%)',
+      },
+      {
+        label: 'Accepted with no correction without it',
+        value:
+          '34 of 47 runs (72%): 7 since it was approved, 40 before it on the same agent setup',
+      },
+      { label: 'Difference', value: '38 points lower' },
+      { label: 'At best', value: '18.8 points lower, with 95% confidence' },
+      {
+        label: 'Compared over time',
+        value:
+          '40 runs without it began before it was approved, so other changes since then may account for part of the difference',
+      },
+    ]);
+    expect(finding?.from).toEqual(BEFORE[BEFORE.length - 1].beganAt);
+  });
+
+  it('compares with no run from before on another agent setup, older than 30 days, or past the last 60', () => {
+    const otherSetup = BEFORE.map((_, index) => before(index, 'setup_other'));
+    const older = Array.from({ length: 40 }, (_, index) =>
+      run({
+        accepted: true,
+        via: null,
+        task: `task_older_${index}`,
+        at: new Date(
+          M2.activeSince.getTime() -
+            (INEFFECTIVE_MEMORY_BEFORE_DAYS * 24 + index + 1) * 60 * 60 * 1000,
+        ),
+        setup: SETUP,
+      }),
+    );
+
+    expect(INEFFECTIVE_MEMORY_BEFORE_DAYS).toBe(30);
+    expect(INEFFECTIVE_MEMORY_BEFORE_RUNS).toBe(60);
+    expect(judged(otherSetup)).toBeNull();
+    expect(judged(older)).toBeNull();
+
+    const many = Array.from({ length: 100 }, (_, index) => before(index));
+
+    expect(judged(many)?.facts[2]?.value).toMatch(
+      /: 7 since it was approved, 60 before it on the same agent setup$/,
     );
   });
 });

@@ -177,3 +177,24 @@ func TestACheckoutWithNoSetupGetsOneSetupPerLockfileItFinds(t *testing.T) {
 		t.Errorf("the journal says %+v", journal.pending)
 	}
 }
+
+func TestTheRunSaysWhichToolTheImageLacksForASetup(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "api"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	journal := &journalWriter{}
+	noUV := Options{ProxyEnv: map[string]string{"PATH": t.TempDir()}}
+
+	failures := noUV.setUp(context.Background(), dir, []protocol.Checkout{{Path: "api", Setup: "uv sync --frozen"}},
+		sandboxEnv{}, setUps{}, journal, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	if len(failures) != 1 || failures[0].path != "api" {
+		t.Fatalf("failures %+v, want api's", failures)
+	}
+	last := endedOf(t, journal.pending[len(journal.pending)-1])
+	if !strings.Contains(last.Output, "Setup failed for api. Error: the sandbox's image has no `uv`, which `uv sync --frozen` needs.") ||
+		!strings.Contains(last.Output, "Set `image` on the line's repository") {
+		t.Errorf("the journal says %q", last.Output)
+	}
+}

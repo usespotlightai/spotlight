@@ -521,6 +521,61 @@ describe('JournalBuilder', () => {
     expect(new JournalBuilder().egressEnforcement()).toBeNull();
   });
 
+  it('knows the context overflowed when a turn failed with the harness saying the prompt is too long', () => {
+    const builder = read(
+      event('context.changed', { used: 145_948, size: 200_000 }),
+      event('turn.ended', {
+        turn: 1,
+        stop: 'failed',
+        reason: 'error',
+        error: 'Internal error: Prompt is too long',
+      }),
+    );
+
+    expect(builder.contextOverflowed()).toBe(true);
+    expect(builder.spent()).toMatchObject({ used: 145_948, size: 200_000 });
+  });
+
+  it('does not take another failure, or a turn that ended, for an overflow', () => {
+    expect(
+      read(
+        event('turn.ended', {
+          turn: 1,
+          stop: 'failed',
+          error: 'API Error: 529 Overloaded',
+        }),
+      ).contextOverflowed(),
+    ).toBe(false);
+    expect(
+      read(
+        event('turn.ended', {
+          turn: 1,
+          stop: 'ended',
+          error: 'Prompt is too long',
+        }),
+      ).contextOverflowed(),
+    ).toBe(false);
+    expect(
+      read(
+        event('turn.ended', { turn: 1, stop: 'failed' }),
+      ).contextOverflowed(),
+    ).toBe(false);
+  });
+
+  it('keeps a subagent overflow to the subagent', () => {
+    const builder = read(
+      event('child.changed', { child: 'child_1', title: 'Explore' }),
+      event('turn.ended', {
+        session: 'child_1',
+        turn: 1,
+        stop: 'failed',
+        error: 'Prompt is too long',
+      }),
+    );
+
+    expect(builder.contextOverflowed()).toBe(false);
+  });
+
   it('knows no tokens where no turn reported any', () => {
     const builder = read(event('turn.ended', { turn: 1, stop: 'ended' }));
 
