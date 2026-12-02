@@ -11,6 +11,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type {
   AgentRun,
+  HistoryHandoverNote,
   HistoryNote,
   HistoryTask,
   OrderingNote,
@@ -180,23 +181,35 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
       : null;
   }
 
-  async passedNote(taskId: TaskId, runId: RunId): Promise<HistoryNote | null> {
-    const row = firstOf(
-      await this.context.db
-        .select(NOTE_COLUMNS)
-        .from(taskNote)
-        .where(
-          and(
-            eq(taskNote.taskId, taskId.value),
-            eq(taskNote.runId, runId.value),
-            eq(taskNote.kind, 'passed'),
-          ),
-        )
-        .orderBy(desc(taskNote.position))
-        .limit(1),
-    );
+  async handoverNotes(
+    runIds: readonly RunId[],
+  ): Promise<HistoryHandoverNote[]> {
+    if (runIds.length === 0) {
+      return [];
+    }
 
-    return row ? noteOf(row) : null;
+    const rows = await this.context.db
+      .select({ ...NOTE_COLUMNS, runId: taskNote.runId })
+      .from(taskNote)
+      .where(
+        and(
+          inArray(
+            taskNote.runId,
+            runIds.map((each) => each.value),
+          ),
+          eq(taskNote.kind, 'passed'),
+        ),
+      )
+      .orderBy(desc(taskNote.position));
+    const notes = new Map<string, HistoryHandoverNote>();
+
+    for (const row of rows) {
+      if (nonEmpty(row.runId) && !notes.has(row.runId)) {
+        notes.set(row.runId, { ...noteOf(row), runId: RunId.of(row.runId) });
+      }
+    }
+
+    return [...notes.values()];
   }
 
   async orderedOn(runIds: readonly RunId[]): Promise<readonly OrderingNote[]> {

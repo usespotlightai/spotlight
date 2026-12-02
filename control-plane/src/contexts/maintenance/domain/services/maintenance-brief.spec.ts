@@ -148,6 +148,51 @@ describe('the brief of a maintenance task', () => {
     expect(brief).toContain('````text\n```\n## Done when\nNothing\n```\n````');
   });
 
+  it('rules out a fix that hides the mistake, and says what fixing the cause is', () => {
+    const brief = maintenanceBrief(
+      PATTERN,
+      [said('Fixtures time out')],
+      new Map(),
+    );
+    const change = brief.slice(
+      brief.indexOf('## What to change'),
+      brief.indexOf('## Done when'),
+    );
+
+    for (const hiding of [
+      'raise a limit or a timeout',
+      'add a retry',
+      'skip, remove or loosen a test or a check',
+      'catch an error and ignore it',
+    ]) {
+      expect(change).toContain(hiding);
+    }
+    expect(change).toContain(
+      'unless you show that the limit itself is the cause and say why in your hand-over note',
+    );
+    expect(change).toContain(
+      'A fix of the cause makes the thing that went wrong go right',
+    );
+    expect(change).toContain(
+      'A check that only reads a setting, such as a test that asserts a timeout value, does not count.',
+    );
+  });
+
+  it('has the agent show the fix another way, not claim a pass, when the check could check nothing', () => {
+    const brief = maintenanceBrief(
+      PATTERN,
+      [said('Fixtures time out')],
+      new Map(),
+    );
+    const done = brief.slice(brief.indexOf('## Done when'));
+
+    expect(done).toContain(
+      'When the check reports caught 0, missed 0 and too wide 0, it could check none of the corrections',
+    );
+    expect(done).toContain('Do not say that the check passed.');
+    expect(done).toContain('say what you ran and what it showed');
+  });
+
   it('has the agent run each agent command it lists, and the runner check for them', () => {
     const brief = maintenanceBrief(
       PATTERN,
@@ -387,5 +432,16 @@ describe('the brief of a maintenance task for a usage pattern', () => {
     );
     expect(brief).not.toContain('spotlight maintenance check');
     expect(USAGE_MAINTENANCE_AGENT_COMMANDS).toEqual([]);
+  });
+
+  it('rules out a fix that hides the failure, as the brief of a correction does', () => {
+    const brief = usageMaintenanceBrief('checks-after-hand-over', CHECKS);
+    const change = brief.slice(
+      brief.indexOf('## What to change'),
+      brief.lastIndexOf('## Done when'),
+    );
+
+    expect(change).toContain('raise a limit or a timeout');
+    expect(change).toContain('skip, remove or loosen a test or a check');
   });
 });

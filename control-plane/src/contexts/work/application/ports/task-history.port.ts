@@ -25,6 +25,10 @@ export interface OrderingNote {
   readonly writtenBy: RunId | null;
 }
 
+export interface HistoryHandoverNote extends HistoryNote {
+  readonly runId: RunId;
+}
+
 export interface AgentRun {
   readonly runId: RunId;
   readonly teamId: TeamId;
@@ -63,7 +67,7 @@ export interface TaskHistoryPort {
 
   agentRunBefore(taskId: TaskId, at: Date): Promise<AgentRun | null>;
 
-  passedNote(taskId: TaskId, runId: RunId): Promise<HistoryNote | null>;
+  handoverNotes(runIds: readonly RunId[]): Promise<HistoryHandoverNote[]>;
 
   orderedOn(runIds: readonly RunId[]): Promise<readonly OrderingNote[]>;
 

@@ -18,6 +18,7 @@ import type { CorrectionSource } from '@maintenance/domain/value-objects/correct
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -281,7 +282,7 @@ export class RecordCorrections {
       return;
     }
 
-    const note = await this.work.passedNote(task.id, pass.runId);
+    const note = firstOf(await this.work.handoverNotes([pass.runId]));
 
     if (!note || !nonEmpty(note.text.trim())) {
       return;

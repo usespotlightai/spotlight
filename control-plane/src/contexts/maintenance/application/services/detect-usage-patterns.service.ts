@@ -434,9 +434,15 @@ export class DetectUsagePatterns implements PendingJobsPort {
       cap: HAND_OFF_READ.taskRunsCap,
     });
 
-    return ofTasks.cut
-      ? this.cut(line, to, HAND_OFF_READ.taskRunsCap)
-      : { kind: 'read', to, runs: ofTasks.runs };
+    if (ofTasks.cut) {
+      return this.cut(line, to, HAND_OFF_READ.taskRunsCap);
+    }
+
+    const triggers = await this.work.triggersOf(
+      ofTasks.runs.flatMap((each) => (each.passed ? [each.runId] : [])),
+    );
+
+    return { kind: 'read', to, runs: ofTasks.runs, triggers };
   }
 
   private cut(line: MaintainedLine, to: StationId, cap: number): HandOffRead {
@@ -526,13 +532,23 @@ export class DetectUsagePatterns implements PendingJobsPort {
       return [];
     }
 
-    return (await this.corrections.ofTasks(taskIds)).flatMap((each) =>
+    const sentBack = (await this.corrections.ofTasks(taskIds)).flatMap((each) =>
       each.source === 'sent-back' &&
       each.text !== null &&
       bounced.some((bounce) => bounce.runId.equals(each.runId))
         ? [{ runId: each.runId, text: each.text }]
         : [],
     );
+    const handedOver = await this.work.handoverNotes(
+      bounced.flatMap((each) =>
+        each.sentBackBy === 'run' ? [each.runId] : [],
+      ),
+    );
+
+    return [
+      ...sentBack,
+      ...handedOver.map((each) => ({ runId: each.runId, text: each.text })),
+    ];
   }
 
   private handOffsPlaceOf(line: MaintainedLine): HandOffsPlace {

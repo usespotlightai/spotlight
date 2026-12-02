@@ -2,7 +2,7 @@ import type {
   CorrectedRun,
   CorrectedTask,
   FiledMaintenanceTask,
-  PassedNote,
+  HandoverNote,
   PersonNote,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
@@ -118,12 +118,19 @@ export class Work implements WorkPort {
     );
   }
 
-  async passedNote(taskId: TaskId, runId: RunId): Promise<PassedNote | null> {
-    const note = await this.history.passedNote(taskId, runId);
-
-    return note && note.voice === 'station'
-      ? { position: note.position, text: note.text, at: note.at }
-      : null;
+  async handoverNotes(runIds: readonly RunId[]): Promise<HandoverNote[]> {
+    return (await this.history.handoverNotes(runIds)).flatMap((note) =>
+      note.voice === 'station'
+        ? [
+            {
+              runId: note.runId,
+              position: note.position,
+              text: note.text,
+              at: note.at,
+            },
+          ]
+        : [],
+    );
   }
 
   pushedHead(taskId: TaskId, repository: string): Promise<string | null> {
