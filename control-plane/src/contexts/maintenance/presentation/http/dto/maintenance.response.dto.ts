@@ -15,6 +15,7 @@ import type {
   PatternMatchDto,
   PatternRouteDto,
   PatternConfigFixDto,
+  ConfigFixPartDto,
   PatternSearchEndDto,
   RateChangeDto,
   UsageFindingDto,
@@ -35,6 +36,7 @@ import {
 } from '@maintenance/domain/value-objects/history-check';
 import { PATTERN_ROUTE_KINDS } from '@maintenance/domain/value-objects/pattern-route';
 import { PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
+import { CONFIG_FIX_PART_KINDS } from '@maintenance/domain/value-objects/run-config';
 import { USAGE_DETECTORS } from '@maintenance/domain/value-objects/usage-detector';
 import { RUNS_WAITING_FOR } from '@maintenance/domain/value-objects/usage-settling';
 import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
@@ -86,12 +88,44 @@ class PatternSearchEndResponseDto {
   }
 }
 
+class ConfigFixPartResponseDto {
+  @ApiProperty({
+    enum: CONFIG_FIX_PART_KINDS,
+    enumName: 'ConfigFixPartKind',
+    description:
+      'skill: the files of one skill. prompt: the station’s prompt. settings: what the Terraform itself sets, including which skills the station enables',
+  })
+  readonly kind: ConfigFixPartDto['kind'];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'tidepool-conventions',
+    description: 'The key of the skill, for a skill',
+  })
+  readonly key: string | null;
+
+  constructor(part: ConfigFixPartDto) {
+    this.kind = part.kind;
+    this.key = part.key;
+  }
+}
+
 class PatternConfigFixResponseDto {
   @ApiProperty({
     example: '2026-12-02T03:26:17.052Z',
     description: 'When the fix merged',
   })
   readonly mergedAt: string;
+
+  @ApiProperty({
+    type: [String],
+    nullable: true,
+    example: ['skills/core/tidepool-conventions/SKILL.md'],
+    description:
+      'The files of the station config the fix changed, by their path in the folder of the line’s Terraform. Null for a fix merged before Spotlight kept them',
+  })
+  readonly files: readonly string[] | null;
 
   @ApiProperty({
     type: String,
@@ -102,9 +136,21 @@ class PatternConfigFixResponseDto {
   })
   readonly unappliedAt: string | null;
 
+  @ApiProperty({
+    type: [ConfigFixPartResponseDto],
+    nullable: true,
+    description:
+      'The parts of the config the fix changed that the runs still used from before it. Null while Spotlight still checks, or for a fix without its files',
+  })
+  readonly unappliedParts: readonly ConfigFixPartResponseDto[] | null;
+
   constructor(fix: PatternConfigFixDto) {
     this.mergedAt = fix.mergedAt;
+    this.files = fix.files;
     this.unappliedAt = fix.unappliedAt;
+    this.unappliedParts =
+      fix.unappliedParts?.map((each) => new ConfigFixPartResponseDto(each)) ??
+      null;
   }
 }
 

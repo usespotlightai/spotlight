@@ -300,7 +300,13 @@ export class PatternViews {
       configFix: pattern.configFix
         ? {
             mergedAt: pattern.configFix.mergedAt.toISOString(),
+            files: pattern.configFix.files,
             unappliedAt: iso(pattern.configFix.unappliedAt),
+            unappliedParts:
+              pattern.configFix.unappliedParts?.map((each) => ({
+                kind: each.kind,
+                key: each.kind === 'skill' ? each.key : null,
+              })) ?? null,
           }
         : null,
       fixRevert: pattern.fixRevert

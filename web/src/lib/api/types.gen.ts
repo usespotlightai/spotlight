@@ -5076,15 +5076,39 @@ export type PatternSearchEndResponseDto = {
   reason: string;
 };
 
+/**
+ * skill: the files of one skill. prompt: the station’s prompt. settings: what the Terraform itself sets, including which skills the station enables
+ */
+export type ConfigFixPartKind = 'skill' | 'prompt' | 'settings';
+
+export type ConfigFixPartResponseDto = {
+  /**
+   * skill: the files of one skill. prompt: the station’s prompt. settings: what the Terraform itself sets, including which skills the station enables
+   */
+  kind: ConfigFixPartKind;
+  /**
+   * The key of the skill, for a skill
+   */
+  key: string | null;
+};
+
 export type PatternConfigFixResponseDto = {
   /**
    * When the fix merged
    */
   mergedAt: string;
   /**
+   * The files of the station config the fix changed, by their path in the folder of the line’s Terraform. Null for a fix merged before Spotlight kept them
+   */
+  files: Array<string> | null;
+  /**
    * When Spotlight found that the runs of the station still used the config from before the fix. Null while Spotlight still checks
    */
   unappliedAt: string | null;
+  /**
+   * The parts of the config the fix changed that the runs still used from before it. Null while Spotlight still checks, or for a fix without its files
+   */
+  unappliedParts: Array<ConfigFixPartResponseDto> | null;
 };
 
 export type PatternFixRevertResponseDto = {

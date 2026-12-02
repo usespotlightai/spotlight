@@ -262,11 +262,12 @@ export const maintenanceSubscribers = (
   subscribing<PullRequestClosedIntegrationEvent>(
     'maintenance.follow-through-on-closed-pull-request',
     [PULL_REQUEST_CLOSED],
-    (event) =>
+    (event, record) =>
       following.closed({
         workspaceId: WorkspaceId.of(event.workspaceId),
         pullRequest: event.pullRequest,
         merged: event.merged,
+        recordedAt: record.recordedAt,
       }),
   ),
   subscribing<SearchSettledIntegrationEvent>(

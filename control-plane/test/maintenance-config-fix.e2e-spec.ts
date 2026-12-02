@@ -32,6 +32,7 @@ import {
   CLOCK,
   type ClockPort,
 } from '@shared-kernel/application/ports/clock.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -42,6 +43,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
+import { aDispatch, outcomeOf, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
 import { type CreatedTeam, createTeam } from './support/team';
@@ -51,6 +53,48 @@ const HOUR_MS = 60 * 60 * 1000;
 const REPOSITORY = 'acme/api';
 
 const SOURCE = { repository: REPOSITORY, path: 'spotlight/line-core.tf' };
+
+const SKILL_FILE = 'spotlight/skills/core/conventions/SKILL.md';
+
+const SPEC = {
+  command: { executable: 'sh', args: [] },
+  briefing: 'do the thing',
+  handover: { options: [], noteLimit: 0 },
+  resume: {},
+};
+
+const CONFIG = {
+  prompt: 'Implement the task.',
+  harness: 'claude-code',
+  model: 'sonnet',
+  effort: null,
+  profile: null,
+  image: null,
+  repositories: [],
+  skills: [{ key: 'conventions', hash: 'skill_old' }],
+  tools: [],
+  decisions: false,
+  memories: false,
+};
+
+// The station configs the runs use, by the fingerprint of each: the one before the fix, one where an unrelated Terraform apply changed the model, and one each where the fix's skill or prompt reached the runs.
+const CONFIGS = {
+  old: { fingerprint: 'a'.repeat(64), parts: CONFIG },
+  otherModel: {
+    fingerprint: 'b'.repeat(64),
+    parts: { ...CONFIG, model: 'opus' },
+  },
+  newSkill: {
+    fingerprint: 'c'.repeat(64),
+    parts: { ...CONFIG, skills: [{ key: 'conventions', hash: 'skill_new' }] },
+  },
+  newPrompt: {
+    fingerprint: 'd'.repeat(64),
+    parts: { ...CONFIG, prompt: 'Implement the task, and call Bash.' },
+  },
+} as const;
+
+type ConfigName = keyof typeof CONFIGS;
 
 class ShiftedClock implements ClockPort {
   readonly #system = new SystemClock();
@@ -107,7 +151,11 @@ interface PatternBody {
   readonly state: string;
   readonly configFix: {
     readonly mergedAt: string;
+    readonly files: readonly string[] | null;
     readonly unappliedAt: string | null;
+    readonly unappliedParts:
+      | readonly { readonly kind: string; readonly key: string | null }[]
+      | null;
   } | null;
 }
 
@@ -129,12 +177,57 @@ const listed = async (patternId: string): Promise<PatternBody> => {
   return found;
 };
 
+// Work keeps the parts of each config with the run it dispatched on it.
+const kept = async (): Promise<void> => {
+  const station = firstOf(
+    await db
+      .select({ id: schema.station.id })
+      .from(schema.station)
+      .where(eq(schema.station.lineId, team.line.id.value))
+      .limit(1),
+  );
+
+  for (const { fingerprint, parts } of Object.values(CONFIGS)) {
+    const runId = randomUUID();
+    const taskId = team.list.id.value;
+
+    await db.insert(schema.run).values({
+      id: runId,
+      workspaceId: team.workspaceId.value,
+      harness: 'dev',
+      ...requestedByTask(taskId, { teamId: team.teamId.value }),
+      state: 'completed',
+      ...outcomeOf('completed'),
+      spec: SPEC,
+      createdAt: new Date(),
+      startedAt: new Date(),
+      firstStartedAt: new Date(),
+      queuedMs: 0,
+      runningMs: 0,
+      endedAt: new Date(),
+    });
+    await db.insert(schema.dispatch).values(
+      aDispatch({
+        runId,
+        workspaceId: team.workspaceId.value,
+        teamId: team.teamId.value,
+        taskId,
+        stationId: station?.id,
+        fingerprint,
+        config: parts,
+        endedAt: new Date(),
+      }),
+    );
+  }
+};
+
 const ranAt = async (
   stationId: string,
   beganAt: Date,
-  agentFingerprint: string,
+  config: ConfigName,
 ): Promise<void> => {
   const endedAt = new Date(beganAt.getTime() + 10 * 60 * 1000);
+  const { fingerprint } = CONFIGS[config];
 
   await db.insert(schema.runFact).values({
     runId: `run_${randomUUID()}`,
@@ -148,8 +241,8 @@ const ranAt = async (
     effort: 'medium',
     repositories: [REPOSITORY],
     skills: [],
-    fingerprint: agentFingerprint,
-    agentFingerprint,
+    fingerprint,
+    agentFingerprint: fingerprint,
     startedAt: beganAt,
     endedAt,
     beganAt,
@@ -256,12 +349,13 @@ const mergedFix = async (
     title: 'Stop a tool call failing in the runs',
     pullRequests: [{ url: pullRequest, merged: false, closed: false }],
   });
-  await ranAt(stationId, hoursAgo(5), 'fp_old');
+  await ranAt(stationId, hoursAgo(5), 'old');
 
   await app.get(FollowThrough).closed({
     workspaceId: team.workspaceId,
     pullRequest,
     merged: true,
+    recordedAt: new Date(),
   });
 
   return { patternId: pattern.id.value, stationId };
@@ -286,6 +380,7 @@ beforeAll(async () => {
     app.get(DrizzleTaskRepository),
     `config-fix-${randomUUID().slice(0, 8)}`,
   );
+  await kept();
   maintained = {
     id: team.line.id,
     workspaceId: team.workspaceId,
@@ -309,10 +404,7 @@ afterAll(async () => {
 describe('a maintenance fix that changed the station config', () => {
   it('sends the pattern back to the team when the runs still use the old config after the fix merged, and stops checking once they use a new one', async () => {
     const unapplied = await mergedFix([
-      {
-        repository: REPOSITORY,
-        path: 'spotlight/skills/core/conventions/SKILL.md',
-      },
+      { repository: REPOSITORY, path: SKILL_FILE },
     ]);
     const applied = await mergedFix([
       { repository: REPOSITORY, path: 'spotlight/prompts/core/build.md' },
@@ -324,18 +416,21 @@ describe('a maintenance fix that changed the station config', () => {
 
     const checking = await listed(unapplied.patternId);
     expect(checking.state).toBe('fixing');
-    expect(checking.configFix).toMatchObject({ unappliedAt: null });
+    expect(checking.configFix).toMatchObject({
+      files: ['skills/core/conventions/SKILL.md'],
+      unappliedAt: null,
+    });
     expect((await listed(ofCode.patternId)).configFix).toBeNull();
 
     await ranAt(
       unapplied.stationId,
       new Date(mergedAt.getTime() + HOUR_MS),
-      'fp_old',
+      'old',
     );
     await ranAt(
       applied.stationId,
       new Date(mergedAt.getTime() + HOUR_MS),
-      'fp_new',
+      'newPrompt',
     );
     clock.shifted(2 * HOUR_MS);
     await app.get(FollowThrough).processDue();
@@ -357,7 +452,7 @@ describe('a maintenance fix that changed the station config', () => {
       new Date(
         mergedAt.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS + HOUR_MS,
       ),
-      'fp_old',
+      'old',
     );
     clock.shifted(2 * HOUR_MS);
     await app.get(FollowThrough).processDue();
@@ -368,6 +463,54 @@ describe('a maintenance fix that changed the station config', () => {
     expect(Date.parse(missed.configFix?.mergedAt ?? '')).toBe(
       Date.parse(checking.configFix?.mergedAt ?? ''),
     );
+    expect(missed.configFix?.unappliedParts).toEqual([
+      { kind: 'skill', key: 'conventions' },
+    ]);
     expect((await listed(ofCode.patternId)).state).toBe('fixing');
+  }, 120_000);
+
+  it('does not take an unrelated change to the station config for the fix, and names the part the runs still use (R6-57)', async () => {
+    const skillFix = await mergedFix([
+      { repository: REPOSITORY, path: SKILL_FILE },
+    ]);
+    const reached = await mergedFix([
+      { repository: REPOSITORY, path: SKILL_FILE },
+    ]);
+    const mergedAt = clock.now();
+
+    // A Terraform apply that changed only the model, soon after the merge and once the time is up.
+    await ranAt(
+      skillFix.stationId,
+      new Date(mergedAt.getTime() + HOUR_MS),
+      'otherModel',
+    );
+    await ranAt(
+      reached.stationId,
+      new Date(mergedAt.getTime() + HOUR_MS),
+      'newSkill',
+    );
+    clock.shifted(2 * HOUR_MS);
+    await app.get(FollowThrough).processDue();
+
+    expect((await listed(skillFix.patternId)).configFix).toMatchObject({
+      unappliedAt: null,
+    });
+    expect((await listed(reached.patternId)).configFix).toBeNull();
+
+    await ranAt(
+      skillFix.stationId,
+      new Date(
+        mergedAt.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS + HOUR_MS,
+      ),
+      'otherModel',
+    );
+    clock.shifted(CONFIG_FIX_TAKES_EFFECT_WITHIN_MS + 2 * HOUR_MS);
+    await app.get(FollowThrough).processDue();
+
+    const missed = await listed(skillFix.patternId);
+    expect(missed.state).toBe('surfaced');
+    expect(missed.configFix?.unappliedParts).toEqual([
+      { kind: 'skill', key: 'conventions' },
+    ]);
   }, 120_000);
 });

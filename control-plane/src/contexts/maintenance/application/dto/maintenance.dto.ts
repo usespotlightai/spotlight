@@ -6,6 +6,7 @@ import type { CorrectionSource } from '@maintenance/domain/value-objects/correct
 import type { CheckOutcome } from '@maintenance/domain/value-objects/history-check';
 import type { PatternRouteKind } from '@maintenance/domain/value-objects/pattern-route';
 import type { PatternType } from '@maintenance/domain/value-objects/pattern-type';
+import type { ConfigFixPartKind } from '@maintenance/domain/value-objects/run-config';
 import type { UsageDetector } from '@maintenance/domain/value-objects/usage-detector';
 import type { RunsWaitingFor } from '@maintenance/domain/value-objects/usage-settling';
 
@@ -48,9 +49,16 @@ export interface PatternSearchEndDto {
   readonly reason: string;
 }
 
+export interface ConfigFixPartDto {
+  readonly kind: ConfigFixPartKind;
+  readonly key: string | null;
+}
+
 export interface PatternConfigFixDto {
   readonly mergedAt: string;
+  readonly files: readonly string[] | null;
   readonly unappliedAt: string | null;
+  readonly unappliedParts: readonly ConfigFixPartDto[] | null;
 }
 
 export interface PatternFixRevertDto {

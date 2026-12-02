@@ -613,6 +613,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
       workspaceId: team.workspaceId,
       pullRequest: PULL_REQUEST,
       merged: true,
+      recordedAt: new Date(),
     });
     expect((await linePattern()).state).toBe('fixing');
     const fixedAt = clock.now().getTime();

@@ -2,6 +2,10 @@ import type {
   ChangedFile,
   ConfigSource,
 } from '@maintenance/domain/value-objects/config-source';
+import type {
+  ConfigFixPart,
+  RunConfig,
+} from '@maintenance/domain/value-objects/run-config';
 import { DAY_MS } from '@maintenance/domain/value-objects/usage-detector';
 import { sameRepositoryName } from '@shared-kernel/domain/services/repository-names';
 
@@ -16,42 +20,137 @@ export const CONFIG_FIX_RUNS = 50;
 
 const TERRAFORM_FILE = /\.tf$/;
 
+const textOrder = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
+
 const folderOf = (path: string): string => {
   const end = path.lastIndexOf('/');
 
   return end < 0 ? '' : path.slice(0, end + 1);
 };
 
-// A fix changes the station config when it changes a file in the folder of the line's Terraform, in the repository of that Terraform: a skill, a prompt or the Terraform itself. With the Terraform at the root of its repository, only a Terraform file counts, so that a fix of the code does not.
-export const changesStationConfig = (
+// The files of a merged fix that feed the line's station config, by their path in the folder of the line's Terraform, in the repository of that Terraform: a skill, a prompt or the Terraform itself. With the Terraform at the root of its repository, only a Terraform file counts, so that a fix of the code does not. None when the fix did not change the station config.
+export const stationConfigFilesOf = (
   source: ConfigSource | null,
   files: readonly ChangedFile[],
-): boolean => {
+): readonly string[] => {
   if (!source) {
-    return false;
+    return [];
   }
 
   const folder = folderOf(source.path);
-
-  return files.some(
-    (each) =>
-      sameRepositoryName(each.repository, source.repository) &&
-      (folder === ''
-        ? TERRAFORM_FILE.test(each.path)
-        : each.path.startsWith(folder)),
+  const inFolder = files.flatMap((each) =>
+    sameRepositoryName(each.repository, source.repository) &&
+    (folder === ''
+      ? TERRAFORM_FILE.test(each.path)
+      : each.path.startsWith(folder))
+      ? [each.path.slice(folder.length)]
+      : [],
   );
+
+  return [...new Set(inFolder)].sort(textOrder);
 };
 
-/** A run of the station since a config fix merged: when it began, and the agent fingerprint of its config. */
-interface StationConfigRun {
-  readonly beganAt: Date;
-  readonly fingerprint: string | null;
+const partKey = (part: ConfigFixPart): string =>
+  part.kind === 'skill' ? `skill:${part.key}` : part.kind;
+
+// The skill whose folder has the file: the deepest folder of its path named as a skill of the station.
+const skillOfFile = (
+  path: string,
+  skills: ReadonlySet<string>,
+): string | null =>
+  path
+    .split('/')
+    .slice(0, -1)
+    .reverse()
+    .find((each) => skills.has(each)) ?? null;
+
+// The files a station reads as its prompt, usually with file().
+const PROMPT_FILE = /\.(md|txt)$/;
+
+// The folder that holds a team's skills, by convention.
+const SKILLS_FOLDER = 'skills';
+
+// The parts one file can feed, or null when Spotlight cannot tell which.
+const partsOfFile = (
+  path: string,
+  keys: ReadonlySet<string>,
+): readonly ConfigFixPart[] | null => {
+  if (TERRAFORM_FILE.test(path)) {
+    return [
+      { kind: 'settings' },
+      { kind: 'prompt' },
+      ...[...keys].map((key) => ({ kind: 'skill' as const, key })),
+    ];
+  }
+
+  const skill = skillOfFile(path, keys);
+
+  if (skill !== null) {
+    return [{ kind: 'skill', key: skill }];
+  }
+
+  return PROMPT_FILE.test(path) && !path.split('/').includes(SKILLS_FOLDER)
+    ? [{ kind: 'prompt' }]
+    : null;
+};
+
+const sortedParts = (
+  parts: readonly ConfigFixPart[],
+): readonly ConfigFixPart[] => {
+  const unique = new Map(parts.map((one) => [partKey(one), one]));
+
+  return [...unique.values()].sort((a, b) => textOrder(partKey(a), partKey(b)));
+};
+
+const feedKey = (feed: readonly ConfigFixPart[]): string =>
+  feed.map(partKey).join(',');
+
+/**
+ * What the files of a config fix feed, given the keys of the skills the station enables: for each file, the parts it can change, of which the runs must show at least one changed.
+ * - A file in a folder named as one of those skills feeds that skill.
+ * - A Terraform file feeds what the Terraform sets, the prompt and every skill, since it can hold the text of each itself.
+ * - A Markdown or text file outside the skills folder feeds the prompt.
+ * Null when a file could feed any part, such as variables for the Terraform or a skill whose folder is not named as its key: the fix is then compared by the whole config, so that a change that did reach the runs is not read as missing.
+ */
+export const configFixFeedsOf = (
+  files: readonly string[],
+  skills: Iterable<string>,
+): readonly (readonly ConfigFixPart[])[] | null => {
+  const keys = new Set(skills);
+  const each = files.map((path) => partsOfFile(path, keys));
+
+  if (each.some((parts) => parts === null)) {
+    return null;
+  }
+
+  const feeds = each.flatMap((one) => (one ? [sortedParts(one)] : []));
+  const unique = new Map(feeds.map((one) => [feedKey(one), one]));
+
+  return [...unique.values()].sort((a, b) => textOrder(feedKey(a), feedKey(b)));
+};
+
+/** The config a run used: the agent fingerprint of its whole station config, and its parts when Spotlight still has them. */
+export interface StationConfigOfRun {
+  readonly agentFingerprint: string | null;
+  readonly config: RunConfig | null;
 }
 
-/** The agent fingerprints of the runs of a station around a config fix: the last one before the fix merged, and the runs since. */
+/** A run of the station since a config fix merged, and when it began. */
+interface StationConfigRun extends StationConfigOfRun {
+  readonly beganAt: Date;
+}
+
+/** The configs of the runs of a station around a config fix: the last one before the fix merged, and the runs since. */
 export interface StationConfigRead {
-  readonly before: string | null;
+  readonly before: StationConfigOfRun | null;
   readonly since: readonly StationConfigRun[];
+}
+
+/** A config fix to check: when it merged, and the files of the station config it changed. Files are null for a fix recorded before Spotlight kept them. */
+export interface CheckedConfigFix {
+  readonly mergedAt: Date;
+  readonly files: readonly string[] | null;
 }
 
 /**
@@ -59,33 +158,92 @@ export interface StationConfigRead {
  * - changed: a run since the merge used another config.
  * - unknown: no run before the merge has a config to compare with.
  * - waiting: no run used another config yet, and no run that began once the time was up shows the config.
- * - unchanged: a run that began once the time was up still uses the config from before the merge. A run soon after the merge can come before a person applies the change, so it does not count; a quiet station waits until it runs again.
+ * - unchanged: a run that began once the time was up still uses the config from before the merge. A run soon after the merge can come before a person applies the change, so it does not count; a quiet station waits until it runs again. parts are the parts of the config the fix changed and the runs still use from before it, or null when the fix was compared by the whole config.
  */
-export type ConfigFixOutcome = 'changed' | 'unknown' | 'waiting' | 'unchanged';
+export type ConfigFixOutcome =
+  | { readonly kind: 'changed' | 'unknown' | 'waiting' }
+  | {
+      readonly kind: 'unchanged';
+      readonly parts: readonly ConfigFixPart[] | null;
+    };
 
+const valueOf = (config: RunConfig, part: ConfigFixPart): unknown => {
+  switch (part.kind) {
+    case 'prompt':
+      return config.prompt;
+    case 'settings':
+      return [
+        config.settings,
+        config.skills.map((each) => each.key).sort(textOrder),
+      ];
+    case 'skill':
+      return config.skills.find((each) => each.key === part.key)?.hash ?? null;
+  }
+};
+
+// The key of one feed of a fix in a run's config, so that a change to another part (another skill, a model, a tool) does not read as the fix. A fix without its files has one feed, the whole agent fingerprint, as before Spotlight kept them.
+type FeedKey = (run: StationConfigOfRun) => string | null;
+
+const keysOf = (
+  feeds: readonly (readonly ConfigFixPart[])[] | null,
+): readonly FeedKey[] =>
+  feeds === null
+    ? [(run) => run.agentFingerprint]
+    : feeds.map(
+        (feed) =>
+          ({ config }) =>
+            config
+              ? JSON.stringify(feed.map((each) => valueOf(config, each)))
+              : null,
+      );
+
+const skillsOf = (read: StationConfigRead): string[] =>
+  [read.before, ...read.since].flatMap(
+    (each) => each?.config?.skills.map((skill) => skill.key) ?? [],
+  );
+
+// Each feed is compared on its own: the fix took effect once a run since the merge shows each of them changed, and a feed no run changed names the parts the runs still use from before it.
 export const configFixOutcomeOf = (
-  mergedAt: Date,
+  fix: CheckedConfigFix,
   read: StationConfigRead,
 ): ConfigFixOutcome => {
-  const { before, since } = read;
+  const feeds =
+    fix.files === null || fix.files.length === 0
+      ? null
+      : configFixFeedsOf(fix.files, skillsOf(read));
+  const keys = keysOf(feeds);
+  const before = keys.map((keyOf) => (read.before ? keyOf(read.before) : null));
 
-  if (before === null) {
-    return 'unknown';
+  if (before.some((each) => each === null)) {
+    return { kind: 'unknown' };
   }
 
-  if (
-    since.some(
-      (each) => each.fingerprint !== null && each.fingerprint !== before,
-    )
-  ) {
-    return 'changed';
+  const since = read.since.map((each) => ({
+    beganAt: each.beganAt,
+    known: keys.every((keyOf) => keyOf(each) !== null),
+    moved: keys.map((keyOf, at) => {
+      const key = keyOf(each);
+
+      return key !== null && key !== before[at];
+    }),
+  }));
+  const unmoved = keys.flatMap((_, at) =>
+    since.some((each) => each.moved[at]) ? [] : [at],
+  );
+
+  if (unmoved.length === 0) {
+    return { kind: 'changed' };
   }
 
-  const due = mergedAt.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS;
+  const due = fix.mergedAt.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS;
 
-  return since.some(
-    (each) => each.fingerprint === before && each.beganAt.getTime() >= due,
-  )
-    ? 'unchanged'
-    : 'waiting';
+  return since.some((each) => each.known && each.beganAt.getTime() >= due)
+    ? {
+        kind: 'unchanged',
+        parts:
+          feeds === null
+            ? null
+            : sortedParts(unmoved.flatMap((at) => feeds[at] ?? [])),
+      }
+    : { kind: 'waiting' };
 };
