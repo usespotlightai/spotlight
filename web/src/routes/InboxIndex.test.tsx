@@ -63,10 +63,9 @@ describe('InboxIndex', () => {
     renderIndex();
 
     expect(
-      screen.getByText(/Tasks and chats show what they wait on/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Notices tell you about your team/),
+      screen.getByText(
+        'Choose an item in the list to open it. Tasks and chats show what they wait on. Requests ask for your answer or decision. Notices tell you about your team’s work.',
+      ),
     ).toBeInTheDocument();
   });
 
