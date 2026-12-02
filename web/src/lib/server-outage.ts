@@ -46,3 +46,23 @@ export const retryWhileUnreachable =
 export const waitingForServer = (
   query: Pick<UseQueryResult, 'data' | 'failureReason'>,
 ): boolean => query.data === undefined && isUnreachable(query.failureReason);
+
+type WatchedQuery = {
+  readonly state: {
+    readonly data: unknown;
+    readonly fetchStatus: 'fetching' | 'paused' | 'idle';
+    readonly fetchFailureCount: number;
+    readonly fetchFailureReason: unknown;
+  };
+  getObserversCount(): number;
+};
+
+// A query a page shows that has nothing yet and keeps trying because the
+// server can't be reached, or because the browser is offline (QA R6-32).
+export const stalledOnServer = (query: WatchedQuery): boolean =>
+  query.getObserversCount() > 0 &&
+  query.state.data === undefined &&
+  (query.state.fetchStatus === 'paused' ||
+    (query.state.fetchStatus === 'fetching' &&
+      query.state.fetchFailureCount > 0 &&
+      isUnreachable(query.state.fetchFailureReason)));
