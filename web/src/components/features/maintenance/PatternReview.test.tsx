@@ -542,7 +542,9 @@ describe('PatternReview', () => {
       pattern({
         configFix: {
           mergedAt: '2026-11-28T10:00:00.000Z',
+          files: null,
           unappliedAt: '2026-12-01T10:00:00.000Z',
+          unappliedParts: null,
         },
       }),
     );

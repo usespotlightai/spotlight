@@ -607,7 +607,12 @@ const seed = (): Record<string, PatternRecord> => ({
       seen: 6,
       tasks: 6,
       surfacedAt: hoursAgo(3),
-      configFix: { mergedAt: daysAgo(4), unappliedAt: hoursAgo(3) },
+      configFix: {
+        mergedAt: daysAgo(4),
+        files: ['skills/core/tidepool-conventions/SKILL.md'],
+        unappliedAt: hoursAgo(3),
+        unappliedParts: [{ kind: 'skill', key: 'tidepool-conventions' }],
+      },
       finding: {
         proposal:
           'Fix what makes bash fail in the runs: the tool config, a setup step, or how the repository says to use it',

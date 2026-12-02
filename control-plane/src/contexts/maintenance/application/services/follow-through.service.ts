@@ -16,6 +16,9 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 const SWEEP_EVERY_MS = 60 * 60 * 1000;
 
+// How long after the outbox recorded that a pull request closed Spotlight lets the outbox deliver the event again when GitHub does not send the files of the fix. The outbox's retries reach past it, so the last ones follow the fix without checking its config, rather than leave the pattern unfollowed.
+const CONFIG_FILES_RETRIED_WITHIN_MS = 3 * 60 * 1000;
+
 export class FollowThrough implements PendingJobsPort {
   readonly name = 'Pattern follow-through';
 
@@ -36,6 +39,8 @@ export class FollowThrough implements PendingJobsPort {
     workspaceId: WorkspaceId;
     pullRequest: string;
     merged: boolean;
+    // When the outbox recorded that the pull request closed.
+    recordedAt: Date;
   }): Promise<void> {
     const taskId = await this.work.taskWithPullRequest(
       input.workspaceId,
@@ -46,8 +51,6 @@ export class FollowThrough implements PendingJobsPort {
       return;
     }
 
-    await this.recording.decided(taskId);
-
     const task = await this.work.task(taskId);
     const others = (task?.pullRequests ?? []).filter(
       (each) => each.url !== input.pullRequest,
@@ -57,10 +60,18 @@ export class FollowThrough implements PendingJobsPort {
       { url: input.pullRequest, merged: input.merged, closed: true },
     ];
 
-    const changesConfig = await this.changesConfig(taskId, pullRequests);
+    // Read first, since it can throw for the outbox to deliver the event again.
+    const configFiles = await this.configFilesOf(
+      taskId,
+      pullRequests,
+      this.clock.now().getTime() - input.recordedAt.getTime() >=
+        CONFIG_FILES_RETRIED_WITHIN_MS,
+    );
+
+    await this.recording.decided(taskId);
 
     await this.changed(taskId, (pattern, now) =>
-      pattern.followed(pullRequests, now, changesConfig),
+      pattern.followed(pullRequests, now, configFiles),
     );
   }
 
@@ -134,19 +145,21 @@ export class FollowThrough implements PendingJobsPort {
     }
   }
 
-  // Read before the transaction, since it asks GitHub: whether the fix that merges now changed files of the line's station config.
-  private async changesConfig(
+  // Read before the transaction, since it asks GitHub: the files of the line's station config that the fix that merges now changed.
+  private async configFilesOf(
     taskId: TaskId,
     pullRequests: readonly { url: string; merged: boolean }[],
-  ): Promise<boolean> {
+    givingUp: boolean,
+  ): Promise<readonly string[]> {
     const pattern = await this.patterns.fixedIn(taskId);
 
     return pattern?.state === 'filed'
-      ? this.configs.changesConfig(
+      ? this.configs.configFilesOf(
           pattern,
           pullRequests.filter((each) => each.merged).map((each) => each.url),
+          givingUp,
         )
-      : false;
+      : [];
   }
 
   private async configRead(pattern: Pattern, now: Date): Promise<Pattern> {
