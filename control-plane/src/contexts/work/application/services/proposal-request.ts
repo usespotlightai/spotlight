@@ -30,6 +30,8 @@ export interface ProposalRequest {
 
 export interface ProposalAnswer {
   readonly number: number;
+  readonly blockedBy: readonly number[];
+  readonly replaced: readonly number[];
   readonly blockedByTasks: readonly TaskId[];
   readonly next: string;
 }
@@ -48,15 +50,12 @@ const proposalNumber = (tool: Tool, name: string, each: string): number => {
 };
 
 // Each value of a list on the command line, where one may hold several apart by commas, as in 2,3.
-const listed = (inputs: ToolInputs, name: string): readonly string[] => [
-  ...new Set(
-    inputs
-      .texts(name)
-      .flatMap((each) => each.split(','))
-      .map((each) => each.trim())
-      .filter((each) => each !== ''),
-  ),
-];
+const listed = (inputs: ToolInputs, name: string): readonly string[] =>
+  inputs
+    .texts(name)
+    .flatMap((each) => each.split(','))
+    .map((each) => each.trim())
+    .filter((each) => each !== '');
 
 export const ProposalRequests = {
   of(tool: Tool, inputs: ToolInputs): ProposalRequest {
@@ -75,20 +74,12 @@ export const ProposalRequests = {
         : null,
       base: nonEmpty(base) ? Branch.of(base) : null,
       attach: inputs.texts('attach').map((each) => Attached.idIn(each)),
-      replaces: [
-        ...new Set(
-          listed(inputs, 'replaces').map((each) =>
-            proposalNumber(tool, 'replaces', each),
-          ),
-        ),
-      ],
-      blockedBy: [
-        ...new Set(
-          blockers
-            .filter((each) => PROPOSAL_NUMBER.test(each))
-            .map((each) => proposalNumber(tool, 'blocked-by', each)),
-        ),
-      ],
+      replaces: listed(inputs, 'replaces').map((each) =>
+        proposalNumber(tool, 'replaces', each),
+      ),
+      blockedBy: blockers
+        .filter((each) => PROPOSAL_NUMBER.test(each))
+        .map((each) => proposalNumber(tool, 'blocked-by', each)),
       blockedByTasks: blockers
         .filter((each) => !PROPOSAL_NUMBER.test(each))
         .map((each) => TaskId.of(each)),
@@ -131,10 +122,10 @@ export const ProposalRequests = {
     return {
       proposed: request.title.value,
       number: answered.number,
-      ...(request.replaces.length > 0 && { replaced: request.replaces }),
-      ...(request.blockedBy.length + answered.blockedByTasks.length > 0 && {
+      ...(answered.replaced.length > 0 && { replaced: answered.replaced }),
+      ...(answered.blockedBy.length + answered.blockedByTasks.length > 0 && {
         blockedBy: [
-          ...request.blockedBy,
+          ...answered.blockedBy,
           ...answered.blockedByTasks.map((each) => each.value),
         ],
       }),

@@ -25,6 +25,36 @@ const numbered = (
 };
 
 export const ProposalList = {
+  numbersOf(
+    list: readonly NumberedProposal[],
+    positions: readonly ProposalPosition[],
+  ): readonly number[] {
+    return list
+      .filter((each) =>
+        positions.some((position) => each.proposal.position.equals(position)),
+      )
+      .map((each) => each.number);
+  },
+
+  answered(
+    list: readonly NumberedProposal[],
+    replaces: readonly number[],
+  ): {
+    readonly number: number;
+    readonly blockedBy: readonly number[];
+    readonly replaced: readonly number[];
+  } {
+    const latest = list[list.length - 1];
+
+    return {
+      number: latest.number,
+      blockedBy: ProposalList.numbersOf(list, latest.proposal.blockedBy),
+      replaced: list
+        .filter((each) => replaces.includes(each.number))
+        .map((each) => each.number),
+    };
+  },
+
   replacedBy(
     list: readonly NumberedProposal[],
     numbers: readonly number[],

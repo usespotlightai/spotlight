@@ -289,24 +289,30 @@ describe('ProposeTaskToolUse', () => {
     });
   });
 
-  it('replaces the earlier proposals it names by number, and says so', async () => {
-    const { tool, context, save } = using({ proposed: true });
+  it.each([
+    ['once', ['1']],
+    ['twice', ['1', '#1']],
+  ])(
+    'replaces the earlier proposal it names by number %s, and says so once',
+    async (_, replaces) => {
+      const { tool, context, save } = using({ proposed: true });
 
-    const answer = await tool.call(
-      context,
-      ToolInputs.of({
-        line: 'delivery',
-        station: 'backlog',
-        title: 'Back off with jitter',
-        replaces: ['1'],
-      }),
-    );
+      const answer = await tool.call(
+        context,
+        ToolInputs.of({
+          line: 'delivery',
+          station: 'backlog',
+          title: 'Back off with jitter',
+          replaces,
+        }),
+      );
 
-    const saved = firstOf(save.mock.calls)?.[0];
-    expect(saved?.proposalAt(MessagePosition.of(1)).state).toBe('replaced');
-    expect(saved?.proposalAt(MessagePosition.of(2)).isOpen).toBe(true);
-    expect(answer).toMatchObject({ number: 2, replaced: [1] });
-  });
+      const saved = firstOf(save.mock.calls)?.[0];
+      expect(saved?.proposalAt(MessagePosition.of(1)).state).toBe('replaced');
+      expect(saved?.proposalAt(MessagePosition.of(2)).isOpen).toBe(true);
+      expect(answer).toMatchObject({ number: 2, replaced: [1] });
+    },
+  );
 
   it('proposes nothing where a replaced proposal is not named by its number', async () => {
     const { tool, context, save } = using({ proposed: true });
