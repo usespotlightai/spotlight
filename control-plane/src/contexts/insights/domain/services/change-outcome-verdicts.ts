@@ -169,9 +169,7 @@ interface ComparedCounts {
   readonly mixedCurrencies: boolean;
 }
 
-const causeOfNoComparison = (
-  counts: ComparedCounts,
-): UncomparedCause => {
+const causeOfNoComparison = (counts: ComparedCounts): UncomparedCause => {
   if (counts.mixedCurrencies) {
     return 'mixed-currencies';
   }
