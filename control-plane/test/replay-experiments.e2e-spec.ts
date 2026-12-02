@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { WORKSPACE_CONNECTIONS } from '@github/application/ports/workspace-connections.port';
 import type { INestApplication } from '@nestjs/common';
 import { EventDelivery } from '@platform/events/event-delivery';
 import { EventOutbox } from '@platform/events/event-outbox';
@@ -389,6 +390,9 @@ const startReplay = (setId: string, candidate: string, amount: number) =>
 const setOf = async (stationId: string = BUILD) =>
   app.get(DrizzleReplaySetRepository).ofStation(StationId.of(stationId));
 
+// The line's runs and trials check out a repository, which needs a workspace connected to GitHub.
+const connectedToGitHub = { isConnected: async () => true };
+
 beforeAll(async () => {
   app = await openApp((module) =>
     module
@@ -401,7 +405,9 @@ beforeAll(async () => {
       // take the team's run slots from the tests that follow. Oracles have
       // their own spec.
       .overrideProvider(StartOracleReplay)
-      .useValue({ baselineEnded: async () => {} }),
+      .useValue({ baselineEnded: async () => {} })
+      .overrideProvider(WORKSPACE_CONNECTIONS)
+      .useValue(connectedToGitHub),
   );
   db = app.get(DRIZZLE);
   team = await createTeam(

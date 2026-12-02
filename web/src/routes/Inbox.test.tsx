@@ -216,6 +216,7 @@ describe('Inbox', () => {
 
       expect(markChatRead).toHaveBeenCalledWith({
         slug: 'acme',
+        teamId: 'team_1',
         chatId: 'chat_1',
       });
     });
@@ -332,11 +333,16 @@ describe('Inbox', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('names the list, leaving the trail to the message beside it', () => {
+  it('names the list, leaving the trail and the H1 to the message beside it', () => {
     renderAt('/w/acme/inbox/task_1%3A0');
 
-    expect(screen.getByRole('heading')).toHaveTextContent('Inbox');
-    expect(screen.getByRole('heading')).not.toHaveTextContent('Platform');
+    expect(
+      screen.getByRole('navigation', { name: 'Inbox list' }),
+    ).toHaveTextContent('Inbox');
+    expect(
+      screen.getByRole('navigation', { name: 'Inbox list' }),
+    ).not.toHaveTextContent('Platform');
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
   });
 
   it('keeps the shape of the list while it loads, beside the conversation', () => {
@@ -346,7 +352,9 @@ describe('Inbox', () => {
     expect(
       screen.getByRole('status', { name: 'Loading the inbox' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('heading')).toHaveTextContent('Inbox');
+    expect(
+      screen.getByRole('navigation', { name: 'Inbox list' }),
+    ).toHaveTextContent('Inbox');
     expect(screen.getByText('the conversation')).toBeInTheDocument();
     expect(
       screen.queryByText('Nothing is waiting on you.'),

@@ -25,6 +25,7 @@ import { NetworkRequest } from '@runs/domain/value-objects/network-request.vo';
 import { NetworkResponse } from '@runs/domain/value-objects/network-response.vo';
 import type { CallSecretFetch } from '@secrets/application/ports/call-secret-fetches.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import type { TokenIssuer } from '@shared-kernel/application/ports/token-issuer.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
@@ -130,7 +131,7 @@ const hosting = (
       runners,
       partial<NetworkCallClaims>({ next: calls.claimNext }),
       clock,
-      new LongPoll(clock),
+      new LongPoll(clock, telemetryInMemory()),
       tokens,
     ),
     response: new RecordHostCallResponseHandler(

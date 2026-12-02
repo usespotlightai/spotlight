@@ -32,6 +32,8 @@ export const RunRefused = {
     switch (refusal.code) {
       case 'line_has_no_repositories':
         return noRepository(refusal);
+      case 'workspace_has_no_github':
+        return `Spotlight can’t check out ${refusal.repositories.map((each) => each.value).join(', ')}, because this workspace hasn’t connected GitHub. Choose **Connect GitHub** on the team’s Integrations settings and install the GitHub App on the repository.`;
       case 'catalog_item_unknown':
       case 'catalog_item_wrong_kind':
         return `${sentence(refusal.because)} ${CATALOG_FIXES[refusal.reason]}`;

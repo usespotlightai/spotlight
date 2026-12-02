@@ -342,6 +342,11 @@ const specOf = (value: JsonValue | undefined): RunSpecShape => {
       listAt(each, 'spec sandbox env', sandboxVariableOf),
     ),
     ...present('spotlightApi', spec.spotlightApi, flag('spec spotlight api')),
+    ...present(
+      'agentCommands',
+      spec.agentCommands,
+      texts('spec agent commands'),
+    ),
   };
 };
 

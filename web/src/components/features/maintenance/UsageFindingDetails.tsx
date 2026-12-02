@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 
 import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
 import { exampleRunAt, type UsageFinding } from '@/lib/maintenance';
+import { plainPreview } from '@/lib/plain-preview';
 import { runPath } from '@/lib/run';
 
 type UsageFindingDetailsProps = {
@@ -79,7 +80,9 @@ export function UsageFindingDetails({
                 >
                   {`Run on ${exampleRunAt(example.beganAt)}`}
                 </Link>
-                <span className="text-muted-foreground">{example.note}</span>
+                <span className="text-muted-foreground">
+                  {plainPreview(example.note)}
+                </span>
               </li>
             ))}
           </ul>

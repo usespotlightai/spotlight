@@ -98,6 +98,8 @@ export const TaskHttpMapper = {
       dto.blocks.map(linkedOf),
       dto.related.map(linkedOf),
       dto.blockable,
+      dto.startsOver,
+      dto.configurationChanged,
     );
   },
 };

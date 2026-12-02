@@ -12,6 +12,7 @@ const usageWith = (metered: MeteredSpend, harnessCurrency = 'USD'): RunUsage =>
     changedLines: 10,
     contextTokens: null,
     contextWindow: null,
+    contextOverflowed: false,
     harnessCost: 0.4,
     harnessCurrency,
     metered,

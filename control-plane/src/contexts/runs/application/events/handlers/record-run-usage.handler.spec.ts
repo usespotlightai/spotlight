@@ -63,6 +63,7 @@ const recording = (
         metered: ModelUsage.none(),
         calls: [],
         usageUnreadable: false,
+        contextOverflowed: false,
       },
     ],
     ...journal,
@@ -189,6 +190,7 @@ describe('RecordRunUsage', () => {
           metered: ModelUsage.none(),
           calls: [],
           usageUnreadable: true,
+          contextOverflowed: false,
         },
       ],
     });

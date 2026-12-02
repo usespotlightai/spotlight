@@ -12,6 +12,8 @@ export interface OpenedPullRequestDto {
 export interface PullRequestStatusDto {
   readonly state: 'open' | 'merged' | 'closed';
   readonly closedAt: Date | null;
+  readonly gitHubId: number | null;
+  readonly mergeCommit: string | null;
 }
 
 export interface PullRequestMergeabilityDto {

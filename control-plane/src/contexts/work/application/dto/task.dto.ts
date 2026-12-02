@@ -1,4 +1,5 @@
 import type { AttachmentDto } from '@work/application/dto/attachment.dto';
+import type { DriftedPart } from '@work/domain/services/config-drift';
 import {
   HAND_MOVE_DENIALS,
   type HandMoveDenial,
@@ -72,6 +73,8 @@ export interface TaskDto {
   readonly blocks: readonly LinkedTaskDto[];
   readonly related: readonly LinkedTaskDto[];
   readonly blockable: boolean;
+  readonly startsOver: boolean;
+  readonly configurationChanged: readonly DriftedPart[];
 }
 
 interface LinkedStationDto {

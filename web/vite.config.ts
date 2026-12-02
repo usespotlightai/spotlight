@@ -8,6 +8,8 @@ import tailwindcss from '@tailwindcss/vite';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
+import { apiUnavailable } from './vite/api-unavailable.ts';
+
 const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN;
 
 const apiShape = createHash('sha256')
@@ -34,6 +36,7 @@ export default defineConfig(({ command }) => ({
       ],
     }),
     tailwindcss(),
+    apiUnavailable(),
     sentryVitePlugin({
       org: process.env.SENTRY_ORG,
       project: process.env.SENTRY_PROJECT,
