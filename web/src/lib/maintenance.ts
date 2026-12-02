@@ -256,7 +256,6 @@ const COMPARED: Record<
 
 const NOTHING_BEFORE = 'No runs before to compare with';
 
-// The one place that puts a rate's verdict and the rate before into words, so that each caption reads as one phrase.
 const comparedWithBefore = ({
   verdict,
   before,

@@ -789,6 +789,7 @@ export const lineMaintenanceOf = (
     .filter((each) => each.lineId === lineId);
 
   const needsStation = lineId === INCIDENTS_ID;
+  const noRunsBefore = lineId === INCIDENTS_ID;
 
   return {
     lineId,
@@ -805,7 +806,7 @@ export const lineMaintenanceOf = (
       unpriced: 0,
       estimated: 0,
     },
-    correctionRate: needsStation
+    correctionRate: noRunsBefore
       ? { before: null, after: 0.02, verdict: 'insufficient' }
       : { before: 0.31, after: 0.18, verdict: 'better' },
     measures: {
