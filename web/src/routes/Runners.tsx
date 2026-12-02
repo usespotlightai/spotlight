@@ -15,6 +15,7 @@ import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { isAdmin } from '@/lib/role';
 import { asRunnerFilter, FALLBACK_RUNNER_FILTER } from '@/lib/runner';
+import { SETTINGS_TITLE } from '@/lib/settings';
 import { TrailContext, useTrail } from '@/lib/trail';
 
 const FILTER_KEY = 'spotlight.runner-filter';
@@ -38,7 +39,7 @@ export function Runners() {
   return (
     <TrailContext value={forward}>
       <PageHeader
-        title={<Breadcrumbs segments={trail} />}
+        title={<Breadcrumbs segments={trail} within={SETTINGS_TITLE} />}
         actions={adds && <AddHostLink slug={slug} />}
       />
 

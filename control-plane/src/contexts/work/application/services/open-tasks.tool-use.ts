@@ -1,3 +1,5 @@
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { BuiltInToolUse } from '@work/application/ports/built-in-tool-uses.port';
 import type {
   ChatToolContext,
@@ -9,14 +11,24 @@ import type {
   OpenTaskReaderPort,
   OpenTaskReading,
 } from '@work/application/ports/open-task-reader.port';
-import { excerptOf } from '@work/application/rendering/excerpt';
+import {
+  exceeds,
+  excerptOf,
+  wholeOf,
+} from '@work/application/rendering/excerpt';
+import { InvalidToolInputError } from '@work/domain/exceptions/invalid-tool-input.error';
 import { UnknownStationError } from '@work/domain/exceptions/unknown-station.error';
 import { OPEN_TASKS } from '@work/domain/value-objects/built-in-tools';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
+import type { Station } from '@work/domain/value-objects/station.vo';
+import type { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 
 const MAX_TASKS = 50;
 
 const EXCERPT_LENGTH = 600;
+
+const CUT_SHORT =
+  'A description or last note that ends in … is cut short. Read the whole of one with: spotlight tools call open-tasks --task <id>';
 
 interface Listed {
   readonly line: LineMap;
@@ -31,48 +43,103 @@ export class OpenTasksToolUse implements BuiltInToolUse {
     private readonly tasks: OpenTaskReaderPort,
   ) {}
 
-  async call(context: ToolContext): Promise<unknown> {
+  async call(context: ToolContext, inputs: ToolInputs): Promise<unknown> {
+    const named = inputs.text('task')?.trim();
+
+    if (nonEmpty(named)) {
+      return { task: await this.whole(context, TaskId.of(named)) };
+    }
+
     const listed =
       context.kind === 'task'
         ? await this.onLineOf(context)
         : await this.ofTeam(context);
-    const tasks = listed.slice(0, MAX_TASKS).flatMap(({ line, task }) => {
+    const shown = listed.slice(0, MAX_TASKS).flatMap(({ line, task }) => {
       const station = line.stationAt(task.stationId);
 
-      return station
-        ? [
-            {
-              id: task.id.value,
-              title: task.title.value,
-              ...(context.kind === 'chat' && { line: line.key.value }),
-              station: station.key.value,
-              createdAt: task.createdAt.toISOString(),
-              description: excerptOf(task.description, EXCERPT_LENGTH),
-              lastNote: excerptOf(task.lastNote, EXCERPT_LENGTH),
-            },
-          ]
-        : [];
+      return station ? [{ line, task, station }] : [];
     });
+    const tasks = shown.map(({ line, task, station }) => ({
+      ...this.shown(context, line, station, task),
+      description: excerptOf(task.description, EXCERPT_LENGTH),
+      lastNote: excerptOf(task.lastNote, EXCERPT_LENGTH),
+    }));
 
     return {
       tasks,
       more:
         listed.length > MAX_TASKS ||
         tasks.length < Math.min(listed.length, MAX_TASKS),
+      ...(shown.some(
+        ({ task }) =>
+          exceeds(task.description, EXCERPT_LENGTH) ||
+          exceeds(task.lastNote, EXCERPT_LENGTH),
+      ) && { next: CUT_SHORT }),
     };
   }
 
-  private async onLineOf({
-    taskId,
-    stationId,
-  }: TaskToolContext): Promise<readonly Listed[]> {
+  private async whole(context: ToolContext, taskId: TaskId) {
+    const [task, lines] = await Promise.all([
+      this.tasks.find(taskId),
+      context.kind === 'task'
+        ? this.lineOf(context).then((line) => [line])
+        : this.lines.ofTeam(context.teamId),
+    ]);
+    const line = task
+      ? lines.find((each) => each.stationAt(task.stationId) !== null)
+      : undefined;
+    const station = task ? line?.stationAt(task.stationId) : null;
+
+    if (!task || !line || !station) {
+      throw new InvalidToolInputError(
+        this.tool.value,
+        `has no open task ${taskId.value} on ${
+          context.kind === 'task'
+            ? 'the line of this task'
+            : 'the lines of this team'
+        }. Take its id from the list: spotlight tools call open-tasks`,
+      );
+    }
+
+    return {
+      ...this.shown(context, line, station, task),
+      description: wholeOf(task.description),
+      lastNote: wholeOf(task.lastNote),
+    };
+  }
+
+  private shown(
+    context: ToolContext,
+    line: LineMap,
+    station: Station,
+    task: OpenTaskReading,
+  ) {
+    return {
+      id: task.id.value,
+      title: task.title.value,
+      ...(context.kind === 'chat' && { line: line.key.value }),
+      station: station.key.value,
+      createdAt: task.createdAt.toISOString(),
+    };
+  }
+
+  private async lineOf({ stationId }: TaskToolContext): Promise<LineMap> {
     const line = await this.lines.findByStation(stationId);
 
     if (!line) {
       throw new UnknownStationError(stationId.value);
     }
 
-    const newest = await this.tasks.newest(line.id, taskId, MAX_TASKS + 1);
+    return line;
+  }
+
+  private async onLineOf(context: TaskToolContext): Promise<readonly Listed[]> {
+    const line = await this.lineOf(context);
+    const newest = await this.tasks.newest(
+      line.id,
+      context.taskId,
+      MAX_TASKS + 1,
+    );
 
     return newest.map((task) => ({ line, task }));
   }

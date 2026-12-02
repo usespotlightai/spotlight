@@ -172,6 +172,7 @@ export const runRecord = pgTable(
     changedLines: integer('changed_lines'),
     contextTokens: integer('context_tokens'),
     contextWindow: integer('context_window'),
+    contextOverflowed: boolean('context_overflowed').notNull().default(false),
     harnessCost: amount('harness_cost'),
     harnessCurrency: text('harness_currency'),
     inputTokens: bigint('input_tokens', { mode: 'number' }),
@@ -275,6 +276,7 @@ export const runFact = pgTable(
     changedLines: integer('changed_lines'),
     contextTokens: integer('context_tokens'),
     contextWindow: integer('context_window'),
+    contextOverflowed: boolean('context_overflowed').notNull().default(false),
     harnessCost: amount('harness_cost'),
     harnessCurrency: text('harness_currency'),
     inputTokens: bigint('input_tokens', { mode: 'number' }),
@@ -351,6 +353,16 @@ export const runFact = pgTable(
         sql`${table.runId} collate "C"`,
       )
       .where(sql`${table.decidingAction} = 'sent-back'`),
+    index('run_fact_station_passed_idx')
+      .on(
+        table.workspaceId,
+        table.teamId,
+        table.lineId,
+        table.stationId,
+        table.passedAt,
+        sql`${table.runId} collate "C"`,
+      )
+      .where(sql`${table.passedTo} is not null`),
   ],
 );
 

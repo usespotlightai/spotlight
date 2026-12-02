@@ -10,6 +10,7 @@ import { TokenCreated } from '@/components/features/tokens/TokenCreated';
 import { TokenRow } from '@/components/features/tokens/TokenRow';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Button } from '@/components/ui/button';
 import type { CreatedWorkspaceToken } from '@/hooks/api/useCreateWorkspaceToken';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
@@ -67,9 +68,9 @@ export function ApiAccess() {
           }
         >
           {loading(tokens) && (
-            <div role="status" aria-label="Loading the tokens">
+            <LoadingStatus label="Loading the tokens">
               <IconRowSkeleton nameWidth="w-20" aboutWidth="w-64" />
-            </div>
+            </LoadingStatus>
           )}
 
           {failed(tokens) && (

@@ -8,6 +8,7 @@ import {
 } from '@/components/features/insights/overview-layout';
 import { NestedTableSkeleton } from '@/components/shared/nested-table/NestedTableSkeleton';
 import { ChartSkeleton } from '@/components/shared/skeleton/ChartSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { CACHE_HEADINGS, CACHE_NOTE, COST_SANKEY_NOTE } from '@/lib/insights';
 import type { TileBones } from '@/lib/insights-tiles';
 
@@ -18,11 +19,7 @@ const TILES: readonly TileBones[] = [
 
 export function CostSkeleton() {
   return (
-    <div
-      role="status"
-      aria-label="Loading the cost"
-      className={OVERVIEW_LAYOUT}
-    >
+    <LoadingStatus label="Loading the cost" className={OVERVIEW_LAYOUT}>
       <InsightsTilesSkeleton label="Spend" tiles={TILES} />
 
       <InsightsCardSkeleton
@@ -50,6 +47,6 @@ export function CostSkeleton() {
           />
         </InsightsCardSkeleton>
       </div>
-    </div>
+    </LoadingStatus>
   );
 }

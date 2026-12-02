@@ -33,7 +33,7 @@ export function NewChatComposer({
   setup,
   onStarted,
 }: NewChatComposerProps) {
-  const { data: harnesses } = useHarnesses();
+  const { data: harnesses, isError: harnessesFailed } = useHarnesses();
   const { data: available } = useRepositories(slug);
   const start = useStartChat();
   const [references] = useState(() => [
@@ -88,7 +88,7 @@ export function NewChatComposer({
       label="Plan with the agent"
       placeholder="What do you want to plan?"
       pending={start.isPending}
-      locked={!harness}
+      locked={harness ? null : heldBecause(harnesses, harnessesFailed)}
       draft={draft}
       initialReferences={references}
       initialText={defaultPrompt ?? undefined}
@@ -107,6 +107,7 @@ export function NewChatComposer({
           slug={slug}
           value={repositories}
           onChange={chooseRepositories}
+          none="Choose repositories"
           className="h-6 w-auto pointer-coarse:h-9"
         />
       }
@@ -133,3 +134,16 @@ export function NewChatComposer({
     />
   );
 }
+
+const heldBecause = (
+  harnesses: readonly unknown[] | undefined,
+  failed: boolean,
+): string => {
+  if (failed) {
+    return 'The agents could not be loaded. Reload the page to try again.';
+  }
+
+  return harnesses
+    ? 'No agent is set up for this workspace yet.'
+    : 'Loading the agents…';
+};

@@ -70,6 +70,7 @@ export const LineMapper = {
         skillTools,
       ),
       passesTo: summary.passesTo,
+      ends: summary.ends,
     };
   },
 

@@ -1,7 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type MockInstance,
+  vi,
+} from 'vitest';
 
 import { inboxKeys } from '@/hooks/api/useInbox';
 import { useInboxItemRefresh } from '@/hooks/api/useInboxItemRefresh';
@@ -83,5 +91,65 @@ describe('the stream of a run that is stopping', () => {
     });
 
     expect(opened).toEqual(['/api/runs/run_1/stream']);
+  });
+});
+
+describe('the journal of the item shown', () => {
+  beforeEach(() => {
+    client = new QueryClient();
+    vi.stubGlobal('EventSource', Stream);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const itemWith = (runId: string | null, progress: InboxItem['progress']) =>
+    partial<InboxItem>({ id: 'task_1', taskId: 'task_1', runId, progress });
+
+  type Props = { itemId: string; item?: InboxItem };
+
+  const journalRefreshes = (
+    invalidated: MockInstance<QueryClient['invalidateQueries']>,
+  ) =>
+    invalidated.mock.calls
+      .map(([filters]) => filters?.queryKey)
+      .filter(
+        (key) =>
+          JSON.stringify(key) !==
+          JSON.stringify(inboxKeys.item('acme', 'task_1:2')),
+      );
+
+  it('is not fetched again when the item loads (QA R6-48)', () => {
+    const invalidated = vi.spyOn(client, 'invalidateQueries');
+    const { rerender } = renderHook<void, Props>(
+      ({ itemId, item }: Props) => useInboxItemRefresh('acme', itemId, item),
+      { wrapper, initialProps: { itemId: 'task_1:2' } },
+    );
+
+    rerender({ itemId: 'task_1:2', item: itemWith('run_1', 'in-progress') });
+
+    expect(journalRefreshes(invalidated)).toEqual([]);
+  });
+
+  it('is fetched again when the run of the item shown ends', () => {
+    const invalidated = vi.spyOn(client, 'invalidateQueries');
+    const { rerender } = renderHook(
+      ({ itemId, item }: Props) => useInboxItemRefresh('acme', itemId, item),
+      {
+        wrapper,
+        initialProps: {
+          itemId: 'task_1:2',
+          item: itemWith('run_1', 'in-progress'),
+        },
+      },
+    );
+
+    rerender({ itemId: 'task_1:2', item: itemWith(null, null) });
+
+    expect(journalRefreshes(invalidated)).toEqual([
+      journalKeys.ofRun('run_1'),
+      journalKeys.runsOfTask('task_1'),
+    ]);
   });
 });

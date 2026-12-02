@@ -13,6 +13,7 @@ import {
   type RepositoryCommit,
   type RepositoryContentsPort,
 } from '@github/application/ports/repository-contents.port';
+import { WORKSPACE_CONNECTIONS } from '@github/application/ports/workspace-connections.port';
 import type { LineDefinitionStation } from '@lines/application/contracts/line-definition.contract';
 import type { INestApplication } from '@nestjs/common';
 import { EventSubscribers } from '@platform/events/event-subscribers';
@@ -79,6 +80,10 @@ import { createTeam } from './team';
 const HOST = `host-search-flow-${randomUUID().slice(0, 8)}`;
 const IMAGE = 'ghcr.io/acme/runner:main';
 const POOL_TOKEN = `${'f'.repeat(8)}${randomUUID().replaceAll('-', '')}`;
+
+// The line's runs and trials check out a repository, which needs a workspace connected to GitHub.
+const connectedToGitHub = { isConnected: async () => true };
+
 export const DELIVERY = randomUUID();
 export const BUILD = randomUUID();
 export const POLISH = randomUUID();
@@ -168,7 +173,7 @@ export const github = {
   opened: [] as PullRequestOpening[],
   closed: [] as PullRequestAt[],
   comments: [] as { number: number; body: string }[],
-  statuses: new Map<number, PullRequestStatusDto>(),
+  statuses: new Map<number, Pick<PullRequestStatusDto, 'state' | 'closedAt'>>(),
   failing: null as Error | null,
   commentFailing: null as Error | null,
 };
@@ -228,7 +233,11 @@ const pullRequests: PullRequestPort = {
       throw github.failing;
     }
 
-    return github.statuses.get(at.number) ?? { state: 'open', closedAt: null };
+    return {
+      gitHubId: null,
+      mergeCommit: null,
+      ...(github.statuses.get(at.number) ?? { state: 'open', closedAt: null }),
+    };
   },
   mergeabilityOf: async () => ({
     state: 'open',
@@ -971,7 +980,9 @@ export const openSearchFlow = (): void => {
         .overrideProvider(REPOSITORY_CONTENTS)
         .useValue(repositoryContents)
         .overrideProvider(PULL_REQUESTS)
-        .useValue(pullRequests),
+        .useValue(pullRequests)
+        .overrideProvider(WORKSPACE_CONNECTIONS)
+        .useValue(connectedToGitHub),
     );
     db = app.get(DRIZZLE);
     team = await createTeam(

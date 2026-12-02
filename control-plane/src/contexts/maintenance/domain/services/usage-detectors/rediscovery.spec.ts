@@ -138,7 +138,7 @@ describe('the rediscovery detector', () => {
       subject: 'none',
       evidence: { runs: 10, tasks: 3 },
       settle: { kind: 'runs', runs: 10 },
-      digestShape: DIGEST_PART_SHAPES.earlyReads,
+      digestShape: DIGEST_PART_SHAPES.shellLookups,
     });
     expect(RULE.digestShape).toBeLessThanOrEqual(DIGEST_SHAPE);
     expect(comebackMeasureOf('rediscovery', REDISCOVERY_SHARE_PERCENT)).toBe(
@@ -344,7 +344,30 @@ describe('the rediscovery detector', () => {
     }
   });
 
-  it('finds a pattern exactly when one read is in 60% or more of a window of 10 or more runs on 3 or more tasks, whatever the order of the runs', () => {
+  it('finds nothing when the repeated read is on only 2 tasks, though the window has 3', () => {
+    const drawn = [
+      [[], 'task_a'],
+      [[GREP], 'task_b'],
+      [[GREP], 'task_c'],
+      [[GREP], 'task_c'],
+      [[], 'task_a'],
+      [[GREP], 'task_c'],
+      [[GREP], 'task_b'],
+      [[], 'task_a'],
+      [[], 'task_a'],
+      [[GREP], 'task_b'],
+    ] as const;
+
+    expect(
+      findingsOf(
+        drawn.map(([reads, task], index) =>
+          run([...reads], hoursAgo(10 - index), task),
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it('finds a pattern exactly when one read is in 60% or more of a window of 10 or more runs, and the runs with that read are on 3 or more tasks, whatever the order of the runs', () => {
     fc.assert(
       fc.property(
         fc.array(
@@ -363,20 +386,19 @@ describe('the rediscovery detector', () => {
             .filter((one) => one.early !== null)
             .sort((a, b) => a.beganAt.getTime() - b.beganAt.getTime())
             .slice(-REDISCOVERY_WINDOW_RUNS);
-          const top = Math.max(
-            0,
-            ...[ROUTES, SCHEMA, GREP].map(
-              (one) =>
-                recent.filter((r) =>
-                  r.early?.reads.some((x) => x.target === one.target),
-                ).length,
-            ),
-          );
-          const expected =
-            recent.length >= RULE.evidence.runs &&
-            new Set(recent.map((r) => r.taskId.value)).size >=
-              RULE.evidence.tasks &&
-            (top / recent.length) * 100 >= REDISCOVERY_SHARE_PERCENT;
+          const repeated = [ROUTES, SCHEMA, GREP].some((one) => {
+            const withRead = recent.filter((r) =>
+              r.early?.reads.some((x) => x.target === one.target),
+            );
+
+            return (
+              (withRead.length / recent.length) * 100 >=
+                REDISCOVERY_SHARE_PERCENT &&
+              new Set(withRead.map((r) => r.taskId.value)).size >=
+                RULE.evidence.tasks
+            );
+          });
+          const expected = recent.length >= RULE.evidence.runs && repeated;
 
           expect(findingsOf(each).length).toBe(expected ? 1 : 0);
           expect(findingsOf([...each].reverse())).toEqual(findingsOf(each));

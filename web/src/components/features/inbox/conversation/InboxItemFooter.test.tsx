@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,12 +17,20 @@ const taskStation = {
     ],
   },
   station: { id: 'station_build', name: 'Build' },
-  task: { id: 'task_1', runNotStarted: null } as {
+  task: {
+    id: 'task_1',
+    runNotStarted: null,
+    startsOver: false,
+    configurationChanged: [],
+  } as {
     id: string;
     runNotStarted: { harness: string } | null;
+    startsOver: boolean;
+    configurationChanged: ('image' | 'setup' | 'prompt')[];
   },
 };
 const startRun = vi.fn();
+const startOver = vi.fn();
 const stop = vi.fn();
 
 vi.mock('@/hooks/api/useStopRun', () => ({
@@ -40,6 +48,15 @@ vi.mock('@/hooks/api/useStartTaskRun', () => ({
     isPending: false,
     isError: false,
     isSuccess: false,
+  }),
+}));
+
+vi.mock('@/hooks/api/useStartTaskOver', () => ({
+  useStartTaskOver: () => ({
+    mutate: startOver,
+    reset: vi.fn(),
+    isPending: false,
+    isError: false,
   }),
 }));
 
@@ -86,7 +103,13 @@ const showing = (
 describe('InboxItemFooter', () => {
   beforeEach(() => {
     startRun.mockReset();
-    taskStation.task = { id: 'task_1', runNotStarted: null };
+    startOver.mockReset();
+    taskStation.task = {
+      id: 'task_1',
+      runNotStarted: null,
+      startsOver: false,
+      configurationChanged: [],
+    };
   });
 
   it('offers a follower Stop beside the closed text bar while the run works, as the server lets them stop it', async () => {
@@ -163,7 +186,10 @@ describe('InboxItemFooter', () => {
   });
 
   it('says why the run did not start, above the text bar, and tries again', async () => {
-    taskStation.task = { id: 'task_1', runNotStarted: { harness: 'codex' } };
+    taskStation.task = {
+      ...taskStation.task,
+      runNotStarted: { harness: 'codex' },
+    };
     showing();
 
     expect(
@@ -179,5 +205,62 @@ describe('InboxItemFooter', () => {
       teamId: 'team_1',
       taskId: 'task_1',
     });
+  });
+
+  it('says answering continues the old run when the line changed, and starts over once confirmed', async () => {
+    taskStation.task = {
+      id: 'task_1',
+      runNotStarted: null,
+      startsOver: true,
+      configurationChanged: ['image', 'setup'],
+    };
+    showing();
+
+    expect(
+      screen.getByRole('status', {
+        name: 'The line’s configuration changed',
+      }),
+    ).toHaveTextContent(
+      'The runner image and a repository’s setup changed after this run started. Answering keeps the old run.',
+    );
+    expect(screen.getByText('Answer Build')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Start over' }));
+
+    expect(
+      await screen.findByRole('dialog', {
+        name: 'Start over at Build?',
+      }),
+    ).toHaveTextContent(
+      'not the conversation, installed tools or running processes',
+    );
+    expect(startOver).not.toHaveBeenCalled();
+
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Start over',
+      }),
+    );
+
+    expect(startOver).toHaveBeenCalledWith(
+      { teamId: 'team_1', taskId: 'task_1' },
+      expect.anything(),
+    );
+  });
+
+  it('says nothing of the configuration while the run was started on it as it is', () => {
+    taskStation.task = {
+      id: 'task_1',
+      runNotStarted: null,
+      startsOver: true,
+      configurationChanged: [],
+    };
+    showing();
+
+    expect(
+      screen.queryByRole('status', {
+        name: 'The line’s configuration changed',
+      }),
+    ).not.toBeInTheDocument();
   });
 });

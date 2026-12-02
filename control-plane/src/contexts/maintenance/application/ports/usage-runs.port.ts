@@ -1,4 +1,5 @@
 import type {
+  UnlabelledUsageRuns,
   UsageRun,
   UsageRunsKept,
 } from '@maintenance/domain/value-objects/usage-run';
@@ -17,11 +18,21 @@ export interface UsageRunsPlace {
 export interface LatestRunsRead {
   readonly count: number;
   readonly kept: UsageRunsKept;
+  readonly unlabelled: UnlabelledUsageRuns;
+}
+
+export interface RunsBeforeRead {
+  readonly count: number;
+  readonly kept: UsageRunsKept;
+  readonly from: Date;
+  readonly before: Date;
+  readonly setups: readonly string[];
 }
 
 export interface RunsAfterRead {
   readonly count: number;
   readonly kept: UsageRunsKept;
+  readonly unlabelled: UnlabelledUsageRuns;
   readonly after: Date;
   readonly otherThan: string | null;
 }
@@ -32,6 +43,11 @@ export interface UsageRunsPort {
   latest(
     place: UsageRunsPlace,
     read: LatestRunsRead,
+  ): Promise<readonly UsageRun[]>;
+
+  lastBefore(
+    place: UsageRunsPlace,
+    read: RunsBeforeRead,
   ): Promise<readonly UsageRun[]>;
 
   firstAfter(

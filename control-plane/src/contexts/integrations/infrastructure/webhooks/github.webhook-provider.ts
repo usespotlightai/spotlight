@@ -4,6 +4,7 @@ import type { GitHubWebhooksPort } from '@github/application/ports/github-webhoo
 import type {
   ConflictedPullRequest,
   GitHubHappeningsPort,
+  ReconciledClose,
 } from '@integrations/application/ports/github-happenings.port';
 import type {
   Delivered,
@@ -15,6 +16,7 @@ import {
   type PullRequestActivityFacts,
   type PullRequestHappening,
   PullRequestHappenings,
+  closeOccurrenceOf,
   type ReportedActivity,
   type ReviewTrigger,
 } from '@integrations/domain/services/pull-request-happenings';
@@ -150,6 +152,7 @@ interface Report {
   readonly message: Happened['message'];
   readonly ourOwn: boolean;
   readonly closedPullRequest: string | null;
+  readonly occurrence: string | null;
 }
 
 const reviewRequested = (
@@ -228,6 +231,7 @@ const reported = (
     opens: null,
     closedPullRequest: report.closedPullRequest,
     closedUnmerged: activity === 'closed-unmerged',
+    ...(nonEmpty(report.occurrence) ? { occurrence: report.occurrence } : {}),
   };
 };
 
@@ -242,6 +246,7 @@ const happenedFrom = (
   }
 
   const { activity } = happening;
+  const closes = activity === 'merged' || activity === 'closed-unmerged';
 
   return reported(activity, correlationOf(happening), {
     message:
@@ -250,9 +255,10 @@ const happenedFrom = (
         happening.statesVerdict ? RAISED[activity].summary : null,
       ) ?? failedChecksOf(event),
     ourOwn: event.ignoredAsBot,
-    closedPullRequest:
-      activity === 'merged' || activity === 'closed-unmerged'
-        ? (event.pullRequest ?? null)
+    closedPullRequest: closes ? (event.pullRequest ?? null) : null,
+    occurrence:
+      closes && nonEmpty(event.pullRequest)
+        ? closeOccurrenceOf(event.pullRequest, event.closedAt, happening.to)
         : null,
   });
 };
@@ -322,6 +328,35 @@ export class GitHubWebhookProvider
               message: conflictOf(conflict),
               ourOwn: false,
               closedPullRequest: null,
+              occurrence: null,
+            }),
+          ]
+        : [],
+    );
+  }
+
+  // The same happenings that the webhook of the close would have raised, placed by the pull request alone.
+  reconciledClose(close: ReconciledClose): readonly Happened[] {
+    return PullRequestHappenings.of({
+      activity: close.merged ? 'merged' : 'closed-unmerged',
+      pullRequest: PullRequestUrl.of(close.pullRequest),
+      branch: null,
+      labelled: false,
+      described: false,
+      body: null,
+      comment: null,
+    }).flatMap((happening) =>
+      happening.kind === 'activity'
+        ? [
+            reported(happening.activity, correlationOf(happening), {
+              message: null,
+              ourOwn: false,
+              closedPullRequest: close.pullRequest,
+              occurrence: closeOccurrenceOf(
+                close.pullRequest,
+                close.closedAt,
+                happening.to,
+              ),
             }),
           ]
         : [],

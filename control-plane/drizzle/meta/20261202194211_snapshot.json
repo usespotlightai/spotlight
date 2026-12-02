@@ -1,6 +1,6 @@
 {
-  "id": "138327f0-0b6a-4e32-ad99-6c491bbfb901",
-  "prevId": "9ca36250-1f05-43f6-b924-29b8c1a3e55c",
+  "id": "3db006ab-5717-4a34-adb5-cd015f74daa8",
+  "prevId": "cd152ccc-7995-4a6f-84aa-bee9b6a2d45f",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5543,13 +5543,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "baseline": {
-          "name": "baseline",
-          "type": "config_change_outcome_baseline",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
         "remeasure_at": {
           "name": "remeasure_at",
           "type": "timestamp (3) with time zone",
@@ -6836,6 +6829,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "context_overflowed": {
+          "name": "context_overflowed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "harness_cost": {
           "name": "harness_cost",
           "type": "numeric(24, 12)",
@@ -7440,6 +7440,13 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
+        },
+        "context_overflowed": {
+          "name": "context_overflowed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "harness_cost": {
           "name": "harness_cost",
@@ -10496,6 +10503,12 @@
           "name": "pattern_type",
           "type": "pattern_type",
           "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "patterns": {
+          "name": "patterns",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -18471,6 +18484,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "context_overflowed": {
+          "name": "context_overflowed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "harness_cost": {
           "name": "harness_cost",
           "type": "numeric(24, 12)",
@@ -21383,6 +21403,13 @@
           "notNull": true,
           "default": "'{}'::text[]"
         },
+        "agent_commands": {
+          "name": "agent_commands",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
         "version": {
           "name": "version",
           "type": "integer",
@@ -23008,14 +23035,6 @@
         "trusts"
       ]
     },
-    "public.config_change_outcome_baseline": {
-      "name": "config_change_outcome_baseline",
-      "schema": "public",
-      "values": [
-        "previous-config",
-        "restored-config"
-      ]
-    },
     "public.config_change_outcome_closing": {
       "name": "config_change_outcome_closing",
       "schema": "public",
@@ -23197,7 +23216,8 @@
         "held",
         "review-comment",
         "push",
-        "revert"
+        "revert",
+        "agent-review"
       ]
     },
     "public.pattern_route": {

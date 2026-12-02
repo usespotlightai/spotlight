@@ -3260,6 +3260,11 @@
       "TallyDeltasResponseDto": {
         "type": "object",
         "properties": {
+          "runsBefore": {
+            "type": "number",
+            "example": 42,
+            "description": "Runs in the period before; with none there is nothing to compare with, and every change is null"
+          },
           "runs": {
             "nullable": true,
             "description": "Runs against the period before",
@@ -3320,6 +3325,7 @@
           }
         },
         "required": [
+          "runsBefore",
           "runs",
           "failed",
           "resolutions",

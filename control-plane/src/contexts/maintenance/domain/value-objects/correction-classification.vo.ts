@@ -7,24 +7,25 @@ const MAX_KEY = 80;
 
 const MAX_SUMMARY = 300;
 
+export const MAX_PATTERNS_OF_A_CORRECTION = 3;
+
+export interface PatternNaming {
+  readonly key: string;
+  readonly summary: string;
+  readonly type: CorrectionPatternType;
+}
+
 export type CorrectionClassification =
   | { readonly verdict: 'none' }
   | {
       readonly verdict: 'pattern';
-      readonly key: string;
-      readonly summary: string;
-      readonly type: CorrectionPatternType;
+      readonly patterns: readonly PatternNaming[];
     };
 
 export const NOT_A_PATTERN: CorrectionClassification = { verdict: 'none' };
 
-export const patternClassification = (input: {
-  key: string;
-  summary: string;
-  type: CorrectionPatternType;
-}): CorrectionClassification => {
-  const key = input.key.trim().toLowerCase();
-  const summary = input.summary.trim();
+const patternKeyOf = (raw: string): string => {
+  const key = raw.trim().toLowerCase();
 
   if (!KEY.test(key) || key.length > MAX_KEY) {
     throw new InvalidCorrectionError(
@@ -32,11 +33,41 @@ export const patternClassification = (input: {
     );
   }
 
+  return key;
+};
+
+const namingOf = (input: PatternNaming): PatternNaming => {
+  const summary = input.summary.trim();
+
   if (!summary || summary.length > MAX_SUMMARY) {
     throw new InvalidCorrectionError(
       `sums up its pattern in at most ${MAX_SUMMARY} characters`,
     );
   }
 
-  return { verdict: 'pattern', key, summary, type: input.type };
+  return { key: patternKeyOf(input.key), summary, type: input.type };
+};
+
+export const patternClassification = (
+  named: PatternNaming | readonly PatternNaming[],
+): CorrectionClassification => {
+  const patterns = ([] as readonly PatternNaming[])
+    .concat(named)
+    .map(namingOf)
+    .filter(
+      (each, index, all) =>
+        all.findIndex((other) => other.key === each.key) === index,
+    );
+
+  if (patterns.length === 0) {
+    throw new InvalidCorrectionError('names at least one pattern');
+  }
+
+  if (patterns.length > MAX_PATTERNS_OF_A_CORRECTION) {
+    throw new InvalidCorrectionError(
+      `names at most ${MAX_PATTERNS_OF_A_CORRECTION} patterns`,
+    );
+  }
+
+  return { verdict: 'pattern', patterns };
 };

@@ -52,9 +52,9 @@ export function TeamInsights({ slug, teamId }: TeamInsightsProps) {
         />
       ) : view.tab === 'patterns' ? (
         <PatternPanelHost slug={slug} teamId={teamId}>
-          <main className={MAIN}>
+          <div className={MAIN}>
             <PatternsTab slug={slug} teamId={teamId} />
-          </main>
+          </div>
         </PatternPanelHost>
       ) : (
         <BeforeAfterHost
@@ -63,7 +63,7 @@ export function TeamInsights({ slug, teamId }: TeamInsightsProps) {
           period={view.period}
           names={names}
         >
-          <main className={MAIN}>
+          <div className={MAIN}>
             {view.tab === 'overview' && <OverviewTab {...shared} />}
             {view.tab === 'cost' && <CostTab {...shared} />}
             {view.tab === 'people' && (
@@ -80,7 +80,7 @@ export function TeamInsights({ slug, teamId }: TeamInsightsProps) {
             )}
             {view.tab === 'stations' && <EveryStationView {...shared} />}
             {view.tab === 'tools' && <ToolsAndSkillsTab {...shared} />}
-          </main>
+          </div>
         </BeforeAfterHost>
       )}
     </div>

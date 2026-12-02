@@ -27,7 +27,7 @@ export function StationActivity({
 
   return (
     <div className={ACTIVITY_LAYOUT}>
-      <StationSummary {...at} period={period} />
+      <StationSummary {...at} ends={station.ends} period={period} />
       <StationAttention line={line} station={station} at={at} period={period} />
       <StationRecentRuns {...at} period={period} />
     </div>
