@@ -7,6 +7,8 @@ export type PullRequestClosedIntegrationEvent = {
   readonly repository: string;
   readonly gitHubId: number | null;
   readonly closedAt: string | null;
+  // True when GitHub never sent the webhook of the close, and Spotlight found it by asking GitHub. Left out when the webhook came.
+  readonly reconciled?: boolean;
 } & (
   | { readonly merged: true; readonly mergeCommit: string }
   | { readonly merged: false; readonly mergeCommit: null }

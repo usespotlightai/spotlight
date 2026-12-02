@@ -179,6 +179,14 @@ describe('DashboardLayout split view', () => {
     vi.unstubAllGlobals();
   });
 
+  it('makes the main pane the page’s one main landmark', () => {
+    renderSplit();
+
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+    expect(screen.getByRole('main')).toHaveTextContent('a slot');
+    expect(pane('b slot')).not.toHaveAttribute('role');
+  });
+
   it('hides the split pane at release and lets it slide away', () => {
     const onCollapse = vi.fn();
     const { show } = renderSplit(onCollapse);

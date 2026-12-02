@@ -3,6 +3,7 @@ import { AGENT_CONFIG_SCATTER_HEIGHT } from '@/components/features/insights/chan
 import { InsightsCardSkeleton } from '@/components/features/insights/InsightsCardSkeleton';
 import { NestedTableSkeleton } from '@/components/shared/nested-table/NestedTableSkeleton';
 import { ChartSkeleton } from '@/components/shared/skeleton/ChartSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import type { StationNames } from '@/lib/insights';
 import {
@@ -16,11 +17,7 @@ import { ignore } from '@/lib/utils';
 
 export function ChangesSkeleton({ names }: { names: StationNames }) {
   return (
-    <div
-      role="status"
-      aria-label="Loading the changes"
-      className="flex flex-col gap-10"
-    >
+    <LoadingStatus label="Loading the changes" className="flex flex-col gap-10">
       <InsightsCardSkeleton
         flat
         title="Changes this period"
@@ -58,6 +55,6 @@ export function ChangesSkeleton({ names }: { names: StationNames }) {
           <SkeletonLine className="ml-14 h-5 w-64" />
         </figure>
       </InsightsCardSkeleton>
-    </div>
+    </LoadingStatus>
   );
 }

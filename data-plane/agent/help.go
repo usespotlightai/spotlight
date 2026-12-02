@@ -106,6 +106,9 @@ var rememberHelp = help.Command{
 		{Name: "scope", Value: "<scope>", Usage: "Where it applies: team, line or station. Choose the widest that is still true."},
 		{Name: "supersedes", Value: "<handle>", Usage: "The memory this one corrects, as M-12."},
 	},
+	Notes: []string{
+		"A memory outlives this sandbox and the line's setup. Do not propose a fact that is true only until one of them changes, such as a tool the sandbox image lacks, a service that is down or a secret that is not set. Write it in your handover note instead, so that a person can fix the setup. A trap that comes with the code or with how the team works is worth remembering, such as a test that needs a container that the setup starts.",
+	},
 	Examples: []help.Example{
 		{Command: `spotlight remember --kind environment --body "Integration tests need the queue container." --path test/integration`},
 		{Comment: "Correct an earlier memory", Command: `spotlight remember --kind correction --body "The retry limit is 5, not 3." --supersedes M-12`},

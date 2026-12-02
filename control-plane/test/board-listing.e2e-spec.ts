@@ -9,6 +9,7 @@ import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.clie
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.vo';
@@ -16,6 +17,7 @@ import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { DrizzleTaskReader } from '@work/infrastructure/persistence/drizzle/readers/task.reader';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -232,5 +234,89 @@ describe('where a task came from', () => {
       'linear',
     );
     expect((await board.findInTeam(teamId, byHand.id))?.source).toBeNull();
+  });
+});
+
+describe('the configuration a task’s run started on', () => {
+  it('reads the image, prompt and repository setups of its newest run at its station', async () => {
+    const { owner, workspaceId, teamId, stationId, line } = await createTeam(
+      db,
+      tasks,
+      `ran-on-${randomUUID()}`,
+    );
+    const added = Task.add({
+      line,
+      at: stationId,
+      title: TaskTitle.of('Add a Python ingest service'),
+      rank: TaskRank.between(null, null),
+      createdBy: owner,
+      now: NOW,
+      newId: () => randomUUID(),
+    });
+    const working = Task.rehydrate({
+      ...added,
+      currentRunId: RunId.of(randomUUID()),
+    });
+    const idle = Task.add({
+      line,
+      at: stationId,
+      title: TaskTitle.of('Not worked yet'),
+      rank: TaskRank.between(null, null),
+      createdBy: owner,
+      now: NOW,
+      newId: () => randomUUID(),
+    });
+
+    await tasks.add(working);
+    await tasks.add(idle);
+
+    const ordered = (at: Date, image: string, prompt: string) => ({
+      id: randomUUID(),
+      workspaceId: workspaceId.value,
+      kind: 'task' as const,
+      taskId: working.id.value,
+      taskRevision: working.revision.value,
+      stationId: stationId.value,
+      stationConfig: {
+        prompt,
+        harness: 'claude-code',
+        model: null,
+        effort: null,
+        profile: null,
+        image,
+        repositories: [{ name: 'api', setup: 'pip install -e .' }],
+        skills: [],
+        tools: [],
+        decisions: false,
+        memories: false,
+      },
+      stationFingerprint: randomUUID(),
+      orderedAt: at,
+    });
+
+    await db
+      .insert(dispatch)
+      .values([
+        ordered(NOW, 'node:22', 'Write the service.'),
+        ordered(
+          new Date(NOW.getTime() + 60_000),
+          'python:3.13',
+          'Write the Python service.',
+        ),
+      ]);
+
+    const listed = await board.listForTeam(teamId, {
+      state: 'board',
+      search: null,
+    });
+    const named = (title: string) =>
+      listed.items.find((each) => each.title === title);
+
+    expect(named('Add a Python ingest service')?.ranOn).toEqual({
+      image: 'python:3.13',
+      prompt: 'Write the Python service.',
+      repositories: [{ name: 'api', setup: 'pip install -e .' }],
+    });
+    expect(named('Not worked yet')?.ranOn).toBeNull();
   });
 });
