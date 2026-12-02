@@ -11,7 +11,9 @@ import {
 import {
   CHANGE_MEASURES,
   CHANGE_VERDICTS,
+  OUTCOME_BASELINES,
   OUTCOME_WINDOWS,
+  UNCOMPARED_CAUSES,
 } from '@insights/domain/value-objects/change-measure';
 import { InsightsPeriodResponseDto } from '@insights/presentation/http/dto/insights-common.response.dto';
 import { ApiProperty } from '@nestjs/swagger';
@@ -46,7 +48,7 @@ export class ChangeMeasureOutcomeResponseDto {
   @ApiProperty({
     enum: CHANGE_MEASURES,
     description:
-      'Person messages on the task per run between the run end and the decision on it, the share of runs sent back or held as wrong, or the cost per accepted run. Lower is better for each',
+      'Person messages on the task per run between the run end and the decision on it, the share of runs sent back or held as wrong, the cost per accepted run, the share of runs that asked a person, or the run time in milliseconds from the start of a run to its end, with any wait for an answer. Lower is better for each. An outcome closed before a measure was added has none for it',
   })
   readonly measure: string;
 
@@ -84,6 +86,13 @@ export class ChangeMeasureOutcomeResponseDto {
   readonly verdict: string | null;
 
   @ApiProperty({
+    enum: [...UNCOMPARED_CAUSES, null],
+    nullable: true,
+    description: `Why the measure has no verdict: fewer than ${OUTCOME_WINDOW_RUNS} counted runs before or after the change, costs in different currencies, no accepted run to price on one side, or a newer change that took effect before the window was full. None where it has a verdict`,
+  })
+  readonly uncompared: string | null;
+
+  @ApiProperty({
     nullable: true,
     type: String,
     example: 'USD',
@@ -93,7 +102,7 @@ export class ChangeMeasureOutcomeResponseDto {
 
   @ApiProperty({
     example: 30,
-    description: `Runs before the change that count for the measure, at most the last ${BASELINE_RUNS}`,
+    description: `Runs the change is compared with that count for the measure, at most the last ${BASELINE_RUNS}`,
   })
   readonly runsBefore: number;
 
@@ -117,6 +126,7 @@ export class ChangeMeasureOutcomeResponseDto {
       ? new ChangeDifferenceResponseDto(outcome.difference)
       : null;
     this.verdict = outcome.verdict;
+    this.uncompared = outcome.uncompared;
     this.currency = outcome.currency;
     this.runsBefore = outcome.runsBefore;
     this.runsAfter = outcome.runsAfter;
@@ -184,6 +194,13 @@ export class ConfigChangeOutcomeResponseDto {
   readonly closedAt: string | null;
 
   @ApiProperty({
+    enum: [...OUTCOME_BASELINES, null],
+    nullable: true,
+    description: `The runs the runs after the change are compared with: the last ${BASELINE_RUNS} runs on the config before the change, or, where those are fewer than ${OUTCOME_WINDOW_RUNS} and the change brings back a config that ran earlier, the last ${BASELINE_RUNS} earlier runs on that config. None while it collects`,
+  })
+  readonly baseline: string | null;
+
+  @ApiProperty({
     type: [ChangeMeasureOutcomeResponseDto],
     description:
       'One outcome for each measure once the window is closed or superseded; none while it collects',
@@ -201,6 +218,7 @@ export class ConfigChangeOutcomeResponseDto {
     this.collected = outcome.collected;
     this.windowRuns = outcome.windowRuns;
     this.closedAt = outcome.closedAt;
+    this.baseline = outcome.baseline;
     this.measures = outcome.measures.map(
       (each) => new ChangeMeasureOutcomeResponseDto(each),
     );

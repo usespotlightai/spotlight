@@ -7,6 +7,7 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { PageRequest } from '@work/application/dto/page.dto';
@@ -16,7 +17,6 @@ import type {
 } from '@work/application/ports/inbox-reader.port';
 import { conversationsOf } from '@work/domain/services/conversations';
 import { anyUnread } from '@work/domain/services/unread';
-import { TaskSearch } from '@work/domain/value-objects/task-search.vo';
 import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
 import { DrizzleRunReader } from '@work/infrastructure/persistence/drizzle/readers/run.reader';
 import { DrizzleTaskReader } from '@work/infrastructure/persistence/drizzle/readers/task.reader';
@@ -751,16 +751,16 @@ describe('the board, open and completed', () => {
     const completed = await board.listForTeamMember(team, viewer, {
       state: 'completed-station',
       lineId: null,
-      search: TaskSearch.of('scaffold SQLITE'),
+      search: SearchWords.of('scaffold SQLITE'),
       page: pageAfter(null, 10),
     });
     const open = await board.listForTeamMember(team, viewer, {
       state: 'board',
-      search: TaskSearch.of('better-sqlite3'),
+      search: SearchWords.of('better-sqlite3'),
     });
     const literal = await board.listForTeamMember(team, viewer, {
       state: 'board',
-      search: TaskSearch.of('0%_'),
+      search: SearchWords.of('0%_'),
     });
 
     expect(completed.items.map((each) => each.id)).toEqual([scaffold]);
@@ -768,6 +768,42 @@ describe('the board, open and completed', () => {
     expect(literal.items).toEqual([]);
   });
 });
+
+const runOn = async (
+  line: Awaited<ReturnType<typeof aLine>>,
+  taskId: string,
+  runId: string,
+  minute: number,
+) => {
+  await insertRuns(db, [
+    {
+      id: runId,
+      workspaceId: line.workspaceId,
+      harness: 'dev',
+      ...requestedByTask(taskId, { teamId: line.teamId }),
+      state: 'completed' as const,
+      spec: {
+        command: { executable: 'sh', args: [] },
+        briefing: 'Fix the queue.',
+        handover: { options: ['done'], noteLimit: 0 },
+        resume: {},
+      },
+      createdAt: at(minute),
+      endedAt: at(minute),
+      exitCode: 0,
+    },
+  ]);
+  await db.insert(schema.dispatch).values(
+    aDispatch({
+      runId,
+      workspaceId: line.workspaceId,
+      teamId: line.teamId,
+      taskId,
+      stationId: line.work,
+      orderedAt: at(minute),
+    }),
+  );
+};
 
 describe('the runs of a team', () => {
   it('pages the runs newest first and reads one by id', async () => {
@@ -816,13 +852,50 @@ describe('the runs of a team', () => {
     );
     const team = TeamId.of(line.teamId);
 
-    const first = await runs.listForTeam(team, pageAfter(null, 2));
-    const second = await runs.listForTeam(team, pageAfter(first.next, 2));
+    const first = await runs.listForTeam(team, pageAfter(null, 2), null);
+    const second = await runs.listForTeam(team, pageAfter(first.next, 2), null);
     const one = await runs.findForTeam(team, RunId.of(runIds[0]));
 
     expect(first.items.map((each) => each.id)).toEqual([runIds[2], runIds[1]]);
     expect(second.items.map((each) => each.id)).toEqual([runIds[0]]);
     expect(second.next).toBeNull();
     expect(one?.id).toBe(runIds[0]);
+  });
+
+  it('finds the runs whose task title holds each word, or whose id begins with it', async () => {
+    const line = await aLine();
+    const channels = await line.addTask({
+      stationId: line.work,
+      title: 'web: team Channels page',
+    });
+    const queue = await line.addTask({
+      stationId: line.work,
+      title: 'Fix the queue',
+    });
+    const [onChannels, onQueue] = [randomUUID(), randomUUID()];
+    await runOn(line, channels, onChannels, 1);
+    await runOn(line, queue, onQueue, 2);
+
+    const facts = runFactsOver(db);
+    const runs = new DrizzleRunReader(
+      db,
+      partial<PersonReaderPort>({ findMany: async () => new Map() }),
+      facts,
+      facts,
+    );
+    const team = TeamId.of(line.teamId);
+    const found = async (search: string) =>
+      (
+        await runs.listForTeam(
+          team,
+          pageAfter(null, 10),
+          SearchWords.of(search),
+        )
+      ).items.map((each) => each.id);
+
+    expect(await found('CHANNELS page')).toEqual([onChannels]);
+    expect(await found(onQueue.slice(0, 8))).toEqual([onQueue]);
+    expect(await found(onQueue.slice(4, 12))).toEqual([]);
+    expect(await found('channels queue')).toEqual([]);
   });
 });

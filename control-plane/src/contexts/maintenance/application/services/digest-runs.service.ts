@@ -1,4 +1,7 @@
-import type { RunTrailsPort } from '@maintenance/application/ports/run-trails.port';
+import type {
+  RecordedAttemptsPage,
+  RunTrailsPort,
+} from '@maintenance/application/ports/run-trails.port';
 import {
   isCurrentDigest,
   type RunDigest,
@@ -31,6 +34,19 @@ export interface DigestedPage {
   readonly next: string | null;
 }
 
+const endedBy = (
+  page: RecordedAttemptsPage,
+  until: Date,
+): RecordedAttemptsPage => {
+  const attempts = page.attempts.filter(
+    (each) => each.recordedAt.getTime() <= until.getTime(),
+  );
+
+  return attempts.length === page.attempts.length
+    ? page
+    : { read: page.read, attempts, next: null };
+};
+
 export class DigestRuns {
   constructor(
     private readonly trails: RunTrailsPort,
@@ -60,15 +76,17 @@ export class DigestRuns {
   async page(input: {
     readonly after: string | null;
     readonly limit: number;
+    readonly until?: Date;
   }): Promise<DigestedPage> {
     const since = new Date(
       this.clock.now().getTime() - RUN_DIGEST_RETENTION_MS,
     );
-    const page = await this.trails.recordedTaskAttemptsSince(
+    const read = await this.trails.recordedTaskAttemptsSince(
       since,
       input.after,
       input.limit,
     );
+    const page = input.until ? endedBy(read, input.until) : read;
     const stored = await this.digests.storedOf(page.attempts);
     const counts: Record<Digested, number> = {
       digested: 0,

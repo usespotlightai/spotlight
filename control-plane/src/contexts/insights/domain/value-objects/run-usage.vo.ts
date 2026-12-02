@@ -25,6 +25,7 @@ export class RunUsage {
     readonly changedLines: number,
     readonly contextTokens: number | null,
     readonly contextWindow: number | null,
+    readonly contextOverflowed: boolean,
     readonly harnessSpend: Money | null,
     readonly metered: MeteredSpend,
     readonly tokens: TokenCounts,
@@ -37,6 +38,7 @@ export class RunUsage {
     changedLines: number;
     contextTokens: number | null;
     contextWindow: number | null;
+    contextOverflowed: boolean;
     harnessCost: number | null;
     harnessCurrency: string | null;
     metered: MeteredSpend;
@@ -71,6 +73,7 @@ export class RunUsage {
       changedLines,
       input.contextTokens,
       input.contextWindow,
+      input.contextOverflowed,
       input.harnessCost !== null &&
         input.harnessCurrency !== null &&
         input.harnessCurrency !== ''

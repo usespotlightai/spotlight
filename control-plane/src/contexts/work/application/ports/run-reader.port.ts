@@ -4,6 +4,7 @@ import type {
 } from '@runs/application/ports/run-facts.port';
 import type { Page } from '@shared-kernel/application/dto/page.dto';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { PageRequest } from '@work/application/dto/page.dto';
@@ -135,7 +136,13 @@ export interface RunReaderPort {
     taskId: TaskId,
   ): Promise<RunsInWorkspace<TaskRunSummary[]> | null>;
 
-  listForTeam(teamId: TeamId, page: PageRequest): Promise<Page<TeamRunSummary>>;
+  // The team's runs, newest first: only those whose task title holds each word of the
+  // search, or whose id begins with it, when there is one.
+  listForTeam(
+    teamId: TeamId,
+    page: PageRequest,
+    search: SearchWords | null,
+  ): Promise<Page<TeamRunSummary>>;
 
   findForTeam(teamId: TeamId, runId: RunId): Promise<TeamRunSummary | null>;
 

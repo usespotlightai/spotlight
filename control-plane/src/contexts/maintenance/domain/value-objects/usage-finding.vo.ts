@@ -1,4 +1,5 @@
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
+import { withoutHarnessTags } from '@maintenance/domain/value-objects/harness-tags';
 import {
   USAGE_DETECTOR_RULES,
   type UsageDetector,
@@ -334,7 +335,18 @@ export class UsageFinding implements UsageFindingParts {
       );
     }
 
-    return UsageFinding.of(parts);
+    // A detector's summary and facts quote what tools said; the harness's
+    // wrappers around it are not what they said. The summary names the
+    // pattern and its task, so it is cleaned where a finding is made.
+    return UsageFinding.of({
+      ...parts,
+      summary: withoutHarnessTags(parts.summary),
+      facts: parts.facts.flatMap((each) => {
+        const value = withoutHarnessTags(each.value);
+
+        return value === '' ? [] : [{ ...each, value }];
+      }),
+    });
   }
 
   get about(): UsageFindingAbout | null {

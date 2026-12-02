@@ -682,6 +682,31 @@ describe('a line, created through the resource API (e2e)', () => {
     expect(cleared.body.definition).not.toHaveProperty('source');
   });
 
+  it('shows on the team’s lines which station ends each line', async () => {
+    const made = await create(DELIVERY);
+    const teamId = fixture.collection.split('/')[5];
+    const listed = await served(app)
+      .get(`/api/teams/${teamId}/lines`)
+      .set(TEST_USER_HEADER, fixture.admin);
+    const line = bodyOf<
+      { id: string; stations: { key: string; ends: boolean }[] }[]
+    >(listed).find((each) => each.id === made.body.id);
+
+    expect(made.status).toBe(201);
+    expect(
+      Object.fromEntries(
+        (line?.stations ?? []).map((each) => [each.key, each.ends]),
+      ),
+    ).toEqual(
+      Object.fromEntries(
+        DELIVERY.stations.map((each) => [each.key, each.ends]),
+      ),
+    );
+    expect(new Set(line?.stations.map((each) => each.ends))).toEqual(
+      new Set([true, false]),
+    );
+  });
+
   it('rejects a source setting at its field', async () => {
     for (const [source, path] of [
       [{ repository: 'platform', path: 'main.tf' }, 'source.repository'],

@@ -57,17 +57,22 @@ export class DispatchReplayRuns implements PendingJobsPort {
   }
 
   private async reserveFor(team: TeamId): Promise<void> {
-    const inProgress = await this.replays.inProgressOfTeam(team);
+    const found = await this.replays.inProgressOfTeam(team);
+    const now = this.clock.now();
+    const inProgress = found.map((each) => each.ceilingReachedAt(now));
     const searches = await this.searches.findMany(
       inProgress.flatMap((each) => (each.searchId ? [each.searchId] : [])),
     );
-    const changed = dispatchedInTurn(
-      inProgress,
-      () => RunId.of(this.ids.generate()),
-      (searchId) =>
-        searches.find((each) => each.id.equals(searchId) && each.isActive)
-          ?.concurrency ?? 0,
-    );
+    const changed = [
+      ...inProgress.filter((each, at) => each !== found[at]),
+      ...dispatchedInTurn(
+        inProgress,
+        () => RunId.of(this.ids.generate()),
+        (searchId) =>
+          searches.find((each) => each.id.equals(searchId) && each.isActive)
+            ?.concurrency ?? 0,
+      ),
+    ];
 
     for (const replay of changed) {
       try {

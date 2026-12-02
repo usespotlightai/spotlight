@@ -46,6 +46,8 @@ const ATTEMPTS = 3;
 
 const REQUESTS_PER_CLAIM = 20;
 
+const GONE_PURGE_BATCH = 500;
+
 const editorSandboxOf = (
   sandbox: Sandbox,
   host: RunnerHost | null,
@@ -226,16 +228,12 @@ export class Sandboxes
   }
 
   async liveKeysIn(workspaceId: string, at: Date): Promise<readonly string[]> {
-    const workspace = WorkspaceId.of(workspaceId);
-    const hosts = await this.hosts.inWorkspace(workspace);
-    const hostOf = (sandbox: Sandbox) =>
-      hosts.find((host) => sandbox.isOn(host.id)) ?? null;
-
-    return (await this.sandboxes.liveIn(workspace)).flatMap((sandbox) =>
-      sandbox.key && sandbox.isLiveOn(hostOf(sandbox), at)
-        ? [sandbox.key.value]
-        : [],
+    const keys = await this.placements.liveKeysOnHostsHeardAfter(
+      WorkspaceId.of(workspaceId),
+      RunnerHost.onlineCutoff(at),
     );
+
+    return keys.map((key) => key.value);
   }
 
   async releaseRun(runId: string, at: Date): Promise<void> {
@@ -280,6 +278,19 @@ export class Sandboxes
           state: retired.current,
         },
         'Retired the sandbox of finished work',
+      );
+    }
+  }
+
+  async replace(workspaceId: string, key: string): Promise<void> {
+    const open = await this.sandboxes.openFor(
+      WorkspaceId.of(workspaceId),
+      SandboxKey.of(key),
+    );
+
+    if (open) {
+      await reviseSandbox(this.sandboxes, open, (sandbox) =>
+        sandbox.replacedForRun(),
       );
     }
   }
@@ -671,6 +682,8 @@ export class Sandboxes
   }
 
   async drainIdle(now: Date): Promise<void> {
+    await this.purgeGone(now);
+
     for (const idle of await this.sandboxes.idleSince(
       new Date(now.getTime() - this.policy.shortestMs),
     )) {
@@ -725,13 +738,27 @@ export class Sandboxes
         );
       }
     }
+  }
 
-    for (const gone of await this.sandboxes.goneBefore(
-      Sandbox.goneBefore(now),
-    )) {
-      if (gone.isExpiredAt(now)) {
-        await this.sandboxes.remove(gone);
+  private async purgeGone(now: Date): Promise<void> {
+    const cutoff = Sandbox.goneBefore(now);
+    let purged = 0;
+
+    for (;;) {
+      const removed = await this.sandboxes.purgeGoneBefore(
+        cutoff,
+        GONE_PURGE_BATCH,
+      );
+
+      purged += removed;
+
+      if (removed < GONE_PURGE_BATCH) {
+        break;
       }
+    }
+
+    if (purged > 0) {
+      this.logger.info({ purged }, 'Purged sandboxes gone for a day');
     }
   }
 

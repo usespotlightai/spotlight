@@ -4,13 +4,15 @@ import type {
   RetirementRoute,
   RoutesPort,
   RouteOutcome,
+  SearchAsk,
+  SearchProgress,
   SearchRoute,
 } from '@maintenance/application/ports/routes.port';
 import type { ProposedMemoriesPort } from '@memory/application/ports/proposed-memories.port';
 import type { RetirementProposalsPort } from '@memory/application/ports/retirement-proposals.port';
 import type { StationSearchRequestsPort } from '@replays/application/ports/station-search-requests.port';
 
-const candidateNameOf = (route: SearchRoute): string =>
+const candidateNameOf = (route: SearchRoute | SearchAsk): string =>
   `pattern-${route.patternId.value}`
     .toLowerCase()
     .replace(/[^a-z0-9-]/g, '-')
@@ -37,6 +39,18 @@ export class Routes implements RoutesPort {
     return outcome.outcome === 'refused'
       ? { outcome: 'refused', reason: outcome.reason }
       : { outcome: 'requested' };
+  }
+
+  async progress(ask: SearchAsk): Promise<SearchProgress> {
+    const progress = await this.searches.progress({
+      workspaceId: ask.workspaceId.value,
+      stationId: ask.stationId.value,
+      name: candidateNameOf(ask),
+    });
+
+    return progress.state === 'ended'
+      ? { state: 'ended', reason: progress.reason }
+      : { state: progress.state };
   }
 
   remember(route: MemoryRoute): Promise<string> {

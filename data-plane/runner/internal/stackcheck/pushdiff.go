@@ -77,7 +77,7 @@ func (o Options) diffPush(ctx context.Context, push protocol.PushDiff) (diff, ba
 	}
 	base = strings.TrimSpace(output)
 
-	diff, err = o.between(ctx, tree, base, push.Head)
+	diff, err = o.between(ctx, tree, base, push.Head, wholeContext)
 	if err != nil {
 		o.Log.Warn("could not diff a push", "error", err)
 		return "", "", err.Error()

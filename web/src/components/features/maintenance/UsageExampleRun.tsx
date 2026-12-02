@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import { exampleRunAt, type UsageExample } from '@/lib/maintenance';
 import { nonEmpty } from '@/lib/non-empty';
+import { plainPreview } from '@/lib/plain-preview';
 import { runPath } from '@/lib/run';
 
 type UsageExampleRunProps = {
@@ -30,7 +31,9 @@ export function UsageExampleRun({
         >
           {`Run on ${exampleRunAt(example.beganAt)}`}
         </Link>
-        <span className="text-muted-foreground">{example.note}</span>
+        <span className="text-muted-foreground">
+          {plainPreview(example.note)}
+        </span>
       </p>
       {example.failedTests.length > 0 && (
         <div className="flex flex-col gap-0.5">

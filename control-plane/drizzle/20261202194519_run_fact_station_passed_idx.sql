@@ -1,0 +1,1 @@
+CREATE INDEX "run_fact_station_passed_idx" ON "run_fact" USING btree ("workspace_id","team_id","line_id","station_id","passed_at","run_id" collate "C") WHERE "run_fact"."passed_to" is not null;

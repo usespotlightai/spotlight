@@ -1,6 +1,9 @@
 import { context, propagation, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
-import { W3CTraceContextPropagator } from '@opentelemetry/core';
+import {
+  suppressTracing,
+  W3CTraceContextPropagator,
+} from '@opentelemetry/core';
 import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
@@ -21,6 +24,24 @@ trace.setGlobalTracerProvider(provider);
 propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 
 afterAll(() => provider.shutdown());
+
+describe('activeTraceparent', () => {
+  it('names the active span, also in untraced work', () => {
+    trace.getTracer('test').startActiveSpan('claim', (span) => {
+      const { traceId, spanId } = span.spanContext();
+      const untraced = context.with(suppressTracing(context.active()), () =>
+        activeTraceparent(),
+      );
+
+      expect(untraced).toBe(`00-${traceId}-${spanId}-01`);
+      span.end();
+    });
+  });
+
+  it('is null outside a span', () => {
+    expect(activeTraceparent()).toBeNull();
+  });
+});
 
 describe('linkActiveSpanTo', () => {
   it('links the active span to the trace that queued the work', () => {

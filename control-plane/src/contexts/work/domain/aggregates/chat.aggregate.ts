@@ -322,7 +322,36 @@ export class Chat extends EventRecorder {
   markRead(by: UserId, at: Date): Chat {
     this.assertStarter(by);
 
+    if (this.answeredWithNothingToDecide) {
+      return this.resolvedKeepingItsWorkingCopy(at);
+    }
+
     return this.unread ? this.with({ readAt: at }) : this;
+  }
+
+  private get answeredWithNothingToDecide(): boolean {
+    const answeredAt = this.lastAcknowledgedAt;
+
+    return (
+      answeredAt !== null &&
+      this.resolvedAt === null &&
+      !this.running &&
+      this.nothingWaits &&
+      this.setup === null &&
+      !this.proposals.some(({ proposal }) => proposal.awaitsTask) &&
+      !this.messages.some((message) => message.kind === 'opened') &&
+      (this.reopenedAt === null || this.reopenedAt < answeredAt)
+    );
+  }
+
+  private get lastAcknowledgedAt(): Date | null {
+    const acknowledgedAt = this.messages.flatMap((message) =>
+      message.acknowledgedAt ? [message.acknowledgedAt.getTime()] : [],
+    );
+
+    return acknowledgedAt.length === 0
+      ? null
+      : new Date(Math.max(...acknowledgedAt));
   }
 
   get unread(): boolean {
@@ -774,6 +803,10 @@ export class Chat extends EventRecorder {
     return this.resolvedAt
       ? this.with({ resolvedAt: at, readAt: at })
       : this.resolvedAs(at);
+  }
+
+  private resolvedKeepingItsWorkingCopy(at: Date): Chat {
+    return this.with({ resolvedAt: at, readAt: at });
   }
 
   private resolvedAs(at: Date): Chat {

@@ -15,6 +15,7 @@ import {
 } from '@work/domain/services/task-checkouts';
 import type { BoundSecret } from '@work/domain/value-objects/bound-secret';
 import type { DeniedCatalogItem } from '@work/domain/value-objects/denied-catalog-item.vo';
+import { GitHubNotConnected } from '@work/domain/value-objects/github-not-connected.vo';
 import type { HandoverOption } from '@work/domain/value-objects/handover-option.vo';
 import type { HarnessCatalogue } from '@work/domain/value-objects/harness-catalogue.vo';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
@@ -81,6 +82,7 @@ interface Launching {
 interface Ordering extends Launching {
   denied?: readonly DeniedCatalogItem[];
   boundSecrets: readonly BoundSecret[];
+  connectedToGitHub: boolean;
 }
 
 export const launchAt = ({
@@ -113,6 +115,7 @@ export const orderAt = ({
   line,
   denied = [],
   boundSecrets,
+  connectedToGitHub,
   ...launching
 }: Ordering & { at: OrderedAt }): RunOrder | null => {
   const launched = launchAt({ ...launching, line, stationId: at.stationId });
@@ -136,6 +139,9 @@ export const orderAt = ({
   const refusals = [
     ...(at.needsCheckout && at.checkouts.length === 0
       ? [RepositoriesMissing.of(line)]
+      : []),
+    ...(at.checkouts.length > 0 && !connectedToGitHub
+      ? [GitHubNotConnected.of(at.checkouts.map((each) => each.repository))]
       : []),
     ...denied,
     ...launch.enabled.refusals,

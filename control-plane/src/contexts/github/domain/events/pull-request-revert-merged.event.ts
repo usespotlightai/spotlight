@@ -12,6 +12,8 @@ export class PullRequestRevertMerged implements DomainEvent {
     readonly pullRequest: PullRequestUrl,
     readonly repository: Repository,
     readonly reverts: RevertTarget,
+    // Why it reverts, as its description says.
+    readonly reason: string | null,
     readonly mergedAt: Date | null,
   ) {}
 }

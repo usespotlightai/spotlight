@@ -689,12 +689,15 @@ var outcomeWords = map[string]string{
 	protocol.MaintenanceNotCheckable: "Not checkable",
 }
 
+const nothingChecked = "\nThe check could check none of the corrections, so this result shows nothing about your change. " +
+	"Do not report it as passed. Show in another way that your change removes the cause, and say in your hand-over note what you ran and what it showed.\n"
+
 func checkSummary(
 	task protocol.MaintenanceCorrections, command []string, results []protocol.MaintenanceResult, totals protocol.MaintenanceCheckAnswer,
 ) string {
 	var written strings.Builder
 
-	fmt.Fprintf(&written, "Checked %d corrections with `%s`", len(results), shellLine(command))
+	fmt.Fprintf(&written, "Checked %d %s with `%s`", len(results), plural(len(results), "correction", "corrections"), shellLine(command))
 	if summary := strings.TrimSpace(task.Summary); summary != "" {
 		fmt.Fprintf(&written, " for the pattern %q", flat(summary))
 	}
@@ -720,6 +723,9 @@ func checkSummary(
 
 	fmt.Fprintf(&written, "\nCaught %d, missed %d, too wide %d, not checkable %d.\n",
 		totals.Caught, totals.Missed, totals.TooWide, totals.NotCheckable)
+	if totals.Caught+totals.Missed+totals.TooWide == 0 {
+		written.WriteString(nothingChecked)
+	}
 
 	return written.String()
 }

@@ -112,6 +112,7 @@ export const GITHUB_EVENT_MAPPERS = [
       repository: event.repository.value,
       gitHubId: event.gitHubId,
       closedAt: event.closedAt?.toISOString() ?? null,
+      ...(event.reconciled ? { reconciled: true } : {}),
       ...(event.merge
         ? { merged: true, mergeCommit: event.merge.commit }
         : { merged: false, mergeCommit: null }),
@@ -202,6 +203,7 @@ export const GITHUB_EVENT_MAPPERS = [
       })),
       isRevert: updated.isRevert,
       revertedBy: updated.revertedBy?.value ?? null,
+      revertedBecause: updated.revertedBecause,
       version: updated.version,
     }),
   ),

@@ -288,6 +288,20 @@ describe('the failing tool call detector', () => {
     ]);
   });
 
+  it('says one step after the failure, and a cost over one run, in the singular', () => {
+    const finding = foundOn([
+      ...onTasks(['task_a', 'task_b'], { costAfter: null }),
+      failed('task_c', 1, { stepsAfter: 1 }),
+    ]);
+
+    expect(finding.examples[0]?.note).toBe(
+      'Failed on Nov 29, then 1 more step and $0.10',
+    );
+    expect(factOf(finding, 'Cost after the first failure')).toBe(
+      '$0.10 over 1 run',
+    );
+  });
+
   it('adds up a cost only in one currency, over the runs that know it', () => {
     const finding = foundOn([
       ...onTasks(['task_a', 'task_b']),
@@ -319,6 +333,26 @@ describe('the failing tool call detector', () => {
     );
     expect(factOf(finding, 'Error')).toBe(shown);
     expect(finding.examples[0]?.note).toMatch(/^Failed, /);
+  });
+
+  it('leaves the tags a harness wraps its error in out of the summary and the facts', () => {
+    const finding = foundOn(
+      onTasks(['task_a', 'task_b', 'task_c'], {
+        tool: 'bash',
+        command: null,
+        errorKind: 'No such tool available',
+        errorLine:
+          '<tool_use_error>Error: No such tool available: bash.</tool_use_error>',
+        output: null,
+      }),
+    );
+
+    expect(finding.summary).toBe(
+      'Implementation runs fail bash on 3 tasks in 14 days: Error: No such tool available: bash.',
+    );
+    expect(factOf(finding, 'Error')).toBe(
+      'Error: No such tool available: bash.',
+    );
   });
 
   it('shows how many run attempts could not be read and counted as not failing', () => {

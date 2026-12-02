@@ -37,6 +37,8 @@ const task: TaskSummary = {
   origin: 'person',
   hold: null,
   runNotStarted: null,
+  keepsSession: false,
+  ranOn: null,
   blocked: false,
   blockedBy: [],
   blocks: [],
@@ -64,6 +66,7 @@ const MERGED_SUMMARY = {
   deletions: 3,
   changedFiles: 2,
   updatedAt: new Date('2026-11-21T10:00:00.000Z'),
+  checks: null,
 };
 
 const summaries: TaskPullRequestSummariesPort = {

@@ -8,6 +8,12 @@ export const MAX_CLAIMS = 20;
 
 export const MAX_CLAIM_LENGTH = 500;
 
+/** Built-in claims about effects a replay's sandbox blocks; replays settle them from the run's steps. */
+export const PUSHED_TO_TASK_BRANCH_CLAIM =
+  "The change is pushed to the task's branch.";
+
+export const OPENED_NO_PULL_REQUEST_CLAIM = 'The run opened no pull request.';
+
 export const REFERENCE_QUESTION =
   'Does the candidate’s change do what the accepted change did?';
 

@@ -3,6 +3,7 @@ import { keepPreviousData, useQueries } from '@tanstack/react-query';
 import { linesQuery } from '@/hooks/api/useLines';
 import { searchedCompletedTasksQuery, tasksQuery } from '@/hooks/api/useTasks';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { useSearchedSections } from '@/hooks/useSearchedSections';
 import {
   type CommandSection,
   completedTaskTargets,
@@ -37,10 +38,12 @@ export function useCommandSections(
   const tasks = useQueries({
     queries: teams.map((team) => ({ ...tasksQuery(team.id), enabled: open })),
   });
+  const searching = open && searched.length >= SEARCHED_FROM;
+  const found = useSearchedSections(slug, teams, searching, searched);
   const completed = useQueries({
     queries: teams.map((team) => ({
       ...searchedCompletedTasksQuery(team.id, searched),
-      enabled: open && searched.length >= SEARCHED_FROM,
+      enabled: searching,
       placeholderData: keepPreviousData,
     })),
   });
@@ -77,6 +80,7 @@ export function useCommandSections(
         ),
       ),
     },
+    ...found,
     {
       heading: 'Settings',
       targets: settingsTargets(slug, workspace.role, teams),
