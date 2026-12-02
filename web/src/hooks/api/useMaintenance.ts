@@ -1,4 +1,5 @@
 import {
+  queryOptions,
   useMutation,
   useQuery,
   useQueryClient,
@@ -6,14 +7,17 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 
+import type { SharedQuery } from '@/hooks/api/sharedQuery';
 import { inboxKeys } from '@/hooks/api/useInbox';
 import {
   dismissPattern,
   filePattern,
   listLinePatterns,
+  type PatternMatchResponseDto,
   readGroupingSpend,
   readPattern,
   readTaskMaintenance,
+  searchTeamPatterns,
   type TaskMaintenanceResponseDto,
 } from '@/lib/api';
 import type {
@@ -35,7 +39,32 @@ const maintenanceKeys = {
     ['maintenance', teamId ?? null, 'pattern', patternId ?? null] as const,
   task: (teamId?: string, taskId?: string) =>
     ['maintenance', teamId ?? null, 'task', taskId ?? null] as const,
+  searched: (teamId: string, search: string) =>
+    ['maintenance', teamId, 'search', search] as const,
 };
+
+const SEARCHED_AT_MOST = 5;
+
+// The team's patterns whose summary holds each word of a search.
+export const searchedPatternsQuery = (
+  teamId: string,
+  search: string,
+): SharedQuery<
+  PatternMatchResponseDto[],
+  ReturnType<typeof maintenanceKeys.searched>
+> =>
+  queryOptions({
+    queryKey: maintenanceKeys.searched(teamId, search),
+    queryFn: async ({ signal }) => {
+      const { data } = await searchTeamPatterns({
+        path: { teamId },
+        query: { search },
+        signal,
+        throwOnError: true,
+      });
+      return data.slice(0, SEARCHED_AT_MOST);
+    },
+  });
 
 export function useLineMaintenance(
   teamId?: string,

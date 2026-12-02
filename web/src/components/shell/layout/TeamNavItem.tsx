@@ -3,6 +3,7 @@ import { useMatch } from 'react-router';
 
 import { InitialAvatar } from '@/components/shared/avatar/InitialAvatar';
 import { Disclosure } from '@/components/shell/layout/Disclosure';
+import { SIDEBAR_ROW_FOCUS } from '@/components/shell/layout/sidebar-row';
 import { TeamLines } from '@/components/shell/layout/TeamLines';
 import { TeamSectionLink } from '@/components/shell/layout/TeamSectionLink';
 import { useLines } from '@/hooks/api/useLines';
@@ -46,6 +47,7 @@ export function TeamNavItem({
         aria-expanded={expanded}
         className={cn(
           'group/team flex h-7 w-full items-center gap-2 rounded-md px-2 text-sm outline-none transition-colors hover:bg-sidebar-hover',
+          SIDEBAR_ROW_FOCUS,
           active ? 'font-medium text-foreground' : 'text-muted-foreground',
         )}
       >

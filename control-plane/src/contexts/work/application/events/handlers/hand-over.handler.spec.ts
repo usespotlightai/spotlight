@@ -19,6 +19,8 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { HandOver } from '@work/application/events/handlers/hand-over.handler';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import { pullRequestChecks } from '@work/application/ports/pull-request-checks.fake-spec';
+import type { PullRequestChecksPort } from '@work/application/ports/pull-request-checks.port';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
 import {
   requestedBy,
@@ -45,6 +47,7 @@ import {
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { PullRequestChecks } from '@work/domain/value-objects/pull-request-checks.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -179,6 +182,7 @@ const tasks = (found: Task | null = task()) =>
     settingUp: vi.fn(async () => []),
     withTurnAnsweredBetween: vi.fn(async () => []),
     awaitingConnection: vi.fn(async () => []),
+    waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
     startingFrom: vi.fn(async () => []),
     linkedTo: vi.fn(async () => []),
     blockersAmong: vi.fn(async () => []),
@@ -202,8 +206,9 @@ const handOver = async (
   ended = run(false),
   stored: TaskRepository & TaskPlacementsPort = tasks(),
   lastWords: string | null = null,
+  checks: PullRequestChecksPort = pullRequestChecks(),
 ) => {
-  const routing = new RunRouting(stored, dispatch, clock);
+  const routing = new RunRouting(stored, dispatch, clock, checks);
   const handler = new HandOver(
     stored,
     lines(),
@@ -349,6 +354,86 @@ describe('HandOver', () => {
     expect(saved?.awaitingReview).toBe(false);
     expect(saved?.currentRunId).toBeNull();
     expect(saved?.notes[0]?.body.value).toBe('Pull request opened.');
+  });
+
+  describe('for a task whose pull request is open', () => {
+    const PR = PullRequestUrl.of('https://github.com/acme/widgets/pull/61');
+    const opened = () =>
+      task().recordPullRequest(RunId.of('run_1'), PR, NOW, line());
+    const reading = (state: 'passing' | 'pending' | 'failing') => {
+      const checks = pullRequestChecks([
+        PullRequestChecks.of({
+          pullRequest: PR,
+          state,
+          failed: state === 'failing' ? ['api / test'] : [],
+        }),
+      ]);
+
+      return { ...checks, onHeads: vi.fn(checks.onHeads) };
+    };
+
+    it('finishes the task where the checks on the head pass or still run', async () => {
+      for (const state of ['passing', 'pending'] as const) {
+        await handOver(
+          run(false, { next: 'done', note: 'Reviewed.' }),
+          tasks(opened()),
+          null,
+          reading(state),
+        );
+
+        expect(saved?.finished).toBe(true);
+      }
+    });
+
+    it('puts to a person a run that hands it over as done while checks fail on the head, and says which', async () => {
+      const checks = reading('failing');
+
+      await handOver(
+        run(false, { next: 'done', note: 'Reviewed. Merges cleanly.' }),
+        tasks(opened()),
+        null,
+        checks,
+      );
+
+      expect(checks.onHeads).toHaveBeenCalledWith(
+        expect.objectContaining({ value: 'ws_1' }),
+        [PR],
+      );
+      expect(saved?.finished).toBe(false);
+      expect(saved?.awaitingReview).toBe(true);
+      expect(saved?.currentRunId).toBeNull();
+      expect(saved?.notes[0]?.body.value).toBe(
+        'The run handed over the task as done. Checks fail on the head of its pull request https://github.com/acme/widgets/pull/61 (api / test), so the task did not finish. If the failure is outside the change, for example a flaky test, re-run the checks. Otherwise answer the task to have the station fix it.',
+      );
+    });
+
+    it('puts to a person a run that hands it over as done where the checks on the head could not be read', async () => {
+      await handOver(
+        run(false, { next: 'done', note: 'Reviewed.' }),
+        tasks(opened()),
+        null,
+        { onHeads: async () => [] },
+      );
+
+      expect(saved?.finished).toBe(false);
+      expect(saved?.awaitingReview).toBe(true);
+      expect(saved?.notes[0]?.body.value).toContain(
+        'Spotlight could not read the checks on the head of its pull request https://github.com/acme/widgets/pull/61, so the task did not finish.',
+      );
+    });
+
+    it('reads no checks for a run that passes the task on', async () => {
+      const checks = reading('failing');
+
+      await handOver(
+        run(false, { next: 'spec', note: 'Needs a spec.' }),
+        tasks(opened()),
+        null,
+        checks,
+      );
+
+      expect(checks.onHeads).not.toHaveBeenCalled();
+    });
   });
 
   describe('for a task whose pull request closed', () => {

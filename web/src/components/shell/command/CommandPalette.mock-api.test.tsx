@@ -56,4 +56,48 @@ describe('the search palette on the mock API', () => {
       within(tasks).getByRole('option', { name: /Flaky checkout test on CI/ }),
     ).toBeInTheDocument();
   });
+
+  it.each([
+    [
+      'a chat by its title',
+      'retries pile',
+      'Chats',
+      /Why do retries pile up\?/,
+    ],
+    [
+      'a memory by its text',
+      '410 gone',
+      'Memories',
+      /A 410 Gone from a webhook endpoint/,
+    ],
+    [
+      'a pattern by its summary',
+      'milliseconds',
+      'Patterns',
+      /Agents read Retry-After as milliseconds/,
+    ],
+  ])('finds %s, under its own heading', async (_what, words, heading, name) => {
+    const palette = await search(words);
+
+    const group = await within(palette).findByRole(
+      'group',
+      { name: heading },
+      WAIT,
+    );
+    expect(within(group).getByRole('option', { name })).toBeInTheDocument();
+  });
+
+  it('finds a run by the title of its task', async () => {
+    const palette = await search('flaky checkout');
+
+    const runs = await within(palette).findByRole(
+      'group',
+      { name: 'Runs' },
+      WAIT,
+    );
+    expect(
+      within(runs).getAllByRole('option', { name: /Flaky checkout test on CI/ })
+        .length,
+    ).toBeGreaterThan(0);
+  });
 });

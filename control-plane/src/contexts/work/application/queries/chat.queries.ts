@@ -5,6 +5,7 @@ export class ListChatsQuery {
     readonly teamId: string,
     readonly viewerId: string,
     readonly page: PageRequest,
+    readonly search: string | null = null,
   ) {}
 }
 

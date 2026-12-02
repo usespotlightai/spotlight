@@ -4,6 +4,8 @@ import type { Pattern } from '@/lib/maintenance';
 import { daysAgo, hoursAgo } from '@/mocks/clock';
 import { entryOf } from '@/mocks/entry';
 import { api, json, notFound, problem } from '@/mocks/http';
+import { searchHolds } from '@/mocks/search';
+import { world } from '@/mocks/world';
 import { UPKEEP_ID } from '@/mocks/world/memory-upkeeps';
 import {
   groupingSpendOf,
@@ -79,6 +81,32 @@ export const maintenanceHandlers: RequestHandler[] = [
   api.get('/teams/:teamId/maintenance/grouping-spend', () =>
     json(groupingSpendOf()),
   ),
+
+  api.get('/teams/:teamId/maintenance/patterns', ({ params, request }) => {
+    const lines = new Set(
+      (entryOf(world().lines, String(params.teamId)) ?? []).map(
+        (line) => line.id,
+      ),
+    );
+
+    return json(
+      Object.values(patternRecords())
+        .map((each) => each.pattern)
+        .filter(
+          (pattern) =>
+            lines.has(pattern.lineId) &&
+            pattern.state !== 'watching' &&
+            searchHolds(request, pattern.summary),
+        )
+        .slice(0, 10)
+        .map(({ id, lineId, summary, state }) => ({
+          id,
+          lineId,
+          summary,
+          state,
+        })),
+    );
+  }),
 
   api.get('/teams/:teamId/maintenance/patterns/:patternId', ({ params }) => {
     const found = entryOf(patternRecords(), String(params.patternId));

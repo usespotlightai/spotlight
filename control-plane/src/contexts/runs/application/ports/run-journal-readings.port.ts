@@ -1,7 +1,6 @@
 import type {
   ChangeHunk,
   FileChange,
-  JournalStep,
   NumberedJournalStep,
   RunChanges,
   RunJournal,
@@ -35,8 +34,9 @@ export interface RunJournalReadingsPort {
     through: number | null,
   ): readonly NumberedJournalStep[] | null;
 
+  /** Prefers the working copy's diff the runner journalled over the changes of edit tools. */
   hunksIn(
-    steps: readonly JournalStep[],
+    attempts: readonly RunJournal[],
     checkouts: readonly string[],
   ): readonly ChangeHunk[];
 }

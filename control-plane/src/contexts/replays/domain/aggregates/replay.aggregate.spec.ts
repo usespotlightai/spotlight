@@ -914,6 +914,81 @@ describe('Replay', () => {
     });
   });
 
+  describe('keeping to its ceiling with runs in flight', () => {
+    const afterOneRun = () => {
+      const ids = runIds();
+      const replay = ranToEnd(
+        aReplay({ count: 4, ceiling: 2.5 }).reserving(slots(1), ids),
+        run(0),
+        'completed',
+        1,
+      );
+
+      return replay.reserving(slots(2), ids);
+    };
+
+    it('reserves no run that, with those in flight, would cost more than the ceiling at the mean cost of its runs so far', () => {
+      const replay = afterOneRun();
+
+      expect(replay.occupying.map((each) => each.run)).toEqual([run(1)]);
+      expect(replay.hasWaiting).toBe(true);
+    });
+
+    it('reserves the run it held back once a cheaper run brings the mean down', () => {
+      const ids = runIds();
+      let replay = ranToEnd(
+        aReplay({ count: 4, ceiling: 2.5 }).reserving(slots(1), ids),
+        run(0),
+        'completed',
+        1,
+      ).reserving(slots(2), ids);
+
+      replay = ranToEnd(replay, run(1), 'completed', 0.2).reserving(
+        slots(2),
+        ids,
+      );
+
+      expect(replay.current).toBe('running');
+      expect(replay.occupying.map((each) => each.run)).toEqual([
+        run(2),
+        run(3),
+      ]);
+    });
+
+    it('ends at its ceiling when asked, though no run changed, once a stored replay has nothing in flight and no run fits', () => {
+      const ran = ranToEnd(
+        aReplay({ count: 3, ceiling: 100 }).reserving(slots(1), runIds()),
+        run(0),
+        'completed',
+        1,
+      );
+      const stored = Replay.rehydrate({
+        ...stateOf(ran),
+        ceiling: Money.ceiling(1.5, 'USD'),
+      });
+
+      expect(stored.reserving(slots(2), runIds())).toBe(stored);
+      expect(stored.ceilingReachedAt(NOW).current).toBe('ceiling-reached');
+      expect(ran.ceilingReachedAt(NOW)).toBe(ran);
+    });
+
+    it('ends at its ceiling, cancelling nothing, once no further run fits under it', () => {
+      const replay = ranToEnd(afterOneRun(), run(1), 'completed', 1);
+
+      expect(replay.current).toBe('ceiling-reached');
+      expect(replay.spent.amount).toBe(2);
+      expect(replay.entries.map((each) => each.ending)).toEqual([
+        'completed',
+        'completed',
+        'not-run',
+        'not-run',
+      ]);
+      expect(replay.pullEvents()).toContainEqual(
+        new ReplayCeilingReached(replay.id, replay.workspaceId, []),
+      );
+    });
+  });
+
   describe('reaching its ceiling with nothing left to run', () => {
     const passed = ChangeChecks.of([
       {

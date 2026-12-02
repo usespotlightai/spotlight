@@ -1,6 +1,7 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
 import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -25,6 +26,7 @@ import { TaskFailed } from '@work/domain/events/task-failed.event';
 import { TaskMoved } from '@work/domain/events/task-moved.event';
 import { TaskPassed } from '@work/domain/events/task-passed.event';
 import { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
+import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import { AssignedToAnotherPersonError } from '@work/domain/exceptions/assigned-to-another-person.error';
 import { DraftAlreadySentError } from '@work/domain/exceptions/draft-already-sent.error';
 import { InvalidTaskRevisionError } from '@work/domain/exceptions/invalid-task-revision.error';
@@ -225,6 +227,33 @@ describe('Task, the station a note is written at', () => {
 
   it('names no station when its line no longer has it', () => {
     expect(lastOf(added().notedByStation(newNote))?.station).toBeNull();
+  });
+});
+
+describe('Task, the agent commands its description has the agent run', () => {
+  const filed = (agentCommands?: readonly AgentCommand[]) =>
+    Task.add({
+      line: LINE,
+      at: StationId.of('station_1'),
+      title: TaskTitle.of('Stop bare 404s'),
+      rank: TaskRank.of('i'),
+      filedByMaintenance: true,
+      ...(agentCommands && { agentCommands }),
+      now: NOW,
+      newId: () => 'task_1',
+    });
+
+  it('keeps each once, as it was filed with them', () => {
+    const check = AgentCommand.of('maintenance check');
+
+    expect(
+      filed([check, AgentCommand.of('maintenance check')]).agentCommands,
+    ).toEqual([check]);
+  });
+
+  it('has none unless it is filed with some, whatever its origin', () => {
+    expect(filed().agentCommands).toEqual([]);
+    expect(added().agentCommands).toEqual([]);
   });
 });
 
@@ -3012,6 +3041,19 @@ describe('Task, its revision', () => {
     );
     expect(() => TaskRevision.of(-1)).toThrow(InvalidTaskRevisionError);
   });
+
+  it('says the task did not move when the revision named is not its own', () => {
+    expect(() => added().assertRevision(TaskRevision.of(11))).toThrow(
+      'was not moved. The move was based on revision 11, and the task is at revision 0. The task has not reached that revision yet.',
+    );
+    expect(
+      () =>
+        added()
+          .assignRun(RUN, LINE)
+          .finishHere(RUN, LINE, newNote)
+          .assertRevision(TaskRevision.of(0)).revision,
+    ).toThrow('It has moved since then.');
+  });
 });
 
 describe('Task and the happenings received while it has a current run', () => {
@@ -3472,5 +3514,120 @@ describe('Task, the station of its notes', () => {
 
     expect(passed.stationId).toEqual(SPEC);
     expect(passed.notes[passed.notes.length - 1].stationId).toEqual(HERE);
+  });
+});
+
+describe('Task started over on the line’s current configuration', () => {
+  const asking = () =>
+    added()
+      .assignRun(RUN, LINE)
+      .recordSession(RUN, HarnessSession.of('session_1'), RunnerId.of('r_1'))
+      .askedBy({ ...newNote, voice: Voice.station(RUN) }, RUN);
+  const startNote = {
+    ...newNote,
+    line: LINE,
+    body: TaskNoteBody.startedOver(StationName.of('Triage')),
+  };
+
+  it('lets go of the run it waits on and its session, so the next run starts fresh at the same station', () => {
+    const waiting = asking();
+    waiting.pullEvents();
+
+    const started = waiting.startOver(LINE, startNote);
+
+    expect(started.stationId).toEqual(HERE);
+    expect(started.running).toBe(false);
+    expect(started.session).toBeNull();
+    expect(started.claimedBy).toBeNull();
+    expect(started.awaitingReview).toBe(false);
+    expect(started.wantsRun(LINE)).toBe(true);
+    expect(waiting.openAsk).not.toBeNull();
+    expect(started.openAsk).toBeNull();
+    expect(started.decisionPending).toBe(false);
+    expect(started.revision.value).toBe(waiting.revision.value + 1);
+    expect(lastOf(started)?.body.value).toContain('not the conversation');
+  });
+
+  it('stops a run that is still working, so a fresh one takes its place', () => {
+    const working = added().assignRun(RUN, LINE);
+    working.pullEvents();
+    const started = working.startOver(LINE, startNote);
+
+    expect(started.running).toBe(false);
+    expect(
+      started
+        .pullEvents()
+        .filter((each) => each instanceof TaskRunDetached)
+        .map((each) => each.runId),
+    ).toEqual([RUN]);
+  });
+
+  it('records that it started over, so its old sandbox takes no next run', () => {
+    const waiting = asking();
+    waiting.pullEvents();
+
+    expect(
+      waiting
+        .startOver(LINE, startNote)
+        .pullEvents()
+        .filter((each) => each instanceof TaskStartedOver)
+        .map((each) => each.taskId),
+    ).toEqual([waiting.id]);
+  });
+
+  it('has nothing to start over before any run worked it', () => {
+    expect(added().startsOver).toBe(false);
+    expect(() => added().startOver(LINE, startNote)).toThrow(
+      InvalidTaskTransitionError,
+    );
+  });
+
+  it('is not started over at a station where no agent runs', () => {
+    const backlog = Task.rehydrate({
+      ...asking(),
+      stationId: StationId.of('station_0'),
+    });
+
+    expect(() => backlog.startOver(LINE, startNote)).toThrow(
+      'where no agent runs',
+    );
+  });
+
+  it('is not started over once finished', () => {
+    const finished = added()
+      .assignRun(RUN, LINE)
+      .recordSession(RUN, HarnessSession.of('session_1'), RunnerId.of('r_1'))
+      .finishHere(RUN, LINE, { ...newNote, voice: Voice.station(RUN) });
+
+    expect(finished.startsOver).toBe(false);
+    expect(() => finished.startOver(LINE, startNote)).toThrow(
+      InvalidTaskTransitionError,
+    );
+  });
+});
+
+describe('the pull requests a task waits on', () => {
+  const URL_7 = PullRequestUrl.of('https://github.com/acme/widgets/pull/7');
+  const LATER = new Date(NOW.getTime() + 15 * 60_000);
+  const opened = () =>
+    added().assignRun(RUN, LINE).recordPullRequest(RUN, URL_7, NOW, LINE);
+
+  it('names an open pull request, opened before the time, once no run works the task', () => {
+    const waiting = opened().leaveRun(RUN, NOW);
+
+    expect(waiting.pullRequestsAwaitedSince(LATER)).toEqual([URL_7]);
+    expect(waiting.pullRequestsAwaitedSince(NOW)).toEqual([]);
+  });
+
+  it('names none while a run works the task', () => {
+    expect(opened().pullRequestsAwaitedSince(LATER)).toEqual([]);
+  });
+
+  it('names none once the pull request is closed', () => {
+    const closed = opened()
+      .leaveRun(RUN, NOW)
+      .pullRequestClosed(URL_7, NOW, { line: null, ranksAtHeldMove: [] }, true);
+
+    expect(closed.pullRequestsAwaitedSince(LATER)).toEqual([]);
   });
 });

@@ -15,10 +15,22 @@ export interface GroupedCorrection {
   readonly commits: { readonly before: string; readonly after: string } | null;
 }
 
+export interface PatternExample {
+  readonly source: CorrectionSource;
+  readonly text: string | null;
+  readonly place: string | null;
+}
+
 interface KnownPattern {
   readonly key: string;
   readonly summary: string;
   readonly type: string;
+  readonly examples: readonly PatternExample[];
+}
+
+export interface SameMistake {
+  readonly key: string;
+  readonly into: string;
 }
 
 export interface GroupingRequest {
@@ -41,6 +53,7 @@ export type Grouping =
   | {
       readonly status: 'grouped';
       readonly classifications: ReadonlyMap<string, CorrectionClassification>;
+      readonly sameMistakes: readonly SameMistake[];
       readonly charge: SessionCharge;
     };
 

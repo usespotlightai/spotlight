@@ -3,6 +3,7 @@ package session_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -212,5 +213,119 @@ func TestAStoppedTaskRunHandsOverNoChange(t *testing.T) {
 	}
 	if len(written.generated) != 0 {
 		t.Errorf("generated %d stacks for a stopped run", len(written.generated))
+	}
+}
+
+func fetchingAgent(t *testing.T) string {
+	return harness(t, `try {
+		execSync("git -C api fetch --quiet origin", { stdio: "pipe" });
+		output = "fetched";
+	} catch (error) {
+		output = String(error.stderr);
+	}`, "end_turn")
+}
+
+func TestAReplaysAgentCannotFetchWhatWasPushedAfterItsStart(t *testing.T) {
+	served := servingGit(t, "run_1")
+	written := &journal{}
+
+	err := session.Execute(context.Background(), protocol.Run{
+		ID: "run_1",
+		Spec: protocol.Spec{
+			Command:   protocol.Command{Executable: fetchingAgent(t)},
+			Resume:    protocol.Resume{Key: "replay-run_1"},
+			Checkouts: []protocol.Checkout{{Remote: "spotlight:repository", Path: "api", Ref: served.commit}},
+			Replay:    &protocol.Replay{Checkouts: []protocol.CheckoutHead{{Path: "api", Commit: served.commit}}},
+		},
+	}, session.Options{
+		Workspace:    t.TempDir(),
+		Journal:      written,
+		Log:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+		ControlPlane: served.url,
+		Token:        "runner-token",
+	})
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+
+	if got := agentOutput(t, written); !strings.Contains(got, "403") {
+		t.Errorf("the replay's agent fetched: %q", got)
+	}
+}
+
+func TestATaskRunsAgentStillFetches(t *testing.T) {
+	served := servingGit(t, "run_1")
+	written := &journal{}
+
+	err := session.Execute(context.Background(), protocol.Run{
+		ID: "run_1",
+		Spec: protocol.Spec{
+			Command:   protocol.Command{Executable: fetchingAgent(t)},
+			Resume:    protocol.Resume{Key: "task-1"},
+			Checkouts: []protocol.Checkout{{Remote: "spotlight:repository", Path: "api", Ref: served.commit}},
+		},
+	}, session.Options{
+		Workspace:    t.TempDir(),
+		Journal:      written,
+		Log:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+		ControlPlane: served.url,
+		Token:        "runner-token",
+	})
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+
+	if got := agentOutput(t, written); got != "fetched" {
+		t.Errorf("the task run's agent could not fetch: %q", got)
+	}
+}
+
+func TestARunJournalsWhatItsWorkingCopyChangedWithoutAnEditTool(t *testing.T) {
+	served := servingGit(t, "run_1")
+	written := &journal{}
+
+	err := session.Execute(context.Background(), protocol.Run{
+		ID: "run_1",
+		Spec: protocol.Spec{
+			Command: protocol.Command{Executable: harness(t,
+				`require("node:fs").writeFileSync("api/queue.js", "drain()\n"); output = "drained";`, "end_turn")},
+			Resume:    protocol.Resume{Key: "task-1"},
+			Checkouts: []protocol.Checkout{{Remote: "spotlight:repository", Path: "api", Ref: served.commit}},
+		},
+	}, session.Options{
+		Workspace:    t.TempDir(),
+		Journal:      written,
+		Log:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+		ControlPlane: served.url,
+		Token:        "runner-token",
+	})
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+
+	var diffs []protocol.WorkingCopyDiff
+	for _, event := range written.events {
+		if event.Type != protocol.EventWorkingCopyDiff {
+			continue
+		}
+		var diffed protocol.WorkingCopyDiff
+		if err := json.Unmarshal(event.Data, &diffed); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		diffs = append(diffs, diffed)
+	}
+
+	if len(diffs) != 1 || len(diffs[0].Checkouts) != 1 {
+		t.Fatalf("journalled %+v, want one diff of the one checkout", diffs)
+	}
+	checkout := diffs[0].Checkouts[0]
+	if checkout.Path != "api" || checkout.ChangedLines != 2 || checkout.Cut {
+		t.Errorf("journalled %+v, want api with 2 changed lines", checkout)
+	}
+	if !strings.Contains(checkout.Diff, "-stall()\n+drain()") {
+		t.Errorf("journalled %q, want the change", checkout.Diff)
+	}
+	if len(written.generated) != 0 {
+		t.Errorf("generated %d stacks for a station without diffs", len(written.generated))
 	}
 }

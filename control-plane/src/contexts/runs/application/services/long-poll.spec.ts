@@ -1,7 +1,8 @@
 import { LongPoll } from '@runs/application/services/long-poll';
+import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import { describe, expect, it, vi } from 'vitest';
 
-const polling = () => {
+const polling = (telemetry = telemetryInMemory()) => {
   let now = new Date('2026-11-01T12:00:00Z');
   const clock = {
     now: () => now,
@@ -10,7 +11,7 @@ const polling = () => {
     },
   };
 
-  return new LongPoll(clock, 2_000);
+  return new LongPoll(clock, telemetry, 2_000);
 };
 
 describe('LongPoll', () => {
@@ -31,6 +32,28 @@ describe('LongPoll', () => {
 
     await expect(poll.polled(attempt)).resolves.toBeNull();
     expect(attempt).toHaveBeenCalledTimes(5);
+  });
+
+  it('traces only the first attempt', async () => {
+    const telemetry = telemetryInMemory();
+    let inUntraced = false;
+    vi.spyOn(telemetry, 'untraced').mockImplementation(async (work) => {
+      inUntraced = true;
+      try {
+        return await work();
+      } finally {
+        inUntraced = false;
+      }
+    });
+    const traced: boolean[] = [];
+    const results = [null, null, 'run_1'];
+    const attempt = async () => {
+      traced.push(!inUntraced);
+      return results[traced.length - 1] ?? null;
+    };
+
+    await expect(polling(telemetry).polled(attempt)).resolves.toBe('run_1');
+    expect(traced).toEqual([true, false, false]);
   });
 
   it('claims nothing after it stops', async () => {

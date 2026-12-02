@@ -23,6 +23,20 @@ export const taskPath = (
   taskId: string,
 ): string => `${teamPath(slug, teamId)}/tasks/${taskId}`;
 
+export const taskUrl = (
+  origin: string,
+  slug: string | undefined,
+  teamId: string | undefined,
+  taskId: string,
+  currentPath: string,
+): string =>
+  new URL(
+    nonEmpty(slug) && nonEmpty(teamId)
+      ? taskPath(slug, teamId, taskId)
+      : currentPath,
+    origin,
+  ).href;
+
 export const taskTracePath = (
   slug: string,
   teamId: string,
@@ -246,4 +260,26 @@ export const placed = (
   const at = after === -1 ? rest.length : after + 1;
 
   return [...rest.slice(0, at), landed, ...rest.slice(at)];
+};
+
+const DRIFTED: Record<Task['configurationChanged'][number], string> = {
+  image: 'the runner image',
+  setup: 'a repository’s setup',
+  prompt: 'the station’s prompt',
+};
+
+export const configurationChangedNote = (
+  changed: Task['configurationChanged'],
+): string | null => {
+  if (changed.length === 0) {
+    return null;
+  }
+
+  const parts = changed.map((each) => DRIFTED[each]);
+  const named =
+    parts.length === 1
+      ? parts[0]
+      : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
+
+  return `${named.charAt(0).toUpperCase()}${named.slice(1)} changed after this run started. Answering keeps the old run.`;
 };

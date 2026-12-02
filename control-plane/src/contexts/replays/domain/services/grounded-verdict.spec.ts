@@ -52,7 +52,7 @@ const claim = (
 describe('groundedVerdict', () => {
   it('keeps the reference answer and each claim’s result in claim order, naming the claim on its reasons', () => {
     const verdict = groundedVerdict(
-      THREE_CLAIMS,
+      THREE_CLAIMS.claims,
       {
         reference: reference(true),
         claims: [claim(2, true), claim(0, true), claim(1, false)],
@@ -73,7 +73,7 @@ describe('groundedVerdict', () => {
   it('judges the reference question alone when the station adds no claims', () => {
     expect(
       groundedVerdict(
-        JudgeCriteria.of({ claims: [] }),
+        [],
         { reference: reference(false), claims: [] },
         EVIDENCE,
       ),
@@ -101,7 +101,7 @@ describe('groundedVerdict', () => {
         claims: [claim(0, true), claim(1, true), claim(2, true)],
       },
     ]) {
-      expect(groundedVerdict(THREE_CLAIMS, verdict, EVIDENCE)).toEqual({
+      expect(groundedVerdict(THREE_CLAIMS.claims, verdict, EVIDENCE)).toEqual({
         grounded: false,
         failure: 'unreadable',
       });
@@ -111,7 +111,7 @@ describe('groundedVerdict', () => {
   it('is ungrounded when the reference answer or any one claim rests mostly on what the run does not show', () => {
     expect(
       groundedVerdict(
-        THREE_CLAIMS,
+        THREE_CLAIMS.claims,
         {
           reference: reference(true),
           claims: [
@@ -125,7 +125,7 @@ describe('groundedVerdict', () => {
     ).toEqual({ grounded: false, failure: 'ungrounded' });
     expect(
       groundedVerdict(
-        JudgeCriteria.of({ claims: [] }),
+        [],
         { reference: reference(true, [ungrounded]), claims: [] },
         EVIDENCE,
       ),
