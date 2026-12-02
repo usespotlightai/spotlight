@@ -10,6 +10,7 @@ import {
   placed,
   stopsRun,
   type Task,
+  taskUrl,
 } from '@/lib/task';
 
 const task = (
@@ -333,5 +334,19 @@ describe('a task blocked by others', () => {
         blockedBy: [{ id: 'x', title: null, teamId: 'team_2', station: null }],
       })?.list?.items,
     ).toEqual(['A task on another team']);
+  });
+});
+
+describe('taskUrl', () => {
+  it('links to the task itself, without the query or hash of the page', () => {
+    expect(
+      taskUrl('https://app.test', 'acme', 'team_1', 'task_1', '/elsewhere'),
+    ).toBe('https://app.test/w/acme/team/team_1/tasks/task_1');
+  });
+
+  it('falls back to the current path, still without query or hash', () => {
+    expect(
+      taskUrl('https://app.test', undefined, 'team_1', 'task_1', '/w/a/x'),
+    ).toBe('https://app.test/w/a/x');
   });
 });
