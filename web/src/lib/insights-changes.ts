@@ -228,4 +228,4 @@ export const CHANGE_HEADINGS: readonly NestedHeading[] = [
 ];
 
 export const CHANGES_NOTE =
-  'Every station config change, latest first. Open one to compare runs before and after.';
+  'Every station config change, latest first. Open one to see the full change and compare runs before and after.';

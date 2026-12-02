@@ -35,6 +35,9 @@ const PART_LABELS: Record<ConfigChange['part'], string> = {
 const isConfigPart = (part: string): part is ConfigChange['part'] =>
   Object.hasOwn(PART_LABELS, part);
 
+export const partLabelOf = (part: ConfigChange['part']): string =>
+  PART_LABELS[part];
+
 export const configChangesOf = (
   changes: readonly RecordedChange[],
 ): ConfigChange[] =>
