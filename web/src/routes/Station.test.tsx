@@ -603,6 +603,30 @@ describe('Station', () => {
       ]);
     });
 
+    it('says the number counts runs of the task, and the pull requests are the task’s', () => {
+      outcomes.mockReturnValue({
+        ...OUTCOMES,
+        groups: [
+          {
+            ...OUTCOMES.groups[0],
+            runs: [
+              { ...run('run_3', 'completed'), pullRequestState: 'merged' },
+            ],
+          },
+        ],
+      });
+
+      renderAt('station_2');
+
+      const row = screen
+        .getByRole('list', { name: 'Recent runs' })
+        .querySelector('li');
+
+      expect(row).toHaveTextContent('Run on task1');
+      expect(row).toHaveTextContent('Task’s pull requestsAll merged');
+      expect(row).not.toHaveTextContent('Run number');
+    });
+
     it('links to all the station’s runs in Insights', () => {
       renderAt('station_2');
 
