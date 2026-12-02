@@ -4,6 +4,7 @@ import { InsightsTiles } from '@/components/features/insights/InsightsTiles';
 import { InsightsTilesSkeleton } from '@/components/features/insights/InsightsTilesSkeleton';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { useGroupingSpend } from '@/hooks/api/useMaintenance';
+import { formatMonth } from '@/lib/date-format';
 import {
   capOf,
   GROUPING_SPEND_TILES,
@@ -48,7 +49,7 @@ export function GroupingSpendTiles({ teamId }: { teamId: string }) {
         <InsightsTile
           label="Spent this month"
           value={spendOf(spend)}
-          detail={`On every line of the team, ${spend.month}`}
+          detail={`On every line of the team, ${formatMonth(spend.month)}`}
           tooltip={`Spotlight groups corrections with a model. All lines of the team share this spend.${unpricedOf(spend) ?? ''}`}
         />
         <InsightsTile
