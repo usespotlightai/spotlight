@@ -114,7 +114,7 @@ describe('NewChatComposer', () => {
 
     await userEvent.click(repositories);
     await userEvent.click(
-      screen.getByRole('menuitemcheckbox', { name: 'acme/api' }),
+      await screen.findByRole('menuitemcheckbox', { name: 'acme/api' }),
     );
 
     expect(repositories).toHaveTextContent('acme/api');
