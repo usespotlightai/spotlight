@@ -27,6 +27,25 @@ const FAST_FLING_TRAVEL_PX = 40;
 const gutterWidthOf = (width: number) =>
   `max(var(--sidebar-floor), ${width}px)`;
 
+type GutterState = Record<
+  'collapsed' | 'floating' | 'toggling' | 'docking' | 'resizing',
+  boolean
+>;
+
+const gutterClassOf = ({
+  collapsed,
+  floating,
+  toggling,
+  docking,
+  resizing,
+}: GutterState) =>
+  cn(
+    'relative shrink-0 max-md:w-0',
+    collapsed ? 'w-2' : 'w-[max(var(--sidebar-floor),var(--sidebar-width))]',
+    ((collapsed && !floating) || (toggling && !docking)) && 'overflow-hidden',
+    !resizing && cn('transition-[width] max-md:transition-none', SPRING),
+  );
+
 type ToggleRoomProps = {
   touch: boolean;
   narrow: boolean;
@@ -149,17 +168,15 @@ export function CollapsibleSidebar({ children }: CollapsibleSidebarProps) {
       <aside
         ref={paneRef}
         aria-label="Sidebar"
-        aria-hidden={(collapsed && !peeking) || undefined}
+        aria-hidden={hidden || undefined}
         data-slot="sidebar-gutter"
-        className={cn(
-          'relative shrink-0 max-md:w-0',
-          collapsed
-            ? 'w-2'
-            : 'w-[max(var(--sidebar-floor),var(--sidebar-width))]',
-          ((collapsed && !floating) || (toggling && !docking)) &&
-            'overflow-hidden',
-          !resizing && cn('transition-[width] max-md:transition-none', SPRING),
-        )}
+        className={gutterClassOf({
+          collapsed,
+          floating,
+          toggling,
+          docking,
+          resizing,
+        })}
       >
         <SidebarAside
           ref={asideRef}
