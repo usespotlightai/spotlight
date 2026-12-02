@@ -4,6 +4,7 @@ import type {
   SearchEndNotice,
 } from '@maintenance/application/ports/pattern-notices.port';
 import type { SurfacedEvidence } from '@maintenance/domain/events/pattern-surfaced.event';
+import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { UsageDetector } from '@maintenance/domain/value-objects/usage-detector';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -26,12 +27,9 @@ const DETECTOR_NAMES: Readonly<Record<UsageDetector, string>> = {
 const subjectOf = (patternId: PatternId): string =>
   `pattern ${patternId.value}`;
 
-const counted = (count: number, one: string, many: string): string =>
-  `${count} ${count === 1 ? one : many}`;
-
 const headlineOf = (notice: PatternNotice): string =>
   notice.evidence.source === 'corrections'
-    ? `People keep correcting the agents for the same thing: ${notice.summary}`
+    ? `The agents keep being corrected for the same thing: ${notice.summary}`
     : `The runs show a usage pattern: ${notice.summary}`;
 
 const pointsOf = (evidence: SurfacedEvidence): string[] =>

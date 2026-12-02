@@ -311,11 +311,14 @@ export class ConfigChangeOutcomes {
 
     const now = this.clock.now();
     const after = await this.windowOf(runs.after);
+    const measuredOf = async (facts: readonly RunFact[]) =>
+      (await this.windowOf(facts)).flatMap((each) =>
+        each.measured ? [each.measured] : [],
+      );
 
     return {
-      before: (await this.windowOf(runs.before)).flatMap((each) =>
-        each.measured ? [each.measured] : [],
-      ),
+      before: await measuredOf(runs.before),
+      restored: await measuredOf(runs.restored),
       after: after.map(({ fact, runId, beganAt, measured }) => ({
         runId,
         beganAt,

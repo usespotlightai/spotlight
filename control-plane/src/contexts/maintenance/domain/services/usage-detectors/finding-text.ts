@@ -7,6 +7,10 @@ export const DAY_FORMAT = new Intl.DateTimeFormat('en-US', {
 export const cut = (text: string, most: number): string =>
   text.length > most ? `${text.slice(0, most - 2)} …` : text;
 
+/** A count with its noun in the singular or the plural, as in "1 task" or "3 tasks". */
+export const counted = (count: number, one: string, many: string): string =>
+  `${count} ${count === 1 ? one : many}`;
+
 export const listed = (items: readonly string[]): string =>
   items.length <= 1
     ? items.join('')

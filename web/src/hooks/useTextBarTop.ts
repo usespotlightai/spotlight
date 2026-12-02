@@ -1,5 +1,11 @@
 import { type RefObject, useLayoutEffect, useState } from 'react';
 
+const BACKED = [
+  '[data-slot=chat-input-form]',
+  '[data-slot=configuration-changed]',
+  '[data-slot=run-not-started]',
+].join(', ');
+
 export function useTextBarTop(
   footer: RefObject<HTMLDivElement | null>,
 ): number {
@@ -13,11 +19,14 @@ export function useTextBarTop(
     }
 
     const measure = () => {
-      const form = element.querySelector('[data-slot=chat-input-form]');
+      // The backdrop starts at the text bar, or at a notice above it, so
+      // notice text never sits over the scrolled thread.
+      const tops = [...element.querySelectorAll(BACKED)].map(
+        (each) => each.getBoundingClientRect().top,
+      );
       setTextBarTop(
-        form
-          ? form.getBoundingClientRect().top -
-              element.getBoundingClientRect().top
+        tops.length > 0
+          ? Math.min(...tops) - element.getBoundingClientRect().top
           : 0,
       );
     };

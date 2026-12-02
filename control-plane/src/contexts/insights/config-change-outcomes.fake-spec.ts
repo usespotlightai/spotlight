@@ -293,6 +293,15 @@ class ConfigChangeRunsInMemory implements ConfigChangeRunsPort {
         )
         .reverse()
         .slice(0, max),
+      restored: configRuns
+        .filter(
+          (each) =>
+            each.countsForItsStation &&
+            each.end.agentFingerprint === at.change.after &&
+            compared(factStart(each), change) < 0,
+        )
+        .reverse()
+        .slice(0, max),
       superseded: next !== undefined,
     };
   }

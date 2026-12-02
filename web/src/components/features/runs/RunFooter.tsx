@@ -1,4 +1,5 @@
 import { ClosedTaskComposer } from '@/components/features/runs/ClosedTaskComposer';
+import { ConfigurationChangedNotice } from '@/components/features/runs/ConfigurationChangedNotice';
 import { MovedOnFooter } from '@/components/features/runs/MovedOnFooter';
 import {
   RunComposer,
@@ -101,15 +102,24 @@ export function RunFooter({
   }
 
   return (
-    <RunComposer
-      slug={slug}
-      teamId={teamId}
-      runId={latest.id}
-      taskId={conversation?.taskId}
-      station={run.station?.name ?? 'the agent'}
-      stoppable={stoppable(latest)}
-      yourMessage={latest.yourMessage}
-      onSent={onSent}
-    />
+    <>
+      {current && task ? (
+        <ConfigurationChangedNotice
+          teamId={teamId}
+          task={task}
+          station={current.name}
+        />
+      ) : null}
+      <RunComposer
+        slug={slug}
+        teamId={teamId}
+        runId={latest.id}
+        taskId={conversation?.taskId}
+        station={run.station?.name ?? 'the agent'}
+        stoppable={stoppable(latest)}
+        yourMessage={latest.yourMessage}
+        onSent={onSent}
+      />
+    </>
   );
 }

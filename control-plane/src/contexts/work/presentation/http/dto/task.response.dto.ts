@@ -407,6 +407,22 @@ export class TaskResponseDto {
   })
   readonly blockable: boolean;
 
+  @ApiProperty({
+    example: true,
+    description:
+      'Whether a person may start the task’s run over at its station (`POST /teams/{teamId}/tasks/{taskId}/start-over`): true while a run works the task, waits on a person, or left a session the next run would resume',
+  })
+  readonly startsOver: boolean;
+
+  @ApiProperty({
+    enum: ['image', 'setup', 'prompt'],
+    isArray: true,
+    example: ['image'],
+    description:
+      'What of the line’s configuration changed since the task’s current run started: its runner image, a repository’s setup, or the station’s prompt. Answering continues that run as it was; starting over uses the configuration as it is now. Empty while no run holds the task, or nothing changed',
+  })
+  readonly configurationChanged: readonly ('image' | 'setup' | 'prompt')[];
+
   constructor(
     id: string,
     stationId: string,
@@ -433,6 +449,8 @@ export class TaskResponseDto {
     blocks: readonly LinkedTaskResponseDto[],
     related: readonly LinkedTaskResponseDto[],
     blockable: boolean,
+    startsOver: boolean,
+    configurationChanged: readonly ('image' | 'setup' | 'prompt')[],
   ) {
     this.id = id;
     this.stationId = stationId;
@@ -459,6 +477,8 @@ export class TaskResponseDto {
     this.blocks = blocks;
     this.related = related;
     this.blockable = blockable;
+    this.startsOver = startsOver;
+    this.configurationChanged = configurationChanged;
   }
 }
 

@@ -1,4 +1,5 @@
 import { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
+import { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
 import { AgentTurn } from '@shared-kernel/domain/value-objects/agent-turn.vo';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { CheckoutHead } from '@shared-kernel/domain/value-objects/checkout-head.vo';
@@ -42,6 +43,7 @@ import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-plac
 import { RunnerReservation } from '@shared-kernel/domain/value-objects/runner-reservation.vo';
 import { RunningImage } from '@shared-kernel/domain/value-objects/running-image.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
+import { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { SkillKey } from '@shared-kernel/domain/value-objects/skill-key.vo';
 import { SourceCommit } from '@shared-kernel/domain/value-objects/source-commit.vo';
@@ -61,6 +63,7 @@ import {
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export const SHARED_KERNEL_PAYLOAD_TYPES = [
+  AgentCommand,
   AgentTurn,
   CheckoutHead,
   Actor,
@@ -89,6 +92,7 @@ export const SHARED_KERNEL_PAYLOAD_TYPES = [
   RunnerImage,
   RunnerPlacement,
   RunnerOffer,
+  SearchWords,
   RunningImage,
   SecretName,
   StationId,

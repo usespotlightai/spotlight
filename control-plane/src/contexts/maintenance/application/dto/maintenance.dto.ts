@@ -51,6 +51,14 @@ export interface PatternConfigFixDto {
   readonly unappliedAt: string | null;
 }
 
+// A pattern a search found: enough to name it and open it.
+export interface PatternMatchDto {
+  readonly id: string;
+  readonly lineId: string;
+  readonly summary: string;
+  readonly state: PatternState;
+}
+
 interface PatternBaseDto {
   readonly id: string;
   readonly lineId: string;

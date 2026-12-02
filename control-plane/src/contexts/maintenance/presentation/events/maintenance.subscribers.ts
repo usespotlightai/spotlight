@@ -61,6 +61,10 @@ import {
   type TaskNotedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-noted.integration-event';
 import {
+  TASK_PASSED,
+  type TaskPassedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-passed.integration-event';
+import {
   TEAM_DELETED,
   type TeamDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/team-deleted.integration-event';
@@ -76,6 +80,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -126,6 +131,18 @@ export const maintenanceSubscribers = (
         await following.taskDismissed(TaskId.of(event.taskId));
       }
     },
+  ),
+  subscribing<TaskPassedIntegrationEvent>(
+    'maintenance.record-correction-from-agent-review',
+    [TASK_PASSED],
+    (event) =>
+      recording.passed({
+        taskId: TaskId.of(event.taskId),
+        runId: RunId.of(event.runId),
+        from: StationId.of(event.from),
+        to: StationId.of(event.to),
+        at: new Date(event.at),
+      }),
   ),
   subscribing<TaskHeldIntegrationEvent>(
     'maintenance.record-correction-from-hold',

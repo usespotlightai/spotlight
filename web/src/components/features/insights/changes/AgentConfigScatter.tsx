@@ -107,7 +107,10 @@ export function AgentConfigScatter({
       >
         <div {...cursor.area}>
           <ResponsiveChart height={AGENT_CONFIG_SCATTER_HEIGHT}>
-            <ScatterChart margin={{ top: 20, right: 4, bottom: 4, left: 0 }}>
+            <ScatterChart
+              title={`${outcomeLabel(measure)} against cost per run`}
+              margin={{ top: 20, right: 4, bottom: 4, left: 0 }}
+            >
               <XAxis
                 type="number"
                 dataKey="cost"

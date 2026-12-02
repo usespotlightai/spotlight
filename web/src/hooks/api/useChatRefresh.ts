@@ -28,8 +28,25 @@ export function useChatRefresh(chatId: string | undefined, chat?: Chat): void {
 
   const progress = chat?.progress;
   const messageCount = chat?.messages.length;
+  const loaded = chat !== undefined;
+  const seen = useRef<string | null>(null);
 
+  // Refresh what a chat changes elsewhere only when it changes, not when it
+  // opens: opening a chat would otherwise fetch the inbox again for each
+  // step of loading (QA R6-48).
   useEffect(() => {
+    if (!loaded) {
+      return;
+    }
+
+    const now = `${chatId}:${progress}:${messageCount}`;
+    const before = seen.current;
+    seen.current = now;
+
+    if (before === null || !before.startsWith(`${chatId}:`) || before === now) {
+      return;
+    }
+
     void queryClient.invalidateQueries({ queryKey: inboxKeys.all });
     void queryClient.invalidateQueries({
       queryKey: journalKeys.runsOfChat(chatId),
@@ -39,5 +56,5 @@ export function useChatRefresh(chatId: string | undefined, chat?: Chat): void {
         queryKey: journalKeys.ofRun(lastRunId.current),
       });
     }
-  }, [queryClient, chatId, progress, messageCount]);
+  }, [queryClient, chatId, loaded, progress, messageCount]);
 }

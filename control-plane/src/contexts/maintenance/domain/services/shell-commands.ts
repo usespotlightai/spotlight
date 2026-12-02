@@ -32,6 +32,29 @@ const VALUED_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 
 const NO_FLAGS: ReadonlySet<string> = new Set();
 
+const HEREDOC =
+  /((?<!<)<<(?!<)-?[ \t]*(['"]?)(\w+)\2[^\n]*)\n[\s\S]*?(?:\n[ \t]*\3[ \t]*(?=\n|$)|$)/g;
+
+const QUOTED = /'[^']*'|"(?:\\.|[^"\\])*"/g;
+
+const MASKED = /\uE000(\d+)\uE001/g;
+
+// A lone & ends a pipeline, but not in &&, >&, &>, or the |& pipe.
+const PIPELINES = /&&|\|\||[;\n]|(?<![>&|])&(?![&>])/;
+
+const PIPE = /\|&?/;
+
+// A sed flag that edits its files in place: -i, with or without a suffix, alone or among other short flags, or --in-place.
+export const SED_IN_PLACE = /^(?:-[A-Za-z]*i|--in-place)/;
+
+const GIT_OPTIONS_WITH_VALUE: ReadonlySet<string> = new Set([
+  '-C',
+  '-c',
+  '--git-dir',
+  '--work-tree',
+  '--namespace',
+]);
+
 export const commandIn = (input: string | null): string | null => {
   if (!nonEmpty(input)) {
     return null;
@@ -107,16 +130,78 @@ const unwrapped = (words: readonly string[]): string[] => {
   }
 };
 
+export const unquoted = (word: string): string =>
+  word.replace(/^(['"])(.*)\1$/s, '$2');
+
+// A command with its heredoc bodies and quoted text hidden, so that a separator inside them splits nothing.
+export interface MaskedCommand {
+  readonly text: string;
+  readonly hidden: readonly string[];
+}
+
+export const maskedOf = (command: string): MaskedCommand => {
+  const hidden: string[] = [];
+  const hide = (content: string): string => {
+    hidden.push(content);
+
+    return `\uE000${hidden.length - 1}\uE001`;
+  };
+  const text = command
+    .replace(HEREDOC, (_, opening: string) => `${opening} ${hide('')}`)
+    .replace(QUOTED, (each) => hide(each.slice(1, -1)));
+
+  return { text, hidden };
+};
+
+export const unmasked = (word: string, masked: MaskedCommand): string =>
+  unquoted(
+    word.replace(
+      MASKED,
+      (_, index: string) => masked.hidden[Number(index)] ?? '',
+    ),
+  );
+
+export const gitCallOf = (
+  words: readonly string[],
+): { readonly folder: string | null; readonly rest: readonly string[] } => {
+  let folder: string | null = null;
+
+  for (let index = 1; index < words.length; index += 1) {
+    const word = words[index] ?? '';
+
+    if (GIT_OPTIONS_WITH_VALUE.has(word)) {
+      if (word === '-C' || word === '--work-tree') {
+        folder = words[index + 1] ?? null;
+      }
+
+      index += 1;
+    } else if (!word.startsWith('-')) {
+      return { folder, rest: words.slice(index) };
+    }
+  }
+
+  return { folder, rest: [] };
+};
+
 export interface CommandSegment {
   readonly text: string;
   readonly words: readonly string[];
 }
 
 export const segmentsIn = (command: string): CommandSegment[] =>
-  command.split(SEGMENTS).map((segment) => ({
-    text: segment.trim(),
-    words: unwrapped(segment.trim().split(/\s+/).filter(Boolean)),
-  }));
+  command.split(SEGMENTS).map(segmentOf);
+
+const segmentOf = (text: string): CommandSegment => ({
+  text: text.trim(),
+  words: unwrapped(text.trim().split(/\s+/).filter(Boolean)),
+});
+
+// The pipelines of a masked command, each the commands that pass their output along it, in order.
+export const pipelinesIn = (command: string): CommandSegment[][] =>
+  command
+    .split(PIPELINES)
+    .map((pipeline) => pipeline.split(PIPE).map(segmentOf))
+    .filter((pipeline) => pipeline.some((each) => each.words.length > 0));
 
 const commandSegmentsOf = (input: string | null): CommandSegment[] => {
   const command = commandIn(input);
