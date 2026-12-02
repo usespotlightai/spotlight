@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TeamRuns } from '@/components/features/runs/TeamRuns';
@@ -78,10 +78,18 @@ const someoneElses = run(
   false,
 );
 
-const showing = () =>
+function Address() {
+  return <p title="Address">{useLocation().search}</p>;
+}
+
+const searched = () =>
+  new URLSearchParams(screen.getByTitle('Address').textContent);
+
+const showing = (search = '') =>
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[`/w/acme/team/team_1/runs${search}`]}>
       <TeamRuns slug="acme" teamId="team_1" />
+      <Address />
     </MemoryRouter>,
   );
 
@@ -190,6 +198,32 @@ describe('TeamRuns', () => {
     expect(
       screen.queryByRole('button', { name: 'Show more' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('keeps Waiting for you in the address (QA R6-49)', async () => {
+    showing();
+
+    await userEvent.click(filter('Waiting for you'));
+
+    expect(searched().get('filter')).toBe('waiting-for-you');
+  });
+
+  it('opens on the filter in the address, over the one left on', async () => {
+    const { unmount } = showing();
+    await userEvent.click(filter('Waiting for you'));
+    unmount();
+
+    showing('?filter=all');
+
+    expect(filter('All')).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByText('Upgrade the harness')).toBeInTheDocument();
+  });
+
+  it('opens a link to Waiting for you on that filter', () => {
+    showing('?filter=waiting-for-you');
+
+    expect(filter('Waiting for you')).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByText('Upgrade the harness')).not.toBeInTheDocument();
   });
 
   it('comes back on the filter it was left on', async () => {
