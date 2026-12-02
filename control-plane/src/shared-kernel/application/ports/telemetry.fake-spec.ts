@@ -28,6 +28,7 @@ export const telemetryInMemory = (): TelemetryPort & {
       started.push({ name, ids });
       return work();
     },
+    untraced: (work) => work(),
     count: (metric, attributes) => {
       counted.push({ metric, attributes });
     },

@@ -54,6 +54,7 @@ const shell = (command: string, seconds = 0): TrailCall =>
     title: command,
     input: JSON.stringify({ command }),
     startedAt: at(seconds),
+    journalStep: seconds,
   });
 
 const edit = (seconds = 0): TrailCall =>
@@ -154,6 +155,8 @@ describe('what counts as a change', () => {
       "perl -0pi -e 's/a/b/' src/app.ts",
       "sed --expression='s/a/b/' -i src/app.ts",
       'sed -i.bak s/a/b/ src/app.ts',
+      "sed -Ei 's/a+/b/' src/app.ts",
+      "sed -niE 's/a/b/p' src/app.ts",
       'npm test &> out.log',
       'git status\nrm -rf src',
       'npm test & rm -rf src',
@@ -454,6 +457,128 @@ describe('the early reads of a run attempt', () => {
     ]);
   });
 
+  it('keeps the reads and searches an agent makes through the shell, with the key a Read or a Grep of the same file or text has', () => {
+    const early = earlyReadsOf(
+      attempt([
+        shell(
+          'cd /workspace/qa-tidepool && grep -rn "statusSchema" api/src | head',
+          1,
+        ),
+        shell('cat docs/WRITING.md; echo ----; cat docs/glossary/README.md', 2),
+        read('/workspace/qa-tidepool/docs/WRITING.md', 3),
+        search('statusSchema', 4),
+        shell('sed -n 1,80p api/src/app.ts', 5),
+        edit(6),
+      ]),
+    );
+
+    expect(early.reads).toEqual([
+      {
+        kind: 'search',
+        tool: 'grep',
+        target: 'statusSchema',
+        calls: 2,
+        firstStep: 1,
+      },
+      {
+        kind: 'read',
+        tool: 'Bash',
+        target: 'qa-tidepool/docs/WRITING.md',
+        calls: 2,
+        firstStep: 2,
+      },
+      {
+        kind: 'read',
+        tool: 'Bash',
+        target: 'qa-tidepool/docs/glossary/README.md',
+        calls: 1,
+        firstStep: 2,
+      },
+      {
+        kind: 'read',
+        tool: 'Bash',
+        target: 'qa-tidepool/api/src/app.ts',
+        calls: 1,
+        firstStep: 5,
+      },
+    ]);
+    expect(early.calls).toBe(5);
+  });
+
+  it('reads a relative path from the workspace until the agent changes folder, and from nowhere once it leaves for a folder it cannot tell', () => {
+    const targets = (commands: readonly string[]): string[] =>
+      earlyReadsOf(
+        attempt(commands.map((each, index) => shell(each, index))),
+      ).reads.map((each) => each.target);
+
+    expect(targets(['cat qa-tidepool/README.md'])).toEqual([
+      'qa-tidepool/README.md',
+    ]);
+    expect(
+      targets([
+        'cd /workspace/qa-tidepool',
+        'cat README.md',
+        'cd ~',
+        'cat x.md',
+      ]),
+    ).toEqual(['qa-tidepool/README.md']);
+    expect(targets(['cd /workspace/task-abc/repo', 'head src/app.ts'])).toEqual(
+      ['repo/src/app.ts'],
+    );
+  });
+
+  it('reads from no folder after a failed call that changes folder, and from the same folder after one that does not', () => {
+    const early = earlyReadsOf(
+      attempt([
+        shell('cd /workspace/repo', 1),
+        call({ ...shell('cd missing && cat x.md', 2), failed: true }),
+        shell('cat src/a.ts', 3),
+        shell('cd /workspace/repo', 4),
+        call({ ...shell('cat src/missing.ts', 5), failed: true }),
+        shell('cat src/b.ts', 6),
+      ]),
+    );
+
+    expect(early.reads.map((each) => each.target)).toEqual(['repo/src/b.ts']);
+  });
+
+  it('counts a shell command that reads and writes as the first change, and none of its reads', () => {
+    const early = earlyReadsOf(
+      attempt([
+        shell('cd /workspace/repo && cat src/a.ts', 1),
+        shell('cat src/b.ts && sed -i s/a/b/ src/a.ts', 2),
+        shell('cat src/c.ts', 3),
+      ]),
+    );
+
+    expect(early.reads.map((each) => each.target)).toEqual(['repo/src/a.ts']);
+    expect(early.changed).toBe(true);
+    expect(early.calls).toBe(1);
+  });
+
+  it('leaves out team guidance, failed shell calls and the commands that only look like reads', () => {
+    const early = earlyReadsOf(
+      attempt([
+        shell(
+          'cd /workspace/repo && cat CLAUDE.md .spotlight/assist/diff.md',
+          1,
+        ),
+        call({ ...shell('cat src/missing.ts', 2), failed: true }),
+        shell('git status', 3),
+        shell('npm test', 4),
+        shell('echo "cat src/a.ts"', 5),
+        shell(
+          'cd /workspace/repo && for i in 1 2 3 4; do out=$(bash scripts/docs-lint.sh 2>&1); done',
+          6,
+        ),
+      ]),
+    );
+
+    expect(early.reads).toEqual([]);
+    expect(early.calls).toBe(6);
+    expect(early.changed).toBe(false);
+  });
+
   it('adds up what the root sessions spent until the first change, and all of it when nothing changes', () => {
     const calls = [read('/workspace/repo/a.ts', 1), edit(10)];
 
@@ -504,7 +629,14 @@ describe('the early reads of a run attempt', () => {
     const drawnCall = fc.record({
       kind: fc.constantFrom('read', 'search', 'execute', 'fetch', null),
       path: fc.constantFrom('/workspace/a.ts', '/workspace/b.ts', './c.ts'),
-      command: fc.constantFrom('cat a.ts', 'npm test', 'ls'),
+      command: fc.constantFrom(
+        'cat a.ts',
+        'npm test',
+        'ls',
+        'cd /workspace/repo && grep -rn foo src | head',
+        'cd ~',
+        'sed -n 1,5p b.ts; cat c.ts',
+      ),
       pattern: fc.constantFrom('foo', 'bar'),
       subagentId: fc.constantFrom(null, 'child_1'),
       failed: fc.boolean(),

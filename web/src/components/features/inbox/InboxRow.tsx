@@ -1,7 +1,6 @@
 import { StationIcon } from '@/components/features/board/column/StationIcon';
 import { FailureCount } from '@/components/features/inbox/FailureCount';
 import { InboxRowFrame } from '@/components/features/inbox/InboxRowFrame';
-import { plainPreview } from '@/components/features/inbox/plainPreview';
 import { usePrefetchTaskJournal } from '@/hooks/api/useTaskJournal';
 import { useResolveAction } from '@/hooks/useResolveAction';
 import { type InboxItem, inboxItemPath, previewOf } from '@/lib/inbox';
@@ -33,7 +32,7 @@ export function InboxRow({ slug, item }: InboxRowProps) {
       unread={item.unread}
       unreadCount={item.unreadCount}
       at={item.askedAt}
-      preview={plainPreview(previewOf(item))}
+      preview={previewOf(item)}
       badge={<FailureCount failure={item.failure} />}
       resolve={resolve}
     />

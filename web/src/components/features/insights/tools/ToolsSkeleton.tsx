@@ -1,5 +1,6 @@
 import { InsightsSection } from '@/components/features/insights/InsightsSection';
 import { NestedTableSkeleton } from '@/components/shared/nested-table/NestedTableSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import {
   MIN_READ_SHARE,
   SERVER_HEADINGS,
@@ -10,7 +11,7 @@ import {
 
 export function ToolsSkeleton() {
   return (
-    <div role="status" aria-label="Loading the tools" className="contents">
+    <LoadingStatus label="Loading the tools" className="contents">
       <InsightsSection title="Skills" tooltip={SKILLS_NOTE}>
         <NestedTableSkeleton
           label="Loading the skills"
@@ -28,6 +29,6 @@ export function ToolsSkeleton() {
           rowClassName="py-2"
         />
       </InsightsSection>
-    </div>
+    </LoadingStatus>
   );
 }

@@ -24,8 +24,6 @@ export interface SandboxRepository {
 
   liveOn(hostId: HostId): Promise<readonly Sandbox[]>;
 
-  liveIn(workspaceId: WorkspaceId): Promise<readonly Sandbox[]>;
-
   openWarm(): Promise<readonly Sandbox[]>;
 
   openWarmIn(workspaceId: WorkspaceId): Promise<readonly Sandbox[]>;
@@ -40,7 +38,7 @@ export interface SandboxRepository {
 
   withArchiveLeaseRenewedBefore(cutoff: Date): Promise<readonly Sandbox[]>;
 
-  goneBefore(cutoff: Date): Promise<readonly Sandbox[]>;
+  purgeGoneBefore(cutoff: Date, max: number): Promise<number>;
 
   remove(sandbox: Sandbox): Promise<void>;
 }

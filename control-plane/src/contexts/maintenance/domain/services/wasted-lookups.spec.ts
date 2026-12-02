@@ -314,6 +314,109 @@ describe('the wasted lookups of a run attempt', () => {
     ).toEqual(NONE);
   });
 
+  it('pairs a search made through the shell, with the key the Grep tool has', () => {
+    const wasted = wastedLookupsOf(
+      attempt([
+        shell(
+          'cd /workspace/repo && grep -rn "statusSchema" api/src | head',
+          1,
+          'No matches',
+        ),
+        search('statusSchema', 2, 'No files found'),
+        skill('repo-map', 3, 'statusSchema lives in repo/api/src/schemas.ts'),
+      ]),
+    );
+
+    expect(wasted.pairs).toEqual([
+      expect.objectContaining({
+        lookupKind: 'search',
+        lookupTool: 'grep',
+        lookupTarget: 'statusSchema',
+        lookupStep: 1,
+        laterTool: 'Skill',
+        laterStep: 3,
+        calls: 2,
+      }),
+    ]);
+  });
+
+  it('pairs a read with a later shell search or listing whose output names the path from the folder it stands in', () => {
+    const wasted = wastedLookupsOf(
+      attempt([
+        shell(
+          'cd /workspace/repo && cat src/config.ts',
+          1,
+          'export const port = 3',
+        ),
+        shell(
+          'grep -rn "listenPort" src | head',
+          2,
+          'src/config.ts:4: export const listenPort = 3',
+        ),
+      ]),
+    );
+
+    expect(wasted.pairs).toEqual([
+      expect.objectContaining({
+        lookupKind: 'read',
+        lookupTool: 'Bash',
+        lookupTarget: 'repo/src/config.ts',
+        laterTool: 'Bash',
+        laterKey: '{"command":"grep -rn \\"listenPort\\" src | head"}',
+        laterStep: 2,
+        example: 'src/config.ts:4: export const listenPort = 3',
+      }),
+    ]);
+    expect(
+      wastedLookupsOf(
+        attempt([
+          read('/workspace/repo/src/config.ts', 1, 'export const port = 3'),
+          shell(
+            'cd /workspace/repo && find . -name "*.ts" | sort',
+            2,
+            './src/config.ts',
+          ),
+        ]),
+      ).pairs,
+    ).toHaveLength(1);
+  });
+
+  it('does not pair with a shell call that runs anything but reads, searches and listings, nor names the path from another folder', () => {
+    for (const command of [
+      'cd /workspace/repo && git status',
+      'cd /workspace/repo && npm test 2>&1 | grep config',
+      'cd /workspace/repo && ls src; npm run build',
+      'cd /workspace/repo/src && ls',
+      'cd /workspace/other && grep -rn listenPort src',
+    ]) {
+      expect({
+        command,
+        pairs: wastedLookupsOf(
+          attempt([
+            read('/workspace/repo/src/config.ts', 1, 'export const port = 3'),
+            shell(command, 2, 'modified: src/config.ts'),
+          ]),
+        ).pairs,
+      }).toEqual({ command, pairs: [] });
+    }
+  });
+
+  it('keeps no pair with a later shell call that reads the same file from its folder', () => {
+    expect(
+      wastedLookupsOf(
+        attempt([
+          read('/workspace/repo/src/config.ts', 1, 'export const port = 3'),
+          shell(
+            'cd /workspace/repo && head -5 src/config.ts',
+            2,
+            '// src/config.ts\nexport const port = 3',
+          ),
+          shell('grep -n port src/config.ts', 3, 'src/config.ts:1: port'),
+        ]),
+      ).pairs,
+    ).toEqual([]);
+  });
+
   it('pairs only before the first change to tracked content, as early reads do', () => {
     expect(
       wastedLookupsOf(
@@ -573,7 +676,13 @@ describe('the wasted lookups of a run attempt', () => {
               : each.kind === 'search'
                 ? search(each.target, index, each.shown)
                 : each.kind === 'execute'
-                  ? shell(`echo ${each.target}`, index, each.shown)
+                  ? shell(
+                      index % 2 === 0
+                        ? `echo ${each.target}`
+                        : `cd /workspace && grep -rn '${each.target}' . ; cat ${each.target}`,
+                      index,
+                      each.shown,
+                    )
                   : skill(each.target, index, each.shown || 'none');
 
           return {

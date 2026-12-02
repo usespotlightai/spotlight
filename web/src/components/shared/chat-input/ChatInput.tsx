@@ -30,7 +30,7 @@ type Sending =
   | {
       disabled?: false;
       pending: boolean;
-      locked?: boolean;
+      locked?: string | null;
       onSend: (message: Outgoing, restore: (error?: unknown) => void) => void;
     };
 
@@ -56,7 +56,7 @@ export function ChatInput({
   label,
   placeholder,
   pending = false,
-  locked = false,
+  locked = null,
   running = false,
   onStop,
   initialReferences = NO_REFERENCES,
@@ -89,7 +89,7 @@ export function ChatInput({
     message,
     shared,
     disabled,
-    pending: pending || locked,
+    pending: pending || locked !== null,
     running,
     onStop,
     onSend,
@@ -141,7 +141,7 @@ export function ChatInput({
                 initialReferences={message.seed.references}
                 initialText={message.seed.text}
                 handle={message.editor}
-                editable={!locked && !disabled}
+                editable={!disabled}
                 disabled={disabled}
                 onEnter={send}
                 blank={message.blank}
@@ -153,7 +153,7 @@ export function ChatInput({
           <ChatInputArea disabled={disabled} area="plus" className="flex">
             <AttachButton
               onAttach={message.attach}
-              disabled={locked}
+              disabled={locked !== null}
               icon={<Plus className="size-4" />}
               className="text-muted-foreground"
             />
@@ -175,7 +175,11 @@ export function ChatInput({
             area="send"
             className="flex"
           >
-            <SendOrStop onStop={stopping} unsendable={unsendable} />
+            <SendOrStop
+              onStop={stopping}
+              unsendable={unsendable}
+              heldBecause={locked}
+            />
           </ChatInputArea>
         </div>
       </form>

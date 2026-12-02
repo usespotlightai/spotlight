@@ -381,7 +381,7 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_review_tests',
             beganAt: hoursAgo(15),
-            note: '“No tests for the new endpoint.”',
+            note: '“## Review: send back **No tests for the new endpoint.** Add one for `POST /retries`…”',
           },
           {
             runId: 'run_review_billing',
@@ -680,11 +680,11 @@ const seed = (): Record<string, PatternRecord> => ({
             value: 'M-41: Leave billing-retries alone while billing is being…',
           },
           {
-            label: 'Accepted when briefed with it',
+            label: 'Accepted with no correction when briefed with it',
             value: '4 of 20 runs (20%)',
           },
           {
-            label: 'Accepted without it',
+            label: 'Accepted with no correction without it',
             value: '28 of 37 runs since it was approved (76%)',
           },
           { label: 'Difference', value: '56 points lower' },
@@ -789,6 +789,7 @@ export const lineMaintenanceOf = (
     .filter((each) => each.lineId === lineId);
 
   const needsStation = lineId === INCIDENTS_ID;
+  const noRunsBefore = lineId === INCIDENTS_ID;
 
   return {
     lineId,
@@ -805,7 +806,9 @@ export const lineMaintenanceOf = (
       unpriced: 0,
       estimated: 0,
     },
-    correctionRate: { before: 0.31, after: 0.18, verdict: 'better' },
+    correctionRate: noRunsBefore
+      ? { before: null, after: 0.02, verdict: 'insufficient' }
+      : { before: 0.31, after: 0.18, verdict: 'better' },
     measures: {
       filed: patterns.filter((each) => each.route !== null).length,
       dismissed: patterns.filter((each) => each.state === 'dismissed').length,

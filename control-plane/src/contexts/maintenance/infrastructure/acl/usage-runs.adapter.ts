@@ -6,6 +6,7 @@ import type {
 import type {
   LatestRunsRead,
   RunsAfterRead,
+  RunsBeforeRead,
   UsageRunsPlace,
   UsageRunsPort,
 } from '@maintenance/application/ports/usage-runs.port';
@@ -47,6 +48,13 @@ export class UsageRuns implements UsageRunsPort {
     read: LatestRunsRead,
   ): Promise<readonly UsageRun[]> {
     return (await this.runs.latest(placeOf(place), read)).map(usageRunOf);
+  }
+
+  async lastBefore(
+    place: UsageRunsPlace,
+    read: RunsBeforeRead,
+  ): Promise<readonly UsageRun[]> {
+    return (await this.runs.lastBefore(placeOf(place), read)).map(usageRunOf);
   }
 
   async firstAfter(

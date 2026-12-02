@@ -12,8 +12,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import type { WorkspaceLink } from '@/lib/app-tabs';
 import type { MenuAction } from '@/lib/context-menu';
+import { copyLink } from '@/lib/copy-link';
 import { desktopApp } from '@/lib/desktop';
-import { toast } from '@/lib/toast';
 
 export type MenuPoint = { readonly x: number; readonly y: number };
 
@@ -47,17 +47,6 @@ function OpenOutside({ link }: { link: WorkspaceLink }) {
     </DropdownMenuItem>
   );
 }
-
-const copyLink = async (href: string) => {
-  try {
-    await navigator.clipboard.writeText(href);
-  } catch {
-    toast.add({ type: 'error', title: 'Spotlight could not copy the link' });
-    return;
-  }
-
-  toast.add({ type: 'success', title: 'Link copied' });
-};
 
 export function ContextMenuPopup({
   open,
