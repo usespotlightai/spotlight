@@ -8,6 +8,10 @@ import { StationDescription } from '@lines/domain/value-objects/station-descript
 import { StationJudge } from '@lines/domain/value-objects/station-judge.vo';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
+import {
+  OPENED_NO_PULL_REQUEST_CLAIM,
+  PUSHED_TO_TASK_BRANCH_CLAIM,
+} from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
 import { LineRole } from '@shared-kernel/domain/value-objects/line-role.vo';
@@ -183,6 +187,11 @@ task belongs to, so push that branch and nothing else:
 
     git push -u origin HEAD
 
+When you rebased the branch, the push has to replace what it held. Push it
+with a lease, as a command of its own, and never with \`--force\` or \`-f\`:
+
+    git push --force-with-lease origin HEAD
+
 Do not open a pull request: Code Review opens it. If the spec tells you to open
 one, skip that step. When the change is pushed and its checks pass, pass the
 task to Code Review, not to a person.
@@ -283,7 +292,11 @@ Check that the branch still merges into the branch it started from:
     git fetch origin
     git merge-tree --write-tree HEAD refs/spotlight/base-branch
 
-A conflict is a finding: pass the task back to Implementation to rebase it.
+A conflict is a finding, also when Spotlight tells you that the pull request
+conflicts with its base branch. Do not rebase the branch yourself, and do not
+ask a person to rebase it. Pass the task back to Implementation with
+\`spotlight handover --next implementation\`, and in your note name each
+conflicting file and say how to resolve it.
 
 Say in your note what you found, most serious first, each finding with its
 severity, or say plainly that you found nothing. Then end the note with this
@@ -354,8 +367,8 @@ const IMPLEMENTATION_CLAIMS = [
   'The change matches the surrounding code.',
   'The change adds tests that fail without it.',
   'The tests pass after the change.',
-  "The change is pushed to the task's branch.",
-  'The run opened no pull request.',
+  PUSHED_TO_TASK_BRANCH_CLAIM,
+  OPENED_NO_PULL_REQUEST_CLAIM,
   'The note says what changed, what was tested, and what the spec did not anticipate.',
 ];
 

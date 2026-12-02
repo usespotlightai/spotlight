@@ -16,6 +16,7 @@ export type InboxStore = {
   codeReviews: Record<string, CodeReviewResponseDto>;
   decisions: Record<string, TaskDecisionsResponseDto>;
   memoryReviews: Record<string, MemoryReviewResponseDto>;
+  reopenedChats: string[];
   made: number;
 };
 
@@ -25,6 +26,7 @@ const EMPTY: InboxStore = {
   codeReviews: {},
   decisions: {},
   memoryReviews: {},
+  reopenedChats: [],
   made: 0,
 };
 
@@ -37,6 +39,7 @@ export const inboxStore = perWorld((kind): InboxStore =>
         codeReviews: seedCodeReviews(),
         decisions: seedDecisions(),
         memoryReviews: seedMemoryReviews(),
+        reopenedChats: [],
         made: 0,
       },
 );

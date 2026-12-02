@@ -1,4 +1,5 @@
 import type {
+  CheckoutDiff,
   EgressEnforcement,
   JournalStep,
   RunMarks,
@@ -34,6 +35,7 @@ import {
   STEP_STARTED,
   TOOL_METERED,
   TOOL_REFUSED,
+  WORKING_COPY_DIFF,
 } from '@runs/domain/value-objects/journal-entry-type';
 import { Money } from '@runs/domain/value-objects/money.vo';
 import type { SpentReading } from '@runs/domain/value-objects/run-usage.vo';
@@ -49,6 +51,7 @@ import {
   TRAIL_CUT,
   trailOutputOf,
 } from '@runs/infrastructure/journal/call-output';
+import { isContextOverflow } from '@runs/infrastructure/journal/context-overflow';
 import {
   controlPlaneFactsOf,
   journalEntryText,
@@ -69,6 +72,7 @@ import {
   type ToolLocation,
   type SessionStateName,
   type ToolOutput,
+  type TurnEnded,
   type TurnStarted,
   type TurnUsage,
 } from '@runs/infrastructure/journal/harness-events';
@@ -82,6 +86,7 @@ import {
   decoded,
   type Journalled,
 } from '@runs/infrastructure/journal/journalled';
+import { workingCopyDiffOf } from '@runs/infrastructure/journal/working-copy-diff';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { ModelUsage } from '@shared-kernel/domain/value-objects/model-usage.vo';
@@ -118,6 +123,11 @@ const withoutUnreadableUsage = (event: HarnessEvent): HarnessEvent | null => {
 
   return null;
 };
+
+const overflowsContext = (ended: TurnEnded): boolean =>
+  ended.stop === 'failed' &&
+  typeof ended.error === 'string' &&
+  isContextOverflow(ended.error);
 
 const USAGE_EVENTS: ReadonlySet<string> = new Set([
   'turn.ended',
@@ -395,11 +405,13 @@ export class JournalBuilder {
   #textId: string | null = null;
   #spent: SpentReading | null = null;
   #egressEnforcement: EgressEnforcement | null = null;
+  #workingCopyDiff: readonly CheckoutDiff[] | null = null;
   readonly #spentBySession = new Map<string, SpentReading>();
   readonly #spending: TrailSpend[] = [];
   #tokens = Tokens.UNREPORTED;
   #metered = ModelUsage.none();
   #usageUnreadable = false;
+  #contextOverflowed = false;
   #first: Date | null = null;
   #last: Date | null = null;
   readonly #notifiedAt: Date[] = [];
@@ -449,6 +461,9 @@ export class JournalBuilder {
     switch (event.type) {
       case 'working-copy.ready':
         this.#ready = event.at;
+        break;
+      case WORKING_COPY_DIFF:
+        this.#workingCopyDiff = workingCopyDiffOf(event.data);
         break;
       case STEP_STARTED:
         this.stepStarted(event);
@@ -579,6 +594,7 @@ export class JournalBuilder {
         break;
       case 'turn.ended':
         this.used(event.data.usage);
+        this.#contextOverflowed ||= overflowsContext(event.data);
         break;
       case 'turn.started':
         this.turned(event.data, at);
@@ -974,6 +990,10 @@ export class JournalBuilder {
     return this.#egressEnforcement;
   }
 
+  workingCopyDiff(): readonly CheckoutDiff[] | null {
+    return this.#workingCopyDiff;
+  }
+
   activity(): AgentActivity | null {
     return agentActivityOf({
       stopped: this.#agentStopped !== null,
@@ -1005,6 +1025,10 @@ export class JournalBuilder {
 
   usageUnreadable(): boolean {
     return this.#usageUnreadable;
+  }
+
+  contextOverflowed(): boolean {
+    return this.#contextOverflowed;
   }
 
   private cost(changed: ContextChanged, session: string, at: Date): void {
@@ -1113,7 +1137,7 @@ export class JournalBuilder {
       ? output.text
       : `${this.#printed.get(output.id) ?? ''}${output.text}`;
     this.#printed.set(output.id, printed);
-    step.detail = unfenced(printed).slice(0, DETAIL_LIMIT);
+    step.detail = headAndTail(unfenced(printed), DETAIL_CUT);
     step.trailDetail = trailOutputIn(unfenced(printed));
   }
 

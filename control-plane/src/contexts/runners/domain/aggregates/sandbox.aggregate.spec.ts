@@ -348,6 +348,67 @@ describe('Sandbox', () => {
     expect(started().drain().lost(later(1)).current).toBe('gone');
   });
 
+  it('is purged once it has been gone for a day, not before', () => {
+    const gone = started().lost(later(1_000));
+    const aDayOn = later(1_000 + 24 * 60 * 60_000);
+
+    expect(gone.isExpiredAt(aDayOn)).toBe(true);
+    expect(gone.isExpiredAt(new Date(aDayOn.getTime() - 1))).toBe(false);
+    expect(started().isExpiredAt(aDayOn)).toBe(false);
+  });
+
+  describe('a sandbox lost while a run still holds it', () => {
+    const run = RunId.of('run_1');
+    const stored = (
+      sandbox: Sandbox,
+      changes: { leases?: SandboxLease[]; idleSince?: Date | null } = {},
+    ) =>
+      Sandbox.rehydrate({
+        id: sandbox.id,
+        workspaceId: sandbox.workspaceId,
+        key: sandbox.key,
+        hostId: sandbox.hostId,
+        source: sandbox.source,
+        tokenHash: sandbox.tokenHash,
+        state: sandbox.current,
+        leases: [...(changes.leases ?? sandbox.leases)],
+        idleSince:
+          changes.idleSince === undefined
+            ? sandbox.idleSince
+            : changes.idleSince,
+        startedAt: sandbox.startedAt,
+        goneAt: sandbox.goneAt,
+        warm: sandbox.warm,
+        retiring: sandbox.isRetiring,
+        version: sandbox.version,
+      });
+    const lostHeld = () =>
+      started().replacedForRun().droppedBy(HOST, later(10_000));
+
+    it('keeps the run’s lease, is not idle, and can be stored and loaded', () => {
+      const gone = lostHeld();
+
+      expect(gone.current).toBe('gone');
+      expect(gone.holdsRun(run)).toBe(true);
+      expect(gone.idleSince).toBeNull();
+      expect(stored(gone).holdsRun(run)).toBe(true);
+    });
+
+    it('turns idle when that run lets go of it after it is gone', () => {
+      const released = lostHeld().releaseRun(run, later(11_000));
+
+      expect(released.leases).toEqual([]);
+      expect(released.idleSince).toEqual(later(11_000));
+      expect(stored(released).current).toBe('gone');
+    });
+
+    it('cannot be loaded once its leases are cleared without making it idle', () => {
+      expect(() => stored(lostHeld(), { leases: [] })).toThrow(
+        InconsistentStateError,
+      );
+    });
+  });
+
   it('cannot be idle while a run holds it', () => {
     expect(() =>
       withLeases(

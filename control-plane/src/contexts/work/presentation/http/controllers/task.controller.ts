@@ -45,6 +45,7 @@ import { MoveTaskCommand } from '@work/application/commands/move-task.command';
 import { ResumeLineCommand } from '@work/application/commands/resume-line.command';
 import { SendMessageCommand } from '@work/application/commands/send-message.command';
 import { SendTaskMessageCommand } from '@work/application/commands/send-task-message.command';
+import { StartTaskOverCommand } from '@work/application/commands/start-task-over.command';
 import { StartTaskRunCommand } from '@work/application/commands/start-task-run.command';
 import { StopRunCommand } from '@work/application/commands/stop-run.command';
 import type { NoteDto } from '@work/application/dto/inbox.dto';
@@ -224,10 +225,18 @@ export class TaskController {
     operationId: 'listTeamRuns',
     summary: 'The runs of the team, across its stations, newest first',
   })
+  @ApiQuery({
+    name: 'search',
+    required: false,
+    type: String,
+    description:
+      'Only the runs whose task title holds each word, in any case, or whose id begins with it. At most 200 characters',
+  })
   @ApiPageQuery()
   @ApiOkResponse({ type: TeamRunPageResponseDto })
   async teamRuns(
     @Param('teamId') teamId: string,
+    @Query('search') search: string | undefined,
     @Query('before') before: string | undefined,
     @Query('limit') limit: string | undefined,
     @CurrentUser() user: AuthenticatedUser,
@@ -235,7 +244,14 @@ export class TaskController {
     const runs = await this.queryBus.execute<
       ListTeamRunsQuery,
       Page<TeamRunDto>
-    >(new ListTeamRunsQuery(teamId, user.id, pageRequestOf(before, limit)));
+    >(
+      new ListTeamRunsQuery(
+        teamId,
+        user.id,
+        pageRequestOf(before, limit),
+        search ?? null,
+      ),
+    );
 
     return mapPage(runs, (each) => TaskRunHttpMapper.teamToResponse(each));
   }
@@ -947,6 +963,40 @@ export class TaskController {
   ): Promise<TaskResponseDto> {
     await this.commandBus.execute<StartTaskRunCommand, void>(
       new StartTaskRunCommand(teamId, taskId, user.id),
+    );
+
+    return this.readBack(teamId, taskId, user);
+  }
+
+  @Post('tasks/:taskId/start-over')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    operationId: 'startTaskOver',
+    summary: 'Start the task’s run over on the line’s current configuration',
+    description:
+      'Spotlight stops the task’s current run, or lets go of the run it waits on, closes its open question, and starts a fresh run at the same station. The fresh run gets a new sandbox with the line’s configuration as it is now (image, setup, the station’s prompt) and does not continue the earlier run’s conversation. Its working copy is as the earlier run last saved it. Anything else left in the old sandbox, such as installed tools or running processes, is lost.',
+  })
+  @ApiParam({
+    name: 'taskId',
+    example: 'a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13',
+  })
+  @ApiOkResponse({ type: TaskResponseDto })
+  @ApiNotFoundResponse({ description: 'No such task for this caller' })
+  @ApiConflictResponse({
+    description:
+      'The task has no run to start over: it is finished, blocked, on hold, or at a station where no agent runs',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'The caller is not a member of the team, nor a workspace admin',
+  })
+  async startTaskOver(
+    @Param('teamId') teamId: string,
+    @Param('taskId') taskId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<TaskResponseDto> {
+    await this.commandBus.execute<StartTaskOverCommand, void>(
+      new StartTaskOverCommand(teamId, taskId, user.id),
     );
 
     return this.readBack(teamId, taskId, user);

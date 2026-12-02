@@ -1,0 +1,53 @@
+import type { PatternMatchDto } from '@maintenance/application/dto/maintenance.dto';
+import type { SearchTeamPatternsQuery } from '@maintenance/application/queries/search-team-patterns.query';
+import type { MaintenanceAccess } from '@maintenance/application/services/maintenance-access.service';
+import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
+import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
+import { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+
+const MAX_MATCHES = 10;
+
+const matchOf = (pattern: Pattern): PatternMatchDto => ({
+  id: pattern.id.value,
+  lineId: pattern.lineId.value,
+  summary: pattern.summary,
+  state: pattern.state,
+});
+
+// The listed patterns of a team whose summary holds each word of a search,
+// the latest seen first.
+export class SearchTeamPatternsHandler implements QueryHandlerPort<
+  SearchTeamPatternsQuery,
+  PatternMatchDto[]
+> {
+  constructor(
+    private readonly access: MaintenanceAccess,
+    private readonly patterns: PatternRepository,
+  ) {}
+
+  async execute(query: SearchTeamPatternsQuery): Promise<PatternMatchDto[]> {
+    try {
+      const teamId = TeamId.of(query.teamId);
+      const viewer = await this.access.forTeam(
+        teamId,
+        UserId.of(query.viewerId),
+      );
+      const search = SearchWords.of(query.search);
+
+      return (
+        await this.patterns.listedMatching(
+          teamId,
+          viewer.workspaceId,
+          search,
+          MAX_MATCHES,
+        )
+      ).map(matchOf);
+    } catch (error) {
+      rethrowAsApplicationError(error);
+    }
+  }
+}

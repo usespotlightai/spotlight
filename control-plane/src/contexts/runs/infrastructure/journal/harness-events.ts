@@ -61,7 +61,7 @@ export interface TurnUsage {
 
 type TurnStop = (typeof TURN_STOPS)[number];
 
-interface TurnEnded extends InSession {
+export interface TurnEnded extends InSession {
   readonly turn: number;
   readonly stop: TurnStop;
   readonly reason?: string;

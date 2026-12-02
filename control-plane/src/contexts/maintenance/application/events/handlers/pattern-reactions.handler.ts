@@ -9,7 +9,7 @@ import type { PatternSurfaced } from '@maintenance/domain/events/pattern-surface
 
 const reopenedNoteOf = (event: PatternReopened): string =>
   event.source === 'corrections'
-    ? `People corrected the agents for this again after the fix: ${event.summary}. The pattern is open again in Insights.`
+    ? `The agents were corrected for this again after the fix: ${event.summary}. The pattern is open again in Insights.`
     : `The runs after the fix still show this: ${event.summary}. The pattern is open again in Insights.`;
 
 export class PatternReactions {

@@ -1,7 +1,6 @@
 import type {
   ChangeHunk,
   FileChange,
-  JournalStep,
   NumberedJournalStep,
   RunChanges,
   RunJournal,
@@ -14,7 +13,7 @@ import type { ConnectionOfRun } from '@runs/application/ports/run-connections.po
 import type { RunJournalReadingsPort } from '@runs/application/ports/run-journal-readings.port';
 import {
   fileChangesOf,
-  netHunksOf,
+  hunksOfRun,
 } from '@runs/application/read-models/file-changes';
 import { lastWordsIn } from '@runs/application/read-models/last-words';
 import { tracedRunsOf, traceOf } from '@runs/application/read-models/run-trace';
@@ -53,9 +52,9 @@ export class RunJournalReadings implements RunJournalReadingsPort {
   }
 
   hunksIn(
-    steps: readonly JournalStep[],
+    attempts: readonly RunJournal[],
     checkouts: readonly string[],
   ): readonly ChangeHunk[] {
-    return netHunksOf(steps, checkouts);
+    return hunksOfRun(attempts, checkouts);
   }
 }

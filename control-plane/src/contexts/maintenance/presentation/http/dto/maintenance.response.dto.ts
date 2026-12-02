@@ -10,6 +10,7 @@ import type {
   PatternFromCorrectionsDto,
   PatternFromUsageDetailDto,
   PatternFromUsageDto,
+  PatternMatchDto,
   PatternRouteDto,
   PatternSearchEndDto,
   RateChangeDto,
@@ -206,6 +207,27 @@ export class UsageFindingResponseDto {
   }
 }
 
+export class PatternMatchResponseDto {
+  @ApiProperty({ example: 'pattern_1' })
+  readonly id: string;
+
+  @ApiProperty({ example: 'line_1' })
+  readonly lineId: string;
+
+  @ApiProperty({ example: 'Agents forget the null check on optional settings' })
+  readonly summary: string;
+
+  @ApiProperty({ enum: PATTERN_STATES, enumName: 'PatternState' })
+  readonly state: PatternMatchDto['state'];
+
+  constructor(match: PatternMatchDto) {
+    this.id = match.id;
+    this.lineId = match.lineId;
+    this.summary = match.summary;
+    this.state = match.state;
+  }
+}
+
 class PatternBaseResponseDto {
   @ApiProperty({ example: 'pattern_1' })
   readonly id: string;
@@ -318,7 +340,8 @@ class PatternBaseResponseDto {
 class PatternFromCorrectionsResponseDto extends PatternBaseResponseDto {
   @ApiProperty({
     enum: ['corrections'],
-    description: 'People corrected the agents for the same thing',
+    description:
+      'People or reviewing agents corrected the agents for the same thing',
   })
   readonly source = 'corrections' as const;
 
@@ -329,7 +352,7 @@ class PatternFromCorrectionsResponseDto extends PatternBaseResponseDto {
     type: CorrectionRateChangeResponseDto,
     nullable: true,
     description:
-      'How often people corrected this in the 30 days before the fix against since, per run at its stations',
+      'How often people or reviewing agents corrected this in the 30 days before the fix against since, per run at its stations',
   })
   readonly fix: CorrectionRateChangeResponseDto | null;
 

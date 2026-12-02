@@ -45,7 +45,6 @@ const itemOf = (id: string, overrides: Partial<PartItem> = {}): PartItem => ({
   runId: null,
   stoppableByYou: false,
   unread: true,
-  briefing: null,
   failure: null,
   lastNote: null,
   ...overrides,

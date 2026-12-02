@@ -101,7 +101,7 @@ export function StationWaitsTable({
     },
     {
       id: 'asks',
-      header: 'Asks',
+      header: 'Conversations',
       numeric: true,
       cell: (station) => formatCount(station.asks),
     },

@@ -18,7 +18,7 @@ import { useDeleteTask } from '@/hooks/api/useDeleteTask';
 import type { LineResponseDto } from '@/lib/api';
 import { holdPathOf } from '@/lib/hold';
 import { nonEmpty } from '@/lib/non-empty';
-import type { Task } from '@/lib/task';
+import { type Task, taskUrl } from '@/lib/task';
 import { linePath, teamPath } from '@/lib/team';
 
 type TaskPageProps = {
@@ -33,6 +33,14 @@ export function TaskPage({ slug, teamId, task, line, trail }: TaskPageProps) {
   const deleteTask = useDeleteTask();
   const navigate = useNavigate();
   const hold = task.hold;
+  const link = taskUrl(
+    window.location.origin,
+    slug,
+    teamId,
+    task.id,
+    window.location.pathname,
+  );
+  const station = line?.stations.find((each) => each.id === task.stationId);
 
   const remove = () => {
     if (!nonEmpty(teamId)) {
@@ -60,7 +68,13 @@ export function TaskPage({ slug, teamId, task, line, trail }: TaskPageProps) {
         trailing={
           <TaskActions
             title={task.title}
+            href={link}
             running={task.progress === 'in-progress'}
+            startsOver={
+              task.startsOver && nonEmpty(teamId) && station
+                ? { teamId, taskId: task.id, station: station.name }
+                : null
+            }
             onDelete={remove}
           />
         }
@@ -80,7 +94,7 @@ export function TaskPage({ slug, teamId, task, line, trail }: TaskPageProps) {
 
       <ScrollArea className="min-h-0 flex-1" contentClassName="min-h-full">
         <div className={TASK_LAYOUT}>
-          <main className="flex min-w-0 flex-col gap-3">
+          <div className="flex min-w-0 flex-col gap-3">
             <PageTitle>{task.title}</PageTitle>
 
             {nonEmpty(task.description) ? (
@@ -96,7 +110,7 @@ export function TaskPage({ slug, teamId, task, line, trail }: TaskPageProps) {
             )}
 
             <AttachmentTiles attachments={task.attachments} />
-          </main>
+          </div>
 
           <TaskProperties slug={slug} teamId={teamId} task={task} line={line} />
 

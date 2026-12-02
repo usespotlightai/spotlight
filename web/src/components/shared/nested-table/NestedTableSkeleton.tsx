@@ -6,6 +6,7 @@ import {
 } from '@/components/shared/nested-table/nested-rows';
 import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import type { NestedHeading } from '@/lib/nested-table';
 import { cn } from '@/lib/utils';
@@ -31,7 +32,7 @@ export function NestedTableSkeleton({
   const rest = headings.slice(1);
 
   return (
-    <div role="status" aria-label={label}>
+    <LoadingStatus label={label}>
       <NestedTable
         label={label}
         headings={headings}
@@ -71,6 +72,6 @@ export function NestedTableSkeleton({
           </li>
         ))}
       </NestedTable>
-    </div>
+    </LoadingStatus>
   );
 }

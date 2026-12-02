@@ -11,8 +11,10 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type {
   AgentRun,
+  HistoryHandoverNote,
   HistoryNote,
   HistoryTask,
+  OrderingNote,
   TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
@@ -23,7 +25,7 @@ import {
   taskPushedHead,
 } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
-import { and, asc, desc, eq, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, lte, sql } from 'drizzle-orm';
 
 const NOTE_COLUMNS = {
   position: taskNote.position,
@@ -177,6 +179,88 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
           orderedAt: row.orderedAt,
         }
       : null;
+  }
+
+  async handoverNotes(
+    runIds: readonly RunId[],
+  ): Promise<HistoryHandoverNote[]> {
+    if (runIds.length === 0) {
+      return [];
+    }
+
+    const rows = await this.context.db
+      .select({ ...NOTE_COLUMNS, runId: taskNote.runId })
+      .from(taskNote)
+      .where(
+        and(
+          inArray(
+            taskNote.runId,
+            runIds.map((each) => each.value),
+          ),
+          eq(taskNote.kind, 'passed'),
+        ),
+      )
+      .orderBy(desc(taskNote.position));
+    const notes = new Map<string, HistoryHandoverNote>();
+
+    for (const row of rows) {
+      if (nonEmpty(row.runId) && !notes.has(row.runId)) {
+        notes.set(row.runId, { ...noteOf(row), runId: RunId.of(row.runId) });
+      }
+    }
+
+    return [...notes.values()];
+  }
+
+  async orderedOn(runIds: readonly RunId[]): Promise<readonly OrderingNote[]> {
+    if (runIds.length === 0) {
+      return [];
+    }
+
+    const ordering = this.context.db
+      .select({
+        kind: taskNote.kind,
+        voice: taskNote.voice,
+        stationId: taskNote.stationId,
+        writtenBy: taskNote.runId,
+      })
+      .from(taskNote)
+      .where(
+        and(
+          eq(taskNote.taskId, dispatch.taskId),
+          lte(taskNote.at, dispatch.orderedAt),
+        ),
+      )
+      .orderBy(desc(taskNote.position))
+      .limit(1)
+      .as('ordering');
+    const rows = await this.context.db
+      .select({
+        runId: dispatch.id,
+        kind: ordering.kind,
+        voice: ordering.voice,
+        stationId: ordering.stationId,
+        writtenBy: ordering.writtenBy,
+      })
+      .from(dispatch)
+      .innerJoinLateral(ordering, sql`true`)
+      .where(
+        and(
+          inArray(
+            dispatch.id,
+            runIds.map((each) => each.value),
+          ),
+          eq(dispatch.kind, 'task'),
+        ),
+      );
+
+    return rows.map((row) => ({
+      runId: RunId.of(row.runId),
+      kind: row.kind,
+      voice: row.voice,
+      stationId: StationId.of(row.stationId),
+      writtenBy: nonEmpty(row.writtenBy) ? RunId.of(row.writtenBy) : null,
+    }));
   }
 
   async pushedHead(taskId: TaskId, repository: string): Promise<string | null> {

@@ -637,6 +637,19 @@ describe('the Changes tab', () => {
     ).toHaveTextContent('Runs1313');
   });
 
+  it('shows a change whose config is not on record in a full line, not cut to the height of a plan line', () => {
+    answer.changes = queried({
+      ...CHANGES,
+      markers: [{ ...CHANGES.markers[0], changes: [] }],
+    });
+    showing();
+
+    const note = screen.getByText('Config not on record');
+
+    expect(note.closest('.max-h-4')).toBeNull();
+    expect(note).toHaveClass('truncate');
+  });
+
   it('names the line each config change was on, leading to it', () => {
     showing();
 

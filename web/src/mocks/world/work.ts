@@ -96,6 +96,8 @@ export const newTask = (
   blocks: [],
   related: [],
   blockable: false,
+  startsOver: false,
+  configurationChanged: [],
   ...over,
 });
 
