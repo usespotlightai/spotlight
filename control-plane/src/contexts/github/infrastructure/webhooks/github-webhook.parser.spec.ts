@@ -556,6 +556,23 @@ describe('GitHubWebhookParser', () => {
       ).toMatchObject({ branch: 'spotlight/task_1', pullRequest: null });
     });
 
+    it('names no pull request for a check suite when the payload has no repository id', () => {
+      expect(
+        activity('check_suite', {
+          action: 'completed',
+          check_suite: {
+            conclusion: 'failure',
+            head_branch: 'spotlight/task_1',
+            pull_requests: [{ number: 3, base: { repo: {} } }],
+          },
+          repository: {
+            full_name: 'acme/api',
+            html_url: 'https://github.com/acme/api',
+          },
+        }),
+      ).toMatchObject({ branch: 'spotlight/task_1', pullRequest: null });
+    });
+
     it('keeps the check suite, to name its failed checks', () => {
       expect(
         activity('check_suite', {

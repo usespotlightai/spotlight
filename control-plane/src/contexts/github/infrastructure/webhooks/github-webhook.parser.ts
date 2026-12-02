@@ -235,11 +235,16 @@ const checkSuiteOf = (payload: Payload): CheckSuite | null => {
 
 const checkSuitePullRequestOf = (payload: Payload): string | null => {
   const repository = payload.repository;
+  const repositoryId = at(repository?.id);
   const home = text(repository?.html_url)?.replace(/\/+$/, '');
+
+  if (repositoryId === null) {
+    return null;
+  }
+
   const pulls = payload.check_suite?.pull_requests ?? [];
   const pull =
-    pulls.find((each) => at(each.base?.repo?.id) === at(repository?.id)) ??
-    null;
+    pulls.find((each) => at(each.base?.repo?.id) === repositoryId) ?? null;
   const number = at(pull?.number);
 
   return nonEmpty(home) && number !== null ? `${home}/pull/${number}` : null;
