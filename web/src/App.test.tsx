@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -92,12 +92,37 @@ beforeEach(() => {
 quietBrowser();
 
 describe('routing', () => {
-  it('sends an unknown path on to the default workspace’s inbox when signed in', async () => {
+  it('says an unknown path has no page, with a way back, rather than open the inbox (QA R6-40)', async () => {
     signedIn();
 
     renderAt('/definitely-not-a-page');
 
-    expect(await screen.findByText('Inbox empty')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Page not found' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Open Spotlight' }),
+    ).toHaveAttribute('href', '/');
+    expect(screen.queryByText('Inbox empty')).not.toBeInTheDocument();
+  });
+
+  it('says an unknown path in a workspace has no page, and names its tab so', async () => {
+    signedIn();
+
+    renderAt('/w/acme/foo/bar');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Page not found' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Open the inbox' }),
+    ).toHaveAttribute('href', '/w/acme/inbox');
+    expect(
+      await within(screen.getByRole('navigation', { name: 'Tabs' })).findByRole(
+        'button',
+        { name: 'Page not found' },
+      ),
+    ).toBeInTheDocument();
   });
 
   it('opens "/" on the workspace’s inbox', async () => {
@@ -156,13 +181,13 @@ describe('routing', () => {
     ).toBeInTheDocument();
   });
 
-  it('sends an unknown path to the login screen when signed out', async () => {
+  it('says an unknown path has no page when signed out too', async () => {
     signedOut();
 
     renderAt('/definitely-not-a-page');
 
     expect(
-      await screen.findByRole('button', { name: 'Continue with GitHub' }),
+      await screen.findByRole('heading', { name: 'Page not found' }),
     ).toBeInTheDocument();
   });
 
