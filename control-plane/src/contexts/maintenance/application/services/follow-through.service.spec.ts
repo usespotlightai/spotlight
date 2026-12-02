@@ -151,6 +151,7 @@ describe('following maintenance through', () => {
           saved.push(pattern);
         },
       }),
+      partial<CorrectionRepository>({ ofTask: async () => [] }),
       partial<RecordCorrections>({}),
       partial<WorkPort>({}),
       partial<RoutesPort>({
@@ -424,10 +425,8 @@ describe('following maintenance through', () => {
     expect(saved[0]?.history).toMatchObject({ merged: 0, closed: 1 });
   });
 
-  it('finds on its sweep a fix reverted before Spotlight followed reverts through, by the revert its corrections recorded', async () => {
-    const saved: Pattern[] = [];
-    const fixing = aFixingPattern('pattern_old', FIXED_AT);
-    const recorded = Correction.noted({
+  const revertRecorded = (at: Date) =>
+    Correction.noted({
       id: CorrectionId.of('corr_revert'),
       workspaceId: WorkspaceId.of('ws_1'),
       teamId: TeamId.of('team_1'),
@@ -442,10 +441,18 @@ describe('following maintenance through', () => {
       pair: null,
       notePosition: null,
       author: null,
-      at: FIXED_AT,
+      at,
     });
 
-    await followingReverts(fixing, [recorded], saved).processDue();
+  it('finds on its sweep a fix reverted before Spotlight followed reverts through, by the revert its corrections recorded', async () => {
+    const saved: Pattern[] = [];
+    const fixing = aFixingPattern('pattern_old', FIXED_AT);
+
+    await followingReverts(
+      fixing,
+      [revertRecorded(FIXED_AT)],
+      saved,
+    ).processDue();
 
     expect(saved.map((each) => [each.id.value, each.state])).toEqual([
       ['pattern_old', 'surfaced'],
@@ -454,5 +461,18 @@ describe('following maintenance through', () => {
       by: PullRequestUrl.of(REVERT),
       reason: null,
     });
+  });
+
+  it('leaves a relanded fix fixing on its sweep: a revert from before the fix merged last reverted an earlier one', async () => {
+    const saved: Pattern[] = [];
+    const relanded = aFixingPattern('pattern_old', FIXED_AT);
+
+    await followingReverts(
+      relanded,
+      [revertRecorded(new Date(FIXED_AT.getTime() - 60_000))],
+      saved,
+    ).processDue();
+
+    expect(saved).toEqual([]);
   });
 });

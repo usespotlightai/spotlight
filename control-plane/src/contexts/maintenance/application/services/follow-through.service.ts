@@ -178,12 +178,18 @@ export class FollowThrough implements PendingJobsPort {
   // The revert of a task's fix that the corrections recorded before Spotlight followed reverts through, or while no one heard it.
   private async fixRevertedEarlier(pattern: Pattern): Promise<Pattern> {
     const taskId = pattern.state === 'fixing' ? pattern.fixedIn : null;
+    const since = pattern.fixingSince;
 
-    if (!taskId) {
+    if (!taskId || !since) {
       return pattern;
     }
 
-    const revert = lastRevertOf(await this.corrections.ofTask(taskId));
+    // A revert from before the fix merged last reverted an earlier fix of the task, which a later one relanded.
+    const revert = lastRevertOf(
+      (await this.corrections.ofTask(taskId)).filter(
+        (each) => each.at.getTime() >= since.getTime(),
+      ),
+    );
 
     return revert ? pattern.fixReverted(revert, this.clock.now()) : pattern;
   }

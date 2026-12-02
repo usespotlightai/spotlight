@@ -105,6 +105,13 @@ describe('revertReasonOf', () => {
     expect(reverting(null)).toBeNull();
   });
 
+  it('cuts a long reason, so a notice and the grouper get a short one', () => {
+    const reason = reverting(`Reverts acme/api#7\n\n${'slow '.repeat(400)}`);
+
+    expect(reason?.length).toBeLessThanOrEqual(1_000);
+    expect(reason).toMatch(/^slow slow .* …$/);
+  });
+
   it('reads no reason in the description of a pull request that reverts nothing', () => {
     expect(
       reverting('Retry failed uploads three times.', 'Retry failed uploads'),
