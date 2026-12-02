@@ -137,6 +137,16 @@ describe('a pattern from corrections', () => {
     expect(claimed.filedToSearch(at(1), at(1)).state).toBe('fixing');
   });
 
+  it('goes back to being watched when the station search it asked for does not start', () => {
+    const watched = started(member('task_1'), true, 'station');
+    const released = watched.claimedForSearch(at(1)).claimReleased(at(1));
+
+    expect(released.state).toBe('watching');
+    expect(released.surfacedAt).toBeNull();
+    expect(released.searchClaimedAt).toBeNull();
+    expect(kinds(released)).toEqual([]);
+  });
+
   it('keeps when it surfaced, and files nothing once it is filed', () => {
     const ready = surfaced();
     const surfacedAt = ready.surfacedAt;
