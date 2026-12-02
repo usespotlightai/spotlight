@@ -25,26 +25,26 @@ describe('the window title (QA R6-30)', () => {
   it('names the page and the workspace, and says it to a screen reader', async () => {
     render(<MockApplication at={inboxPath(SLUG)} />);
 
-    await waitFor(() => expect(document.title).toBe('Inbox · Acme'), WAIT);
-    expect(await announced('Inbox · Acme')).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe('Inbox | Acme'), WAIT);
+    expect(await announced('Inbox | Acme')).toBeInTheDocument();
   });
 
   it('follows the page when another opens in place', async () => {
     render(<MockApplication at={inboxPath(SLUG)} />);
-    await waitFor(() => expect(document.title).toBe('Inbox · Acme'), WAIT);
+    await waitFor(() => expect(document.title).toBe('Inbox | Acme'), WAIT);
 
     const [runs] = await screen.findAllByRole('link', { name: 'Runs' }, WAIT);
     await userEvent.click(runs);
 
-    await waitFor(() => expect(document.title).toBe('Runs · Platform'), WAIT);
-    expect(await announced('Runs · Platform')).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe('Runs | Platform'), WAIT);
+    expect(await announced('Runs | Platform')).toBeInTheDocument();
   });
 
   it('names a settings page as one of Settings', async () => {
     render(<MockApplication at={apiAccessPath(SLUG)} />);
 
     await waitFor(
-      () => expect(document.title).toBe('API access · Settings'),
+      () => expect(document.title).toBe('API access | Settings'),
       WAIT,
     );
   });

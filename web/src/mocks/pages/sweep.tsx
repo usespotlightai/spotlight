@@ -134,7 +134,7 @@ export const sweepPages = (pages: readonly string[]): void => {
         }
         await waitFor(
           () => {
-            const [name = '', ...rest] = document.title.split(' · ');
+            const [name = '', ...rest] = document.title.split(' | ');
             expect(rest).toHaveLength(1);
             expect(name).not.toBe(WORKSPACE.name);
             expect(headings().some((text) => text.includes(name))).toBe(true);

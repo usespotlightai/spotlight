@@ -25,7 +25,7 @@ export function useTabTitle(name: string | undefined, within?: string): void {
 
 const PRODUCT = 'Spotlight';
 
-const SEPARATOR = ' · ';
+const SEPARATOR = ' | ';
 
 export const windowTitleOf = (
   page: { readonly title: string | null; readonly within?: string | null },

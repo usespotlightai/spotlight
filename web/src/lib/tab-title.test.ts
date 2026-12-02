@@ -6,12 +6,12 @@ describe('windowTitleOf', () => {
   it('names the page and where it is', () => {
     expect(
       windowTitleOf({ title: 'Fix the login bug', within: 'Delivery' }, 'Acme'),
-    ).toBe('Fix the login bug · Delivery');
+    ).toBe('Fix the login bug | Delivery');
   });
 
   it('names the workspace for a page at the top of it', () => {
     expect(windowTitleOf({ title: 'Inbox' }, 'Tidepool Labs')).toBe(
-      'Inbox · Tidepool Labs',
+      'Inbox | Tidepool Labs',
     );
   });
 
