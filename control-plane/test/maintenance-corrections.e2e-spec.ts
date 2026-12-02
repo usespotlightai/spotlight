@@ -4,6 +4,8 @@ import { AgentPushNotKeptError } from '@maintenance/application/errors/agent-pus
 import {
   CORRECTION_GROUPER,
   type CorrectionGrouperPort,
+  type GroupingRequest,
+  type SameMistake,
 } from '@maintenance/application/ports/correction-grouper.port';
 import {
   LINES,
@@ -18,6 +20,7 @@ import {
 import {
   type CorrectedTask,
   type FiledMaintenanceTask,
+  type HandoverNote,
   type PersonNote,
   WORK,
   type WorkPort,
@@ -36,6 +39,10 @@ import {
   CORRECTIONS,
   type CorrectionRepository,
 } from '@maintenance/domain/repositories/correction.repository';
+import {
+  PATTERNS,
+  type PatternRepository,
+} from '@maintenance/domain/repositories/pattern.repository';
 import { patternClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { INestApplication } from '@nestjs/common';
@@ -103,6 +110,7 @@ class FakeWork implements WorkPort {
   readonly filedIds: TaskId[] = [];
   readonly noted: { taskId: string; text: string }[] = [];
   readonly pullRequests = new Map<string, TaskId>();
+  readonly handoverNotesOf = new Map<string, string>();
   stationId = StationId.of('none');
   lineId = LineId.of('none');
 
@@ -137,6 +145,35 @@ class FakeWork implements WorkPort {
           stationId: this.stationId,
         }
       : null;
+  }
+
+  async triggersOf(runIds: readonly RunId[]) {
+    return new Map(
+      runIds.flatMap((runId) => {
+        const taskId = runId.value.replace(/^review-of-/, '');
+
+        return runId.value.startsWith('review-of-')
+          ? [
+              [
+                runId.value,
+                {
+                  kind: 'hand-over' as const,
+                  runId: RunId.of(`run-of-${taskId}`),
+                  stationId: this.stationId,
+                },
+              ] as const,
+            ]
+          : [];
+      }),
+    );
+  }
+
+  async handoverNotes(runIds: readonly RunId[]): Promise<HandoverNote[]> {
+    return runIds.flatMap((runId) => {
+      const text = this.handoverNotesOf.get(runId.value);
+
+      return text === undefined ? [] : [{ runId, position: 3, text, at: AT }];
+    });
   }
 
   head: string | null = null;
@@ -177,6 +214,12 @@ let classifiedAs = 'missing-null-check';
 
 let classifiedType: 'codebase' | 'station' = 'codebase';
 
+let alsoClassifiedAs: readonly string[] = [];
+
+let sameMistakes: readonly SameMistake[] = [];
+
+const seenRequests: GroupingRequest[] = [];
+
 const searches: SearchRoute[] = [];
 
 const routes: RoutesPort = {
@@ -186,11 +229,13 @@ const routes: RoutesPort = {
   },
   remember: async () => randomUUID(),
   retire: async () => ({ outcome: 'proposed', upkeepId: 'upkeep_1' }),
+  progress: async () => ({ state: 'searching' }),
 };
 
 const grouper: CorrectionGrouperPort = {
   group: async (request) => {
     ordered.add(`${request.taskId.value}:${request.round}`);
+    seenRequests.push(request);
     if (behaviour === 'throws') {
       throw new Error('the assist session could not be read');
     }
@@ -213,13 +258,16 @@ const answered = (
   classifications: new Map(
     request.corrections.map((each) => [
       each.id,
-      patternClassification({
-        key: classifiedAs,
-        summary: 'Agents forget the null check on optional settings',
-        type: classifiedType,
-      }),
+      patternClassification(
+        [classifiedAs, ...alsoClassifiedAs].map((key) => ({
+          key,
+          summary: 'Agents forget the null check on optional settings',
+          type: classifiedType,
+        })),
+      ),
     ]),
   ),
+  sameMistakes,
   charge: reported({ amount: 0.01, currency: 'USD' }),
 });
 
@@ -379,6 +427,7 @@ beforeAll(async () => {
     needsStation: false,
     station: build,
     stations: [build],
+    source: null,
   };
   recording = app.get(RecordCorrections);
   grouping = app.get(GroupCorrections);
@@ -478,6 +527,25 @@ describe('maintenance from corrections', () => {
     );
     expect(notice.link).toBe(`insights?tab=patterns&pattern=${surfaced.id}`);
 
+    const searched = async (search: string) =>
+      bodyOf<{ id: string; lineId: string; summary: string }[]>(
+        await served(app)
+          .get(
+            `/api/teams/${team.teamId.value}/maintenance/patterns?search=${encodeURIComponent(search)}`,
+          )
+          .set(TEST_USER_HEADER, team.owner.value)
+          .expect(200),
+      );
+    expect(await searched('NULL check settings')).toEqual([
+      {
+        id: surfaced.id,
+        lineId: work.lineId.value,
+        summary: 'Agents forget the null check on optional settings',
+        state: 'surfaced',
+      },
+    ]);
+    expect(await searched('null deploy')).toEqual([]);
+
     const filed = bodyOf<DetailBody>(
       await served(app)
         .post(
@@ -492,6 +560,12 @@ describe('maintenance from corrections', () => {
     expect(itemAt(work.filed, work.filed.length - 1)?.description).toContain(
       'Check the timeout for null first',
     );
+    expect(itemAt(work.filed, work.filed.length - 1)?.description).toContain(
+      'on task “Read the timeout from settings”',
+    );
+    expect(itemAt(work.filed, work.filed.length - 1)?.agentCommands).toEqual([
+      'maintenance check',
+    ]);
     expect((await linePatterns()).open).toBe(1);
     await eventually(async () =>
       (
@@ -527,6 +601,7 @@ describe('maintenance from corrections', () => {
       workspaceId: team.workspaceId,
       pullRequest: PULL_REQUEST,
       merged: true,
+      recordedAt: new Date(),
     });
     expect(
       (await linePatterns()).patterns.find((each) => each.id === surfaced.id)
@@ -543,6 +618,7 @@ describe('maintenance from corrections', () => {
       workspaceId: team.workspaceId,
       pullRequest: OTHER_PULL_REQUEST,
       merged: false,
+      recordedAt: new Date(),
     });
     const fixing = (await linePatterns()).patterns.find(
       (each) => each.id === surfaced.id,
@@ -774,6 +850,124 @@ describe('maintenance from corrections', () => {
     await eventually(async () => (await openPatternNotices()).length === 0);
   });
 
+  it('records what a reviewing agent sent back as a correction of the run it reviewed', async () => {
+    const taskId = correctedTask();
+    const reviewing = RunId.of(`review-of-${taskId.value}`);
+    const review = { id: StationId.of(randomUUID()), name: 'Code Review' };
+    const maintained = lines.maintained ?? never();
+    lines.maintained = {
+      ...maintained,
+      stations: [...maintained.stations, review],
+    };
+    work.handoverNotesOf.set(
+      reviewing.value,
+      'low: Hook and onInvalid are copied a third time. Share them.',
+    );
+    classifiedAs = 'copied-route-helpers';
+
+    try {
+      await recording.passed({
+        taskId,
+        runId: reviewing,
+        from: review.id,
+        to: work.stationId,
+        at: AT,
+      });
+      await grouped(taskId);
+    } finally {
+      lines.maintained = maintained;
+      classifiedAs = 'missing-null-check';
+    }
+
+    const recorded = (await corrections.ofTask(taskId)).map((each) => ({
+      source: each.source,
+      key: each.key,
+      author: each.author,
+      runId: each.runId.value,
+      stationId: each.stationId.value,
+      classified: each.classification?.verdict ?? null,
+    }));
+    expect(recorded).toEqual([
+      {
+        source: 'agent-review',
+        key: `agent-review:${reviewing.value}`,
+        author: null,
+        runId: `run-of-${taskId.value}`,
+        stationId: work.stationId.value,
+        classified: 'pattern',
+      },
+    ]);
+  });
+
+  it('folds patterns named as the same mistake and counts a correction toward each mistake it names', async () => {
+    const patterns = app.get<PatternRepository>(PATTERNS);
+    const line = LineId.of(lineId);
+    const vague = 'vague-not-found-error-message';
+    const cli = 'cli-errors-unlike-sibling-commands';
+    const usage = 'cli-usage-line-format';
+    const first = correctedTask();
+    const second = correctedTask();
+    const third = correctedTask();
+
+    try {
+      classifiedAs = vague;
+      await said(
+        first,
+        1,
+        team.owner.value,
+        'Say which incident was not found',
+      );
+      await grouped(first);
+
+      classifiedAs = cli;
+      alsoClassifiedAs = [usage];
+      await said(
+        second,
+        1,
+        team.owner.value,
+        'Print "error: incident 999 not found", and one usage line',
+      );
+      await grouped(second);
+
+      classifiedAs = vague;
+      alsoClassifiedAs = [];
+      sameMistakes = [{ key: cli, into: vague }];
+      seenRequests.length = 0;
+      await said(third, 1, team.owner.value, 'A bare "not found" again');
+      await grouped(third);
+    } finally {
+      classifiedAs = 'missing-null-check';
+      alsoClassifiedAs = [];
+      sameMistakes = [];
+    }
+
+    const last = itemAt(seenRequests, seenRequests.length - 1);
+    const known = last?.patterns.find((each) => each.key === cli);
+    expect(known?.examples.map((each) => each.text)).toEqual([
+      'Print "error: incident 999 not found", and one usage line',
+    ]);
+
+    const kept = await patterns.withKey(line, 'corrections', vague);
+    expect(kept?.tally).toEqual({ seen: 3, tasks: 3 });
+    expect(kept?.state).toBe('surfaced');
+    expect(await patterns.withKey(line, 'corrections', cli)).toBeNull();
+    expect(
+      (await patterns.withKey(line, 'corrections', usage))?.members.map(
+        (each) => each.taskId.value,
+      ),
+    ).toEqual([second.value]);
+    const named = await corrections.ofTask(second);
+    expect(named.map((each) => each.classification)).toEqual([
+      {
+        verdict: 'pattern',
+        patterns: [
+          expect.objectContaining({ key: cli }),
+          expect.objectContaining({ key: usage }),
+        ],
+      },
+    ]);
+  });
+
   it('reserves each grouping session before it orders it and stops at the monthly cap', async () => {
     behaviour = 'waits';
     ordered.clear();
@@ -791,5 +985,27 @@ describe('maintenance from corrections', () => {
     expect(
       spend.spentUsd + spend.reserved.length * ESTIMATED_SESSION_USD,
     ).toBeLessThan(MONTHLY_GROUPING_CAP_USD + ESTIMATED_SESSION_USD);
+  });
+
+  it('gives the grouping spend once for the team, not for each line, and only to its people', async () => {
+    const spend = await spendOfTeam();
+    const path = `/api/teams/${team.teamId.value}/maintenance/grouping-spend`;
+
+    expect(
+      bodyOf(
+        await served(app)
+          .get(path)
+          .set(TEST_USER_HEADER, team.owner.value)
+          .expect(200),
+      ),
+    ).toEqual({
+      month: spend.month,
+      spentUsd: spend.spentUsd,
+      capUsd: MONTHLY_GROUPING_CAP_USD,
+      unpriced: spend.unpriced,
+      estimated: spend.estimated,
+    });
+    expect(await linePatterns()).not.toHaveProperty('spend');
+    await served(app).get(path).set(TEST_USER_HEADER, randomUUID()).expect(404);
   });
 });

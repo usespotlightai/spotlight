@@ -44,6 +44,17 @@ export interface CheckedCorrectionColumn {
   readonly pathsOmitted: number;
 }
 
+export interface PatternNamingColumn {
+  readonly key: string;
+  readonly summary: string;
+  readonly type: string;
+}
+
+// A part of the station config that a config fix changed: a skill by its key, the prompt, or the settings of the Terraform.
+export type ConfigFixPartColumn =
+  | { readonly kind: 'skill'; readonly key: string }
+  | { readonly kind: 'prompt' | 'settings' };
+
 export interface UsageFindingColumn {
   readonly subject: string | null;
   readonly proposal: string | null;
@@ -66,6 +77,7 @@ export interface UsageFindingColumn {
     readonly note: string;
     readonly output: string | null;
     readonly steps?: readonly number[];
+    readonly failedTests?: readonly string[];
   }[];
   readonly namedTasks: readonly {
     readonly taskId: string;
@@ -100,9 +112,7 @@ export const correction = pgTable(
     authorId: text('author_id'),
     at: timestamptz('at').notNull(),
     verdict: classificationVerdict('verdict'),
-    patternKey: text('pattern_key'),
-    patternSummary: text('pattern_summary'),
-    patternType: patternType('pattern_type'),
+    patterns: jsonb('patterns').$type<PatternNamingColumn[]>(),
     version: integer('version').notNull().default(0),
   },
   (table) => [
@@ -121,7 +131,7 @@ export const correction = pgTable(
     ),
     check(
       'correction_pattern_classified',
-      sql`(${table.verdict} = 'pattern') = (${table.patternKey} is not null)`,
+      sql`(${table.verdict} = 'pattern') = (${table.patterns} is not null)`,
     ),
   ],
 );
@@ -151,6 +161,22 @@ export const pattern = pgTable(
     surfacedAt: timestamptz('surfaced_at'),
     fixingSince: timestamptz('fixing_since'),
     searchClaimedAt: timestamptz('search_claimed_at'),
+    // When and why the last station search of the pattern ended without a config change, while the pattern waits for the team.
+    searchEndedAt: timestamptz('search_ended_at'),
+    searchEndReason: text('search_end_reason'),
+    // A merged fix that changed files of the line's station config: when it merged, the files it changed (by their path in the folder of the line's Terraform; null for a fix merged before they were kept), when Spotlight found that the runs of the station still used the config from before it, and which parts of the config they still used.
+    configFixMergedAt: timestamptz('config_fix_merged_at'),
+    configFixFiles: text('config_fix_files').array(),
+    configFixUnappliedAt: timestamptz('config_fix_unapplied_at'),
+    // When a person reverted the merged fix of the pattern's task, by which pull request and why, while the pattern waits for the team.
+    fixRevertedAt: timestamptz('fix_reverted_at'),
+    fixRevertedBy: text('fix_reverted_by'),
+    fixRevertReason: text('fix_revert_reason'),
+    // The merged pull request of the fix that the person reverted, when Spotlight knows it.
+    fixRevertedPullRequest: text('fix_reverted_pull_request'),
+    configFixUnappliedParts: jsonb('config_fix_unapplied_parts').$type<
+      ConfigFixPartColumn[]
+    >(),
     dismissedBy: text('dismissed_by'),
     dismissedAt: timestamptz('dismissed_at'),
     dismissedUntil: timestamptz('dismissed_until'),
@@ -179,6 +205,18 @@ export const pattern = pgTable(
     check(
       'pattern_search_claim_while_surfaced',
       sql`${table.searchClaimedAt} is null or ${table.state} = 'surfaced'`,
+    ),
+    check(
+      'pattern_search_end_while_surfaced',
+      sql`(${table.searchEndedAt} is null) = (${table.searchEndReason} is null) and (${table.searchEndedAt} is null or ${table.state} = 'surfaced')`,
+    ),
+    check(
+      'pattern_config_fix_while_fixing',
+      sql`(${table.configFixFiles} is null or ${table.configFixMergedAt} is not null) and (${table.configFixUnappliedParts} is null or (${table.configFixUnappliedAt} is not null and ${table.configFixFiles} is not null)) and (${table.configFixUnappliedAt} is null or ${table.configFixMergedAt} is not null) and (${table.configFixMergedAt} is null or (${table.configFixUnappliedAt} is null and ${table.state} = 'fixing' and ${table.routeKind} = 'task') or (${table.configFixUnappliedAt} is not null and ${table.state} = 'surfaced'))`,
+    ),
+    check(
+      'pattern_fix_revert_while_surfaced',
+      sql`(${table.fixRevertedAt} is null) = (${table.fixRevertedBy} is null) and (${table.fixRevertedAt} is not null or (${table.fixRevertReason} is null and ${table.fixRevertedPullRequest} is null)) and (${table.fixRevertedAt} is null or ${table.state} = 'surfaced')`,
     ),
     check(
       'pattern_usage_whole',

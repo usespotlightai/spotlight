@@ -4,6 +4,7 @@ import { useParams } from 'react-router';
 import { RunPage } from '@/components/features/runs/RunPage';
 import { RunSkeleton } from '@/components/features/runs/RunSkeleton';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
+import { NotFound } from '@/components/shared/NotFound';
 import { PageNotice } from '@/components/shared/PageNotice';
 import { useRunNotes } from '@/hooks/api/useRunNotes';
 import { useRunRefresh } from '@/hooks/api/useRunRefresh';
@@ -14,6 +15,7 @@ import { notFound } from '@/lib/error';
 import { JournalDemandContext } from '@/lib/journal-demand';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, type Loadable, loading } from '@/lib/query';
+import { teamSectionPath } from '@/lib/team';
 
 type Query = UseQueryResult;
 
@@ -91,11 +93,13 @@ export function Run() {
 
   if (!run) {
     return (
-      <PageNotice>
-        <p className="text-muted-foreground text-sm">
-          This team has no such run.
-        </p>
-      </PageNotice>
+      <NotFound
+        title="Run not found"
+        to={teamSectionPath(slug, teamId, 'runs')}
+        action="Open the runs"
+      >
+        This team has no run at that address.
+      </NotFound>
     );
   }
 

@@ -46,6 +46,7 @@ const station = (
   skills: [],
   tools: [],
   passesTo: [],
+  ends: false,
   ...over,
 });
 
@@ -88,6 +89,7 @@ const LINES: LineResponseDto[] = [
         name: 'Code Review',
         position: 4,
         color: '#56b98d',
+        ends: true,
       }),
       station({
         id: 'station_done',
@@ -201,6 +203,7 @@ const tally = ({
 };
 
 const TALLY_UNCHANGED: TallyDeltasResponseDto = {
+  runsBefore: 10,
   runs: NO_CHANGE,
   failed: NO_CHANGE,
   resolutions: {
@@ -367,6 +370,7 @@ const STATIONS: InsightsStations = {
   teamSeen: { accepted: true, sentBack: true, merged: true },
   teamCounted: countedOf(STATION_REPORTS),
   teamChanges: {
+    runsBefore: 40,
     runs: change(0.25),
     failed: change(null, 'bad'),
     resolutions: {

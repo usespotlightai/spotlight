@@ -1,3 +1,4 @@
+import { TaskPullRequestChecks } from '@/components/features/board/task/TaskPullRequestChecks';
 import { TaskPullRequestStateIcon } from '@/components/features/board/task/TaskPullRequestStateIcon';
 import { PersonAvatar } from '@/components/shared/avatar/PersonAvatar';
 import { DiffStat } from '@/components/shared/DiffStat';
@@ -33,6 +34,7 @@ export function TaskPullRequestCard({
     deletions,
     changedFiles,
     updatedAt,
+    checks,
   } = pullRequest;
   const named = pullRequestStateName(state);
 
@@ -88,6 +90,8 @@ export function TaskPullRequestCard({
           {named}
         </span>
       )}
+
+      <TaskPullRequestChecks checks={checks} />
     </div>
   );
 }

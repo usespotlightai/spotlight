@@ -2,6 +2,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -19,7 +20,6 @@ import {
 } from '@work/application/services/run-access.fake-spec';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import { deliveryLineOf } from '@work/domain/value-objects/line-map.fake-spec';
-import { TaskSearch } from '@work/domain/value-objects/task-search.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -49,6 +49,8 @@ const summaries: TaskSummary[] = [
     origin: 'person',
     hold: null,
     runNotStarted: null,
+    keepsSession: false,
+    ranOn: null,
     blocked: false,
     blockedBy: [],
     blocks: [],
@@ -74,6 +76,8 @@ const summaries: TaskSummary[] = [
     origin: 'person',
     hold: null,
     runNotStarted: null,
+    keepsSession: false,
+    ranOn: null,
     blocked: false,
     blockedBy: [],
     blocks: [],
@@ -84,9 +88,13 @@ const summaries: TaskSummary[] = [
 const asDto = ({
   running: _running,
   blocked: _blocked,
+  keepsSession: _keepsSession,
+  ranOn: _ranOn,
   ...summary
 }: TaskSummary) => ({
   ...summary,
+  startsOver: false,
+  configurationChanged: [],
   handMoves: [],
   createdAt: summary.createdAt.toISOString(),
   waitingForYou: false,
@@ -188,6 +196,52 @@ describe('ListTasksHandler', () => {
       at('implementation'),
     ]);
     await expect(sentBack(false)).resolves.toEqual([]);
+  });
+
+  it('offers to start a waiting run over, and says what of the line changed since it started', async () => {
+    let next = 0;
+    const line = deliveryLineOf({
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      harness: HarnessId.of('claude-code'),
+      newId: () => `station_${++next}`,
+    });
+    const implementation = present(
+      line.stations.find((each) => each.key.value === 'implementation'),
+    );
+    const listed = async (summary: Partial<TaskSummary>) =>
+      (
+        await new ListTasksHandler(
+          reader([
+            {
+              ...summaries[0],
+              stationId: implementation.id.value,
+              ...summary,
+            },
+          ]),
+          seeing(),
+          partial<LineMapsPort>({ ofTeam: async () => [line] }),
+        ).execute(
+          new ListTasksQuery('team_1', 'user_1', 'board', null, FIRST_PAGE),
+        )
+      )?.items[0];
+    const ranOn = {
+      image: 'ghcr.io/acme/runner:1',
+      repositories: [],
+      prompt: implementation.agentPrompt,
+    };
+
+    await expect(listed({ keepsSession: true, ranOn })).resolves.toMatchObject({
+      startsOver: true,
+      configurationChanged: ['image'],
+    });
+    await expect(
+      listed({ keepsSession: true, ranOn: { ...ranOn, image: null } }),
+    ).resolves.toMatchObject({ startsOver: true, configurationChanged: [] });
+    await expect(listed({})).resolves.toMatchObject({
+      startsOver: false,
+      configurationChanged: [],
+    });
   });
 
   it('hands back each task with the station it is at', async () => {
@@ -293,7 +347,7 @@ describe('ListTasksHandler', () => {
     expect(tasks.listForTeam).toHaveBeenCalledWith(expect.anything(), {
       state: 'completed-station',
       lineId: null,
-      search: TaskSearch.of('better-sqlite3 scaffold'),
+      search: SearchWords.of('better-sqlite3 scaffold'),
       page: FIRST_PAGE,
     });
   });
@@ -303,7 +357,7 @@ describe('ListTasksHandler', () => {
       new ListTasksHandler(reader([]), seeing(), linesWhere()).execute(
         new ListTasksQuery('team_1', 'user_1', 'board', null, FIRST_PAGE, ' '),
       ),
-    ).rejects.toThrow('Task search must not be empty.');
+    ).rejects.toThrow('Search must not be empty.');
   });
 
   it('answers with an empty board rather than nothing', async () => {

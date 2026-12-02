@@ -45,6 +45,7 @@ export const taskProposal = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    replacedBy: integer('replaced_by'),
   },
   (table) => [
     primaryKey({ columns: [table.taskId, table.number] }),

@@ -75,6 +75,7 @@ const world = (input: {
   broken?: readonly string[];
   down?: readonly string[];
   stored?: readonly (readonly [Attempt, number, RunDigestState?])[];
+  recordedAt?: Readonly<Record<string, Date>>;
 }) => {
   const unreadable = new Set(input.unreadable);
   const reported: unknown[] = [];
@@ -138,7 +139,10 @@ const world = (input: {
         attempts: page.map((each) => {
           const { trail: _trail, ...recorded } = trailOf(each, false);
 
-          return recorded;
+          return {
+            ...recorded,
+            recordedAt: input.recordedAt?.[keyOf(each)] ?? recorded.recordedAt,
+          };
         }),
         next: from + max < input.attempts.length ? String(from + max) : null,
       };
@@ -306,6 +310,24 @@ describe('digesting run attempts', () => {
 
     expect([first.undigestible, first.next]).toEqual([2, '2']);
     expect([second.digested, second.next]).toEqual([1, null]);
+  });
+
+  it('digests only the attempts recorded until a time, and ends the paging there', async () => {
+    const later = new Date(NOW.getTime() + 60_000);
+    const { added, digesting } = world({
+      attempts: [
+        ['run_1', 1],
+        ['run_2', 1],
+        ['run_3', 1],
+        ['run_4', 1],
+      ],
+      recordedAt: { 'run_2:1': later, 'run_3:1': later, 'run_4:1': later },
+    });
+
+    const page = await digesting.page({ after: null, limit: 2, until: NOW });
+
+    expect([page.digested, page.next]).toEqual([1, null]);
+    expect([...added.keys()]).toEqual(['run_1:1']);
   });
 
   it('throws when the trails cannot be read, and keeps no digest', async () => {

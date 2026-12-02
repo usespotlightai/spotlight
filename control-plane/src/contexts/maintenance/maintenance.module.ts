@@ -1,4 +1,5 @@
 import { ChangeReviewModule } from '@change-review/change-review.module';
+import { GitHubModule } from '@github/github.module';
 import { IdentityModule } from '@identity/identity.module';
 import { InsightsModule } from '@insights/insights.module';
 import { LinesModule } from '@lines/lines.module';
@@ -14,6 +15,7 @@ import { WorkModule } from '@work/work.module';
 @Module({
   imports: [
     IdentityModule,
+    GitHubModule,
     LinesModule,
     WorkModule,
     MemoryModule,

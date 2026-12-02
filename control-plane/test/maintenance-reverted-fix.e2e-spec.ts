@@ -1,0 +1,452 @@
+import { randomInt, randomUUID } from 'node:crypto';
+
+import {
+  GITHUB_WEBHOOKS,
+  type GitHubWebhooksPort,
+} from '@github/application/ports/github-webhooks.port';
+import {
+  CORRECTION_GROUPER,
+  type CorrectionGrouperPort,
+} from '@maintenance/application/ports/correction-grouper.port';
+import {
+  LINES,
+  type LinesPort,
+  type MaintainedLine,
+} from '@maintenance/application/ports/lines.port';
+import {
+  type CorrectedTask,
+  type FiledMaintenanceTask,
+  type PersonNote,
+  WORK,
+  type WorkPort,
+} from '@maintenance/application/ports/work.port';
+import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
+import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import { reported } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
+import { patternClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
+import type { INestApplication } from '@nestjs/common';
+import { EventDelivery } from '@platform/events/event-delivery';
+import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
+import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { itemAt } from '@shared-kernel/domain/item-at';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { and, eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { openApp, served, TEST_USER_HEADER } from './support/app';
+import { bodyOf } from './support/body';
+import { eventually } from './support/eventually';
+import * as schema from './support/schema';
+import { type CreatedTeam, createTeam } from './support/team';
+
+const AT = new Date(Date.now() - 60 * 60 * 1000);
+
+const HOUR = 60 * 60 * 1000;
+
+const ago = (hours: number) =>
+  new Date(Date.now() - hours * HOUR).toISOString();
+
+const INSTALLATION = randomInt(1_000_000, 9_000_000);
+
+const REASON =
+  'Raising the default timeout hides slow tests instead of fixing them. The two slow tests already have their own timeouts.';
+
+interface PatternBody {
+  readonly id: string;
+  readonly state: string;
+  readonly route: { readonly kind: string } | null;
+  readonly fixRevert: {
+    readonly pullRequest: string;
+    readonly number: number | null;
+    readonly reason: string | null;
+    readonly fix: string | null;
+    readonly fixNumber: number | null;
+  } | null;
+}
+
+interface LineBody {
+  readonly measures: {
+    readonly filed: number;
+    readonly merged: number;
+    readonly closed: number;
+  };
+  readonly patterns: readonly PatternBody[];
+}
+
+class FakeWork implements WorkPort {
+  readonly tasks = new Map<string, CorrectedTask>();
+  readonly notes = new Map<string, PersonNote>();
+  readonly filedIds: TaskId[] = [];
+  readonly pullRequests = new Map<string, TaskId>();
+  stationId = StationId.of('none');
+  lineId = LineId.of('none');
+
+  async task(taskId: TaskId): Promise<CorrectedTask | null> {
+    return this.tasks.get(taskId.value) ?? null;
+  }
+
+  async taskWithPullRequest(
+    _workspaceId: unknown,
+    pullRequest: string,
+  ): Promise<TaskId | null> {
+    return this.pullRequests.get(pullRequest) ?? null;
+  }
+
+  async message(taskId: TaskId, position: number): Promise<PersonNote | null> {
+    return this.notes.get(`${taskId.value}:${position}`) ?? null;
+  }
+
+  async personNoteAt(): Promise<PersonNote | null> {
+    return null;
+  }
+
+  async taskNames(): Promise<ReadonlyMap<string, string>> {
+    return new Map();
+  }
+
+  async agentRunBefore(taskId: TaskId) {
+    return this.tasks.has(taskId.value)
+      ? {
+          runId: RunId.of(`run-of-${taskId.value}`),
+          lineId: this.lineId,
+          stationId: this.stationId,
+        }
+      : null;
+  }
+
+  async runBefore() {
+    return null;
+  }
+
+  async triggersOf() {
+    return new Map();
+  }
+
+  async handoverNotes() {
+    return [];
+  }
+
+  async pushedHead(): Promise<string | null> {
+    return null;
+  }
+
+  async file(_task: FiledMaintenanceTask): Promise<TaskId> {
+    const id = TaskId.of(randomUUID());
+    this.filedIds.push(id);
+    return id;
+  }
+
+  async note(): Promise<void> {}
+
+  async mergedPullRequests() {
+    return [];
+  }
+}
+
+class FakeLines implements LinesPort {
+  maintained: MaintainedLine | null = null;
+
+  async line(lineId: LineId): Promise<MaintainedLine | null> {
+    return this.maintained?.id.value === lineId.value ? this.maintained : null;
+  }
+
+  async all(): Promise<readonly MaintainedLine[]> {
+    return this.maintained ? [this.maintained] : [];
+  }
+}
+
+const grouper: CorrectionGrouperPort = {
+  group: async (request) => ({
+    status: 'grouped',
+    classifications: new Map(
+      request.corrections.map((each) => [
+        each.id,
+        patternClassification({
+          key: 'slow-tests-time-out',
+          summary: 'Slow migration tests time out under load',
+          type: 'codebase',
+        }),
+      ]),
+    ),
+    sameMistakes: [],
+    charge: reported({ amount: 0.01, currency: 'USD' }),
+  }),
+  roundOf: () => null,
+};
+
+let app: INestApplication;
+let db: DrizzleDatabase;
+let team: CreatedTeam;
+let work: FakeWork;
+let lines: FakeLines;
+let repository: string;
+
+const urlOf = (number: number) =>
+  `https://github.com/${repository}/pull/${number}`;
+
+const mergedPullRequest = (
+  number: number,
+  over: Record<string, unknown> = {},
+): Record<string, unknown> => ({
+  number,
+  html_url: urlOf(number),
+  title: `Change ${number}`,
+  body: null,
+  state: 'closed',
+  merged: true,
+  merged_at: ago(1),
+  closed_at: ago(1),
+  merge_commit_sha: 'c'.repeat(40),
+  user: { login: 'ada', type: 'User' },
+  head: { ref: `change-${number}` },
+  created_at: ago(3),
+  additions: 10,
+  deletions: 2,
+  changed_files: 1,
+  ...over,
+});
+
+const deliver = (event: string, body: Record<string, unknown>) =>
+  app.get<GitHubWebhooksPort>(GITHUB_WEBHOOKS).receive({
+    headers: { 'x-github-event': event },
+    body: {
+      installation: { id: INSTALLATION },
+      repository: { full_name: repository },
+      ...body,
+    },
+    raw: null,
+  });
+
+const drained = <T>(check: () => Promise<T | null | undefined | false>) =>
+  eventually(async () => {
+    await app.get(EventDelivery).drain(2_000);
+    return check();
+  }, 60_000);
+
+const correctedTask = (): TaskId => {
+  const id = TaskId.of(randomUUID());
+  work.tasks.set(id.value, {
+    id,
+    workspaceId: team.workspaceId,
+    teamId: team.teamId,
+    lineId: work.lineId,
+    title: 'Speed up the migration tests',
+    pullRequests: [],
+  });
+  return id;
+};
+
+const said = async (
+  taskId: TaskId,
+  position: number,
+  text: string,
+): Promise<void> => {
+  work.notes.set(`${taskId.value}:${position}`, {
+    position,
+    voice: 'person',
+    author: UserId.of(team.owner.value),
+    text,
+    at: AT,
+  });
+  await app.get(RecordCorrections).noted(taskId, position, 'message');
+};
+
+const grouped = async (...tasks: readonly TaskId[]): Promise<void> => {
+  for (const each of tasks) {
+    await app.get(RecordCorrections).decided(each);
+  }
+  for (let pass = 0; pass <= tasks.length; pass += 1) {
+    await app.get(GroupCorrections).processDue();
+    await app.get(GroupCorrections).idle();
+  }
+};
+
+const linePatterns = async (): Promise<LineBody> =>
+  bodyOf<LineBody>(
+    await served(app)
+      .get(
+        `/api/teams/${team.teamId.value}/lines/${team.line.id.value}/maintenance/patterns`,
+      )
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(200),
+  );
+
+beforeAll(async () => {
+  work = new FakeWork();
+  lines = new FakeLines();
+  app = await openApp((module) =>
+    module
+      .overrideProvider(WORK)
+      .useValue(work)
+      .overrideProvider(LINES)
+      .useValue(lines)
+      .overrideProvider(CORRECTION_GROUPER)
+      .useValue(grouper),
+  );
+  db = app.get(DRIZZLE);
+  team = await createTeam(
+    db,
+    app.get(DrizzleTaskRepository),
+    `reverted-${randomUUID().slice(0, 8)}`,
+  );
+  repository = `acme/api-${randomUUID().slice(0, 8)}`;
+  await db
+    .insert(schema.lineRepository)
+    .values({ lineId: team.line.id.value, repository });
+  await db.insert(schema.githubConnection).values({
+    workspaceId: team.workspaceId.value,
+    installationId: String(INSTALLATION),
+    version: 1,
+  });
+  const build = { id: StationId.of(randomUUID()), name: 'Build' };
+  work.lineId = team.line.id;
+  work.stationId = build.id;
+  lines.maintained = {
+    id: team.line.id,
+    workspaceId: team.workspaceId,
+    teamId: team.teamId,
+    name: 'Default',
+    repositories: [repository],
+    enabled: true,
+    files: false,
+    maxOpen: 2,
+    needsStation: false,
+    station: build,
+    stations: [build],
+    source: null,
+  };
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+describe('maintenance after a person reverts the fix of a pattern', () => {
+  it('sends the pattern back to the team with the reason of the revert, counts the filing as closed, and raises a notice', async () => {
+    const first = correctedTask();
+    const second = correctedTask();
+    await said(first, 1, 'The migration test timed out again');
+    await said(first, 2, 'Give the slow migration test more time');
+    await said(second, 1, 'The migration tests time out under load');
+    await grouped(first, second);
+
+    const surfaced = (await linePatterns()).patterns.find(
+      (each) => each.state === 'surfaced',
+    );
+    if (!surfaced) {
+      throw new Error('the pattern did not surface');
+    }
+
+    await served(app)
+      .post(
+        `/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}/file`,
+      )
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(200);
+    const fixTask = itemAt(work.filedIds, work.filedIds.length - 1);
+    if (!fixTask) {
+      throw new Error('no maintenance task was filed');
+    }
+    work.pullRequests.set(urlOf(155), fixTask);
+    work.tasks.set(fixTask.value, {
+      id: fixTask,
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      lineId: work.lineId,
+      title: 'Stop slow migration tests timing out',
+      pullRequests: [{ url: urlOf(155), merged: false, closed: false }],
+    });
+
+    await deliver('pull_request', {
+      action: 'closed',
+      pull_request: mergedPullRequest(155, {
+        title: 'Raise the default test timeout to 30s',
+      }),
+    });
+    const fixing = await drained(async () =>
+      (await linePatterns()).patterns.find(
+        (each) => each.id === surfaced.id && each.state === 'fixing',
+      ),
+    );
+    expect(fixing.fixRevert).toBeNull();
+    expect((await linePatterns()).measures).toMatchObject({
+      filed: 1,
+      merged: 1,
+      closed: 0,
+    });
+
+    await deliver('pull_request', {
+      action: 'closed',
+      pull_request: mergedPullRequest(162, {
+        title: 'Revert "Raise the default test timeout to 30s"',
+        body: `Reverts ${repository}#155\n\n${REASON}`,
+      }),
+    });
+
+    const reopened = await drained(async () =>
+      (await linePatterns()).patterns.find(
+        (each) => each.id === surfaced.id && each.state === 'surfaced',
+      ),
+    );
+    expect(reopened).toMatchObject({
+      route: null,
+      fixRevert: {
+        pullRequest: urlOf(162),
+        number: 162,
+        reason: REASON,
+        fix: urlOf(155),
+        fixNumber: 155,
+      },
+    });
+    expect((await linePatterns()).measures).toMatchObject({
+      filed: 1,
+      merged: 0,
+      closed: 1,
+    });
+
+    const notice = await drained(async () =>
+      (
+        await db
+          .select()
+          .from(schema.notice)
+          .where(
+            and(
+              eq(schema.notice.teamId, team.teamId.value),
+              eq(schema.notice.form, 'pattern'),
+            ),
+          )
+      ).find((each) => each.subject.includes('fix reverted')),
+    );
+    expect(notice).toMatchObject({
+      link: `insights?tab=patterns&pattern=${surfaced.id}`,
+      headline: 'The fix was reverted in #162',
+      autoResolve: false,
+    });
+    expect(notice.points).toEqual([
+      REASON,
+      'The pattern waits for the team again. File a new task, or dismiss the pattern.',
+    ]);
+
+    const revert = await drained(async () =>
+      (
+        await db
+          .select()
+          .from(schema.correction)
+          .where(
+            and(
+              eq(schema.correction.taskId, fixTask.value),
+              eq(schema.correction.source, 'revert'),
+            ),
+          )
+      ).find(Boolean),
+    );
+    expect(revert.text).toBe(
+      `The change was reverted by ${urlOf(162)}. The reason: ${REASON}`,
+    );
+  });
+});

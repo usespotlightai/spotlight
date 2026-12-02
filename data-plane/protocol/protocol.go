@@ -81,6 +81,9 @@ type Spec struct {
 	Search        *SearchSpec       `json:"search,omitempty"`
 	SandboxEnv    []SandboxVariable `json:"sandboxEnv,omitempty"`
 	Assist        *AssistSpec       `json:"assist,omitempty"`
+	// AgentCommands are the agent commands the briefing has the agent run, as in "maintenance check". A runner whose
+	// CLI lacks one fails the run before it starts, instead of the agent finding out halfway.
+	AgentCommands []string `json:"agentCommands,omitempty"`
 }
 
 type SandboxVariable struct {
@@ -105,6 +108,8 @@ type ChangedTools struct {
 type Replay struct {
 	Archive   *string        `json:"archive"`
 	Checkouts []CheckoutHead `json:"checkouts"`
+	// AsOf is when the replayed run started: the replay works against its remotes as they were then.
+	AsOf *time.Time `json:"asOf,omitempty"`
 }
 
 type HarnessSetup struct {
@@ -281,6 +286,7 @@ type EventType string
 
 const (
 	EventWorkingCopyReady EventType = "working-copy.ready"
+	EventWorkingCopyDiff  EventType = "working-copy.diff"
 	EventStepStarted      EventType = "step.started"
 	EventStepEnded        EventType = "step.ended"
 	EventFailed           EventType = "failed"
@@ -294,6 +300,20 @@ const (
 	EventBackgroundDone   EventType = "background.settled"
 	EventBackgroundLost   EventType = "background.lost"
 )
+
+// WorkingCopyDiff is what each checkout changed since the run began, as a unified diff, at the end of a turn.
+type WorkingCopyDiff struct {
+	Checkouts []CheckoutDiff `json:"checkouts"`
+	// Failed says why the working copy could not be diffed; Checkouts is then null.
+	Failed string `json:"failed,omitempty"`
+}
+
+type CheckoutDiff struct {
+	Path         string `json:"path"`
+	Diff         string `json:"diff"`
+	ChangedLines int    `json:"changedLines"`
+	Cut          bool   `json:"cut,omitempty"`
+}
 
 type StepStart struct {
 	ID string `json:"id"`

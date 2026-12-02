@@ -85,6 +85,7 @@ const orderWith = (
   sandboxEnv: ReadyProfile['sandboxEnv'] = [],
   at: { checkouts?: readonly TaskCheckout[]; needsCheckout?: boolean } = {},
   line: LineMap = LINE,
+  connectedToGitHub = true,
 ) =>
   orderAt({
     at: {
@@ -111,6 +112,7 @@ const orderWith = (
       },
     ],
     boundSecrets,
+    connectedToGitHub,
   });
 
 const refusalsWith = (
@@ -155,12 +157,23 @@ describe('orderAt', () => {
         needsCheckout?: boolean;
       },
       line: LineMap = LINE,
+      connectedToGitHub = true,
     ) =>
-      orderWith([], [], at, line)?.refusals.map((each) =>
+      orderWith([], [], at, line, connectedToGitHub)?.refusals.map((each) =>
         each.code === 'line_has_no_repositories'
           ? { line: each.line, source: each.source }
-          : each.code,
+          : each.code === 'workspace_has_no_github'
+            ? { code: each.code, repositories: each.repositories }
+            : each.code,
       );
+    const widgets: TaskCheckout = {
+      repository: Repository.of('acme/widgets'),
+      branch: null,
+      base: null,
+      ref: null,
+      diffOf: 'worktree',
+      setup: null,
+    };
 
     it('refuses the run where the line has no repository to check out, and names the line', () => {
       expect(refusalsAt({ needsCheckout: true })).toEqual([
@@ -183,15 +196,6 @@ describe('orderAt', () => {
     });
 
     it('does not refuse the run where it checks out a repository', () => {
-      const widgets: TaskCheckout = {
-        repository: Repository.of('acme/widgets'),
-        branch: null,
-        base: null,
-        ref: null,
-        diffOf: 'worktree',
-        setup: null,
-      };
-
       expect(refusalsAt({ needsCheckout: true, checkouts: [widgets] })).toEqual(
         [],
       );
@@ -199,6 +203,21 @@ describe('orderAt', () => {
 
     it('does not refuse a run that needs no checkout', () => {
       expect(refusalsAt({})).toEqual([]);
+    });
+
+    it('refuses the run where the workspace has no GitHub to check its repositories out through, and names them', () => {
+      expect(
+        refusalsAt({ needsCheckout: true, checkouts: [widgets] }, LINE, false),
+      ).toEqual([
+        {
+          code: 'workspace_has_no_github',
+          repositories: [Repository.of('acme/widgets')],
+        },
+      ]);
+    });
+
+    it('asks for no GitHub where the run checks nothing out', () => {
+      expect(refusalsAt({}, LINE, false)).toEqual([]);
     });
   });
 

@@ -482,6 +482,36 @@ describe('RefreshReplaySets', () => {
     ]);
   });
 
+  it('re-pins, before a search, an entry pinned with no stacks once its accepted run has stacks, though its own hunks still resolve the empty pin', async () => {
+    const pulled = new FakePulledChanges();
+    await memory.setRepository.add(
+      ReplaySet.rehydrate({
+        ...stateOf(unrefreshed(NOW)),
+        entries: [
+          ReplaySetEntry.of({
+            runId: RunId.of('run_1'),
+            taskId: TaskId.of('task_of_run_1'),
+            endedAt: NOW,
+            addedAt: NOW,
+            reference: AcceptedReference.of({
+              run: RunId.of('accepted_run_1'),
+              stacks: [],
+            }),
+          }),
+        ],
+      }),
+    );
+    insights.acceptedLater.set('run_1', 'accepted_run_1');
+    pulled.pushed.set('accepted_run_1', ['cs_own']);
+
+    await refreshing(pulled).refreshBefore(ReplaySetId.of('set_1'));
+
+    expect(runsOfSet()).toEqual(['run_1']);
+    expect(memory.sets.get('set_1')?.entries[0]?.reference.stacks).toEqual([
+      'cs_own',
+    ]);
+  });
+
   it('refreshes no set whose station is gone', async () => {
     await memory.setRepository.add(unrefreshed().stationLeft(NOW));
     suppliers.trialableRuns.recent = [recent('run_1')];

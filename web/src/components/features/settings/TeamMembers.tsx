@@ -6,6 +6,7 @@ import { SettingsSection } from '@/components/features/settings/SettingsSection'
 import { TeamMemberRow } from '@/components/features/settings/TeamMemberRow';
 import { TeamMemberRowSkeleton } from '@/components/features/settings/TeamMemberRowSkeleton';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { useChangeMemberRole } from '@/hooks/api/useChangeMemberRole';
 import { useMembers } from '@/hooks/api/useMembers';
 import { nonEmpty } from '@/lib/non-empty';
@@ -42,9 +43,9 @@ export function TeamMembers({ slug, teamId, admin, teams }: TeamMembersProps) {
         }
       >
         {loading(members) && (
-          <div role="status" aria-label="Loading the members">
+          <LoadingStatus label="Loading the members">
             <TeamMemberRowSkeleton />
-          </div>
+          </LoadingStatus>
         )}
 
         {failed(members) && (

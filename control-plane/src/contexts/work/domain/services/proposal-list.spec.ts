@@ -36,21 +36,23 @@ describe('ProposalList', () => {
     ];
 
     expect(
-      ProposalList.replacedBy(list, [1, 1, 2], NOW).map((each) => [
-        each.position.value,
-        each.state,
-      ]),
-    ).toEqual([[1, 'replaced']]);
-    expect(() => ProposalList.replacedBy(list, [3], NOW)).toThrow(
-      InvalidTaskProposalError,
-    );
+      ProposalList.replacedBy(list, [1, 1, 2], ProposalPosition.of(3), NOW).map(
+        (each) => [each.position.value, each.state, each.replacedBy],
+      ),
+    ).toEqual([[1, 'replaced', ProposalPosition.of(3)]]);
+    expect(() =>
+      ProposalList.replacedBy(list, [3], ProposalPosition.of(4), NOW),
+    ).toThrow(InvalidTaskProposalError);
   });
 
   it('waits for a proposal that is there and still stands', () => {
     const replaced = open(2);
     const list = [
       open(1),
-      { ...replaced, proposal: replaced.proposal.replace(NOW) },
+      {
+        ...replaced,
+        proposal: replaced.proposal.replace(ProposalPosition.of(3), NOW),
+      },
     ];
 
     expect(ProposalList.positionsOf(list, [1, 1])).toEqual([

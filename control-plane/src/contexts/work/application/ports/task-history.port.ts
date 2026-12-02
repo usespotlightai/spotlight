@@ -17,6 +17,18 @@ export interface HistoryNote {
   readonly at: Date;
 }
 
+export interface OrderingNote {
+  readonly runId: RunId;
+  readonly kind: string;
+  readonly voice: 'station' | 'person' | 'world';
+  readonly stationId: StationId;
+  readonly writtenBy: RunId | null;
+}
+
+export interface HistoryHandoverNote extends HistoryNote {
+  readonly runId: RunId;
+}
+
 export interface AgentRun {
   readonly runId: RunId;
   readonly teamId: TeamId;
@@ -54,6 +66,10 @@ export interface TaskHistoryPort {
   ): Promise<HistoryNote | null>;
 
   agentRunBefore(taskId: TaskId, at: Date): Promise<AgentRun | null>;
+
+  handoverNotes(runIds: readonly RunId[]): Promise<HistoryHandoverNote[]>;
+
+  orderedOn(runIds: readonly RunId[]): Promise<readonly OrderingNote[]>;
 
   pushedHead(taskId: TaskId, repository: string): Promise<string | null>;
 }

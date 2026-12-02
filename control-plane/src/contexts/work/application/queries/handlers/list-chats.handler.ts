@@ -1,6 +1,7 @@
 import type { Page } from '@shared-kernel/application/dto/page.dto';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
+import { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { ChatSummaryDto } from '@work/application/dto/chat.dto';
@@ -29,7 +30,12 @@ export class ListChatsHandler implements QueryHandlerPort<
         return null;
       }
 
-      return await this.chats.startedBy(member.teamId, viewer, query.page);
+      return await this.chats.startedBy(
+        member.teamId,
+        viewer,
+        query.page,
+        query.search === null ? null : SearchWords.of(query.search),
+      );
     } catch (error) {
       rethrowAsApplicationError(error);
     }

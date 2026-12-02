@@ -1,9 +1,9 @@
 import { DailyRunBars } from '@/components/features/insights/DailyRunBars';
 import { WithTooltip } from '@/components/shared/WithTooltip';
-import { type StationReport, shownDeltaOf, trendOf } from '@/lib/insights';
+import { comparedDeltaOf, type StationReport, trendOf } from '@/lib/insights';
 
 export function StationTrend({ report }: { report: StationReport }) {
-  const delta = shownDeltaOf(report.changes.runs);
+  const delta = comparedDeltaOf(report.changes, report.changes.runs);
 
   return (
     <div className="col-span-full flex items-center gap-3 @4xl:col-span-1 @lg:group-data-compact/nested:col-span-1">

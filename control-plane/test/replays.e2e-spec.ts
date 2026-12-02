@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
+import {
+  type GitCall,
+  REPOSITORY_GIT,
+} from '@github/application/ports/repository-git.port';
+import { WORKSPACE_CONNECTIONS } from '@github/application/ports/workspace-connections.port';
 import { LINES, type LinesPort } from '@lines/application/ports/lines.port';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -120,6 +125,7 @@ interface Original {
   readonly archiveId: string;
   readonly briefedFile: string;
   readonly laterFile: string;
+  readonly startedAt: Date;
 }
 
 interface Claimed {
@@ -225,7 +231,7 @@ const anOriginal = async (): Promise<Original> => {
     completedAt: at,
   });
 
-  return { taskId, runId, archiveId, briefedFile, laterFile };
+  return { taskId, runId, archiveId, briefedFile, laterFile, startedAt: at };
 };
 
 const anEndedStationRun = async (
@@ -476,13 +482,27 @@ const finishing = (next: string) => ({
   archived: true,
 });
 
+// The line's runs and trials check out a repository, which needs a workspace connected to GitHub.
+const connectedToGitHub = { isConnected: async () => true };
+const carried: GitCall[] = [];
+const gitHub = {
+  call: async (_workspace: unknown, _repository: unknown, call: GitCall) => {
+    carried.push(call);
+    return { status: 200, headers: {}, body: null };
+  },
+};
+
 beforeAll(async () => {
   app = await openApp((module) =>
     module
       .overrideProvider(WORKING_COPY_ARCHIVE_STORE)
       .useValue(archiveStore)
       .overrideProvider(ATTACHMENT_STORE)
-      .useValue(attachmentStore),
+      .useValue(attachmentStore)
+      .overrideProvider(WORKSPACE_CONNECTIONS)
+      .useValue(connectedToGitHub)
+      .overrideProvider(REPOSITORY_GIT)
+      .useValue(gitHub),
   );
   db = app.get(DRIZZLE);
   team = await createTeam(
@@ -591,6 +611,7 @@ describe('a replay claimed by a runner', () => {
       archive: original.archiveId,
       checkouts: [{ path: 'api', commit: COMMIT, repository: 'acme/api' }],
       movesOnAfter: ['ship'],
+      asOf: original.startedAt.toISOString(),
     });
     expect(spec.checkouts).toEqual([
       { remote: 'spotlight:repository', path: 'api', ref: COMMIT },
@@ -663,6 +684,7 @@ describe('a replay claimed by a runner', () => {
 
   it('may fetch, but never push', async () => {
     const { replayId, token } = await aClaimedReplay();
+    carried.length = 0;
 
     await runner(token)
       .post(`/api/git/${replayId}/api/git-receive-pack`)
@@ -672,7 +694,10 @@ describe('a replay claimed by a runner', () => {
       .expect(409);
     await runner(token)
       .get(`/api/git/${replayId}/api/info/refs?service=git-upload-pack`)
-      .expect(404);
+      .expect(200);
+    expect(carried.map((each) => each.search)).toEqual([
+      '?service=git-upload-pack',
+    ]);
   });
 
   it('uses no tool, replies to no review comment, acknowledges no message, reads no trace, and remembers nothing', async () => {

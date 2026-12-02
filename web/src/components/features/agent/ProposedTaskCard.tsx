@@ -28,6 +28,7 @@ type ProposedTaskCardProps = {
   teamId: string;
   proposal: Proposal;
   blockerTitles?: readonly string[];
+  replacement?: string | null;
   attachments: readonly Attachment[];
   pending: boolean;
   onCreate: () => void;
@@ -41,6 +42,7 @@ export function ProposedTaskCard({
   teamId,
   proposal,
   blockerTitles = [],
+  replacement = null,
   attachments,
   pending,
   onCreate,
@@ -78,7 +80,7 @@ export function ProposedTaskCard({
       <DecisionHeader
         title={
           <DecisionTitle status={proposalStatusOf(proposal)}>
-            {proposalTitleOf(proposal)}
+            {proposalTitleOf(proposal, replacement)}
             {folded && (
               <span className="ml-2 font-normal text-muted-foreground">
                 {proposal.title}

@@ -1,4 +1,6 @@
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { sentence } from '@maintenance/domain/services/usage-detectors/finding-text';
+import type { ConfigSource } from '@maintenance/domain/value-objects/config-source';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 
 const thresholdOf = (finding: UsageFinding): string =>
@@ -29,18 +31,33 @@ const evidenceOf = (finding: UsageFinding): string[] => [
     : []),
 ];
 
-export const searchHypothesisOf = (pattern: Pattern): string => {
+// Where the live config of the station is: a config change reaches the runs only when a person applies it there.
+const appliedFromOf = (source: ConfigSource | null): string =>
+  source
+    ? `The station config is applied from Terraform: \`${source.path}\` in the \`${source.repository}\` repository. A config change reaches the runs only when a person applies it there.`
+    : 'The station config is applied from the Terraform of the team, and the line does not say where it is. A config change reaches the runs only when a person applies it there.';
+
+export const searchHypothesisOf = (
+  pattern: Pattern,
+  source: ConfigSource | null,
+): string => {
   const { evidence } = pattern;
 
   if (evidence.source === 'corrections') {
-    return `People keep correcting the agents at this station for the same thing: ${pattern.summary}`;
+    return [
+      `The agents at this station keep being corrected for the same thing: ${pattern.summary}`,
+      '',
+      appliedFromOf(source),
+    ].join('\n');
   }
 
   const { finding } = evidence;
 
   return [
-    `The runs at this station show a usage pattern: ${finding.summary}. ${askOf(finding)}`,
+    `${sentence(`The runs at this station show a usage pattern: ${finding.summary}`)} ${askOf(finding)}`,
     '',
     ...evidenceOf(finding),
+    '',
+    appliedFromOf(source),
   ].join('\n');
 };

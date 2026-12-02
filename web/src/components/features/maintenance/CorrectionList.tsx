@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 
+import { MarkdownEditor } from '@/components/shared/form/MarkdownEditor';
 import {
   checkOf,
   type Correction,
@@ -55,9 +56,16 @@ export function CorrectionList({
                 </time>
               </span>
               {nonEmpty(correction.text) && (
-                <span className="whitespace-pre-wrap break-words text-foreground">
-                  {correction.text}
-                </span>
+                <div className="break-words text-foreground">
+                  <MarkdownEditor
+                    readOnly
+                    keepLineBreaks
+                    initialValue={correction.text}
+                    placeholder=""
+                    ariaLabel={`${sourceOf(correction)}, ${correctedOn(correction.at)}`}
+                    className="border-none bg-transparent p-0"
+                  />
+                </div>
               )}
               {nonEmpty(place) && (
                 <span className="break-all text-muted-foreground">{place}</span>

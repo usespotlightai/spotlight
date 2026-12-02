@@ -37,6 +37,7 @@ const OPEN: Proposal = {
   taskId: null,
   blockedBy: [],
   blockedByTasks: [],
+  replacedBy: null,
 };
 
 const MOCKUP: Attachment = {
@@ -52,6 +53,7 @@ const proposing = (
   proposal: Proposal,
   attachments: readonly Attachment[] = [],
   blockerTitles: readonly string[] = [],
+  replacement: string | null = null,
 ) => (
   <MemoryRouter initialEntries={['/w/acme/agent']}>
     <Routes>
@@ -65,6 +67,7 @@ const proposing = (
             position={3}
             proposal={proposal}
             blockerTitles={blockerTitles}
+            replacement={replacement}
             attachments={attachments}
             awaiting={awaiting}
           />
@@ -238,6 +241,27 @@ describe('ChatProposal', () => {
     expect(
       screen.getByRole('button', { name: 'Restore Back off exponentially' }),
     ).toBeEnabled();
+  });
+
+  it('names the proposal that replaced this one, folded with its own title muted', () => {
+    render(
+      proposing(
+        { ...OPEN, state: 'replaced', replacedBy: 9 },
+        [],
+        [],
+        'Back off with jitter',
+      ),
+    );
+
+    expect(
+      screen.getByText('Replaced by “Back off with jitter”'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Back off exponentially', { selector: '.font-normal' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Show the proposal' }),
+    ).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('moves focus to the restore button once the proposal is dismissed', async () => {

@@ -82,6 +82,7 @@ describe('GitHubWebhookParser', () => {
         sentByBot: false,
         checkSuite: null,
         failedChecks: [],
+        closedAt: null,
       });
     });
 
@@ -479,7 +480,101 @@ describe('GitHubWebhookParser', () => {
         pullRequest: null,
         checkSuite: null,
         failedChecks: [],
+        closedAt: null,
       });
+    });
+
+    it('names the pull request a failing check suite ran for, from the repository', () => {
+      // Shaped like GitHub's check_suite payload: its pull_requests carry an API
+      // url and a number, never an html_url.
+      expect(
+        activity('check_suite', {
+          action: 'completed',
+          check_suite: {
+            id: 42,
+            conclusion: 'failure',
+            head_branch: 'feature/login',
+            head_sha: 'abc123',
+            pull_requests: [
+              {
+                url: 'https://api.github.com/repos/acme/fork/pulls/3',
+                id: 3003,
+                number: 3,
+                head: { ref: 'feature/login', sha: 'abc123', repo: { id: 99 } },
+                base: { ref: 'main', sha: 'def456', repo: { id: 99 } },
+              },
+              {
+                url: 'https://api.github.com/repos/acme/api/pulls/7',
+                id: 7007,
+                number: 7,
+                head: {
+                  ref: 'feature/login',
+                  sha: 'abc123',
+                  repo: {
+                    id: 1,
+                    url: 'https://api.github.com/repos/acme/api',
+                    name: 'api',
+                  },
+                },
+                base: {
+                  ref: 'main',
+                  sha: 'def456',
+                  repo: {
+                    id: 1,
+                    url: 'https://api.github.com/repos/acme/api',
+                    name: 'api',
+                  },
+                },
+              },
+            ],
+          },
+          repository: {
+            id: 1,
+            full_name: 'acme/api',
+            html_url: 'https://github.com/acme/api',
+            url: 'https://api.github.com/repos/acme/api',
+          },
+        }),
+      ).toMatchObject({
+        activity: 'checks-failed',
+        branch: 'feature/login',
+        pullRequest: 'https://github.com/acme/api/pull/7',
+      });
+    });
+
+    it('names no pull request for a check suite that lists none of its repository', () => {
+      expect(
+        activity('check_suite', {
+          action: 'completed',
+          check_suite: {
+            conclusion: 'failure',
+            head_branch: 'spotlight/task_1',
+            pull_requests: [{ number: 3, base: { repo: { id: 99 } } }],
+          },
+          repository: {
+            id: 1,
+            full_name: 'acme/api',
+            html_url: 'https://github.com/acme/api',
+          },
+        }),
+      ).toMatchObject({ branch: 'spotlight/task_1', pullRequest: null });
+    });
+
+    it('names no pull request for a check suite when the payload has no repository id', () => {
+      expect(
+        activity('check_suite', {
+          action: 'completed',
+          check_suite: {
+            conclusion: 'failure',
+            head_branch: 'spotlight/task_1',
+            pull_requests: [{ number: 3, base: { repo: {} } }],
+          },
+          repository: {
+            full_name: 'acme/api',
+            html_url: 'https://github.com/acme/api',
+          },
+        }),
+      ).toMatchObject({ branch: 'spotlight/task_1', pullRequest: null });
     });
 
     it('keeps the check suite, to name its failed checks', () => {
@@ -613,8 +708,41 @@ describe('GitHubWebhookParser', () => {
           gitHubId: 707,
           merge: { commit: 'c'.repeat(40) },
           closedAt: new Date('2026-09-21T09:30:00Z'),
+          snapshot: null,
         },
       ]);
+    });
+
+    it('reads the close, with the snapshot it carries, before the snapshot of the same delivery, so the close announces it', () => {
+      const read = eventsOf('pull_request', {
+        action: 'closed',
+        repository: { full_name: 'acme/api' },
+        pull_request: pull({
+          id: 707,
+          number: 7,
+          title: 'Retry failed uploads',
+          state: 'closed',
+          created_at: '2026-09-20T08:00:00Z',
+          merged_at: '2026-09-21T09:30:00Z',
+          merge_commit_sha: 'c'.repeat(40),
+          closed_at: '2026-09-21T09:30:00Z',
+        }),
+      }).filter(
+        (each) =>
+          each.kind === 'pull-request-closed' || each.kind === 'pull-request',
+      );
+
+      expect(read.map((each) => each.kind)).toEqual([
+        'pull-request-closed',
+        'pull-request',
+      ]);
+      expect(read[0]).toMatchObject({
+        snapshot: {
+          state: 'merged',
+          gitHubId: 707,
+          mergeCommit: 'c'.repeat(40),
+        },
+      });
     });
 
     it('reads a close without a merge, naming no commit', () => {
@@ -724,6 +852,59 @@ describe('GitHubWebhookParser', () => {
     });
   });
 
+  describe('reading a completed check suite', () => {
+    const SHA = 'b0236dc6'.padEnd(40, '0');
+    const suite = (over: Record<string, unknown> = {}) => ({
+      action: 'completed',
+      check_suite: {
+        id: 42,
+        conclusion: 'failure',
+        head_branch: 'feature/login',
+        head_sha: SHA,
+        updated_at: '2026-11-30T22:11:59Z',
+        app: { name: 'GitHub Actions' },
+        pull_requests: [{ number: 7, base: { repo: { id: 1 } } }],
+        ...over,
+      },
+      repository: {
+        id: 1,
+        full_name: 'acme/api',
+        html_url: 'https://github.com/acme/api',
+      },
+    });
+    const completed = (body: Record<string, unknown>) =>
+      eventsOf('check_suite', body).filter(
+        (each) => each.kind === 'check-suite-completed',
+      );
+
+    it('reads the suite, its head and its app for the pull request it ran for', () => {
+      expect(completed(suite())).toEqual([
+        {
+          kind: 'check-suite-completed',
+          pullRequest: 'https://github.com/acme/api/pull/7',
+          suite: {
+            id: 42,
+            head: SHA,
+            app: 'GitHub Actions',
+            conclusion: 'failure',
+            completedAt: new Date('2026-11-30T22:11:59Z'),
+          },
+        },
+      ]);
+    });
+
+    it('reads a suite that passed too', () => {
+      expect(completed(suite({ conclusion: 'success' }))).toMatchObject([
+        { suite: { conclusion: 'success' } },
+      ]);
+    });
+
+    it('reads nothing for a suite with no pull request, or one that has not completed', () => {
+      expect(completed(suite({ pull_requests: [] }))).toEqual([]);
+      expect(completed({ ...suite(), action: 'requested' })).toEqual([]);
+    });
+  });
+
   describe('reading a push to the default branch', () => {
     const pushedTo = (body: Record<string, unknown> = {}) =>
       eventsOf('push', {
@@ -800,6 +981,8 @@ describe('GitHubWebhookParser', () => {
             state: 'open',
             closedAt: null,
             updatedAt: new Date('2026-09-20T09:00:00Z'),
+            gitHubId: null,
+            mergeCommit: null,
           },
         ]);
       }

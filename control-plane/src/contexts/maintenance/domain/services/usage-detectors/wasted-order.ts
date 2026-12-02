@@ -6,6 +6,7 @@ import {
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { digestedRunsOf } from '@maintenance/domain/services/digested-runs';
 import {
+  counted,
   cut,
   medianOf,
 } from '@maintenance/domain/services/usage-detectors/finding-text';
@@ -211,7 +212,7 @@ const costFactOf = (pairs: readonly WastedLookup[]): UsageFact[] => {
   return [
     {
       label: 'Cost between the lookup and the later call',
-      value: `${moneyOf(medianAmountOf(known.costs), known.currency)} per run, median over ${known.costs.length} runs${total ? `, ${moneyOf(total.amount, total.currency)} in all` : ''}`,
+      value: `${moneyOf(medianAmountOf(known.costs), known.currency)} per run, median over ${counted(known.costs.length, 'run', 'runs')}${total ? `, ${moneyOf(total.amount, total.currency)} in all` : ''}`,
     },
   ];
 };
@@ -235,7 +236,7 @@ const exampleNoteOf = (pair: WastedLookup): string => {
     : '';
   const did = pair.lookupKind === 'read' ? 'Read' : 'Searched';
 
-  return `${did} ${lookupOf(pair)} at step ${pair.lookupStep}, then ${laterOf(pair)} named it at step ${pair.laterStep}, after ${pair.calls} calls${cost}`;
+  return `${did} ${lookupOf(pair)} at step ${pair.lookupStep}, then ${laterOf(pair)} named it at step ${pair.laterStep}, after ${counted(pair.calls, 'call', 'calls')}${cost}`;
 };
 
 const findingOf = (input: {
@@ -266,8 +267,8 @@ const findingOf = (input: {
   const pair = pairIn(top, shown.key) ?? pairs[0];
   const share = Math.round(percentOf(shown.runs.length, runs.length));
   const which = input.afterFix
-    ? `the ${runs.length} runs after the change`
-    : `the last ${runs.length} runs`;
+    ? `the ${counted(runs.length, 'run', 'runs')} after the change`
+    : `the last ${counted(runs.length, 'run', 'runs')}`;
   const calls = pairs.map((each) => each.calls);
 
   return UsageFinding.found({
@@ -292,7 +293,7 @@ const findingOf = (input: {
       { label: 'Named later by', value: laterOf(pair) },
       {
         label: 'Runs that show it',
-        value: `${shown.runs.length} of ${which}, on ${tasksOf(shown.runs)} tasks`,
+        value: `${shown.runs.length} of ${which}, on ${counted(tasksOf(shown.runs), 'task', 'tasks')}`,
       },
       {
         label: 'Calls between the lookup and the later call',

@@ -115,6 +115,7 @@ describe('a memory drafted from runs, as the memory context takes it', () => {
           needsStation: false,
           station: { id: STATION, name: 'Implementation' },
           stations: [{ id: STATION, name: 'Implementation' }],
+          source: null,
         }),
       }),
       partial({}),

@@ -919,6 +919,7 @@ export const storyNoteOf = (
     failure: script.failure ?? null,
     connection: script.connection ?? null,
     resumption: null,
+    move: script.move ?? null,
     suggestsClosing: script.suggestsClosing ?? false,
   };
 };

@@ -14,6 +14,8 @@ import {
   proposalStatusOf,
   type Proposal,
   proposalsWaitedFor,
+  proposalTitleOf,
+  replacementIn,
   sentTo,
   withoutMessage,
   runsOfTurn,
@@ -142,6 +144,7 @@ describe('momentsOf', () => {
         taskId: null,
         blockedBy: [],
         blockedByTasks: [],
+        replacedBy: null,
       },
     });
     const running = (ms: number) =>
@@ -237,6 +240,7 @@ describe('momentsOf', () => {
             taskId: null,
             blockedBy: [],
             blockedByTasks: [],
+            replacedBy: null,
           },
         }),
       ],
@@ -699,6 +703,7 @@ describe('a proposal that waits for others', () => {
         taskId: null,
         blockedBy,
         blockedByTasks,
+        replacedBy: null,
       },
     });
 
@@ -728,5 +733,50 @@ describe('a proposal that waits for others', () => {
       second.proposal &&
         proposalsWaitedFor([message({}), first, second], second.proposal),
     ).toEqual(['Web 1/4', 'API: add priority']);
+  });
+});
+
+describe('a proposal that a later one replaced', () => {
+  const proposal = (title: string, replacedBy: number | null = null) => ({
+    lineId: 'line_1',
+    lineName: 'Default',
+    stationId: 'station_1',
+    stationName: 'Backlog',
+    stationColor: '#a3a8b0',
+    stationPosition: 0,
+    stationCount: 4,
+    title,
+    description: null,
+    state: replacedBy === null ? ('open' as const) : ('replaced' as const),
+    taskId: null,
+    blockedBy: [],
+    blockedByTasks: [],
+    replacedBy,
+  });
+
+  it('names the proposal that replaced it', () => {
+    const old = proposal('x', 10);
+    const messages = [
+      message({ position: 6, kind: 'proposed', proposal: old }),
+      message({
+        position: 10,
+        kind: 'proposed',
+        proposal: proposal('Encrypt webhook secrets at rest'),
+      }),
+    ];
+
+    expect(replacementIn(messages, old)).toBe(
+      'Encrypt webhook secrets at rest',
+    );
+    expect(proposalTitleOf(old, replacementIn(messages, old))).toBe(
+      'Replaced by “Encrypt webhook secrets at rest”',
+    );
+  });
+
+  it('says only that a newer proposal replaced it, where it does not know which', () => {
+    const old = proposal('x', 10);
+
+    expect(replacementIn([], old)).toBeNull();
+    expect(proposalTitleOf(old, null)).toBe('Replaced by a newer proposal');
   });
 });

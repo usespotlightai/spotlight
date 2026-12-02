@@ -179,6 +179,8 @@ export type RunFilter = (typeof RUN_FILTERS)[number]['id'];
 
 export const ALL_RUNS: RunFilter = 'all';
 
+export const RUN_FILTER_PARAM = 'filter';
+
 export const asRunFilter = (raw: string): RunFilter =>
   RUN_FILTERS.find((filter) => filter.id === raw)?.id ?? ALL_RUNS;
 

@@ -1,6 +1,7 @@
 import { ChartTableSwitch } from '@/components/features/insights/ChartTableSwitch';
 import { InsightsCardSkeleton } from '@/components/features/insights/InsightsCardSkeleton';
 import { NestedTableSkeleton } from '@/components/shared/nested-table/NestedTableSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import {
   CANDIDATES_NOTE,
   candidateHeadings,
@@ -10,7 +11,7 @@ import { ignore } from '@/lib/utils';
 
 export function CandidatesSkeleton() {
   return (
-    <div role="status" aria-label="Loading the candidates">
+    <LoadingStatus label="Loading the candidates">
       <InsightsCardSkeleton
         flat
         title="Replayed candidates"
@@ -28,6 +29,6 @@ export function CandidatesSkeleton() {
           trailing
         />
       </InsightsCardSkeleton>
-    </div>
+    </LoadingStatus>
   );
 }

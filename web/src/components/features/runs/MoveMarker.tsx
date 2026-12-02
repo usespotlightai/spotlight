@@ -3,17 +3,10 @@ import { CornerDownRight } from 'lucide-react';
 import type { TaskMoveResponseDto } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
 import { since } from '@/lib/since';
+import { movedTo } from '@/lib/task-move';
 
 type MoveMarkerProps = {
   move: TaskMoveResponseDto;
-};
-
-const movedTo = (move: TaskMoveResponseDto): string => {
-  const to = `Moved to ${move.station ?? 'another station'}`;
-
-  return move.person && nonEmpty(move.person.name)
-    ? `${to} by ${move.person.name}`
-    : to;
 };
 
 export function MoveMarker({ move }: MoveMarkerProps) {

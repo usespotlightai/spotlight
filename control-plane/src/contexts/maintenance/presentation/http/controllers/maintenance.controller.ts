@@ -1,19 +1,25 @@
 import { DismissPatternCommand } from '@maintenance/application/commands/dismiss-pattern.command';
 import { FilePatternCommand } from '@maintenance/application/commands/file-pattern.command';
 import type {
+  GroupingSpendDto,
   LineMaintenanceDto,
   PatternDetailDto,
+  PatternMatchDto,
 } from '@maintenance/application/dto/maintenance.dto';
 import { ListLinePatternsQuery } from '@maintenance/application/queries/list-line-patterns.query';
+import { ReadGroupingSpendQuery } from '@maintenance/application/queries/read-grouping-spend.query';
 import { ReadPatternQuery } from '@maintenance/application/queries/read-pattern.query';
 import { ReadTaskMaintenanceQuery } from '@maintenance/application/queries/read-task-maintenance.query';
+import { SearchTeamPatternsQuery } from '@maintenance/application/queries/search-team-patterns.query';
 import {
+  GroupingSpendResponseDto,
   PATTERN_DETAIL_SCHEMA,
   type PatternDetailResponseDto,
   PatternFromCorrectionsDetailResponseDto,
   PatternFromUsageDetailResponseDto,
   patternDetailToResponse,
   LineMaintenanceResponseDto,
+  PatternMatchResponseDto,
   TaskMaintenanceResponseDto,
 } from '@maintenance/presentation/http/dto/maintenance.response.dto';
 import {
@@ -23,6 +29,7 @@ import {
   HttpStatus,
   Param,
   Post,
+  Query,
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
@@ -32,6 +39,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
@@ -74,6 +82,50 @@ export class MaintenanceController {
         new ListLinePatternsQuery(teamId, lineId, user.id),
       ),
     );
+  }
+
+  @Get('maintenance/grouping-spend')
+  @ApiOperation({
+    operationId: 'readGroupingSpend',
+    summary:
+      'What grouping corrections cost the team this month, against the monthly cap of the team. All lines of the team share it',
+  })
+  @ApiOkResponse({ type: GroupingSpendResponseDto })
+  async groupingSpend(
+    @Param('teamId') teamId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<GroupingSpendResponseDto> {
+    return new GroupingSpendResponseDto(
+      await this.queryBus.execute<ReadGroupingSpendQuery, GroupingSpendDto>(
+        new ReadGroupingSpendQuery(teamId, user.id),
+      ),
+    );
+  }
+
+  @Get('maintenance/patterns')
+  @ApiOperation({
+    operationId: 'searchTeamPatterns',
+    summary:
+      'The patterns of the team whose summary holds each word of the search, the latest seen first. At most 10',
+  })
+  @ApiQuery({
+    name: 'search',
+    required: true,
+    type: String,
+    description: 'The words, in any case. At most 200 characters',
+  })
+  @ApiOkResponse({ type: PatternMatchResponseDto, isArray: true })
+  async search(
+    @Param('teamId') teamId: string,
+    @Query('search') search: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<PatternMatchResponseDto[]> {
+    const matches = await this.queryBus.execute<
+      SearchTeamPatternsQuery,
+      PatternMatchDto[]
+    >(new SearchTeamPatternsQuery(teamId, user.id, search ?? ''));
+
+    return matches.map((each) => new PatternMatchResponseDto(each));
   }
 
   @Get('maintenance/patterns/:patternId')

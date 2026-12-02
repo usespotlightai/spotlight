@@ -94,6 +94,34 @@ describe('GITHUB_EVENT_MAPPERS', () => {
     ]);
   });
 
+  it('says when Spotlight found a close by asking GitHub, as its webhook never came', () => {
+    expect(
+      published(
+        new PullRequestClosed(
+          WorkspaceId.of('ws_1'),
+          PULL_7,
+          ACME_API,
+          707,
+          null,
+          new Date('2026-09-21T09:30:00Z'),
+          true,
+        ),
+      ),
+    ).toEqual([
+      {
+        kind: 'github.pull-request-closed.v1',
+        workspaceId: 'ws_1',
+        pullRequest: 'https://github.com/acme/api/pull/7',
+        repository: 'acme/api',
+        gitHubId: 707,
+        merged: false,
+        mergeCommit: null,
+        closedAt: '2026-09-21T09:30:00.000Z',
+        reconciled: true,
+      },
+    ]);
+  });
+
   it('publishes a reopened pull request with its GitHub id', () => {
     expect(
       published(
@@ -194,6 +222,7 @@ describe('GITHUB_EVENT_MAPPERS', () => {
           ],
           isRevert: true,
           revertedBy: PullRequestUrl.of('https://github.com/acme/api/pull/9'),
+          revertedBecause: 'It broke the nightly build.',
           version: 3,
         }),
       ),
@@ -261,6 +290,7 @@ describe('GITHUB_EVENT_MAPPERS', () => {
         ],
         isRevert: true,
         revertedBy: 'https://github.com/acme/api/pull/9',
+        revertedBecause: 'It broke the nightly build.',
         version: 3,
       },
     ]);

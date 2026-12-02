@@ -15,9 +15,11 @@ import {
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
+import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -63,12 +65,18 @@ const REVIEW: SubmittedReview = {
   at: AT,
 };
 
+const IMPLEMENTATION = StationId.of('implementation');
+const CODE_REVIEW = StationId.of('code-review');
+const REVIEWING_RUN = RunId.of('run_review');
+
 const recording = (
   over: {
     task?: boolean;
     repositories?: readonly string[];
     pushedHead?: () => string | null;
     now?: Date;
+    trigger?: RunTrigger;
+    handoverNote?: string | null;
   } = {},
 ) => {
   const added: Correction[] = [];
@@ -91,6 +99,30 @@ const recording = (
         lineId: LINE,
         stationId: StationId.of('station_1'),
       }),
+      triggersOf: async (runIds) =>
+        new Map(
+          runIds
+            .filter((each) => each.equals(REVIEWING_RUN))
+            .map((each) => [
+              each.value,
+              over.trigger ?? {
+                kind: 'hand-over',
+                runId: RunId.of('run_built'),
+                stationId: IMPLEMENTATION,
+              },
+            ]),
+        ),
+      handoverNotes: async (runIds) =>
+        over.handoverNote === null
+          ? []
+          : runIds.map((runId) => ({
+              runId,
+              position: 4,
+              text:
+                over.handoverNote ??
+                'medium: the endpoint has no tests, though SPEC.md asks for them',
+              at: AT,
+            })),
     }),
     partial<PeoplePort>({}),
     partial<LinesPort>({
@@ -98,6 +130,11 @@ const recording = (
         partial<MaintainedLine>({
           id: LINE,
           repositories: over.repositories ?? ['acme/api'],
+          stations: [
+            { id: StationId.of('spec'), name: 'Spec' },
+            { id: IMPLEMENTATION, name: 'Implementation' },
+            { id: CODE_REVIEW, name: 'Code Review' },
+          ],
         }),
     }),
     partial<CorrectionRepository>({
@@ -130,6 +167,35 @@ describe('recording review feedback as corrections', () => {
     expect(added.map((each) => [each.source, each.key, each.text])).toEqual([
       ['review-comment', 'comment:300', COMMENT.body],
     ]);
+  });
+
+  it('records a revert of the task’s change with the reason the revert gives, so the grouper can judge it', async () => {
+    const { service, added } = recording();
+    const revert = {
+      workspaceId: WORKSPACE,
+      pullRequest: PULL_REQUEST,
+      repository: 'acme/api',
+      revertedBy: 'https://github.com/acme/api/pull/9',
+      at: AT,
+    };
+
+    await service.reverted({
+      ...revert,
+      reason: 'It hides slow tests instead of fixing them.',
+    });
+    await service.reverted({ ...revert, reason: null });
+
+    expect(added.map((each) => [each.source, each.key, each.text])).toEqual([
+      [
+        'revert',
+        'revert:https://github.com/acme/api/pull/9',
+        'The change was reverted by https://github.com/acme/api/pull/9. The reason: It hides slow tests instead of fixing them.',
+      ],
+    ]);
+    expect(added[0]?.revert).toEqual({
+      by: PullRequestUrl.of('https://github.com/acme/api/pull/9'),
+      reason: 'It hides slow tests instead of fixing them.',
+    });
   });
 
   it('records the body of a submitted review', async () => {
@@ -274,5 +340,102 @@ describe('recording review feedback as corrections', () => {
     expect(added.map((each) => each.uncheckable)).toEqual([
       'unknown-reviewed-commit',
     ]);
+  });
+});
+
+describe('recording what a reviewing agent sent back as a correction', () => {
+  const SENT_BACK = {
+    taskId: TASK,
+    runId: REVIEWING_RUN,
+    from: CODE_REVIEW,
+    to: IMPLEMENTATION,
+    at: AT,
+  };
+
+  it('records the note of a station that sends work back to the station whose run it reviewed', async () => {
+    const { service, added } = recording();
+
+    await service.passed(SENT_BACK);
+
+    expect(
+      added.map((each) => [
+        each.source,
+        each.key,
+        each.text,
+        each.runId.value,
+        each.stationId.value,
+        each.author,
+        each.notePosition,
+      ]),
+    ).toEqual([
+      [
+        'agent-review',
+        'agent-review:run_review',
+        'medium: the endpoint has no tests, though SPEC.md asks for them',
+        'run_built',
+        'implementation',
+        null,
+        4,
+      ],
+    ]);
+  });
+
+  it('records a send-back only once when the event comes again', async () => {
+    const { service, added } = recording();
+
+    await service.passed(SENT_BACK);
+    await service.passed(SENT_BACK);
+
+    expect(added).toHaveLength(1);
+  });
+
+  it('leaves out a pass forward along the line', async () => {
+    const { service, added } = recording({
+      trigger: {
+        kind: 'hand-over',
+        runId: RunId.of('run_reviewed'),
+        stationId: CODE_REVIEW,
+      },
+    });
+
+    await service.passed({
+      ...SENT_BACK,
+      from: IMPLEMENTATION,
+      to: CODE_REVIEW,
+    });
+
+    expect(added).toEqual([]);
+  });
+
+  it('leaves out a send-back of a run ordered on a request, such as a pull request comment, that it relays', async () => {
+    const { service, added } = recording({ trigger: { kind: 'request' } });
+
+    await service.passed(SENT_BACK);
+
+    expect(added).toEqual([]);
+  });
+
+  it('leaves out a send-back of a run whose start is unknown', async () => {
+    const { service, added } = recording();
+
+    await service.passed({ ...SENT_BACK, runId: RunId.of('run_unknown') });
+
+    expect(added).toEqual([]);
+  });
+
+  it('leaves out a send-back to a station that did not make the reviewed work', async () => {
+    const { service, added } = recording();
+
+    await service.passed({ ...SENT_BACK, to: StationId.of('spec') });
+
+    expect(added).toEqual([]);
+  });
+
+  it('leaves out a send-back with no note', async () => {
+    const { service, added } = recording({ handoverNote: '  ' });
+
+    await service.passed(SENT_BACK);
+
+    expect(added).toEqual([]);
   });
 });

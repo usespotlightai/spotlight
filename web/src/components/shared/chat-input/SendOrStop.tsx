@@ -1,5 +1,6 @@
 import { ArrowUp, Square } from 'lucide-react';
 
+import { DisabledReasonTooltip } from '@/components/shared/DisabledReasonTooltip';
 import { Button } from '@/components/ui/button';
 import {
   Tooltip,
@@ -10,9 +11,14 @@ import {
 type SendOrStopProps = {
   onStop: (() => void) | null;
   unsendable: boolean;
+  heldBecause?: string | null;
 };
 
-export function SendOrStop({ onStop, unsendable }: SendOrStopProps) {
+export function SendOrStop({
+  onStop,
+  unsendable,
+  heldBecause = null,
+}: SendOrStopProps) {
   if (onStop) {
     return (
       <Tooltip>
@@ -31,6 +37,24 @@ export function SendOrStop({ onStop, unsendable }: SendOrStopProps) {
         </TooltipTrigger>
         <TooltipContent>Stop the agent</TooltipContent>
       </Tooltip>
+    );
+  }
+
+  if (heldBecause !== null) {
+    return (
+      <DisabledReasonTooltip reason={heldBecause}>
+        {(describedBy) => (
+          <Button
+            type="submit"
+            size="icon-md"
+            disabled
+            aria-label="Send"
+            aria-describedby={describedBy}
+          >
+            <ArrowUp />
+          </Button>
+        )}
+      </DisabledReasonTooltip>
     );
   }
 

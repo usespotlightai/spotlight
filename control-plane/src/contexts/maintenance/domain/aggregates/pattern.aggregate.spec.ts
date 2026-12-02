@@ -17,6 +17,7 @@ import {
 } from '@maintenance/domain/value-objects/usage-finding.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -88,6 +89,13 @@ describe('a pattern from corrections', () => {
 
     expect(ready.state).toBe('surfaced');
     expect(kinds(ready)).toEqual(['pattern.surfaced']);
+  });
+
+  it('is listed once it stops watching', () => {
+    expect(started().isListed).toBe(false);
+    expect(surfaced().isListed).toBe(true);
+    expect(surfaced().filed(TASK_ROUTE, NOW).isListed).toBe(true);
+    expect(surfaced().dismissed(UserId.of('user_1'), NOW).isListed).toBe(true);
   });
 
   it('does not count corrections older than its window', () => {
@@ -176,6 +184,73 @@ describe('a pattern from corrections', () => {
     ).toBeNull();
   });
 
+  it('waits for the team again, with the reason, when its station search ends without a config change', () => {
+    const fixing = surfacedStation().filed({ kind: 'search' }, NOW);
+    fixing.pullEvents();
+
+    const ended = fixing.searchEnded(
+      'No candidate did better than the live config on the searched tasks.',
+      at(1),
+    );
+
+    expect(ended.state).toBe('surfaced');
+    expect(ended.route).toBeNull();
+    expect(ended.fixingSince).toBeNull();
+    expect(ended.surfacedAt).toEqual(at(1));
+    expect(ended.history).toEqual({
+      filed: 1,
+      merged: 0,
+      closed: 1,
+      dismissed: 0,
+    });
+    expect(ended.pullEvents()).toEqual([
+      expect.objectContaining({ kind: 'pattern.surfaced' }),
+      expect.objectContaining({
+        kind: 'pattern.search-ended',
+        lineId: LineId.of('line_1'),
+        stationId: StationId.of('station_build'),
+        reason:
+          'No candidate did better than the live config on the searched tasks.',
+        at: at(1),
+      }),
+    ]);
+    expect(ended.searchEnd).toEqual({
+      at: at(1),
+      reason:
+        'No candidate did better than the live config on the searched tasks.',
+    });
+    expect(ended.claimedForSearch(at(1)).searchEnd).not.toBeNull();
+    expect(ended.claimedForSearch(at(1)).searchClaimedAt).toEqual(at(1));
+    expect(
+      ended.claimedForSearch(at(1)).filedToSearch(at(1), at(2)).searchEnd,
+    ).toBeNull();
+    expect(ended.dismissed(UserId.of('user_1'), at(2)).searchEnd).toBeNull();
+  });
+
+  it('keeps how its search ended only while it waits for the team', () => {
+    const end = { at: NOW, reason: 'The replay of the live config failed.' };
+    const fixing = surfacedStation().filed({ kind: 'search' }, NOW);
+
+    expect(() =>
+      Pattern.rehydrate({ ...fieldsOf(fixing), searchEnd: end }),
+    ).toThrow(InconsistentStateError);
+    expect(
+      Pattern.rehydrate({ ...fieldsOf(surfacedStation()), searchEnd: end })
+        .searchEnd,
+    ).toEqual(end);
+  });
+
+  it('goes back to the team after a search only from fixing by that search, and only with a reason', () => {
+    const fixing = surfacedStation().filed({ kind: 'search' }, NOW);
+    const byTask = surfaced().filed(TASK_ROUTE, NOW).merged(NOW);
+
+    const waiting = surfacedStation();
+
+    expect(waiting.searchEnded('stopped', NOW)).toBe(waiting);
+    expect(byTask.searchEnded('stopped', NOW)).toBe(byTask);
+    expect(() => fixing.searchEnded('  ', NOW)).toThrow(InvalidPatternError);
+  });
+
   it('goes to a station search only when it is about a station config', () => {
     expect(() => surfaced().claimedForSearch(NOW)).toThrow(InvalidPatternError);
   });
@@ -207,6 +282,124 @@ describe('a pattern from corrections', () => {
       'pattern.reopened',
     ]);
     expect(events[1]).toMatchObject({ fixedIn: TaskId.of('task_fix') });
+  });
+
+  const REVERT = {
+    by: PullRequestUrl.of('https://github.com/acme/api/pull/162'),
+    reason: 'Raising the timeout hides slow tests instead of fixing them.',
+  };
+
+  it('waits for the team again with no route once a person reverts the merged fix of its task, and counts the filing as closed, not merged', () => {
+    const fixing = surfaced().filed(TASK_ROUTE, NOW).merged(NOW);
+    fixing.pullEvents();
+
+    expect(fixing.history).toMatchObject({ filed: 1, merged: 1, closed: 0 });
+
+    const reverted = fixing.fixReverted(REVERT, at(1));
+
+    expect(reverted.state).toBe('surfaced');
+    expect(reverted.route).toBeNull();
+    expect(reverted.fixingSince).toBeNull();
+    expect(reverted.history).toMatchObject({ filed: 1, merged: 0, closed: 1 });
+    expect(reverted.fixRevert).toEqual({ at: at(1), fix: null, ...REVERT });
+    expect(reverted.pullEvents()).toEqual([
+      expect.objectContaining({ kind: 'pattern.surfaced' }),
+      expect.objectContaining({
+        kind: 'pattern.fix-reverted',
+        patternId: PatternId.of('pattern_1'),
+        teamId: TeamId.of('team_1'),
+        revertedBy: REVERT.by,
+        reason: REVERT.reason,
+        at: at(1),
+      }),
+    ]);
+  });
+
+  it('takes a revert without a reason, or with only blanks, as one that does not say why', () => {
+    const fixing = surfaced().filed(TASK_ROUTE, NOW).merged(NOW);
+
+    expect(
+      fixing.fixReverted({ by: REVERT.by, reason: '  ' }, at(1)).fixRevert
+        ?.reason,
+    ).toBeNull();
+    expect(
+      fixing.fixReverted({ by: REVERT.by, reason: null }, at(1)).fixRevert
+        ?.reason,
+    ).toBeNull();
+  });
+
+  it('goes back to the team when the revert comes before Spotlight followed the merge, or after the fix resolved', () => {
+    const filed = surfaced().filed(TASK_ROUTE, NOW);
+    const early = filed.fixReverted(REVERT, at(1));
+
+    expect(early.state).toBe('surfaced');
+    expect(early.history).toMatchObject({ filed: 1, merged: 0, closed: 1 });
+    expect(early.followed([{ merged: true, closed: true }], at(2))).toBe(early);
+
+    const resolved = filed.merged(NOW).quiet(at(RESOLVED_AFTER_MS / DAY_MS));
+
+    expect(resolved.state).toBe('resolved');
+    expect(resolved.fixReverted(REVERT, at(40)).state).toBe('surfaced');
+  });
+
+  it('hears a revert only while a task fixes it', () => {
+    const waiting = surfaced();
+    const dismissed = surfaced().dismissed(UserId.of('user_1'), NOW);
+    const bySearch = surfacedStation().filed({ kind: 'search' }, NOW);
+    const reverted = surfaced()
+      .filed(TASK_ROUTE, NOW)
+      .merged(NOW)
+      .fixReverted(REVERT, at(1));
+
+    expect(waiting.fixReverted(REVERT, at(1))).toBe(waiting);
+    expect(dismissed.fixReverted(REVERT, at(1))).toBe(dismissed);
+    expect(bySearch.fixReverted(REVERT, at(1))).toBe(bySearch);
+    expect(reverted.fixReverted(REVERT, at(2))).toBe(reverted);
+  });
+
+  it('keeps how its fix was reverted only while it waits for the team, and leaves the next filing to the team', () => {
+    const reverted = surfaced()
+      .filed(TASK_ROUTE, NOW)
+      .merged(NOW)
+      .fixReverted(REVERT, at(1));
+
+    expect(surfaced().filesAutomatically).toBe(true);
+    expect(reverted.filesAutomatically).toBe(false);
+    expect(reverted.joined(member('task_3', at(2)), true).fixRevert).toEqual(
+      reverted.fixRevert,
+    );
+    expect(reverted.filed(TASK_ROUTE, at(2)).fixRevert).toBeNull();
+    expect(reverted.dismissed(UserId.of('user_1'), at(2)).fixRevert).toBeNull();
+    expect(() =>
+      Pattern.rehydrate({
+        ...fieldsOf(surfaced().filed(TASK_ROUTE, NOW)),
+        fixRevert: { at: NOW, fix: null, ...REVERT },
+      }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Pattern.rehydrate({
+        ...fieldsOf(surfacedStation()),
+        fixRevert: { at: NOW, fix: null, ...REVERT },
+      }),
+    ).toThrow(InconsistentStateError);
+    expect(Pattern.rehydrate(fieldsOf(reverted)).fixRevert).toEqual(
+      reverted.fixRevert,
+    );
+  });
+
+  it('keeps the pull request of the reverted fix when the revert names it', () => {
+    const fix = PullRequestUrl.of('https://github.com/acme/api/pull/155');
+    const reverted = surfaced()
+      .filed(TASK_ROUTE, NOW)
+      .merged(NOW)
+      .fixReverted({ ...REVERT, fix }, at(1));
+
+    expect(reverted.fixRevert?.fix).toEqual(fix);
+    expect(
+      surfaced().filed(TASK_ROUTE, NOW).merged(NOW).fixReverted(REVERT, at(1))
+        .fixRevert?.fix,
+    ).toBeNull();
+    expect(Pattern.rehydrate(fieldsOf(reverted)).fixRevert?.fix).toEqual(fix);
   });
 
   it('is dismissed when its filed task is closed without a merge', () => {
@@ -297,6 +490,31 @@ describe('a pattern from corrections', () => {
       ),
     ).toThrow(InvalidPatternError);
     expect(() => pattern.checked(check)).toThrow(InvalidPatternError);
+  });
+
+  it('takes a replay’s check of the corrections it had then, in any state, without keeping it', () => {
+    const later = member('task_3', at(2));
+    const pattern = surfaced().joined(later, true);
+    const check = (correctionId: CorrectionId) =>
+      HistoryCheck.of({
+        command: 'npm run lint',
+        at: NOW,
+        results: [
+          { correctionId, outcome: 'caught', paths: [], pathsOmitted: 0 },
+        ],
+      });
+
+    expect(() =>
+      pattern.assertReplayCheck(check(pattern.members[0].correctionId), at(1)),
+    ).not.toThrow();
+    expect(pattern.historyCheck).toBeNull();
+    expect(pattern.membersAsOf(at(1))).toHaveLength(3);
+    expect(() =>
+      pattern.assertReplayCheck(check(later.correctionId), at(1)),
+    ).toThrow(InvalidPatternError);
+    expect(() =>
+      pattern.assertReplayCheck(check(CorrectionId.of('elsewhere')), at(3)),
+    ).toThrow(InvalidPatternError);
   });
 
   it('only adds a correction made before its fix, and reopens for one made after', () => {
@@ -528,9 +746,82 @@ const fieldsOf = (pattern: Pattern) => ({
   surfacedAt: pattern.surfacedAt,
   fixingSince: pattern.fixingSince,
   searchClaimedAt: pattern.searchClaimedAt,
+  searchEnd: pattern.searchEnd,
+  configFix: pattern.configFix,
+  fixRevert: pattern.fixRevert,
   dismissal: pattern.dismissal,
   history: pattern.history,
   version: pattern.version,
+});
+
+describe('a pattern that takes in another naming the same mistake', () => {
+  const other = (first = member('task_3'), id = 'pattern_2') =>
+    Pattern.ofCorrection({
+      id: PatternId.of(id),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      lineId: LineId.of('line_1'),
+      key: 'cli-error-messages-inconsistent',
+      summary: 'The CLI says only "not found"',
+      type: 'codebase',
+      member: first,
+      surfaces: true,
+    });
+
+  it('counts the corrections of both, once each, and surfaces when that makes it ready', () => {
+    const shared = member('task_1');
+    const kept = started(shared);
+    const absorbed = other(shared).joined(member('task_2'), true);
+
+    const merged = kept.absorbed(
+      absorbed.joined(member('task_2'), true),
+      NOW,
+      true,
+    );
+
+    expect(merged.tally).toEqual({ seen: 3, tasks: 2 });
+    expect(merged.state).toBe('surfaced');
+    expect(merged.key).toBe('missing-null-check');
+    expect(kinds(merged)).toEqual(['pattern.surfaced']);
+  });
+
+  it('keeps watching when the corrections of both are still too few', () => {
+    const merged = started().absorbed(other(), NOW, true);
+
+    expect(merged.tally).toEqual({ seen: 2, tasks: 2 });
+    expect(merged.state).toBe('watching');
+  });
+
+  it('stays fixing for corrections made before its fix, and reopens for one made after', () => {
+    const fixing = surfaced().filed(TASK_ROUTE, NOW).merged(NOW);
+    fixing.pullEvents();
+
+    const before = fixing.absorbed(other(member('task_3', at(-1))), NOW, true);
+    expect(before.state).toBe('fixing');
+    expect(before.tally.seen).toBe(4);
+
+    const after = fixing.absorbed(other(member('task_3', at(1))), at(2), true);
+    expect(after.state).toBe('surfaced');
+    expect(kinds(after)).toEqual(['pattern.surfaced', 'pattern.reopened']);
+  });
+
+  it('takes in only a pattern still watching, or one waiting for the team without a search', () => {
+    expect(other().absorbable).toBe(true);
+    expect(surfaced().absorbable).toBe(true);
+    expect(surfacedStation().claimedForSearch(NOW).absorbable).toBe(false);
+    expect(surfaced().filed(TASK_ROUTE, NOW).absorbable).toBe(false);
+    expect(() =>
+      other().absorbed(surfaced().filed(TASK_ROUTE, NOW), NOW, true),
+    ).toThrow(InvalidPatternError);
+  });
+
+  it('does not take in itself', () => {
+    const pattern = started();
+
+    expect(() => pattern.absorbed(pattern, NOW, true)).toThrow(
+      InvalidPatternError,
+    );
+  });
 });
 
 describe('a pattern from usage', () => {
@@ -775,6 +1066,41 @@ describe('a pattern from usage', () => {
     ).not.toThrow();
   });
 
+  it('names at most 10 failed tests of an example run, each once and by a name', () => {
+    const withTests = (failedTests: readonly string[]) => ({
+      ...findingOf(),
+      examples: [
+        {
+          runId: RunId.of('run_check'),
+          taskId: TaskId.of('task_check'),
+          beganAt: at(-1),
+          note: 'Failed after hand-over',
+          output: 'TestTimeoutError: Test timed out in 5000ms.',
+          steps: [],
+          failedTests,
+        },
+      ],
+    });
+    const tests = Array.from(
+      { length: 11 },
+      (_, index) => `test/db.test.ts > migrates ${index}`,
+    );
+
+    expect(
+      UsageFinding.found(withTests(tests.slice(0, 10))).examples[0]
+        ?.failedTests,
+    ).toEqual(tests.slice(0, 10));
+    expect(() => UsageFinding.found(withTests(tests))).toThrow(
+      InvalidPatternError,
+    );
+    expect(() => UsageFinding.found(withTests(['a > b', 'a > b']))).toThrow(
+      InvalidPatternError,
+    );
+    expect(() => UsageFinding.found(withTests([' ']))).toThrow(
+      InvalidPatternError,
+    );
+  });
+
   it('keys an unused skill by its station and skill, and holds it to 30 runs on 2 tasks', () => {
     const skill = (runs: number, tasks: number) =>
       findingOf({
@@ -816,6 +1142,16 @@ describe('a pattern from usage', () => {
     expect(withdrawnFrom(searched().settledBy({ kind: 'under' }, at(1)))).toBe(
       false,
     );
+  });
+
+  it('drops how far its fix settled when its station search ends without a config change', () => {
+    const ended = searched().searchEnded(
+      'The replay of the live config failed.',
+      at(1),
+    );
+
+    expect(ended.state).toBe('surfaced');
+    expect(settlingIn(ended)).toBeNull();
   });
 
   it('opens again only on a finding after its fix that meets the evidence minimum', () => {
@@ -961,6 +1297,26 @@ describe('a pattern from usage', () => {
             },
           ],
         }),
+      ),
+    ).toThrow(InvalidPatternError);
+  });
+
+  it('takes no replay’s check either', () => {
+    expect(() =>
+      found().assertReplayCheck(
+        HistoryCheck.of({
+          command: 'npm run lint',
+          at: NOW,
+          results: [
+            {
+              correctionId: CorrectionId.of('corr_1'),
+              outcome: 'caught',
+              paths: [],
+              pathsOmitted: 0,
+            },
+          ],
+        }),
+        NOW,
       ),
     ).toThrow(InvalidPatternError);
   });
@@ -1233,7 +1589,7 @@ const checksFindingOf = (
         runId: RunId.of('run_3'),
         taskId: TaskId.of('task_3'),
         beganAt: at(-1),
-        note: 'Failed after hand-over on Nov 28',
+        note: 'Failed after hand-over',
         output: 'FAIL src/settings.spec.ts',
         steps: [],
       },
@@ -1241,7 +1597,7 @@ const checksFindingOf = (
         runId: RunId.of('run_2'),
         taskId: TaskId.of('task_2'),
         beganAt: at(-1),
-        note: 'Failed after hand-over on Nov 27',
+        note: 'Failed after hand-over',
         output: null,
         steps: [],
       },
@@ -1354,7 +1710,7 @@ describe('a pattern from checks that fail after hand-over', () => {
             runId: RunId.of('run_3'),
             taskId: TaskId.of('task_3'),
             beganAt: at(-1),
-            note: 'Failed after hand-over on Nov 28',
+            note: 'Failed after hand-over',
             output: '  ',
             steps: [],
           },
@@ -1666,6 +2022,7 @@ describe('a pattern about a memory', () => {
     const held = shown.heldBy({ kind: 'reviewing' }, at(1));
 
     expect(held).toMatchObject({ state: 'watching', surfacedAt: null });
+    expect(held.isListed).toBe(false);
     expect(held.pullEvents()).toMatchObject([
       { kind: 'pattern.settled', state: 'held' },
     ]);
@@ -1721,5 +2078,209 @@ describe('a pattern about a memory', () => {
     expect(() => found().heldBy({ kind: 'none' }, NOW)).toThrow(
       InvalidPatternError,
     );
+  });
+});
+
+describe('a pattern whose fix changed the station config', () => {
+  const filed = () =>
+    Pattern.ofCorrection({
+      id: PatternId.of('pattern_config'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      lineId: LineId.of('line_1'),
+      key: 'key-of-config',
+      summary: 'Agents call bash instead of Bash',
+      type: 'codebase',
+      member: member('task_1'),
+      surfaces: true,
+    })
+      .joined(member('task_1'), true)
+      .joined(member('task_2'), true)
+      .filed({ kind: 'task', taskId: TaskId.of('task_fix') }, NOW);
+  const SKILL_FILE = 'skills/core/tidepool-conventions/SKILL.md';
+  const merged = () => filed().merged(NOW, [SKILL_FILE]);
+  // A config whose tidepool-conventions skill has the files named by the fingerprint, and whose other parts change with other.
+  const configOf = (fingerprint: string | null, other = 'same') => ({
+    agentFingerprint: fingerprint === null ? null : `${fingerprint}:${other}`,
+    config:
+      fingerprint !== null
+        ? {
+            prompt: `prompt ${other}`,
+            skills: [
+              { key: 'tidepool-conventions', hash: fingerprint },
+              { key: 'grafana', hash: other },
+            ],
+            settings: `settings ${other}`,
+          }
+        : null,
+  });
+  const ran = (fingerprint: string | null, days: number, other = 'same') => ({
+    beganAt: at(days),
+    ...configOf(fingerprint, other),
+  });
+  const BEFORE = configOf('fp_old');
+  // Runs on the old config soon after the merge, which can come before a person applies it.
+  const EARLY = {
+    before: BEFORE,
+    since: [ran('fp_old', 1), ran(null, 0.5), ran('fp_old', 0.1)],
+  };
+  // And a run on the old config once the time is up.
+  const OLD = { before: BEFORE, since: [ran('fp_old', 3), ...EARLY.since] };
+  const SKILL = [{ kind: 'skill' as const, key: 'tidepool-conventions' }];
+
+  it('checks the config of the station once its fix merges, and only for a fix of the config', () => {
+    expect(merged().state).toBe('fixing');
+    expect(merged().checksConfigFix).toBe(true);
+    expect(merged().configFix).toEqual({
+      mergedAt: NOW,
+      files: [SKILL_FILE],
+      unappliedAt: null,
+      unappliedParts: null,
+    });
+    expect(filed().merged(NOW).configFix).toBeNull();
+    expect(filed().merged(NOW).checksConfigFix).toBe(false);
+  });
+
+  it('keeps fixing until a run that begins once the time is up shows the config, also on a quiet station', () => {
+    const fixing = merged();
+
+    expect(fixing.stationConfigRead(EARLY, at(2))).toBe(fixing);
+    expect(fixing.stationConfigRead(EARLY, at(10))).toBe(fixing);
+    expect(
+      fixing.stationConfigRead({ before: BEFORE, since: [] }, at(10)),
+    ).toBe(fixing);
+  });
+
+  it('does not resolve by quiet days while it checks the config, and does once a run shows the new one', () => {
+    const quietDay = at(RESOLVED_AFTER_MS / DAY_MS + 1);
+    const fixing = merged();
+
+    expect(fixing.quiet(quietDay)).toBe(fixing);
+    expect(
+      fixing
+        .stationConfigRead({ before: BEFORE, since: [ran('fp_new', 1)] }, at(1))
+        .quiet(quietDay).state,
+    ).toBe('resolved');
+  });
+
+  it('stops checking once a run uses another config, or when no earlier run shows the config', () => {
+    for (const read of [
+      { before: BEFORE, since: [ran('fp_old', 0.5), ran('fp_new', 0.2)] },
+      { before: null, since: [ran('fp_old', 3)] },
+    ]) {
+      const checked = merged().stationConfigRead(read, at(1));
+
+      expect(checked.state).toBe('fixing');
+      expect(checked.configFix).toBeNull();
+      expect(checked.checksConfigFix).toBe(false);
+    }
+  });
+
+  it('waits for the team again when the runs still use the old config three days after the merge, and keeps when the fix merged', () => {
+    const unapplied = merged().stationConfigRead(OLD, at(3));
+
+    expect(unapplied.state).toBe('surfaced');
+    expect(unapplied.route).toBeNull();
+    expect(unapplied.fixingSince).toBeNull();
+    expect(unapplied.configFix).toEqual({
+      mergedAt: NOW,
+      files: [SKILL_FILE],
+      unappliedAt: at(3),
+      unappliedParts: SKILL,
+    });
+    expect(unapplied.history.merged).toBe(1);
+    expect(unapplied.pullEvents()).toContainEqual(
+      expect.objectContaining({ kind: 'pattern.surfaced' }),
+    );
+    expect(unapplied.stationConfigRead(OLD, at(4))).toBe(unapplied);
+  });
+
+  it('does not take a change to another part of the config for the fix, and names the part the runs still use', () => {
+    const otherChange = {
+      before: BEFORE,
+      since: [ran('fp_old', 3, 'applied later'), ran('fp_old', 1, 'applied')],
+    };
+    const unapplied = merged().stationConfigRead(otherChange, at(3));
+
+    expect(unapplied.state).toBe('surfaced');
+    expect(unapplied.configFix?.unappliedParts).toEqual(SKILL);
+  });
+
+  it('checks a fix merged before Spotlight kept its files by the whole agent config, as it did then', () => {
+    const legacy = Pattern.rehydrate({
+      ...fieldsOf(merged()),
+      configFix: {
+        mergedAt: NOW,
+        files: null,
+        unappliedAt: null,
+        unappliedParts: null,
+      },
+    });
+    const otherChange = {
+      before: BEFORE,
+      since: [ran('fp_old', 3, 'applied later')],
+    };
+    const unapplied = legacy.stationConfigRead(OLD, at(3));
+
+    expect(legacy.stationConfigRead(otherChange, at(3)).configFix).toBeNull();
+    expect(unapplied.state).toBe('surfaced');
+    expect(unapplied.configFix?.unappliedParts).toBeNull();
+  });
+
+  it('forgets the unapplied fix once the team files the pattern again or dismisses it', () => {
+    const unapplied = merged().stationConfigRead(OLD, at(3));
+
+    expect(
+      unapplied.filed({ kind: 'task', taskId: TaskId.of('task_2') }, at(4))
+        .configFix,
+    ).toBeNull();
+    expect(
+      unapplied.dismissed(UserId.of('user_1'), at(4)).configFix,
+    ).toBeNull();
+  });
+
+  it('keeps a config fix only while fixing by a task, or once unapplied while it waits for the team', () => {
+    const checking = {
+      mergedAt: NOW,
+      files: [SKILL_FILE],
+      unappliedAt: null,
+      unappliedParts: null,
+    };
+    const unapplied = {
+      mergedAt: NOW,
+      files: [SKILL_FILE],
+      unappliedAt: at(3),
+      unappliedParts: SKILL,
+    };
+
+    expect(() =>
+      Pattern.rehydrate({ ...fieldsOf(filed()), configFix: checking }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Pattern.rehydrate({ ...fieldsOf(merged()), configFix: unapplied }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Pattern.rehydrate({
+        ...fieldsOf(merged().stationConfigRead(OLD, at(3))),
+        configFix: { ...unapplied, mergedAt: at(4) },
+      }),
+    ).toThrow(InconsistentStateError);
+    for (const configFix of [
+      { ...checking, files: [] },
+      { ...checking, unappliedParts: SKILL },
+      { ...unapplied, files: null },
+      { ...unapplied, unappliedParts: [] },
+    ]) {
+      expect(() =>
+        Pattern.rehydrate({
+          ...fieldsOf(merged().stationConfigRead(OLD, at(3))),
+          configFix,
+        }),
+      ).toThrow(InconsistentStateError);
+    }
+    expect(
+      Pattern.rehydrate(fieldsOf(merged().stationConfigRead(OLD, at(3))))
+        .configFix,
+    ).toEqual(unapplied);
   });
 });

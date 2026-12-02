@@ -1,11 +1,18 @@
 import { InvalidCorrectionError } from '@maintenance/domain/exceptions/invalid-correction.error';
-import type { CorrectionClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
+import {
+  type CorrectionClassification,
+  NOT_A_PATTERN,
+} from '@maintenance/domain/value-objects/correction-classification.vo';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import {
   CorrectionPair,
   commitOf,
 } from '@maintenance/domain/value-objects/correction-pair.vo';
 import type { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
+import {
+  type CorrectionRevert,
+  revertOf,
+} from '@maintenance/domain/value-objects/correction-revert';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import type { CorrectionUncheckable } from '@maintenance/domain/value-objects/correction-uncheckable';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -28,6 +35,7 @@ const TEXTUAL: readonly CorrectionSource[] = [
   'sent-back',
   'held',
   'review-comment',
+  'agent-review',
 ];
 
 interface CorrectionFields {
@@ -199,6 +207,7 @@ export class Correction {
       case 'message':
       case 'sent-back':
       case 'held':
+      case 'agent-review':
         return 'message';
       case 'revert':
         return 'revert';
@@ -209,6 +218,11 @@ export class Correction {
       case 'push':
         return null;
     }
+  }
+
+  // The revert this correction records, or null when it records something else.
+  get revert(): CorrectionRevert | null {
+    return this.s.source === 'revert' ? revertOf(this.s) : null;
   }
 
   get notePosition(): number | null {
@@ -233,6 +247,23 @@ export class Correction {
 
   get classified(): boolean {
     return this.s.classification !== null;
+  }
+
+  // Whether the run it corrects needed a person to step in. Every source but
+  // a message does: a send-back, a hold, a review comment, a push over the
+  // agent's work, a revert. A message does only once its classification found
+  // it corrects a mistake: until then it may be a thanks or a question, and
+  // counting it would let a finding appear and vanish between passes.
+  // Classification follows within minutes, so a real correction counts on the
+  // next pass.
+  get faultsItsRun(): boolean {
+    if (this.s.source !== 'message') {
+      return true;
+    }
+
+    const verdict = this.s.classification?.verdict;
+
+    return verdict !== undefined && verdict !== NOT_A_PATTERN.verdict;
   }
 
   as(source: 'sent-back' | 'held'): Correction {
@@ -276,3 +307,12 @@ export class Correction {
     return new Correction({ ...this.s, classification });
   }
 }
+
+// The last revert that the corrections of a task record, or null when none does.
+export const lastRevertOf = (
+  corrections: readonly Correction[],
+): CorrectionRevert | null =>
+  [...corrections]
+    .sort((a, b) => b.at.getTime() - a.at.getTime())
+    .map((each) => each.revert)
+    .find((each) => each !== null) ?? null;

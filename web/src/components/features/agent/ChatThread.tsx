@@ -30,6 +30,7 @@ import {
   momentsOf,
   phaseOf,
   proposalsWaitedFor,
+  replacementIn,
   runsOfTurn,
   stillOpen,
   turnsOf,
@@ -52,6 +53,8 @@ type ChatThreadProps = {
   chat: Chat;
   journals: readonly RunJournal[];
   runs: readonly JournalledRun[];
+  // Said after the turns, such as that the agent's replies could not be loaded.
+  notice?: ReactNode;
   footer: ReactNode;
 };
 
@@ -61,6 +64,7 @@ export function ChatThread({
   chat,
   journals,
   runs,
+  notice,
   footer,
 }: ChatThreadProps) {
   const resting = runs.filter(
@@ -82,6 +86,7 @@ export function ChatThread({
       position={moment.message.position}
       proposal={moment.proposal}
       blockerTitles={proposalsWaitedFor(chat.messages, moment.proposal)}
+      replacement={replacementIn(chat.messages, moment.proposal)}
       attachments={moment.message.attachments}
       awaiting={awaiting}
     />
@@ -256,6 +261,8 @@ export function ChatThread({
                 </Turn>
               );
             })}
+
+            {notice}
 
             <DecisionTraySpace />
           </div>

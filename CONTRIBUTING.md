@@ -92,7 +92,7 @@ see.
 | Custom settings page | A page that the deployment adds to the settings of the web app with `SPOTLIGHT_CUSTOM_SETTINGS_PAGES` (`CustomSettingsPage`, `GET /api/custom-settings-pages`). It is a custom element that a module script on the origin of the web app defines, at `/w/<slug>/settings/custom/<id>`. Only the deployment adds one, never a workspace, because the script runs in the web app as the person who opens the page. Its `roles` only hide it: the service behind the page checks the role itself. It is not `SettingsPage`, the layout of every settings page in the web app. |
 | Delivery lane | One of the two sets of event deliveries that the outbox worker delivers apart from each other (`DeliveryLane`, `DELIVERY_LANES`): `contexts` for the subscribers of the contexts, and `sinks` for the event sinks. Each lane is a filter on `event_delivery`. The worker ticks each lane on its own, so a slow or failing sink does not stop the subscribers of the contexts. |
 | Error kind | The class of a domain or application error (`ErrorKind`), such as `invalid` or `conflict`. The HTTP filters map it to a status code. |
-| Event delivery | One outbox record for one subscriber (`event_delivery`). A webhook delivery is one incoming webhook request; its body is the payload. |
+| Event delivery | One outbox record for one subscriber (`event_delivery`). After its last attempt it is a dead letter, and `POST /api/admin/event-deliveries/redeliver` queues the dead letters of one subscriber, or of every subscriber, again. A webhook delivery is one incoming webhook request; its body is the payload, and Spotlight keeps it as an inbound delivery (`inbound_delivery`) until it is read into happenings; `POST /api/admin/inbound-deliveries/redeliver` queues the ones that Spotlight gave up on again. |
 | Event sink | A subscriber of the platform that sends integration events out of Spotlight, such as the event webhook (`EventSubscribers.registerSink`). It hears integration events by context, and its deliveries go in the sinks lane (`DeliveryLane`), apart from the contexts lane of the subscribers of the contexts, so a slow receiver does not hold them up. |
 | Event webhook | The one URL of the deployment, `SPOTLIGHT_EVENT_WEBHOOK_URL`, that gets the integration events of every workspace as signed Standard Webhooks calls (`EventWebhook`, the subscriber `platform.send-event-webhook`). `SPOTLIGHT_EVENT_WEBHOOK_KINDS` limits it to kinds in full or to contexts (`EventSubscribers.registerSink`). A failed event delivery becomes a dead letter after its last attempt (`EVENT_WEBHOOK_RETRY`), and `POST /api/admin/event-webhook/redeliver` queues it again. While the URL is set, the outbox keeps the dead letters of the kinds it still sends, and their events, until they are delivered; once the URL is unset or the kinds no longer name them, retention deletes them after 7 days. It is not a hook, which a team sets (`spotlight_hook`), and not a webhook delivery, which comes in. |
 | Hand-over | Terraform removes `valueWoVersion` from a secret. Spotlight keeps the stored value, and from then on a person sets it (`valueChange: handed-over` in the change history). |
@@ -105,6 +105,7 @@ see.
 | Processed event | A record that a subscriber processed one event, so it does not process the event again (`processed_event`). |
 | Provisioning | The retry state when Spotlight asks a push pool for a runner (`provision_attempts`, `next_provision_attempt_at`). |
 | Purpose | What an assist session is for, named `<context>.<name>` by the context that orders it, such as `insights.judge` (`AssistPurpose`). |
+| Reconciled close | A merge or close of a task's pull request that GitHub never sent the webhook of, and that Spotlight found by asking GitHub (`ReconcileTaskPullRequests`, every 10 minutes, for the open pull requests opened over 10 minutes ago of the tasks that no run works). A snapshot from another delivery that shows the close (`PullRequest.updateFrom`) is one too. The pull request applies it as the webhook would have (`PullRequest.reconcileClose`), and `github.pull-request-closed.v1` says `reconciled: true`, so the lines react to its happening (`ReconciledCloseReactions`) as they would have to the delivery. A pull request announces each close once, whichever way it learned of it, and each close is one occurrence (`Happened.occurrence`), so work reacts once whether the webhook, which may still come late, or the reconciled close brings it. |
 | Recipient | The public key that Spotlight seals a run's secrets to: one key for each run in an egress sidecar, one key for each process in a shared egress. |
 | Refused run | A run that Spotlight creates and ends failed before it starts, because the station needs something that is missing (`RefusalReason`, such as `SecretAwaitingValue`). A reply to its inbox item orders a new run. Compare run not started. |
 | Resume key | The key of a working copy archive (`task-<id>` or `chat-<id>`). A run restores the archive of its resume key. |
@@ -127,6 +128,33 @@ builds an image `FROM` it on the host with the harnesses the person picks.
 `data-plane/host/internal/harnesses/dockerfiles/` has the Dockerfile for each harness, with
 `BASE`, `CLAUDE_CODE_VERSION`, `CLAUDE_AGENT_ACP_VERSION`,
 `CODEX_ACP_VERSION` and `OPENCODE_VERSION` as build arguments. No image with a harness is published.
+
+The runner image's toolchains are Node.js 24 with npm, Python 3 with `venv`
+and `pip`, uv, make, g++, git, gh and Terraform. Those cover the setups
+Spotlight detects from `package-lock.json`, `uv.lock` and `requirements.txt`
+(`data-plane/runner/internal/prepare/detect.go`). The other detected setups
+(pnpm, Yarn, Bun, Poetry, Go, Cargo, Bundler, Composer) need a team image built
+`FROM` the runner image, named as `image` on the line's repository and allowed
+by the host's comma-separated `SPOTLIGHT_RUNNER_IMAGE`. Setup runs as `agent`
+with the runner's `PATH`, so it can't install system packages. When a setup
+fails because a program is not found (exit status 127), or because Python
+can't make a virtual environment with pip, the runner reads which tool is
+missing from the output (`prepare/toolchain.go`). The run's setup step, the
+agent's opening note and stack checks then say what is missing and what to
+change. For example, for Go and Python's linters:
+
+```dockerfile
+FROM golang:1.26-bookworm AS go
+FROM ghcr.io/usespotlightai/spotlight-runner:<release>
+COPY --from=go /usr/local/go /usr/local/go
+ENV PATH=/usr/local/go/bin:$PATH
+RUN uv tool install --tool-dir /opt/uv-tools --tool-bin-dir /usr/local/bin ruff \
+    && uv tool install --tool-dir /opt/uv-tools --tool-bin-dir /usr/local/bin pytest
+```
+
+On the dev stack, build it `FROM spotlight-runner:dev-harnesses` instead, add
+its tag to the host's `SPOTLIGHT_RUNNER_IMAGE`, and set it as the line's
+`repository.image`.
 
 Releases use semantic versioning (`v0.4.1`) and come from
 [release-please](https://github.com/googleapis/release-please) on `develop`:

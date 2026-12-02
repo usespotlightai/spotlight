@@ -4,6 +4,7 @@ import type {
   StoredPullRequestSummary,
 } from '@github/application/ports/pull-request-summary-reader.port';
 import { pullRequestStatusOf } from '@github/domain/value-objects/pull-request-state.vo';
+import { headChecksOf } from '@github/infrastructure/persistence/drizzle/head-checks.mapping';
 import { githubPullRequest } from '@github/infrastructure/persistence/drizzle/schemas/pull-request.schema';
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
@@ -36,6 +37,7 @@ export class DrizzlePullRequestSummaryReader implements PullRequestSummaryReader
         deletions: githubPullRequest.deletions,
         changedFiles: githubPullRequest.changedFiles,
         updatedAt: githubPullRequest.updatedAt,
+        headChecks: githubPullRequest.headChecks,
       })
       .from(githubPullRequest)
       .where(
@@ -63,6 +65,7 @@ export class DrizzlePullRequestSummaryReader implements PullRequestSummaryReader
       deletions: row.deletions,
       changedFiles: row.changedFiles,
       updatedAt: row.updatedAt,
+      headChecks: headChecksOf(row.headChecks),
     }));
   }
 }

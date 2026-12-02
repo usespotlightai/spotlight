@@ -47,6 +47,7 @@ import { measuredUsageRow } from './support/run-usages';
 import { aDispatch, outcomeOf, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
+import { insertedTaskWithoutEvents } from './support/tasks';
 import { type CreatedTeam, createTeam } from './support/team';
 
 const ADMIN_TOKEN = `admin.${randomUUID()}`;
@@ -126,6 +127,7 @@ const routes: RoutesPort = {
   },
   remember: async () => randomUUID(),
   retire: async () => ({ outcome: 'proposed', upkeepId: 'upkeep_1' }),
+  progress: async () => ({ state: 'searching' }),
 };
 
 const work = partial<WorkPort>({
@@ -383,7 +385,9 @@ beforeAll(async () => {
     `wasted-order-${randomUUID().slice(0, 8)}`,
   );
   lineId = team.line.id.value;
-  taskIds = [randomUUID(), randomUUID(), randomUUID(), team.list.id.value];
+  taskIds = await Promise.all(
+    [1, 2, 3, 4].map(() => insertedTaskWithoutEvents(db, team)),
+  );
   stationId = randomUUID();
   await db
     .update(schema.station)
@@ -416,6 +420,7 @@ beforeAll(async () => {
     needsStation: false,
     station,
     stations: [station],
+    source: null,
   };
 });
 

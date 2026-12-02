@@ -22,6 +22,7 @@ export const ProposalHttpMapper = {
       view.blockedByTasks.map(
         (each) => new ProposalBlockerResponseDto(each.taskId, each.title),
       ),
+      view.replacedBy,
     );
   },
 };

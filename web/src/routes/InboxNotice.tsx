@@ -67,7 +67,7 @@ export function InboxNotice() {
 
   return (
     <TrailContext value={forward}>
-      <InboxDetailLayout trail={trail}>
+      <InboxDetailLayout trail={trail} heading={false}>
         <NoticeCard slug={slug} notice={notice} />
       </InboxDetailLayout>
     </TrailContext>

@@ -21,6 +21,7 @@ import {
 } from '@/lib/insights';
 import { stationActivityPath } from '@/lib/station';
 import {
+  cellOf,
   stationTableColumns,
   stationTableHeadings,
 } from '@/lib/station-insights';
@@ -88,7 +89,11 @@ export function StationsTable({
               </NestedCell>
             ) : (
               <NestedCell key={column.label} heading={column.label}>
-                {column.render(report.tally)}
+                {cellOf(
+                  column,
+                  report.tally,
+                  names.get(report.stationId)?.ends ?? true,
+                )}
               </NestedCell>
             ),
           )}

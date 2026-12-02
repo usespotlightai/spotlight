@@ -5,6 +5,7 @@ import type {
   CommentAction,
   ReceivedComment,
 } from '@github/domain/events/review-comment-received.event';
+import type { CheckSuiteReport } from '@github/domain/value-objects/head-check-suites.vo';
 import type { PullRequestThread } from '@github/domain/value-objects/pull-request-thread.vo';
 import type { RepositoryVisibility } from '@github/domain/value-objects/repository-visibility.vo';
 import type { ReviewState } from '@github/domain/value-objects/review-state.vo';
@@ -51,6 +52,7 @@ export type WebhookEvent =
       readonly gitHubId: number | null;
       readonly merge: { readonly commit: string } | null;
       readonly closedAt: Date | null;
+      readonly snapshot: PullRequestSnapshot | null;
     }
   | {
       readonly kind: 'pull-request-reopened';
@@ -88,6 +90,11 @@ export type WebhookEvent =
       readonly pullRequest: string;
       readonly id: number;
       readonly snapshot: PullRequestSnapshot | null;
+    }
+  | {
+      readonly kind: 'check-suite-completed';
+      readonly pullRequest: string;
+      readonly suite: CheckSuiteReport;
     }
   | {
       readonly kind: 'default-branch-pushed';
