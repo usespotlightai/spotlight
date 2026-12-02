@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useChatRefresh } from '@/hooks/api/useChatRefresh';
 import { chatKeys } from '@/hooks/api/useChats';
+import { inboxKeys } from '@/hooks/api/useInbox';
 import { journalKeys } from '@/hooks/api/useRunJournals';
 import type { Chat } from '@/lib/chat';
 import { partial } from '@/test/partial';
@@ -78,5 +79,71 @@ describe('the stream of a run that is stopping', () => {
     renderHook(() => useChatRefresh('chat_1', chat), { wrapper });
 
     expect(opened).toEqual(['/api/runs/run_1/stream']);
+  });
+});
+
+describe('what a chat changes elsewhere', () => {
+  beforeEach(() => {
+    client = new QueryClient();
+    vi.stubGlobal('EventSource', Stream);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const chatWith = (messages: number) =>
+    partial<Chat>({
+      runId: 'run_1',
+      progress: null,
+      messages: Array.from({ length: messages }, () =>
+        partial<Chat['messages'][number]>({}),
+      ),
+    });
+
+  const inboxRefreshes = (invalidated: { mock: { calls: unknown[][] } }) =>
+    invalidated.mock.calls.filter(
+      ([filters]) =>
+        JSON.stringify((filters as { queryKey?: unknown }).queryKey) ===
+        JSON.stringify(inboxKeys.all),
+    ).length;
+
+  it('is not refreshed when the chat opens and loads (QA R6-48)', () => {
+    const invalidated = vi.spyOn(client, 'invalidateQueries');
+    const { rerender } = renderHook(
+      ({ chat }: { chat?: Chat }) => useChatRefresh('chat_1', chat),
+      { wrapper, initialProps: {} },
+    );
+
+    rerender({ chat: chatWith(2) });
+
+    expect(inboxRefreshes(invalidated)).toBe(0);
+  });
+
+  it('is refreshed when a loaded chat gets a message', () => {
+    const invalidated = vi.spyOn(client, 'invalidateQueries');
+    const { rerender } = renderHook(
+      ({ chat }: { chat?: Chat }) => useChatRefresh('chat_1', chat),
+      { wrapper, initialProps: { chat: chatWith(2) } },
+    );
+
+    rerender({ chat: chatWith(3) });
+
+    expect(inboxRefreshes(invalidated)).toBe(1);
+    expect(
+      invalidated.mock.calls.map(([filters]) => filters?.queryKey),
+    ).toContainEqual(journalKeys.runsOfChat('chat_1'));
+  });
+
+  it('is not refreshed when another chat opens in its place', () => {
+    const invalidated = vi.spyOn(client, 'invalidateQueries');
+    const { rerender } = renderHook(
+      ({ id, chat }: { id: string; chat?: Chat }) => useChatRefresh(id, chat),
+      { wrapper, initialProps: { id: 'chat_1', chat: chatWith(2) } },
+    );
+
+    rerender({ id: 'chat_2', chat: chatWith(5) });
+
+    expect(inboxRefreshes(invalidated)).toBe(0);
   });
 });
