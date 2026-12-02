@@ -52,4 +52,17 @@ describe('GroupingSpendTiles', () => {
 
     expect(screen.getByText(/The grouping spend/)).toBeInTheDocument();
   });
+
+  it('says how many sessions had no price, in the spend tooltip', () => {
+    found.data = { ...SPEND, unpriced: 2 };
+    found.isPending = false;
+    found.isError = false;
+    render(<GroupingSpendTiles teamId="team_1" />);
+
+    expect(
+      screen.getByText(
+        'Spotlight groups corrections with a model. All lines of the team share this spend. 2 sessions had no price in dollars. Spotlight charged a set rate for them.',
+      ),
+    ).toBeInTheDocument();
+  });
 });
