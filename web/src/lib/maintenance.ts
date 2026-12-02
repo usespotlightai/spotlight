@@ -136,9 +136,17 @@ const settlingOf = (pattern: Pattern, settling: UsageSettling): string => {
 const IN_MEMORY_REVIEW =
   'Filed, waiting for the team to review the memory change';
 
+// The fix changed the station config: until the runs take the new config, the pattern is not fixed.
+const CHECKING_CONFIG_FIX =
+  'Fixed in the station config, waiting for runs on the new config';
+
 export const stateOf = (pattern: Pattern): string => {
   if (pattern.state === 'fixing' && pattern.route?.kind === 'memory-change') {
     return IN_MEMORY_REVIEW;
+  }
+
+  if (pattern.state === 'fixing' && pattern.configFix !== null) {
+    return CHECKING_CONFIG_FIX;
   }
 
   return pattern.source === 'usage' && pattern.settling
@@ -202,10 +210,25 @@ export const fileLabelOf = (pattern: Pattern): string =>
     : 'Search the station again';
 
 // Why the last station search of a waiting pattern ended without a config change, or null. Searching again with nothing changed is likely to end the same way.
-export const searchEndedOf = (pattern: Pattern): string | null =>
+const searchEndedOf = (pattern: Pattern): string | null =>
   pattern.state === 'surfaced' && pattern.searchEnd !== null
     ? `The last search of the station ended without a config change: ${pattern.searchEnd.reason} Change the station config by hand, or dismiss the pattern.`
     : null;
+
+// Why a waiting pattern came back after its fix merged: the fix changed the station config files, but the runs of the station did not take the new config. Or null.
+export const configFixUnappliedOf = (pattern: Pattern): string | null => {
+  const fix = pattern.configFix;
+
+  return pattern.state === 'surfaced' &&
+    fix !== null &&
+    fix.unappliedAt !== null
+    ? `The fix merged on ${dayOf(fix.mergedAt)} and changed the station config files, but the runs of the station still use the config from before it. The change reaches the runs only when a person applies the Terraform of the line. Apply it and dismiss the pattern, or file the pattern again.`
+    : null;
+};
+
+// Why a waiting pattern is back with no change to the station: its last search ended without one, or its merged fix did not reach the runs. Or null.
+export const backWithoutChangeOf = (pattern: Pattern): string | null =>
+  searchEndedOf(pattern) ?? configFixUnappliedOf(pattern);
 
 export const waitsForTeam = (pattern: Pattern): boolean =>
   pattern.state === 'surfaced';

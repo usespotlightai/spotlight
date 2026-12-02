@@ -6,15 +6,23 @@ import type {
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { RESOLVED_AFTER_MS } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
+  aConfigFixPattern,
+  aFiledPattern,
   aFixingPattern,
   aSearchedPattern,
 } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import {
+  CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
+  type StationConfigRead,
+} from '@maintenance/domain/services/config-fix';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -39,6 +47,7 @@ describe('following maintenance through', () => {
       partial<RecordCorrections>({}),
       partial<WorkPort>({}),
       partial<RoutesPort>({}),
+      partial<StationConfigChecks>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
     );
@@ -76,6 +85,7 @@ describe('following maintenance through', () => {
           return progress(ask);
         },
       }),
+      partial<StationConfigChecks>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
     );
@@ -132,6 +142,7 @@ describe('following maintenance through', () => {
       partial<RoutesPort>({
         progress: async () => ({ state: 'ended', reason: ENDED_BECAUSE }),
       }),
+      partial<StationConfigChecks>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
     );
@@ -175,5 +186,172 @@ describe('following maintenance through', () => {
     expect(saved.map((each) => [each.id.value, each.state])).toEqual([
       ['pattern_stuck', 'surfaced'],
     ]);
+  });
+
+  describe('a fix that changed the station config', () => {
+    const PULL_REQUEST = 'https://github.com/acme/api/pull/161';
+
+    const merging = (changesConfig: boolean) => {
+      const filed = aFiledPattern('pattern_config', FIXED_AT);
+      const saved: Pattern[] = [];
+      const asked: string[][] = [];
+      const following = new FollowThrough(
+        partial<PatternRepository>({
+          fixedIn: async () => filed,
+          save: async (pattern) => {
+            saved.push(pattern);
+          },
+        }),
+        partial<RecordCorrections>({ decided: async () => {} }),
+        partial<WorkPort>({
+          taskWithPullRequest: async () => TaskId.of('fix_pattern_config'),
+          task: async () => null,
+        }),
+        partial<RoutesPort>({}),
+        partial<StationConfigChecks>({
+          changesConfig: async (_pattern, merged) => {
+            asked.push([...merged]);
+            return changesConfig;
+          },
+        }),
+        { now: () => FIXED_AT, sleep: async () => {} },
+        { inTransaction: (work) => work() },
+      );
+
+      return { following, saved, asked };
+    };
+
+    it('checks the config of a merged fix that changed files of the station config', async () => {
+      const { following, saved, asked } = merging(true);
+
+      await following.closed({
+        workspaceId: WorkspaceId.of('ws_1'),
+        pullRequest: PULL_REQUEST,
+        merged: true,
+      });
+
+      expect(asked).toEqual([[PULL_REQUEST]]);
+      expect(saved.map((each) => [each.state, each.checksConfigFix])).toEqual([
+        ['fixing', true],
+      ]);
+      expect(saved[0]?.configFix).toEqual({
+        mergedAt: FIXED_AT,
+        unappliedAt: null,
+      });
+    });
+
+    it('does not check the config of a merged fix of the code', async () => {
+      const { following, saved } = merging(false);
+
+      await following.closed({
+        workspaceId: WorkspaceId.of('ws_1'),
+        pullRequest: PULL_REQUEST,
+        merged: true,
+      });
+
+      expect(saved.map((each) => [each.state, each.configFix])).toEqual([
+        ['fixing', null],
+      ]);
+    });
+
+    const sweeping = (
+      patterns: readonly Pattern[],
+      read: StationConfigRead,
+      now: Date,
+    ) => {
+      const saved: Pattern[] = [];
+      const reads: Date[] = [];
+      const following = new FollowThrough(
+        partial<PatternRepository>({
+          fixing: async () => [...patterns],
+          save: async (pattern) => {
+            saved.push(pattern);
+          },
+        }),
+        partial<RecordCorrections>({}),
+        partial<WorkPort>({}),
+        partial<RoutesPort>({}),
+        partial<StationConfigChecks>({
+          read: async (_pattern, mergedAt) => {
+            reads.push(mergedAt);
+            return read;
+          },
+        }),
+        { now: () => now, sleep: async () => {} },
+        { inTransaction: (work) => work() },
+      );
+
+      return { following, saved, reads };
+    };
+
+    const UP = new Date(FIXED_AT.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS);
+    const ran = (fingerprint: string, beganAt: Date) => ({
+      beganAt,
+      fingerprint,
+    });
+    const SOON = new Date(FIXED_AT.getTime() + 60 * 60 * 1000);
+
+    it('sends the pattern back to the team when the runs since the merge still use the old config', async () => {
+      const { following, saved, reads } = sweeping(
+        [
+          aConfigFixPattern('pattern_config', FIXED_AT),
+          aFixingPattern('pattern_code', FIXED_AT),
+        ],
+        { before: 'fp_old', since: [ran('fp_old', UP), ran('fp_old', SOON)] },
+        UP,
+      );
+
+      await following.processDue();
+
+      expect(reads).toEqual([FIXED_AT]);
+      expect(saved.map((each) => [each.id.value, each.state])).toEqual([
+        ['pattern_config', 'surfaced'],
+      ]);
+      expect(saved[0]?.configFix).toEqual({
+        mergedAt: FIXED_AT,
+        unappliedAt: UP,
+      });
+      expect(saved[0]?.pullEvents()).toContainEqual(
+        expect.objectContaining({ kind: 'pattern.surfaced' }),
+      );
+    });
+
+    it('sends the pattern back rather than resolving it when both are due', async () => {
+      const { following, saved } = sweeping(
+        [aConfigFixPattern('pattern_config', FIXED_AT)],
+        { before: 'fp_old', since: [ran('fp_old', UP)] },
+        LATER,
+      );
+
+      await following.processDue();
+
+      expect(saved.map((each) => each.state)).toEqual(['surfaced']);
+    });
+
+    it('stops checking once a run since the merge uses a new config', async () => {
+      const { following, saved } = sweeping(
+        [aConfigFixPattern('pattern_config', FIXED_AT)],
+        { before: 'fp_old', since: [ran('fp_new', UP), ran('fp_old', SOON)] },
+        UP,
+      );
+
+      await following.processDue();
+
+      expect(saved.map((each) => [each.state, each.configFix])).toEqual([
+        ['fixing', null],
+      ]);
+    });
+
+    it('keeps checking while no run since the time was up shows the config', async () => {
+      const { following, saved } = sweeping(
+        [aConfigFixPattern('pattern_config', FIXED_AT)],
+        { before: 'fp_old', since: [ran('fp_old', SOON)] },
+        new Date(UP.getTime() + 24 * 60 * 60 * 1000),
+      );
+
+      await following.processDue();
+
+      expect(saved).toEqual([]);
+    });
   });
 });

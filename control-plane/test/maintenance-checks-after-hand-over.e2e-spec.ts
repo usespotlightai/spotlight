@@ -326,6 +326,7 @@ beforeAll(async () => {
     needsStation: false,
     station,
     stations: [station],
+    source: null,
   };
 });
 

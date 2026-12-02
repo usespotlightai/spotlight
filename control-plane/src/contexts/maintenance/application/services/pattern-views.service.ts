@@ -295,6 +295,12 @@ export class PatternViews {
             reason: pattern.searchEnd.reason,
           }
         : null,
+      configFix: pattern.configFix
+        ? {
+            mergedAt: pattern.configFix.mergedAt.toISOString(),
+            unappliedAt: iso(pattern.configFix.unappliedAt),
+          }
+        : null,
       dismissedUntil: iso(pattern.dismissal?.until ?? null),
       route: route
         ? {

@@ -1,3 +1,4 @@
+import type { ConfigSource } from '@maintenance/domain/value-objects/config-source';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -22,6 +23,8 @@ export interface MaintainedLine {
   readonly needsStation: boolean;
   readonly station: MaintainedStation | null;
   readonly stations: readonly MaintainedStation[];
+  // The Terraform that the station config of the line comes from, when the line names it.
+  readonly source: ConfigSource | null;
 }
 
 export interface LinesPort {

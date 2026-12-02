@@ -6,6 +6,10 @@ import {
   type SurfacedEvidence,
 } from '@maintenance/domain/events/pattern-surfaced.event';
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
+import {
+  configFixOutcomeOf,
+  type StationConfigRead,
+} from '@maintenance/domain/services/config-fix';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -85,6 +89,12 @@ export interface PatternSearchEnd {
   readonly reason: string;
 }
 
+// A merged fix that changed files of the line's station config. While the pattern is fixing, Spotlight checks that the runs of its station took the new config. unappliedAt is when Spotlight found that they did not; it is kept while the pattern waits for the team.
+export interface PatternConfigFix {
+  readonly mergedAt: Date;
+  readonly unappliedAt: Date | null;
+}
+
 export interface PatternHistory {
   readonly filed: number;
   readonly merged: number;
@@ -153,6 +163,7 @@ interface PatternFields {
   readonly fixingSince: Date | null;
   readonly searchClaimedAt: Date | null;
   readonly searchEnd: PatternSearchEnd | null;
+  readonly configFix: PatternConfigFix | null;
   readonly dismissal: PatternDismissal | null;
   readonly history: PatternHistory;
   readonly version: number;
@@ -334,6 +345,20 @@ const sameProgress = (
 ): boolean =>
   a?.runs === b.runs && a.tasks === b.tasks && a.waitingFor === b.waitingFor;
 
+// A config fix is checked while the pattern is fixing, and is kept once unapplied while the pattern waits for the team.
+const configFixKept = (fields: PatternFields): PatternConfigFix | null => {
+  const fix = fields.configFix;
+
+  if (!fix) {
+    return null;
+  }
+
+  return (fix.unappliedAt === null && fields.state === 'fixing') ||
+    (fix.unappliedAt !== null && fields.state === 'surfaced')
+    ? fix
+    : null;
+};
+
 const settlingKept = (fields: PatternFields): PatternEvidence => {
   const { evidence } = fields;
 
@@ -424,6 +449,7 @@ export class Pattern extends EventRecorder {
       fixingSince: null,
       searchClaimedAt: null,
       searchEnd: null,
+      configFix: null,
       dismissal: null,
       history: NO_HISTORY,
       version: 0,
@@ -468,6 +494,20 @@ export class Pattern extends EventRecorder {
     ) {
       throw inconsistent(
         'keeps how its station search ended while it does not wait for the team, or is not about a station config',
+      );
+    }
+
+    const fix = fields.configFix;
+
+    if (
+      fix !== null &&
+      (configFixKept(fields) !== fix ||
+        (fix.unappliedAt === null && fields.route?.kind !== 'task') ||
+        (fix.unappliedAt !== null &&
+          fix.unappliedAt.getTime() < fix.mergedAt.getTime()))
+    ) {
+      throw inconsistent(
+        'checks a config fix while it is not fixing by a task, or keeps an unapplied one while it does not wait for the team',
       );
     }
 
@@ -567,6 +607,19 @@ export class Pattern extends EventRecorder {
     return this.s.searchEnd;
   }
 
+  get configFix(): PatternConfigFix | null {
+    return this.s.configFix;
+  }
+
+  // The fix merged and changed the station config, and Spotlight has not yet seen whether the runs of the station took it.
+  get checksConfigFix(): boolean {
+    return (
+      this.s.state === 'fixing' &&
+      this.s.configFix !== null &&
+      this.s.configFix.unappliedAt === null
+    );
+  }
+
   get dismissal(): PatternDismissal | null {
     return this.s.dismissal;
   }
@@ -603,7 +656,7 @@ export class Pattern extends EventRecorder {
     return this.s.route?.kind === 'task' ? this.s.route.taskId : null;
   }
 
-  // The station whose config a search changes for this pattern: the station of its runs, or where most of its corrections were made.
+  // The station whose config a search or a config fix changes for this pattern: the station of its runs, or where most of its corrections were made.
   get searchedStation(): StationId {
     const { evidence } = this.s;
 
@@ -1006,7 +1059,8 @@ export class Pattern extends EventRecorder {
     return waiting;
   }
 
-  merged(now: Date): Pattern {
+  // changesConfig: the fix changed files of the line's station config, so Spotlight checks that the station took it.
+  merged(now: Date, changesConfig = false): Pattern {
     if (this.s.state !== 'filed') {
       return this;
     }
@@ -1014,8 +1068,30 @@ export class Pattern extends EventRecorder {
     return this.with({
       state: 'fixing',
       fixingSince: now,
+      configFix: changesConfig ? { mergedAt: now, unappliedAt: null } : null,
       history: { ...this.s.history, merged: this.s.history.merged + 1 },
     });
+  }
+
+  // What the runs of its station show of its config fix. When they still use the config from before the fix, the fix did not change the station: the pattern waits for the team again, which can apply the change or dismiss the pattern.
+  stationConfigRead(read: StationConfigRead, now: Date): Pattern {
+    const fix = this.s.configFix;
+
+    if (!this.checksConfigFix || !fix) {
+      return this;
+    }
+
+    switch (configFixOutcomeOf(fix.mergedAt, read)) {
+      case 'waiting':
+        return this;
+      case 'changed':
+      case 'unknown':
+        return this.with({ configFix: null });
+      case 'unchanged':
+        return this.surfaced(now).with({
+          configFix: { mergedAt: fix.mergedAt, unappliedAt: now },
+        });
+    }
   }
 
   abandoned(now: Date): Pattern {
@@ -1026,7 +1102,11 @@ export class Pattern extends EventRecorder {
     return this.dismissedAt(null, now);
   }
 
-  followed(pullRequests: readonly FixPullRequest[], now: Date): Pattern {
+  followed(
+    pullRequests: readonly FixPullRequest[],
+    now: Date,
+    changesConfig = false,
+  ): Pattern {
     if (
       pullRequests.length === 0 ||
       !pullRequests.every((each) => each.merged || each.closed)
@@ -1035,7 +1115,7 @@ export class Pattern extends EventRecorder {
     }
 
     return pullRequests.some((each) => each.merged)
-      ? this.merged(now)
+      ? this.merged(now, changesConfig)
       : this.abandoned(now);
   }
 
@@ -1098,12 +1178,14 @@ export class Pattern extends EventRecorder {
     return this.dismissedAt(by, now);
   }
 
+  // A pattern whose config fix is still being checked does not resolve by quiet days: a quiet station is where a fix can fail to apply unseen, so it waits until a run shows the config.
   quiet(now: Date): Pattern {
     const since = this.s.fixingSince;
 
     if (
       this.s.evidence.source !== 'corrections' ||
       this.s.state !== 'fixing' ||
+      this.checksConfigFix ||
       !since ||
       now.getTime() - since.getTime() < RESOLVED_AFTER_MS
     ) {
@@ -1298,6 +1380,7 @@ export class Pattern extends EventRecorder {
       searchClaimedAt:
         merged.state === 'surfaced' ? merged.searchClaimedAt : null,
       searchEnd: merged.state === 'surfaced' ? merged.searchEnd : null,
+      configFix: configFixKept(merged),
       evidence: settlingKept(merged),
     });
     next.inheritEvents(this);

@@ -7,6 +7,10 @@ import {
   type RunCheckFailuresPort,
 } from '@change-review/application/ports/run-check-failures.port';
 import {
+  PULL_REQUESTS,
+  type PullRequestPort,
+} from '@github/application/ports/pull-request.port';
+import {
   WORKSPACE_ACCESS,
   type WorkspaceAccessPort,
 } from '@identity/application/ports/workspace-access.port';
@@ -43,6 +47,10 @@ import {
   CORRECTION_GROUPER,
   type CorrectionGrouperPort,
 } from '@maintenance/application/ports/correction-grouper.port';
+import {
+  FIX_CHANGES,
+  type FixChangesPort,
+} from '@maintenance/application/ports/fix-changes.port';
 import {
   HAND_OFFS,
   type HandOffsPort,
@@ -118,6 +126,7 @@ import { PatternFiling } from '@maintenance/application/services/pattern-filing.
 import { PatternViews } from '@maintenance/application/services/pattern-views.service';
 import { PurgeRunDigests } from '@maintenance/application/services/purge-run-digests.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import { TeamPatterns } from '@maintenance/application/services/team-patterns.service';
 import {
   CORRECTIONS,
@@ -140,6 +149,7 @@ import {
   type TaskGroupingRepository,
 } from '@maintenance/domain/repositories/task-grouping.repository';
 import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
+import { FixChanges } from '@maintenance/infrastructure/acl/fix-changes.adapter';
 import { HandOffs } from '@maintenance/infrastructure/acl/hand-offs.adapter';
 import { HandedOverChecks } from '@maintenance/infrastructure/acl/handed-over-checks.adapter';
 import { HeldRuns } from '@maintenance/infrastructure/acl/held-runs.adapter';
@@ -309,6 +319,11 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: RUN_TRAILS,
     inject: [TASK_RUN_TRAILS],
     useFactory: (trails: TaskRunTrailsPort) => new RunTrails(trails),
+  },
+  {
+    provide: FIX_CHANGES,
+    inject: [PULL_REQUESTS],
+    useFactory: (pullRequests: PullRequestPort) => new FixChanges(pullRequests),
   },
   {
     provide: STATION_RUNS,
@@ -501,17 +516,44 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       ),
   },
   {
+    provide: StationConfigChecks,
+    inject: [LINES, FIX_CHANGES, STATION_RUNS, LOGGER],
+    useFactory: (
+      lines: LinesPort,
+      changes: FixChangesPort,
+      runs: StationRunsPort,
+      logger: LoggerPort,
+    ) => new StationConfigChecks(lines, changes, runs, logger),
+  },
+  {
     provide: FollowThrough,
-    inject: [PATTERNS, RecordCorrections, WORK, ROUTES, CLOCK, TRANSACTION],
+    inject: [
+      PATTERNS,
+      RecordCorrections,
+      WORK,
+      ROUTES,
+      StationConfigChecks,
+      CLOCK,
+      TRANSACTION,
+    ],
     useFactory: (
       patterns: PatternRepository,
       recording: RecordCorrections,
       work: WorkPort,
       routes: RoutesPort,
+      configs: StationConfigChecks,
       clock: ClockPort,
       transaction: TransactionPort,
     ) =>
-      new FollowThrough(patterns, recording, work, routes, clock, transaction),
+      new FollowThrough(
+        patterns,
+        recording,
+        work,
+        routes,
+        configs,
+        clock,
+        transaction,
+      ),
   },
   {
     provide: DetectUsagePatterns,

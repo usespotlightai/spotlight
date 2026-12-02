@@ -152,6 +152,9 @@ export const pattern = pgTable(
     // When and why the last station search of the pattern ended without a config change, while the pattern waits for the team.
     searchEndedAt: timestamptz('search_ended_at'),
     searchEndReason: text('search_end_reason'),
+    // A merged fix that changed files of the line's station config: when it merged, and when Spotlight found that the runs of the station still used the config from before it.
+    configFixMergedAt: timestamptz('config_fix_merged_at'),
+    configFixUnappliedAt: timestamptz('config_fix_unapplied_at'),
     dismissedBy: text('dismissed_by'),
     dismissedAt: timestamptz('dismissed_at'),
     dismissedUntil: timestamptz('dismissed_until'),
@@ -184,6 +187,10 @@ export const pattern = pgTable(
     check(
       'pattern_search_end_while_surfaced',
       sql`(${table.searchEndedAt} is null) = (${table.searchEndReason} is null) and (${table.searchEndedAt} is null or ${table.state} = 'surfaced')`,
+    ),
+    check(
+      'pattern_config_fix_while_fixing',
+      sql`(${table.configFixUnappliedAt} is null or ${table.configFixMergedAt} is not null) and (${table.configFixMergedAt} is null or (${table.configFixUnappliedAt} is null and ${table.state} = 'fixing' and ${table.routeKind} = 'task') or (${table.configFixUnappliedAt} is not null and ${table.state} = 'surfaced'))`,
     ),
     check(
       'pattern_usage_whole',

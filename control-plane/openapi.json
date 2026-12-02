@@ -36532,6 +36532,26 @@
           "reason"
         ]
       },
+      "PatternConfigFixResponseDto": {
+        "type": "object",
+        "properties": {
+          "mergedAt": {
+            "type": "string",
+            "example": "2026-12-02T03:26:17.052Z",
+            "description": "When the fix merged"
+          },
+          "unappliedAt": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-05T03:30:00.000Z",
+            "description": "When Spotlight found that the runs of the station still used the config from before the fix. Null while Spotlight still checks"
+          }
+        },
+        "required": [
+          "mergedAt",
+          "unappliedAt"
+        ]
+      },
       "PatternRouteKind": {
         "type": "string",
         "enum": [
@@ -36735,6 +36755,16 @@
               }
             ]
           },
+          "configFix": {
+            "nullable": true,
+            "description": "A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternConfigFixResponseDto"
+              }
+            ]
+          },
           "dismissedUntil": {
             "type": "string",
             "nullable": true
@@ -36800,6 +36830,7 @@
           "surfacedAt",
           "fixingSince",
           "searchEnd",
+          "configFix",
           "dismissedUntil",
           "route",
           "filesTo",
@@ -37198,6 +37229,16 @@
               }
             ]
           },
+          "configFix": {
+            "nullable": true,
+            "description": "A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternConfigFixResponseDto"
+              }
+            ]
+          },
           "dismissedUntil": {
             "type": "string",
             "nullable": true
@@ -37271,6 +37312,7 @@
           "surfacedAt",
           "fixingSince",
           "searchEnd",
+          "configFix",
           "dismissedUntil",
           "route",
           "filesTo",

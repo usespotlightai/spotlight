@@ -4,6 +4,7 @@ import { CHECKS_AFTER_HAND_OVER_TASK } from '@maintenance/domain/services/usage-
 import { FAILING_TOOL_CALL_TASK } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { RETRY_LOOP_TASK } from '@maintenance/domain/services/usage-detectors/retry-loop';
+import type { ConfigSource } from '@maintenance/domain/value-objects/config-source';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import type { TaskDetector } from '@maintenance/domain/value-objects/usage-detector';
 import type {
@@ -127,6 +128,28 @@ const evidenceOf = (correction: Correction, names: TaskNames): string => {
     : head;
 };
 
+const terraformOf = (source: ConfigSource | null): string =>
+  source
+    ? `Spotlight takes it from Terraform: \`${source.path}\` in the \`${source.repository}\` repository, and the files that it uses, such as skills and prompts.`
+    : 'Spotlight takes it from the Terraform of the team. The line does not say which repository and file have it.';
+
+/** Where the live config of the line's stations is, and what to do when the fix is a change to it. Both briefs have it, so that a fix of the config does not land in a copy that no run reads. */
+const stationConfigSection = (source: ConfigSource | null): string =>
+  [
+    '## Station config',
+    [
+      `The config of the stations on this line is not read from the code that you work on. It is each station's prompt, skills, tools and harness, and the setup of the line's repositories. ${terraformOf(source)} A change to it reaches the runs only when a person applies that Terraform.`,
+      'A copy of a skill, a prompt or a tool config in the code repository does not change a station. A change on a branch that Terraform does not apply does not change it either.',
+      'If the fix is a change to the station config, you cannot make it from here. Make no change in the repository. Put the task to a person with `spotlight handover --next review`, and give the exact change in your note: the file, the block or the skill, and the new text or value.',
+    ].join('\n'),
+  ].join('\n\n');
+
+/** A fix that works only after something else happens is not done. Code Review reads the same task description, so it has the same rule to send such a change to a person. */
+const TAKES_EFFECT_WHEN_MERGED = [
+  'The change must work when it merges. A change that works only after something else happens, such as a Terraform apply, a merge to another branch or a step by a person, is not done. Put the task to a person, and say what they must do.',
+  'If you review this task: when the change or its hand-over note says that it takes effect only after something else happens, do not pass it. Put the task to a person, and say what must happen.',
+].join('\n');
+
 const HIDING_FIXES = [
   'Fix the cause. A change that hides the mistake is not a fix, and the task is not done with one. Do not:',
   '- raise a limit or a timeout, such as a test timeout, a memory limit or a rate limit, unless you show that the limit itself is the cause and say why in your hand-over note;',
@@ -174,6 +197,7 @@ const exampleOf = (example: UsageExample, names: TaskNames): string => {
 export const usageMaintenanceBrief = (
   detector: TaskDetector,
   finding: UsageFinding,
+  source: ConfigSource | null,
 ): string => {
   const task = USAGE_TASKS[detector];
   const names = namesOf(finding);
@@ -196,8 +220,10 @@ export const usageMaintenanceBrief = (
     '## What to change',
     task.change.join('\n'),
     HIDING_FIXES,
+    stationConfigSection(source),
     '## Done when',
     task.doneWhen.join('\n'),
+    TAKES_EFFECT_WHEN_MERGED,
     forTheAgent(finding.examples, names),
   ].join('\n\n');
 };
@@ -210,6 +236,7 @@ export const maintenanceBrief = (
   pattern: Pattern,
   corrections: readonly Correction[],
   names: TaskNames,
+  source: ConfigSource | null,
 ): string => {
   const cited = listedCorrections(corrections);
 
@@ -228,12 +255,14 @@ export const maintenanceBrief = (
       'A check must fail on the mistake itself. A check that only reads a setting, such as a test that asserts a timeout value, does not count.',
     ].join('\n'),
     HIDING_FIXES,
+    stationConfigSection(source),
     '## Done when',
     [
       `Run \`spotlight ${MAINTENANCE_CHECK} -- <command>\` with the check you added. It replays the corrected history and reports, for each correction, whether the check caught the mistake.`,
       'The change is done when the check catches the corrections it can, flags nothing outside them, and passes on the current code.',
       'When the check reports caught 0, missed 0 and too wide 0, it could check none of the corrections, and it shows nothing about your change. Do not say that the check passed. Show in another way that your change removes the cause: for example, make the mistake happen on the code before your change, and show that it does not happen after it. In your hand-over note, say what you ran and what it showed.',
     ].join('\n'),
+    TAKES_EFFECT_WHEN_MERGED,
     forTheAgent(cited, names),
   ].join('\n\n');
 };

@@ -33,6 +33,10 @@ export const aFiledPattern = (id: string, at: Date): Pattern =>
 export const aFixingPattern = (id: string, at: Date): Pattern =>
   aFiledPattern(id, at).followed([{ merged: true, closed: true }], at);
 
+// A pattern whose fix merged and changed files of the line's station config.
+export const aConfigFixPattern = (id: string, at: Date): Pattern =>
+  aFiledPattern(id, at).followed([{ merged: true, closed: true }], at, true);
+
 export const aSearchedPattern = (id: string, at: Date): Pattern =>
   Pattern.ofCorrection({
     id: PatternId.of(id),

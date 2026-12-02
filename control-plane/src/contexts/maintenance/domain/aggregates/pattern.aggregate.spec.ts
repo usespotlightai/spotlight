@@ -603,6 +603,7 @@ const fieldsOf = (pattern: Pattern) => ({
   fixingSince: pattern.fixingSince,
   searchClaimedAt: pattern.searchClaimedAt,
   searchEnd: pattern.searchEnd,
+  configFix: pattern.configFix,
   dismissal: pattern.dismissal,
   history: pattern.history,
   version: pattern.version,
@@ -1877,5 +1878,129 @@ describe('a pattern about a memory', () => {
     expect(() => found().heldBy({ kind: 'none' }, NOW)).toThrow(
       InvalidPatternError,
     );
+  });
+});
+
+describe('a pattern whose fix changed the station config', () => {
+  const filed = () =>
+    Pattern.ofCorrection({
+      id: PatternId.of('pattern_config'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      lineId: LineId.of('line_1'),
+      key: 'key-of-config',
+      summary: 'Agents call bash instead of Bash',
+      type: 'codebase',
+      member: member('task_1'),
+      surfaces: true,
+    })
+      .joined(member('task_1'), true)
+      .joined(member('task_2'), true)
+      .filed({ kind: 'task', taskId: TaskId.of('task_fix') }, NOW);
+  const merged = () => filed().merged(NOW, true);
+  const ran = (fingerprint: string | null, days: number) => ({
+    beganAt: at(days),
+    fingerprint,
+  });
+  // Runs on the old config soon after the merge, which can come before a person applies it.
+  const EARLY = {
+    before: 'fp_old',
+    since: [ran('fp_old', 1), ran(null, 0.5), ran('fp_old', 0.1)],
+  };
+  // And a run on the old config once the time is up.
+  const OLD = { before: 'fp_old', since: [ran('fp_old', 3), ...EARLY.since] };
+
+  it('checks the config of the station once its fix merges, and only for a fix of the config', () => {
+    expect(merged().state).toBe('fixing');
+    expect(merged().checksConfigFix).toBe(true);
+    expect(merged().configFix).toEqual({ mergedAt: NOW, unappliedAt: null });
+    expect(filed().merged(NOW).configFix).toBeNull();
+    expect(filed().merged(NOW).checksConfigFix).toBe(false);
+  });
+
+  it('keeps fixing until a run that begins once the time is up shows the config, also on a quiet station', () => {
+    const fixing = merged();
+
+    expect(fixing.stationConfigRead(EARLY, at(2))).toBe(fixing);
+    expect(fixing.stationConfigRead(EARLY, at(10))).toBe(fixing);
+    expect(
+      fixing.stationConfigRead({ before: 'fp_old', since: [] }, at(10)),
+    ).toBe(fixing);
+  });
+
+  it('does not resolve by quiet days while it checks the config, and does once a run shows the new one', () => {
+    const quietDay = at(RESOLVED_AFTER_MS / DAY_MS + 1);
+    const fixing = merged();
+
+    expect(fixing.quiet(quietDay)).toBe(fixing);
+    expect(
+      fixing
+        .stationConfigRead(
+          { before: 'fp_old', since: [ran('fp_new', 1)] },
+          at(1),
+        )
+        .quiet(quietDay).state,
+    ).toBe('resolved');
+  });
+
+  it('stops checking once a run uses another config, or when no earlier run shows the config', () => {
+    for (const read of [
+      { before: 'fp_old', since: [ran('fp_old', 0.5), ran('fp_new', 0.2)] },
+      { before: null, since: [ran('fp_old', 3)] },
+    ]) {
+      const checked = merged().stationConfigRead(read, at(1));
+
+      expect(checked.state).toBe('fixing');
+      expect(checked.configFix).toBeNull();
+      expect(checked.checksConfigFix).toBe(false);
+    }
+  });
+
+  it('waits for the team again when the runs still use the old config three days after the merge, and keeps when the fix merged', () => {
+    const unapplied = merged().stationConfigRead(OLD, at(3));
+
+    expect(unapplied.state).toBe('surfaced');
+    expect(unapplied.route).toBeNull();
+    expect(unapplied.fixingSince).toBeNull();
+    expect(unapplied.configFix).toEqual({ mergedAt: NOW, unappliedAt: at(3) });
+    expect(unapplied.history.merged).toBe(1);
+    expect(unapplied.pullEvents()).toContainEqual(
+      expect.objectContaining({ kind: 'pattern.surfaced' }),
+    );
+    expect(unapplied.stationConfigRead(OLD, at(4))).toBe(unapplied);
+  });
+
+  it('forgets the unapplied fix once the team files the pattern again or dismisses it', () => {
+    const unapplied = merged().stationConfigRead(OLD, at(3));
+
+    expect(
+      unapplied.filed({ kind: 'task', taskId: TaskId.of('task_2') }, at(4))
+        .configFix,
+    ).toBeNull();
+    expect(
+      unapplied.dismissed(UserId.of('user_1'), at(4)).configFix,
+    ).toBeNull();
+  });
+
+  it('keeps a config fix only while fixing by a task, or once unapplied while it waits for the team', () => {
+    const checking = { mergedAt: NOW, unappliedAt: null };
+    const unapplied = { mergedAt: NOW, unappliedAt: at(3) };
+
+    expect(() =>
+      Pattern.rehydrate({ ...fieldsOf(filed()), configFix: checking }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Pattern.rehydrate({ ...fieldsOf(merged()), configFix: unapplied }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Pattern.rehydrate({
+        ...fieldsOf(merged().stationConfigRead(OLD, at(3))),
+        configFix: { mergedAt: at(4), unappliedAt: at(3) },
+      }),
+    ).toThrow(InconsistentStateError);
+    expect(
+      Pattern.rehydrate(fieldsOf(merged().stationConfigRead(OLD, at(3))))
+        .configFix,
+    ).toEqual(unapplied);
   });
 });

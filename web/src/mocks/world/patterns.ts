@@ -29,6 +29,9 @@ export const CHECKS_PATTERN_ID = 'pattern_build_checks';
 
 export const TOOL_CALL_PATTERN_ID = 'pattern_build_tool_call';
 
+// A fix that changed a skill in the code repository, while Terraform applies the station config from another branch: the runs still call bash.
+export const UNAPPLIED_FIX_PATTERN_ID = 'pattern_build_bash_name';
+
 export const RETRY_LOOP_PATTERN_ID = 'pattern_build_retry_loop';
 
 export const REDISCOVERY_PATTERN_ID = 'pattern_build_rediscovery';
@@ -72,6 +75,7 @@ const pattern = (
   surfacedAt: hoursAgo(5),
   fixingSince: null,
   searchEnd: null,
+  configFix: null,
   dismissedUntil: null,
   route: null,
   filesTo: FILES_TO[over.type],
@@ -105,6 +109,7 @@ const usagePattern = (
   surfacedAt: hoursAgo(1),
   fixingSince: null,
   searchEnd: null,
+  configFix: null,
   dismissedUntil: null,
   route: null,
   filesTo: 'search',
@@ -496,6 +501,42 @@ const seed = (): Record<string, PatternRecord> => ({
             note: 'Failed on Nov 26, then 11 more steps and $0.41',
           },
         ],
+      },
+    }),
+    corrections: [],
+  },
+  [UNAPPLIED_FIX_PATTERN_ID]: {
+    pattern: usagePattern({
+      id: UNAPPLIED_FIX_PATTERN_ID,
+      key: `usage:failing-tool-call:${BUILD_STATION_ID}:["bash",null,"No such tool available: bash"]`,
+      summary:
+        'Implementation runs fail bash on 6 tasks in 14 days: No such tool available: bash. Tool names are case-sensitive',
+      type: 'codebase',
+      detector: 'failing-tool-call',
+      filesTo: 'task',
+      stationId: BUILD_STATION_ID,
+      state: 'surfaced',
+      rank: 2,
+      seen: 6,
+      tasks: 6,
+      surfacedAt: hoursAgo(3),
+      configFix: { mergedAt: daysAgo(4), unappliedAt: hoursAgo(3) },
+      finding: {
+        proposal:
+          'Fix what makes bash fail in the runs: the tool config, a setup step, or how the repository says to use it',
+        facts: [
+          { label: 'Tool', value: 'bash' },
+          {
+            label: 'Error',
+            value:
+              'No such tool available: bash. Tool names are case-sensitive',
+          },
+          {
+            label: 'Failed calls',
+            value: '8 in 6 runs on 6 tasks in 14 days',
+          },
+        ],
+        examples: [],
       },
     }),
     corrections: [],

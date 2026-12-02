@@ -5008,6 +5008,17 @@ export type PatternSearchEndResponseDto = {
   reason: string;
 };
 
+export type PatternConfigFixResponseDto = {
+  /**
+   * When the fix merged
+   */
+  mergedAt: string;
+  /**
+   * When Spotlight found that the runs of the station still used the config from before the fix. Null while Spotlight still checks
+   */
+  unappliedAt: string | null;
+};
+
 /**
  * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about
  */
@@ -5089,6 +5100,10 @@ export type PatternFromCorrectionsResponseDto = {
    * When and why the last station search of the pattern ended without a config change, while the pattern waits for the team
    */
   searchEnd: PatternSearchEndResponseDto | null;
+  /**
+   * A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team
+   */
+  configFix: PatternConfigFixResponseDto | null;
   dismissedUntil: string | null;
   /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
@@ -5259,6 +5274,10 @@ export type PatternFromUsageResponseDto = {
    * When and why the last station search of the pattern ended without a config change, while the pattern waits for the team
    */
   searchEnd: PatternSearchEndResponseDto | null;
+  /**
+   * A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team
+   */
+  configFix: PatternConfigFixResponseDto | null;
   dismissedUntil: string | null;
   /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
