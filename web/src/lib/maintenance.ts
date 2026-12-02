@@ -234,6 +234,32 @@ export const searchEndedOf = (pattern: Pattern): string | null =>
     ? `The last search of the station ended without a config change: ${pattern.searchEnd.reason} Change the station config by hand, or dismiss the pattern.`
     : null;
 
+type ConfigFixPart = NonNullable<
+  NonNullable<Pattern['configFix']>['unappliedParts']
+>[number];
+
+const configFixPartOf = (part: ConfigFixPart): string => {
+  switch (part.kind) {
+    case 'skill':
+      return `the ${part.key ?? 'changed'} skill`;
+    case 'prompt':
+      return 'the station’s prompt';
+    case 'settings':
+      return 'the station’s settings in the Terraform';
+  }
+};
+
+const listOf = (items: readonly string[]): string =>
+  items.length < 2
+    ? items.join('')
+    : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+
+// What the runs still use from before the fix: the parts of the config it changed, or, for a fix merged before Spotlight kept its files, the config as a whole.
+const stillUsedOf = (parts: readonly ConfigFixPart[] | null): string =>
+  parts !== null && parts.length > 0
+    ? `${listOf(parts.map(configFixPartOf))} from before it`
+    : 'the config from before it';
+
 // Why a waiting pattern came back after its fix merged: the fix changed the station config files, but the runs of the station did not take the new config. Or null.
 export const configFixUnappliedOf = (pattern: Pattern): string | null => {
   const fix = pattern.configFix;
@@ -241,7 +267,7 @@ export const configFixUnappliedOf = (pattern: Pattern): string | null => {
   return pattern.state === 'surfaced' &&
     fix !== null &&
     fix.unappliedAt !== null
-    ? `The fix merged on ${dayOf(fix.mergedAt)} and changed the station config files, but the runs of the station still use the config from before it. The change reaches the runs only when a person applies the Terraform of the line. Apply it and dismiss the pattern, or file the pattern again.`
+    ? `The fix merged on ${dayOf(fix.mergedAt)} and changed the station config files, but the runs of the station still use ${stillUsedOf(fix.unappliedParts)}. The change reaches the runs only when a person applies the Terraform of the line. Apply it and dismiss the pattern, or file the pattern again.`
     : null;
 };
 

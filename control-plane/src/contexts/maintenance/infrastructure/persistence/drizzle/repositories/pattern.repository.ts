@@ -187,7 +187,9 @@ const patternOf = (row: Row, members: readonly MemberRow[]): Pattern =>
         ? null
         : {
             mergedAt: row.configFixMergedAt,
+            files: row.configFixFiles,
             unappliedAt: row.configFixUnappliedAt,
+            unappliedParts: row.configFixUnappliedParts,
           },
     fixRevert:
       row.fixRevertedAt !== null && nonEmpty(row.fixRevertedBy)
@@ -280,11 +282,17 @@ const columnsOf = (written: Pattern) => {
     searchEndedAt: written.searchEnd?.at ?? null,
     searchEndReason: written.searchEnd?.reason ?? null,
     configFixMergedAt: written.configFix?.mergedAt ?? null,
+    configFixFiles: written.configFix?.files
+      ? [...written.configFix.files]
+      : null,
     configFixUnappliedAt: written.configFix?.unappliedAt ?? null,
     fixRevertedAt: written.fixRevert?.at ?? null,
     fixRevertedBy: written.fixRevert?.by.value ?? null,
     fixRevertReason: written.fixRevert?.reason ?? null,
     fixRevertedPullRequest: written.fixRevert?.fix?.value ?? null,
+    configFixUnappliedParts: written.configFix?.unappliedParts
+      ? [...written.configFix.unappliedParts]
+      : null,
     dismissedBy: written.dismissal?.by?.value ?? null,
     dismissedAt: written.dismissal?.at ?? null,
     dismissedUntil: written.dismissal?.until ?? null,

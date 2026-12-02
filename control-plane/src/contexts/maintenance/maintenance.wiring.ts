@@ -80,6 +80,10 @@ import {
   type RoutesPort,
 } from '@maintenance/application/ports/routes.port';
 import {
+  RUN_CONFIGS,
+  type RunConfigsPort,
+} from '@maintenance/application/ports/run-configs.port';
+import {
   RUN_COUNTS,
   type RunCountsPort,
 } from '@maintenance/application/ports/run-counts.port';
@@ -161,6 +165,7 @@ import { Lines } from '@maintenance/infrastructure/acl/lines.adapter';
 import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.adapter';
 import { People } from '@maintenance/infrastructure/acl/people.adapter';
 import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
+import { RunConfigs } from '@maintenance/infrastructure/acl/run-configs.adapter';
 import { RunCounts } from '@maintenance/infrastructure/acl/run-counts.adapter';
 import { RunTrails } from '@maintenance/infrastructure/acl/run-trails.adapter';
 import { StationRuns } from '@maintenance/infrastructure/acl/station-runs.adapter';
@@ -234,6 +239,10 @@ import {
   NOTICES,
   type NoticesPort,
 } from '@work/application/ports/notices.port';
+import {
+  STATION_RUNS as WORK_STATION_RUNS,
+  type StationRunsPort as WorkStationRunsPort,
+} from '@work/application/ports/station-runs.port';
 import {
   TASK_HISTORY,
   type TaskHistoryPort,
@@ -328,6 +337,11 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: FIX_CHANGES,
     inject: [PULL_REQUESTS],
     useFactory: (pullRequests: PullRequestPort) => new FixChanges(pullRequests),
+  },
+  {
+    provide: RUN_CONFIGS,
+    inject: [WORK_STATION_RUNS],
+    useFactory: (runs: WorkStationRunsPort) => new RunConfigs(runs),
   },
   {
     provide: STATION_RUNS,
@@ -521,13 +535,14 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: StationConfigChecks,
-    inject: [LINES, FIX_CHANGES, STATION_RUNS, LOGGER],
+    inject: [LINES, FIX_CHANGES, STATION_RUNS, RUN_CONFIGS, LOGGER],
     useFactory: (
       lines: LinesPort,
       changes: FixChangesPort,
       runs: StationRunsPort,
+      configs: RunConfigsPort,
       logger: LoggerPort,
-    ) => new StationConfigChecks(lines, changes, runs, logger),
+    ) => new StationConfigChecks(lines, changes, runs, configs, logger),
   },
   {
     provide: FollowThrough,

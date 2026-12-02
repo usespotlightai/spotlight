@@ -36870,6 +36870,38 @@
           "reason"
         ]
       },
+      "ConfigFixPartKind": {
+        "type": "string",
+        "enum": [
+          "skill",
+          "prompt",
+          "settings"
+        ],
+        "description": "skill: the files of one skill. prompt: the station’s prompt. settings: what the Terraform itself sets, including which skills the station enables"
+      },
+      "ConfigFixPartResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "description": "skill: the files of one skill. prompt: the station’s prompt. settings: what the Terraform itself sets, including which skills the station enables",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConfigFixPartKind"
+              }
+            ]
+          },
+          "key": {
+            "type": "string",
+            "nullable": true,
+            "example": "tidepool-conventions",
+            "description": "The key of the skill, for a skill"
+          }
+        },
+        "required": [
+          "kind",
+          "key"
+        ]
+      },
       "PatternConfigFixResponseDto": {
         "type": "object",
         "properties": {
@@ -36878,16 +36910,37 @@
             "example": "2026-12-02T03:26:17.052Z",
             "description": "When the fix merged"
           },
+          "files": {
+            "nullable": true,
+            "example": [
+              "skills/core/tidepool-conventions/SKILL.md"
+            ],
+            "description": "The files of the station config the fix changed, by their path in the folder of the line’s Terraform. Null for a fix merged before Spotlight kept them",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "unappliedAt": {
             "type": "string",
             "nullable": true,
             "example": "2026-12-05T03:30:00.000Z",
             "description": "When Spotlight found that the runs of the station still used the config from before the fix. Null while Spotlight still checks"
+          },
+          "unappliedParts": {
+            "nullable": true,
+            "description": "The parts of the config the fix changed that the runs still used from before it. Null while Spotlight still checks, or for a fix without its files",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigFixPartResponseDto"
+            }
           }
         },
         "required": [
           "mergedAt",
-          "unappliedAt"
+          "files",
+          "unappliedAt",
+          "unappliedParts"
         ]
       },
       "PatternFixRevertResponseDto": {

@@ -56,7 +56,9 @@ describe('a fix that changed the station config', () => {
         ...fixing(),
         configFix: {
           mergedAt: '2026-11-28T10:00:00.000Z',
+          files: ['skills/core/tidepool-conventions/SKILL.md'],
           unappliedAt: null,
+          unappliedParts: null,
         },
       }),
     ).toBe('Fixed in the station config, waiting for runs on the new config');
@@ -67,7 +69,7 @@ describe('a fix that changed the station config', () => {
     const unapplied = patternRecords()[UNAPPLIED_FIX_PATTERN_ID].pattern;
 
     expect(configFixUnappliedOf(unapplied)).toContain(
-      'but the runs of the station still use the config from before it',
+      'but the runs of the station still use the tidepool-conventions skill from before it.',
     );
     expect(configFixUnappliedOf(unapplied)).toContain(
       'Apply it and dismiss the pattern, or file the pattern again.',
@@ -84,13 +86,46 @@ describe('a fix that changed the station config', () => {
         ...inCode,
         configFix: {
           mergedAt: '2026-11-28T10:00:00.000Z',
+          files: ['skills/core/tidepool-conventions/SKILL.md'],
           unappliedAt: null,
+          unappliedParts: null,
         },
       }),
     ).toBe('In the station config');
     expect(causeOf(patternRecords()[UNAPPLIED_FIX_PATTERN_ID].pattern)).toBe(
       'In the station config',
     );
+  });
+
+  it('names every part of the config the runs still use from before the fix', () => {
+    const unapplied = patternRecords()[UNAPPLIED_FIX_PATTERN_ID].pattern;
+    const fix = unapplied.configFix;
+
+    if (fix === null) {
+      throw new Error('the mock has a config fix');
+    }
+
+    expect(
+      configFixUnappliedOf({
+        ...unapplied,
+        configFix: {
+          ...fix,
+          unappliedParts: [
+            { kind: 'prompt', key: null },
+            { kind: 'settings', key: null },
+            { kind: 'skill', key: 'tidepool-conventions' },
+          ],
+        },
+      }),
+    ).toContain(
+      'still use the station’s prompt, the station’s settings in the Terraform and the tidepool-conventions skill from before it.',
+    );
+    expect(
+      configFixUnappliedOf({
+        ...unapplied,
+        configFix: { ...fix, files: null, unappliedParts: null },
+      }),
+    ).toContain('still use the config from before it.');
   });
 });
 

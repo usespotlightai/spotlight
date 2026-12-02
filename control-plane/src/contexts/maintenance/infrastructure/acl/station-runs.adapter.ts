@@ -28,6 +28,7 @@ export class StationRuns implements StationRunsPort {
       runId: RunId.of(each.runId),
       taskId: TaskId.of(each.taskId),
       beganAt: each.beganAt,
+      fingerprint: each.fingerprint,
       agentFingerprint: each.agentFingerprint,
     }));
   }

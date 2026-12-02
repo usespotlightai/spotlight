@@ -2097,23 +2097,46 @@ describe('a pattern whose fix changed the station config', () => {
       .joined(member('task_1'), true)
       .joined(member('task_2'), true)
       .filed({ kind: 'task', taskId: TaskId.of('task_fix') }, NOW);
-  const merged = () => filed().merged(NOW, true);
-  const ran = (fingerprint: string | null, days: number) => ({
-    beganAt: at(days),
-    fingerprint,
+  const SKILL_FILE = 'skills/core/tidepool-conventions/SKILL.md';
+  const merged = () => filed().merged(NOW, [SKILL_FILE]);
+  // A config whose tidepool-conventions skill has the files named by the fingerprint, and whose other parts change with other.
+  const configOf = (fingerprint: string | null, other = 'same') => ({
+    agentFingerprint: fingerprint === null ? null : `${fingerprint}:${other}`,
+    config:
+      fingerprint !== null
+        ? {
+            prompt: `prompt ${other}`,
+            skills: [
+              { key: 'tidepool-conventions', hash: fingerprint },
+              { key: 'grafana', hash: other },
+            ],
+            settings: `settings ${other}`,
+          }
+        : null,
   });
+  const ran = (fingerprint: string | null, days: number, other = 'same') => ({
+    beganAt: at(days),
+    ...configOf(fingerprint, other),
+  });
+  const BEFORE = configOf('fp_old');
   // Runs on the old config soon after the merge, which can come before a person applies it.
   const EARLY = {
-    before: 'fp_old',
+    before: BEFORE,
     since: [ran('fp_old', 1), ran(null, 0.5), ran('fp_old', 0.1)],
   };
   // And a run on the old config once the time is up.
-  const OLD = { before: 'fp_old', since: [ran('fp_old', 3), ...EARLY.since] };
+  const OLD = { before: BEFORE, since: [ran('fp_old', 3), ...EARLY.since] };
+  const SKILL = [{ kind: 'skill' as const, key: 'tidepool-conventions' }];
 
   it('checks the config of the station once its fix merges, and only for a fix of the config', () => {
     expect(merged().state).toBe('fixing');
     expect(merged().checksConfigFix).toBe(true);
-    expect(merged().configFix).toEqual({ mergedAt: NOW, unappliedAt: null });
+    expect(merged().configFix).toEqual({
+      mergedAt: NOW,
+      files: [SKILL_FILE],
+      unappliedAt: null,
+      unappliedParts: null,
+    });
     expect(filed().merged(NOW).configFix).toBeNull();
     expect(filed().merged(NOW).checksConfigFix).toBe(false);
   });
@@ -2124,7 +2147,7 @@ describe('a pattern whose fix changed the station config', () => {
     expect(fixing.stationConfigRead(EARLY, at(2))).toBe(fixing);
     expect(fixing.stationConfigRead(EARLY, at(10))).toBe(fixing);
     expect(
-      fixing.stationConfigRead({ before: 'fp_old', since: [] }, at(10)),
+      fixing.stationConfigRead({ before: BEFORE, since: [] }, at(10)),
     ).toBe(fixing);
   });
 
@@ -2135,17 +2158,14 @@ describe('a pattern whose fix changed the station config', () => {
     expect(fixing.quiet(quietDay)).toBe(fixing);
     expect(
       fixing
-        .stationConfigRead(
-          { before: 'fp_old', since: [ran('fp_new', 1)] },
-          at(1),
-        )
+        .stationConfigRead({ before: BEFORE, since: [ran('fp_new', 1)] }, at(1))
         .quiet(quietDay).state,
     ).toBe('resolved');
   });
 
   it('stops checking once a run uses another config, or when no earlier run shows the config', () => {
     for (const read of [
-      { before: 'fp_old', since: [ran('fp_old', 0.5), ran('fp_new', 0.2)] },
+      { before: BEFORE, since: [ran('fp_old', 0.5), ran('fp_new', 0.2)] },
       { before: null, since: [ran('fp_old', 3)] },
     ]) {
       const checked = merged().stationConfigRead(read, at(1));
@@ -2162,12 +2182,49 @@ describe('a pattern whose fix changed the station config', () => {
     expect(unapplied.state).toBe('surfaced');
     expect(unapplied.route).toBeNull();
     expect(unapplied.fixingSince).toBeNull();
-    expect(unapplied.configFix).toEqual({ mergedAt: NOW, unappliedAt: at(3) });
+    expect(unapplied.configFix).toEqual({
+      mergedAt: NOW,
+      files: [SKILL_FILE],
+      unappliedAt: at(3),
+      unappliedParts: SKILL,
+    });
     expect(unapplied.history.merged).toBe(1);
     expect(unapplied.pullEvents()).toContainEqual(
       expect.objectContaining({ kind: 'pattern.surfaced' }),
     );
     expect(unapplied.stationConfigRead(OLD, at(4))).toBe(unapplied);
+  });
+
+  it('does not take a change to another part of the config for the fix, and names the part the runs still use', () => {
+    const otherChange = {
+      before: BEFORE,
+      since: [ran('fp_old', 3, 'applied later'), ran('fp_old', 1, 'applied')],
+    };
+    const unapplied = merged().stationConfigRead(otherChange, at(3));
+
+    expect(unapplied.state).toBe('surfaced');
+    expect(unapplied.configFix?.unappliedParts).toEqual(SKILL);
+  });
+
+  it('checks a fix merged before Spotlight kept its files by the whole agent config, as it did then', () => {
+    const legacy = Pattern.rehydrate({
+      ...fieldsOf(merged()),
+      configFix: {
+        mergedAt: NOW,
+        files: null,
+        unappliedAt: null,
+        unappliedParts: null,
+      },
+    });
+    const otherChange = {
+      before: BEFORE,
+      since: [ran('fp_old', 3, 'applied later')],
+    };
+    const unapplied = legacy.stationConfigRead(OLD, at(3));
+
+    expect(legacy.stationConfigRead(otherChange, at(3)).configFix).toBeNull();
+    expect(unapplied.state).toBe('surfaced');
+    expect(unapplied.configFix?.unappliedParts).toBeNull();
   });
 
   it('forgets the unapplied fix once the team files the pattern again or dismisses it', () => {
@@ -2183,8 +2240,18 @@ describe('a pattern whose fix changed the station config', () => {
   });
 
   it('keeps a config fix only while fixing by a task, or once unapplied while it waits for the team', () => {
-    const checking = { mergedAt: NOW, unappliedAt: null };
-    const unapplied = { mergedAt: NOW, unappliedAt: at(3) };
+    const checking = {
+      mergedAt: NOW,
+      files: [SKILL_FILE],
+      unappliedAt: null,
+      unappliedParts: null,
+    };
+    const unapplied = {
+      mergedAt: NOW,
+      files: [SKILL_FILE],
+      unappliedAt: at(3),
+      unappliedParts: SKILL,
+    };
 
     expect(() =>
       Pattern.rehydrate({ ...fieldsOf(filed()), configFix: checking }),
@@ -2195,9 +2262,22 @@ describe('a pattern whose fix changed the station config', () => {
     expect(() =>
       Pattern.rehydrate({
         ...fieldsOf(merged().stationConfigRead(OLD, at(3))),
-        configFix: { mergedAt: at(4), unappliedAt: at(3) },
+        configFix: { ...unapplied, mergedAt: at(4) },
       }),
     ).toThrow(InconsistentStateError);
+    for (const configFix of [
+      { ...checking, files: [] },
+      { ...checking, unappliedParts: SKILL },
+      { ...unapplied, files: null },
+      { ...unapplied, unappliedParts: [] },
+    ]) {
+      expect(() =>
+        Pattern.rehydrate({
+          ...fieldsOf(merged().stationConfigRead(OLD, at(3))),
+          configFix,
+        }),
+      ).toThrow(InconsistentStateError);
+    }
     expect(
       Pattern.rehydrate(fieldsOf(merged().stationConfigRead(OLD, at(3))))
         .configFix,

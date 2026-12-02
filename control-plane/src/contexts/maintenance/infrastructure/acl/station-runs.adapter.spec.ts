@@ -21,6 +21,7 @@ describe('the runs of a station, as maintenance reads them', () => {
             runId: 'run_1',
             taskId: 'task_1',
             beganAt: NOW,
+            fingerprint: 'config_a',
             agentFingerprint: 'agent_a',
           },
         ];
@@ -48,8 +49,9 @@ describe('the runs of a station, as maintenance reads them', () => {
         each.runId.value,
         each.taskId.value,
         each.beganAt,
+        each.fingerprint,
         each.agentFingerprint,
       ]),
-    ).toEqual([['run_1', 'task_1', NOW, 'agent_a']]);
+    ).toEqual([['run_1', 'task_1', NOW, 'config_a', 'agent_a']]);
   });
 });
