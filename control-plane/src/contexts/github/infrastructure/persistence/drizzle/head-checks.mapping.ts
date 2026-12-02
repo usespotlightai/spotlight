@@ -11,6 +11,7 @@ export const headChecksOf = (
         suites: stored.suites.map((each) => ({
           ...each,
           completedAt: new Date(each.completedAt),
+          failed: each.failed ?? [],
         })),
       })
     : null;
@@ -25,6 +26,7 @@ export const storedHeadChecksOf = (
         suites: headChecks.suites.map((each) => ({
           ...each,
           completedAt: each.completedAt.toISOString(),
+          failed: [...each.failed],
         })),
       }
     : null;

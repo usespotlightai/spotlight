@@ -9,6 +9,8 @@ export interface CheckSuiteReport {
   readonly app: string | null;
   readonly conclusion: string | null;
   readonly completedAt: Date;
+  /** The names of the failed checks of the suite, where they were read; none otherwise. */
+  readonly failed?: readonly string[];
 }
 
 export interface ReportedSuite {
@@ -16,6 +18,7 @@ export interface ReportedSuite {
   readonly app: string | null;
   readonly conclusion: string | null;
   readonly completedAt: Date;
+  readonly failed: readonly string[];
 }
 
 /**
@@ -56,13 +59,17 @@ export class HeadCheckSuites {
     );
   }
 
-  /** The apps whose suites failed on the head, such as GitHub Actions. */
+  /** The checks that failed on the head, such as api / test, or the app of a failed suite whose checks were not named. */
   get failed(): readonly string[] {
     return this.suites
       .filter((each) =>
         HeadChecks.failed({ status: 'completed', conclusion: each.conclusion }),
       )
-      .map((each) => each.app ?? `Check suite ${each.id}`);
+      .flatMap((each) =>
+        each.failed.length > 0
+          ? each.failed
+          : [each.app ?? `Check suite ${each.id}`],
+      );
   }
 
   reported(report: CheckSuiteReport): HeadCheckSuites {
@@ -78,10 +85,14 @@ export class HeadCheckSuites {
       return this;
     }
 
-    return new HeadCheckSuites(this.head, this.pushed, [
-      ...this.suites.filter((each) => each.id !== report.id),
-      suiteOf(report),
-    ]);
+    const suite = suiteOf(report, known);
+
+    return known && sameSuite(known, suite)
+      ? this
+      : new HeadCheckSuites(this.head, this.pushed, [
+          ...this.suites.filter((each) => each.id !== report.id),
+          suite,
+        ]);
   }
 
   private before(at: Date): boolean {
@@ -91,9 +102,30 @@ export class HeadCheckSuites {
   }
 }
 
-const suiteOf = (report: CheckSuiteReport): ReportedSuite => ({
-  id: report.id,
-  app: report.app,
-  conclusion: report.conclusion,
-  completedAt: report.completedAt,
-});
+// A report of the same completion that names no check keeps the names an earlier report of it read.
+const suiteOf = (
+  report: CheckSuiteReport,
+  known?: ReportedSuite,
+): ReportedSuite => {
+  const named = report.failed ?? [];
+  const kept =
+    known !== undefined &&
+    known.completedAt.getTime() === report.completedAt.getTime()
+      ? known.failed
+      : [];
+
+  return {
+    id: report.id,
+    app: report.app,
+    conclusion: report.conclusion,
+    completedAt: report.completedAt,
+    failed: named.length > 0 ? [...named] : [...kept],
+  };
+};
+
+const sameSuite = (one: ReportedSuite, other: ReportedSuite): boolean =>
+  one.app === other.app &&
+  one.conclusion === other.conclusion &&
+  one.completedAt.getTime() === other.completedAt.getTime() &&
+  one.failed.length === other.failed.length &&
+  one.failed.every((name, at) => other.failed[at] === name);

@@ -197,23 +197,32 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
     try {
       const workspaceId = await this.workspaceOf(delivery);
 
-      return workspaceId
-        ? {
-            ...activity,
-            failedChecks: (
-              await this.checkRuns.failedInSuite(
-                workspaceId,
-                Repository.of(suite.repository),
-                suite.id,
-              )
-            ).map(({ name, step, summary, log }) => ({
-              name,
-              step,
-              summary,
-              log,
-            })),
-          }
-        : activity;
+      if (!workspaceId) {
+        return activity;
+      }
+
+      const failed = await this.checkRuns.failedInSuite(
+        workspaceId,
+        Repository.of(suite.repository),
+        suite.id,
+      );
+
+      await this.namingFailedChecks(
+        delivery,
+        workspaceId,
+        suite.id,
+        failed.map((each) => each.name),
+      );
+
+      return {
+        ...activity,
+        failedChecks: failed.map(({ name, step, summary, log }) => ({
+          name,
+          step,
+          summary,
+          log,
+        })),
+      };
     } catch (error) {
       this.logger.warn(
         {
@@ -225,6 +234,46 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
       );
 
       return activity;
+    }
+  }
+
+  // Keeps the names of the checks that the failed path already read on the stored pull request, so its card can name them without another call to GitHub.
+  private async namingFailedChecks(
+    delivery: GitHubDelivery,
+    workspaceId: WorkspaceId,
+    suite: number,
+    names: readonly string[],
+  ): Promise<void> {
+    const installation = this.installationIn(delivery);
+    const completed = this.parser
+      .parse(delivery)
+      .events.find(
+        (each) =>
+          each.kind === 'check-suite-completed' && each.suite.id === suite,
+      );
+
+    if (
+      !installation ||
+      completed?.kind !== 'check-suite-completed' ||
+      names.length === 0
+    ) {
+      return;
+    }
+
+    try {
+      await this.sync.checkSuiteCompleted(
+        { installation, workspaceId },
+        completed.pullRequest,
+        { ...completed.suite, failed: names },
+      );
+    } catch (error) {
+      this.logger.warn(
+        {
+          suite,
+          reason: error instanceof Error ? error.message : String(error),
+        },
+        'Could not keep the names of the failed checks of a check suite',
+      );
     }
   }
 

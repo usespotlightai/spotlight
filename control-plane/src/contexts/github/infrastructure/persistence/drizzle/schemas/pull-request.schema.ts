@@ -48,6 +48,7 @@ export interface StoredCheckSuite {
   readonly app: string | null;
   readonly conclusion: string | null;
   readonly completedAt: string;
+  readonly failed?: readonly string[];
 }
 
 export interface StoredHeadChecks {

@@ -78,4 +78,30 @@ describe('HeadCheckSuites', () => {
       ['Check suite 42'],
     );
   });
+
+  it('names the failed checks it read, in place of the app', () => {
+    expect(
+      HeadCheckSuites.first(report({ failed: ['api / test', 'api / lint'] }))
+        .failed,
+    ).toEqual(['api / test', 'api / lint']);
+  });
+
+  it('keeps the names when the same completion is reported again without them, whichever arrives first', () => {
+    const named = HeadCheckSuites.first(report({ failed: ['api / test'] }));
+
+    expect(named.reported(report())).toBe(named);
+    expect(
+      HeadCheckSuites.first(report()).reported(
+        report({ failed: ['api / test'] }),
+      ).failed,
+    ).toEqual(['api / test']);
+  });
+
+  it('forgets the names once the suite completes again, as on a re-run', () => {
+    expect(
+      HeadCheckSuites.first(report({ failed: ['api / test'] })).reported(
+        report({ completedAt: later(5) }),
+      ).failed,
+    ).toEqual(['GitHub Actions']);
+  });
 });

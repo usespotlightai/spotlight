@@ -8,6 +8,8 @@ import {
   PULL_REQUEST_SUMMARIES,
   type PullRequestSummariesPort,
 } from '@github/application/ports/pull-request-summaries.port';
+import { PullRequestSync } from '@github/application/services/pull-request-sync.service';
+import { GitHubInstallation } from '@github/domain/value-objects/github-installation.vo';
 import { DrizzlePullRequests } from '@github/infrastructure/persistence/drizzle/repositories/pull-request.repository';
 import { WorkspaceDeleted } from '@identity/domain/events/workspace-deleted.event';
 import { WorkspaceSlug } from '@identity/domain/value-objects/workspace-slug.vo';
@@ -462,12 +464,35 @@ describe('what GitHub said, stored in order and purged in time (e2e)', () => {
           .of(team.workspaceId, [PullRequestUrl.of(urlOf(92))])
       )[0]?.checks;
 
-    await suite(1, 'failure', ago(2));
-    await suite(2, 'success', ago(2));
+    const failedAt = ago(2);
+    await suite(1, 'failure', failedAt);
+    await suite(2, 'success', failedAt);
 
     expect(await checksOf()).toEqual({
       state: 'failing',
       failed: ['GitHub Actions'],
+    });
+
+    await app.get(PullRequestSync).checkSuiteCompleted(
+      {
+        installation: GitHubInstallation.of(String(INSTALLATION)),
+        workspaceId: team.workspaceId,
+      },
+      urlOf(92),
+      {
+        id: 1,
+        head: 'b'.repeat(40),
+        app: 'GitHub Actions',
+        conclusion: 'failure',
+        completedAt: new Date(failedAt),
+        failed: ['api / test'],
+      },
+    );
+    await suite(1, 'failure', failedAt);
+
+    expect(await checksOf()).toEqual({
+      state: 'failing',
+      failed: ['api / test'],
     });
 
     await suite(1, 'success', ago(1));
