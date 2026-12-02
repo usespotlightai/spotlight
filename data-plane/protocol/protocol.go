@@ -108,6 +108,8 @@ type ChangedTools struct {
 type Replay struct {
 	Archive   *string        `json:"archive"`
 	Checkouts []CheckoutHead `json:"checkouts"`
+	// AsOf is when the replayed run started: the replay works against its remotes as they were then.
+	AsOf *time.Time `json:"asOf,omitempty"`
 }
 
 type HarnessSetup struct {

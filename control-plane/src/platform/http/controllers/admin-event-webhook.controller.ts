@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   ConflictException,
   HttpCode,
@@ -26,39 +25,13 @@ import {
 import { AdminController } from '@platform/http/decorators/admin-controller.decorator';
 import { RedeliverEventWebhookRequestDto } from '@platform/http/dto/redeliver-event-webhook.request.dto';
 import { RedeliverEventWebhookResponseDto } from '@platform/http/dto/redeliver-event-webhook.response.dto';
-import { isoTimeOf } from '@platform/http/iso-time';
+import {
+  redeliveryLimitOf,
+  redeliverySinceOf,
+} from '@platform/http/redelivery-request';
 
 const UNSET =
   'Sorry, this deployment sends no events to an event webhook. Set SPOTLIGHT_EVENT_WEBHOOK_URL and SPOTLIGHT_EVENT_WEBHOOK_SECRET to send them.';
-
-const sinceOf = (raw: unknown): Date => {
-  if (typeof raw !== 'string') {
-    throw new BadRequestException(
-      'Sorry, the body must give since as an ISO 8601 time, as in {"since": "2026-11-01T00:00:00Z"}.',
-    );
-  }
-
-  return isoTimeOf('since', raw);
-};
-
-const limitOf = (raw: unknown): number | undefined => {
-  if (raw === undefined || raw === null) {
-    return undefined;
-  }
-
-  if (
-    typeof raw !== 'number' ||
-    !Number.isInteger(raw) ||
-    raw < 1 ||
-    raw > MAX_REDELIVERY_LIMIT
-  ) {
-    throw new BadRequestException(
-      `Sorry, limit must be a whole number from 1 to ${MAX_REDELIVERY_LIMIT}.`,
-    );
-  }
-
-  return raw;
-};
 
 // The deployment event webhook, which SPOTLIGHT_EVENT_WEBHOOK_URL sets.
 @AdminController('event-webhook')
@@ -95,8 +68,8 @@ export class AdminEventWebhookController {
     return new RedeliverEventWebhookResponseDto(
       await this.delivery.redeliver(
         EVENT_WEBHOOK_SUBSCRIBER,
-        sinceOf(body?.since),
-        limitOf(body?.limit),
+        redeliverySinceOf(body?.since),
+        redeliveryLimitOf(body?.limit),
       ),
     );
   }

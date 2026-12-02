@@ -924,6 +924,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     LOGGER,
     DEPENDENCY_FACTS,
     PLANNED_HOOKS,
+    RefreshReplaySets,
   ]),
   ...bindQueryHandler(ReadReplayCheckQuery, ReadReplayCheckHandler, [
     ReplaysAccess,

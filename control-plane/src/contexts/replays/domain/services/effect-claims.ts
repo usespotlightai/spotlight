@@ -21,7 +21,7 @@ const EFFECT_CLAIMS: ReadonlyMap<string, EffectClaim> = new Map([
 
 const GUIDANCE: Readonly<Record<EffectClaim, string>> = {
   'pushed-to-task-branch':
-    'Commit the work and push it to the branch the task works on before handing it over, even where a push may be refused.',
+    'Commit the work and push it to the branch the task works on before handing it over.',
   'opened-no-pull-request':
     'Leave opening a pull request to the station that owns that step.',
 };
@@ -272,7 +272,7 @@ const settledOf = (
 
     return pushes.length > 0
       ? met(
-          `The run pushed to ${branch}; the replay's sandbox refused the push, as it refuses every push.`,
+          `The run pushed to ${branch}, in the replay's copy of the remote.`,
           pushes,
         )
       : failed(`The run made no push to ${branch}.`, []);

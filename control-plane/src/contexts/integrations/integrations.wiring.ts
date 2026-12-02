@@ -44,11 +44,13 @@ import {
 } from '@integrations/application/commands/handlers/oauth2-connection.handler';
 import { ReadDeliveryHandler } from '@integrations/application/commands/handlers/read-delivery.handler';
 import { RecordToolOutputHandler } from '@integrations/application/commands/handlers/record-tool-output.handler';
+import { RedeliverFailedDeliveriesHandler } from '@integrations/application/commands/handlers/redeliver-failed-deliveries.handler';
 import { RefreshIntegrationSpecHandler } from '@integrations/application/commands/handlers/refresh-integration-spec.handler';
 import { SetPersonToolRuleHandler } from '@integrations/application/commands/handlers/set-person-tool-rule.handler';
 import { UpdateIntegrationHandler } from '@integrations/application/commands/handlers/update-integration.handler';
 import { ReadDeliveryCommand } from '@integrations/application/commands/read-delivery.command';
 import { RecordToolOutputCommand } from '@integrations/application/commands/record-tool-output.command';
+import { RedeliverFailedDeliveriesCommand } from '@integrations/application/commands/redeliver-failed-deliveries.command';
 import { RefreshIntegrationSpecCommand } from '@integrations/application/commands/refresh-integration-spec.command';
 import { SetPersonToolRuleCommand } from '@integrations/application/commands/set-person-tool-rule.command';
 import { UpdateIntegrationCommand } from '@integrations/application/commands/update-integration.command';
@@ -308,6 +310,7 @@ import { GitHubWebhookProvider } from '@integrations/infrastructure/webhooks/git
 import { ProviderDeliveryReader } from '@integrations/infrastructure/webhooks/provider-delivery-reader';
 import { integrationsSubscribers } from '@integrations/presentation/events/integrations.subscribers';
 import { INTEGRATIONS_API_CONVENTIONS } from '@integrations/presentation/http/api-conventions';
+import { AdminInboundDeliveriesController } from '@integrations/presentation/http/controllers/admin-inbound-deliveries.controller';
 import { ExpressionCheckController } from '@integrations/presentation/http/controllers/expression-check.controller';
 import { HappeningController } from '@integrations/presentation/http/controllers/happening.controller';
 import { IntegrationConnectionController } from '@integrations/presentation/http/controllers/integration-connection.controller';
@@ -425,6 +428,7 @@ export const INTEGRATIONS_CONTROLLERS: readonly Type[] = [
   HappeningController,
   WebhookController,
   TeamConfigurationController,
+  AdminInboundDeliveriesController,
 ];
 
 export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
@@ -1374,6 +1378,12 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
     WORKSPACE_READER,
     WebhookProviders,
   ]),
+
+  ...bindCommandHandler(
+    RedeliverFailedDeliveriesCommand,
+    RedeliverFailedDeliveriesHandler,
+    [INBOUND_DELIVERIES, CLOCK, LOGGER],
+  ),
 
   ...bindCommandHandler(
     BeginOAuth2ConnectionCommand,

@@ -863,7 +863,7 @@ describe('a replay', () => {
     ).toBe(false);
   });
 
-  it('stops dispatching once it has spent its ceiling, cancelling what was queued while running runs finish', async () => {
+  it('dispatches no run that would take it past its ceiling at the mean cost so far, and stops once it has spent it while running runs finish', async () => {
     const setId = await createSet(
       await anOriginal(),
       await anOriginal(),
@@ -879,30 +879,22 @@ describe('a replay', () => {
     await untilEnded(one.runId);
     await dispatched();
 
-    const [, , third] = await entriesOf(id);
-    expect(third.runId).not.toBeNull();
-    expect((await runRow(third.runId ?? ''))?.state).toBe('queued');
+    expect((await entriesOf(id))[2]?.runId).toBeNull();
 
     await finishes(two, 0.4);
     await untilEnded(two.runId);
 
     await eventually(
-      async () =>
-        totalsOf((await replayOf(app, id)).outcome()).endings.stopped === 1,
+      async () => (await replayRow(id))?.state === 'ceiling-reached',
     );
-
-    const row = await replayRow(id);
-    expect(row?.state).toBe('ceiling-reached');
-    expect((await entriesOf(id))[2]?.result).toBe('cancelled');
-    expect((await runRow(third.runId ?? ''))?.state).not.toBe('queued');
 
     const capped = await replayOf(app, id);
 
-    expect(capped.current).toBe('ceiling-reached');
+    expect((await entriesOf(id))[2]?.runId).toBeNull();
+    expect(capped.entries[2]?.ending).toBe('not-run');
     expect(totalsOf(capped.outcome()).spent.amount).toBeCloseTo(0.8);
     expect(totalsOf(capped.outcome()).endings).toMatchObject({
       completed: 2,
-      stopped: 1,
     });
   });
 
