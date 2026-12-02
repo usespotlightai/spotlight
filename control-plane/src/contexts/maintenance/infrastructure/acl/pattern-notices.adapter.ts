@@ -28,7 +28,7 @@ const subjectOf = (patternId: PatternId): string =>
 
 const headlineOf = (notice: PatternNotice): string =>
   notice.evidence.source === 'corrections'
-    ? `People keep correcting the agents for the same thing: ${notice.summary}`
+    ? `The agents keep being corrected for the same thing: ${notice.summary}`
     : `The runs show a usage pattern: ${notice.summary}`;
 
 const pointsOf = (evidence: SurfacedEvidence): string[] =>

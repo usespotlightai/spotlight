@@ -6097,7 +6097,8 @@
           "held",
           "review-comment",
           "push",
-          "revert"
+          "revert",
+          "agent-review"
         ]
       },
       "CorrectionCheckOutcome": {

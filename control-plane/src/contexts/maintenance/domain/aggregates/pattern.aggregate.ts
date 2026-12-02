@@ -642,6 +642,57 @@ export class Pattern extends EventRecorder {
     }
   }
 
+  get absorbable(): boolean {
+    return (
+      this.s.evidence.source === 'corrections' &&
+      (this.s.state === 'watching' ||
+        (this.s.state === 'surfaced' && this.s.searchClaimedAt === null))
+    );
+  }
+
+  absorbed(other: Pattern, now: Date, surfaces: boolean): Pattern {
+    const evidence = this.correctionEvidence(
+      'takes in another pattern only when it comes from corrections',
+    );
+
+    if (
+      other.id.equals(this.s.id) ||
+      !other.lineId.equals(this.s.lineId) ||
+      !other.absorbable
+    ) {
+      throw new InvalidPatternError(
+        'takes in only another pattern of corrections on its line that is still watching, or waits for the team without a search',
+      );
+    }
+
+    const added = other.members
+      .filter((each) => !this.has(each.correctionId))
+      .sort((a, b) => a.at.getTime() - b.at.getTime());
+
+    if (added.length === 0) {
+      return this;
+    }
+
+    const joined = this.with({
+      evidence: { ...evidence, members: [...evidence.members, ...added] },
+    });
+
+    switch (this.s.state) {
+      case 'watching':
+        return joined.surfacedWhenReady(now, surfaces);
+      case 'surfaced':
+      case 'filed':
+        return joined;
+      case 'fixing':
+      case 'resolved':
+        return added.some((each) => this.correctsAfterFix(each))
+          ? joined.reopened(now)
+          : joined;
+      case 'dismissed':
+        return joined.comebackWhenDue(now, surfaces);
+    }
+  }
+
   measured(
     finding: UsageFinding | null,
     now: Date,

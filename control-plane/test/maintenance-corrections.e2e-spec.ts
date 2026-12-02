@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import {
   CORRECTION_GROUPER,
   type CorrectionGrouperPort,
+  type GroupingRequest,
+  type SameMistake,
 } from '@maintenance/application/ports/correction-grouper.port';
 import {
   LINES,
@@ -35,6 +37,10 @@ import {
   CORRECTIONS,
   type CorrectionRepository,
 } from '@maintenance/domain/repositories/correction.repository';
+import {
+  PATTERNS,
+  type PatternRepository,
+} from '@maintenance/domain/repositories/pattern.repository';
 import { patternClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { INestApplication } from '@nestjs/common';
@@ -102,6 +108,7 @@ class FakeWork implements WorkPort {
   readonly filedIds: TaskId[] = [];
   readonly noted: { taskId: string; text: string }[] = [];
   readonly pullRequests = new Map<string, TaskId>();
+  readonly passedNotes = new Map<string, string>();
   stationId = StationId.of('none');
   lineId = LineId.of('none');
 
@@ -136,6 +143,33 @@ class FakeWork implements WorkPort {
           stationId: this.stationId,
         }
       : null;
+  }
+
+  async triggersOf(runIds: readonly RunId[]) {
+    return new Map(
+      runIds.flatMap((runId) => {
+        const taskId = runId.value.replace(/^review-of-/, '');
+
+        return runId.value.startsWith('review-of-')
+          ? [
+              [
+                runId.value,
+                {
+                  kind: 'hand-over' as const,
+                  runId: RunId.of(`run-of-${taskId}`),
+                  stationId: this.stationId,
+                },
+              ] as const,
+            ]
+          : [];
+      }),
+    );
+  }
+
+  async passedNote(taskId: TaskId, runId: RunId) {
+    const text = this.passedNotes.get(`${taskId.value}:${runId.value}`);
+
+    return text === undefined ? null : { position: 3, text, at: AT };
   }
 
   async pushedHead(): Promise<string | null> {
@@ -174,6 +208,12 @@ let classifiedAs = 'missing-null-check';
 
 let classifiedType: 'codebase' | 'station' = 'codebase';
 
+let alsoClassifiedAs: readonly string[] = [];
+
+let sameMistakes: readonly SameMistake[] = [];
+
+const seenRequests: GroupingRequest[] = [];
+
 const searches: SearchRoute[] = [];
 
 const routes: RoutesPort = {
@@ -188,6 +228,7 @@ const routes: RoutesPort = {
 const grouper: CorrectionGrouperPort = {
   group: async (request) => {
     ordered.add(`${request.taskId.value}:${request.round}`);
+    seenRequests.push(request);
     if (behaviour === 'throws') {
       throw new Error('the assist session could not be read');
     }
@@ -210,13 +251,16 @@ const answered = (
   classifications: new Map(
     request.corrections.map((each) => [
       each.id,
-      patternClassification({
-        key: classifiedAs,
-        summary: 'Agents forget the null check on optional settings',
-        type: classifiedType,
-      }),
+      patternClassification(
+        [classifiedAs, ...alsoClassifiedAs].map((key) => ({
+          key,
+          summary: 'Agents forget the null check on optional settings',
+          type: classifiedType,
+        })),
+      ),
     ]),
   ),
+  sameMistakes,
   charge: reported({ amount: 0.01, currency: 'USD' }),
 });
 
@@ -729,6 +773,124 @@ describe('maintenance from corrections', () => {
     }
     expect((await spendOfTeam()).reserved).not.toContain(sessionOf(waiting));
     await eventually(async () => (await openPatternNotices()).length === 0);
+  });
+
+  it('records what a reviewing agent sent back as a correction of the run it reviewed', async () => {
+    const taskId = correctedTask();
+    const reviewing = RunId.of(`review-of-${taskId.value}`);
+    const review = { id: StationId.of(randomUUID()), name: 'Code Review' };
+    const maintained = lines.maintained ?? never();
+    lines.maintained = {
+      ...maintained,
+      stations: [...maintained.stations, review],
+    };
+    work.passedNotes.set(
+      `${taskId.value}:${reviewing.value}`,
+      'low: Hook and onInvalid are copied a third time. Share them.',
+    );
+    classifiedAs = 'copied-route-helpers';
+
+    try {
+      await recording.passed({
+        taskId,
+        runId: reviewing,
+        from: review.id,
+        to: work.stationId,
+        at: AT,
+      });
+      await grouped(taskId);
+    } finally {
+      lines.maintained = maintained;
+      classifiedAs = 'missing-null-check';
+    }
+
+    const recorded = (await corrections.ofTask(taskId)).map((each) => ({
+      source: each.source,
+      key: each.key,
+      author: each.author,
+      runId: each.runId.value,
+      stationId: each.stationId.value,
+      classified: each.classification?.verdict ?? null,
+    }));
+    expect(recorded).toEqual([
+      {
+        source: 'agent-review',
+        key: `agent-review:${reviewing.value}`,
+        author: null,
+        runId: `run-of-${taskId.value}`,
+        stationId: work.stationId.value,
+        classified: 'pattern',
+      },
+    ]);
+  });
+
+  it('folds patterns named as the same mistake and counts a correction toward each mistake it names', async () => {
+    const patterns = app.get<PatternRepository>(PATTERNS);
+    const line = LineId.of(lineId);
+    const vague = 'vague-not-found-error-message';
+    const cli = 'cli-errors-unlike-sibling-commands';
+    const usage = 'cli-usage-line-format';
+    const first = correctedTask();
+    const second = correctedTask();
+    const third = correctedTask();
+
+    try {
+      classifiedAs = vague;
+      await said(
+        first,
+        1,
+        team.owner.value,
+        'Say which incident was not found',
+      );
+      await grouped(first);
+
+      classifiedAs = cli;
+      alsoClassifiedAs = [usage];
+      await said(
+        second,
+        1,
+        team.owner.value,
+        'Print "error: incident 999 not found", and one usage line',
+      );
+      await grouped(second);
+
+      classifiedAs = vague;
+      alsoClassifiedAs = [];
+      sameMistakes = [{ key: cli, into: vague }];
+      seenRequests.length = 0;
+      await said(third, 1, team.owner.value, 'A bare "not found" again');
+      await grouped(third);
+    } finally {
+      classifiedAs = 'missing-null-check';
+      alsoClassifiedAs = [];
+      sameMistakes = [];
+    }
+
+    const last = itemAt(seenRequests, seenRequests.length - 1);
+    const known = last?.patterns.find((each) => each.key === cli);
+    expect(known?.examples.map((each) => each.text)).toEqual([
+      'Print "error: incident 999 not found", and one usage line',
+    ]);
+
+    const kept = await patterns.withKey(line, 'corrections', vague);
+    expect(kept?.tally).toEqual({ seen: 3, tasks: 3 });
+    expect(kept?.state).toBe('surfaced');
+    expect(await patterns.withKey(line, 'corrections', cli)).toBeNull();
+    expect(
+      (await patterns.withKey(line, 'corrections', usage))?.members.map(
+        (each) => each.taskId.value,
+      ),
+    ).toEqual([second.value]);
+    const named = await corrections.ofTask(second);
+    expect(named.map((each) => each.classification)).toEqual([
+      {
+        verdict: 'pattern',
+        patterns: [
+          expect.objectContaining({ key: cli }),
+          expect.objectContaining({ key: usage }),
+        ],
+      },
+    ]);
   });
 
   it('reserves each grouping session before it orders it and stops at the monthly cap', async () => {
