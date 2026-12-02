@@ -1,4 +1,5 @@
 import type { Page } from '@shared-kernel/application/dto/page.dto';
+import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { PageRequest } from '@work/application/dto/page.dto';
@@ -6,7 +7,6 @@ import type { AttachmentSummary } from '@work/application/ports/attachment-reade
 import type { OpenAsk } from '@work/domain/services/conversation-audience';
 import type { Progress } from '@work/domain/value-objects/progress';
 import type { TaskOriginKind } from '@work/domain/value-objects/task-origin.vo';
-import type { TaskSearch } from '@work/domain/value-objects/task-search.vo';
 
 export interface TaskNoteSummary {
   readonly position: number;
@@ -77,11 +77,11 @@ interface TaskRunNotStartedSummary {
 }
 
 export type TaskListing =
-  | { readonly state: 'board'; readonly search: TaskSearch | null }
+  | { readonly state: 'board'; readonly search: SearchWords | null }
   | {
       readonly state: 'completed-station';
       readonly lineId: string | null;
-      readonly search: TaskSearch | null;
+      readonly search: SearchWords | null;
       readonly page: PageRequest;
     };
 

@@ -429,6 +429,25 @@ describe('maintenance from corrections', () => {
     );
     expect(notice.link).toBe(`insights?tab=patterns&pattern=${surfaced.id}`);
 
+    const searched = async (search: string) =>
+      bodyOf<{ id: string; lineId: string; summary: string }[]>(
+        await served(app)
+          .get(
+            `/api/teams/${team.teamId.value}/maintenance/patterns?search=${encodeURIComponent(search)}`,
+          )
+          .set(TEST_USER_HEADER, team.owner.value)
+          .expect(200),
+      );
+    expect(await searched('NULL check settings')).toEqual([
+      {
+        id: surfaced.id,
+        lineId: work.lineId.value,
+        summary: 'Agents forget the null check on optional settings',
+        state: 'surfaced',
+      },
+    ]);
+    expect(await searched('null deploy')).toEqual([]);
+
     const filed = bodyOf<DetailBody>(
       await served(app)
         .post(

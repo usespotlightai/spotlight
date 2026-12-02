@@ -208,6 +208,19 @@ describe('the team’s memory', () => {
     }
   });
 
+  it('finds the memories whose text holds each word of a search, in any case', async () => {
+    const found = await listing(
+      `?search=${encodeURIComponent('UPLOADS queue')}`,
+    );
+
+    expect(found.map((each) => each.body)).toEqual([
+      'Uploads retry in the request, not from a queue.',
+    ]);
+    expect(
+      await listing(`?search=${encodeURIComponent('uploads nowhere')}`),
+    ).toEqual([]);
+  });
+
   it('corrects a memory with a new one, retiring the old and linking the two', async () => {
     const old = bodyOf<MemoryBody>(
       await writing({

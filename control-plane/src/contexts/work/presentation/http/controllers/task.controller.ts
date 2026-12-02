@@ -224,10 +224,18 @@ export class TaskController {
     operationId: 'listTeamRuns',
     summary: 'The runs of the team, across its stations, newest first',
   })
+  @ApiQuery({
+    name: 'search',
+    required: false,
+    type: String,
+    description:
+      'Only the runs whose task title holds each word, in any case, or whose id begins with it. At most 200 characters',
+  })
   @ApiPageQuery()
   @ApiOkResponse({ type: TeamRunPageResponseDto })
   async teamRuns(
     @Param('teamId') teamId: string,
+    @Query('search') search: string | undefined,
     @Query('before') before: string | undefined,
     @Query('limit') limit: string | undefined,
     @CurrentUser() user: AuthenticatedUser,
@@ -235,7 +243,14 @@ export class TaskController {
     const runs = await this.queryBus.execute<
       ListTeamRunsQuery,
       Page<TeamRunDto>
-    >(new ListTeamRunsQuery(teamId, user.id, pageRequestOf(before, limit)));
+    >(
+      new ListTeamRunsQuery(
+        teamId,
+        user.id,
+        pageRequestOf(before, limit),
+        search ?? null,
+      ),
+    );
 
     return mapPage(runs, (each) => TaskRunHttpMapper.teamToResponse(each));
   }

@@ -7,6 +7,7 @@ import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.clie
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { after, pageOf } from '@platform/persistence/drizzle/keyset';
 import { cursorOf } from '@platform/persistence/drizzle/page-cursor';
+import { holdsEachWord } from '@platform/persistence/drizzle/word-search';
 import {
   RUN_PROGRESS,
   type RunProgressPort,
@@ -14,6 +15,7 @@ import {
 import type { Page } from '@shared-kernel/application/dto/page.dto';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -26,7 +28,6 @@ import type {
   TaskHoldSummary,
 } from '@work/application/ports/task-reader.port';
 import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
-import type { TaskSearch } from '@work/domain/value-objects/task-search.vo';
 import { progressOfCurrentRuns } from '@work/infrastructure/persistence/drizzle/readers/current-progress';
 import {
   attachmentsFor,
@@ -47,7 +48,6 @@ import {
   asc,
   desc,
   eq,
-  ilike,
   inArray,
   isNull,
   ne,
@@ -77,21 +77,8 @@ interface OpenHoldRow {
 
 type HoldPerson = TaskHoldSummary['by'];
 
-const LIKE_SPECIAL = /[\\%_]/g;
-
-const searchedFor = (search: TaskSearch | null): SQL | undefined =>
-  search
-    ? and(
-        ...search.words.map((word) => {
-          const pattern = `%${word.replace(LIKE_SPECIAL, '\\$&')}%`;
-
-          return or(
-            ilike(task.title, pattern),
-            ilike(task.description, pattern),
-          );
-        }),
-      )
-    : undefined;
+const searchedFor = (search: SearchWords | null): SQL | undefined =>
+  holdsEachWord(search, [task.title, task.description]);
 
 const holdOf = (
   row: OpenHoldRow | null,

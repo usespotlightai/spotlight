@@ -5,6 +5,7 @@ export interface MemoryListing {
   readonly stationId: string | null;
   readonly repository: string | null;
   readonly path: string | null;
+  readonly search: string | null;
 }
 
 export class ListTeamMemoriesQuery {

@@ -5345,6 +5345,13 @@ export type LineMaintenanceResponseDto = {
   patterns: Array<PatternFromCorrectionsResponseDto | PatternFromUsageResponseDto>;
 };
 
+export type PatternMatchResponseDto = {
+  id: string;
+  lineId: string;
+  summary: string;
+  state: PatternState;
+};
+
 export type TaskMaintenanceResponseDto = {
   /**
    * The pattern the task was filed to fix, when it was
@@ -18040,6 +18047,10 @@ export type ListTeamRunsData = {
      * At most this many, 50 by default, up to 200
      */
     limit?: number;
+    /**
+     * Only the runs whose task title holds each word, in any case, or whose id begins with it. At most 200 characters
+     */
+    search?: string;
   };
   url: '/teams/{teamId}/runs';
 };
@@ -18770,6 +18781,10 @@ export type ListChatsData = {
      * At most this many, 50 by default, up to 200
      */
     limit?: number;
+    /**
+     * Only the chats whose title holds each word, in any case. At most 200 characters
+     */
+    search?: string;
   };
   url: '/teams/{teamId}/chats';
 };
@@ -19419,6 +19434,37 @@ export type ListLinePatternsResponses = {
 
 export type ListLinePatternsResponse = ListLinePatternsResponses[keyof ListLinePatternsResponses];
 
+export type SearchTeamPatternsData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query: {
+    /**
+     * The words, in any case. At most 200 characters
+     */
+    search: string;
+  };
+  url: '/teams/{teamId}/maintenance/patterns';
+};
+
+export type SearchTeamPatternsErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+};
+
+export type SearchTeamPatternsResponses = {
+  200: Array<PatternMatchResponseDto>;
+};
+
+export type SearchTeamPatternsResponse = SearchTeamPatternsResponses[keyof SearchTeamPatternsResponses];
+
 export type ReadPatternData = {
   body?: never;
   path: {
@@ -19775,6 +19821,10 @@ export type ListTeamMemoriesData = {
     teamId: string;
   };
   query?: {
+    /**
+     * Only the memories whose text holds each word, in any case. At most 200 characters
+     */
+    search?: string;
     /**
      * Memories about paths beginning with this one
      */

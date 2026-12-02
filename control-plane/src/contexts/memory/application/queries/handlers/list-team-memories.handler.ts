@@ -19,6 +19,7 @@ import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-ha
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -45,6 +46,7 @@ const criteriaOf = (listing: MemoryListing): MemoryCriteria => {
   const lineId = textOf(listing.lineId);
   const stationId = textOf(listing.stationId);
   const repository = textOf(listing.repository);
+  const search = textOf(listing.search);
 
   return {
     status: parseMemoryStatus(listing.status ?? 'active'),
@@ -53,6 +55,7 @@ const criteriaOf = (listing: MemoryListing): MemoryCriteria => {
     stationId: nonEmpty(stationId) ? StationId.of(stationId) : null,
     repository: nonEmpty(repository) ? Repository.of(repository) : null,
     path: pathOf(listing.path),
+    search: nonEmpty(search) ? SearchWords.of(search) : null,
   };
 };
 

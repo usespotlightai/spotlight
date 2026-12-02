@@ -88,6 +88,13 @@ export class TeamMemoryController {
     type: String,
     description: 'Memories about paths beginning with this one',
   })
+  @ApiQuery({
+    name: 'search',
+    required: false,
+    type: String,
+    description:
+      'Only the memories whose text holds each word, in any case. At most 200 characters',
+  })
   @ApiOkResponse({ type: TeamMemoryResponseDto, isArray: true })
   @ApiNotFoundResponse({ description: 'No such team for this caller' })
   @ApiUnprocessableEntityResponse({
@@ -109,6 +116,7 @@ export class TeamMemoryController {
         stationId: optional(query.stationId),
         repository: optional(query.repository),
         path: optional(query.path),
+        search: optional(query.search),
       }),
     );
 

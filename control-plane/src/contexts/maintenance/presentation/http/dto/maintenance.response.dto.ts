@@ -10,6 +10,7 @@ import type {
   PatternFromCorrectionsDto,
   PatternFromUsageDetailDto,
   PatternFromUsageDto,
+  PatternMatchDto,
   PatternRouteDto,
   RateChangeDto,
   UsageFindingDto,
@@ -186,6 +187,27 @@ export class UsageFindingResponseDto {
     this.examples = finding.examples.map(
       (each) => new UsageExampleResponseDto(each),
     );
+  }
+}
+
+export class PatternMatchResponseDto {
+  @ApiProperty({ example: 'pattern_1' })
+  readonly id: string;
+
+  @ApiProperty({ example: 'line_1' })
+  readonly lineId: string;
+
+  @ApiProperty({ example: 'Agents forget the null check on optional settings' })
+  readonly summary: string;
+
+  @ApiProperty({ enum: PATTERN_STATES, enumName: 'PatternState' })
+  readonly state: PatternMatchDto['state'];
+
+  constructor(match: PatternMatchDto) {
+    this.id = match.id;
+    this.lineId = match.lineId;
+    this.summary = match.summary;
+    this.state = match.state;
   }
 }
 
