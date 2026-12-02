@@ -283,12 +283,11 @@ Check that the branch still merges into the branch it started from:
     git fetch origin
     git merge-tree --write-tree HEAD refs/spotlight/base-branch
 
-A conflict is a finding: pass the task back to Implementation to rebase it.
-This also applies when a message says that the pull request conflicts with
-its base. Do not rebase the branch yourself, and do not ask a person to rebase
-it. In your note to Implementation, name each conflicting file and say how to
-resolve it. Then hand the task over with
-\`spotlight handover --next implementation\`.
+A conflict is a finding, also when Spotlight tells you that the pull request
+conflicts with its base branch. Do not rebase the branch yourself, and do not
+ask a person to rebase it. Pass the task back to Implementation with
+\`spotlight handover --next implementation\`, and in your note name each
+conflicting file and say how to resolve it.
 
 Say in your note what you found, most serious first, each finding with its
 severity, or say plainly that you found nothing. Then end the note with this

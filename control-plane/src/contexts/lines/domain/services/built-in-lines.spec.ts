@@ -90,7 +90,9 @@ describe('the built-in Delivery line', () => {
   it('tells code review to send a conflict back to implementation rather than to a person', () => {
     const prompt = opening('code-review')?.agentPrompt?.value;
 
-    expect(prompt).toMatch(/do not ask a person to/);
+    expect(prompt).toContain('Do not rebase the branch yourself');
+    expect(prompt).toMatch(/do not\s+ask a person to rebase it/);
+    expect(prompt).toMatch(/name each\s+conflicting file/);
     expect(prompt).toContain('spotlight handover --next implementation');
   });
 
