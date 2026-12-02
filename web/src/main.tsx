@@ -24,7 +24,7 @@ import {
   persistOptions,
   storedJournals,
 } from '@/lib/query-cache';
-import { retryQuery } from '@/lib/query-retry';
+import { queryRetryDelay, retryQuery } from '@/lib/query-retry';
 import { withSentRequest } from '@/lib/request-failure';
 import { keepAppShell } from '@/lib/service-worker';
 import { reloadOnStaleBuild } from '@/lib/stale-build';
@@ -56,6 +56,7 @@ const queryClient = new QueryClient({
       staleTime: STALE_MS,
       gcTime: CACHE_MAX_AGE_MS,
       retry: retryQuery,
+      retryDelay: queryRetryDelay,
     },
   },
 });

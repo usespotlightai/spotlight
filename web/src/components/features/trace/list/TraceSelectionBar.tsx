@@ -19,7 +19,10 @@ export function TraceSelectionBar({
   }
 
   return (
-    <div className="-translate-x-1/2 absolute bottom-4 left-1/2 z-20 flex animate-in items-center gap-1 rounded-full border-[0.5px] border-border bg-popover px-2 py-1.5 shadow-overlay duration-150 fade-in slide-in-from-bottom-2 ease-out-quad">
+    <div
+      data-slot="trace-selection-bar"
+      className="-translate-x-1/2 absolute bottom-4 left-1/2 z-20 flex animate-in items-center gap-1 rounded-full border-[0.5px] border-border bg-popover px-2 py-1.5 shadow-overlay duration-150 fade-in slide-in-from-bottom-2 ease-out-quad"
+    >
       <span className="px-2 text-muted-foreground text-xs tabular-nums">
         {count} selected
       </span>

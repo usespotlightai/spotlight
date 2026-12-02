@@ -10,6 +10,7 @@ import { ShortcutSheet } from '@/components/shell/command/ShortcutSheet';
 import { WorkspaceContextMenu } from '@/components/shell/context-menu/WorkspaceContextMenu';
 import { AppSidebar } from '@/components/shell/layout/AppSidebar';
 import { DashboardLayout } from '@/components/shell/layout/DashboardLayout';
+import { StillTrying } from '@/components/shell/layout/StillTrying';
 import { AppTabStrip } from '@/components/shell/tabs/AppTabStrip';
 import { SplitDropZones } from '@/components/shell/tabs/SplitDropZones';
 import { TabDrag } from '@/components/shell/tabs/TabDrag';
@@ -175,6 +176,7 @@ export function Workspace({ pages }: WorkspaceProps) {
               </>
             ),
           }))}
+          notice={<StillTrying />}
         />
 
         {workspace.data && (
