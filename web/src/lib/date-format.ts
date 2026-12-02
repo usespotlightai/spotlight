@@ -22,7 +22,6 @@ export const formatDay = (day: string): string =>
     timeZone: 'UTC',
   });
 
-// A calendar month as the server gives it ("2026-12"), in words ("December 2026").
 export const formatMonth = (month: string): string =>
   formatDate(new Date(`${month}-01T00:00:00Z`), {
     month: 'long',
