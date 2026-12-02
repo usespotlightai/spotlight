@@ -114,25 +114,37 @@ describe('a pattern from corrections', () => {
 
     expect(watched.state).toBe('watching');
     expect(watched.filingBlock(NOW)).toBeNull();
-    expect(() => watched.filed(TASK_ROUTE, NOW)).toThrow(InvalidPatternError);
+    expect(() => watched.ensureFileable(NOW)).not.toThrow();
 
-    const forward = watched.broughtForward(at(1));
+    const filed = watched.filed(TASK_ROUTE, at(1));
 
-    expect(forward.state).toBe('surfaced');
-    expect(forward.surfacedAt).toEqual(at(1));
-    expect(kinds(forward)).toEqual([]);
-    expect(forward.filed(TASK_ROUTE, at(1)).state).toBe('filed');
+    expect(filed.state).toBe('filed');
+    expect(filed.surfacedAt).toEqual(at(1));
+    expect(kinds(filed)).toEqual(['pattern.settled']);
   });
 
-  it('brings forward only a watched pattern', () => {
+  it('lets a person ask for a station search while it is still watched, and keeps the claim', () => {
+    const watched = started(member('task_1'), true, 'station');
+
+    expect(watched.state).toBe('watching');
+
+    const claimed = watched.claimedForSearch(at(1));
+
+    expect(claimed.state).toBe('surfaced');
+    expect(claimed.surfacedAt).toEqual(at(1));
+    expect(claimed.filingBlock(at(1))).toBe('search-asked');
+    expect(kinds(claimed)).toEqual([]);
+    expect(claimed.filedToSearch(at(1), at(1)).state).toBe('fixing');
+  });
+
+  it('keeps when it surfaced, and files nothing once it is filed', () => {
     const ready = surfaced();
+    const surfacedAt = ready.surfacedAt;
+    const filed = ready.filed(TASK_ROUTE, at(1));
 
-    expect(ready.broughtForward(at(1))).toBe(ready);
-
-    const filed = ready.filed(TASK_ROUTE, NOW);
-
-    expect(filed.broughtForward(at(1))).toBe(filed);
+    expect(filed.surfacedAt).toEqual(surfacedAt);
     expect(filed.filingBlock(NOW)).toBe('not-waiting');
+    expect(() => filed.filed(TASK_ROUTE, at(2))).toThrow(InvalidPatternError);
   });
 
   it('takes each correction once', () => {
@@ -207,8 +219,10 @@ describe('a pattern from corrections', () => {
     expect(() => surfaced().claimedForSearch(NOW)).toThrow(InvalidPatternError);
   });
 
-  it('is filed only once it surfaced', () => {
-    expect(() => started().filed(TASK_ROUTE, NOW)).toThrow(InvalidPatternError);
+  it('is filed only once it surfaced, or while it is watched', () => {
+    expect(() =>
+      surfaced().dismissed(UserId.of('user_1'), NOW).filed(TASK_ROUTE, NOW),
+    ).toThrow(InvalidPatternError);
   });
 
   it('resolves after 30 quiet days of fixing', () => {
@@ -585,7 +599,7 @@ describe('a pattern from usage', () => {
 
     expect(watched.state).toBe('watching');
     expect(watched.filingBlock(NOW)).toBe('not-waiting');
-    expect(watched.broughtForward(NOW)).toBe(watched);
+    expect(() => watched.filed(TASK_ROUTE, NOW)).toThrow(InvalidPatternError);
   });
 
   it('surfaces with what the detector found, on a line that surfaces patterns', () => {

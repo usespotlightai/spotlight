@@ -119,10 +119,8 @@ export class PatternFiling {
   ): Promise<Pattern> {
     const filing = await this.transaction.inTransaction(
       async (): Promise<Filing> => {
-        const locked = await this.lockedOrUnknown(patternId);
-        const { line, onLine } = locked;
+        const { pattern, line, onLine } = await this.lockedOrUnknown(patternId);
         const now = this.clock.now();
-        const pattern = locked.pattern.broughtForward(now);
 
         pattern.ensureFileable(now);
 

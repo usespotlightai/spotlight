@@ -792,12 +792,6 @@ export class Pattern extends EventRecorder {
     return this.bringsForward ? null : this.waitingBlock(now);
   }
 
-  broughtForward(now: Date): Pattern {
-    return this.bringsForward
-      ? this.with({ state: 'surfaced', surfacedAt: now })
-      : this;
-  }
-
   private get bringsForward(): boolean {
     return (
       this.s.state === 'watching' && this.s.evidence.source === 'corrections'
@@ -816,7 +810,7 @@ export class Pattern extends EventRecorder {
   }
 
   ensureFileable(now: Date): void {
-    switch (this.waitingBlock(now)) {
+    switch (this.filingBlock(now)) {
       case 'not-waiting':
         throw new InvalidPatternError(
           `is filed only once it surfaced, and this one is ${this.s.state}`,
@@ -839,7 +833,7 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    return this.with({ searchClaimedAt: now });
+    return this.broughtForward(now).with({ searchClaimedAt: now });
   }
 
   claimReleased(claimedAt: Date): Pattern {
@@ -862,7 +856,13 @@ export class Pattern extends EventRecorder {
     this.ensureFileable(now);
     this.ensureRouteFits(route);
 
-    return this.settledFiled(route, now);
+    return this.broughtForward(now).settledFiled(route, now);
+  }
+
+  private broughtForward(now: Date): Pattern {
+    return this.bringsForward
+      ? this.with({ state: 'surfaced', surfacedAt: now })
+      : this;
   }
 
   private ensureRouteFits(route: PatternRoute): void {
