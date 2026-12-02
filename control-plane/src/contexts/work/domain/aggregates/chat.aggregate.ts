@@ -323,16 +323,12 @@ export class Chat extends EventRecorder {
     this.assertStarter(by);
 
     if (this.answeredWithNothingToDecide) {
-      return this.resolvedAs(at);
+      return this.resolvedKeepingItsWorkingCopy(at);
     }
 
     return this.unread ? this.with({ readAt: at }) : this;
   }
 
-  // The agent answered and the person owes nothing: no run is in progress,
-  // the agent took up every message, no proposal waits for a decision or
-  // its task, the chat waits on no pull request of its own, and the person
-  // did not reopen it after the agent's answer.
   private get answeredWithNothingToDecide(): boolean {
     const answeredAt = this.lastAcknowledgedAt;
 
@@ -807,6 +803,10 @@ export class Chat extends EventRecorder {
     return this.resolvedAt
       ? this.with({ resolvedAt: at, readAt: at })
       : this.resolvedAs(at);
+  }
+
+  private resolvedKeepingItsWorkingCopy(at: Date): Chat {
+    return this.with({ resolvedAt: at, readAt: at });
   }
 
   private resolvedAs(at: Date): Chat {

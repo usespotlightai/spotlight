@@ -187,8 +187,6 @@ const notedBySam = (
     suggestsClosing: false,
   });
 
-// As the control plane does: reading an answer that leaves nothing to decide
-// resolves the chat, unless the person reopened it after the answer.
 const answeredWithNothingToDecide = (chatId: string): boolean => {
   if (inboxStore().reopenedChats.includes(chatId)) {
     return false;

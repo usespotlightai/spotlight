@@ -1157,7 +1157,7 @@ describe('Chat', () => {
       );
     });
 
-    it('resolves once the person reads an answer that leaves nothing to decide', () => {
+    it('resolves once the person reads an answer that leaves nothing to decide, and keeps its working copy for a follow-up', () => {
       const answered = ended(working());
       answered.pullEvents();
 
@@ -1165,9 +1165,24 @@ describe('Chat', () => {
 
       expect(read.resolvedAt).toEqual(LATEST);
       expect(read.readAt).toEqual(LATEST);
-      expect(read.pullEvents()).toEqual([
-        new ChatResolved(read.id, read.workspaceId, LEON, LATEST),
-      ]);
+      expect(read.pullEvents()).toEqual([]);
+    });
+
+    it('takes a follow-up on a chat resolved on read without resolving or reopening it again', () => {
+      const answered = ended(working());
+      answered.pullEvents();
+      const read = answered.markRead(LEON, LATEST);
+      const followedUp = read.addMessage({
+        by: LEON,
+        body: ChatMessageBody.of('And what about jitter?'),
+        at: new Date('2026-09-15T12:00:00.000Z'),
+      });
+
+      expect(followedUp.resolvedAt).toBeNull();
+      expect(followedUp.keepsNoLiveWorkingCopy).toBe(false);
+      expect(followedUp.pullEvents().map((event) => event.constructor)).toEqual(
+        [ChatMessageSent],
+      );
     });
 
     it('keeps waiting for the person on read while a proposal is open', () => {
