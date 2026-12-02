@@ -1,6 +1,6 @@
 import type { TaskTraceResponseDto, TraceNodeResponseDto } from '@/lib/api';
 import { spentIn, spentOn } from '@/lib/inbox';
-import { HOOK_NAMES, shownStep } from '@/lib/journal-step';
+import { hookNameOf, shownStep } from '@/lib/journal-step';
 import { nonEmpty } from '@/lib/non-empty';
 
 export type Trace = TaskTraceResponseDto;
@@ -63,7 +63,7 @@ const spoken = (name: string): string => {
 
 const stepLabelOf = (step: NonNullable<TraceNode['step']>): string | null => {
   if (step.kind === 'hook') {
-    return HOOK_NAMES.get(step.text) ?? null;
+    return hookNameOf(step.text);
   }
 
   return step.kind === 'tool' ? shownStep(step).label : null;

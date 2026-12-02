@@ -235,4 +235,23 @@ describe('runCostOf', () => {
     expect(runCostOf({ known: false })).toBe('Cost unknown');
     expect(runCostOf(null)).toBeNull();
   });
+
+  it('names a currency other than dollars, and takes dollars when none is given', () => {
+    expect(
+      runCostOf({
+        known: true,
+        totalCost: 0.06,
+        meteredCost: null,
+        currency: 'EUR',
+      }),
+    ).toBe('0.06 EUR');
+    expect(
+      runCostOf({
+        known: true,
+        totalCost: 0.06,
+        meteredCost: null,
+        currency: null,
+      }),
+    ).toBe('$0.06');
+  });
 });
