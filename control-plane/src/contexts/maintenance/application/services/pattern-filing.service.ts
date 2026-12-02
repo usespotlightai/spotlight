@@ -11,6 +11,7 @@ import { UnknownPatternError } from '@maintenance/domain/exceptions/unknown-patt
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import {
+  listedCorrections,
   maintenanceBrief,
   maintenanceTitle,
   type TaskNames,
@@ -245,7 +246,10 @@ export class PatternFiling {
     const tasks = await Promise.all(
       [
         ...new Map(
-          corrections.map((each) => [each.taskId.value, each.taskId]),
+          listedCorrections(corrections).map((each) => [
+            each.taskId.value,
+            each.taskId,
+          ]),
         ).values(),
       ].map((taskId) => this.work.task(taskId)),
     );

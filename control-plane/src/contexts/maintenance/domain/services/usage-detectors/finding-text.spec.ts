@@ -16,10 +16,19 @@ describe('unwrapped', () => {
     ).toBe('Error: No such tool available: bash. Tool …');
   });
 
-  it('drops nested wrappers and a wrapper with attributes', () => {
+  it('drops the harness wrapper with attributes, one level only', () => {
     expect(
-      unwrapped('<result kind="x"><error>Not found</error></result>'),
-    ).toBe('Not found');
+      unwrapped(
+        '<tool_use_error kind="x"><error>Not found</error></tool_use_error>',
+      ),
+    ).toBe('<error>Not found</error>');
+  });
+
+  it('keeps any other tag that opens the text', () => {
+    expect(unwrapped('<html><body>502 Bad Gateway</body></html>')).toBe(
+      '<html><body>502 Bad Gateway</body></html>',
+    );
+    expect(unwrapped('<Foo> is not defined')).toBe('<Foo> is not defined');
   });
 
   it('keeps a tag inside the text', () => {

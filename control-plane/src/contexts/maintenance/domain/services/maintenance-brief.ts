@@ -19,6 +19,8 @@ const MAX_QUOTED = 600;
 
 const MAX_LISTED = 20;
 
+const MAX_NAME = 120;
+
 const fenceFor = (text: string): string => {
   const longest = Math.max(
     0,
@@ -49,10 +51,20 @@ const SOURCE_NAMES: Readonly<Record<CorrectionSource, string>> = {
   revert: 'A revert',
 };
 
-const taskOf = (taskId: TaskId, names: TaskNames): string => {
-  const name = names.get(taskId.value);
+const nameOf = (taskId: TaskId, names: TaskNames): string | null => {
+  const name = names.get(taskId.value)?.replace(/\s+/g, ' ').trim();
 
-  return nonEmpty(name) ? `task “${name}”` : 'a task';
+  if (!nonEmpty(name)) {
+    return null;
+  }
+
+  return name.length > MAX_NAME ? `${name.slice(0, MAX_NAME)} …` : name;
+};
+
+const taskOf = (taskId: TaskId, names: TaskNames): string => {
+  const name = nameOf(taskId, names);
+
+  return name === null ? 'a task' : `task “${name}”`;
 };
 
 interface Cited {
@@ -65,8 +77,8 @@ const forTheAgent = (cited: readonly Cited[], names: TaskNames): string => {
   const ids = [
     ...new Set(
       cited.map((each) => {
-        const name = names.get(each.taskId.value);
-        const task = nonEmpty(name) ? `“${name}”` : 'Task';
+        const name = nameOf(each.taskId, names);
+        const task = name === null ? 'Task' : `“${name}”`;
 
         return `- ${task}: task ${each.taskId.value}${each.runId ? `, run ${each.runId.value}` : ''}`;
       }),
@@ -168,12 +180,16 @@ export const usageMaintenanceBrief = (
   ].join('\n\n');
 };
 
+export const listedCorrections = (
+  corrections: readonly Correction[],
+): readonly Correction[] => corrections.slice(-MAX_LISTED);
+
 export const maintenanceBrief = (
   pattern: Pattern,
   corrections: readonly Correction[],
   names: TaskNames,
 ): string => {
-  const cited = corrections.slice(-MAX_LISTED);
+  const cited = listedCorrections(corrections);
 
   return [
     `People corrected the agents on this line ${pattern.tally.seen} times on ${pattern.tally.tasks} tasks for the same thing:`,
