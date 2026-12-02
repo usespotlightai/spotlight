@@ -35,6 +35,8 @@ export type Correction = CorrectionResponseDto;
 
 export type UsageFinding = UsageFindingResponseDto;
 
+export type UsageExample = UsageFinding['examples'][number];
+
 type UsageSettling = NonNullable<PatternFromUsageResponseDto['settling']>;
 
 export type PatternDecision = 'file' | 'dismiss';

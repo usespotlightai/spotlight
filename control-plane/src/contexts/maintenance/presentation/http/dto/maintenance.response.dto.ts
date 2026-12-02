@@ -233,10 +233,31 @@ export class UsageExampleResponseDto {
   @ApiProperty({ example: '$2.10, accepted' })
   readonly note: string;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example:
+      'FAIL test/db.test.ts > migrates an old db\nTestTimeoutError: Test timed out in 5000ms.',
+    description:
+      'What the run printed that shows the pattern, as plain text lines, such as why a check failed. None when the pattern quotes no output',
+  })
+  readonly output: string | null;
+
+  @ApiProperty({
+    type: String,
+    isArray: true,
+    example: ['test/db.test.ts > migrates an old db'],
+    description:
+      'The tests that failed in the run, as the test runner names them. Empty when the pattern is not about a failed check, or the output names no test',
+  })
+  readonly failedTests: string[];
+
   constructor(example: UsageFindingDto['examples'][number]) {
     this.runId = example.runId;
     this.beganAt = example.beganAt;
     this.note = example.note;
+    this.output = example.output;
+    this.failedTests = [...example.failedTests];
   }
 }
 

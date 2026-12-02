@@ -45,6 +45,8 @@ const findingOf = (finding: UsageFinding): UsageFindingDto => ({
     runId: each.runId.value,
     beganAt: each.beganAt.toISOString(),
     note: each.note,
+    output: each.output,
+    failedTests: [...(each.failedTests ?? [])],
   })),
 });
 

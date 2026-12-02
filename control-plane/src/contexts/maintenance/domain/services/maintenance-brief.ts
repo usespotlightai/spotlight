@@ -238,6 +238,9 @@ export const usageMaintenanceBrief = (
     ...revertedFixSection(revert),
     'The runs on this line show a usage pattern:',
     finding.summary,
+    ...(finding.proposal === null
+      ? []
+      : [`Proposed change: ${finding.proposal}`]),
     '## Evidence',
     finding.shownFacts
       .map((each) => `- ${each.label}: ${each.value}`)

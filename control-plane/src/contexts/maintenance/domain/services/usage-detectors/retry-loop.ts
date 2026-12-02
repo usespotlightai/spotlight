@@ -15,7 +15,6 @@ import {
 import {
   counted,
   cut,
-  DAY_FORMAT,
   medianOf,
 } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { moneyOf } from '@maintenance/domain/services/usage-detectors/money';
@@ -74,7 +73,6 @@ export const runLoopsOf = (
               runId: run.runId,
               taskId: run.taskId,
               beganAt: run.beganAt,
-              loopedAt: loop.at,
               tool: loop.tool,
               command: loop.command,
               input: loop.input,
@@ -136,7 +134,7 @@ const noteOf = (loop: LoopedToolCall): string => {
     ? ` and ${moneyOf(loop.cost.amount, loop.cost.currency)}`
     : '';
 
-  return `Called ${calledOf(loop)} ${counted(loop.longest, 'time', 'times')} in a row on ${DAY_FORMAT.format(loop.loopedAt)}, ${counted(loop.calls, 'call', 'calls')} in ${counted(loop.occurrences, 'loop', 'loops')}${cost}`;
+  return `Called ${calledOf(loop)} ${counted(loop.longest, 'time', 'times')} in a row, ${counted(loop.calls, 'call', 'calls')} in ${counted(loop.occurrences, 'loop', 'loops')}${cost}`;
 };
 
 const examplesOf = (loops: readonly LoopedToolCall[]): UsageExample[] =>
