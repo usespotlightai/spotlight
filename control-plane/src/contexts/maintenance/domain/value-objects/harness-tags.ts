@@ -3,7 +3,7 @@
 // tool's words, so text shown to people leaves them out. Only these names
 // are dropped: other markup in a tool's output, like Array<string> or
 // <stdin>, is part of what it said.
-export const HARNESS_TAG_NAMES = ['tool_use_error'] as const;
+const HARNESS_TAG_NAMES = ['tool_use_error'] as const;
 
 const HARNESS_TAG = new RegExp(
   `</?(?:${HARNESS_TAG_NAMES.join('|')})(?:\\s[^<>]*)?>`,
