@@ -295,6 +295,19 @@ describe('the checks after hand-over detector', () => {
     );
   });
 
+  it('ends the proposal on the cut mark, with no comma or full stop beside it, when a test name is cut', () => {
+    const name = `test/maintenance-events.test.ts > started_event_at migration > does not fire retroactively for active or past windows, ${'and more '.repeat(10)}`;
+    const output = ` FAIL  ${name}\nAssertionError: expected 1 to be 0`;
+    const finding = foundOn(
+      onTasks(['task_a', 'task_b', 'task_c'], { output }),
+    );
+
+    expect(finding.proposal).toContain(
+      'for active or past windows … Tests that fail on work',
+    );
+    expect(finding.proposal).not.toMatch(/, …|…\./u);
+  });
+
   it('proposes passing the check before hand-over when each task fails other tests', () => {
     const finding = foundOn(onTasks(['task_a', 'task_b', 'task_c']));
 

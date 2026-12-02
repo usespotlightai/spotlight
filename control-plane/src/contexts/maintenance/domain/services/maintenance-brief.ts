@@ -36,19 +36,24 @@ export const MAINTENANCE_AGENT_COMMANDS: readonly string[] = [
 /** The agent commands that the brief of a usage pattern has the agent run: none. */
 export const USAGE_MAINTENANCE_AGENT_COMMANDS: readonly string[] = [];
 
-const fenceFor = (text: string): string => {
-  const longest = Math.max(
-    0,
-    ...(text.match(/`+/g) ?? []).map((each) => each.length),
-  );
+const longestTicks = (text: string): number =>
+  Math.max(0, ...(text.match(/`+/g) ?? []).map((each) => each.length));
 
-  return '`'.repeat(Math.max(3, longest + 1));
-};
+const fenceFor = (text: string): string =>
+  '`'.repeat(Math.max(3, longestTicks(text) + 1));
 
 const fenced = (shown: string): string => {
   const fence = fenceFor(shown);
 
   return `${fence}text\n${shown}\n${fence}`;
+};
+
+const codeSpanOf = (text: string): string => {
+  const flat = text.replace(/\s*[\r\n]+\s*/g, ' ');
+  const ticks = '`'.repeat(longestTicks(flat) + 1);
+  const padded = /^`|`$/.test(flat) ? ` ${flat} ` : flat;
+
+  return `${ticks}${padded}${ticks}`;
 };
 
 const quoted = (text: string): string =>
@@ -242,7 +247,8 @@ export const usageMaintenanceBrief = (
       ? []
       : [`Proposed change: ${finding.proposal}`]),
     '## Evidence',
-    finding.shownFacts
+    finding
+      .factsNaming(codeSpanOf)
       .map((each) => `- ${each.label}: ${each.value}`)
       .join('\n'),
     ...(finding.examples.length > 0

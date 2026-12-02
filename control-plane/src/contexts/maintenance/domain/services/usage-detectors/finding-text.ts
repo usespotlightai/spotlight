@@ -1,5 +1,20 @@
-export const cut = (text: string, most: number): string =>
-  text.length > most ? `${text.slice(0, most - 2)} …` : text;
+const CUT_MARK = ' …';
+
+/** Cuts a text to at most `most` characters, marked with an ellipsis; the punctuation the cut leaves at the end goes, so the mark never follows a comma. */
+export const cut = (text: string, most: number): string => {
+  if (text.length <= most) {
+    return text;
+  }
+
+  const kept = text.slice(0, most - CUT_MARK.length);
+  const ended = kept.replace(/[\s,;:.]+$/u, '');
+
+  return `${ended.length > 0 ? ended : kept}${CUT_MARK}`;
+};
+
+/** Ends a sentence with a full stop, unless it ends in one already or in the mark of a cut text. */
+export const sentence = (text: string): string =>
+  /[.!?…]$/u.test(text) ? text : `${text}.`;
 
 /** A count with its noun in the singular or the plural, as in "1 task" or "3 tasks". */
 export const counted = (count: number, one: string, many: string): string =>
