@@ -47,6 +47,7 @@ import { measuredUsageRow } from './support/run-usages';
 import { aDispatch, outcomeOf, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
+import { insertedTaskWithoutEvents } from './support/tasks';
 import { type CreatedTeam, createTeam } from './support/team';
 
 const ADMIN_TOKEN = `admin.${randomUUID()}`;
@@ -206,25 +207,6 @@ const readingFirst = (): HarnessEvent[] => [
   searching('s1', 'UserService'),
   printed('s1', 'api/src/services/user.ts:3: export class UserService'),
 ];
-
-// The runs of this test have run facts but no run records. Add their tasks
-// without events: when insights projects the opening of a task, it builds the
-// run facts of the task again from its run records and deletes these facts.
-const taskAt = async (): Promise<string> => {
-  const id = randomUUID();
-
-  await db.insert(schema.task).values({
-    id,
-    branch: `feat/test-${id}`,
-    openedFrom: 'person',
-    workspaceId: team.workspaceId.value,
-    stationId: team.stationId.value,
-    title: 'Add a route',
-    createdById: team.owner.value,
-  });
-
-  return id;
-};
 
 const ranTask = async (input: {
   taskId: string;
@@ -402,7 +384,9 @@ beforeAll(async () => {
     `wasted-order-${randomUUID().slice(0, 8)}`,
   );
   lineId = team.line.id.value;
-  taskIds = [await taskAt(), await taskAt(), await taskAt(), await taskAt()];
+  taskIds = await Promise.all(
+    [1, 2, 3, 4].map(() => insertedTaskWithoutEvents(db, team)),
+  );
   stationId = randomUUID();
   await db
     .update(schema.station)
