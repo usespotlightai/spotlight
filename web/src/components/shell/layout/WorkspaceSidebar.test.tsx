@@ -36,7 +36,7 @@ const renderSidebar = () =>
   );
 
 describe('WorkspaceSidebar', () => {
-  it('counts in the badge everything unread, as the items count it', () => {
+  it('counts in the badge everything unread, as the items count it, and says the count is of new things', () => {
     inbox.mockReturnValue([
       { unread: true, unreadCount: 4 },
       { unread: false, unreadCount: 0 },
@@ -45,9 +45,10 @@ describe('WorkspaceSidebar', () => {
 
     renderSidebar();
 
-    expect(
-      screen.getByRole('link', { name: /^Inbox\s*5 unread$/ }),
-    ).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: /^Inbox\s*5 new$/ });
+
+    expect(link).toHaveTextContent(/5 new$/);
+    expect(link).not.toHaveTextContent('unread');
   });
 
   it('shows no badge while nothing is unread', () => {
