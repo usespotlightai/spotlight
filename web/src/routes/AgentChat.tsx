@@ -18,6 +18,7 @@ import { useChat } from '@/hooks/api/useChat';
 import { useChatJournal } from '@/hooks/api/useChatJournal';
 import { useChatRefresh } from '@/hooks/api/useChatRefresh';
 import { useMarkChatReadOnView } from '@/hooks/api/useMarkChatReadOnView';
+import type { RunJournals } from '@/hooks/api/useRunJournals';
 import { useAgentChatTrail } from '@/hooks/useAgentChatTrail';
 import { notFound } from '@/lib/error';
 import { JournalDemandContext } from '@/lib/journal-demand';
@@ -62,6 +63,23 @@ function ChatNotLoaded({
         />
       </div>
     </div>
+  );
+}
+
+function RepliesLost({ journal }: { journal: RunJournals }) {
+  if (!failed(journal) && !journal.someLost) {
+    return null;
+  }
+
+  return (
+    <CouldNotLoad
+      what={
+        failed(journal) ? 'The agent’s replies' : 'Some of the agent’s replies'
+      }
+      retrying={journal.isFetching}
+      onRetry={journal.refetch}
+      className="mt-6"
+    />
   );
 }
 
@@ -125,20 +143,7 @@ export function AgentChat() {
             chat={chat}
             journals={journal.data ?? []}
             runs={journal.demand.runs}
-            notice={
-              (failed(journal) || journal.someLost) && (
-                <CouldNotLoad
-                  what={
-                    failed(journal)
-                      ? 'The agent’s replies'
-                      : 'Some of the agent’s replies'
-                  }
-                  retrying={journal.isFetching}
-                  onRetry={journal.refetch}
-                  className="mt-6"
-                />
-              )
-            }
+            notice={<RepliesLost journal={journal} />}
             footer={
               <ChatComposer
                 key={chat.id}
