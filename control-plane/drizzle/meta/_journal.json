@@ -323,6 +323,13 @@
       "when": 1796218075440,
       "tag": "20261202132755_backfill_context_overflowed",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796226129564,
+      "tag": "20261202154209_clean_stored_tool_use_errors",
+      "breakpoints": true
     }
   ]
 }
