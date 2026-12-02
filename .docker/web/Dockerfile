@@ -8,7 +8,6 @@ ARG NPM_VERSION
 RUN npm install -g npm@${NPM_VERSION}
 WORKDIR /app
 COPY web/package.json web/package-lock.json ./
-# The stamp lets the dev entrypoint tell a stale node_modules volume from this one.
 RUN npm ci && sha256sum package-lock.json | cut -d' ' -f1 > node_modules/.spotlight-lockfile.sha256
 
 FROM node:${NODE_VERSION} AS build

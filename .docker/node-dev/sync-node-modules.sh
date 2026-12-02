@@ -1,10 +1,10 @@
 #!/bin/sh
-# Dev only. In compose, node_modules is a named volume. Docker fills a named
-# volume from the image only while it is empty, so after a rebuild the volume
-# keeps the packages it had and new dependencies never reach the container.
-# Reinstall whenever the bind-mounted package-lock.json differs from the one
-# the volume was last installed from, then run the container's command.
 set -eu
+
+if [ ! -f package-lock.json ]; then
+  echo "sync-node-modules: no package-lock.json in $(pwd); check that the package is mounted there" >&2
+  exit 1
+fi
 
 stamp=node_modules/.spotlight-lockfile.sha256
 want=$(sha256sum package-lock.json | cut -d' ' -f1)
