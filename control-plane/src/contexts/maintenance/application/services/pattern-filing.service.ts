@@ -10,7 +10,11 @@ import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-
 import { UnknownPatternError } from '@maintenance/domain/exceptions/unknown-pattern.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
-import { filingStationOf } from '@maintenance/domain/services/filing-station';
+import {
+  ensureFilesTask,
+  ensureTaskChangeFits,
+  filingStationOf,
+} from '@maintenance/domain/services/filing-station';
 import {
   maintenanceBrief,
   maintenanceTitle,
@@ -99,11 +103,7 @@ export class PatternFiling {
       throw new UnknownPatternError(patternId.value);
     }
 
-    if (pattern.filesTo !== 'task') {
-      throw new PatternNotRoutableError(
-        'only a pattern whose cause is in the code goes to a task',
-      );
-    }
+    ensureFilesTask(pattern.filesTo);
 
     return {
       ...(await this.briefOf(pattern)),
@@ -124,11 +124,7 @@ export class PatternFiling {
 
         pattern.ensureFileable(now);
 
-        if (pattern.filesTo !== 'task' && edits(edit)) {
-          throw new PatternNotRoutableError(
-            'only a task can be changed before it is filed',
-          );
-        }
+        ensureTaskChangeFits(pattern.filesTo, edits(edit));
 
         switch (pattern.filesTo) {
           case 'task':

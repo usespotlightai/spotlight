@@ -1,5 +1,9 @@
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
-import { filingStationOf } from '@maintenance/domain/services/filing-station';
+import {
+  ensureFilesTask,
+  ensureTaskChangeFits,
+  filingStationOf,
+} from '@maintenance/domain/services/filing-station';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -33,5 +37,17 @@ describe('the station a maintenance task is filed at', () => {
     expect(() =>
       filingStationOf({ station: null, stations: [BUILD] }, null),
     ).toThrow(PatternNotRoutableError);
+  });
+});
+
+describe('changing a maintenance task before it is filed', () => {
+  it('is only for a pattern that goes to a task', () => {
+    expect(() => ensureFilesTask('task')).not.toThrow();
+    expect(() => ensureFilesTask('search')).toThrow(PatternNotRoutableError);
+    expect(() => ensureTaskChangeFits('task', true)).not.toThrow();
+    expect(() => ensureTaskChangeFits('team', false)).not.toThrow();
+    expect(() => ensureTaskChangeFits('team', true)).toThrow(
+      PatternNotRoutableError,
+    );
   });
 });
