@@ -508,6 +508,7 @@ export const failedBeforeTheAgent = (replay: Replay): Replay => {
     return built
       .confirm(run, FINGERPRINT, NOW)
       .recordRunEnd(run, endOf('failed', { failure: 'prepare: git fetch' }))
+      .recordReview(run, ChangeChecks.of([]), null, later(60_000))
       .measure(
         run,
         EntryMeasures.of({

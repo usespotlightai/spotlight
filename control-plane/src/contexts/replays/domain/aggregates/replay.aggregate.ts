@@ -652,7 +652,7 @@ export class Replay extends EventRecorder {
           (each.end.result === 'failed' &&
             each.tokens === null &&
             each.judging === null &&
-            each.checks === null),
+            (each.checks === null || each.checks.state === 'absent')),
       )
     );
   }
