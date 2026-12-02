@@ -61,12 +61,13 @@ export class FollowThrough implements PendingJobsPort {
   }
 
   // A search of the workspace came to its result: each pattern that went to one and whose search ended without a config change waits for the team again.
+  // A pattern a person changed meanwhile is left to them; the others still go back.
   async searchSettled(workspaceId: WorkspaceId): Promise<void> {
     for (const pattern of await this.patterns.fixingBySearch(workspaceId)) {
       const ended = await this.searchEnded(pattern);
 
       if (ended !== pattern) {
-        await this.patterns.save(ended);
+        await this.savedUnlessChanged(ended);
       }
     }
   }

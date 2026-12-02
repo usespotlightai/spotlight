@@ -113,6 +113,36 @@ describe('following maintenance through', () => {
     );
   });
 
+  it('sends the other patterns back when a person changed one while the search settled', async () => {
+    const changed = aSearchedPattern('pattern_changed', FIXED_AT);
+    const ended = aSearchedPattern('pattern_ended', FIXED_AT);
+    const saved: Pattern[] = [];
+    const following = new FollowThrough(
+      partial<PatternRepository>({
+        fixingBySearch: async () => [changed, ended],
+        save: async (pattern) => {
+          if (pattern.id.equals(changed.id)) {
+            throw new PatternVersionConflictError();
+          }
+          saved.push(pattern);
+        },
+      }),
+      partial<RecordCorrections>({}),
+      partial<WorkPort>({}),
+      partial<RoutesPort>({
+        progress: async () => ({ state: 'ended', reason: ENDED_BECAUSE }),
+      }),
+      { now: () => FIXED_AT, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+    );
+
+    await following.searchSettled(WorkspaceId.of('ws_1'));
+
+    expect(saved.map((each) => [each.id.value, each.state])).toEqual([
+      ['pattern_ended', 'surfaced'],
+    ]);
+  });
+
   it('keeps a pattern fixing while its search proposed a config change, or when no search holds it', async () => {
     const saved: Pattern[] = [];
 
