@@ -46,6 +46,18 @@ describe('a usage finding a detector makes', () => {
     ]);
   });
 
+  it('drops a fact that held only the wrapper, and still makes the finding', () => {
+    const finding = UsageFinding.found({
+      ...partsOf('Runs fail bash'),
+      facts: [
+        { label: 'Tool', value: 'bash' },
+        { label: 'Error', value: '<tool_use_error></tool_use_error>' },
+      ],
+    });
+
+    expect(finding.facts).toEqual([{ label: 'Tool', value: 'bash' }]);
+  });
+
   it('keeps its subject, which keys the pattern, as the tool gave it', () => {
     const finding = UsageFinding.found(partsOf(`Runs fail bash: ${WRAPPED}`));
 

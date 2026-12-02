@@ -309,10 +309,11 @@ export class UsageFinding implements UsageFindingParts {
     return UsageFinding.of({
       ...parts,
       summary: withoutHarnessTags(parts.summary),
-      facts: parts.facts.map((each) => ({
-        ...each,
-        value: withoutHarnessTags(each.value),
-      })),
+      facts: parts.facts.flatMap((each) => {
+        const value = withoutHarnessTags(each.value);
+
+        return value === '' ? [] : [{ ...each, value }];
+      }),
     });
   }
 
