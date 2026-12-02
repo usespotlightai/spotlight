@@ -552,6 +552,7 @@ describe('maintenance from corrections', () => {
       workspaceId: team.workspaceId,
       pullRequest: PULL_REQUEST,
       merged: true,
+      recordedAt: new Date(),
     });
     expect(
       (await linePatterns()).patterns.find((each) => each.id === surfaced.id)
@@ -568,6 +569,7 @@ describe('maintenance from corrections', () => {
       workspaceId: team.workspaceId,
       pullRequest: OTHER_PULL_REQUEST,
       merged: false,
+      recordedAt: new Date(),
     });
     const fixing = (await linePatterns()).patterns.find(
       (each) => each.id === surfaced.id,

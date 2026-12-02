@@ -421,6 +421,13 @@
       "when": 1796251025459,
       "tag": "20261202223705_task_proposal_replaced_by",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796252608885,
+      "tag": "20261202230328_pattern_config_fix_files",
+      "breakpoints": true
     }
   ]
 }
