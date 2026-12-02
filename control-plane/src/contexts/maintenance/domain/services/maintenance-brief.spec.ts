@@ -127,7 +127,11 @@ describe('the brief of a maintenance task', () => {
   });
 
   it('says one correction on one task in the singular', () => {
-    const brief = maintenanceBrief(PATTERN, [said('Check for null first')]);
+    const brief = maintenanceBrief(
+      PATTERN,
+      [said('Check for null first')],
+      new Map(),
+    );
 
     expect(brief).toContain(
       'People corrected the agents on this line 1 time on 1 task for the same thing:',
@@ -145,7 +149,11 @@ describe('the brief of a maintenance task', () => {
   });
 
   it('has the agent run each agent command it lists, and the runner check for them', () => {
-    const brief = maintenanceBrief(PATTERN, [said('Check for null first')]);
+    const brief = maintenanceBrief(
+      PATTERN,
+      [said('Check for null first')],
+      new Map(),
+    );
 
     expect(MAINTENANCE_AGENT_COMMANDS).toEqual(['maintenance check']);
     for (const command of MAINTENANCE_AGENT_COMMANDS) {
