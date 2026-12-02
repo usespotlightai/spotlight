@@ -107,6 +107,7 @@ export function NewChatComposer({
           slug={slug}
           value={repositories}
           onChange={chooseRepositories}
+          none="Choose repositories"
           className="h-6 w-auto pointer-coarse:h-9"
         />
       }
