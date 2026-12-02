@@ -6739,6 +6739,10 @@ export type ResolutionDeltasResponseDto = {
 
 export type TallyDeltasResponseDto = {
   /**
+   * Runs in the period before; with none there is nothing to compare with, and every change is null
+   */
+  runsBefore: number;
+  /**
    * Runs against the period before
    */
   runs: DeltaResponseDto | null;
