@@ -10,7 +10,6 @@ import type {
   TrailSpend,
   TrailTiming,
 } from '@runs/application/contracts/run-journal.contract';
-import { overflowedContext } from '@runs/domain/services/context-overflow';
 import type { CalledStep } from '@runs/domain/services/tool-attribution';
 import {
   type AgentActivity,
@@ -50,6 +49,7 @@ import {
   TRAIL_CUT,
   trailOutputOf,
 } from '@runs/infrastructure/journal/call-output';
+import { isContextOverflow } from '@runs/infrastructure/journal/context-overflow';
 import {
   controlPlaneFactsOf,
   journalEntryText,
@@ -121,10 +121,10 @@ const withoutUnreadableUsage = (event: HarnessEvent): HarnessEvent | null => {
   return null;
 };
 
-const overflowedOn = (ended: TurnEnded): boolean =>
+const overflowsContext = (ended: TurnEnded): boolean =>
   ended.stop === 'failed' &&
   typeof ended.error === 'string' &&
-  overflowedContext(ended.error);
+  isContextOverflow(ended.error);
 
 const USAGE_EVENTS: ReadonlySet<string> = new Set([
   'turn.ended',
@@ -587,7 +587,7 @@ export class JournalBuilder {
         break;
       case 'turn.ended':
         this.used(event.data.usage);
-        this.#contextOverflowed ||= overflowedOn(event.data);
+        this.#contextOverflowed ||= overflowsContext(event.data);
         break;
       case 'turn.started':
         this.turned(event.data, at);

@@ -1,4 +1,4 @@
-import { overflowedContext } from '@runs/domain/services/context-overflow';
+import { isContextOverflow } from '@runs/infrastructure/journal/context-overflow';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
@@ -13,7 +13,7 @@ describe('a harness error that says the context overflowed', () => {
     "This model's maximum context length is 128000 tokens. However, your messages resulted in 130512 tokens.",
     'Your input exceeds the context window of this model. Please adjust your input and try again.',
   ])('recognises %j', (error) => {
-    expect(overflowedContext(error)).toBe(true);
+    expect(isContextOverflow(error)).toBe(true);
   });
 
   it.each([
@@ -24,16 +24,16 @@ describe('a harness error that says the context overflowed', () => {
     'max_tokens',
     '',
   ])('does not take %j for an overflow', (error) => {
-    expect(overflowedContext(error)).toBe(false);
+    expect(isContextOverflow(error)).toBe(false);
   });
 
   it('does not take a long or multi-line text that only quotes the error', () => {
     expect(
-      overflowedContext(
+      isContextOverflow(
         'The agent wrote:\nI saw "Prompt is too long" in the logs yesterday.',
       ),
     ).toBe(false);
-    expect(overflowedContext(`${'x'.repeat(400)} Prompt is too long`)).toBe(
+    expect(isContextOverflow(`${'x'.repeat(400)} Prompt is too long`)).toBe(
       false,
     );
   });
@@ -44,7 +44,7 @@ describe('a harness error that says the context overflowed', () => {
         fc.stringMatching(/^[A-Za-z ]{0,40}: ?$/),
         fc.constantFrom('Prompt is too long', 'prompt is too long'),
         (prefix, error) => {
-          expect(overflowedContext(`${prefix}${error}`)).toBe(true);
+          expect(isContextOverflow(`${prefix}${error}`)).toBe(true);
         },
       ),
     );

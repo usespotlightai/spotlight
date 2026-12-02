@@ -57,7 +57,7 @@ const run = (
 
 // A run that died with "Prompt is too long": its last reading came before the read that overflowed it.
 const overflowed = (lastUse: number, hoursAgo: number): UsageRun => {
-  const each = run(lastUse, hoursAgo, { accepted: false });
+  const each = run(lastUse, hoursAgo, { accepted: null });
 
   return {
     ...each,
@@ -224,7 +224,7 @@ describe('the context pressure detector', () => {
       { label: 'Model', value: 'claude-sonnet-4-5' },
     ]);
     expect(finding?.examples[0].note).toBe(
-      'Overflowed its 200k token context window, not accepted',
+      'Overflowed its 200k token context window, not labelled',
     );
   });
 
@@ -240,8 +240,9 @@ describe('the context pressure detector', () => {
     expect(found(each)?.measure.value).toBe(60);
   });
 
-  it('reads only runs with a known context, as many as it measures', () => {
+  it('reads runs with a known context, and overflowed ones nobody labelled, as many as it measures', () => {
     expect(contextPressure.read.kept).toBe('context-known');
+    expect(contextPressure.read.unlabelled).toBe('kept-when-overflowed');
     expect(contextPressure.read.latest(30)).toBe(10);
   });
 

@@ -7,7 +7,7 @@ const CONTEXT_OVERFLOWED =
 // A harness error is one short line. Longer text, or text on more than one line, is not one: it may be the agent's own words quoting the error.
 const LONGEST_HARNESS_ERROR = 400;
 
-export const overflowedContext = (error: string): boolean =>
+export const isContextOverflow = (error: string): boolean =>
   error.length <= LONGEST_HARNESS_ERROR &&
   !error.includes('\n') &&
   CONTEXT_OVERFLOWED.test(error);
