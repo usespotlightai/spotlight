@@ -5,14 +5,13 @@ import {
   aSet,
   BY,
   candidateOf,
-  endOf,
+  failedBeforeTheAgent,
   LIVE_FINGERPRINT,
   LIVE_HASHES,
-  FINGERPRINT,
   later,
-  measuresOf,
   NOW,
   ranToEnd,
+  replayedAs,
   runIds,
   STATION,
   slots,
@@ -92,20 +91,8 @@ const stale = Candidate.live({
   at: NOW,
 });
 
-const failedToPrepare = (id: string, at: number, count = 3) => {
-  let replay = aBaseline(id, at, count).reserving(slots(count), runIds());
-
-  for (const position of slots(count)) {
-    const run = RunId.of(`replay_run_${position}`);
-
-    replay = replay
-      .confirm(run, FINGERPRINT, NOW)
-      .recordRunEnd(run, endOf('failed', { failure: 'prepare: git fetch' }))
-      .measure(run, measuresOf(null), later(61_000));
-  }
-
-  return replay;
-};
+const failedToPrepare = (id: string, at: number, count = 3) =>
+  failedBeforeTheAgent(aBaseline(id, at, count));
 
 describe('needsBaseline', () => {
   it('wants one when the set has none', () => {
@@ -149,6 +136,12 @@ describe('needsBaseline', () => {
     expect(failed.current).toBe('finished');
     expect(needsBaseline(aSet(2), [failed], SCORING, 1)).toBe(true);
     expect(baselineFor([failed], SCORING, aSet(2).runs, 1)).toBeNull();
+  });
+
+  it('keeps a baseline whose runs failed after the agent ran, so a failing config is not replayed afresh each time', () => {
+    const ran = replayedAs(aBaseline('replay_ran', 0), () => 'failed');
+
+    expect(needsBaseline(aSet(2), [ran], SCORING, 1)).toBe(false);
   });
 
   it('wants a new one once the live config runs or is scored differently from its baseline', () => {

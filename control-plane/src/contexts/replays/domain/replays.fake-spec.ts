@@ -499,6 +499,36 @@ export const REFERENCE_MET = JudgeVerdict.of({
   guidance: null,
 });
 
+export const failedBeforeTheAgent = (replay: Replay): Replay => {
+  const reserved = replay.reserving(slots(replay.entries.length), runIds());
+
+  return reserved.entries.reduce((built, entry) => {
+    const run = present(entry.run);
+
+    return built
+      .confirm(run, FINGERPRINT, NOW)
+      .recordRunEnd(run, endOf('failed', { failure: 'prepare: git fetch' }))
+      .measure(
+        run,
+        EntryMeasures.of({
+          ms: 1_000,
+          steps: 0,
+          changedLines: 0,
+          harnessCost: null,
+          metered: MeteredUse.NONE,
+          runSpent: ModelSpent.of([], 0),
+          tokens: {
+            input: null,
+            output: null,
+            cacheRead: null,
+            cacheWrite: null,
+          },
+        }),
+        later(61_000),
+      );
+  }, reserved);
+};
+
 export const replayedAs = (
   replay: Replay,
   outcomeOf: (original: string, repeat: number) => RunResult,

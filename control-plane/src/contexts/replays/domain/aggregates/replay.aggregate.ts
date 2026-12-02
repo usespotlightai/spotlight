@@ -650,6 +650,7 @@ export class Replay extends EventRecorder {
         (each) =>
           each.end === null ||
           (each.end.result === 'failed' &&
+            each.tokens === null &&
             each.judging === null &&
             each.checks === null),
       )
