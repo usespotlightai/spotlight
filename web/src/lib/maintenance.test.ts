@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
 import { patternOf, viewOf } from '@/lib/insights';
-import { patternIdOfLink, patternPath, rateChangeOf } from '@/lib/maintenance';
+import {
+  causeOf,
+  configFixUnappliedOf,
+  historyCheckOf,
+  patternIdOfLink,
+  patternPath,
+  rateChangeOf,
+  stateOf,
+} from '@/lib/maintenance';
+import {
+  FIXING_PATTERN_ID,
+  UNAPPLIED_FIX_PATTERN_ID,
+  patternRecords,
+} from '@/mocks/world/patterns';
 
 describe('pattern links', () => {
   it('opens a pattern beside the Patterns tab', () => {
@@ -31,6 +44,100 @@ describe('pattern links', () => {
     );
     expect(patternIdOfLink('insights?tab=cost&pattern=pattern_1')).toBeNull();
     expect(patternIdOfLink('lines/line_1/stations/station_1')).toBeNull();
+  });
+});
+
+describe('a fix that changed the station config', () => {
+  const fixing = () => patternRecords()[FIXING_PATTERN_ID].pattern;
+
+  it('does not read as fixed while the runs have not taken the new config', () => {
+    expect(
+      stateOf({
+        ...fixing(),
+        configFix: {
+          mergedAt: '2026-11-28T10:00:00.000Z',
+          unappliedAt: null,
+        },
+      }),
+    ).toBe('Fixed in the station config, waiting for runs on the new config');
+    expect(stateOf(fixing())).toBe('Fixed, watching for new corrections');
+  });
+
+  it('says why a waiting pattern came back once the runs did not take the new config', () => {
+    const unapplied = patternRecords()[UNAPPLIED_FIX_PATTERN_ID].pattern;
+
+    expect(configFixUnappliedOf(unapplied)).toContain(
+      'but the runs of the station still use the config from before it',
+    );
+    expect(configFixUnappliedOf(unapplied)).toContain(
+      'Apply it and dismiss the pattern, or file the pattern again.',
+    );
+    expect(configFixUnappliedOf(fixing())).toBeNull();
+  });
+
+  it('puts the cause in the station config, as its state does, whatever type the pattern was found as', () => {
+    const inCode = { ...fixing(), type: 'codebase' as const };
+
+    expect(causeOf(inCode)).toBe('In the code');
+    expect(
+      causeOf({
+        ...inCode,
+        configFix: {
+          mergedAt: '2026-11-28T10:00:00.000Z',
+          unappliedAt: null,
+        },
+      }),
+    ).toBe('In the station config');
+    expect(causeOf(patternRecords()[UNAPPLIED_FIX_PATTERN_ID].pattern)).toBe(
+      'In the station config',
+    );
+  });
+});
+
+describe('the history check of a pattern', () => {
+  const checked = (
+    historyCheck: Partial<{
+      caught: number;
+      missed: number;
+      tooWide: number;
+      notCheckable: number;
+    }>,
+  ) => {
+    const { pattern } = patternRecords()[FIXING_PATTERN_ID];
+
+    if (pattern.source !== 'corrections' || pattern.historyCheck === null) {
+      throw new Error('the fixing pattern has a history check');
+    }
+
+    return historyCheckOf({
+      ...pattern,
+      historyCheck: {
+        ...pattern.historyCheck,
+        caught: 0,
+        missed: 0,
+        tooWide: 0,
+        notCheckable: 0,
+        ...historyCheck,
+      },
+    });
+  };
+
+  it('says a check that could check no correction shows nothing about the fix', () => {
+    expect(checked({ notCheckable: 1 })).toBe(
+      'No correction could be checked (1 not checkable). This does not show that the fix works.',
+    );
+    expect(checked({})).toBe(
+      'No correction could be checked. This does not show that the fix works.',
+    );
+  });
+
+  it('counts the corrections it could not check beside the ones it did', () => {
+    expect(checked({ caught: 3, notCheckable: 1 })).toBe(
+      '3 caught, 0 missed, 0 too wide, 1 not checkable',
+    );
+    expect(checked({ caught: 2, missed: 1 })).toBe(
+      '2 caught, 1 missed, 0 too wide',
+    );
   });
 });
 

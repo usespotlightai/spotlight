@@ -19,6 +19,7 @@ import type {
   HookDecision,
 } from '@work/application/ports/lifecycle-hooks.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import { pullRequestChecks } from '@work/application/ports/pull-request-checks.fake-spec';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
 import {
   heldTurn,
@@ -268,6 +269,7 @@ const turning = (over: Turning = {}) => {
       { placementsAt: async () => [] },
       { runIdFor: async () => RunId.of('run_2') },
       clock,
+      pullRequestChecks(),
     ),
     runJournalReadings({ lastWordsIn: () => over.lastWords ?? null }),
     resumingWith(held.runs, dispatches),

@@ -4,6 +4,7 @@ import type {
   StoredPullRequestSummary,
 } from '@github/application/ports/pull-request-summary-reader.port';
 import { StoredPullRequestSummaries } from '@github/application/services/stored-pull-request-summaries.service';
+import { HeadCheckSuites } from '@github/domain/value-objects/head-check-suites.vo';
 import type { PullRequestStatus } from '@github/domain/value-objects/pull-request-state.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -31,6 +32,7 @@ const stored = (
   deletions: 3,
   changedFiles: 2,
   updatedAt: UPDATED_AT,
+  headChecks: null,
 });
 
 const summaryOf = (number: number, state: PullRequestStatus) => ({
@@ -43,6 +45,7 @@ const summaryOf = (number: number, state: PullRequestStatus) => ({
   deletions: 3,
   changedFiles: 2,
   updatedAt: UPDATED_AT,
+  checks: null,
 });
 
 const holding = (...stored: readonly StoredPullRequestSummary[]) => {
@@ -109,6 +112,33 @@ describe('StoredPullRequestSummaries', () => {
         urlOf(9),
       ]),
     ).resolves.toEqual([summaryOf(1, 'open')]);
+  });
+
+  it('gives what GitHub reported of the checks on the head while the pull request is open, and nothing once it merged', async () => {
+    const headChecks = HeadCheckSuites.first({
+      id: 7,
+      head: 'b0236dc6',
+      app: 'GitHub Actions',
+      conclusion: 'failure',
+      completedAt: UPDATED_AT,
+    });
+    const { reader } = holding(
+      { ...stored(1, 'open'), headChecks },
+      { ...stored(2, 'merged'), headChecks },
+    );
+
+    await expect(
+      new StoredPullRequestSummaries(reader).of(WORKSPACE, [
+        urlOf(1),
+        urlOf(2),
+      ]),
+    ).resolves.toEqual([
+      {
+        ...summaryOf(1, 'open'),
+        checks: { state: 'failing', failed: ['GitHub Actions'] },
+      },
+      summaryOf(2, 'merged'),
+    ]);
   });
 
   it('matches the repository whatever its case', async () => {

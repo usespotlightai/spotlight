@@ -353,6 +353,16 @@ export const runFact = pgTable(
         sql`${table.runId} collate "C"`,
       )
       .where(sql`${table.decidingAction} = 'sent-back'`),
+    index('run_fact_station_passed_idx')
+      .on(
+        table.workspaceId,
+        table.teamId,
+        table.lineId,
+        table.stationId,
+        table.passedAt,
+        sql`${table.runId} collate "C"`,
+      )
+      .where(sql`${table.passedTo} is not null`),
   ],
 );
 

@@ -2,6 +2,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -19,7 +20,6 @@ import {
 } from '@work/application/services/run-access.fake-spec';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import { deliveryLineOf } from '@work/domain/value-objects/line-map.fake-spec';
-import { TaskSearch } from '@work/domain/value-objects/task-search.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -347,7 +347,7 @@ describe('ListTasksHandler', () => {
     expect(tasks.listForTeam).toHaveBeenCalledWith(expect.anything(), {
       state: 'completed-station',
       lineId: null,
-      search: TaskSearch.of('better-sqlite3 scaffold'),
+      search: SearchWords.of('better-sqlite3 scaffold'),
       page: FIRST_PAGE,
     });
   });
@@ -357,7 +357,7 @@ describe('ListTasksHandler', () => {
       new ListTasksHandler(reader([]), seeing(), linesWhere()).execute(
         new ListTasksQuery('team_1', 'user_1', 'board', null, FIRST_PAGE, ' '),
       ),
-    ).rejects.toThrow('Task search must not be empty.');
+    ).rejects.toThrow('Search must not be empty.');
   });
 
   it('answers with an empty board rather than nothing', async () => {

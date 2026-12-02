@@ -15,6 +15,7 @@ import type { PullRequestRepository } from '@github/domain/repositories/pull-req
 import { retentionCutoff } from '@github/domain/services/pull-request-retention';
 import { lastMergedOf } from '@github/domain/services/revert-convention';
 import type { GitHubInstallation } from '@github/domain/value-objects/github-installation.vo';
+import type { CheckSuiteReport } from '@github/domain/value-objects/head-check-suites.vo';
 import type { PullRequestReview } from '@github/domain/value-objects/pull-request-review.vo';
 import type { PullRequestThread } from '@github/domain/value-objects/pull-request-thread.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -164,6 +165,20 @@ export class PullRequestSync {
     }
   }
 
+  async checkSuiteCompleted(
+    from: DeliveryOrigin,
+    pullRequest: string,
+    report: CheckSuiteReport,
+  ): Promise<void> {
+    const url = urlOf(pullRequest);
+
+    if (url) {
+      await this.changing(from, url, null, (known) =>
+        known.reportCheckSuite(report),
+      );
+    }
+  }
+
   async threadResolved(
     from: DeliveryOrigin,
     pullRequest: string,
@@ -204,7 +219,7 @@ export class PullRequestSync {
           return;
         }
 
-        const reverted = target.recordRevert(revert);
+        const reverted = target.recordRevert(revert, event.reason);
 
         if (reverted !== target) {
           await this.pullRequests.save(reverted);

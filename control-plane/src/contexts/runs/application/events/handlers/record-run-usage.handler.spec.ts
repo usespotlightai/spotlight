@@ -64,6 +64,7 @@ const recording = (
         calls: [],
         usageUnreadable: false,
         contextOverflowed: false,
+        workingCopyChangedLines: null,
       },
     ],
     ...journal,
@@ -191,6 +192,7 @@ describe('RecordRunUsage', () => {
           calls: [],
           usageUnreadable: true,
           contextOverflowed: false,
+          workingCopyChangedLines: null,
         },
       ],
     });

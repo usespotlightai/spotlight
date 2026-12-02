@@ -141,6 +141,7 @@ import {
 } from '@work/domain/value-objects/proposal-origin.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
+import { PullRequestChecks } from '@work/domain/value-objects/pull-request-checks.vo';
 import { PullRequestTitle } from '@work/domain/value-objects/pull-request-title.vo';
 import { PushedHead } from '@work/domain/value-objects/pushed-head.vo';
 import { Reaction } from '@work/domain/value-objects/reaction.vo';
@@ -169,7 +170,6 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
-import { TaskSearch } from '@work/domain/value-objects/task-search.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
@@ -229,6 +229,7 @@ export const WORK_PAYLOAD_TYPES = [
   NoteMove,
   ReviewedPullRequest,
   OwnedPullRequest,
+  PullRequestChecks,
   PushedHead,
   PullRequestTitle,
   CiSetup,
@@ -258,7 +259,6 @@ export const WORK_PAYLOAD_TYPES = [
   TaskRank,
   TaskOrigin,
   TaskRevision,
-  TaskSearch,
   TaskTitle,
   TeamMembers,
   TeamStanding,

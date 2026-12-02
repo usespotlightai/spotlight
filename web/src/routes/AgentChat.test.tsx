@@ -400,6 +400,25 @@ describe('AgentChat', () => {
   it('marks the chat read when it opens', () => {
     renderChat();
 
-    expect(markRead).toHaveBeenCalledWith({ slug: 'acme', chatId: 'chat_1' });
+    expect(markRead).toHaveBeenCalledWith({
+      slug: 'acme',
+      teamId: 'team_1',
+      chatId: 'chat_1',
+    });
+  });
+
+  it('marks the chat read again once the agent has answered, while it stays open', () => {
+    chat.mockReturnValue(planning({ progress: 'in-progress' }));
+    const shown = renderChat();
+    markRead.mockReset();
+
+    chat.mockReturnValue(planning({ progress: null }));
+    shown.rerender(page());
+
+    expect(markRead).toHaveBeenCalledWith({
+      slug: 'acme',
+      teamId: 'team_1',
+      chatId: 'chat_1',
+    });
   });
 });

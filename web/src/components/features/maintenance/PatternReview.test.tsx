@@ -57,6 +57,9 @@ const pattern = (
   lastSeenAt: '2026-11-27T10:00:00.000Z',
   surfacedAt: '2026-11-27T10:00:00.000Z',
   fixingSince: null,
+  searchEnd: null,
+  configFix: null,
+  fixRevert: null,
   dismissedUntil: null,
   route: null,
   filesTo: FILES_TO[over.type ?? 'codebase'],
@@ -86,6 +89,9 @@ const usage = (
   lastSeenAt: '2026-11-27T10:00:00.000Z',
   surfacedAt: '2026-11-27T11:00:00.000Z',
   fixingSince: null,
+  searchEnd: null,
+  configFix: null,
+  fixRevert: null,
   dismissedUntil: null,
   route: null,
   filesTo: 'search',
@@ -403,7 +409,7 @@ describe('PatternReview', () => {
     ).toBeInTheDocument();
   });
 
-  it('keeps the link it is given beside the decision', () => {
+  it('keeps the link it is given beside the decision, with filing as the one primary action', () => {
     found.data = {
       source: 'corrections',
       pattern: pattern({}),
@@ -412,16 +418,174 @@ describe('PatternReview', () => {
     };
     render(
       <MemoryRouter>
-        <PatternReview slug="acme" teamId="team_1" patternId="pattern_1">
-          <a href="/pattern">Open the pattern</a>
-        </PatternReview>
+        <PatternReview
+          slug="acme"
+          teamId="team_1"
+          patternId="pattern_1"
+          link={{ to: '/pattern', label: 'Open the pattern' }}
+        />
       </MemoryRouter>,
     );
 
     expect(
       screen.getByRole('link', { name: 'Open the pattern' }),
+    ).toHaveAttribute('data-variant', 'outline');
+    expect(screen.getByRole('button', { name: 'File a task' })).toHaveAttribute(
+      'data-variant',
+      'default',
+    );
+  });
+
+  const SEARCH_END = {
+    at: '2026-11-30T01:24:54.668Z',
+    reason:
+      'Spotlight did not replay the candidate: the search reached its ceiling first.',
+  };
+
+  it('leads with the link and offers searching again only as a secondary action once a search ended without a change', () => {
+    found.data = {
+      source: 'corrections',
+      pattern: pattern({ type: 'station', searchEnd: SEARCH_END }),
+      corrections: [correction],
+      filingBlock: null,
+    };
+    render(
+      <MemoryRouter>
+        <PatternReview
+          slug="acme"
+          teamId="team_1"
+          patternId="pattern_1"
+          link={{ to: '/pattern', label: 'Open the pattern' }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole('link', { name: 'Open the pattern' }),
+    ).toHaveAttribute('data-variant', 'default');
+    expect(
+      screen.getByRole('button', { name: 'Search the station again' }),
+    ).toHaveAttribute('data-variant', 'outline');
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveAttribute(
+      'data-variant',
+      'outline',
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Search the station' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/The last search of the station ended/),
+    ).not.toBeInTheDocument();
+  });
+
+  it('says in Insights why the last search ended and what to do instead', () => {
+    showing(pattern({ type: 'station', searchEnd: SEARCH_END }));
+
+    expect(
+      screen.getByText(
+        'The last search of the station ended without a config change: Spotlight did not replay the candidate: the search reached its ceiling first. Change the station config by hand, or dismiss the pattern.',
+      ),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'File a task' })).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Search the station again' }),
+    ).toHaveAttribute('data-variant', 'outline');
+  });
+
+  it('says that a merged fix did not change the station, and offers filing again only as a secondary action', () => {
+    showing(
+      pattern({
+        configFix: {
+          mergedAt: '2026-11-28T10:00:00.000Z',
+          unappliedAt: '2026-12-01T10:00:00.000Z',
+        },
+      }),
+    );
+
+    expect(
+      screen.getByText(
+        /^The fix merged on Nov 28 and changed the station config files, but the runs of the station still use the config from before it\. The change reaches the runs only when a person applies the Terraform of the line\./,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'File a task' })).toHaveAttribute(
+      'data-variant',
+      'outline',
+    );
+  });
+
+  const FIX_REVERT = {
+    at: '2026-12-02T03:34:50.000Z',
+    pullRequest: 'https://github.com/acme/api/pull/162',
+    number: 162,
+    reason: 'Raising the timeout hides slow tests instead of fixing them.',
+    fix: 'https://github.com/acme/api/pull/155',
+    fixNumber: 155,
+  };
+
+  it('says in Insights that the fix was reverted, why, and links the revert', () => {
+    showing(pattern({ fixRevert: FIX_REVERT }));
+
+    expect(screen.getByText(/The fix in/, { selector: 'p' })).toHaveTextContent(
+      'The fix in #155 was reverted in #162. The reason: Raising the timeout hides slow tests instead of fixing them. File a new task that removes the cause another way, or dismiss the pattern.',
+    );
+    expect(
+      screen.getByRole('link', { name: 'Pull request 155 in acme/api' }),
+    ).toHaveAttribute('href', FIX_REVERT.fix);
+    expect(
+      screen.getByRole('link', { name: 'Pull request 162 in acme/api' }),
+    ).toHaveAttribute('href', FIX_REVERT.pullRequest);
+    expect(
+      screen.getByRole('button', { name: 'File a new task' }),
+    ).toHaveAttribute('data-variant', 'outline');
+  });
+
+  it('says when the revert of the fix does not say why', () => {
+    showing(
+      pattern({
+        fixRevert: { ...FIX_REVERT, reason: null, fix: null, fixNumber: null },
+      }),
+    );
+
+    expect(
+      screen.getByText(/The fix was reverted in/, { selector: 'p' }),
+    ).toHaveTextContent(
+      'The fix was reverted in #162. The revert does not say why. File a new task that removes the cause another way, or dismiss the pattern.',
+    );
+  });
+
+  it('leads with the link of the notice once the fix was reverted, and offers the revert and a new task as secondary actions', () => {
+    found.data = {
+      source: 'corrections',
+      pattern: pattern({ fixRevert: FIX_REVERT }),
+      corrections: [correction],
+      filingBlock: null,
+    };
+    render(
+      <MemoryRouter>
+        <PatternReview
+          slug="acme"
+          teamId="team_1"
+          patternId="pattern_1"
+          link={{ to: '/pattern', label: 'Open the pattern' }}
+          externalLink={{
+            url: FIX_REVERT.pullRequest,
+            label: 'Open the revert',
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole('link', { name: 'Open the pattern' }),
+    ).toHaveAttribute('data-variant', 'default');
+    expect(
+      screen.getByRole('link', { name: 'Open the revert' }),
+    ).toHaveAttribute('data-variant', 'outline');
+    expect(
+      screen.getByRole('button', { name: 'File a new task' }),
+    ).toHaveAttribute('data-variant', 'outline');
+    expect(
+      screen.queryByText(/The fix was reverted in/),
+    ).not.toBeInTheDocument();
   });
 
   it('links a filed pattern to its maintenance task and offers no choice', () => {

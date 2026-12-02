@@ -240,7 +240,7 @@ describe('GitHubWebhookProvider', () => {
     });
   });
 
-  it('names the checks that failed, with the failed step and the end of the log', async () => {
+  it('names the checks that failed, with the failed step and the end of the log, and says what to do with a failure outside the change', async () => {
     expect(
       (
         await readOne({
@@ -267,6 +267,7 @@ describe('GitHubWebhookProvider', () => {
         'Failed: web / build, gitleaks / secret scan.',
         '**web / build** failed at the step "React Doctor". The end of its log:',
         '```text\nsrc/routes/AgentChat.tsx:32\n##[error]Process completed with exit code 1.\n```',
+        'If a failure is outside the change of this task, for example a flaky test, do not change code for it. Say that the failure is outside the change, name the failed test, and ask a person to re-run the checks.',
       ].join('\n\n'),
     });
   });

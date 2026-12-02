@@ -145,7 +145,6 @@ export interface InboxItemSummary {
   readonly runId: string | null;
   readonly stoppableByYou: boolean;
   readonly unread: boolean;
-  readonly briefing: string | null;
   readonly failure: InboxFailure | null;
   readonly lastNote: InboxNote | null;
   readonly conversationId: string | null;
@@ -165,6 +164,9 @@ export interface InboxFoldedVisit {
 }
 
 export interface InboxItemView extends InboxItemSummary {
+  // The briefing of the station that opened the conversation. Only the item
+  // opened carries it: the list never shows it (QA R6-48).
+  readonly briefing: string | null;
   readonly notes: readonly InboxNote[];
   readonly folded: readonly InboxFoldedVisit[];
 }

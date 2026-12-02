@@ -70,6 +70,7 @@ const line = {
       effort: 'high',
       agentPrompt: '## Role\n\n- Sort the queue\n- Ask when unsure',
       kind: 'work',
+      ends: true,
       skills: ['our-migrations', 'grafana-dashboards'],
       tools: [
         {
@@ -601,6 +602,59 @@ describe('Station', () => {
         ['Completed', '/w/acme/team/team_1/runs/run_3'],
         ['Failed', '/w/acme/team/team_1/runs/run_2'],
       ]);
+    });
+
+    it('says the number counts runs of the task, and the pull requests are the task’s', () => {
+      outcomes.mockReturnValue({
+        ...OUTCOMES,
+        groups: [
+          {
+            ...OUTCOMES.groups[0],
+            runs: [
+              { ...run('run_3', 'completed'), pullRequestState: 'merged' },
+            ],
+          },
+        ],
+      });
+
+      renderAt('station_2');
+
+      const row = screen
+        .getByRole('list', { name: 'Recent runs' })
+        .querySelector('li');
+
+      expect(row).toHaveTextContent('Run on task1');
+      expect(row).toHaveTextContent('Task’s pull requestsAll merged');
+      expect(row).not.toHaveTextContent('Run number');
+    });
+
+    it('explains the run and pull request columns in their headings', () => {
+      renderAt('station_2');
+
+      const hintOf = (label: string) =>
+        [...document.querySelectorAll('[data-slot="nested-headings"] > div')]
+          .find((cell) => cell.textContent === label)
+          ?.querySelector('[aria-describedby]');
+
+      expect(hintOf('Run on task')).toHaveAccessibleDescription(
+        'Which run of the task at this station this is. 1 is the first run of the task here.',
+      );
+      expect(hintOf('Task’s pull requests')).toHaveAccessibleDescription(
+        /A dash shows that the task has no pull request\.$/,
+      );
+    });
+
+    it('shows a dash for a task with no pull request', () => {
+      outcomes.mockReturnValue({
+        ...OUTCOMES,
+        groups: [{ ...OUTCOMES.groups[0], runs: [run('run_3', 'completed')] }],
+      });
+
+      renderAt('station_2');
+
+      expect(
+        screen.getByRole('list', { name: 'Recent runs' }).querySelector('li'),
+      ).toHaveTextContent('Task’s pull requests–');
     });
 
     it('links to all the station’s runs in Insights', () => {

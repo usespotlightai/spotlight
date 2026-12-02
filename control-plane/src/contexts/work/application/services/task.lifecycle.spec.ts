@@ -13,6 +13,7 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { pullRequestChecks } from '@work/application/ports/pull-request-checks.fake-spec';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { handedToRun } from '@work/application/services/handed-to-run';
@@ -358,7 +359,7 @@ const servicesOf = (world: World) => {
 
   return {
     dispatch,
-    routing: new RunRouting(placements, dispatch, clock),
+    routing: new RunRouting(placements, dispatch, clock, pullRequestChecks()),
     resuming: new LineResuming(placements, facts, dispatch, clock),
   };
 };

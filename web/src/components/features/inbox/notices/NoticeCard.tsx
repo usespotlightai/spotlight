@@ -56,11 +56,13 @@ export function NoticeCard({ slug, notice }: NoticeCardProps) {
       )}
 
       {patternId !== null && patternTeamId !== null ? (
-        <PatternReview slug={slug} teamId={patternTeamId} patternId={patternId}>
-          <ButtonLink to={noticeLinkPath(slug, notice)}>
-            {notice.linkLabel}
-          </ButtonLink>
-        </PatternReview>
+        <PatternReview
+          slug={slug}
+          teamId={patternTeamId}
+          patternId={patternId}
+          link={{ to: noticeLinkPath(slug, notice), label: notice.linkLabel }}
+          externalLink={notice.externalLink}
+        />
       ) : (
         <NoticeLinks slug={slug} notice={notice} />
       )}

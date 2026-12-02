@@ -2,6 +2,7 @@ import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
@@ -16,8 +17,13 @@ import {
   type StationSpec,
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
+import {
+  PullRequestChecks,
+  type PullRequestChecksState,
+} from '@work/domain/value-objects/pull-request-checks.vo';
 import { ResolvedHandover } from '@work/domain/value-objects/resolved-handover.vo';
 import { RunResult } from '@work/domain/value-objects/run-result.vo';
+import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { describe, expect, it } from 'vitest';
 
 const station = (
@@ -399,5 +405,103 @@ describe('HandoverFor, for a run Spotlight refused to start', () => {
     expect(handover.kind === 'review' && handover.failure?.code).toBe(
       'refused',
     );
+  });
+});
+
+describe('HandoverFor.finishing, with the checks on the head of each pull request', () => {
+  const API = PullRequestUrl.of('https://github.com/acme/api/pull/61');
+  const WEB = PullRequestUrl.of('https://github.com/acme/web/pull/9');
+  const DONE = ResolvedHandover.done(
+    TaskNoteBody.of('Reviewed. Merges cleanly.'),
+    TaskNoteBody.of('Reviewed. Merges cleanly.'),
+  );
+  const checks = (
+    pullRequest: PullRequestUrl,
+    state: PullRequestChecksState,
+    failed: readonly string[] = [],
+  ) => PullRequestChecks.of({ pullRequest, state, failed });
+
+  it('lets a task finish while its checks pass, run or report nothing', () => {
+    for (const state of ['passing', 'pending', 'cancelled', 'none'] as const) {
+      expect(HandoverFor.finishing(DONE, [], [checks(API, state)])).toBe(DONE);
+    }
+  });
+
+  it('puts to a person a done hand-over while checks fail on the head, names them, and keeps the run’s own words', () => {
+    const handover = HandoverFor.finishing(
+      DONE,
+      [],
+      [checks(API, 'failing', ['api / test', 'api / lint'])],
+    );
+
+    expect(handover.kind).toBe('review');
+    expect(handover.body.value).toBe(
+      'The run handed over the task as done. Checks fail on the head of its pull request https://github.com/acme/api/pull/61 (api / test, api / lint), so the task did not finish. If the failure is outside the change, for example a flaky test, re-run the checks. Otherwise answer the task to have the station fix it.',
+    );
+    expect(handover.account?.value).toBe('Reviewed. Merges cleanly.');
+  });
+
+  it('names only the pull requests whose checks fail', () => {
+    const handover = HandoverFor.finishing(
+      DONE,
+      [],
+      [
+        checks(API, 'failing', ['api / test']),
+        checks(WEB, 'passing'),
+        checks(
+          PullRequestUrl.of('https://github.com/acme/docs/pull/3'),
+          'failing',
+        ),
+      ],
+    );
+
+    expect(handover.body.value).toContain(
+      'Checks fail on the heads of its pull requests https://github.com/acme/api/pull/61 (api / test), https://github.com/acme/docs/pull/3, so',
+    );
+    expect(handover.body.value).not.toContain(WEB.value);
+  });
+
+  it('puts to a person a done hand-over whose checks could not be read, with a button to close it', () => {
+    const handover = HandoverFor.finishing(
+      DONE,
+      [],
+      [checks(API, 'passing')],
+      [WEB],
+    );
+
+    expect(handover.kind).toBe('review');
+    expect(handover.body.value).toBe(
+      'The run handed over the task as done. Spotlight could not read the checks on the head of its pull request https://github.com/acme/web/pull/9, so the task did not finish. Look at the checks on GitHub: if they pass, close the task; otherwise answer it to have the station fix them.',
+    );
+    expect(ResolvedHandover.suggestsClosing(handover)).toBe(true);
+    expect(handover.account?.value).toBe('Reviewed. Merges cleanly.');
+  });
+
+  it('names failing checks first where others could not be read', () => {
+    expect(
+      HandoverFor.finishing(
+        DONE,
+        [],
+        [checks(API, 'failing', ['api / test'])],
+        [WEB],
+      ).body.value,
+    ).toContain('Checks fail on the head of its pull request');
+  });
+
+  it('leaves alone a hand-over that does not finish the task', () => {
+    const pass = ResolvedHandover.pass(
+      StationId.of('station_2'),
+      TaskNoteBody.of('Passed on.'),
+    );
+
+    expect(
+      HandoverFor.finishing(pass, [], [checks(API, 'failing', ['api / test'])]),
+    ).toBe(pass);
+  });
+
+  it('says first that a pull request was closed without merging', () => {
+    expect(
+      HandoverFor.finishing(DONE, [WEB], [checks(API, 'failing')]).body.value,
+    ).toContain('was closed without merging');
   });
 });

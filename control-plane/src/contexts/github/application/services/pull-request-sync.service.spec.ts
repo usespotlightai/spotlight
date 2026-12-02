@@ -165,6 +165,7 @@ class PullRequestsInMemory implements PullRequestRepository {
         closedAt: pullRequest.closedAt,
         updatedAt: pullRequest.updatedAt,
         reverts: pullRequest.reverts,
+        revertReason: pullRequest.revertReason,
         reviews: pullRequest.reviews,
         dismissedReviews: pullRequest.dismissedReviews,
         comments: pullRequest.comments,
@@ -172,7 +173,9 @@ class PullRequestsInMemory implements PullRequestRepository {
         botComments: pullRequest.botComments,
         threads: pullRequest.threads,
         revertedBy: pullRequest.revertedBy,
+        revertedBecause: pullRequest.revertedBecause,
         mergeable: pullRequest.mergeable,
+        headChecks: pullRequest.headChecks,
         version: pullRequest.version + 1,
       }),
     );
@@ -302,6 +305,26 @@ describe('PullRequestSync', () => {
     expect(pullRequests.rows.get(urlOf(7).value)?.comments).toEqual([1]);
   });
 
+  it('keeps what a completed check suite says of the head of a pull request it has, and nothing of one it does not', async () => {
+    const { service, pullRequests } = sync();
+    await service.updateDetails(FROM, snapshotOf(7));
+    const suite = {
+      id: 42,
+      head: 'a'.repeat(40),
+      app: 'GitHub Actions',
+      conclusion: 'failure',
+      completedAt: new Date('2026-11-30T22:11:59Z'),
+    };
+
+    await service.checkSuiteCompleted(FROM, urlOf(7).value, suite);
+    await service.checkSuiteCompleted(FROM, urlOf(8).value, suite);
+
+    expect(pullRequests.rows.get(urlOf(7).value)?.headChecks?.state).toBe(
+      'failing',
+    );
+    expect(pullRequests.rows.has(urlOf(8).value)).toBe(false);
+  });
+
   it('records a review thread resolved on a pull request it has', async () => {
     const { service, pullRequests } = sync();
     await service.updateDetails(FROM, snapshotOf(7));
@@ -343,11 +366,15 @@ describe('PullRequestSync', () => {
         urlOf(9),
         Repository.of('acme/api'),
         { kind: 'number', number: 7 },
+        'It broke the nightly build.',
         null,
       ),
     );
 
     expect(pullRequests.rows.get(urlOf(7).value)?.revertedBy).toEqual(urlOf(9));
+    expect(pullRequests.rows.get(urlOf(7).value)?.revertedBecause).toBe(
+      'It broke the nightly build.',
+    );
   });
 
   it('marks the last merged pull request of a reverted title reverted', async () => {
@@ -363,6 +390,7 @@ describe('PullRequestSync', () => {
         urlOf(9),
         Repository.of('acme/api'),
         { kind: 'title', title: 'Change 7' },
+        null,
         null,
       ),
     );

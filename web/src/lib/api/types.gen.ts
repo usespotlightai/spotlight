@@ -265,6 +265,10 @@ export type StationResponseDto = {
    * The stations this one may pass a task on to
    */
   passesTo: Array<string>;
+  /**
+   * Whether a run here may hand its task over as done: the end of the line. A run at any other station passes its task on.
+   */
+  ends: boolean;
 };
 
 export type ReactionResponseDto = {
@@ -3500,10 +3504,6 @@ export type InboxItemResponseDto = {
    */
   firstUnread: InboxFirstUnreadResponseDto | null;
   /**
-   * The briefing of the station that opened this conversation
-   */
-  briefing: string | null;
-  /**
    * The failure this conversation is about, where it is about one
    */
   failure: InboxFailureResponseDto | null;
@@ -3772,10 +3772,6 @@ export type InboxItemViewResponseDto = {
    */
   firstUnread: InboxFirstUnreadResponseDto | null;
   /**
-   * The briefing of the station that opened this conversation
-   */
-  briefing: string | null;
-  /**
    * The failure this conversation is about, where it is about one
    */
   failure: InboxFailureResponseDto | null;
@@ -3783,6 +3779,10 @@ export type InboxItemViewResponseDto = {
    * The newest note of the conversation
    */
   lastNote: NoteResponseDto | null;
+  /**
+   * The briefing of the station that opened this conversation. Only the item opened carries it, not the inbox list
+   */
+  briefing: string | null;
   /**
    * Every note of the conversation, oldest first
    */
@@ -4360,6 +4360,17 @@ export type SendMessageRequestDto = {
   draftGeneration?: number | null;
 };
 
+export type TaskPullRequestChecksResponseDto = {
+  /**
+   * Where the check suites that completed on the head commit stand: failing once any failed, cancelled when one was cancelled and none failed, passing once all that completed passed, or none while none completed since the last push. A suite that still runs is not counted.
+   */
+  state: 'passing' | 'pending' | 'failing' | 'cancelled' | 'none';
+  /**
+   * The checks that failed on the head commit, such as api / test, or the app of a failed check suite whose checks GitHub did not name, such as GitHub Actions
+   */
+  failed: Array<string>;
+};
+
 export type TaskPullRequestResponseDto = {
   url: string;
   /**
@@ -4385,6 +4396,10 @@ export type TaskPullRequestResponseDto = {
    * When the pull request last changed on GitHub
    */
   updatedAt: string | null;
+  /**
+   * What GitHub last reported of the checks on the head commit, from the check suites that completed on it, while the pull request is open. Null once it is merged or closed, and until GitHub reports a check suite on it.
+   */
+  checks: TaskPullRequestChecksResponseDto | null;
 };
 
 export type TaskRunResponseDto = {
@@ -5003,6 +5018,40 @@ export type PatternType = 'codebase' | 'station' | 'process' | 'memory';
 
 export type PatternState = 'watching' | 'surfaced' | 'filed' | 'fixing' | 'resolved' | 'dismissed';
 
+export type PatternSearchEndResponseDto = {
+  at: string;
+  reason: string;
+};
+
+export type PatternConfigFixResponseDto = {
+  /**
+   * When the fix merged
+   */
+  mergedAt: string;
+  /**
+   * When Spotlight found that the runs of the station still used the config from before the fix. Null while Spotlight still checks
+   */
+  unappliedAt: string | null;
+};
+
+export type PatternFixRevertResponseDto = {
+  at: string;
+  /**
+   * The pull request that reverted the fix
+   */
+  pullRequest: string;
+  number: number | null;
+  /**
+   * Why, as the description of the revert says, when it says more than what it reverts
+   */
+  reason: string | null;
+  /**
+   * The merged pull request of the fix that was reverted, when Spotlight knows it
+   */
+  fix: string | null;
+  fixNumber: number | null;
+};
+
 /**
  * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about
  */
@@ -5080,6 +5129,18 @@ export type PatternFromCorrectionsResponseDto = {
   lastSeenAt: string;
   surfacedAt: string | null;
   fixingSince: string | null;
+  /**
+   * When and why the last station search of the pattern ended without a config change, while the pattern waits for the team
+   */
+  searchEnd: PatternSearchEndResponseDto | null;
+  /**
+   * A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team
+   */
+  configFix: PatternConfigFixResponseDto | null;
+  /**
+   * When and how a person reverted the merged fix of the task the pattern was filed to, while the pattern waits for the team
+   */
+  fixRevert: PatternFixRevertResponseDto | null;
   dismissedUntil: string | null;
   /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
@@ -5090,17 +5151,17 @@ export type PatternFromCorrectionsResponseDto = {
    */
   filesTo: PatternRouteKind;
   /**
-   * People corrected the agents for the same thing
+   * People or reviewing agents corrected the agents for the same thing
    */
   source: 'corrections';
   historyCheck: HistoryCheckResponseDto | null;
   /**
-   * How often people corrected this in the 30 days before the fix against since, per run at its stations
+   * How often people or reviewing agents corrected this in the 30 days before the fix against since, per run at its stations
    */
   fix: CorrectionRateChangeResponseDto | null;
 };
 
-export type CorrectionSource = 'message' | 'sent-back' | 'held' | 'review-comment' | 'push' | 'revert';
+export type CorrectionSource = 'message' | 'sent-back' | 'held' | 'review-comment' | 'push' | 'revert' | 'agent-review';
 
 /**
  * What the history check found for it
@@ -5246,6 +5307,18 @@ export type PatternFromUsageResponseDto = {
   lastSeenAt: string;
   surfacedAt: string | null;
   fixingSince: string | null;
+  /**
+   * When and why the last station search of the pattern ended without a config change, while the pattern waits for the team
+   */
+  searchEnd: PatternSearchEndResponseDto | null;
+  /**
+   * A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team
+   */
+  configFix: PatternConfigFixResponseDto | null;
+  /**
+   * When and how a person reverted the merged fix of the task the pattern was filed to, while the pattern waits for the team
+   */
+  fixRevert: PatternFixRevertResponseDto | null;
   dismissedUntil: string | null;
   /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
@@ -5351,6 +5424,13 @@ export type LineMaintenanceResponseDto = {
   correctionRate: CorrectionRateChangeResponseDto;
   measures: MaintenanceMeasuresResponseDto;
   patterns: Array<PatternFromCorrectionsResponseDto | PatternFromUsageResponseDto>;
+};
+
+export type PatternMatchResponseDto = {
+  id: string;
+  lineId: string;
+  summary: string;
+  state: PatternState;
 };
 
 export type TaskMaintenanceResponseDto = {
@@ -6742,6 +6822,10 @@ export type ResolutionDeltasResponseDto = {
 };
 
 export type TallyDeltasResponseDto = {
+  /**
+   * Runs in the period before; with none there is nothing to compare with, and every change is null
+   */
+  runsBefore: number;
   /**
    * Runs against the period before
    */
@@ -8300,9 +8384,9 @@ export type ChangeDifferenceResponseDto = {
 
 export type ChangeMeasureOutcomeResponseDto = {
   /**
-   * Person messages on the task per run between the run end and the decision on it, the share of runs sent back or held as wrong, or the cost per accepted run. Lower is better for each
+   * Person messages on the task per run between the run end and the decision on it, the share of runs sent back or held as wrong, the cost per accepted run, the share of runs that asked a person, or the run time in milliseconds from the start of a run to its end, with any wait for an answer. Lower is better for each. An outcome closed before a measure was added has none for it
    */
-  measure: 'follow-ups-per-run' | 'sent-back-or-held-rate' | 'cost-per-accepted-run';
+  measure: 'follow-ups-per-run' | 'sent-back-or-held-rate' | 'cost-per-accepted-run' | 'asked-a-person-rate' | 'run-time';
   /**
    * The measure over the runs before the change; none where no run counts for it
    */
@@ -8320,11 +8404,15 @@ export type ChangeMeasureOutcomeResponseDto = {
    */
   verdict: 'better' | 'worse' | 'no-clear-difference' | null;
   /**
+   * Why the measure has no verdict: fewer than 10 counted runs before or after the change, costs in different currencies, no accepted run to price on one side, or a newer change that took effect before the window was full. None where it has a verdict
+   */
+  uncompared: 'few-runs-before' | 'few-runs-after' | 'mixed-currencies' | 'no-accepted-run' | 'superseded' | null;
+  /**
    * The currency of a cost; none for the other measures
    */
   currency: string | null;
   /**
-   * Runs before the change that count for the measure, at most the last 30
+   * Runs the change is compared with that count for the measure, at most the last 30
    */
   runsBefore: number;
   /**
@@ -8369,6 +8457,10 @@ export type ConfigChangeOutcomeResponseDto = {
    * When the window closed or a newer change superseded it; none while it collects
    */
   closedAt: string | null;
+  /**
+   * The runs the runs after the change are compared with: the last 30 runs on the config before the change, or, where those are fewer than 10 and the change brings back a config that ran earlier, the last 30 earlier runs on that config. None while it collects
+   */
+  baseline: 'previous-config' | 'restored-config' | null;
   /**
    * One outcome for each measure once the window is closed or superseded; none while it collects
    */
@@ -18048,6 +18140,10 @@ export type ListTeamRunsData = {
      * At most this many, 50 by default, up to 200
      */
     limit?: number;
+    /**
+     * Only the runs whose task title holds each word, in any case, or whose id begins with it. At most 200 characters
+     */
+    search?: string;
   };
   url: '/teams/{teamId}/runs';
 };
@@ -18813,6 +18909,10 @@ export type ListChatsData = {
      * At most this many, 50 by default, up to 200
      */
     limit?: number;
+    /**
+     * Only the chats whose title holds each word, in any case. At most 200 characters
+     */
+    search?: string;
   };
   url: '/teams/{teamId}/chats';
 };
@@ -19462,6 +19562,37 @@ export type ListLinePatternsResponses = {
 
 export type ListLinePatternsResponse = ListLinePatternsResponses[keyof ListLinePatternsResponses];
 
+export type SearchTeamPatternsData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query: {
+    /**
+     * The words, in any case. At most 200 characters
+     */
+    search: string;
+  };
+  url: '/teams/{teamId}/maintenance/patterns';
+};
+
+export type SearchTeamPatternsErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+};
+
+export type SearchTeamPatternsResponses = {
+  200: Array<PatternMatchResponseDto>;
+};
+
+export type SearchTeamPatternsResponse = SearchTeamPatternsResponses[keyof SearchTeamPatternsResponses];
+
 export type ReadPatternData = {
   body?: never;
   path: {
@@ -19819,6 +19950,14 @@ export type ListTeamMemoriesData = {
   };
   query?: {
     /**
+     * At most this many, the latest first, up to 200. All of them by default
+     */
+    limit?: number;
+    /**
+     * Only the memories whose text holds each word, in any case. At most 200 characters
+     */
+    search?: string;
+    /**
      * Memories about paths beginning with this one
      */
     path?: string;
@@ -19832,6 +19971,10 @@ export type ListTeamMemoriesData = {
 };
 
 export type ListTeamMemoriesErrors = {
+  /**
+   * A limit that is not a whole number above 0
+   */
+  400: unknown;
   /**
    * No valid session
    */

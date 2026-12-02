@@ -1,3 +1,4 @@
+import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -25,6 +26,13 @@ export interface PersonNote {
   readonly position: number;
   readonly voice: 'person' | 'world';
   readonly author: UserId | null;
+  readonly text: string;
+  readonly at: Date;
+}
+
+export interface HandoverNote {
+  readonly runId: RunId;
+  readonly position: number;
   readonly text: string;
   readonly at: Date;
 }
@@ -62,6 +70,12 @@ export interface WorkPort {
   ): Promise<PersonNote | null>;
 
   agentRunBefore(taskId: TaskId, at: Date): Promise<CorrectedRun | null>;
+
+  triggersOf(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, RunTrigger>>;
+
+  handoverNotes(runIds: readonly RunId[]): Promise<HandoverNote[]>;
 
   pushedHead(taskId: TaskId, repository: string): Promise<string | null>;
 

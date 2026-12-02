@@ -28,6 +28,7 @@ import {
   sliceFilter,
   sliceNamer,
   stationNamesOf,
+  outcomeChangesOf,
   tallyTiles,
   viewOf,
 } from '@/lib/insights';
@@ -616,6 +617,7 @@ describe('tallyTiles', () => {
       teamTally({}),
       { accepted: true, sentBack: false, merged: false },
       {
+        runsBefore: 8,
         runs: change(0.25),
         failed: change(-0.5, 'good'),
         resolutions: {
@@ -648,6 +650,83 @@ describe('tallyTiles', () => {
       tab: 'traces',
       filter: { resolution: 'accepted' },
     });
+  });
+});
+
+describe('tallyTiles with no runs before', () => {
+  it('says there were no runs before on every tile, rather than counting each up from 0', () => {
+    const tiles = tallyTiles(
+      teamTally({}),
+      { accepted: true, sentBack: true, merged: true },
+      {
+        runsBefore: 0,
+        runs: null,
+        failed: null,
+        resolutions: {
+          accepted: null,
+          sentBack: null,
+          movedOn: null,
+          failed: null,
+          other: null,
+        },
+        merged: null,
+        cost: null,
+        median: null,
+      },
+      [],
+    );
+
+    expect(tiles.map((tile) => tile.delta?.shown)).toEqual(
+      tiles.map(() => 'No runs before'),
+    );
+    expect(tiles.every((tile) => tile.delta?.tone === 'flat')).toBe(true);
+  });
+
+  it('still says a count went up from 0 when the period before had runs', () => {
+    const [runs] = tallyTiles(
+      teamTally({}),
+      { accepted: false, sentBack: false, merged: false },
+      {
+        runsBefore: 4,
+        runs: change(null),
+        failed: null,
+        resolutions: {
+          accepted: null,
+          sentBack: null,
+          movedOn: null,
+          failed: null,
+          other: null,
+        },
+        merged: null,
+        cost: null,
+        median: null,
+      },
+      [],
+    );
+
+    expect(runs.delta?.shown).toBe('Up from 0');
+  });
+
+  it('says there were no runs before on every outcome, as the run tiles do', () => {
+    const outcomes = outcomeChangesOf({
+      runsBefore: 0,
+      runs: null,
+      failed: null,
+      resolutions: {
+        accepted: null,
+        sentBack: null,
+        movedOn: null,
+        failed: null,
+        other: null,
+      },
+      merged: null,
+      cost: null,
+      median: null,
+    });
+
+    expect(Object.values(outcomes).map((delta) => delta?.shown)).toEqual(
+      Array.from({ length: 6 }, () => 'No runs before'),
+    );
   });
 });
 
