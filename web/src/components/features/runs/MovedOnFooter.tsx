@@ -90,7 +90,7 @@ export function MovedOnFooter({
             to={teamSectionPath(slug, teamId, 'agent')}
             className={TEXT_LINK}
           >
-            Ask the agent for more work
+            Ask the agent for a new task
           </Link>
         ) : (
           nonEmpty(taskId) && (

@@ -851,7 +851,7 @@ describe('Run', () => {
       ).toHaveAttribute('href', expect.stringMatching(/\/tasks\/task_1$/));
     });
 
-    it('says a run of a completed task is finished, and offers the agent for more work (QA R6-41)', () => {
+    it('says a run of a completed task is finished, and offers to ask the agent for a new task (QA R6-41)', () => {
       taskStation.mockReturnValue({
         ...idle,
         station: {
@@ -879,7 +879,7 @@ describe('Run', () => {
         ),
       ).toBeVisible();
       expect(
-        screen.getByRole('link', { name: 'Ask the agent for more work' }),
+        screen.getByRole('link', { name: 'Ask the agent for a new task' }),
       ).toHaveAttribute('href', expect.stringMatching(/\/agent$/));
       expect(
         screen.getByRole('textbox', { name: 'Message Implementation' }),

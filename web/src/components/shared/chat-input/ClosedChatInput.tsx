@@ -13,8 +13,6 @@ type ClosedChatInputProps = {
   onStop?: () => void;
 };
 
-// A text bar that takes no message says why, in sight rather than in a
-// tooltip, and offers what to do instead when there is something (QA R6-41).
 export function ClosedChatInput({
   slug,
   label,
