@@ -1,5 +1,10 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import {
+  queryOptions,
+  useQuery,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 
+import type { SharedQuery } from '@/hooks/api/sharedQuery';
 import { listTeamMemories, type TeamMemoryResponseDto } from '@/lib/api';
 import type { MemoryFilter } from '@/lib/memory';
 import { nonEmpty } from '@/lib/non-empty';
@@ -11,7 +16,31 @@ export const teamMemoryKeys = {
     [...teamMemoryKeys.forTeam(teamId), 'listed', filter] as const,
   one: (teamId: string | undefined, memoryId: string) =>
     [...teamMemoryKeys.forTeam(teamId), 'one', memoryId] as const,
+  searched: (teamId: string, search: string) =>
+    [...teamMemoryKeys.forTeam(teamId), 'search', search] as const,
 };
+
+const SEARCHED_AT_MOST = 5;
+
+// The team's active memories whose text holds each word of a search.
+export const searchedMemoriesQuery = (
+  teamId: string,
+  search: string,
+): SharedQuery<
+  TeamMemoryResponseDto[],
+  ReturnType<typeof teamMemoryKeys.searched>
+> =>
+  queryOptions({
+    queryKey: teamMemoryKeys.searched(teamId, search),
+    queryFn: async () => {
+      const { data } = await listTeamMemories({
+        path: { teamId },
+        query: { status: 'active', search },
+        throwOnError: true,
+      });
+      return data.slice(0, SEARCHED_AT_MOST);
+    },
+  });
 
 export function useTeamMemories(
   teamId: string | undefined,

@@ -18,6 +18,7 @@ import { nonEmpty } from '@/lib/non-empty';
 import { placed } from '@/lib/task';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
 import { pageOf } from '@/mocks/paging';
+import { searchHolds } from '@/mocks/search';
 import { perWorld, world } from '@/mocks/world';
 import { linkBlocks } from '@/mocks/world/blocking';
 import { notesBetween } from '@/mocks/world/folded-visits';
@@ -536,7 +537,15 @@ export const workHandlers: RequestHandler[] = [
   api.get('/editor-connections', () => json({ connected: false })),
 
   api.get('/teams/:teamId/runs', ({ params, request }) =>
-    json(pageOf(teamRunsOf(String(params.teamId)), request, (run) => run.id)),
+    json(
+      pageOf(
+        teamRunsOf(String(params.teamId)).filter((run) =>
+          searchHolds(request, run.taskTitle, run.id),
+        ),
+        request,
+        (run) => run.id,
+      ),
+    ),
   ),
 
   api.get('/teams/:teamId/runs/:runId', ({ params }) => {
