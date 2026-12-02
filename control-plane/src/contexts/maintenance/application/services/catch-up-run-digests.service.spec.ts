@@ -54,11 +54,15 @@ const caughtUp = (pages: readonly DigestedPage[], failing = false) => {
   };
 };
 
-const page = (next: string | null, digested = 0): DigestedPage => ({
+const page = (
+  next: string | null,
+  digested = 0,
+  { unreadable = 0, undigestible = 0 } = {},
+): DigestedPage => ({
   read: 100,
   digested,
-  unreadable: 0,
-  undigestible: 0,
+  unreadable,
+  undigestible,
   next,
 });
 
@@ -82,7 +86,19 @@ describe('catching up the run digests after a start', () => {
       { after: '100', limit: 100, until: STARTED },
       { after: '200', limit: 100, until: STARTED },
     ]);
-    expect(logged).toEqual([{ digested: 42 }]);
+    expect(logged).toEqual([{ digested: 42, unreadable: 0, undigestible: 0 }]);
+  });
+
+  it('counts the attempts it could not read or digest apart from the digested ones', async () => {
+    const { logged, job } = caughtUp([
+      page('100', 40, { unreadable: 7 }),
+      page(null, 3, { unreadable: 1, undigestible: 2 }),
+    ]);
+
+    await job.processDue();
+    await job.processDue();
+
+    expect(logged).toEqual([{ digested: 43, unreadable: 8, undigestible: 2 }]);
   });
 
   it('logs nothing when every attempt already had a current digest', async () => {

@@ -18,7 +18,7 @@ export class CatchUpRunDigests implements PendingJobsPort {
 
   #state: CatchUp | null = null;
 
-  #digested = 0;
+  #counts = { digested: 0, unreadable: 0, undigestible: 0 };
 
   readonly #startedAt: Date;
 
@@ -48,7 +48,11 @@ export class CatchUpRunDigests implements PendingJobsPort {
       limit: PAGE,
       until,
     });
-    this.#digested += page.digested + page.unreadable + page.undigestible;
+    this.#counts = {
+      digested: this.#counts.digested + page.digested,
+      unreadable: this.#counts.unreadable + page.unreadable,
+      undigestible: this.#counts.undigestible + page.undigestible,
+    };
 
     if (page.next !== null) {
       this.#state = { kind: 'reading', until, after: page.next };
@@ -57,10 +61,12 @@ export class CatchUpRunDigests implements PendingJobsPort {
 
     this.#state = { kind: 'done' };
 
-    if (this.#digested > 0) {
+    const { digested, unreadable, undigestible } = this.#counts;
+
+    if (digested + unreadable + undigestible > 0) {
       this.logger.info(
-        { digested: this.#digested },
-        'Digested the run attempts recorded before this start that had no current digest',
+        this.#counts,
+        'Caught up the run attempts recorded before this start that had no current digest',
       );
     }
   }
