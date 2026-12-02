@@ -134,7 +134,7 @@ describe('the brief of a maintenance task', () => {
     );
 
     expect(brief).toContain(
-      'People corrected the agents on this line 1 time on 1 task for the same thing:',
+      'The agents on this line were corrected 1 time on 1 task for the same thing:',
     );
   });
 
@@ -356,7 +356,7 @@ describe('the hypothesis of a station search for a pattern', () => {
 
   it('says what people keep correcting for a pattern from corrections', () => {
     expect(searchHypothesisOf(PATTERN)).toBe(
-      'People keep correcting the agents at this station for the same thing: Agents forget the null check on optional settings',
+      'The agents at this station keep being corrected for the same thing: Agents forget the null check on optional settings',
     );
   });
 });

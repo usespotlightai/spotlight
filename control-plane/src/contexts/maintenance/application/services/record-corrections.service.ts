@@ -1,6 +1,7 @@
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { PeoplePort } from '@maintenance/application/ports/people.port';
 import type {
+  CorrectedRun,
   CorrectedTask,
   PersonNote,
   WorkPort,
@@ -9,6 +10,7 @@ import { Correction } from '@maintenance/domain/aggregates/correction.aggregate'
 import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
+import { reviewedHandOverOf } from '@maintenance/domain/services/agent-review';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
@@ -18,6 +20,8 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -57,6 +61,14 @@ export interface PullRequestRevert {
   readonly pullRequest: string;
   readonly repository: string;
   readonly revertedBy: string;
+  readonly at: Date;
+}
+
+export interface StationPassBack {
+  readonly taskId: TaskId;
+  readonly runId: RunId;
+  readonly from: StationId;
+  readonly to: StationId;
   readonly at: Date;
 }
 
@@ -246,6 +258,51 @@ export class RecordCorrections {
     });
   }
 
+  async passed(pass: StationPassBack): Promise<void> {
+    const task = await this.work.task(pass.taskId);
+    const line = task && (await this.lines.line(task.lineId));
+
+    if (!task || !line) {
+      return;
+    }
+
+    const trigger = (await this.work.triggersOf([pass.runId])).get(
+      pass.runId.value,
+    );
+    const reviewed =
+      trigger &&
+      reviewedHandOverOf(
+        line.stations.map((each) => each.id),
+        pass,
+        trigger,
+      );
+
+    if (!reviewed) {
+      return;
+    }
+
+    const note = await this.work.passedNote(task.id, pass.runId);
+
+    if (!note || !nonEmpty(note.text.trim())) {
+      return;
+    }
+
+    await this.recordedOn(
+      task,
+      { runId: reviewed.runId, lineId: line.id, stationId: reviewed.stationId },
+      {
+        source: 'agent-review',
+        key: `agent-review:${pass.runId.value}`,
+        text: note.text,
+        place: null,
+        pair: null,
+        notePosition: note.position,
+        author: null,
+        at: note.at,
+      },
+    );
+  }
+
   async decided(taskId: TaskId): Promise<void> {
     const task = await this.work.task(taskId);
 
@@ -310,13 +367,19 @@ export class RecordCorrections {
     task: CorrectedTask,
     recorded: Recorded,
   ): Promise<void> {
-    if (await this.corrections.withKey(task.id, recorded.key)) {
-      return;
-    }
-
     const run = await this.work.agentRunBefore(task.id, recorded.at);
 
-    if (!run) {
+    if (run) {
+      await this.recordedOn(task, run, recorded);
+    }
+  }
+
+  private async recordedOn(
+    task: CorrectedTask,
+    run: CorrectedRun,
+    recorded: Recorded,
+  ): Promise<void> {
+    if (await this.corrections.withKey(task.id, recorded.key)) {
       return;
     }
 
