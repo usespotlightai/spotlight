@@ -1,12 +1,14 @@
 import type { DatabaseEnv, Env } from '@platform/config/env.schema';
+import {
+  guardConnections,
+  type PoolErrorHandler,
+} from '@platform/persistence/dropped-connections';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolConfig } from 'pg';
 
 export type DrizzleDatabase = NodePgDatabase;
-
-export type PoolErrorHandler = (error: Error) => void;
 
 const poolOptions = (
   env: DatabaseEnv,
@@ -18,22 +20,23 @@ const poolOptions = (
   idleTimeoutMillis: env.DATABASE_IDLE_TIMEOUT_MS,
 });
 
-export const logPoolErrorToStderr: PoolErrorHandler = (error) => {
+export const logPoolErrorToStderr: PoolErrorHandler = (error, dropped) => {
   process.stderr.write(
-    `${JSON.stringify({ level: 'error', msg: 'Database pool error', err: error.message })}\n`,
+    `${JSON.stringify({ level: 'warn', msg: 'Database connection dropped', err: error.message, ...dropped })}\n`,
   );
 };
 
 const logPoolError =
   (logger: LoggerPort): PoolErrorHandler =>
-  (error) =>
-    logger.error({ err: error }, 'Database pool error');
+  (error, dropped) =>
+    logger.warn({ err: error, ...dropped }, 'Database connection dropped');
 
 export const openPool = (
   env: DatabaseEnv,
   connectionString: string,
   onError: PoolErrorHandler,
-): Pool => new Pool(poolOptions(env, connectionString)).on('error', onError);
+): Pool =>
+  guardConnections(new Pool(poolOptions(env, connectionString)), onError);
 
 export const createPool = (env: Env, logger: LoggerPort): Pool =>
   openPool(env, env.DATABASE_URL, logPoolError(logger));

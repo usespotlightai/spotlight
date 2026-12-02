@@ -24,9 +24,11 @@ import {
   NOTE_HOLD_ENDS,
   NOTE_KINDS,
   NOTE_VOICES,
+  type NoteMoveDto,
   type NoteResumptionDto,
   type NoticeExternalLinkDto,
 } from '@work/application/dto/inbox.dto';
+import { MOVE_MAKER_NAMES } from '@work/application/dto/task-move.dto';
 import { PROGRESS_NAMES } from '@work/application/dto/task.dto';
 import { AttachmentResponseDto } from '@work/presentation/http/dto/attachment.response.dto';
 import { RunWaitingResponseDto } from '@work/presentation/http/dto/run-waiting.response.dto';
@@ -367,6 +369,52 @@ export class NoteResumptionResponseDto {
   }
 }
 
+export class NoteMoveResponseDto {
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Backlog',
+    description: 'The station the task moved to; null once it is gone',
+  })
+  readonly station: string | null;
+
+  @ApiProperty({
+    enum: MOVE_MAKER_NAMES,
+    example: 'person',
+    description:
+      'Who moved the task: the line, when something happened in the world, a run, or a person',
+  })
+  readonly by: NoteMoveDto['by'];
+
+  @ApiProperty({
+    type: InboxAuthorResponseDto,
+    nullable: true,
+    description: 'The person who moved the task, when a person did',
+  })
+  readonly person: InboxAuthorResponseDto | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Wrong image.',
+    description: 'The reason given for the move, where one was given',
+  })
+  readonly why: string | null;
+
+  constructor(move: NoteMoveDto) {
+    this.station = move.station;
+    this.by = move.by;
+    this.person = move.person
+      ? new InboxAuthorResponseDto(
+          move.person.id,
+          move.person.name,
+          move.person.image,
+        )
+      : null;
+    this.why = move.why;
+  }
+}
+
 export class NoteResponseDto {
   @ApiProperty({ example: 0 })
   readonly position: number;
@@ -484,6 +532,14 @@ export class NoteResponseDto {
   readonly resumption: NoteResumptionResponseDto | null;
 
   @ApiProperty({
+    type: NoteMoveResponseDto,
+    nullable: true,
+    description:
+      'The move of the task that this note records, where it records one',
+  })
+  readonly move: NoteMoveResponseDto | null;
+
+  @ApiProperty({
     example: false,
     description:
       'Whether the station suggests closing the task, on the question it put to a person',
@@ -510,6 +566,7 @@ export class NoteResponseDto {
     failure: InboxFailureResponseDto | null,
     connection: InboxConnectionResponseDto | null,
     resumption: NoteResumptionResponseDto | null,
+    move: NoteMoveResponseDto | null,
     suggestsClosing: boolean,
   ) {
     this.position = position;
@@ -531,6 +588,7 @@ export class NoteResponseDto {
     this.failure = failure;
     this.connection = connection;
     this.resumption = resumption;
+    this.move = move;
     this.suggestsClosing = suggestsClosing;
   }
 }
@@ -818,13 +876,6 @@ export class InboxItemResponseDto {
   readonly firstUnread: InboxFirstUnreadResponseDto | null;
 
   @ApiProperty({
-    nullable: true,
-    type: String,
-    description: 'The briefing of the station that opened this conversation',
-  })
-  readonly briefing: string | null;
-
-  @ApiProperty({
     type: InboxFailureResponseDto,
     nullable: true,
     description:
@@ -870,13 +921,20 @@ export class InboxItemResponseDto {
     this.conversationId = item.conversationId;
     this.parts = item.parts;
     this.firstUnread = item.firstUnread;
-    this.briefing = item.briefing;
     this.failure = item.failure;
     this.lastNote = item.lastNote;
   }
 }
 
 export class InboxItemViewResponseDto extends InboxItemResponseDto {
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description:
+      'The briefing of the station that opened this conversation. Only the item opened carries it, not the inbox list',
+  })
+  readonly briefing: string | null;
+
   @ApiProperty({
     type: NoteResponseDto,
     isArray: true,
@@ -894,10 +952,12 @@ export class InboxItemViewResponseDto extends InboxItemResponseDto {
 
   constructor(
     item: Omit<InboxItemResponseDto, 'kind'>,
+    briefing: string | null,
     notes: readonly NoteResponseDto[],
     folded: readonly FoldedVisitResponseDto[],
   ) {
     super(item);
+    this.briefing = briefing;
     this.notes = notes;
     this.folded = folded;
   }

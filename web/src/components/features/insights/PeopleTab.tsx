@@ -72,10 +72,10 @@ export function PeopleTab({ slug, teamId, period }: PeopleTabProps) {
       <InsightsSection title="What the work asks of people">
         <InsightsTiles label="Human load" className={TILE_ROW}>
           <InsightsTile
-            label="Asks per task"
+            label="Conversations per task"
             value={formatPer(load.asksPerTask)}
             detail={`Over ${formatCount(load.tasks)} ${load.tasks === 1 ? 'task' : 'tasks'}`}
-            tooltip={`${formatCount(load.asks)} asks in all`}
+            tooltip={`${formatCount(load.asks)} ${load.asks === 1 ? 'conversation' : 'conversations'} in all: each time a station put a task to a person`}
             delta={shownDeltaOf(loadChanges.asksPerTask)}
             drill={{ tab: 'traces', filter: { asked: 'true' } }}
           />

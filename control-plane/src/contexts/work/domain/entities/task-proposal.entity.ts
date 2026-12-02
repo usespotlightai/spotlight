@@ -20,8 +20,12 @@ export type ProposalState = (typeof PROPOSAL_STATES)[number];
 export const proposalBlocks = (state: ProposalState): boolean =>
   state !== 'dismissed' && state !== 'replaced';
 
-const distinctTasks = (ids: readonly TaskId[]): readonly TaskId[] =>
-  ids.filter((each, at) => ids.findIndex((other) => other.equals(each)) === at);
+const distinct = <T extends { equals(other: T): boolean }>(
+  items: readonly T[],
+): readonly T[] =>
+  items.filter(
+    (each, at) => items.findIndex((other) => other.equals(each)) === at,
+  );
 
 const assertEarlier = (
   position: ProposalPosition,
@@ -31,6 +35,26 @@ const assertEarlier = (
     throw new InconsistentStateError(
       'task proposal',
       'waits for a proposal that comes after it',
+    );
+  }
+};
+
+const assertReplacedLater = (
+  position: ProposalPosition,
+  state: ProposalState,
+  replacedBy: ProposalPosition | null,
+): void => {
+  if (replacedBy && state !== 'replaced') {
+    throw new InconsistentStateError(
+      'task proposal',
+      `is ${state} and names a proposal that replaced it`,
+    );
+  }
+
+  if (replacedBy && !position.isBefore(replacedBy)) {
+    throw new InconsistentStateError(
+      'task proposal',
+      'is replaced by a proposal that does not come after it',
     );
   }
 };
@@ -47,6 +71,7 @@ export class TaskProposal {
     readonly decidedAt: Date | null,
     readonly blockedBy: readonly ProposalPosition[] = [],
     readonly blockedByTasks: readonly TaskId[] = [],
+    readonly replacedBy: ProposalPosition | null = null,
   ) {}
 
   static open(input: {
@@ -69,8 +94,8 @@ export class TaskProposal {
       'open',
       null,
       null,
-      input.blockedBy ?? [],
-      distinctTasks(input.blockedByTasks ?? []),
+      distinct(input.blockedBy ?? []),
+      distinct(input.blockedByTasks ?? []),
     );
   }
 
@@ -85,6 +110,7 @@ export class TaskProposal {
     decidedAt: Date | null;
     blockedBy?: readonly ProposalPosition[];
     blockedByTasks?: readonly TaskId[];
+    replacedBy?: ProposalPosition | null;
   }): TaskProposal {
     if ((input.state === 'created') !== (input.taskId !== null)) {
       throw new InconsistentStateError(
@@ -94,8 +120,10 @@ export class TaskProposal {
     }
 
     const blockedBy = input.blockedBy ?? [];
+    const replacedBy = input.replacedBy ?? null;
 
     assertEarlier(input.position, blockedBy);
+    assertReplacedLater(input.position, input.state, replacedBy);
 
     return new TaskProposal(
       input.position,
@@ -106,8 +134,9 @@ export class TaskProposal {
       input.state,
       input.taskId,
       input.decidedAt,
-      blockedBy,
-      distinctTasks(input.blockedByTasks ?? []),
+      distinct(blockedBy),
+      distinct(input.blockedByTasks ?? []),
+      replacedBy,
     );
   }
 
@@ -151,10 +180,11 @@ export class TaskProposal {
     return this.with({ state: 'dismissed', decidedAt: at });
   }
 
-  replace(at: Date): TaskProposal {
+  replace(by: ProposalPosition, at: Date): TaskProposal {
     this.require('open', 'replaced');
+    assertReplacedLater(this.position, 'replaced', by);
 
-    return this.with({ state: 'replaced', decidedAt: at });
+    return this.with({ state: 'replaced', decidedAt: at, replacedBy: by });
   }
 
   restore(): TaskProposal {
@@ -183,6 +213,7 @@ export class TaskProposal {
     state: ProposalState;
     taskId?: TaskId | null;
     decidedAt: Date | null;
+    replacedBy?: ProposalPosition;
   }): TaskProposal {
     return new TaskProposal(
       this.position,
@@ -195,6 +226,7 @@ export class TaskProposal {
       part.decidedAt,
       this.blockedBy,
       this.blockedByTasks,
+      part.replacedBy ?? null,
     );
   }
 }

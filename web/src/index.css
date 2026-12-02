@@ -351,11 +351,15 @@ body.resizing {
   cursor: col-resize;
   user-select: none;
 
-  & :not(aside, [data-slot='pane']) {
+  & :not([data-slot='sidebar-panel'], [data-slot='pane']) {
     transition: none !important;
   }
 
-  & :is([data-slot='pane'], [data-slot='sidebar-gutter'] > aside) {
+  &
+    :is(
+      [data-slot='pane'],
+      [data-slot='sidebar-gutter'] > [data-slot='sidebar-panel']
+    ) {
     pointer-events: none;
   }
 

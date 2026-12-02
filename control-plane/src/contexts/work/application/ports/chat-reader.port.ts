@@ -1,4 +1,5 @@
 import type { Page } from '@shared-kernel/application/dto/page.dto';
+import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { PageRequest } from '@work/application/dto/page.dto';
@@ -114,10 +115,12 @@ export interface ChatOwnership {
 export interface ChatReaderPort {
   ownershipOf(chatId: ChatId): Promise<ChatOwnership | null>;
 
+  // The chats the person started on the team, latest first: only those whose title holds each word of the search, when there is one.
   startedBy(
     teamId: TeamId,
     userId: UserId,
     page: PageRequest,
+    search: SearchWords | null,
   ): Promise<Page<ChatSummary>>;
 
   read(teamId: TeamId, chatId: ChatId): Promise<ChatView | null>;

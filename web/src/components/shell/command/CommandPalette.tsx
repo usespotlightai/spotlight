@@ -74,7 +74,7 @@ export function CommandPalette({
       open={open}
       onOpenChange={onOpenChange}
       title="Search"
-      description="Run a command, or go to a page, line, station or task"
+      description="Run a command, or go to a page, line, station, task, chat, memory, pattern or run"
     >
       <Command filter={commandMatch}>
         <CommandInput
@@ -85,7 +85,7 @@ export function CommandPalette({
               ? 'Create a task on a line…'
               : section
                 ? PLACEHOLDERS[section]
-                : 'Search commands, pages, lines, stations and tasks…'
+                : 'Search commands, pages, tasks, chats, memories, patterns and runs…'
           }
         />
         <CommandList>

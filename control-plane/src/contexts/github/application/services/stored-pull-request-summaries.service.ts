@@ -1,10 +1,12 @@
 import type {
+  HeadChecksSummaryDto,
   PullRequestSummariesPort,
   PullRequestSummaryDto,
 } from '@github/application/ports/pull-request-summaries.port';
 import type {
   NumberedPullRequest,
   PullRequestSummaryReaderPort,
+  StoredPullRequestSummary,
 } from '@github/application/ports/pull-request-summary-reader.port';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -17,6 +19,15 @@ const numberedOf = (url: PullRequestUrl): NumberedPullRequest | null => {
 
   return repository && number !== null ? { repository, number } : null;
 };
+
+// The checks matter only until a person merges or closes the pull request.
+const checksOf = ({
+  state,
+  headChecks,
+}: StoredPullRequestSummary): HeadChecksSummaryDto | null =>
+  headChecks && (state === 'open' || state === 'draft')
+    ? { state: headChecks.state, failed: headChecks.failed }
+    : null;
 
 export class StoredPullRequestSummaries implements PullRequestSummariesPort {
   constructor(private readonly reader: PullRequestSummaryReaderPort) {}
@@ -51,6 +62,7 @@ export class StoredPullRequestSummaries implements PullRequestSummariesPort {
               deletions: summary.deletions,
               changedFiles: summary.changedFiles,
               updatedAt: summary.updatedAt,
+              checks: checksOf(summary),
             },
           ]
         : [];

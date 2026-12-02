@@ -217,6 +217,7 @@ describe('WorkRunLookup, looking up a run', () => {
       }),
       for: {
         kind: 'trial',
+        taskId: TaskId.of('task_1'),
         stationId: stationKeyed('implementation'),
         asOf: new Date(0),
         repositories: [WEB],
@@ -258,11 +259,12 @@ describe('WorkRunLookup, finding the run a runner leases', () => {
     expect(found?.lineId).toBe(line.id.value);
     expect(found?.stationId).toBe(stationKeyed('implementation').value);
     expect(found?.taskId?.value).toBe('task_1');
+    expect(found?.replayedTaskId).toBeNull();
     expect(found?.asOf).toBeNull();
     expect(found?.trial).toBe(false);
   });
 
-  it('names a trial’s team and repositories, as of when its original started, even once its station is gone', async () => {
+  it('names a trial’s team, repositories and the task it replays, as of when its original started, even once its station is gone', async () => {
     const asOf = new Date('2026-09-27T11:00:00.000Z');
     const found = await leased({
       facts: factsOf({
@@ -271,6 +273,7 @@ describe('WorkRunLookup, finding the run a runner leases', () => {
       lineGone: true,
       for: {
         kind: 'trial',
+        taskId: TaskId.of('task_1'),
         stationId: stationKeyed('implementation'),
         asOf,
         repositories: [WEB],
@@ -282,6 +285,8 @@ describe('WorkRunLookup, finding the run a runner leases', () => {
     expect(found?.stationId).toBeNull();
     expect(found?.repositories).toEqual([WEB]);
     expect(found?.asOf).toEqual(asOf);
+    expect(found?.taskId).toBeNull();
+    expect(found?.replayedTaskId?.value).toBe('task_1');
     expect(found?.trial).toBe(true);
     expect(found?.isolated).toBe(true);
   });

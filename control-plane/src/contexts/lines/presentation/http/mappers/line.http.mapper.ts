@@ -26,6 +26,7 @@ export const LineHttpMapper = {
       dto.skills,
       dto.tools,
       dto.passesTo,
+      dto.ends,
     );
   },
 

@@ -6,6 +6,7 @@ import type { StationName } from '@shared-kernel/domain/value-objects/station-na
 import type { Handover } from '@work/domain/value-objects/handover.vo';
 import type { PassDenial } from '@work/domain/value-objects/line-denial';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
+import type { PullRequestChecks } from '@work/domain/value-objects/pull-request-checks.vo';
 import { ResolvedHandover } from '@work/domain/value-objects/resolved-handover.vo';
 import type { RunResult } from '@work/domain/value-objects/run-result.vo';
 import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
@@ -180,9 +181,15 @@ export const HandoverFor = {
   finishing(
     handover: ResolvedHandover,
     abandoned: readonly PullRequestUrl[],
+    checks: readonly PullRequestChecks[],
+    unread: readonly PullRequestUrl[] = [],
   ): ResolvedHandover {
-    if (handover.kind !== 'done' || abandoned.length === 0) {
+    if (handover.kind !== 'done') {
       return handover;
+    }
+
+    if (abandoned.length === 0) {
+      return HandoverFor.checked(handover, checks, unread);
     }
 
     const named = abandoned.map((each) => each.value).join(', ');
@@ -194,6 +201,60 @@ export const HandoverFor = {
     return ResolvedHandover.review(
       TaskNoteBody.of(
         `The run handed over the task as done. ${closed}, and no open or merged pull request took its place, so the task did not finish. Reopen the pull request, or answer the task to have the station open a new one.`,
+      ),
+      handover.account,
+      handover.attachments,
+    );
+  },
+
+  /** A task does not finish while checks fail on the head of one of its pull requests, or could not be read there: a person looks first. */
+  checked(
+    handover: ResolvedHandover,
+    checks: readonly PullRequestChecks[],
+    unread: readonly PullRequestUrl[] = [],
+  ): ResolvedHandover {
+    const failing = checks.filter((each) => each.failing);
+
+    if (handover.kind !== 'done') {
+      return handover;
+    }
+
+    if (failing.length === 0 && unread.length > 0) {
+      const named = unread.map((each) => each.value).join(', ');
+      const where =
+        unread.length === 1
+          ? `the head of its pull request ${named}`
+          : `the heads of its pull requests ${named}`;
+
+      return ResolvedHandover.review(
+        TaskNoteBody.of(
+          `The run handed over the task as done. Spotlight could not read the checks on ${where}, so the task did not finish. Look at the checks on GitHub: if they pass, close the task; otherwise answer it to have the station fix them.`,
+        ),
+        handover.account,
+        handover.attachments,
+        true,
+      );
+    }
+
+    if (failing.length === 0) {
+      return handover;
+    }
+
+    const named = failing
+      .map((each) =>
+        each.failed.length > 0
+          ? `${each.pullRequest.value} (${each.failed.join(', ')})`
+          : each.pullRequest.value,
+      )
+      .join(', ');
+    const red =
+      failing.length === 1
+        ? `Checks fail on the head of its pull request ${named}`
+        : `Checks fail on the heads of its pull requests ${named}`;
+
+    return ResolvedHandover.review(
+      TaskNoteBody.of(
+        `The run handed over the task as done. ${red}, so the task did not finish. If the failure is outside the change, for example a flaky test, re-run the checks. Otherwise answer the task to have the station fix it.`,
       ),
       handover.account,
       handover.attachments,

@@ -1,6 +1,9 @@
+import { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
+import { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
 import { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
+import { CorrectedRuns } from '@maintenance/domain/value-objects/corrected-runs.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
@@ -9,9 +12,12 @@ import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 
 export const MAINTENANCE_PAYLOAD_TYPES = [
+  PatternFixReverted,
   PatternReopened,
+  PatternSearchEnded,
   PatternSettled,
   PatternSurfaced,
+  CorrectedRuns,
   CorrectionId,
   CorrectionPair,
   CorrectionPlace,

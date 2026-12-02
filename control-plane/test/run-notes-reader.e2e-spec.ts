@@ -9,6 +9,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { FIRST_PAGE } from '@work/application/dto/page.dto';
 import { DrizzleRunJournalReader } from '@work/infrastructure/persistence/drizzle/readers/run-journal.reader';
 import { DrizzleRunReader } from '@work/infrastructure/persistence/drizzle/readers/run.reader';
@@ -252,6 +253,48 @@ describe('the notes of a run', () => {
     ]);
   });
 
+  it('names the person who moved the task, and where to, on the note of the move', async () => {
+    const { taskId, triage, implementation } = await taskAtImplementation();
+    await db.insert(schema.taskNote).values({
+      taskId,
+      position: 0,
+      station: 'Implementation',
+      stationId: implementation,
+      body: 'Moved to Triage.',
+      at: new Date('2026-10-20T09:00:00.000Z'),
+      voice: 'station',
+      kind: 'passed',
+      move: { to: triage, by: 'person', who: 'user_1', why: null },
+    });
+
+    const facts = runFactsOver(db);
+    const naming = new DrizzleRunReader(
+      db,
+      partial<PersonReaderPort>({
+        findMany: async () =>
+          new Map([
+            [
+              'user_1',
+              { id: UserId.of('user_1'), name: 'Leon Liang', image: null },
+            ],
+          ]),
+      }),
+      facts,
+      facts,
+    );
+
+    const notes = await naming.taskNotesBetween(TaskId.of(taskId), 0, 0);
+
+    expect(notes?.found.map((each) => each.move)).toEqual([
+      {
+        station: 'Triage',
+        by: 'person',
+        person: { id: 'user_1', name: 'Leon Liang', image: null },
+        why: null,
+      },
+    ]);
+  });
+
   it('names the newest run of the task at the station', async () => {
     const { taskId, implementation, run } = await taskAtImplementation();
     const first = await run(
@@ -474,7 +517,7 @@ describe('the progress of a run once a person answered it', () => {
     const [forTask, forTeam, traced] = await Promise.all([
       reader.listForTask(TaskId.of(taskId)).then((runs) => runs?.found ?? []),
       reader
-        .listForTeam(TeamId.of('team_1'), FIRST_PAGE)
+        .listForTeam(TeamId.of('team_1'), FIRST_PAGE, null)
         .then((page) => page.items),
       traces.runsForTask(TaskId.of(taskId)),
     ]);
@@ -519,7 +562,7 @@ describe('the progress of a run once a person answered it', () => {
     const [forTask, forTeam] = await Promise.all([
       reader.listForTask(TaskId.of(taskId)).then((runs) => runs?.found ?? []),
       reader
-        .listForTeam(TeamId.of('team_1'), FIRST_PAGE)
+        .listForTeam(TeamId.of('team_1'), FIRST_PAGE, null)
         .then((page) => page.items),
     ]);
 
@@ -579,7 +622,7 @@ describe('the progress of a run once a person answered it', () => {
       const [forTask, forTeam] = await Promise.all([
         reader.listForTask(TaskId.of(taskId)).then((runs) => runs?.found ?? []),
         reader
-          .listForTeam(TeamId.of('team_1'), FIRST_PAGE)
+          .listForTeam(TeamId.of('team_1'), FIRST_PAGE, null)
           .then((page) => page.items),
       ]);
 

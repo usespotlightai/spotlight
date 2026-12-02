@@ -34,6 +34,9 @@ export interface EvidencedRun {
   readonly taskId: string;
   readonly title: string;
   readonly description: string | null;
+  /** The task's branch and the branch it starts from, where known. */
+  readonly branch: string | null;
+  readonly base: string | null;
   readonly steps: readonly EvidencedStep[];
   readonly hunks: readonly EvidencedHunk[];
   /** The tools of the station that its trial left out, so that the run could not call them. */

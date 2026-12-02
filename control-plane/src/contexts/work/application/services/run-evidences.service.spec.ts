@@ -22,6 +22,7 @@ import { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { DispatchRepository } from '@work/domain/repositories/dispatch.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { Branch } from '@work/domain/value-objects/branch.vo';
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
 import {
   runOrderOf,
@@ -95,7 +96,26 @@ const journal: RunJournal = {
   egressEnforcement: null,
   activity: null,
   background: [],
+  workingCopyDiff: null,
 };
+
+const ATTEMPTS: RunJournal[] = [
+  { ...journal, steps: journal.steps.slice(0, 2) },
+  {
+    ...journal,
+    attempt: 2,
+    firstStep: 1_000_000,
+    steps: [
+      ...journal.steps.slice(2),
+      stepOf({
+        kind: 'tool',
+        tool: 'execute',
+        text: 'npm test',
+        detail: `${'x\n'.repeat(2_000)} Tests  177 passed (177)`,
+      }),
+    ],
+  },
+];
 
 const TASK_RUN = partial<RunFacts>({
   runId: RunId.of('run_1'),
@@ -248,18 +268,12 @@ const evidences = () =>
                   to: { kind: 'station', name: StationName.of('Code Review') },
                 }
               : null,
+          branch: Branch.of('spotlight/fix-retry-uploads'),
+          base: null,
         }),
     }),
     partial<RunJournalReaderPort>({
-      attemptsOfRun: async () => [
-        { ...journal, steps: journal.steps.slice(0, 2) },
-        {
-          ...journal,
-          attempt: 2,
-          firstStep: 1_000_000,
-          steps: journal.steps.slice(2),
-        },
-      ],
+      attemptsOfRun: async () => ATTEMPTS,
     }),
     partial<DispatchRepository>({
       find: async (id: RunId) => DISPATCHES.get(id.value) ?? null,
@@ -278,7 +292,7 @@ describe('RunEvidences', () => {
     expect(evidence?.title).toBe('Retry uploads');
     expect(evidence?.description).toBe('They fail on a flaky network.');
     expect(evidence?.steps.map((each) => each.index)).toEqual([
-      0, 1, 1_000_000,
+      0, 1, 1_000_000, 1_000_001,
     ]);
     expect(evidence?.steps[1]?.input?.length).toBeLessThan(2_100);
     expect(evidence?.steps[1]?.tool).toBe('edit');
@@ -292,6 +306,8 @@ describe('RunEvidences', () => {
       taskId: 'task_1',
       title: 'Retry uploads, as briefed',
       description: 'They failed then.',
+      branch: 'spotlight/fix-retry-uploads',
+      base: null,
     });
     expect(evidence?.hunks).toEqual([HUNK]);
   });
@@ -313,10 +329,17 @@ describe('RunEvidences', () => {
     expect((await evidences().of('replay_1'))?.handover).toBeNull();
   });
 
-  it('hands on the hunks cut from the steps of every attempt in the run’s checkouts', async () => {
+  it('hands on the hunks of every attempt in the run’s checkouts', async () => {
     const evidence = await evidences().of('run_1');
 
     expect(evidence?.hunks).toEqual([HUNK]);
-    expect(hunksIn).toHaveBeenLastCalledWith(journal.steps, ['api']);
+    expect(hunksIn).toHaveBeenLastCalledWith(ATTEMPTS, ['api']);
+  });
+
+  it('shows what a command printed, keeping the end of a long output', async () => {
+    const output = (await evidences().of('run_1'))?.steps[3]?.output;
+
+    expect(output).toContain('Tests  177 passed (177)');
+    expect(output?.length).toBeLessThan(2_100);
   });
 });

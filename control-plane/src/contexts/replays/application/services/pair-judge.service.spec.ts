@@ -30,6 +30,8 @@ const evidenceOf = (line: string): JudgedRun => ({
       lines: [line],
     },
   ],
+  taskBranch: null,
+  baseBranch: null,
   blockedTools: [],
   handover: null,
 });

@@ -115,6 +115,7 @@ const proposed = (
     readonly blockedBy?: readonly number[];
     readonly blockedByTasks?: readonly TaskId[];
     readonly attachments?: readonly Attachment[];
+    readonly replaces?: readonly number[];
   } = {},
 ): TaskProposalSet =>
   set.propose({
@@ -240,6 +241,24 @@ describe('proposals of a task, against Postgres (e2e)', () => {
     await expect(
       proposalSets.save(proposed(startedFor(task), 'Again')),
     ).rejects.toBeInstanceOf(TaskProposalVersionConflictError);
+  });
+
+  it('keeps which proposal replaced another, until it is restored', async () => {
+    const task = await proposing();
+
+    await proposalSets.save(
+      proposed(proposed(startedFor(task), 'x'), 'Encrypt webhook secrets', {
+        replaces: [1],
+      }),
+    );
+
+    const replaced = await stored(task);
+    expect(replaced.entryOf(1).proposal.state).toBe('replaced');
+    expect(replaced.entryOf(1).proposal.replacedBy?.value).toBe(2);
+
+    await proposalSets.save(replaced.restore(1));
+
+    expect((await stored(task)).entryOf(1).proposal.replacedBy).toBeNull();
   });
 
   it('creates the task of an accepted proposal once, with its origin and the task it waits for', async () => {

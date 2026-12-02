@@ -68,6 +68,33 @@ describe('DashboardLayout', () => {
     expect(handle()).toHaveAttribute('aria-valuemax', '320');
   });
 
+  it('keeps the resize handle inside the sidebar landmark', () => {
+    render(
+      <DashboardLayout sidebar={<p>sidebar slot</p>}>
+        <p>content slot</p>
+      </DashboardLayout>,
+    );
+    const sidebar = screen.getByRole('complementary', { name: 'Sidebar' });
+
+    expect(sidebar).toContainElement(handle());
+    expect(sidebar).toContainElement(screen.getByText('sidebar slot'));
+  });
+
+  it('shows a focus ring on the resize handle', () => {
+    render(<DashboardLayout />);
+
+    expect(handle().className).toMatch(/focus-visible:ring-3/);
+    expect(handle().className).toMatch(/focus-visible:after:bg-ring/);
+  });
+
+  it('starts the sidebar resize handle below the tab row', () => {
+    render(<DashboardLayout tabs={<nav aria-label="Tabs" />} />);
+
+    expect(handle().className).toMatch(
+      /top-\[calc\(var\(--spacing\)\*2\+var\(--tab-row-height/,
+    );
+  });
+
   it('resizes from the keyboard', async () => {
     const user = userEvent.setup();
     render(<DashboardLayout />);
@@ -177,6 +204,14 @@ describe('DashboardLayout split view', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it('makes the main pane the page’s one main landmark', () => {
+    renderSplit();
+
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+    expect(screen.getByRole('main')).toHaveTextContent('a slot');
+    expect(pane('b slot')).not.toHaveAttribute('role');
   });
 
   it('hides the split pane at release and lets it slide away', () => {
@@ -462,7 +497,10 @@ describe('DashboardLayout sidebar', () => {
   const gutter = () =>
     htmlElement(document.querySelector('[data-slot="sidebar-gutter"]'));
 
-  const aside = () => screen.getByText('sidebar slot').closest('aside');
+  const aside = () =>
+    screen
+      .getByText('sidebar slot')
+      .closest<HTMLElement>('[data-slot="sidebar-panel"]');
 
   const expandButton = () =>
     screen.getByRole('button', { name: 'Expand sidebar' });
@@ -561,6 +599,20 @@ describe('DashboardLayout sidebar', () => {
     fireEvent.click(toggle);
 
     expect(aside()).toHaveAttribute('data-collapsed');
+  });
+
+  it('leaves the empty sidebar landmark out while collapsed, and brings it back on a peek', () => {
+    renderCollapsed();
+
+    expect(
+      screen.queryByRole('complementary', { name: 'Sidebar' }),
+    ).not.toBeInTheDocument();
+
+    peek();
+
+    expect(
+      screen.getByRole('complementary', { name: 'Sidebar' }),
+    ).toBeInTheDocument();
   });
 
   it('toggles the sidebar with the [ key', () => {

@@ -53,7 +53,7 @@ const failed = (
     runId: RunId.of(`run_${String(made).padStart(4, '0')}`),
     taskId: TaskId.of(task),
     beganAt: new Date(NOW.getTime() - hoursAgo * HOUR_MS),
-    output: `FAIL src/settings.spec.ts on ${task}`,
+    output: ` FAIL  src/settings.spec.ts > settings > reads the default on ${task}\nAssertionError: expected 1 to be 2`,
     ...check,
   };
 };
@@ -150,7 +150,7 @@ describe('the checks after hand-over detector', () => {
       currency: null,
     });
     expect([finding.runs, finding.tasks]).toEqual([3, 3]);
-    expect(finding.facts).toEqual([
+    expect(finding.facts.slice(0, 3)).toEqual([
       { label: 'Check', value: 'npm test' },
       { label: 'Repository', value: 'acme/api' },
       {
@@ -160,8 +160,8 @@ describe('the checks after hand-over detector', () => {
     ]);
     expect(tasksFact(finding)).toBe('Task C, Task B, Task A');
     expect(finding.examples.map((each) => each.note)).toEqual([
-      'Failed after hand-over on Nov 28',
-      'Failed after hand-over on Nov 28',
+      'Failed after hand-over',
+      'Failed after hand-over',
     ]);
   });
 
@@ -238,7 +238,109 @@ describe('the checks after hand-over detector', () => {
     ]);
     expect(finding.examples[0].output).toBeNull();
     expect(finding.examples[1].output).toBe(
-      'FAIL src/settings.spec.ts on task_b',
+      'FAIL src/settings.spec.ts > settings > reads the default on task_b\nAssertionError: expected 1 to be 2',
+    );
+    expect(finding.examples[1].failedTests).toEqual([
+      'src/settings.spec.ts > settings > reads the default on task_b',
+    ]);
+  });
+
+  it('quotes the failed tests and why they failed, not the end of the output, and without terminal colours', () => {
+    const output = [
+      '\u001b[31m   × migrates an old-schema db 5087\u001b[2mms\u001b[22m\u001b[39m',
+      ...Array.from({ length: 40 }, (_, index) => `   ✓ passes ${index}`),
+      '\u001b[31m⎯⎯⎯⎯⎯⎯⎯\u001b[39m\u001b[1m\u001b[41m Failed Tests 1 \u001b[49m\u001b[22m\u001b[31m⎯⎯⎯⎯⎯⎯⎯\u001b[39m',
+      '',
+      '\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m test/db-owner.test.ts\u001b[2m > \u001b[22mincident owner columns\u001b[2m > \u001b[22mmigrates an old-schema db',
+      '\u001b[31mTestTimeoutError: Test timed out in 5000ms.\u001b[39m',
+      ' ❯ test/db-owner.test.ts:92:3',
+      '     90|   });',
+      '       |   ^',
+      '\u001b[31m⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[39m',
+      '      Tests  \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m | \u001b[32m763 passed\u001b[39m (764)',
+      ...Array.from({ length: 40 }, (_, index) => `web test ${index} passed`),
+    ].join('\n');
+    const finding = foundOn(
+      onTasks(['task_a', 'task_b', 'task_c'], { output }),
+    );
+    const [example] = finding.examples;
+
+    expect(example.failedTests).toEqual([
+      'test/db-owner.test.ts > incident owner columns > migrates an old-schema db',
+    ]);
+    expect(example.output).toBe(
+      [
+        'FAIL test/db-owner.test.ts > incident owner columns > migrates an old-schema db',
+        'TestTimeoutError: Test timed out in 5000ms.',
+        '❯ test/db-owner.test.ts:92:3',
+        'Tests 1 failed | 763 passed (764)',
+      ].join('\n'),
+    );
+    expect(example.note).toBe('Failed after hand-over');
+  });
+
+  it('proposes fixing the tests when the same tests fail on different tasks', () => {
+    const output =
+      ' FAIL  test/db-owner.test.ts > owner > migrates an old db\nTestTimeoutError: Test timed out in 5000ms.';
+    const finding = foundOn(
+      onTasks(['task_a', 'task_b', 'task_c'], { output }),
+    );
+
+    expect(finding.facts).toContainEqual({
+      label: 'Failed tests',
+      value: 'test/db-owner.test.ts > owner > migrates an old db (on 3 tasks)',
+    });
+    expect(finding.proposal).toBe(
+      'Find out why the same tests fail on different tasks, and fix the tests or the code they test: test/db-owner.test.ts > owner > migrates an old db. Tests that fail on work that does not touch them often depend on time, order or machine load',
+    );
+  });
+
+  it('ends the proposal on the cut mark, with no comma or full stop beside it, when a test name is cut', () => {
+    const name = `test/maintenance-events.test.ts > started_event_at migration > does not fire retroactively for active or past windows, ${'and more '.repeat(10)}`;
+    const output = ` FAIL  ${name}\nAssertionError: expected 1 to be 0`;
+    const finding = foundOn(
+      onTasks(['task_a', 'task_b', 'task_c'], { output }),
+    );
+
+    expect(finding.proposal).toContain(
+      'for active or past windows … Tests that fail on work',
+    );
+    expect(finding.proposal).not.toMatch(/, …|…\./u);
+  });
+
+  it('proposes passing the check before hand-over when each task fails other tests', () => {
+    const finding = foundOn(onTasks(['task_a', 'task_b', 'task_c']));
+
+    expect(finding.proposal).toBe(
+      'Make the agents pass npm test before they hand over their work',
+    );
+    expect(
+      finding.facts.find((each) => each.label === 'Failed tests')?.value,
+    ).toBe(
+      'src/settings.spec.ts > settings > reads the default on task_c (on 1 task); src/settings.spec.ts > settings > reads the default on task_b (on 1 task); src/settings.spec.ts > settings > reads the default on task_a (on 1 task)',
+    );
+  });
+
+  it('says when the output Spotlight keeps does not show the failure, and quotes its last lines', () => {
+    const output = Array.from(
+      { length: 30 },
+      (_, index) => `\u001b[32m✓\u001b[39m web test ${index}`,
+    ).join('\n');
+    const finding = foundOn(
+      onTasks(['task_a', 'task_b', 'task_c'], { output }),
+    );
+    const [example] = finding.examples;
+
+    expect(example.note).toBe(
+      'Failed after hand-over. The output Spotlight keeps does not show the failure: it keeps only the end of the output',
+    );
+    expect(example.failedTests).toBeUndefined();
+    const quoted = example.output?.split('\n') ?? [];
+
+    expect(quoted).toHaveLength(10);
+    expect(quoted[9]).toBe('✓ web test 29');
+    expect(finding.facts.map((each) => each.label)).not.toContain(
+      'Failed tests',
     );
   });
 

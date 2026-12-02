@@ -20,6 +20,7 @@ import type { ApprovalSubjectKind } from '@work/domain/value-objects/approval-su
 import type { ApprovalStatus } from '@work/domain/value-objects/approval.vo';
 import type { HoldEnd } from '@work/domain/value-objects/hold-end';
 import type { InboxRequestForm } from '@work/domain/value-objects/inbox-request-form';
+import type { MoveMaker } from '@work/domain/value-objects/note-move.vo';
 import type { NoticeForm } from '@work/domain/value-objects/notice-form';
 import type { Progress } from '@work/domain/value-objects/progress';
 import type { VoiceKind } from '@work/domain/value-objects/voice.vo';
@@ -71,6 +72,13 @@ export interface InboxFailure {
   readonly occurrences: number;
 }
 
+interface InboxMove {
+  readonly station: string | null;
+  readonly by: MoveMaker;
+  readonly person: InboxAuthor | null;
+  readonly why: string | null;
+}
+
 export interface InboxNote {
   readonly position: number;
   readonly kind: TaskNoteKind;
@@ -93,6 +101,7 @@ export interface InboxNote {
   readonly failure: InboxFailure | null;
   readonly connection: InboxConnection | null;
   readonly resumption: InboxResumption | null;
+  readonly move: InboxMove | null;
   readonly suggestsClosing: boolean;
 }
 
@@ -145,7 +154,6 @@ export interface InboxItemSummary {
   readonly runId: string | null;
   readonly stoppableByYou: boolean;
   readonly unread: boolean;
-  readonly briefing: string | null;
   readonly failure: InboxFailure | null;
   readonly lastNote: InboxNote | null;
   readonly conversationId: string | null;
@@ -165,6 +173,9 @@ export interface InboxFoldedVisit {
 }
 
 export interface InboxItemView extends InboxItemSummary {
+  // The briefing of the station that opened the conversation. Only the item
+  // opened carries it: the list never shows it (QA R6-48).
+  readonly briefing: string | null;
   readonly notes: readonly InboxNote[];
   readonly folded: readonly InboxFoldedVisit[];
 }

@@ -16,6 +16,7 @@ import type {
 } from '@work/application/ports/run-evidence.port';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
 import type { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
+import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { DispatchRepository } from '@work/domain/repositories/dispatch.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import type { RunHandover } from '@work/domain/services/handed-over-by';
@@ -27,6 +28,8 @@ interface TaskOfRun {
   readonly title: string;
   readonly description: string | null;
   readonly handover: EvidencedHandover | null;
+  readonly branch: string | null;
+  readonly base: string | null;
 }
 
 const evidencedHandover = (
@@ -40,7 +43,14 @@ const evidencedHandover = (
         : handover.to,
   };
 
+const branchesOf = (task: Task | null) => ({
+  branch: task?.branch.value ?? null,
+  base: task?.base?.value ?? null,
+});
+
 const MAX_TOOL_IO_CHARS = 2_000;
+
+const OUTPUT_HEAD_CHARS = 500;
 
 const clipped = (text: string, max: number): string =>
   text.length > max ? `${text.slice(0, max)} …` : text;
@@ -48,13 +58,22 @@ const clipped = (text: string, max: number): string =>
 const clippedOrNone = (text: string | null): string | null =>
   text === null ? null : clipped(text, MAX_TOOL_IO_CHARS);
 
+// Commands print their outcome last, so a long output keeps its end.
+const keepingEnd = (text: string | null): string | null =>
+  text === null || text.length <= MAX_TOOL_IO_CHARS
+    ? text
+    : `${text.slice(0, OUTPUT_HEAD_CHARS)}\n…\n${text.slice(OUTPUT_HEAD_CHARS - MAX_TOOL_IO_CHARS)}`;
+
 const evidenced = (step: JournalStep, index: number): EvidencedStep => ({
   index,
   kind: step.kind,
   tool: step.tool,
   text: clipped(step.text, MAX_TEXT),
   input: clippedOrNone(step.input),
-  output: clippedOrNone(step.output),
+  // What a command printed arrives as the tool step's detail, not its output.
+  output: keepingEnd(
+    step.output ?? (step.kind === 'tool' ? step.detail : null),
+  ),
 });
 
 export class RunEvidences implements RunEvidencePort {
@@ -72,12 +91,8 @@ export class RunEvidences implements RunEvidencePort {
     const dispatch = run ? await this.dispatches.find(run.runId) : null;
     const task =
       dispatch && run ? await this.taskOf(dispatch, run.runId) : null;
-    const numbered = run
-      ? this.readings.stepsThrough(
-          await this.journals.attemptsOfRun(run.runId),
-          null,
-        )
-      : null;
+    const attempts = run ? await this.journals.attemptsOfRun(run.runId) : [];
+    const numbered = run ? this.readings.stepsThrough(attempts, null) : null;
 
     if (!run || !dispatch || !task || !numbered) {
       return null;
@@ -87,10 +102,7 @@ export class RunEvidences implements RunEvidencePort {
       runId: run.runId.value,
       ...task,
       steps: numbered.map(({ step, index }) => evidenced(step, index)),
-      hunks: this.readings.hunksIn(
-        numbered.map((each) => each.step),
-        run.checkouts,
-      ),
+      hunks: this.readings.hunksIn(attempts, run.checkouts),
       blockedTools:
         dispatch.subject.kind === 'trial' && dispatch.order
           ? RunOrdersMapper.blockedToolsOf(dispatch.order)
@@ -114,14 +126,17 @@ export class RunEvidences implements RunEvidencePort {
       const original = await this.dispatches.find(subject.basedOn);
       const briefed = original?.briefedTask;
 
-      return original?.subject.kind === 'task' && briefed
-        ? {
-            taskId: original.subject.taskId.value,
-            title: briefed.title,
-            description: briefed.description,
-            handover: null,
-          }
-        : null;
+      if (original?.subject.kind !== 'task' || !briefed) {
+        return null;
+      }
+
+      return {
+        taskId: original.subject.taskId.value,
+        title: briefed.title,
+        description: briefed.description,
+        handover: null,
+        ...branchesOf(await this.tasks.find(original.subject.taskId)),
+      };
     }
 
     if (subject.kind !== 'task') {
@@ -142,6 +157,7 @@ export class RunEvidences implements RunEvidencePort {
       title: task.title.value,
       description: task.description?.value ?? null,
       handover: evidencedHandover(task.handoverOf(runId, line)),
+      ...branchesOf(task),
     };
   }
 }

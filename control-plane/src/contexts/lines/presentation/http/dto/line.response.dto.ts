@@ -387,6 +387,13 @@ export class StationResponseDto {
   })
   readonly passesTo: string[];
 
+  @ApiProperty({
+    example: false,
+    description:
+      'Whether a run here may hand its task over as done: the end of the line. A run at any other station passes its task on.',
+  })
+  readonly ends: boolean;
+
   constructor(
     id: string,
     key: string,
@@ -406,6 +413,7 @@ export class StationResponseDto {
     skills: readonly string[],
     tools: readonly StationToolDto[],
     passesTo: readonly string[],
+    ends: boolean,
   ) {
     this.id = id;
     this.key = key;
@@ -425,6 +433,7 @@ export class StationResponseDto {
     this.skills = [...skills];
     this.tools = tools.map((each) => new StationToolResponseDto(each));
     this.passesTo = [...passesTo];
+    this.ends = ends;
   }
 }
 

@@ -146,6 +146,7 @@ export class DrizzleRunJournals implements RunJournalsPort {
         egressEnforcement: reading.journal.egressEnforcement(),
         activity: reading.journal.activity(),
         background: reading.journal.background(),
+        workingCopyDiff: reading.journal.workingCopyDiff(),
       };
     });
   }

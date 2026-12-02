@@ -7,6 +7,7 @@ import {
   TASK_PROPERTIES_HEADING,
 } from '@/components/features/board/task/TaskLayout';
 import { RunRowSkeleton } from '@/components/features/runs/RunRowSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { PropertySkeleton } from '@/components/shared/skeleton/PropertySkeleton';
 import { Skeleton } from '@/components/shared/skeleton/Skeleton';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
@@ -24,9 +25,8 @@ export function TaskSkeleton({
   known: readonly BreadcrumbSegment[];
 }) {
   return (
-    <div
-      role="status"
-      aria-label="Loading the task"
+    <LoadingStatus
+      label="Loading the task"
       className="flex min-h-0 flex-1 flex-col"
     >
       <PageHeader
@@ -82,6 +82,6 @@ export function TaskSkeleton({
           </div>
         </div>
       </ScrollArea>
-    </div>
+    </LoadingStatus>
   );
 }

@@ -268,6 +268,7 @@ const DECLARED: readonly ToolDeclaration[] = [
 ];
 let trials: Dispatch[] = [];
 let awaitingAsked: string[] = [];
+let connected = true;
 let requestedAgain: {
   place: BriefedContext;
   briefed: readonly NamedMemory[];
@@ -335,6 +336,7 @@ const trialsOf = () =>
           }));
         },
       },
+      { isConnected: async () => connected },
     ),
     new TeamIntegrations({
       provided: async (_team, tools) =>
@@ -377,6 +379,8 @@ const trialsOf = () =>
         taskId: 'task_1',
         title: 'Drain the queue',
         description: null,
+        branch: null,
+        base: null,
         steps: [],
         blockedTools: [],
         handover: null,
@@ -421,6 +425,7 @@ const reasonOf = (ordering: TrialOrdering) =>
 describe('StationTrials', () => {
   beforeEach(() => {
     awaitingAsked = [];
+    connected = true;
     facts = factsOf();
     candidate = LINE;
     trials = [];
@@ -451,6 +456,7 @@ describe('StationTrials', () => {
       { path: 'api', commit: API, repository: 'acme/api' },
     ]);
     expect(trial.movesOnAfter).toEqual([]);
+    expect(trial.asOf).toEqual(NOW);
     expect(trial.fingerprint).toMatch(/^[0-9a-f]{64}$/);
     expect(spec.checkouts).toEqual([
       {
@@ -544,6 +550,19 @@ describe('StationTrials', () => {
     expect(awaitingAsked).toEqual([]);
   });
 
+  it('refuses a trial that checks out repositories in a workspace that has not connected GitHub, saying how to connect it', async () => {
+    connected = false;
+
+    const trial = ordered(await trialsOf().order(request()));
+
+    expect(trial.order.refusal).toEqual([
+      {
+        description:
+          'Spotlight can’t check out acme/api, because this workspace hasn’t connected GitHub. Choose **Connect GitHub** on the team’s Integrations settings and install the GitHub App on the repository.',
+      },
+    ]);
+  });
+
   it('enables the integration tools of the station and of its original’s marks that change nothing, and briefs the agent on them', async () => {
     toolsOnMarks = [
       Tool.of('sentry.get-latest-event'),
@@ -585,6 +604,7 @@ describe('StationTrials', () => {
       'sentry.get-issue',
     ]);
     expect(again.blockedTools).toEqual(first.blockedTools);
+    expect(again.asOf).toEqual(first.asOf);
   });
 
   it('briefs the memories the original was briefed with, never searching afresh', async () => {

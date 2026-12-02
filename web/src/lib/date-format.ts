@@ -21,3 +21,10 @@ export const formatDay = (day: string): string =>
     day: 'numeric',
     timeZone: 'UTC',
   });
+
+export const formatMonth = (month: string): string =>
+  formatDate(new Date(`${month}-01T00:00:00Z`), {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });

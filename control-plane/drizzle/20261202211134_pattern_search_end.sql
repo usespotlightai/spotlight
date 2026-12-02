@@ -1,0 +1,3 @@
+ALTER TABLE "pattern" ADD COLUMN "search_ended_at" timestamp (3) with time zone;--> statement-breakpoint
+ALTER TABLE "pattern" ADD COLUMN "search_end_reason" text;--> statement-breakpoint
+ALTER TABLE "pattern" ADD CONSTRAINT "pattern_search_end_while_surfaced" CHECK (("pattern"."search_ended_at" is null) = ("pattern"."search_end_reason" is null) and ("pattern"."search_ended_at" is null or "pattern"."state" = 'surfaced'));

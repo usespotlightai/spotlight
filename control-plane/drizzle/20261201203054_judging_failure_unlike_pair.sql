@@ -1,1 +1,0 @@
-ALTER TYPE "public"."replay_judging_failure" ADD VALUE 'unlike-pair' BEFORE 'request-failed';

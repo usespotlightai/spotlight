@@ -38,7 +38,36 @@ export interface UsageFindingDto {
     readonly runId: string;
     readonly beganAt: string;
     readonly note: string;
+    readonly output: string | null;
+    readonly failedTests: readonly string[];
   }[];
+}
+
+export interface PatternSearchEndDto {
+  readonly at: string;
+  readonly reason: string;
+}
+
+export interface PatternConfigFixDto {
+  readonly mergedAt: string;
+  readonly unappliedAt: string | null;
+}
+
+export interface PatternFixRevertDto {
+  readonly at: string;
+  readonly pullRequest: string;
+  readonly number: number | null;
+  readonly reason: string | null;
+  readonly fix: string | null;
+  readonly fixNumber: number | null;
+}
+
+// A pattern a search found: enough to name it and open it.
+export interface PatternMatchDto {
+  readonly id: string;
+  readonly lineId: string;
+  readonly summary: string;
+  readonly state: PatternState;
 }
 
 interface PatternBaseDto {
@@ -56,6 +85,9 @@ interface PatternBaseDto {
   readonly lastSeenAt: string;
   readonly surfacedAt: string | null;
   readonly fixingSince: string | null;
+  readonly searchEnd: PatternSearchEndDto | null;
+  readonly configFix: PatternConfigFixDto | null;
+  readonly fixRevert: PatternFixRevertDto | null;
   readonly dismissedUntil: string | null;
   readonly route: PatternRouteDto | null;
   readonly filesTo: PatternRouteKind;
@@ -126,6 +158,14 @@ export type PatternDetailDto =
   | PatternFromCorrectionsDetailDto
   | PatternFromUsageDetailDto;
 
+export interface GroupingSpendDto {
+  readonly month: string;
+  readonly spentUsd: number;
+  readonly unpriced: number;
+  readonly estimated: number;
+  readonly capUsd: number;
+}
+
 export interface LineMaintenanceDto {
   readonly lineId: string;
   readonly enabled: boolean;
@@ -134,13 +174,6 @@ export interface LineMaintenanceDto {
   readonly open: number;
   readonly station: string | null;
   readonly needsStation: boolean;
-  readonly spend: {
-    readonly month: string;
-    readonly spentUsd: number;
-    readonly unpriced: number;
-    readonly estimated: number;
-    readonly capUsd: number;
-  };
   readonly measures: MaintenanceMeasures;
   readonly correctionRate: RateChangeDto;
   readonly patterns: readonly PatternDto[];

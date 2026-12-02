@@ -3,9 +3,11 @@ import { randomUUID } from 'node:crypto';
 import {
   ROUTES,
   type RoutesPort,
+  type SearchProgress,
   type SearchRoute,
 } from '@maintenance/application/ports/routes.port';
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
+import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
@@ -17,11 +19,12 @@ import {
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull, like } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
+import { eventually } from './support/eventually';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
 import { type CreatedTeam, createTeam } from './support/team';
@@ -44,6 +47,7 @@ interface PatternBody {
   readonly seen: number;
   readonly tasks: number;
   readonly fixingSince: string | null;
+  readonly searchEnd: { readonly reason: string } | null;
   readonly route: { readonly kind: string } | null;
   readonly settling: {
     readonly runs: number;
@@ -82,6 +86,11 @@ const clock = new ShiftedClock();
 
 const searches: SearchRoute[] = [];
 
+let searchProgress: SearchProgress = { state: 'searching' };
+
+const ENDED_BECAUSE =
+  'Spotlight did not replay the candidate: the search reached its ceiling first.';
+
 const routes: RoutesPort = {
   search: async (route) => {
     searches.push(route);
@@ -89,6 +98,7 @@ const routes: RoutesPort = {
   },
   remember: async () => randomUUID(),
   retire: async () => ({ outcome: 'proposed', upkeepId: 'upkeep_1' }),
+  progress: async () => searchProgress,
 };
 
 let app: INestApplication;
@@ -266,7 +276,7 @@ const filedNow = async (patternId: string): Promise<DetailBody> =>
 const DAY_MS = 24 * HOUR_MS;
 
 describe('maintenance from an unused skill', () => {
-  it('surfaces a skill no run reads, files it to a station search, settles once it is removed, and opens again when runs have it unread', async () => {
+  it('surfaces a skill no run reads, files it to a station search, waits for the team again when the search ends without a change, settles once it is removed, and opens again when runs have it unread', async () => {
     const now = clock.now().getTime();
     await ran(17, (index) => new Date(now - (100 - index * 2) * HOUR_MS));
     await ran(17, (index) => new Date(now - (99 - index * 2) * HOUR_MS), {
@@ -295,15 +305,60 @@ describe('maintenance from an unused skill', () => {
     await detection.sweep();
     expect(await versionOf(surfaced.id)).toBe(version);
 
+    const following = app.get(FollowThrough);
+    expect((await filedNow(surfaced.id)).pattern).toMatchObject({
+      state: 'fixing',
+      route: { kind: 'search' },
+    });
+    await following.searchSettled(team.workspaceId);
+    expect((await usagePattern()).state).toBe('fixing');
+
+    searchProgress = { state: 'ended', reason: ENDED_BECAUSE };
+    await following.searchSettled(team.workspaceId);
+    expect(await usagePattern()).toMatchObject({
+      state: 'surfaced',
+      route: null,
+      fixingSince: null,
+      settling: null,
+      searchEnd: { reason: ENDED_BECAUSE },
+    });
+    const notice = await eventually(async () =>
+      firstOf(
+        await db
+          .select()
+          .from(schema.notice)
+          .where(
+            and(
+              eq(schema.notice.teamId, team.teamId.value),
+              like(
+                schema.notice.subject,
+                `pattern ${surfaced.id} search ended %`,
+              ),
+              isNull(schema.notice.resolvedAt),
+            ),
+          ),
+      ),
+    );
+    expect(notice).toMatchObject({
+      headline:
+        'The search of the Implementation station for a pattern ended without a config change',
+    });
+    expect(notice.points).toEqual([
+      ENDED_BECAUSE,
+      'Nothing fixes the pattern now. Change the station config by hand, or dismiss the pattern.',
+    ]);
+
+    searchProgress = { state: 'searching' };
     const filed = await filedNow(surfaced.id);
     const fixedAt = Date.parse(filed.pattern.fixingSince ?? '');
     expect(filed.pattern).toMatchObject({
       state: 'fixing',
       route: { kind: 'search' },
+      searchEnd: null,
       settling: { runs: 0, needs: 30, waitingFor: 'runs-on-new-config' },
     });
-    const [search] = searches;
-    expect(searches).toHaveLength(1);
+    const search = searches[1];
+    expect(searches).toHaveLength(2);
     expect(search.stationId).toEqual(StationId.of(stationId));
     expect(search.hypothesis).toContain(
       'none of them read it. Try the station config without the skill our-migrations.\n\nWhat the runs show:\n- Skill: our-migrations\n- Runs with the skill: 34\n- Runs that read it: 0 of 34',

@@ -3,6 +3,7 @@ import {
   READINESS_TIMEOUT_MS,
   type ReadinessCheck,
 } from '@platform/health/readiness-checks';
+import { guardConnections } from '@platform/persistence/dropped-connections';
 import { Pool } from 'pg';
 
 export class PostgresReadiness
@@ -13,14 +14,16 @@ export class PostgresReadiness
   private readonly pool: Pool;
 
   constructor(connectionString: string) {
-    this.pool = new Pool({
-      connectionString,
-      max: 1,
-      connectionTimeoutMillis: READINESS_TIMEOUT_MS,
-      query_timeout: READINESS_TIMEOUT_MS,
-    });
-    // The next check reports a dropped connection. Without a listener, it would end the process.
-    this.pool.on('error', () => undefined);
+    // The next check reports a dropped connection, so the drop itself is not logged.
+    this.pool = guardConnections(
+      new Pool({
+        connectionString,
+        max: 1,
+        connectionTimeoutMillis: READINESS_TIMEOUT_MS,
+        query_timeout: READINESS_TIMEOUT_MS,
+      }),
+      () => undefined,
+    );
   }
 
   async check(): Promise<void> {

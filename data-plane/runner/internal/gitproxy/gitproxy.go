@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -18,6 +19,8 @@ type Serving struct {
 
 	listener net.Listener
 	server   *http.Server
+	frozen   *atomic.Bool
+	local    *localRepositories
 }
 
 func Serve(controlPlane, token, subject, workspace string, fetchOnly bool, transport http.RoundTripper) (*Serving, error) {
@@ -32,14 +35,18 @@ func Serve(controlPlane, token, subject, workspace string, fetchOnly bool, trans
 	}
 
 	prefix := "/" + subject + "/"
+	frozen := &atomic.Bool{}
+	local := &localRepositories{}
 
 	served := &Serving{
 		Remote:   fmt.Sprintf("http://%s/%s", listener.Addr().String(), subject),
 		listener: listener,
 		server: &http.Server{
-			Handler:           forwarding(base, token, prefix, workspace, fetchOnly, transport),
+			Handler:           forwarding(base, token, prefix, workspace, fetchOnly, frozen, local, transport),
 			ReadHeaderTimeout: 30 * time.Second,
 		},
+		frozen: frozen,
+		local:  local,
 	}
 
 	go func() {
@@ -47,6 +54,13 @@ func Serve(controlPlane, token, subject, workspace string, fetchOnly bool, trans
 	}()
 
 	return served, nil
+}
+
+// Freeze refuses every later fetch and push it would forward; repositories it serves locally still answer.
+func (s *Serving) Freeze() {
+	if s != nil {
+		s.frozen.Store(true)
+	}
 }
 
 func (s *Serving) Close() error {
@@ -70,7 +84,10 @@ func pushes(r *http.Request) bool {
 	return strings.HasSuffix(r.URL.Path, "/"+receivePack) || r.URL.Query().Get("service") == receivePack
 }
 
-func forwarding(base *url.URL, token, prefix, workspace string, fetchOnly bool, transport http.RoundTripper) http.Handler {
+func forwarding(
+	base *url.URL, token, prefix, workspace string, fetchOnly bool, frozen *atomic.Bool, local *localRepositories,
+	transport http.RoundTripper,
+) http.Handler {
 	client := &http.Client{Transport: transport}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -79,8 +96,18 @@ func forwarding(base *url.URL, token, prefix, workspace string, fetchOnly bool, 
 			return
 		}
 
+		if bare, service, advertises, ok := localRequest(local, r, prefix); ok {
+			serveLocally(w, r, bare, service, advertises)
+			return
+		}
+
 		if fetchOnly && pushes(r) {
 			http.Error(w, "this run may only fetch", http.StatusForbidden)
+			return
+		}
+
+		if frozen.Load() {
+			http.Error(w, "this run works from the commits it started with, so it cannot fetch", http.StatusForbidden)
 			return
 		}
 

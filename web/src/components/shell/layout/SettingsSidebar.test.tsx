@@ -91,3 +91,22 @@ describe('SettingsSidebar custom settings pages', () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe('SettingsSidebar keyboard focus', () => {
+  beforeEach(() => {
+    pages.mockReturnValue([]);
+  });
+
+  it('gives every link a visible focus ring', () => {
+    show('owner');
+
+    const links = screen.getAllByRole('link');
+    expect(links.length).toBeGreaterThan(1);
+    for (const link of links) {
+      expect(link).toHaveClass(
+        'focus-visible:ring-2',
+        'focus-visible:ring-ring',
+      );
+    }
+  });
+});

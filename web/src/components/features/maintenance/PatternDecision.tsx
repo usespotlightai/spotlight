@@ -1,20 +1,34 @@
-import type { ReactNode } from 'react';
-
+import { PatternFailedFix } from '@/components/features/maintenance/PatternFailedFix';
 import { DisabledReasonTooltip } from '@/components/shared/DisabledReasonTooltip';
 import { Button } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button-link';
 import {
   type Pattern,
   fileLabelOf,
+  failedFixOf,
   type PatternDecision as Decision,
   waitsForTeam,
 } from '@/lib/maintenance';
+
+export type PatternLink = {
+  to: string;
+  label: string;
+};
+
+export type PatternExternalLink = {
+  url: string;
+  label: string;
+};
 
 type PatternDecisionProps = {
   pattern: Pattern;
   blocked: string | null;
   pending: boolean;
   onDecide: (decision: Decision) => void;
-  children?: ReactNode;
+  // A link beside the decision, as a notice gives it. The notice then says why a search ended, or why the fix was reverted, in its own points.
+  link?: PatternLink;
+  // A link out of Spotlight that the notice gives, such as the revert of the pattern's fix.
+  externalLink?: PatternExternalLink | null;
 };
 
 export function PatternDecision({
@@ -22,40 +36,91 @@ export function PatternDecision({
   blocked,
   pending,
   onDecide,
-  children,
+  link,
+  externalLink = null,
 }: PatternDecisionProps) {
   const waits = waitsForTeam(pattern);
+  // One primary action: filing, while the pattern waits and its last search or fix did not just fail; else the link.
+  const filesFirst = waits && !failedFixOf(pattern);
 
-  if (!waits && children === undefined) {
+  if (!waits && link === undefined) {
     return null;
   }
 
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      {waits && (
-        <>
-          <DisabledReasonTooltip reason={blocked}>
-            {(describedBy) => (
-              <Button
-                variant="default"
-                disabled={pending || blocked !== null}
-                aria-describedby={describedBy}
-                onClick={() => onDecide('file')}
-              >
-                {fileLabelOf(pattern)}
-              </Button>
-            )}
-          </DisabledReasonTooltip>
-          <Button
-            variant="outline"
-            disabled={pending}
-            onClick={() => onDecide('dismiss')}
-          >
-            Dismiss
-          </Button>
-        </>
+  const file = (
+    <DisabledReasonTooltip reason={blocked}>
+      {(describedBy) => (
+        <Button
+          variant={filesFirst ? 'default' : 'outline'}
+          disabled={pending || blocked !== null}
+          aria-describedby={describedBy}
+          onClick={() => onDecide('file')}
+        >
+          {fileLabelOf(pattern)}
+        </Button>
       )}
-      {children}
+    </DisabledReasonTooltip>
+  );
+  const dismiss = (
+    <Button
+      variant="outline"
+      disabled={pending}
+      onClick={() => onDecide('dismiss')}
+    >
+      Dismiss
+    </Button>
+  );
+  const linked = link && (
+    <PatternLinks
+      link={link}
+      externalLink={externalLink}
+      primary={!filesFirst}
+    />
+  );
+
+  return (
+    <div className="flex flex-col gap-3">
+      <PatternFailedFix pattern={pattern} linked={link !== undefined} />
+      <div className="flex flex-wrap items-center gap-2">
+        {filesFirst ? (
+          <>
+            {file}
+            {dismiss}
+            {linked}
+          </>
+        ) : (
+          <>
+            {linked}
+            {waits && (
+              <>
+                {dismiss}
+                {file}
+              </>
+            )}
+          </>
+        )}
+      </div>
     </div>
+  );
+}
+
+type PatternLinksProps = {
+  link: PatternLink;
+  externalLink: PatternExternalLink | null;
+  primary: boolean;
+};
+
+function PatternLinks({ link, externalLink, primary }: PatternLinksProps) {
+  return (
+    <>
+      <ButtonLink variant={primary ? 'default' : 'outline'} to={link.to}>
+        {link.label}
+      </ButtonLink>
+      {externalLink && (
+        <ButtonLink variant="outline" href={externalLink.url}>
+          {externalLink.label}
+        </ButtonLink>
+      )}
+    </>
   );
 }

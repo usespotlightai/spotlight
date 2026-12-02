@@ -2,6 +2,7 @@ import type {
   CheckCorrectionDto,
   CheckCorrectionsDto,
   CorrectionDto,
+  GroupingSpendDto,
   HistoryCheckDto,
   LineMaintenanceDto,
   PatternDetailDto,
@@ -9,8 +10,12 @@ import type {
   PatternFromCorrectionsDetailDto,
   PatternFromCorrectionsDto,
   PatternFromUsageDetailDto,
+  PatternFixRevertDto,
   PatternFromUsageDto,
+  PatternMatchDto,
   PatternRouteDto,
+  PatternConfigFixDto,
+  PatternSearchEndDto,
   RateChangeDto,
   UsageFindingDto,
   UsageSettlingByRunsDto,
@@ -62,6 +67,87 @@ export class CorrectionRateChangeResponseDto {
     this.before = change.before;
     this.after = change.after;
     this.verdict = change.verdict;
+  }
+}
+
+class PatternSearchEndResponseDto {
+  @ApiProperty({ example: '2026-11-30T01:24:54.668Z' })
+  readonly at: string;
+
+  @ApiProperty({
+    example:
+      'Spotlight did not replay the candidate: the search reached its ceiling first.',
+  })
+  readonly reason: string;
+
+  constructor(end: PatternSearchEndDto) {
+    this.at = end.at;
+    this.reason = end.reason;
+  }
+}
+
+class PatternConfigFixResponseDto {
+  @ApiProperty({
+    example: '2026-12-02T03:26:17.052Z',
+    description: 'When the fix merged',
+  })
+  readonly mergedAt: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '2026-12-05T03:30:00.000Z',
+    description:
+      'When Spotlight found that the runs of the station still used the config from before the fix. Null while Spotlight still checks',
+  })
+  readonly unappliedAt: string | null;
+
+  constructor(fix: PatternConfigFixDto) {
+    this.mergedAt = fix.mergedAt;
+    this.unappliedAt = fix.unappliedAt;
+  }
+}
+
+class PatternFixRevertResponseDto {
+  @ApiProperty({ example: '2026-12-02T03:34:50.000Z' })
+  readonly at: string;
+
+  @ApiProperty({
+    example: 'https://github.com/acme/api/pull/162',
+    description: 'The pull request that reverted the fix',
+  })
+  readonly pullRequest: string;
+
+  @ApiProperty({ type: Number, nullable: true, example: 162 })
+  readonly number: number | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'Why, as the description of the revert says, when it says more than what it reverts',
+  })
+  readonly reason: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'https://github.com/acme/api/pull/155',
+    description:
+      'The merged pull request of the fix that was reverted, when Spotlight knows it',
+  })
+  readonly fix: string | null;
+
+  @ApiProperty({ type: Number, nullable: true, example: 155 })
+  readonly fixNumber: number | null;
+
+  constructor(revert: PatternFixRevertDto) {
+    this.at = revert.at;
+    this.pullRequest = revert.pullRequest;
+    this.number = revert.number;
+    this.reason = revert.reason;
+    this.fix = revert.fix;
+    this.fixNumber = revert.fixNumber;
   }
 }
 
@@ -148,10 +234,31 @@ export class UsageExampleResponseDto {
   @ApiProperty({ example: '$2.10, accepted' })
   readonly note: string;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example:
+      'FAIL test/db.test.ts > migrates an old db\nTestTimeoutError: Test timed out in 5000ms.',
+    description:
+      'What the run printed that shows the pattern, as plain text lines, such as why a check failed. None when the pattern quotes no output',
+  })
+  readonly output: string | null;
+
+  @ApiProperty({
+    type: String,
+    isArray: true,
+    example: ['test/db.test.ts > migrates an old db'],
+    description:
+      'The tests that failed in the run, as the test runner names them. Empty when the pattern is not about a failed check, or the output names no test',
+  })
+  readonly failedTests: string[];
+
   constructor(example: UsageFindingDto['examples'][number]) {
     this.runId = example.runId;
     this.beganAt = example.beganAt;
     this.note = example.note;
+    this.output = example.output;
+    this.failedTests = [...example.failedTests];
   }
 }
 
@@ -186,6 +293,27 @@ export class UsageFindingResponseDto {
     this.examples = finding.examples.map(
       (each) => new UsageExampleResponseDto(each),
     );
+  }
+}
+
+export class PatternMatchResponseDto {
+  @ApiProperty({ example: 'pattern_1' })
+  readonly id: string;
+
+  @ApiProperty({ example: 'line_1' })
+  readonly lineId: string;
+
+  @ApiProperty({ example: 'Agents forget the null check on optional settings' })
+  readonly summary: string;
+
+  @ApiProperty({ enum: PATTERN_STATES, enumName: 'PatternState' })
+  readonly state: PatternMatchDto['state'];
+
+  constructor(match: PatternMatchDto) {
+    this.id = match.id;
+    this.lineId = match.lineId;
+    this.summary = match.summary;
+    this.state = match.state;
   }
 }
 
@@ -246,6 +374,30 @@ class PatternBaseResponseDto {
   @ApiProperty({ type: String, nullable: true })
   readonly fixingSince: string | null;
 
+  @ApiProperty({
+    type: PatternSearchEndResponseDto,
+    nullable: true,
+    description:
+      'When and why the last station search of the pattern ended without a config change, while the pattern waits for the team',
+  })
+  readonly searchEnd: PatternSearchEndResponseDto | null;
+
+  @ApiProperty({
+    type: PatternConfigFixResponseDto,
+    nullable: true,
+    description:
+      'A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team',
+  })
+  readonly configFix: PatternConfigFixResponseDto | null;
+
+  @ApiProperty({
+    type: PatternFixRevertResponseDto,
+    nullable: true,
+    description:
+      'When and how a person reverted the merged fix of the task the pattern was filed to, while the pattern waits for the team',
+  })
+  readonly fixRevert: PatternFixRevertResponseDto | null;
+
   @ApiProperty({ type: String, nullable: true })
   readonly dismissedUntil: string | null;
 
@@ -279,6 +431,15 @@ class PatternBaseResponseDto {
     this.lastSeenAt = pattern.lastSeenAt;
     this.surfacedAt = pattern.surfacedAt;
     this.fixingSince = pattern.fixingSince;
+    this.searchEnd = pattern.searchEnd
+      ? new PatternSearchEndResponseDto(pattern.searchEnd)
+      : null;
+    this.configFix = pattern.configFix
+      ? new PatternConfigFixResponseDto(pattern.configFix)
+      : null;
+    this.fixRevert = pattern.fixRevert
+      ? new PatternFixRevertResponseDto(pattern.fixRevert)
+      : null;
     this.dismissedUntil = pattern.dismissedUntil;
     this.route = pattern.route
       ? new PatternRouteResponseDto(pattern.route)
@@ -290,7 +451,8 @@ class PatternBaseResponseDto {
 class PatternFromCorrectionsResponseDto extends PatternBaseResponseDto {
   @ApiProperty({
     enum: ['corrections'],
-    description: 'People corrected the agents for the same thing',
+    description:
+      'People or reviewing agents corrected the agents for the same thing',
   })
   readonly source = 'corrections' as const;
 
@@ -301,7 +463,7 @@ class PatternFromCorrectionsResponseDto extends PatternBaseResponseDto {
     type: CorrectionRateChangeResponseDto,
     nullable: true,
     description:
-      'How often people corrected this in the 30 days before the fix against since, per run at its stations',
+      'How often people or reviewing agents corrected this in the 30 days before the fix against since, per run at its stations',
   })
   readonly fix: CorrectionRateChangeResponseDto | null;
 
@@ -647,7 +809,7 @@ export class GroupingSpendResponseDto {
   })
   readonly estimated: number;
 
-  constructor(spend: LineMaintenanceDto['spend']) {
+  constructor(spend: GroupingSpendDto) {
     this.month = spend.month;
     this.spentUsd = spend.spentUsd;
     this.capUsd = spend.capUsd;
@@ -734,9 +896,6 @@ export class LineMaintenanceResponseDto {
   })
   readonly needsStation: boolean;
 
-  @ApiProperty({ type: GroupingSpendResponseDto })
-  readonly spend: GroupingSpendResponseDto;
-
   @ApiProperty({
     type: CorrectionRateChangeResponseDto,
     description:
@@ -758,7 +917,6 @@ export class LineMaintenanceResponseDto {
     this.open = line.open;
     this.station = line.station;
     this.needsStation = line.needsStation;
-    this.spend = new GroupingSpendResponseDto(line.spend);
     this.measures = new MaintenanceMeasuresResponseDto(line.measures);
     this.correctionRate = new CorrectionRateChangeResponseDto(
       line.correctionRate,

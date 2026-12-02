@@ -306,8 +306,127 @@
     {
       "idx": 43,
       "version": "7",
-      "when": 1796157054914,
-      "tag": "20261201203054_judging_failure_unlike_pair",
+      "when": 1796156313678,
+      "tag": "20261201201833_task_agent_commands",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796217376550,
+      "tag": "20261202131616_context_overflowed",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796218075440,
+      "tag": "20261202132755_backfill_context_overflowed",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796226129564,
+      "tag": "20261202154209_clean_stored_tool_use_errors",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796238600874,
+      "tag": "20261202191000_agent_review_corrections",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796240531860,
+      "tag": "20261202194211_correction_patterns",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796240533499,
+      "tag": "20261202194213_correction_patterns_from_one",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796240535376,
+      "tag": "20261202194215_correction_patterns_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796240719979,
+      "tag": "20261202194519_run_fact_station_passed_idx",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796242983730,
+      "tag": "20261202202303_config_change_outcome_baseline",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796245894153,
+      "tag": "20261202211134_pattern_search_end",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796246376518,
+      "tag": "20261202211936_pattern_config_fix",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796246663233,
+      "tag": "20261202212423_reverted_fix_reopens_pattern",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796247148248,
+      "tag": "20261202213228_reverted_fix_pull_request",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796247149645,
+      "tag": "20261202213229_backfill_reverted_fix_pull_request",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796248457332,
+      "tag": "20261202215417_github_pull_request_head_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796251025459,
+      "tag": "20261202223705_task_proposal_replaced_by",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796252608885,
+      "tag": "20261202230328_pattern_config_fix_files",
       "breakpoints": true
     }
   ]

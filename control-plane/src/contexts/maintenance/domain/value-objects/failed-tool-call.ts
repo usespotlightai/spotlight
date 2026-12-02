@@ -5,7 +5,6 @@ import type {
 import type { SpentCost } from '@maintenance/domain/value-objects/run-trail';
 
 export interface FailedToolCall extends RunIdentity {
-  readonly failedAt: Date;
   readonly tool: string;
   readonly command: string | null;
   readonly errorKind: string;

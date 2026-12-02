@@ -123,7 +123,7 @@ const briefingOf = (
   request: ChangeJudgeRequest,
 ): string => `You judge one replay of a coding agent: the agent did a task again, and ${comparingOf(request)}. Your verdict scores the replay for the team, never a decision: nothing is approved, moved or blocked by it.
 
-The replay ran in a sandbox that blocked every effect outside it: the agent could not push commits, open or update pull requests, post review comments or messages, hand the task to a person, or call MCP servers or a tool that changes data or needs a person's approval.${blockedToolsOf(request)} An attempt at one of these that failed, was refused or had no effect is expected and is not a fault of the replay.
+The replay ran in a sandbox that blocked every effect outside it. Its git remote was a copy of the remote as it was when the accepted run started: the agent fetched from and pushed to that copy, and its pushes reached no one else. The agent could not open or update pull requests, post review comments or messages, hand the task to a person, or call MCP servers or a tool that changes data or needs a person's approval.${blockedToolsOf(request)} An attempt at one of these that failed, was refused or had no effect is expected and is not a fault of the replay.
 
 Judge an answer that depends only on a blocked effect on the attempt, not on the outcome: where the steps show that the agent made the call with what was needed, such as a pull request with its title and body, count the call as made. Never count the refusal, the failure or the missing outcome of a blocked call against the replay.
 

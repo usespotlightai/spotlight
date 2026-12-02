@@ -56,6 +56,7 @@ import type { Provider, Type } from '@nestjs/common';
 import { bindCommandHandler } from '@platform/cqrs/bind-command-handler';
 import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
 import { EventSubscribers } from '@platform/events/event-subscribers';
+import { IntegrationEventMappers } from '@platform/events/integration-event-mappers';
 import { PayloadTypes } from '@platform/events/payload-types';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
 import { ProposeSearchCandidateHandler } from '@replays/application/commands/handlers/propose-search-candidate.handler';
@@ -64,6 +65,7 @@ import { StartReplayCheckHandler } from '@replays/application/commands/handlers/
 import { ProposeSearchCandidateCommand } from '@replays/application/commands/propose-search-candidate.command';
 import { RecordFailureCauseCommand } from '@replays/application/commands/record-failure-cause.command';
 import { StartReplayCheckCommand } from '@replays/application/commands/start-replay-check.command';
+import { REPLAYS_EVENT_MAPPERS } from '@replays/application/integration-events/replays.event-mappers';
 import {
   CHANGE_JUDGE_SESSIONS,
   type ChangeJudgeSessionsPort,
@@ -922,6 +924,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     LOGGER,
     DEPENDENCY_FACTS,
     PLANNED_HOOKS,
+    RefreshReplaySets,
   ]),
   ...bindQueryHandler(ReadReplayCheckQuery, ReadReplayCheckHandler, [
     ReplaysAccess,
@@ -1487,8 +1490,11 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: STATION_SEARCH_REQUESTS,
-    inject: [StationChangeTests],
-    useFactory: (tests: StationChangeTests) => new StationSearchRequests(tests),
+    inject: [StationChangeTests, DrizzleSearchRepository],
+    useFactory: (
+      tests: StationChangeTests,
+      searches: DrizzleSearchRepository,
+    ) => new StationSearchRequests(tests, searches),
   },
   {
     provide: TestStationChange,
@@ -2044,6 +2050,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     provide: REPLAYS_EVENTS,
     inject: [
       PayloadTypes,
+      IntegrationEventMappers,
       EventSubscribers,
       RecordReplayRunEnding,
       RecordReplayRunUsage,
@@ -2088,6 +2095,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     ],
     useFactory: (
       types: PayloadTypes,
+      mappers: IntegrationEventMappers,
       subscribers: EventSubscribers,
       ending: RecordReplayRunEnding,
       recordingUsage: RecordReplayRunUsage,
@@ -2131,6 +2139,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       wakingSideBySideJudgings: WorkSideBySideJudgings,
     ) => {
       types.register('replays', REPLAYS_PAYLOAD_TYPES);
+      mappers.register(REPLAYS_EVENT_MAPPERS);
       subscribers.register(
         replaysSubscribers({
           ending,

@@ -151,14 +151,6 @@ export const changeOf = (
   };
 };
 
-export const NO_CHANGE: DeltaResponseDto = {
-  unit: 'percent',
-  by: 0,
-  fromZero: false,
-  direction: 'same',
-  tone: 'flat',
-};
-
 type Resolution = StationRunOutcomeResponseDto['resolution'];
 
 export const resolutionTallyOf = (

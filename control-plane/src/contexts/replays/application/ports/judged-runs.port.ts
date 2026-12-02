@@ -10,6 +10,8 @@ export const JUDGED_RUNS = Symbol('REPLAYS_JUDGED_RUNS');
 export interface JudgedRun {
   readonly title: string;
   readonly description: string | null;
+  readonly taskBranch: string | null;
+  readonly baseBranch: string | null;
   readonly steps: readonly JudgedStep[];
   readonly hunks: readonly JudgedHunk[];
   readonly blockedTools: readonly string[];

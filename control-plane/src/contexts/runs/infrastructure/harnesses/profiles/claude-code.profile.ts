@@ -24,6 +24,11 @@ const HARNESS = 'claude-code';
 
 const CLAUDE_SETTINGS = 'claude/settings.json';
 
+const OWN_BRANCH_PUSHES: readonly string[] = [
+  'Bash(git push --force-with-lease origin HEAD)',
+  'Bash(git push --force-with-lease -u origin HEAD)',
+];
+
 const TOOL: Readonly<Record<PermissionKind, string>> = {
   read: 'Read',
   edit: 'Edit',
@@ -59,7 +64,12 @@ export const claudeCodeProfile: ProfileTranslator = {
   native: 'json',
   lays: [CLAUDE_SETTINGS],
 
-  bare: () => [jsonFile(CLAUDE_SETTINGS, withClaudeMemoryHook({}))],
+  bare: () => [
+    jsonFile(
+      CLAUDE_SETTINGS,
+      withClaudeMemoryHook({ permissions: { allow: [...OWN_BRANCH_PUSHES] } }),
+    ),
+  ],
 
   translate(profile: HarnessSettings): TranslatedProfile {
     const lists: Lists = { allow: [], ask: [], deny: [] };

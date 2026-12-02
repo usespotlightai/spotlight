@@ -1,4 +1,5 @@
 import {
+  revertReasonOf,
   revertTargetOf,
   sameRevertTarget,
 } from '@github/domain/services/revert-convention';
@@ -75,5 +76,45 @@ describe('sameRevertTarget', () => {
     ).toBe(false);
     expect(sameRevertTarget(null, null)).toBe(true);
     expect(sameRevertTarget(null, { kind: 'number', number: 7 })).toBe(false);
+  });
+});
+
+describe('revertReasonOf', () => {
+  const reverting = (
+    body: string | null,
+    title = 'Revert "Raise the timeout"',
+  ) => revertReasonOf({ title, body, repository: API });
+
+  it('reads why, as the person wrote it below GitHub’s line of what it reverts', () => {
+    expect(
+      reverting(
+        'Reverts acme/api#155\n\nRaising the timeout hides slow tests instead of fixing them.\n',
+      ),
+    ).toBe('Raising the timeout hides slow tests instead of fixing them.');
+  });
+
+  it('keeps a reason written above that line', () => {
+    expect(
+      reverting('It broke the nightly build.\r\nReverts acme/api#7', 'Undo'),
+    ).toBe('It broke the nightly build.');
+  });
+
+  it('reads no reason where the description only says what it reverts, or nothing', () => {
+    expect(reverting('Reverts acme/api#7')).toBeNull();
+    expect(reverting('  \n')).toBeNull();
+    expect(reverting(null)).toBeNull();
+  });
+
+  it('cuts a long reason, so a notice and the grouper get a short one', () => {
+    const reason = reverting(`Reverts acme/api#7\n\n${'slow '.repeat(400)}`);
+
+    expect(reason?.length).toBeLessThanOrEqual(1_000);
+    expect(reason).toMatch(/^slow slow .* …$/);
+  });
+
+  it('reads no reason in the description of a pull request that reverts nothing', () => {
+    expect(
+      reverting('Retry failed uploads three times.', 'Retry failed uploads'),
+    ).toBeNull();
   });
 });
