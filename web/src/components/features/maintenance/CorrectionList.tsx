@@ -62,7 +62,7 @@ export function CorrectionList({
                     keepLineBreaks
                     initialValue={correction.text}
                     placeholder=""
-                    ariaLabel="Correction"
+                    ariaLabel={`${sourceOf(correction)}, ${correctedOn(correction.at)}`}
                     className="border-none bg-transparent p-0"
                   />
                 </div>

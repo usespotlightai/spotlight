@@ -153,7 +153,9 @@ describe('PatternReview', () => {
 
     expect(screen.getByText('3 corrections on 2 tasks')).toBeInTheDocument();
     expect(screen.getAllByText('Corrections')).toHaveLength(2);
-    const said = screen.getByRole('textbox', { name: 'Correction' });
+    const said = screen.getByRole('textbox', {
+      name: /^Review comment, /,
+    });
 
     expect(said).toHaveTextContent('The timeout can be null here.');
     expect(within(said).getByText('null').tagName).toBe('STRONG');

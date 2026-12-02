@@ -556,6 +556,16 @@ describe('notices', () => {
     expect(noticePreviewOf(notice())).toBe('Candidate terse changes prompt.');
   });
 
+  it('previews a Markdown first point as plain text', () => {
+    expect(
+      noticePreviewOf(
+        notice({
+          points: ['## Runner **gpu-1** is offline, see [the logs](/logs)'],
+        }),
+      ),
+    ).toBe('Runner gpu-1 is offline, see the logs');
+  });
+
   it('tells a notice from a conversation sharing its id', () => {
     const entries: InboxEntry[] = [
       notice({ id: 'same' }),

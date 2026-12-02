@@ -31,15 +31,19 @@ describe('plainPreview', () => {
     expect(plainPreview('“## Review: send back to Implementation”')).toBe(
       '“Review: send back to Implementation”',
     );
-    expect(plainPreview('Triage asks: ## Triage: which label?')).toBe(
-      'Triage asks: Triage: which label?',
-    );
   });
 
   it('drops a bold mark that lost its pair when the quote was cut', () => {
     expect(plainPreview('“Code is sound. **Finding (high): the…”')).toBe(
       '“Code is sound. Finding (high): the…”',
     );
+  });
+
+  it('keeps a hash or a pair of stars that is not a mark', () => {
+    expect(plainPreview('Count (# of items) twice')).toBe(
+      'Count (# of items) twice',
+    );
+    expect(plainPreview('Use 2 ** 3 here')).toBe('Use 2 ** 3 here');
   });
 
   it('keeps a hash that is part of a word or a reference', () => {

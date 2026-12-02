@@ -11,7 +11,7 @@ export const plainPreview = (markdown: string): string =>
     )
     .replace(/`+([^`]*)`+/g, (_, code: string) => code)
     .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+)/gm, '')
-    .replace(/(^|[\s“"‘'(])#{1,6}\s+/g, (_, before: string) => before)
-    .replace(/\*\*|~~/g, '')
+    .replace(/(^|[“"‘'])#{1,6}\s+/g, (_, before: string) => before)
+    .replace(/\*\*(?=\S)|(?<=\S)\*\*|~~(?=\S)|(?<=\S)~~/g, '')
     .replace(/\s+/g, ' ')
     .trim();
