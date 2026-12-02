@@ -5,9 +5,12 @@ import {
   aSet,
   BY,
   candidateOf,
+  endOf,
   LIVE_FINGERPRINT,
   LIVE_HASHES,
+  FINGERPRINT,
   later,
+  measuresOf,
   NOW,
   ranToEnd,
   runIds,
@@ -89,6 +92,21 @@ const stale = Candidate.live({
   at: NOW,
 });
 
+const failedToPrepare = (id: string, at: number, count = 3) => {
+  let replay = aBaseline(id, at, count).reserving(slots(count), runIds());
+
+  for (const position of slots(count)) {
+    const run = RunId.of(`replay_run_${position}`);
+
+    replay = replay
+      .confirm(run, FINGERPRINT, NOW)
+      .recordRunEnd(run, endOf('failed', { failure: 'prepare: git fetch' }))
+      .measure(run, measuresOf(null), later(61_000));
+  }
+
+  return replay;
+};
+
 describe('needsBaseline', () => {
   it('wants one when the set has none', () => {
     expect(needsBaseline(aSet(2), [], SCORING, 1)).toBe(true);
@@ -123,6 +141,14 @@ describe('needsBaseline', () => {
     );
 
     expect(needsBaseline(aSet(2), [stopped], SCORING, 1)).toBe(true);
+  });
+
+  it('wants a new one when the only covering baseline finished with every run failed before it was judged', () => {
+    const failed = failedToPrepare('replay_failed', 0);
+
+    expect(failed.current).toBe('finished');
+    expect(needsBaseline(aSet(2), [failed], SCORING, 1)).toBe(true);
+    expect(baselineFor([failed], SCORING, aSet(2).runs, 1)).toBeNull();
   });
 
   it('wants a new one once the live config runs or is scored differently from its baseline', () => {

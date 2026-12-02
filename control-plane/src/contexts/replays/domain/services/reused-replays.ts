@@ -50,6 +50,7 @@ export const reusedOf = (input: ReuseInput): ReusedReplays | null => {
     (each) =>
       each.baseline &&
       each.current === 'finished' &&
+      !each.endedWithNothingToCompare &&
       each.repeats >= baselineRepeatsFor(input.repeats) &&
       input.runs.every((run) =>
         each.originals.some((one) => one.equals(run)),
