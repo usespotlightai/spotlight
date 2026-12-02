@@ -2,7 +2,6 @@ import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggre
 import { checkFailureOf } from '@maintenance/domain/services/check-failure';
 import {
   cut,
-  DAY_FORMAT,
   listed,
 } from '@maintenance/domain/services/usage-detectors/finding-text';
 import type {
@@ -80,14 +79,14 @@ const UNSHOWN =
 
 const exampleOf = (each: FailedCheck): UsageExample => {
   const failure = checkFailureOf(each.output);
-  const day = `Failed after hand-over on ${DAY_FORMAT.format(each.beganAt)}`;
+  const failed = 'Failed after hand-over';
 
   return failure.kind === 'shown'
     ? {
         runId: each.runId,
         taskId: each.taskId,
         beganAt: each.beganAt,
-        note: day,
+        note: failed,
         output: quotedOf(failure.lines),
         steps: [],
         failedTests: failure.tests,
@@ -96,7 +95,7 @@ const exampleOf = (each: FailedCheck): UsageExample => {
         runId: each.runId,
         taskId: each.taskId,
         beganAt: each.beganAt,
-        note: `${day}. ${UNSHOWN}`,
+        note: `${failed}. ${UNSHOWN}`,
         output: quotedOf(failure.tail),
         steps: [],
         failedTests: [],

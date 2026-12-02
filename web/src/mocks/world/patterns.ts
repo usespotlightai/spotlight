@@ -452,7 +452,7 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_build_webhooks',
             beganAt: hoursAgo(23),
-            note: 'Failed after hand-over on Nov 28',
+            note: 'Failed after hand-over',
             output: [
               'FAIL test/db-owner.test.ts > incident owner columns > migrates an old-schema db, and is idempotent',
               'TestTimeoutError: Test timed out in 5000ms.',
@@ -466,7 +466,7 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_build_billing',
             beganAt: hoursAgo(27),
-            note: 'Failed after hand-over on Nov 26. The output Spotlight keeps does not show the failure: it keeps only the end of the output',
+            note: 'Failed after hand-over. The output Spotlight keeps does not show the failure: it keeps only the end of the output',
             output: [
               '✓ src/contrast.test.ts (3 tests) 81ms',
               'Test Files 12 passed (12)',
@@ -526,14 +526,14 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_build_webhooks',
             beganAt: hoursAgo(31),
-            note: 'Failed on Nov 28, then 17 more steps and $0.62',
+            note: 'Failed, then 17 more steps and $0.62',
             output: null,
             failedTests: [],
           },
           {
             runId: 'run_build_billing',
             beganAt: hoursAgo(80),
-            note: 'Failed on Nov 26, then 11 more steps and $0.41',
+            note: 'Failed, then 11 more steps and $0.41',
             output: null,
             failedTests: [],
           },
@@ -589,14 +589,14 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_build_webhooks',
             beganAt: hoursAgo(31),
-            note: 'Called gh run view 7 times in a row on Nov 28, 10 calls in 2 loops and $0.37',
+            note: 'Called gh run view 7 times in a row, 10 calls in 2 loops and $0.37',
             output: null,
             failedTests: [],
           },
           {
             runId: 'run_build_billing',
             beganAt: hoursAgo(80),
-            note: 'Called gh run view 4 times in a row on Nov 26, 4 calls in 1 loop and $0.18',
+            note: 'Called gh run view 4 times in a row, 4 calls in 1 loop and $0.18',
             output: null,
             failedTests: [],
           },
