@@ -71,6 +71,9 @@ describe('the history check of a pattern', () => {
     expect(checked({ notCheckable: 1 })).toBe(
       'No correction could be checked (1 not checkable). This does not show that the fix works.',
     );
+    expect(checked({})).toBe(
+      'No correction could be checked. This does not show that the fix works.',
+    );
   });
 
   it('counts the corrections it could not check beside the ones it did', () => {

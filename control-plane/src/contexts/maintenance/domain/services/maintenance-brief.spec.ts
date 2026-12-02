@@ -91,6 +91,9 @@ describe('the brief of a maintenance task', () => {
       expect(change).toContain(hiding);
     }
     expect(change).toContain(
+      'unless you show that the limit itself is the cause and say why in your hand-over note',
+    );
+    expect(change).toContain(
       'A fix of the cause makes the thing that went wrong go right',
     );
     expect(change).toContain(

@@ -269,7 +269,6 @@ export const fixOf = (pattern: Pattern): string | null => {
   return `${VERDICTS[verdict]}: ${rate(after)} per run, ${rate(before)} before`;
 };
 
-// A check that could replay no correction caught nothing and missed nothing: it does not show that the fix works, so it must not read as a pass.
 export const historyCheckOf = (pattern: Pattern): string | null => {
   if (pattern.source !== 'corrections' || pattern.historyCheck === null) {
     return null;
@@ -278,7 +277,10 @@ export const historyCheckOf = (pattern: Pattern): string | null => {
   const { caught, missed, tooWide, notCheckable } = pattern.historyCheck;
 
   if (caught + missed + tooWide === 0) {
-    return `No correction could be checked (${notCheckable} not checkable). This does not show that the fix works.`;
+    const counted =
+      notCheckable === 0 ? '' : ` (${notCheckable} not checkable)`;
+
+    return `No correction could be checked${counted}. This does not show that the fix works.`;
   }
 
   const checked = `${caught} caught, ${missed} missed, ${tooWide} too wide`;

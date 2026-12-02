@@ -55,10 +55,9 @@ const evidenceOf = (correction: Correction): string => {
     : head;
 };
 
-/** The fixes that hide a mistake instead of removing its cause. Both briefs rule them out, so that a task does not pass with one. */
 const HIDING_FIXES = [
   'Fix the cause. A change that hides the mistake is not a fix, and the task is not done with one. Do not:',
-  '- raise a limit or a timeout, such as a test timeout, a memory limit or a rate limit;',
+  '- raise a limit or a timeout, such as a test timeout, a memory limit or a rate limit, unless you show that the limit itself is the cause and say why in your hand-over note;',
   '- add a retry;',
   '- skip, remove or loosen a test or a check;',
   '- catch an error and ignore it.',
