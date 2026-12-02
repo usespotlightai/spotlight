@@ -7,6 +7,7 @@ import { SettingsSection } from '@/components/features/settings/SettingsSection'
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { RowIcon } from '@/components/shared/RowIcon';
 import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import {
@@ -83,9 +84,9 @@ export function AccountNotifications() {
 
       {state === null && !notifications.key.isError && (
         <SettingsSection title={desktopApp() ? 'This app' : 'This browser'}>
-          <div role="status" aria-label="Loading your notification settings">
+          <LoadingStatus label="Loading your notification settings">
             <IconRowSkeleton nameWidth="w-32" aboutWidth="w-64" />
-          </div>
+          </LoadingStatus>
         </SettingsSection>
       )}
 

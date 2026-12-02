@@ -346,6 +346,7 @@ describe('headlineTiles', () => {
     expect(tiles[2]?.delta).toEqual({ shown: '+5 pts', tone: 'good' });
     expect(tiles[0]?.drill).toEqual({ tab: 'traces' });
     expect(tiles[6]?.drill).toEqual({ tab: 'people' });
+    expect(tiles[5]?.tooltip).toMatch(/actions? in all: what people did/);
   });
 
   it('says plainly when spend cannot be summed', () => {

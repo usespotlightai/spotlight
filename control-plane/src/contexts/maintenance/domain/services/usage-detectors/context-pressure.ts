@@ -1,4 +1,5 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { tokensOf } from '@maintenance/domain/services/usage-detectors/tokens';
 import {
   agentConfigOf,
@@ -130,8 +131,8 @@ const findingOf = (station: UsageStation, measure: Measured): UsageFinding => {
   const median = `${percentOf(medianOf(runs))}%`;
   const [highest] = [...runs].sort(byUse);
   const which = measure.afterFix
-    ? `the ${runs.length} runs after the fix`
-    : `the last ${runs.length} runs`;
+    ? `the ${counted(runs.length, 'run', 'runs')} after the fix`
+    : `the last ${counted(runs.length, 'run', 'runs')}`;
 
   return UsageFinding.found({
     detector: 'context-pressure',

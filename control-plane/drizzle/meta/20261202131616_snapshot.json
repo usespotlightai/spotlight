@@ -1,6 +1,6 @@
 {
-  "id": "22cb6a6a-2ccc-49ad-9293-7ebbd80709a9",
-  "prevId": "9ca36250-1f05-43f6-b924-29b8c1a3e55c",
+  "id": "617a330d-8609-47c4-83db-6adbd995388f",
+  "prevId": "23550056-22ed-43f6-b8c4-6f8ab735ba7d",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -21392,6 +21392,13 @@
         },
         "completed_blockers": {
           "name": "completed_blockers",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "agent_commands": {
+          "name": "agent_commands",
           "type": "text[]",
           "primaryKey": false,
           "notNull": true,

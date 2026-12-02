@@ -121,6 +121,8 @@ export function Inbox() {
           >
             <PageHeader
               title={<Breadcrumbs segments={[{ label: 'Inbox' }]} />}
+              heading={Boolean(listing)}
+              trailLabel="Inbox list"
             />
 
             <DndContext sensors={drag.sensors} {...drag.handlers}>

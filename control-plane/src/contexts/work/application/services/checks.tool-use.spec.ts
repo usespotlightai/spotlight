@@ -29,6 +29,23 @@ const PULL_REQUEST = PullRequestUrl.of('https://github.com/acme/api/pull/7');
 
 const FAILED = {
   commit: 'abc123',
+  state: 'failing' as const,
+  checks: [
+    {
+      name: 'web / build',
+      state: 'failed' as const,
+      status: 'completed',
+      conclusion: 'failure',
+      url: 'https://github.com/acme/api/actions/runs/1/job/2',
+    },
+    {
+      name: 'web / test',
+      state: 'pending' as const,
+      status: 'in_progress',
+      conclusion: null,
+      url: null,
+    },
+  ],
   failed: [
     {
       name: 'web / build',
@@ -50,7 +67,7 @@ const using = (
   } | null,
 ) => {
   const checkRuns = {
-    failedOn: vi.fn(
+    onHead: vi.fn(
       async (_workspaceId: WorkspaceId, _pullRequest: PullRequestUrl) => FAILED,
     ),
     failedInSuite: vi.fn(),
@@ -76,7 +93,7 @@ describe('ChecksToolUse', () => {
     expect(using(null).tool.tool.value).toBe('checks');
   });
 
-  it('answers with the failed checks on the pull request of the task', async () => {
+  it('answers with the state of the checks on the pull request of the task, each check and the failed ones', async () => {
     const { tool, checkRuns } = using({ pullRequest: PULL_REQUEST });
 
     expect(await tool.call(CONTEXT)).toEqual({
@@ -84,7 +101,7 @@ describe('ChecksToolUse', () => {
         { pullRequest: 'https://github.com/acme/api/pull/7', ...FAILED },
       ],
     });
-    expect(checkRuns.failedOn).toHaveBeenCalledWith(
+    expect(checkRuns.onHead).toHaveBeenCalledWith(
       CONTEXT.workspaceId,
       PULL_REQUEST,
     );
@@ -104,7 +121,7 @@ describe('ChecksToolUse', () => {
       PULL_REQUEST.value,
       DOCS.value,
     ]);
-    expect(checkRuns.failedOn).toHaveBeenCalledWith(CONTEXT.workspaceId, DOCS);
+    expect(checkRuns.onHead).toHaveBeenCalledWith(CONTEXT.workspaceId, DOCS);
   });
 
   it('answers for the other pull requests where GitHub fails for one', async () => {
@@ -112,7 +129,7 @@ describe('ChecksToolUse', () => {
       pullRequest: PULL_REQUEST,
       later: [DOCS],
     });
-    checkRuns.failedOn.mockImplementation(async (_workspaceId, pullRequest) => {
+    checkRuns.onHead.mockImplementation(async (_workspaceId, pullRequest) => {
       if (pullRequest === DOCS) {
         throw new Error('GitHub did not answer');
       }
@@ -129,7 +146,7 @@ describe('ChecksToolUse', () => {
 
   it('fails where GitHub fails for every pull request', async () => {
     const { tool, checkRuns } = using({ pullRequest: PULL_REQUEST });
-    checkRuns.failedOn.mockRejectedValue(new Error('GitHub did not answer'));
+    checkRuns.onHead.mockRejectedValue(new Error('GitHub did not answer'));
 
     await expect(tool.call(CONTEXT)).rejects.toThrow('GitHub did not answer');
   });
@@ -138,7 +155,7 @@ describe('ChecksToolUse', () => {
     const { tool, checkRuns } = using({ pullRequest: null });
 
     await expect(tool.call(CONTEXT)).rejects.toThrow(NoPullRequestError);
-    expect(checkRuns.failedOn).not.toHaveBeenCalled();
+    expect(checkRuns.onHead).not.toHaveBeenCalled();
   });
 
   it('refuses a task it cannot find', async () => {

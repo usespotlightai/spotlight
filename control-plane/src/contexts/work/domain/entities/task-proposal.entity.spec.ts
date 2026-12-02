@@ -31,4 +31,29 @@ describe('TaskProposal', () => {
       InconsistentStateError,
     );
   });
+
+  it('waits for each earlier proposal and task once, however often it is named', () => {
+    const proposal = TaskProposal.open({
+      position: ProposalPosition.of(3),
+      placement: ProposalPlacement.of({
+        lineId: LineId.of('line_1'),
+        stationId: StationId.of('station_1'),
+      }),
+      title: TaskTitle.of('Web'),
+      description: null,
+      base: null,
+      blockedBy: [
+        ProposalPosition.of(1),
+        ProposalPosition.of(2),
+        ProposalPosition.of(1),
+      ],
+      blockedByTasks: [TaskId.of('task_1'), TaskId.of('task_1')],
+    });
+
+    expect(proposal.blockedBy).toEqual([
+      ProposalPosition.of(1),
+      ProposalPosition.of(2),
+    ]);
+    expect(proposal.blockedByTasks).toEqual([TaskId.of('task_1')]);
+  });
 });

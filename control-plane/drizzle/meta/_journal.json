@@ -306,12 +306,19 @@
     {
       "idx": 43,
       "version": "7",
+      "when": 1796156313678,
+      "tag": "20261201201833_task_agent_commands",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
       "when": 1796217376550,
       "tag": "20261202131616_context_overflowed",
       "breakpoints": true
     },
     {
-      "idx": 44,
+      "idx": 45,
       "version": "7",
       "when": 1796218075440,
       "tag": "20261202132755_backfill_context_overflowed",
