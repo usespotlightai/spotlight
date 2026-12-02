@@ -1,5 +1,6 @@
 import { TaskRowSkeleton } from '@/components/features/board/task/TaskRowSkeleton';
 import { ShowMore } from '@/components/shared/ShowMore';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import type { PagedList } from '@/hooks/api/usePagedList';
 
 type CompletedTasksMoreProps = {
@@ -12,9 +13,11 @@ export function CompletedTasksMore({ list }: CompletedTasksMoreProps) {
       list={list}
       what="The completed tasks"
       skeleton={
-        <ol role="status" aria-label="Loading the completed tasks">
-          <TaskRowSkeleton />
-        </ol>
+        <LoadingStatus label="Loading the completed tasks">
+          <ol>
+            <TaskRowSkeleton />
+          </ol>
+        </LoadingStatus>
       }
     />
   );

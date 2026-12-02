@@ -2,6 +2,7 @@ import { InsightsCardSkeleton } from '@/components/features/insights/InsightsCar
 import { InsightsTilesSkeleton } from '@/components/features/insights/InsightsTilesSkeleton';
 import { OVERVIEW_LAYOUT } from '@/components/features/insights/overview-layout';
 import { NestedTableSkeleton } from '@/components/shared/nested-table/NestedTableSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import {
   FLAGGED_HEADINGS,
   FLAGGED_NOTE,
@@ -20,11 +21,7 @@ const TILES: readonly TileBones[] = [
 
 export function MemorySkeleton() {
   return (
-    <div
-      role="status"
-      aria-label="Loading the memory"
-      className={OVERVIEW_LAYOUT}
-    >
+    <LoadingStatus label="Loading the memory" className={OVERVIEW_LAYOUT}>
       <InsightsTilesSkeleton label="Memory use" tiles={TILES} />
 
       <InsightsCardSkeleton
@@ -54,6 +51,6 @@ export function MemorySkeleton() {
           rowClassName="py-2"
         />
       </InsightsCardSkeleton>
-    </div>
+    </LoadingStatus>
   );
 }

@@ -1,13 +1,13 @@
 import { InboxHeaderSkeleton } from '@/components/features/inbox/InboxHeaderSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { PillSkeleton } from '@/components/shared/skeleton/PillSkeleton';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 
 export function NoticeSkeleton() {
   return (
-    <div
-      role="status"
-      aria-label="Loading the notice"
-      data-slot="notice-skeleton"
+    <LoadingStatus
+      label="Loading the notice"
+      slot="notice-skeleton"
       className="flex min-h-0 flex-1 flex-col"
     >
       <InboxHeaderSkeleton />
@@ -25,6 +25,6 @@ export function NoticeSkeleton() {
         </div>
         <PillSkeleton className="w-28" />
       </div>
-    </div>
+    </LoadingStatus>
   );
 }

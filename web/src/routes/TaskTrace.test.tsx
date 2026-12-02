@@ -84,7 +84,10 @@ describe('TaskTrace', () => {
     renderPage();
 
     expect(
-      screen.getByRole('heading', { name: /Fix the queue/ }),
+      screen.getByRole('navigation', { name: 'Breadcrumb' }),
+    ).toHaveTextContent(/Fix the queue/);
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Trace' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Implementation')).toBeInTheDocument();
   });
