@@ -126,9 +126,13 @@ export function AgentChat() {
             journals={journal.data ?? []}
             runs={journal.demand.runs}
             notice={
-              failed(journal) && (
+              (failed(journal) || journal.someLost) && (
                 <CouldNotLoad
-                  what="The agent’s replies"
+                  what={
+                    failed(journal)
+                      ? 'The agent’s replies'
+                      : 'Some of the agent’s replies'
+                  }
                   retrying={journal.isFetching}
                   onRetry={journal.refetch}
                   className="mt-6"

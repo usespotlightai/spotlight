@@ -13,6 +13,7 @@ const chatError =
 const refetch = vi.fn();
 const journal = vi.fn<(...args: unknown[]) => unknown>();
 const journalFailures = vi.fn(() => 0);
+const journalSomeLost = vi.fn(() => false);
 const journalRefetch = vi.fn();
 
 vi.mock('@/hooks/api/useChats', () => ({
@@ -39,6 +40,7 @@ vi.mock('@/hooks/api/useChatJournal', () => ({
     isPending: journal() === undefined,
     isFetching: false,
     errorUpdateCount: journalFailures(),
+    someLost: journalSomeLost(),
     refetch: journalRefetch,
     demand: { runs: [], want: () => {} },
   }),
@@ -145,7 +147,20 @@ describe('AgentChat', () => {
     markRead.mockReset();
     journal.mockReturnValue([]);
     journalFailures.mockReturnValue(0);
+    journalSomeLost.mockReturnValue(false);
     journalRefetch.mockReset();
+  });
+
+  it('says when some of the agent’s replies could not be loaded, and tries them again', async () => {
+    journalSomeLost.mockReturnValue(true);
+
+    renderChat();
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Some of the agent’s replies could not be loaded.',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(journalRefetch).toHaveBeenCalledTimes(1);
   });
 
   describe('when the agent’s replies could not be loaded (QA R6-31)', () => {
