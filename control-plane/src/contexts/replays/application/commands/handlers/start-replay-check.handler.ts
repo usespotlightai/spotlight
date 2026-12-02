@@ -14,6 +14,7 @@ import type {
 } from '@replays/application/ports/planned-hooks.port';
 import type { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
+import type { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import type { SearchReplaysToReuse } from '@replays/application/services/search-replays-to-reuse.service';
 import type { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
@@ -177,6 +178,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     private readonly logger: LoggerPort,
     private readonly dependencies: DependencyFactsPort,
     private readonly plannedHooks: PlannedHooksPort,
+    private readonly refreshing: RefreshReplaySets,
   ) {}
 
   async execute(
@@ -254,7 +256,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       return prepared;
     }
 
-    const gated = withRunsToReplay(opened);
+    const gated = withRunsToReplay(await this.refreshed(opened));
 
     if ('outcome' in gated) {
       return gated;
@@ -320,6 +322,30 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
         'The replay of a new check could not start yet; Spotlight starts it from the check’s start event',
       );
     }
+  }
+
+  private async refreshed(opened: Opened): Promise<Opened> {
+    const { set } = opened;
+
+    if (!set || set.isAtGoneStation) {
+      return opened;
+    }
+    try {
+      if (await this.refreshing.refreshBefore(set.id)) {
+        return { ...opened, set: await this.sets.find(set.id) };
+      }
+      this.logger.info(
+        { setId: set.id.value },
+        'A replay set in use was not refreshed; the check replays it as last pinned',
+      );
+    } catch (error) {
+      this.logger.warn(
+        { setId: set.id.value, error },
+        'A replay set could not be refreshed; the check replays it as last pinned',
+      );
+    }
+
+    return opened;
   }
 
   private async opened(station: StationView): Promise<Opened> {

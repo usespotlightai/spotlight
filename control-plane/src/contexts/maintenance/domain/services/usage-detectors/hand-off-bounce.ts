@@ -1,8 +1,11 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { reviewsTheHandOver } from '@maintenance/domain/services/agent-review';
+import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import type {
   HandOffRun,
   SendBackReason,
 } from '@maintenance/domain/value-objects/hand-off-run';
+import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import {
   DAY_MS,
   settlesAt,
@@ -34,8 +37,11 @@ export type HandOffRead =
       readonly kind: 'read';
       readonly to: StationId;
       readonly runs: readonly HandOffRun[];
+      readonly triggers: ReadonlyMap<string, RunTrigger>;
     }
   | { readonly kind: 'cut'; readonly to: StationId };
+
+type Triggers = ReadonlyMap<string, RunTrigger>;
 
 export interface HandOffWindow {
   readonly from: Date;
@@ -75,7 +81,11 @@ export interface HandOffBounce {
   readonly beganAt: Date;
   readonly passedAt: Date;
   readonly sentBackAt: Date;
+  readonly sentBackBy: SentBackBy;
+  readonly relayed: boolean;
 }
+
+type SentBackBy = 'person' | 'run';
 
 export interface HandOffPair {
   readonly from: UsageStation;
@@ -105,20 +115,62 @@ interface HandedOff {
   readonly at: Date;
 }
 
-const bouncesOfTask = (runs: readonly HandOffRun[]): HandOffBounce[] => {
+interface SentBack {
+  readonly at: Date;
+  readonly by: SentBackBy;
+}
+
+const sentBackOf = (
+  run: HandOffRun,
+  handedOff: HandedOff,
+  next: HandOffRun | undefined,
+): SentBack | null => {
+  if (!run.stationId.equals(handedOff.to)) {
+    return null;
+  }
+
+  if (run.sentBackAt) {
+    if (run.passed?.to.equals(handedOff.from)) {
+      return { at: run.sentBackAt, by: 'person' };
+    }
+
+    return next?.stationId.equals(handedOff.from) &&
+      next.beganAt.getTime() >= run.sentBackAt.getTime()
+      ? { at: run.sentBackAt, by: 'person' }
+      : null;
+  }
+
+  return run.passed?.to.equals(handedOff.from)
+    ? { at: run.passed.at, by: 'run' }
+    : null;
+};
+
+const relayedBy = (
+  run: HandOffRun,
+  handedOff: HandedOff,
+  triggers: Triggers,
+): boolean => {
+  const trigger = triggers.get(run.runId.value);
+
+  return (
+    trigger !== undefined &&
+    !reviewsTheHandOver({ from: run.stationId, to: handedOff.from }, trigger)
+  );
+};
+
+const bouncesOfTask = (
+  runs: readonly HandOffRun[],
+  triggers: Triggers,
+): HandOffBounce[] => {
   const bounces: HandOffBounce[] = [];
   let handedOff: HandedOff | null = null;
 
   for (const [index, run] of runs.entries()) {
-    const next = itemAt(runs, index + 1);
+    const sentBack = handedOff
+      ? sentBackOf(run, handedOff, itemAt(runs, index + 1))
+      : null;
 
-    if (
-      handedOff &&
-      run.stationId.equals(handedOff.to) &&
-      run.sentBackAt &&
-      next?.stationId.equals(handedOff.from) &&
-      next.beganAt.getTime() >= run.sentBackAt.getTime()
-    ) {
+    if (handedOff && sentBack) {
       bounces.push({
         from: handedOff.from,
         to: handedOff.to,
@@ -126,11 +178,12 @@ const bouncesOfTask = (runs: readonly HandOffRun[]): HandOffBounce[] => {
         runId: run.runId,
         beganAt: run.beganAt,
         passedAt: handedOff.at,
-        sentBackAt: run.sentBackAt,
+        sentBackAt: sentBack.at,
+        sentBackBy: sentBack.by,
+        relayed: sentBack.by === 'run' && relayedBy(run, handedOff, triggers),
       });
-    }
-
-    if (run.passed) {
+      handedOff = null;
+    } else if (run.passed) {
       handedOff = { from: run.stationId, to: run.passed.to, at: run.passed.at };
     } else if (handedOff && !run.stationId.equals(handedOff.to)) {
       handedOff = null;
@@ -140,8 +193,11 @@ const bouncesOfTask = (runs: readonly HandOffRun[]): HandOffBounce[] => {
   return bounces;
 };
 
-export const handOffBounces = (runs: readonly HandOffRun[]): HandOffBounce[] =>
-  byTask(runs).flatMap(bouncesOfTask);
+export const handOffBounces = (
+  runs: readonly HandOffRun[],
+  triggers: Triggers = new Map(),
+): HandOffBounce[] =>
+  byTask(runs).flatMap((each) => bouncesOfTask(each, triggers));
 
 const ofPair =
   (pair: HandOffPair) =>
@@ -194,10 +250,19 @@ const examplesOf = (
     seen.add(each.taskId.value);
     return first;
   });
-  const withReason = firstPerTask.filter((each) => said.has(each.runId.value));
-  const without = firstPerTask.filter((each) => !said.has(each.runId.value));
+  const reasonFirst = (relayed: boolean) => {
+    const these = firstPerTask.filter((each) => each.relayed === relayed);
 
-  return [...withReason, ...without].slice(0, MAX_FINDING_EXAMPLES);
+    return [
+      ...these.filter((each) => said.has(each.runId.value)),
+      ...these.filter((each) => !said.has(each.runId.value)),
+    ];
+  };
+
+  return [...reasonFirst(false), ...reasonFirst(true)].slice(
+    0,
+    MAX_FINDING_EXAMPLES,
+  );
 };
 
 const findingOf = (input: {
@@ -212,13 +277,14 @@ const findingOf = (input: {
   const tasks = tasksOf(bounces);
   const said = reasonsOf(input.reasons);
   const given = bounces.filter((each) => said.has(each.runId.value)).length;
+  const relayed = bounces.filter((each) => each.relayed).length;
   const when = input.afterFix ? 'since the fix' : 'in the last 14 days';
 
   return UsageFinding.found({
     detector: 'hand-off-bounce',
     stationId: pair.from.id,
     subject: pair.to.id.value,
-    summary: `${to} sent work from ${from} back on ${tasks} tasks ${when}`,
+    summary: `${to} sent work from ${from} back on ${counted(tasks, 'task', 'tasks')} ${when}`,
     proposal: `Agree on what work from ${from} must have before ${to} takes it`,
     measure: {
       value: tasks,
@@ -237,6 +303,14 @@ const findingOf = (input: {
       { label: 'Tasks sent back', value: `${tasks} ${when}` },
       { label: 'Runs sent back', value: String(bounces.length) },
       { label: 'Reasons given', value: `${given} of ${bounces.length}` },
+      ...(relayed > 0
+        ? [
+            {
+              label: 'Passed back on a person’s request',
+              value: `${relayed} of ${bounces.length}`,
+            },
+          ]
+        : []),
     ],
     examples: examplesOf(bounces, said).map((each) => {
       const reason = said.get(each.runId.value);
@@ -282,7 +356,9 @@ const pairsOf = (
 
 const bouncesOf = (read: HandOffRead): HandOffBounce[] =>
   read.kind === 'read'
-    ? handOffBounces(read.runs).filter((each) => each.to.equals(read.to))
+    ? handOffBounces(read.runs, read.triggers).filter((each) =>
+        each.to.equals(read.to),
+      )
     : [];
 
 export const handOffBouncesRead = (

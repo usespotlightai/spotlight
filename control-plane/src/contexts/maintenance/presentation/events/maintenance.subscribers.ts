@@ -4,7 +4,9 @@ import type { EraseMaintenance } from '@maintenance/application/services/erase-m
 import type { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import type { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import type { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import type { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
+import type { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import type { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
 import type { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
 import {
@@ -40,6 +42,10 @@ import {
   type RunUsageRecordedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/run-usage-recorded.integration-event';
 import {
+  SEARCH_SETTLED,
+  type SearchSettledIntegrationEvent,
+} from '@shared-kernel/application/integration-events/search-settled.integration-event';
+import {
   TASK_ACTED_ON,
   type TaskActedOnIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-acted-on.integration-event';
@@ -56,6 +62,10 @@ import {
   type TaskNotedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-noted.integration-event';
 import {
+  TASK_PASSED,
+  type TaskPassedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-passed.integration-event';
+import {
   TEAM_DELETED,
   type TeamDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/team-deleted.integration-event';
@@ -71,6 +81,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -121,6 +132,18 @@ export const maintenanceSubscribers = (
         await following.taskDismissed(TaskId.of(event.taskId));
       }
     },
+  ),
+  subscribing<TaskPassedIntegrationEvent>(
+    'maintenance.record-correction-from-agent-review',
+    [TASK_PASSED],
+    (event) =>
+      recording.passed({
+        taskId: TaskId.of(event.taskId),
+        runId: RunId.of(event.runId),
+        from: StationId.of(event.from),
+        to: StationId.of(event.to),
+        at: new Date(event.at),
+      }),
   ),
   subscribing<TaskHeldIntegrationEvent>(
     'maintenance.record-correction-from-hold',
@@ -215,19 +238,42 @@ export const maintenanceSubscribers = (
         pullRequest: event.pullRequest,
         repository: event.repository,
         revertedBy: event.revertedBy,
+        reason: event.revertedBecause,
         at: new Date(event.updatedAt),
+      });
+    },
+  ),
+  subscribing<PullRequestUpdatedIntegrationEvent>(
+    'maintenance.follow-through-on-reverted-pull-request',
+    [PULL_REQUEST_UPDATED],
+    async (event) => {
+      if (!nonEmpty(event.revertedBy)) {
+        return;
+      }
+
+      await following.reverted({
+        workspaceId: WorkspaceId.of(event.workspaceId),
+        pullRequest: event.pullRequest,
+        revertedBy: event.revertedBy,
+        reason: event.revertedBecause,
       });
     },
   ),
   subscribing<PullRequestClosedIntegrationEvent>(
     'maintenance.follow-through-on-closed-pull-request',
     [PULL_REQUEST_CLOSED],
-    (event) =>
+    (event, record) =>
       following.closed({
         workspaceId: WorkspaceId.of(event.workspaceId),
         pullRequest: event.pullRequest,
         merged: event.merged,
+        recordedAt: record.recordedAt,
       }),
+  ),
+  subscribing<SearchSettledIntegrationEvent>(
+    'maintenance.follow-through-on-settled-search',
+    [SEARCH_SETTLED],
+    (event) => following.searchSettled(WorkspaceId.of(event.workspaceId)),
   ),
   subscribing<AssistSessionSettledIntegrationEvent>(
     'maintenance.wake-grouping-on-assist-session-settled',
@@ -243,6 +289,16 @@ export const maintenanceSubscribers = (
     'maintenance.notify-surfaced-pattern',
     ['pattern.surfaced'],
     (event) => reactions.onSurfaced(event),
+  ),
+  subscribing<PatternSearchEnded>(
+    'maintenance.notify-ended-pattern-search',
+    ['pattern.search-ended'],
+    (event) => reactions.onSearchEnded(event),
+  ),
+  subscribing<PatternFixReverted>(
+    'maintenance.notify-reverted-pattern-fix',
+    ['pattern.fix-reverted'],
+    (event) => reactions.onFixReverted(event),
   ),
   subscribing<PatternSettled>(
     'maintenance.resolve-settled-pattern-notice',

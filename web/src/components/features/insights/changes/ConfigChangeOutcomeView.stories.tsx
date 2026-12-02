@@ -6,6 +6,7 @@ import { ConfigChangeOutcomeView } from '@/components/features/insights/changes/
 import { useTheme } from '@/hooks/useTheme';
 import type { ConfigChangeOutcome } from '@/lib/config-change-outcomes';
 import {
+  RESTORED_MEASURES,
   SUPERSEDED_MEASURES,
   UNCOMPARED_MEASURES,
   WORSE_MEASURES,
@@ -22,6 +23,7 @@ const closed: ConfigChangeOutcome = {
   collected: 10,
   windowRuns: 10,
   closedAt: '2026-11-13T12:00:00.000Z',
+  baseline: 'previous-config',
   measures: [...WORSE_MEASURES],
 };
 
@@ -60,6 +62,16 @@ export const NotCompared: Story = {
   args: { outcome: { ...closed, measures: [...UNCOMPARED_MEASURES] } },
 };
 
+export const BroughtBackAnEarlierConfig: Story = {
+  args: {
+    outcome: {
+      ...closed,
+      baseline: 'restored-config',
+      measures: [...RESTORED_MEASURES],
+    },
+  },
+};
+
 export const Collecting: Story = {
   args: {
     outcome: {
@@ -67,6 +79,7 @@ export const Collecting: Story = {
       window: 'collecting',
       collected: 4,
       closedAt: null,
+      baseline: null,
       measures: [],
     },
   },

@@ -1,8 +1,6 @@
-import { Link } from 'react-router';
-
+import { UsageExampleRun } from '@/components/features/maintenance/UsageExampleRun';
 import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
-import { exampleRunAt, type UsageFinding } from '@/lib/maintenance';
-import { runPath } from '@/lib/run';
+import type { UsageFinding } from '@/lib/maintenance';
 
 type UsageFindingDetailsProps = {
   slug: string;
@@ -68,19 +66,12 @@ export function UsageFindingDetails({
           </h2>
           <ul className="flex flex-col divide-y divide-border">
             {finding.examples.map((example) => (
-              <li
+              <UsageExampleRun
                 key={example.runId}
-                data-slot="usage-example"
-                className="flex flex-wrap gap-x-3 py-2 text-sm leading-6"
-              >
-                <Link
-                  to={runPath(slug, teamId, example.runId)}
-                  className="text-foreground underline-offset-2 hover:underline"
-                >
-                  {`Run on ${exampleRunAt(example.beganAt)}`}
-                </Link>
-                <span className="text-muted-foreground">{example.note}</span>
-              </li>
+                slug={slug}
+                teamId={teamId}
+                example={example}
+              />
             ))}
           </ul>
         </section>

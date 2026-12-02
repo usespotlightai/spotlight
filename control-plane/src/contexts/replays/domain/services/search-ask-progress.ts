@@ -1,0 +1,67 @@
+import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
+import {
+  isCutShort,
+  type SearchCutShort,
+  type SearchStopReason,
+} from '@replays/domain/value-objects/search-stop-reason';
+
+// How a search ended without a config change for one candidate that a person or a context asked for.
+export type SearchEndWithoutChange =
+  | { readonly kind: 'stopped'; readonly reason: SearchCutShort }
+  | {
+      readonly kind: 'declined';
+      readonly reason: SearchPickDecline;
+      readonly stopReason: SearchStopReason | null;
+      readonly replayed: boolean;
+    };
+
+// Where the newest search that took the asked candidate is: still searching or picking, proposed a config change, or ended without one. Gone when no search took the candidate.
+export type SearchAskProgress =
+  | { readonly state: 'searching' | 'proposed' | 'gone' }
+  | { readonly state: 'ended'; readonly end: SearchEndWithoutChange };
+
+const progressOf = (search: Search, name: string): SearchAskProgress => {
+  if (search.isActive || search.awaitsPick) {
+    return { state: 'searching' };
+  }
+
+  const { pick, stopReason } = search;
+
+  if (pick?.outcome === 'picked') {
+    return { state: 'proposed' };
+  }
+
+  if (pick === null) {
+    return stopReason !== null && isCutShort(stopReason)
+      ? { state: 'ended', end: { kind: 'stopped', reason: stopReason } }
+      : { state: 'searching' };
+  }
+
+  return {
+    state: 'ended',
+    end: {
+      kind: 'declined',
+      reason: pick.reason,
+      stopReason,
+      replayed: !search.dropped.some((each) => each.name.value === name),
+    },
+  };
+};
+
+export const searchAskProgressOf = (
+  searches: readonly Search[],
+  name: string,
+): SearchAskProgress => {
+  const newest = searches
+    .filter((each) => each.requested.some((asked) => asked.name.value === name))
+    .reduce<Search | null>(
+      (found, each) =>
+        found === null || each.startedAt.getTime() > found.startedAt.getTime()
+          ? each
+          : found,
+      null,
+    );
+
+  return newest ? progressOf(newest, name) : { state: 'gone' };
+};

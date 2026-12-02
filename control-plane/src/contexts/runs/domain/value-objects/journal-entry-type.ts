@@ -4,6 +4,8 @@ export const EGRESS_CHECKED = 'egress.checked';
 
 export const AGENT_STOPPED = 'agent.stopped';
 
+export const WORKING_COPY_DIFF = 'working-copy.diff';
+
 export const STEP_STARTED = 'step.started';
 
 export const STEP_ENDED = 'step.ended';

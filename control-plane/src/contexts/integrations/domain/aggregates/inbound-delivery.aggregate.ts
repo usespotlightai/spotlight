@@ -215,6 +215,23 @@ export class InboundDelivery {
     });
   }
 
+  // Queues a delivery that Spotlight gave up on again, with all its attempts, once its cause is mended.
+  redelivered(now: Date): InboundDelivery {
+    const { kind } = this.state.progress;
+
+    if (kind !== 'failed') {
+      throw new InvalidInboundDeliveryTransitionError(
+        `cannot be delivered again while ${kind}`,
+      );
+    }
+
+    return this.with({
+      progress: { kind: 'pending', dueAt: now },
+      attempts: 0,
+      failure: null,
+    });
+  }
+
   isPastRetention(now: Date): boolean {
     const { progress } = this.state;
 

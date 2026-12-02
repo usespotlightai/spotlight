@@ -2,6 +2,7 @@ import type { PatternNotice } from '@maintenance/application/ports/pattern-notic
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.adapter';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type {
@@ -46,7 +47,7 @@ describe('the notice of a surfaced pattern', () => {
         autoResolve: true,
         linkLabel: 'Open the pattern',
         headline:
-          'People keep correcting the agents for the same thing: Agents forget the null check',
+          'The agents keep being corrected for the same thing: Agents forget the null check',
         points: ['3 corrections', '2 tasks'],
       }),
     ]);
@@ -118,6 +119,101 @@ describe('the notice of a surfaced pattern', () => {
           '4 runs',
           '3 tasks',
           'Agree on what work from Implementation must have before Review takes it',
+        ],
+      }),
+    ]);
+  });
+
+  it('tells the team in a notice of its own why the station search of a pattern ended, and what it can do instead, with no count that can go stale', async () => {
+    const searchEnded = async (stationName: string | null) => {
+      const created: NoticeOf[] = [];
+
+      await new PatternNotices(
+        partial<NoticesPort>({
+          create: async (each) => {
+            created.push(each);
+          },
+        }),
+      ).searchEnded({
+        ...PLACE,
+        stationName,
+        reason:
+          'Spotlight did not replay the candidate: the search reached its ceiling first.',
+        at: new Date('2026-11-30T01:24:54.668Z'),
+      });
+
+      return created;
+    };
+
+    expect(await searchEnded('Implementation')).toEqual([
+      expect.objectContaining({
+        form: 'pattern',
+        subject: 'pattern pattern_1 search ended 2026-11-30T01:24:54.668Z',
+        link: 'insights?tab=patterns&pattern=pattern_1',
+        autoResolve: false,
+        headline:
+          'The search of the Implementation station for a pattern ended without a config change',
+        points: [
+          'Spotlight did not replay the candidate: the search reached its ceiling first.',
+          'Nothing fixes the pattern now. Change the station config by hand, or dismiss the pattern.',
+        ],
+      }),
+    ]);
+    expect(await searchEnded(null)).toEqual([
+      expect.objectContaining({
+        headline:
+          'The search of a station for a pattern ended without a config change',
+      }),
+    ]);
+  });
+
+  it('tells the team in a notice of its own that a person reverted the fix of a pattern, why, and what it can do now', async () => {
+    const fixReverted = async (reason: string | null, allowed = true) => {
+      const created: NoticeOf[] = [];
+
+      await new PatternNotices(
+        partial<NoticesPort>({
+          create: async (each) => {
+            created.push(each);
+          },
+          allowsExternalLink: () => allowed,
+        }),
+      ).fixReverted({
+        ...PLACE,
+        revertedBy: PullRequestUrl.of('https://github.com/acme/api/pull/162'),
+        reason,
+        at: new Date('2026-12-02T03:34:50.000Z'),
+      });
+
+      return created;
+    };
+
+    expect(
+      await fixReverted('Raising the timeout hides slow tests instead.'),
+    ).toEqual([
+      expect.objectContaining({
+        form: 'pattern',
+        subject: 'pattern pattern_1 fix reverted 2026-12-02T03:34:50.000Z',
+        link: 'insights?tab=patterns&pattern=pattern_1',
+        linkLabel: 'Open the pattern',
+        externalLink: {
+          url: 'https://github.com/acme/api/pull/162',
+          label: 'Open the revert',
+        },
+        autoResolve: false,
+        headline: 'The fix was reverted in #162',
+        points: [
+          'Raising the timeout hides slow tests instead.',
+          'The pattern waits for the team again. File a new task, or dismiss the pattern.',
+        ],
+      }),
+    ]);
+    expect(await fixReverted(null, false)).toEqual([
+      expect.objectContaining({
+        externalLink: null,
+        points: [
+          'The revert does not say why.',
+          'The pattern waits for the team again. File a new task, or dismiss the pattern.',
         ],
       }),
     ]);

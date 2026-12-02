@@ -768,6 +768,21 @@ export class Replay extends EventRecorder {
       : this.spent;
   }
 
+  /** Projects each run in flight, and one more, at the mean cost so far; no bound before a run is measured. */
+  private fitsAnotherRun(inFlight: number): boolean {
+    const measured = this.state.entries.filter(
+      (each) => each.runSpent !== null,
+    ).length;
+    const charged = this.charged;
+
+    return (
+      measured === 0 ||
+      charged
+        .plus(charged.scaled(inFlight + 1, measured))
+        .isWithin(this.state.ceiling)
+    );
+  }
+
   get occupying(): readonly ReplayEntry[] {
     return this.state.entries.filter((each) => each.occupiesARunner);
   }
@@ -814,10 +829,18 @@ export class Replay extends EventRecorder {
     }
 
     const free = [...slots];
+    let occupying = this.occupying.length;
     const entries = this.state.entries.map((each) => {
-      const slot = each.isWaiting ? free.shift() : undefined;
+      const slot =
+        each.isWaiting && this.fitsAnotherRun(occupying)
+          ? free.shift()
+          : undefined;
 
-      return slot === undefined ? each : each.reserved(runIds(), slot);
+      if (slot === undefined) {
+        return each;
+      }
+      occupying += 1;
+      return each.reserved(runIds(), slot);
     });
 
     return free.length === slots.length
@@ -1103,10 +1126,16 @@ export class Replay extends EventRecorder {
     };
   }
 
-  private ceilingReachedAt(at: Date): Replay {
+  ceilingReachedAt(at: Date): Replay {
+    const reached =
+      this.charged.meets(this.state.ceiling) ||
+      (this.occupying.length === 0 &&
+        this.state.entries.some((each) => each.isWaiting) &&
+        !this.fitsAnotherRun(0));
+
     if (
       !this.isDispatching ||
-      !this.charged.meets(this.state.ceiling) ||
+      !reached ||
       this.state.entries.every((each) => each.hasEnded)
     ) {
       return this;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatDate } from '@/lib/date-format';
+import { formatDate, formatMonth } from '@/lib/date-format';
 
 const at = new Date('2025-03-07T16:05:09Z');
 
@@ -39,5 +39,18 @@ describe('formatDate', () => {
     } as const;
 
     expect(formatDate(at, options)).toBe(at.toLocaleString(undefined, options));
+  });
+});
+
+describe('formatMonth', () => {
+  it('names a server month in words, in UTC', () => {
+    expect(formatMonth('2026-12')).toBe(
+      new Date('2026-12-15T00:00:00Z').toLocaleDateString(undefined, {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }),
+    );
+    expect(formatMonth('2026-12')).not.toContain('2026-12');
   });
 });

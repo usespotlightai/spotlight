@@ -1,3 +1,4 @@
+import type { HeadCheckSuites } from '@github/domain/value-objects/head-check-suites.vo';
 import type { PullRequestStatus } from '@github/domain/value-objects/pull-request-state.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -16,6 +17,7 @@ export interface StoredPullRequestSummary extends NumberedPullRequest {
   readonly deletions: number | null;
   readonly changedFiles: number | null;
   readonly updatedAt: Date;
+  readonly headChecks: HeadCheckSuites | null;
 }
 
 export interface PullRequestSummaryReaderPort {

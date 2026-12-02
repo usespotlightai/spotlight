@@ -36,6 +36,7 @@ const usage = (runId: string): StationRunUsage => ({
 const RUNS: StationRunUsagePort = {
   baselineRuns: 20,
   latest: async () => [usage('run_1'), usage('run_2')],
+  lastBefore: async () => [usage('run_1')],
   firstAfter: async () => [usage('run_2')],
 };
 
@@ -53,21 +54,31 @@ describe('the usage runs of a station, as maintenance reads them', () => {
     const latest = await reads.latest(PLACE, {
       count: 60,
       kept: 'reads-known',
+      unlabelled: 'left-out',
+    });
+    const before = await reads.lastBefore(PLACE, {
+      count: 60,
+      kept: 'reads-known',
+      from: new Date(0),
+      before: new Date(0),
+      setups: [],
     });
     const after = await reads.firstAfter(PLACE, {
       count: 60,
       kept: 'reads-known',
+      unlabelled: 'left-out',
       after: new Date(0),
       otherThan: null,
     });
 
-    expect(asked).toEqual([['run_1', 'run_2'], ['run_2']]);
+    expect(asked).toEqual([['run_1', 'run_2'], ['run_1'], ['run_2']]);
     expect(
       latest.map((each) => [each.runId.value, each.tools, each.toolsUsed]),
     ).toEqual([
       ['run_1', ['checks'], []],
       ['run_2', [], null],
     ]);
+    expect(before.map((each) => each.tools)).toEqual([['checks']]);
     expect(after.map((each) => each.toolsUsed)).toEqual([null]);
   });
 });

@@ -43,6 +43,7 @@ const note = (
   connection: null,
   ...over,
   resumption: over.resumption ?? null,
+  move: over.move ?? null,
   suggestsClosing: over.suggestsClosing ?? false,
 });
 

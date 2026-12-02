@@ -65,7 +65,11 @@ const DAYS: DayOutput[] = [
   },
 ];
 
-const showing = (currency: string | null = 'USD', noSpend = 'No priced runs') =>
+const showing = (
+  currency: string | null = 'USD',
+  noSpend = 'No priced runs',
+  days: DayOutput[] = DAYS,
+) =>
   render(
     <MemoryRouter initialEntries={['/w/acme/team/team_1/insights?period=7d']}>
       <Routes>
@@ -75,7 +79,7 @@ const showing = (currency: string | null = 'USD', noSpend = 'No priced runs') =>
             <OutputAgainstCost
               slug="acme"
               teamId="team_1"
-              days={DAYS}
+              days={days}
               currency={currency}
               noSpend={noSpend}
               names={NAMES}
@@ -99,6 +103,26 @@ describe('OutputAgainstCost', () => {
         { name: /Config changed on .*: Implementation/ },
       ),
     ).toBeInTheDocument();
+  });
+
+  it('explains the config markers in the legend', () => {
+    showing();
+
+    expect(
+      screen.getByText('Config change, below the chart'),
+    ).toBeInTheDocument();
+  });
+
+  it('leaves the config marker out of the legend when no day has a change', () => {
+    showing(
+      'USD',
+      'No priced runs',
+      DAYS.map((day) => ({ ...day, changes: [] })),
+    );
+
+    expect(
+      screen.queryByText('Config change, below the chart'),
+    ).not.toBeInTheDocument();
   });
 
   it('opens the impact of a station’s change from a marker', async () => {

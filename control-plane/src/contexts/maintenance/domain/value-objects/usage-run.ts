@@ -5,6 +5,9 @@ import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 export type UsageRunsKept = 'any' | 'priced' | 'reads-known' | 'context-known';
 
+// Detectors judge a station on runs a person labelled. A run that overflowed its context window is evidence of context pressure whether or not anyone labelled it.
+export type UnlabelledUsageRuns = 'left-out' | 'kept-when-overflowed';
+
 interface RunCost {
   readonly amount: number;
   readonly currency: string;
@@ -18,8 +21,11 @@ export interface RunTokens {
 }
 
 export interface RunContext {
-  readonly tokens: number;
-  readonly window: number;
+  // Null only for a run that overflowed before the harness reported any reading.
+  readonly tokens: number | null;
+  readonly window: number | null;
+  // The run ended because its conversation no longer fit the window. Its tokens are the last reading before that, so they understate the use.
+  readonly overflowed: boolean;
 }
 
 interface RunMemoryReach {
@@ -31,7 +37,8 @@ export interface UsageRun {
   readonly runId: RunId;
   readonly taskId: TaskId;
   readonly beganAt: Date;
-  readonly accepted: boolean;
+  // Null for a run nobody labelled.
+  readonly accepted: boolean | null;
   readonly cost: RunCost | null;
   readonly tokens: RunTokens;
   readonly context: RunContext | null;

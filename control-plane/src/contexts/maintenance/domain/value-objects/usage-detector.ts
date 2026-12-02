@@ -170,7 +170,7 @@ export const USAGE_DETECTOR_RULES = {
     evidence: { runs: 10, tasks: 3 },
     settle: { kind: 'runs', runs: 10, onNewConfigWithinMs: 0 },
     comebackAt: 90,
-    digestShape: DIGEST_PART_SHAPES.earlyReads,
+    digestShape: DIGEST_PART_SHAPES.shellLookups,
     files: 'memory',
   },
   'wasted-order': {
@@ -179,7 +179,7 @@ export const USAGE_DETECTOR_RULES = {
     evidence: { runs: 10, tasks: 3 },
     settle: { kind: 'runs', runs: 10, onNewConfigWithinMs: 0 },
     comebackAt: 90,
-    digestShape: DIGEST_PART_SHAPES.wastedLookups,
+    digestShape: DIGEST_PART_SHAPES.shellLookups,
   },
 } as const satisfies Readonly<Record<UsageDetector, UsageDetectorRule>> &
   Readonly<Record<UsageRunsDetector, UsageRunsDetectorRule>> &

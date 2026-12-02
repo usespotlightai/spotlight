@@ -4,15 +4,20 @@ import type {
 } from '@maintenance/application/ports/lines.port';
 import type { RoutesPort } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
+import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
 import { UnknownPatternError } from '@maintenance/domain/exceptions/unknown-pattern.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import {
+  listedCorrections,
+  MAINTENANCE_AGENT_COMMANDS,
   maintenanceBrief,
   maintenanceTitle,
+  type TaskNames,
   usageMaintenanceBrief,
+  USAGE_MAINTENANCE_AGENT_COMMANDS,
   usageMaintenanceTitle,
 } from '@maintenance/domain/services/maintenance-brief';
 import {
@@ -22,38 +27,19 @@ import {
 import { memoryDraftOf } from '@maintenance/domain/services/memory-draft';
 import { retirementReasonOf } from '@maintenance/domain/services/retirement-reason';
 import { searchHypothesisOf } from '@maintenance/domain/services/search-hypothesis';
+import type { ConfigSource } from '@maintenance/domain/value-objects/config-source';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { PatternRoute } from '@maintenance/domain/value-objects/pattern-route';
 import { filesTasks } from '@maintenance/domain/value-objects/usage-detector';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
-import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
-
-const searchedStation = (pattern: Pattern): StationId => {
-  const { evidence } = pattern;
-
-  if (evidence.source === 'usage') {
-    return evidence.stationId;
-  }
-
-  const counts = new Map<string, { id: StationId; count: number }>();
-
-  for (const member of evidence.members) {
-    const seen = counts.get(member.stationId.value);
-    counts.set(member.stationId.value, {
-      id: member.stationId,
-      count: (seen?.count ?? 0) + 1,
-    });
-  }
-
-  return [...counts.values()].sort((a, b) => b.count - a.count)[0].id;
-};
 
 interface SearchClaim {
   readonly pattern: Pattern;
   readonly by: UserId;
   readonly at: Date;
+  readonly source: ConfigSource | null;
 }
 
 type Filing =
@@ -88,7 +74,7 @@ export class PatternFiling {
           case 'search':
             return {
               kind: 'claimed',
-              claim: await this.claimedForSearch(pattern, by, now),
+              claim: await this.claimedForSearch(pattern, line, by, now),
             };
           case 'memory':
             return {
@@ -128,8 +114,7 @@ export class PatternFiling {
 
       if (
         !locked?.line.files ||
-        locked.pattern.type !== 'codebase' ||
-        locked.pattern.state !== 'surfaced' ||
+        !locked.pattern.filesAutomatically ||
         !locked.line.station
       ) {
         return;
@@ -191,13 +176,14 @@ export class PatternFiling {
 
     ensureSlotFree(onLine, line.maxOpen);
 
-    const brief = await this.briefOf(pattern);
+    const brief = await this.briefOf(pattern, line.source);
     const taskId = await this.work.file({
       lineId: pattern.lineId,
       stationId: station.id,
       title: brief.title,
       description: brief.description,
       filedBy: by,
+      agentCommands: brief.agentCommands,
     });
 
     return this.filedTo(pattern, { kind: 'task', taskId });
@@ -205,7 +191,12 @@ export class PatternFiling {
 
   private async briefOf(
     pattern: Pattern,
-  ): Promise<{ title: string; description: string }> {
+    source: ConfigSource | null,
+  ): Promise<{
+    title: string;
+    description: string;
+    agentCommands: readonly string[];
+  }> {
     const { evidence } = pattern;
 
     if (evidence.source === 'usage') {
@@ -219,7 +210,13 @@ export class PatternFiling {
 
       return {
         title: usageMaintenanceTitle(detector, finding),
-        description: usageMaintenanceBrief(detector, finding),
+        description: usageMaintenanceBrief(
+          detector,
+          finding,
+          source,
+          pattern.fixRevert,
+        ),
+        agentCommands: USAGE_MAINTENANCE_AGENT_COMMANDS,
       };
     }
 
@@ -229,12 +226,40 @@ export class PatternFiling {
 
     return {
       title: maintenanceTitle(pattern),
-      description: maintenanceBrief(pattern, corrections),
+      description: maintenanceBrief(
+        pattern,
+        corrections,
+        await this.taskNamesOf(corrections),
+        source,
+      ),
+      agentCommands: MAINTENANCE_AGENT_COMMANDS,
     };
+  }
+
+  private async taskNamesOf(
+    corrections: readonly Correction[],
+  ): Promise<TaskNames> {
+    const tasks = await Promise.all(
+      [
+        ...new Map(
+          listedCorrections(corrections).map((each) => [
+            each.taskId.value,
+            each.taskId,
+          ]),
+        ).values(),
+      ].map((taskId) => this.work.task(taskId)),
+    );
+
+    return new Map(
+      tasks.flatMap((task) =>
+        task ? [[task.id.value, task.title] as const] : [],
+      ),
+    );
   }
 
   private async claimedForSearch(
     pattern: Pattern,
+    line: MaintainedLine,
     by: UserId | null,
     now: Date,
   ): Promise<SearchClaim> {
@@ -247,20 +272,20 @@ export class PatternFiling {
     const claimed = pattern.claimedForSearch(now);
 
     await this.patterns.save(claimed);
-    return { pattern: claimed, by, at: now };
+    return { pattern: claimed, by, at: now, source: line.source };
   }
 
   private async searched(claim: SearchClaim): Promise<Pattern> {
-    const { pattern, by, at } = claim;
+    const { pattern, by, at, source } = claim;
     const outcome = await this.routes
       .search({
         patternId: pattern.id,
         workspaceId: pattern.workspaceId,
         teamId: pattern.teamId,
         lineId: pattern.lineId,
-        stationId: searchedStation(pattern),
+        stationId: pattern.searchedStation,
         requester: by,
-        hypothesis: searchHypothesisOf(pattern),
+        hypothesis: searchHypothesisOf(pattern, source),
       })
       .catch(async (error: unknown) => {
         await this.released(claim);

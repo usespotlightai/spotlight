@@ -342,6 +342,11 @@ const specOf = (value: JsonValue | undefined): RunSpecShape => {
       listAt(each, 'spec sandbox env', sandboxVariableOf),
     ),
     ...present('spotlightApi', spec.spotlightApi, flag('spec spotlight api')),
+    ...present(
+      'agentCommands',
+      spec.agentCommands,
+      texts('spec agent commands'),
+    ),
   };
 };
 
@@ -578,7 +583,7 @@ export const RunOrdersMapper = {
     });
   },
 
-  toTrialOrdering(order: DispatchOrder): OrderedTrial {
+  toTrialOrdering(order: DispatchOrder, asOf: Date | null): OrderedTrial {
     if (order.kind !== 'trial') {
       return unreadable('kind');
     }
@@ -592,6 +597,7 @@ export const RunOrdersMapper = {
       checkouts: listAt(stored.checkouts, 'trial checkouts', checkoutOf),
       movesOnAfter: textsAt(stored.movesOnAfter, 'moves on after'),
       blockedTools: RunOrdersMapper.blockedToolsOf(order),
+      asOf,
     };
   },
 

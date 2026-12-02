@@ -12,6 +12,7 @@ import { ChatVersionConflictError } from '@work/domain/exceptions/chat-version-c
 import { UnknownChatError } from '@work/domain/exceptions/unknown-chat.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { ProposalList } from '@work/domain/services/proposal-list';
 import { proposalPlacementWithin } from '@work/domain/services/proposal-placement-within';
 import { PROPOSE_TASK } from '@work/domain/value-objects/built-in-tools';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
@@ -70,7 +71,7 @@ export class ChatTaskProposer {
     });
 
     return {
-      number: proposed.proposals.length,
+      ...ProposalList.answered(proposed.proposals, request.replaces),
       blockedByTasks,
       next: 'The person decides whether to create it, and already sees it in full, so do not repeat it to them.',
     };

@@ -47,5 +47,7 @@ export type PullRequestUpdatedIntegrationEvent = {
   }[];
   readonly isRevert: boolean;
   readonly revertedBy: string | null;
+  // Why it was reverted, as the description of the revert says, when it says more than which pull request it reverts.
+  readonly revertedBecause: string | null;
   readonly version: number;
 };

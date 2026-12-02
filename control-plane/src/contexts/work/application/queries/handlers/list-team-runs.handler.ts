@@ -2,6 +2,7 @@ import { mapPage, type Page } from '@shared-kernel/application/dto/page.dto';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { TeamRunDto } from '@work/application/dto/task-run.dto';
@@ -34,7 +35,11 @@ export class ListTeamRunsHandler implements QueryHandlerPort<
         return { items: [], next: null };
       }
 
-      const found = await this.runs.listForTeam(teamId, query.page);
+      const found = await this.runs.listForTeam(
+        teamId,
+        query.page,
+        query.search === null ? null : SearchWords.of(query.search),
+      );
       const reading = await messageReadingOn(
         this.access.viewerOn(teamId, person),
         this.lines,

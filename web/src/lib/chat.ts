@@ -312,8 +312,20 @@ const PROPOSAL_TITLES: Record<Proposal['state'], string> = {
   replaced: 'Replaced by a newer proposal',
 };
 
-export const proposalTitleOf = (proposal: Proposal): string =>
-  PROPOSAL_TITLES[proposal.state];
+export const proposalTitleOf = (
+  proposal: Proposal,
+  replacement: string | null = null,
+): string =>
+  proposal.state === 'replaced' && replacement !== null
+    ? `Replaced by “${replacement}”`
+    : PROPOSAL_TITLES[proposal.state];
+
+export const replacementIn = (
+  messages: readonly ChatMessage[],
+  proposal: Proposal,
+): string | null =>
+  messages.find((each) => each.position === proposal.replacedBy)?.proposal
+    ?.title ?? null;
 
 export const proposalsWaitedFor = (
   messages: readonly ChatMessage[],

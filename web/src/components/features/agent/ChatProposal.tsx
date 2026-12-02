@@ -16,6 +16,7 @@ type ChatProposalProps = {
   position: number;
   proposal: Proposal;
   blockerTitles?: readonly string[];
+  replacement?: string | null;
   attachments: readonly Attachment[];
   awaiting: RefObject<Set<number>>;
 };
@@ -27,6 +28,7 @@ export function ChatProposal({
   position,
   proposal,
   blockerTitles = [],
+  replacement = null,
   attachments,
   awaiting,
 }: ChatProposalProps) {
@@ -51,6 +53,7 @@ export function ChatProposal({
       teamId={teamId}
       proposal={proposal}
       blockerTitles={blockerTitles}
+      replacement={replacement}
       attachments={attachments}
       pending={pending}
       onCreate={() => {

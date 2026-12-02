@@ -45,6 +45,8 @@ const findingOf = (finding: UsageFinding): UsageFindingDto => ({
     runId: each.runId.value,
     beganAt: each.beganAt.toISOString(),
     note: each.note,
+    output: each.output,
+    failedTests: [...(each.failedTests ?? [])],
   })),
 });
 
@@ -289,6 +291,34 @@ export class PatternViews {
       lastSeenAt: pattern.lastSeenAt.toISOString(),
       surfacedAt: iso(pattern.surfacedAt),
       fixingSince: iso(pattern.fixingSince),
+      searchEnd: pattern.searchEnd
+        ? {
+            at: pattern.searchEnd.at.toISOString(),
+            reason: pattern.searchEnd.reason,
+          }
+        : null,
+      configFix: pattern.configFix
+        ? {
+            mergedAt: pattern.configFix.mergedAt.toISOString(),
+            files: pattern.configFix.files,
+            unappliedAt: iso(pattern.configFix.unappliedAt),
+            unappliedParts:
+              pattern.configFix.unappliedParts?.map((each) => ({
+                kind: each.kind,
+                key: each.kind === 'skill' ? each.key : null,
+              })) ?? null,
+          }
+        : null,
+      fixRevert: pattern.fixRevert
+        ? {
+            at: pattern.fixRevert.at.toISOString(),
+            pullRequest: pattern.fixRevert.by.value,
+            number: pattern.fixRevert.by.number,
+            reason: pattern.fixRevert.reason,
+            fix: pattern.fixRevert.fix?.value ?? null,
+            fixNumber: pattern.fixRevert.fix?.number ?? null,
+          }
+        : null,
       dismissedUntil: iso(pattern.dismissal?.until ?? null),
       route: route
         ? {

@@ -30,7 +30,6 @@ import {
   DAY_MS,
   dayOf,
   distinct,
-  NO_CHANGE,
   type PeriodName,
   type Span,
   shareOf,
@@ -413,20 +412,21 @@ const tallyChangesOf = (
   now: readonly HistoryRun[],
   before: readonly HistoryRun[],
 ): TallyDeltasResponseDto => {
-  if (now.length === 0 && before.length === 0) {
+  if (before.length === 0) {
     return {
-      runs: NO_CHANGE,
-      failed: NO_CHANGE,
+      runsBefore: 0,
+      runs: null,
+      failed: null,
       resolutions: {
-        accepted: NO_CHANGE,
-        sentBack: NO_CHANGE,
-        movedOn: NO_CHANGE,
-        failed: NO_CHANGE,
-        other: NO_CHANGE,
+        accepted: null,
+        sentBack: null,
+        movedOn: null,
+        failed: null,
+        other: null,
       },
-      merged: NO_CHANGE,
-      cost: NO_CHANGE,
-      median: NO_CHANGE,
+      merged: null,
+      cost: null,
+      median: null,
     };
   }
   const was = tallyOf(before);
@@ -440,6 +440,7 @@ const tallyChangesOf = (
   ) => changeOf(current, previous, better, unit);
 
   return {
+    runsBefore: before.length,
     runs: compare(is.runs, was.runs, 'neither'),
     failed: compare(
       rate(is.failed, is.runs),

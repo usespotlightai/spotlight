@@ -16,6 +16,7 @@ const MERGED: TaskPullRequest = {
   deletions: 64786,
   changedFiles: 105,
   updatedAt: '2026-11-21T16:00:00.000Z',
+  checks: null,
 };
 
 const UNSEEN: TaskPullRequest = {
@@ -28,6 +29,7 @@ const UNSEEN: TaskPullRequest = {
   deletions: null,
   changedFiles: null,
   updatedAt: null,
+  checks: null,
 };
 
 describe('TaskPullRequestCard', () => {
@@ -58,6 +60,40 @@ describe('TaskPullRequestCard', () => {
     const { container } = render(<TaskPullRequestCard pullRequest={UNSEEN} />);
 
     expect(container).toHaveTextContent(/^acme\/api #770$/);
+  });
+
+  it('names the checks that fail on the head of an open pull request', () => {
+    render(
+      <TaskPullRequestCard
+        pullRequest={{
+          ...MERGED,
+          state: 'open',
+          checks: { state: 'failing', failed: ['api / test', 'api / lint'] },
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByText('Checks failing: api / test, api / lint'),
+    ).toBeInTheDocument();
+  });
+
+  it('says the checks pass or still run, and says nothing while GitHub reports none', () => {
+    const { rerender } = render(
+      <TaskPullRequestCard
+        pullRequest={{ ...MERGED, checks: { state: 'pending', failed: [] } }}
+      />,
+    );
+
+    expect(screen.getByText('Checks pending')).toBeInTheDocument();
+
+    rerender(
+      <TaskPullRequestCard
+        pullRequest={{ ...MERGED, checks: { state: 'none', failed: [] } }}
+      />,
+    );
+
+    expect(screen.queryByText(/^Checks/)).not.toBeInTheDocument();
   });
 
   it('says file for a single changed file', () => {

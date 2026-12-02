@@ -34,6 +34,12 @@ type Options struct {
 	Mirrors string
 	Author  Author
 	Timeout time.Duration
+	// Frozen keeps the remote as the restored workspace last saw it, as a replay must: it never fetches what was
+	// pushed since, and drops what a fresh clone brings that the checkout's commit does not contain.
+	Frozen bool
+	// Past, for a frozen run, serves the remote of each checkout it covers as it was when the replayed run started,
+	// so the run can fetch and push as the replayed run did.
+	Past *Past
 }
 
 type output struct {
@@ -137,6 +143,13 @@ func (o Options) checkout(ctx context.Context, checkout protocol.Checkout, out *
 		restored = exists(filepath.Join(repo.tree, ".git"))
 	}
 
+	past := o.Frozen && o.Past.covers(checkout)
+	if past {
+		if err := o.copyPast(ctx, repo, checkout, restored, out); err != nil {
+			return err
+		}
+	}
+
 	start := "HEAD"
 	left := ""
 
@@ -149,14 +162,28 @@ func (o Options) checkout(ctx context.Context, checkout protocol.Checkout, out *
 				return err
 			}
 		}
-		o.fetchFromMirror(ctx, checkout, out)
-		if err := git("fetch", "--quiet", "origin"); err != nil {
-			return err
+		switch {
+		case past:
+			if err := git("fetch", "--quiet", "--prune", "--prune-tags", "origin"); err != nil {
+				return err
+			}
+			if git("remote", "set-head", "origin", "--auto") == nil {
+				start = "refs/remotes/origin/HEAD"
+			}
+		case o.Frozen:
+			if repo.has("refs/remotes/origin/HEAD") {
+				start = "refs/remotes/origin/HEAD"
+			}
+		default:
+			o.fetchFromMirror(ctx, checkout, out)
+			if err := git("fetch", "--quiet", "origin"); err != nil {
+				return err
+			}
+			if git("remote", "set-head", "origin", "--auto") == nil {
+				start = "refs/remotes/origin/HEAD"
+			}
 		}
-		if git("remote", "set-head", "origin", "--auto") == nil {
-			start = "refs/remotes/origin/HEAD"
-		}
-	case o.Mirrors != "" && exists(filepath.Join(o.Mirrors, checkout.Path+".git")):
+	case !past && o.Mirrors != "" && exists(filepath.Join(o.Mirrors, checkout.Path+".git")):
 		out.add("cloning %s from the host's mirror", checkout.Path)
 		// Use --dissociate because the workspace is archived and then restored on hosts that do not have this mirror.
 		if err := o.clone(ctx, checkout, out, "--reference-if-able", filepath.Join(o.Mirrors, checkout.Path+".git"), "--dissociate"); err != nil {
@@ -182,6 +209,10 @@ func (o Options) checkout(ctx context.Context, checkout protocol.Checkout, out *
 		}
 	}
 
+	if o.Frozen && checkout.Ref == "" {
+		return fmt.Errorf("a frozen checkout of %s needs the commit it starts from", checkout.Path)
+	}
+
 	if checkout.Ref != "" {
 		at := checkout.Ref
 		if git("cat-file", "-e", checkout.Ref+"^{commit}") != nil {
@@ -194,6 +225,12 @@ func (o Options) checkout(ctx context.Context, checkout protocol.Checkout, out *
 			return err
 		}
 		start = "HEAD"
+		if o.Frozen && !restored && !past {
+			if err := forgetLater(repo); err != nil {
+				return err
+			}
+			out.add("left out of %s what was pushed after %s", checkout.Path, checkout.Ref)
+		}
 	}
 
 	if checkout.Branch == "" {

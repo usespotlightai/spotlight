@@ -44,11 +44,13 @@ import {
 } from '@integrations/application/commands/handlers/oauth2-connection.handler';
 import { ReadDeliveryHandler } from '@integrations/application/commands/handlers/read-delivery.handler';
 import { RecordToolOutputHandler } from '@integrations/application/commands/handlers/record-tool-output.handler';
+import { RedeliverFailedDeliveriesHandler } from '@integrations/application/commands/handlers/redeliver-failed-deliveries.handler';
 import { RefreshIntegrationSpecHandler } from '@integrations/application/commands/handlers/refresh-integration-spec.handler';
 import { SetPersonToolRuleHandler } from '@integrations/application/commands/handlers/set-person-tool-rule.handler';
 import { UpdateIntegrationHandler } from '@integrations/application/commands/handlers/update-integration.handler';
 import { ReadDeliveryCommand } from '@integrations/application/commands/read-delivery.command';
 import { RecordToolOutputCommand } from '@integrations/application/commands/record-tool-output.command';
+import { RedeliverFailedDeliveriesCommand } from '@integrations/application/commands/redeliver-failed-deliveries.command';
 import { RefreshIntegrationSpecCommand } from '@integrations/application/commands/refresh-integration-spec.command';
 import { SetPersonToolRuleCommand } from '@integrations/application/commands/set-person-tool-rule.command';
 import { UpdateIntegrationCommand } from '@integrations/application/commands/update-integration.command';
@@ -198,6 +200,7 @@ import { ProcessDuePolls } from '@integrations/application/services/process-due-
 import { ProvidedTools } from '@integrations/application/services/provided-tools.service';
 import { ProviderForDelivery } from '@integrations/application/services/provider-for-delivery.service';
 import { PullRequestConflictReactions } from '@integrations/application/services/pull-request-conflict-reactions.service';
+import { ReconciledCloseReactions } from '@integrations/application/services/reconciled-close-reactions.service';
 import { RefreshConnections } from '@integrations/application/services/refresh-connections.service';
 import { RelistServers } from '@integrations/application/services/relist-servers.service';
 import { ResolveToolForRun } from '@integrations/application/services/resolve-tool-for-run.service';
@@ -307,6 +310,7 @@ import { GitHubWebhookProvider } from '@integrations/infrastructure/webhooks/git
 import { ProviderDeliveryReader } from '@integrations/infrastructure/webhooks/provider-delivery-reader';
 import { integrationsSubscribers } from '@integrations/presentation/events/integrations.subscribers';
 import { INTEGRATIONS_API_CONVENTIONS } from '@integrations/presentation/http/api-conventions';
+import { AdminInboundDeliveriesController } from '@integrations/presentation/http/controllers/admin-inbound-deliveries.controller';
 import { ExpressionCheckController } from '@integrations/presentation/http/controllers/expression-check.controller';
 import { HappeningController } from '@integrations/presentation/http/controllers/happening.controller';
 import { IntegrationConnectionController } from '@integrations/presentation/http/controllers/integration-connection.controller';
@@ -424,6 +428,7 @@ export const INTEGRATIONS_CONTROLLERS: readonly Type[] = [
   HappeningController,
   WebhookController,
   TeamConfigurationController,
+  AdminInboundDeliveriesController,
 ];
 
 export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
@@ -460,6 +465,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       InboundDeliveryRetention,
       LOGGER,
       PullRequestConflictReactions,
+      ReconciledCloseReactions,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -479,6 +485,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       deliveries: InboundDeliveryRetention,
       logger: LoggerPort,
       conflicts: PullRequestConflictReactions,
+      reconciledCloses: ReconciledCloseReactions,
     ) => {
       types.register('integrations', INTEGRATIONS_PAYLOAD_TYPES);
       subscribers.register(
@@ -499,6 +506,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
           deliveries,
           new MemberConnections(connections, logger),
           conflicts,
+          reconciledCloses,
         ),
       );
       return true;
@@ -917,6 +925,16 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       reactions: DeliveryReactionsPort,
       logger: LoggerPort,
     ) => new PullRequestConflictReactions(happenings, reactions, logger),
+  },
+
+  {
+    provide: ReconciledCloseReactions,
+    inject: [GITHUB_HAPPENINGS, DELIVERY_REACTIONS, LOGGER],
+    useFactory: (
+      happenings: GitHubHappeningsPort,
+      reactions: DeliveryReactionsPort,
+      logger: LoggerPort,
+    ) => new ReconciledCloseReactions(happenings, reactions, logger),
   },
 
   {
@@ -1360,6 +1378,12 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
     WORKSPACE_READER,
     WebhookProviders,
   ]),
+
+  ...bindCommandHandler(
+    RedeliverFailedDeliveriesCommand,
+    RedeliverFailedDeliveriesHandler,
+    [INBOUND_DELIVERIES, CLOCK, LOGGER],
+  ),
 
   ...bindCommandHandler(
     BeginOAuth2ConnectionCommand,

@@ -1,8 +1,11 @@
 import type {
+  FixRevertNotice,
   PatternNotice,
   PatternNoticesPort,
+  SearchEndNotice,
 } from '@maintenance/application/ports/pattern-notices.port';
 import type { SurfacedEvidence } from '@maintenance/domain/events/pattern-surfaced.event';
+import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { UsageDetector } from '@maintenance/domain/value-objects/usage-detector';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -25,12 +28,9 @@ const DETECTOR_NAMES: Readonly<Record<UsageDetector, string>> = {
 const subjectOf = (patternId: PatternId): string =>
   `pattern ${patternId.value}`;
 
-const counted = (count: number, one: string, many: string): string =>
-  `${count} ${count === 1 ? one : many}`;
-
 const headlineOf = (notice: PatternNotice): string =>
   notice.evidence.source === 'corrections'
-    ? `People keep correcting the agents for the same thing: ${notice.summary}`
+    ? `The agents keep being corrected for the same thing: ${notice.summary}`
     : `The runs show a usage pattern: ${notice.summary}`;
 
 const pointsOf = (evidence: SurfacedEvidence): string[] =>
@@ -62,6 +62,51 @@ export class PatternNotices implements PatternNoticesPort {
       headline: headlineOf(notice),
       points: pointsOf(notice.evidence),
       autoResolve: true,
+    });
+  }
+
+  // One notice for each search that ended, apart from the notice of the pattern, which resolves itself when the team files the pattern. A person resolves this one once read.
+  searchEnded(notice: SearchEndNotice): Promise<void> {
+    return this.notices.create({
+      workspaceId: notice.workspaceId,
+      teamId: notice.teamId,
+      addressee: null,
+      form: 'pattern',
+      subject: `${subjectOf(notice.patternId)} search ended ${notice.at.toISOString()}`,
+      link: `insights?tab=patterns&pattern=${notice.patternId.value}`,
+      linkLabel: 'Open the pattern',
+      externalLink: null,
+      headline: `The search of ${notice.stationName === null ? 'a station' : `the ${notice.stationName} station`} for a pattern ended without a config change`,
+      points: [
+        notice.reason,
+        'Nothing fixes the pattern now. Change the station config by hand, or dismiss the pattern.',
+      ],
+      autoResolve: false,
+    });
+  }
+
+  // One notice for each revert of a fix, as for an ended search. A person resolves it once read.
+  fixReverted(notice: FixRevertNotice): Promise<void> {
+    const number = notice.revertedBy.number;
+    const url = notice.revertedBy.value;
+
+    return this.notices.create({
+      workspaceId: notice.workspaceId,
+      teamId: notice.teamId,
+      addressee: null,
+      form: 'pattern',
+      subject: `${subjectOf(notice.patternId)} fix reverted ${notice.at.toISOString()}`,
+      link: `insights?tab=patterns&pattern=${notice.patternId.value}`,
+      linkLabel: 'Open the pattern',
+      externalLink: this.notices.allowsExternalLink(url)
+        ? { url, label: 'Open the revert' }
+        : null,
+      headline: `The fix was reverted${number === null ? '' : ` in #${number}`}`,
+      points: [
+        notice.reason ?? 'The revert does not say why.',
+        'The pattern waits for the team again. File a new task, or dismiss the pattern.',
+      ],
+      autoResolve: false,
     });
   }
 

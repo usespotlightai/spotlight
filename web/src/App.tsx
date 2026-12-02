@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 
 import { PublicStackGate } from './components/shell/auth/PublicStackGate.tsx';
 import { RequireAuth } from './components/shell/auth/RequireAuth.tsx';
@@ -8,6 +8,7 @@ import { CommandsProvider } from './components/shell/command/CommandsProvider.ts
 import { DesktopHandoff } from './components/shell/DesktopHandoff.tsx';
 import { PageErrorBoundary } from './components/shell/layout/PageErrorBoundary.tsx';
 import { lazyPage } from './lib/lazy-page.ts';
+import { PageNotFound } from './routes/PageNotFound.tsx';
 import { Workspace } from './routes/Workspace.tsx';
 import { workspacePages } from './workspace-pages.tsx';
 
@@ -78,7 +79,7 @@ export default function App() {
               </Route>
             </Route>
 
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<PageNotFound />} />
           </Routes>
         </DesktopHandoff>
       </Suspense>

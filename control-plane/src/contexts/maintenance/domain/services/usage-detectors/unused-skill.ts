@@ -1,4 +1,5 @@
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
+import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import {
   inStartOrder,
   tasksOf,
@@ -117,7 +118,7 @@ const findingOf = (input: {
   const use = PART_USES[part.kind];
   const first = runs[0];
   const last = runs[runs.length - 1];
-  const had = `the ${part.kind} ${part.name} on ${runs.length} runs in a row`;
+  const had = `the ${part.kind} ${part.name} on ${counted(runs.length, 'run', 'runs')} in a row`;
 
   return UsageFinding.found({
     detector: 'unused-skill',

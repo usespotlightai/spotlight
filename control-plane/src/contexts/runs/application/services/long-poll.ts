@@ -1,4 +1,5 @@
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
 
 const POLL_WINDOW_MS = 10_000;
 const POLL_INTERVAL_MS = 500;
@@ -9,6 +10,7 @@ export class LongPoll {
 
   constructor(
     private readonly clock: ClockPort,
+    private readonly telemetry: TelemetryPort,
     private readonly windowMs: number = POLL_WINDOW_MS,
   ) {
     this.intervalMs = Math.min(POLL_INTERVAL_MS, windowMs);
@@ -28,12 +30,14 @@ export class LongPoll {
   ): Promise<T | null> {
     const deadline = until.getTime();
 
-    for (;;) {
+    for (let first = true; ; first = false) {
       if (this.#stopped) {
         return null;
       }
 
-      const found = await attempt();
+      const found = first
+        ? await attempt()
+        : await this.telemetry.untraced(attempt);
 
       if (found !== null || this.clock.now().getTime() >= deadline) {
         return found;

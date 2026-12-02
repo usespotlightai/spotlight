@@ -2,6 +2,7 @@ import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import { retirementReasonOf } from '@maintenance/domain/services/retirement-reason';
 import { ineffectiveMemoryFinding } from '@maintenance/domain/services/usage-detectors/ineffective-memory';
+import { CorrectedRuns } from '@maintenance/domain/value-objects/corrected-runs.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { UsageRun } from '@maintenance/domain/value-objects/usage-run';
@@ -54,6 +55,8 @@ describe('the reason to retire a memory with no effect', () => {
       runs: Array.from({ length: 40 }, (_, index) =>
         run(index, index >= 20 && index % 2 === 0, index < 20),
       ),
+      before: [],
+      corrected: CorrectedRuns.NONE,
     });
 
     if (!finding) {

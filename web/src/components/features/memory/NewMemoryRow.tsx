@@ -9,6 +9,7 @@ import { SaveCancelButtons } from '@/components/features/memory/SaveCancelButton
 import { useSession } from '@/hooks/api/useSession';
 import { useWriteMemory } from '@/hooks/api/useWriteMemory';
 import { useMemoryDraft } from '@/hooks/useMemoryDraft';
+import { useReturnFocusOnUnmount } from '@/hooks/useReturnFocusOnUnmount';
 import type { LineResponseDto } from '@/lib/api';
 import { SOURCE_LABELS } from '@/lib/memory';
 import { cn } from '@/lib/utils';
@@ -24,6 +25,7 @@ export function NewMemoryRow({ teamId, lines, onDone }: NewMemoryRowProps) {
   const write = useWriteMemory();
   const { data: session } = useSession();
   const unsaveable = draft.empty || write.isPending;
+  useReturnFocusOnUnmount();
 
   const save = () => {
     if (!unsaveable) {

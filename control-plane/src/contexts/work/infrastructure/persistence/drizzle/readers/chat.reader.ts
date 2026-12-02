@@ -11,12 +11,14 @@ import {
   sortableTime,
 } from '@platform/persistence/drizzle/keyset';
 import { timeCursorOf } from '@platform/persistence/drizzle/page-cursor';
+import { holdsEachWord } from '@platform/persistence/drizzle/word-search';
 import {
   RUN_PROGRESS,
   type RunProgressPort,
 } from '@runs/application/ports/run-progress.port';
 import { mapPage, type Page } from '@shared-kernel/application/dto/page.dto';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { PageRequest } from '@work/application/dto/page.dto';
@@ -155,6 +157,7 @@ export class DrizzleChatReader implements ChatReaderPort {
     teamId: TeamId,
     userId: UserId,
     page: PageRequest,
+    search: SearchWords | null,
   ): Promise<Page<ChatSummary>> {
     const before = timeCursorOf(page.before);
     const rows = await this.db
@@ -168,6 +171,7 @@ export class DrizzleChatReader implements ChatReaderPort {
         and(
           eq(chat.teamId, teamId.value),
           eq(chat.startedById, userId.value),
+          holdsEachWord(search, [chat.title]),
           before ? olderThan(chat.updatedAt, chat.id, before) : undefined,
         ),
       )
@@ -300,6 +304,7 @@ export class DrizzleChatReader implements ChatReaderPort {
                 ...proposal,
                 blockedBy: proposal.blockedBy ?? [],
                 blockedByTasks: proposal.blockedByTasks ?? [],
+                replacedBy: proposal.replacedBy ?? null,
               },
               (position) => {
                 const earlier = messages.find(
