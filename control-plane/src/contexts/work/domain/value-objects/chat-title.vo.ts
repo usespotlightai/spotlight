@@ -2,6 +2,23 @@ import { InvalidChatMessageError } from '@work/domain/exceptions/invalid-chat-me
 
 const MAX_LENGTH = 80;
 
+const SHORTEST_WORD_CUT = MAX_LENGTH / 2;
+const TRAILING_PUNCTUATION = /[\s,;:.\-–—]+$/u;
+
+const cut = (text: string): string => {
+  const characters = Array.from(text);
+
+  if (characters.length <= MAX_LENGTH) {
+    return text;
+  }
+
+  const kept = characters.slice(0, MAX_LENGTH - 1).join('');
+  const space = kept.search(/\s\S*$/);
+  const words = space > SHORTEST_WORD_CUT ? kept.slice(0, space) : kept;
+
+  return `${words.replace(TRAILING_PUNCTUATION, '') || words}…`;
+};
+
 export class ChatTitle {
   private constructor(readonly value: string) {}
 
@@ -12,7 +29,7 @@ export class ChatTitle {
       throw new InvalidChatMessageError('must not be empty');
     }
 
-    return new ChatTitle(trimmed.slice(0, MAX_LENGTH).trimEnd());
+    return new ChatTitle(cut(trimmed));
   }
 
   static openedWith(body: string): ChatTitle {
