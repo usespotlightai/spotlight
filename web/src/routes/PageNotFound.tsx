@@ -6,7 +6,7 @@ const TITLE = 'Page not found';
 // An address outside every workspace that no page has: say so, rather than
 // open the inbox as if it were asked for (QA R6-40).
 export function PageNotFound() {
-  useWindowTitle(`${TITLE} · Spotlight`);
+  useWindowTitle(`${TITLE} | Spotlight`);
 
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-4 px-4">
