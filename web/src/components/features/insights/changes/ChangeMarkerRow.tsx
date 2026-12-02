@@ -1,6 +1,5 @@
 import { memo, useMemo } from 'react';
 
-import { ConfigPlan } from '@/components/features/insights/changes/ConfigPlan';
 import { InsightsLink } from '@/components/features/insights/InsightsLink';
 import {
   EDGE_INDENT,
@@ -11,7 +10,7 @@ import {
 import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useBeforeAfterActions } from '@/lib/before-after-panel';
-import { configPlan } from '@/lib/config-plan';
+import { configSummaryOf } from '@/lib/config-summary';
 import { formatDay } from '@/lib/date-format';
 import { formatCount, formatStation, type StationNames } from '@/lib/insights';
 import type { ChangeMarker } from '@/lib/insights-changes';
@@ -39,8 +38,8 @@ export const ChangeMarkerRow = memo(function ChangeMarkerRow({
   shown,
 }: ChangeMarkerRowProps) {
   const { show, close } = useBeforeAfterActions();
-  const entries = useMemo(
-    () => configPlan(configChangesOf(marker.changes)),
+  const summary = useMemo(
+    () => configSummaryOf(configChangesOf(marker.changes)),
     [marker.changes],
   );
   const station = formatStation(names, marker.stationId);
@@ -95,9 +94,9 @@ export const ChangeMarkerRow = memo(function ChangeMarkerRow({
 
       <div className="col-span-full min-w-0 @4xl:col-span-1 @lg:group-data-compact/nested:col-span-1">
         {marker.changes.length > 0 ? (
-          <div className="max-h-4 overflow-hidden">
-            <ConfigPlan entries={entries} firstLine />
-          </div>
+          <p className="truncate text-foreground" title={summary}>
+            {summary}
+          </p>
         ) : (
           <p className="truncate text-muted-foreground">Config not on record</p>
         )}

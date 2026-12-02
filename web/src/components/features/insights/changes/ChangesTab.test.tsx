@@ -20,7 +20,7 @@ import type {
   StationResponseDto,
 } from '@/lib/api';
 import { useBeforeAfterActions } from '@/lib/before-after-panel';
-import { configPlan } from '@/lib/config-plan';
+import { configSummaryOf } from '@/lib/config-summary';
 import { stationNamesOf } from '@/lib/insights';
 import type {
   InsightsAgentConfigs,
@@ -58,24 +58,28 @@ const answer: {
   requested: [],
 };
 
-const planned: { entries: unknown[] } = { entries: [] };
-
-vi.mock('@/lib/config-plan', async (original) => {
-  const actual = await original<typeof import('@/lib/config-plan')>();
-  return { ...actual, configPlan: vi.fn(actual.configPlan) };
+vi.mock('@/lib/config-summary', async (original) => {
+  const actual = await original<typeof import('@/lib/config-summary')>();
+  return { ...actual, configSummaryOf: vi.fn(actual.configSummaryOf) };
 });
+const rendered: { runIds: string[] } = { runIds: [] };
+
 vi.mock(
-  '@/components/features/insights/changes/ConfigPlan',
+  '@/components/features/insights/changes/ChangeMarkerRow',
   async (original) => {
+    const { memo } = await import('react');
     const actual =
       await original<
-        typeof import('@/components/features/insights/changes/ConfigPlan')
+        typeof import('@/components/features/insights/changes/ChangeMarkerRow')
       >();
+    const Row = actual.ChangeMarkerRow.type;
     return {
-      ConfigPlan: (props: Parameters<typeof actual.ConfigPlan>[0]) => {
-        planned.entries.push(props.entries);
-        return actual.ConfigPlan(props);
-      },
+      ChangeMarkerRow: memo(function CountedRow(
+        props: Parameters<typeof Row>[0],
+      ) {
+        rendered.runIds.push(props.marker.runId);
+        return Row(props);
+      }),
     };
   },
 );
@@ -291,8 +295,8 @@ beforeEach(() => {
   answer.agentConfigs = queried(AGENT_CONFIGS);
   answer.candidates = queried(REPLAYED);
   answer.requested = [];
-  planned.entries = [];
-  vi.mocked(configPlan).mockClear();
+  vi.mocked(configSummaryOf).mockClear();
+  rendered.runIds = [];
 });
 
 describe('the Changes tab', () => {
@@ -340,9 +344,7 @@ describe('the Changes tab', () => {
 
     expect(row).toHaveTextContent('Runs before10');
     expect(row).toHaveTextContent('Runs after10');
-    expect(
-      within(row).getByRole('list', { name: 'What changed' }),
-    ).toBeInTheDocument();
+    expect(row).toHaveTextContent('Model changed from sonnet to opus');
 
     await userEvent.click(
       within(row).getByRole('button', { name: /^Impact of the / }),
@@ -351,6 +353,9 @@ describe('the Changes tab', () => {
     const panel = screen.getByRole('complementary', {
       name: 'Impact of the change',
     });
+    expect(
+      within(panel).getByRole('list', { name: 'What changed' }),
+    ).toHaveTextContent('model = "sonnet" -> "opus"');
     const table = within(panel).getByRole('table', {
       name: 'Runs before and after the change',
     });
@@ -705,34 +710,34 @@ const MANY = partial<InsightsChanges>({
   })),
 });
 
-const rendersOf = (rows: readonly unknown[]) =>
-  rows.map((entries) => planned.entries.filter((e) => e === entries).length);
+const rendersOf = (rows: readonly string[]) =>
+  rows.map((runId) => rendered.runIds.filter((each) => each === runId).length);
 
-const entriesOfRows = () => [...new Set(planned.entries)];
+const runIdsOfRows = () => [...new Set(rendered.runIds)];
 
 describe('the Changes tab render cost', () => {
   beforeEach(() => {
     answer.changes = queried(MANY);
   });
 
-  it('plans each marker once, even after the impact panel opens and closes', async () => {
+  it('sums up each marker once, even after the impact panel opens and closes', async () => {
     showing();
-    expect(vi.mocked(configPlan).mock.calls).toHaveLength(3);
+    expect(vi.mocked(configSummaryOf).mock.calls).toHaveLength(3);
 
     await userEvent.click(
       screen.getAllByRole('button', { name: /^Impact of the / })[0],
     );
-    const planCalls = vi.mocked(configPlan).mock.calls.length;
+    const summaryCalls = vi.mocked(configSummaryOf).mock.calls.length;
     await userEvent.click(
       screen.getAllByRole('button', { name: /^Impact of the / })[0],
     );
 
-    expect(vi.mocked(configPlan).mock.calls).toHaveLength(planCalls);
+    expect(vi.mocked(configSummaryOf).mock.calls).toHaveLength(summaryCalls);
   });
 
   it('re-renders no row whose pressed state stays the same when the panel opens and closes', async () => {
     showing();
-    const rows = entriesOfRows();
+    const rows = runIdsOfRows();
     const before = rendersOf(rows);
     expect(rows).toHaveLength(3);
     const untouched = (now: number[], was: number[], changed: number[]) =>
