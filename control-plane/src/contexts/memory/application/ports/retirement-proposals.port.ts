@@ -1,3 +1,5 @@
+import type { UpkeepProposalState } from '@memory/domain/value-objects/upkeep-change';
+
 export const RETIREMENT_PROPOSALS = Symbol('MEMORY_RETIREMENT_PROPOSALS');
 
 export interface ProposedRetirement {
@@ -17,7 +19,7 @@ export interface OwnedMemory {
 }
 
 export type RetirementReview =
-  | { readonly state: 'pending' | 'approved' | 'applied' | 'lapsed' }
+  | { readonly state: Exclude<UpkeepProposalState, 'rejected'> }
   | {
       readonly state: 'rejected';
       readonly decidedAt: Date;

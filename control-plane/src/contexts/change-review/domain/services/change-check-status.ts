@@ -1,5 +1,5 @@
 import type { StackCheck } from '@change-review/domain/aggregates/stack-check.aggregate';
-import type { ChangeStackState } from '@change-review/domain/value-objects/stack-progress.vo';
+import type { ChangeStackState } from '@change-review/domain/lifecycles/change-stack.lifecycle';
 
 const CHANGE_CHECK_STATUSES = [
   'generating',

@@ -5,9 +5,10 @@ import {
   type MemoryWriting,
   WriteMemoryCommand,
 } from '@memory/application/commands/write-memory.command';
-import type {
-  TeamMemoryDetailDto,
-  TeamMemoryDto,
+import {
+  MEMORY_STATUS_NAMES,
+  type TeamMemoryDetailDto,
+  type TeamMemoryDto,
 } from '@memory/application/dto/team-memory.dto';
 import { ListTeamMemoriesQuery } from '@memory/application/queries/list-team-memories.query';
 import { ReadTeamMemoryQuery } from '@memory/application/queries/read-team-memory.query';
@@ -80,7 +81,7 @@ export class TeamMemoryController {
     summary:
       'What the team remembers, narrowed by where it applies and its kind',
   })
-  @ApiQuery({ name: 'status', required: false, enum: ['active', 'retired'] })
+  @ApiQuery({ name: 'status', required: false, enum: MEMORY_STATUS_NAMES })
   @ApiQuery({ name: 'kind', required: false, type: String })
   @ApiQuery({ name: 'lineId', required: false, type: String })
   @ApiQuery({ name: 'stationId', required: false, type: String })

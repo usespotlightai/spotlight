@@ -5,6 +5,10 @@ import { StackCheckReservationDropped } from '@change-review/domain/events/stack
 import { StackChecked } from '@change-review/domain/events/stack-checked.event';
 import { InvalidStackCheckError } from '@change-review/domain/exceptions/invalid-stack-check.error';
 import { StackCheckNotLeasedError } from '@change-review/domain/exceptions/stack-check-not-leased.error';
+import {
+  STACK_CHECK_LIFECYCLE,
+  type StackCheckEvent,
+} from '@change-review/domain/lifecycles/stack-check.lifecycle';
 import { assertOneOwner } from '@change-review/domain/services/stack-owner';
 import type { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import type { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
@@ -420,6 +424,7 @@ export class StackCheck extends EventRecorder {
     }
 
     return failed.complete(
+      'skip',
       {
         status: 'skipped',
         skip: provisionFailed(failure, provisioning.attempts),
@@ -443,6 +448,7 @@ export class StackCheck extends EventRecorder {
     }
 
     return this.droppingReservation().complete(
+      'expire',
       {
         status: 'skipped',
         skip: queueTimeout(),
@@ -518,6 +524,7 @@ export class StackCheck extends EventRecorder {
       : [];
 
     return this.complete(
+      'check',
       {
         status: 'checked',
         skip: null,
@@ -534,6 +541,7 @@ export class StackCheck extends EventRecorder {
     this.assertCheckedBy(by, now);
 
     return this.complete(
+      'skip',
       {
         status: 'skipped',
         skip: reason,
@@ -546,10 +554,10 @@ export class StackCheck extends EventRecorder {
   }
 
   redrafted(entries: readonly CheckEntry[], now: Date): StackCheck {
-    this.assertIn('redrafting', 'take redrafted layers');
+    const status = this.nextOn('takeRedraft', 'take redrafted layers');
 
     return this.droppingReservation().with({
-      status: 'waiting',
+      status,
       entries,
       redraftCount: this.redraftCount + 1,
       outcome: null,
@@ -559,9 +567,9 @@ export class StackCheck extends EventRecorder {
   }
 
   retainCheckedLayers(now: Date): StackCheck {
-    this.assertIn('redrafting', 'retain its layers');
-
-    const checked = this.with({ status: 'checked' });
+    const checked = this.with({
+      status: this.nextOn('retainLayers', 'retain its layers'),
+    });
     checked.record(
       new StackChecked(
         this.id,
@@ -595,7 +603,11 @@ export class StackCheck extends EventRecorder {
     return dropped;
   }
 
-  private complete(outcome: CheckOutcome, now: Date): StackCheck {
+  private complete(
+    event: 'check' | 'skip' | 'expire',
+    outcome: CheckOutcome,
+    now: Date,
+  ): StackCheck {
     const redraft =
       outcome.status === 'checked' &&
       outcome.whole?.passed === true &&
@@ -604,7 +616,10 @@ export class StackCheck extends EventRecorder {
       this.redraftCount < MAX_REDRAFTS;
 
     const completed = this.with({
-      status: redraft ? 'redrafting' : outcome.status,
+      status: STACK_CHECK_LIFECYCLE.next(
+        redraft ? 'failLayers' : event,
+        this.status,
+      ),
       outcome,
       assignment: this.assignment.released(),
       waitingSince: now,
@@ -644,12 +659,13 @@ export class StackCheck extends EventRecorder {
     }
   }
 
-  private assertIn(status: StackCheckStatus, to: string): void {
-    if (this.status !== status) {
-      throw new InvalidStackCheckError(
-        `cannot ${to} while it is ${this.status}`,
-      );
-    }
+  private nextOn(event: StackCheckEvent, to: string): StackCheckStatus {
+    return STACK_CHECK_LIFECYCLE.next(
+      event,
+      this.status,
+      () =>
+        new InvalidStackCheckError(`cannot ${to} while it is ${this.status}`),
+    );
   }
 
   private with(change: {

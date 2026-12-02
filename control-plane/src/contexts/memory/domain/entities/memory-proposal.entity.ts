@@ -1,6 +1,10 @@
 import type { Memory } from '@memory/domain/aggregates/memory.aggregate';
 import { InvalidMemoryError } from '@memory/domain/exceptions/invalid-memory.error';
 import { MemoryAlreadyDecidedError } from '@memory/domain/exceptions/memory-already-decided.error';
+import {
+  MEMORY_PROPOSAL_LIFECYCLE,
+  type MemoryProposalState,
+} from '@memory/domain/lifecycles/memory-proposal.lifecycle';
 import { inactiveOf } from '@memory/domain/services/memory-lapse';
 import { MemoryBody } from '@memory/domain/value-objects/memory-body';
 import type { MemoryCitation } from '@memory/domain/value-objects/memory-citation';
@@ -13,15 +17,6 @@ import type { MemorySource } from '@memory/domain/value-objects/memory-source';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-
-export const MEMORY_PROPOSAL_STATES = [
-  'proposed',
-  'approved',
-  'rejected',
-  'lapsed',
-] as const;
-
-export type MemoryProposalState = (typeof MEMORY_PROPOSAL_STATES)[number];
 
 const KIND_CITED: Readonly<Record<MemoryCitation['from'], MemoryKind>> = {
   person: 'correction',
@@ -261,22 +256,30 @@ export class MemoryProposal {
     }
 
     return this.decided(
-      'approved',
+      'approve',
       decision,
       body === undefined ? this.body : MemoryBody.of(body),
     );
   }
 
   reject(decision: MemoryDecision): MemoryProposal {
-    return this.decided('rejected', decision, this.body);
+    return this.decided('reject', decision, this.body);
   }
 
   lapse(): MemoryProposal {
-    if (this.state !== 'approved' || !this.retires || !this.decision) {
-      throw new InconsistentStateError(
+    const onlyApprovedRetirementsLapse = (): InconsistentStateError =>
+      new InconsistentStateError(
         'memory proposal',
         'lapses only an approved retirement',
       );
+    const lapsed = MEMORY_PROPOSAL_LIFECYCLE.next(
+      'lapse',
+      this.state,
+      onlyApprovedRetirementsLapse,
+    );
+
+    if (!this.retires || !this.decision) {
+      throw onlyApprovedRetirementsLapse();
     }
 
     return new MemoryProposal(
@@ -289,15 +292,17 @@ export class MemoryProposal {
       this.supersedes,
       this.retires,
       this.recordedAt,
-      'lapsed',
+      lapsed,
       this.decision,
     );
   }
 
   restore(): MemoryProposal {
-    if (this.state !== 'rejected') {
-      throw new MemoryAlreadyDecidedError(this.id.value, this.state);
-    }
+    const proposed = MEMORY_PROPOSAL_LIFECYCLE.next(
+      'restore',
+      this.state,
+      () => this.alreadyDecided,
+    );
 
     return new MemoryProposal(
       this.id,
@@ -309,19 +314,25 @@ export class MemoryProposal {
       this.supersedes,
       this.retires,
       this.recordedAt,
-      'proposed',
+      proposed,
       null,
     );
   }
 
+  private get alreadyDecided(): MemoryAlreadyDecidedError {
+    return new MemoryAlreadyDecidedError(this.id.value, this.state);
+  }
+
   private decided(
-    state: MemoryProposalState,
+    event: 'approve' | 'reject',
     decision: MemoryDecision,
     body: MemoryBody,
   ): MemoryProposal {
-    if (!this.proposed) {
-      throw new MemoryAlreadyDecidedError(this.id.value, this.state);
-    }
+    const state = MEMORY_PROPOSAL_LIFECYCLE.next(
+      event,
+      this.state,
+      () => this.alreadyDecided,
+    );
 
     return new MemoryProposal(
       this.id,

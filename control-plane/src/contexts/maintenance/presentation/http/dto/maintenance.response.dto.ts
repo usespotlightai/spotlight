@@ -21,7 +21,7 @@ import type {
   UsageSettlingByTimeDto,
 } from '@maintenance/application/dto/maintenance.dto';
 import { ESTIMATED_SESSION_USD } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
-import { PATTERN_STATES } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { PATTERN_STATES } from '@maintenance/domain/lifecycles/pattern.lifecycle';
 import { RATE_VERDICTS } from '@maintenance/domain/services/correction-rate';
 import {
   FILING_BLOCKS,

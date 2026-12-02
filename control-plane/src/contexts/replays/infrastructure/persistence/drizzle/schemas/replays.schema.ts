@@ -3,6 +3,7 @@ import {
   isCurrencyCode,
   timestamptz,
 } from '@platform/persistence/drizzle/columns';
+import { SEARCH_ITERATION_STATES } from '@replays/domain/lifecycles/search-iteration.lifecycle';
 import { BASELINE_STATUSES } from '@replays/domain/value-objects/baseline-status';
 import { CANDIDATE_KINDS } from '@replays/domain/value-objects/candidate-kind';
 import type { ChecksState } from '@replays/domain/value-objects/change-checks.vo';
@@ -27,10 +28,7 @@ import {
   type ReplayEndState,
 } from '@replays/domain/value-objects/replay-state';
 import { REPLAY_STOP_CAUSES } from '@replays/domain/value-objects/replay-stop-cause';
-import {
-  SEARCH_ITERATION_KINDS,
-  SEARCH_ITERATION_STATES,
-} from '@replays/domain/value-objects/search-iteration.vo';
+import { SEARCH_ITERATION_KINDS } from '@replays/domain/value-objects/search-iteration.vo';
 import { SEARCH_OBJECTIVES } from '@replays/domain/value-objects/search-objective';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
 import {

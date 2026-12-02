@@ -13,6 +13,7 @@ import type {
   StackRepository,
 } from '@change-review/application/ports/change-stack-reader.port';
 import { StackCheck } from '@change-review/domain/aggregates/stack-check.aggregate';
+import type { ChangeStackState } from '@change-review/domain/lifecycles/change-stack.lifecycle';
 import {
   type AnswerScope,
   type GivenAnswer,
@@ -28,10 +29,7 @@ import { QuestionAnswerId } from '@change-review/domain/value-objects/question-a
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import type { CheckedStep } from '@change-review/domain/value-objects/stack-check.vo';
 import type { QuestionId } from '@change-review/domain/value-objects/stack-ids';
-import {
-  type ChangeStackState,
-  isShownForTask,
-} from '@change-review/domain/value-objects/stack-progress.vo';
+import { isShownForTask } from '@change-review/domain/value-objects/stack-progress.vo';
 import {
   type StackVisibility,
   visibilityOf,

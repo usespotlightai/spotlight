@@ -1,4 +1,8 @@
 import { InvalidMemoryError } from '@memory/domain/exceptions/invalid-memory.error';
+import {
+  DUPLICATE_CHECK_LIFECYCLE,
+  type DuplicateCheckState,
+} from '@memory/domain/lifecycles/duplicate-check.lifecycle';
 import type { DuplicateQuestion } from '@memory/domain/value-objects/duplicate-question.vo';
 import type { DuplicateVerdict } from '@memory/domain/value-objects/duplicate-verdict.vo';
 import type { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
@@ -10,14 +14,6 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-
-export const DUPLICATE_CHECK_STATES = [
-  'pending',
-  'compared',
-  'failed',
-] as const;
-
-export type DuplicateCheckState = (typeof DUPLICATE_CHECK_STATES)[number];
 
 interface CheckFields {
   readonly runId: RunId;
@@ -198,9 +194,11 @@ export class DuplicateCheck implements HasPendingJob<DuplicateCheck> {
 
   /** Records the question its session is ordered with. It asks once: a check that asked already keeps its question. */
   asking(question: DuplicateQuestion): DuplicateCheck {
-    if (!this.hasPendingJob) {
-      throw new InvalidMemoryError('asks only while due', 'duplicate check');
-    }
+    DUPLICATE_CHECK_LIFECYCLE.next(
+      'ask',
+      this.c.state,
+      () => new InvalidMemoryError('asks only while due', 'duplicate check'),
+    );
 
     return this.c.question ? this : this.with({ question });
   }
@@ -210,7 +208,7 @@ export class DuplicateCheck implements HasPendingJob<DuplicateCheck> {
    * proposal, and names only a memory it compared that proposal with. With no question, it compared nothing.
    */
   compared(verdicts: readonly DuplicateVerdict[]): DuplicateCheck {
-    if (!this.hasPendingJob) {
+    if (!DUPLICATE_CHECK_LIFECYCLE.can('compare', this.c.state)) {
       return this;
     }
 
@@ -221,12 +219,20 @@ export class DuplicateCheck implements HasPendingJob<DuplicateCheck> {
       );
     }
 
-    return this.with({ state: 'compared', job: PendingJob.fresh(), verdicts });
+    return this.with({
+      state: DUPLICATE_CHECK_LIFECYCLE.next('compare', this.c.state),
+      job: PendingJob.fresh(),
+      verdicts,
+    });
   }
 
   failed(): DuplicateCheck {
-    return this.hasPendingJob
-      ? this.with({ state: 'failed', job: PendingJob.fresh(), verdicts: [] })
+    return DUPLICATE_CHECK_LIFECYCLE.can('fail', this.c.state)
+      ? this.with({
+          state: DUPLICATE_CHECK_LIFECYCLE.next('fail', this.c.state),
+          job: PendingJob.fresh(),
+          verdicts: [],
+        })
       : this;
   }
 

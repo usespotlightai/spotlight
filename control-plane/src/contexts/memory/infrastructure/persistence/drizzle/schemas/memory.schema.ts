@@ -1,5 +1,5 @@
-import { DUPLICATE_CHECK_STATES } from '@memory/domain/aggregates/duplicate-check.aggregate';
-import { MEMORY_PROPOSAL_STATES } from '@memory/domain/entities/memory-proposal.entity';
+import { DUPLICATE_CHECK_STATES } from '@memory/domain/lifecycles/duplicate-check.lifecycle';
+import { MEMORY_PROPOSAL_STATES } from '@memory/domain/lifecycles/memory-proposal.lifecycle';
 import { MEMORY_KINDS } from '@memory/domain/value-objects/memory-kind';
 import { MEMORY_SOURCES } from '@memory/domain/value-objects/memory-source';
 import { MEMORY_STATUSES } from '@memory/domain/value-objects/memory-status';

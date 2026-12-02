@@ -1,14 +1,20 @@
 import { ChangeJudged } from '@replays/domain/events/change-judged.event';
 import { ChangeJudgingFailed } from '@replays/domain/events/change-judging-failed.event';
 import { InvalidJudgingError } from '@replays/domain/exceptions/invalid-judging.error';
+import { CHANGE_JUDGING_LIFECYCLE } from '@replays/domain/lifecycles/change-judging.lifecycle';
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import type { ChangeJudgment } from '@replays/domain/value-objects/change-judgment';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import type { JudgingAttempt } from '@replays/domain/value-objects/judging-attempt';
 import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
+import {
+  type JudgingStatus,
+  judgingStatusOf,
+} from '@replays/domain/value-objects/judging-status';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { HasPendingJob } from '@shared-kernel/domain/has-pending-job';
+import type { EventOf } from '@shared-kernel/domain/lifecycle';
 import type { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -129,26 +135,36 @@ export class ChangeJudging
     return this.state.failure;
   }
 
+  private get status(): JudgingStatus {
+    return judgingStatusOf(this.state);
+  }
+
   get version(): number {
     return this.state.version;
   }
 
   requeued(now: Date): ChangeJudging {
-    if (this.state.attempt !== 1 || this.state.judgedAt === null) {
-      throw new InvalidJudgingError(
-        'can be requeued only for a change judged once',
-      );
-    }
+    const notJudgedOnce = (): InvalidJudgingError =>
+      new InvalidJudgingError('can be requeued only for a change judged once');
 
-    return new ChangeJudging({
-      ...this.state,
-      attempt: 2,
-      queuedAt: now,
-      job: PendingJob.fresh(),
-      judgedAt: null,
-      failure: null,
-      version: 0,
-    });
+    if (this.state.attempt !== 1) {
+      throw notJudgedOnce();
+    }
+    CHANGE_JUDGING_LIFECYCLE.next('requeue', this.status, notJudgedOnce);
+
+    return this.moved(
+      'requeue',
+      () =>
+        new ChangeJudging({
+          ...this.state,
+          attempt: 2,
+          queuedAt: now,
+          job: PendingJob.fresh(),
+          judgedAt: null,
+          failure: null,
+          version: 0,
+        }),
+    );
   }
 
   get guidanceRequested(): boolean {
@@ -232,7 +248,7 @@ export class ChangeJudging
   }
 
   recordJudgment(judgment: ChangeJudgment, now: Date): ChangeJudging {
-    if (!this.state.job) {
+    if (!CHANGE_JUDGING_LIFECYCLE.can('judge', this.status)) {
       return this;
     }
 
@@ -250,11 +266,9 @@ export class ChangeJudging
       reasons: judgment.reasons,
       guidance: this.guidanceRequested ? judgment.guidance : null,
     });
-    const judged = this.with({
-      job: null,
-      judgedAt: now,
-      failure: null,
-    });
+    const judged = this.moved('judge', () =>
+      this.with({ job: null, judgedAt: now, failure: null }),
+    );
     judged.record(
       new ChangeJudged(
         this.state.runId,
@@ -276,11 +290,11 @@ export class ChangeJudging
   }
 
   private ended(failure: JudgingFailure): ChangeJudging {
-    if (!this.state.job) {
+    if (!CHANGE_JUDGING_LIFECYCLE.can('fail', this.status)) {
       return this;
     }
 
-    const ended = this.with({ job: null, failure });
+    const ended = this.moved('fail', () => this.with({ job: null, failure }));
     ended.record(
       new ChangeJudgingFailed(
         this.state.runId,
@@ -298,6 +312,18 @@ export class ChangeJudging
     deleted.inheritEvents(this);
 
     return deleted;
+  }
+
+  private moved(
+    event: EventOf<typeof CHANGE_JUDGING_LIFECYCLE>,
+    build: () => ChangeJudging,
+  ): ChangeJudging {
+    const to = CHANGE_JUDGING_LIFECYCLE.next(event, this.status);
+    const next = build();
+
+    CHANGE_JUDGING_LIFECYCLE.arrived(event, to, next.status);
+
+    return next;
   }
 
   private with(part: Partial<State>): ChangeJudging {

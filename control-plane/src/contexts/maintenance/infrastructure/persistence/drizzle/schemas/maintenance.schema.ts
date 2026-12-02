@@ -1,8 +1,8 @@
-import { PATTERN_STATES } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   type EarlyReadKind,
   RUN_DIGEST_STATES,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import { PATTERN_STATES } from '@maintenance/domain/lifecycles/pattern.lifecycle';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
 import { CHECK_OUTCOMES } from '@maintenance/domain/value-objects/history-check';
 import { PATTERN_ROUTE_KINDS } from '@maintenance/domain/value-objects/pattern-route';

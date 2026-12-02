@@ -1,8 +1,7 @@
 import type { HeadChecksState } from '@github/domain/services/head-checks';
+import type { PullRequestStatus } from '@github/domain/value-objects/pull-request-state.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-
-type StoredPullRequestState = 'draft' | 'open' | 'merged' | 'closed';
 
 /** What GitHub last reported of the checks on the head commit, from the check suites that completed on it. */
 export interface HeadChecksSummaryDto {
@@ -12,7 +11,7 @@ export interface HeadChecksSummaryDto {
 
 export interface PullRequestSummaryDto {
   readonly url: string;
-  readonly state: StoredPullRequestState;
+  readonly state: PullRequestStatus;
   readonly title: string;
   readonly author: string | null;
   readonly authorIsBot: boolean;

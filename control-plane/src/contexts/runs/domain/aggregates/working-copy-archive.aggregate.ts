@@ -2,6 +2,10 @@ import { InvalidStartingPointError } from '@runs/domain/exceptions/invalid-start
 import { InvalidWorkingCopyArchiveTransitionError } from '@runs/domain/exceptions/invalid-working-copy-archive-transition.error';
 import { InvalidWorkingCopyArchiveError } from '@runs/domain/exceptions/invalid-working-copy-archive.error';
 import { WorkingCopyArchiveNotUploadedError } from '@runs/domain/exceptions/working-copy-archive-not-uploaded.error';
+import {
+  WORKING_COPY_ARCHIVE_LIFECYCLE,
+  type WorkingCopyArchiveStatus,
+} from '@runs/domain/lifecycles/working-copy-archive.lifecycle';
 import type { ArchiveDigest } from '@runs/domain/value-objects/archive-digest.vo';
 import type { ArchiveGrantee } from '@runs/domain/value-objects/archive-grantee.vo';
 import {
@@ -171,6 +175,14 @@ export class WorkingCopyArchive extends EventRecorder {
     return this.state.completedAt !== null;
   }
 
+  get status(): WorkingCopyArchiveStatus {
+    if (this.isDiscarded) {
+      return 'removed';
+    }
+
+    return this.isCompleted ? 'completed' : 'granted';
+  }
+
   get version(): number {
     return this.state.version;
   }
@@ -214,7 +226,7 @@ export class WorkingCopyArchive extends EventRecorder {
     const { location } = this.state;
 
     if (location.kind === 'snapshot') {
-      return this.with({ completedAt: at });
+      return this.completedOn(at);
     }
 
     if (!stored) {
@@ -234,7 +246,7 @@ export class WorkingCopyArchive extends EventRecorder {
       );
     }
 
-    return this.with({ completedAt: at });
+    return this.completedOn(at);
   }
 
   removableAt(now: Date, facts: ArchiveFacts): boolean {
@@ -280,6 +292,8 @@ export class WorkingCopyArchive extends EventRecorder {
   }
 
   remove(now: Date, facts: ArchiveFacts): WorkingCopyArchive {
+    const to = WORKING_COPY_ARCHIVE_LIFECYCLE.next('remove', this.status);
+
     if (!this.removableAt(now, facts)) {
       throw new InvalidWorkingCopyArchiveTransitionError(
         'can be removed only when no later run will restore it',
@@ -288,6 +302,7 @@ export class WorkingCopyArchive extends EventRecorder {
 
     const discarded = new WorkingCopyArchive(this.state, true, now);
     discarded.inheritEvents(this);
+    WORKING_COPY_ARCHIVE_LIFECYCLE.arrived('remove', to, discarded.status);
 
     return discarded;
   }
@@ -305,6 +320,16 @@ export class WorkingCopyArchive extends EventRecorder {
           queuedAt: this.removedAt,
         })
       : null;
+  }
+
+  private completedOn(at: Date): WorkingCopyArchive {
+    const event = this.isDiscarded ? 'completeAfterRemoval' : 'complete';
+    const to = WORKING_COPY_ARCHIVE_LIFECYCLE.next(event, this.status);
+    const next = this.with({ completedAt: at });
+
+    WORKING_COPY_ARCHIVE_LIFECYCLE.arrived(event, to, next.status);
+
+    return next;
   }
 
   private with(part: Partial<State>): WorkingCopyArchive {

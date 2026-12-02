@@ -1,3 +1,4 @@
+import type { ChangeStackState } from '@change-review/domain/lifecycles/change-stack.lifecycle';
 import type { DiffFacts } from '@change-review/domain/services/diff-facts';
 import {
   Diff,
@@ -22,7 +23,6 @@ import {
   QuestionId,
 } from '@change-review/domain/value-objects/stack-ids';
 import {
-  type ChangeStackState,
   type StackFailure,
   StackProgress,
 } from '@change-review/domain/value-objects/stack-progress.vo';

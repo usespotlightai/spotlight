@@ -5,7 +5,7 @@ import {
 import {
   DECISION_STATUSES,
   type DecisionStatusValue,
-} from '@change-review/domain/value-objects/decision-status.vo';
+} from '@change-review/domain/lifecycles/decision-set.lifecycle';
 import { timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {

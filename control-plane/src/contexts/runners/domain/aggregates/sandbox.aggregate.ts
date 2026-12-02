@@ -1,5 +1,13 @@
 import type { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import { UnknownHostError } from '@runners/domain/exceptions/unknown-host.error';
+import {
+  LIVE_SANDBOX_STATES,
+  type LiveSandboxState,
+  type LiveSandboxStatus,
+  SANDBOX_LIFECYCLE,
+  type SandboxState,
+  type SandboxStatus,
+} from '@runners/domain/lifecycles/sandbox.lifecycle';
 import type { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import type { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { LeaseHolder } from '@runners/domain/value-objects/lease-holder.vo';
@@ -15,21 +23,6 @@ import type { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-off
 import type { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-
-export const SANDBOX_STATES = ['open', 'draining', 'gone'] as const;
-
-export type SandboxState = (typeof SANDBOX_STATES)[number];
-
-export type SandboxStatus = 'starting' | 'ready' | 'draining' | 'gone';
-
-export type LiveSandboxState = Exclude<SandboxState, 'gone'>;
-
-export type LiveSandboxStatus = Exclude<SandboxStatus, 'gone'>;
-
-export const LIVE_SANDBOX_STATES: readonly LiveSandboxState[] = [
-  'open',
-  'draining',
-];
 
 interface StatusFacts<S extends SandboxState> {
   readonly state: S;
@@ -319,7 +312,7 @@ export class Sandbox extends EventRecorder {
   }
 
   get isLive(): boolean {
-    return this.state.state !== 'gone';
+    return !SANDBOX_LIFECYCLE.isTerminal(this.state.state);
   }
 
   holdsRun(runId: RunId): boolean {
@@ -460,11 +453,16 @@ export class Sandbox extends EventRecorder {
   }
 
   private placedOn(host: RunnerHost, tokenHash: TokenHash, at: Date): Sandbox {
-    if (!this.isRequested) {
-      throw new InconsistentStateError(
+    const refusal = (): InconsistentStateError =>
+      new InconsistentStateError(
         'sandbox',
         `is ${this.state.state} or on a host already, and cannot start on a host`,
       );
+
+    SANDBOX_LIFECYCLE.next('place', this.state.state, refusal);
+
+    if (this.isPlaced) {
+      throw refusal();
     }
 
     Sandbox.assertHostIn(host, this.state.workspaceId);
@@ -526,11 +524,16 @@ export class Sandbox extends EventRecorder {
       return this;
     }
 
-    if (!this.isOpen || !this.isPlaced) {
-      throw new InconsistentStateError(
+    const refusal = (): InconsistentStateError =>
+      new InconsistentStateError(
         'sandbox',
         `is ${this.state.state} or has no host, and cannot take run ${runId.value}`,
       );
+
+    SANDBOX_LIFECYCLE.next('hold', this.state.state, refusal);
+
+    if (!this.isPlaced) {
+      throw refusal();
     }
 
     return this.with({
@@ -622,7 +625,10 @@ export class Sandbox extends EventRecorder {
       );
     }
 
-    if (!this.isOpen || this.state.warm !== null) {
+    if (
+      !SANDBOX_LIFECYCLE.can('hold', this.state.state) ||
+      this.state.warm !== null
+    ) {
       return this;
     }
 
@@ -646,7 +652,10 @@ export class Sandbox extends EventRecorder {
   }
 
   retire(at: Date): Sandbox {
-    if (!this.isOpen || this.state.key === null) {
+    if (
+      !SANDBOX_LIFECYCLE.can('retire', this.state.state) ||
+      this.state.key === null
+    ) {
       return this;
     }
 
@@ -691,8 +700,12 @@ export class Sandbox extends EventRecorder {
   }
 
   lost(at: Date): Sandbox {
-    return this.isLive
-      ? this.with({ state: 'gone', goneAt: at, retiring: false })
+    return SANDBOX_LIFECYCLE.can('lose', this.state.state)
+      ? this.with({
+          state: SANDBOX_LIFECYCLE.next('lose', this.state.state),
+          goneAt: at,
+          retiring: false,
+        })
       : this;
   }
 
@@ -704,8 +717,12 @@ export class Sandbox extends EventRecorder {
       );
     }
 
-    return this.isOpen
-      ? this.with({ state: 'draining', warm: null, retiring: false })
+    return SANDBOX_LIFECYCLE.can('drain', this.state.state)
+      ? this.with({
+          state: SANDBOX_LIFECYCLE.next('drain', this.state.state),
+          warm: null,
+          retiring: false,
+        })
       : this;
   }
 

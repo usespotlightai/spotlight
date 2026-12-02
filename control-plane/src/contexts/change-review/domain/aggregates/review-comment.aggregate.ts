@@ -3,6 +3,10 @@ import { ReviewCommentEdited } from '@change-review/domain/events/review-comment
 import { ReviewCommentReplied } from '@change-review/domain/events/review-comment-replied.event';
 import { InvalidReviewError } from '@change-review/domain/exceptions/invalid-review.error';
 import { NotYourReviewCommentError } from '@change-review/domain/exceptions/not-your-review-comment.error';
+import {
+  REVIEW_COMMENT_LIFECYCLE,
+  type ReviewCommentState,
+} from '@change-review/domain/lifecycles/review-comment.lifecycle';
 import type { DeliveryFailure } from '@change-review/domain/value-objects/delivery-failure.vo';
 import type { ReviewAnchor } from '@change-review/domain/value-objects/review-anchor.vo';
 import type { ReviewAuthor } from '@change-review/domain/value-objects/review-author.vo';
@@ -14,16 +18,6 @@ import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-
-export const REVIEW_COMMENT_STATES = [
-  'draft',
-  'sending',
-  'posted',
-  'failed',
-  'deleted',
-] as const;
-
-export type ReviewCommentState = (typeof REVIEW_COMMENT_STATES)[number];
 
 const MAX_REVIEW_COMMENT = 65_000;
 
@@ -336,11 +330,15 @@ export class ReviewComment extends EventRecorder {
   }
 
   submittedIn(reviewId: ReviewId): ReviewComment {
-    if (this.state !== 'draft' || this.reviewId) {
-      throw new InvalidReviewError('can only submit draft comments');
+    const refused = () =>
+      new InvalidReviewError('can only submit draft comments');
+    const state = REVIEW_COMMENT_LIFECYCLE.next('submit', this.state, refused);
+
+    if (this.reviewId) {
+      throw refused();
     }
 
-    return this.with({ state: 'sending', reviewId, sentBody: this.body });
+    return this.with({ state, reviewId, sentBody: this.body });
   }
 
   postedAs(github: OnGitHub | null): ReviewComment {
@@ -348,10 +346,12 @@ export class ReviewComment extends EventRecorder {
       return this;
     }
 
-    const deleted = this.state === 'deleted';
+    const deleted = REVIEW_COMMENT_LIFECYCLE.isTerminal(this.state);
     const edited = github !== null && !deleted && this.body !== this.sentBody;
     const posted = this.with({
-      state: deleted ? 'deleted' : 'posted',
+      state: deleted
+        ? this.state
+        : REVIEW_COMMENT_LIFECYCLE.next('post', this.state),
       github,
       sentBody: null,
       editPending: edited,
@@ -373,7 +373,7 @@ export class ReviewComment extends EventRecorder {
   edited(body: string, by: UserId, now: Date): ReviewComment {
     this.assertWrittenBy(by);
 
-    if (this.state === 'deleted') {
+    if (REVIEW_COMMENT_LIFECYCLE.isTerminal(this.state)) {
       throw new InvalidReviewError(
         'comment that was deleted cannot be changed',
       );
@@ -400,11 +400,13 @@ export class ReviewComment extends EventRecorder {
   deleted(by: UserId): ReviewComment {
     this.assertWrittenBy(by);
 
-    if (this.state === 'deleted') {
+    if (!REVIEW_COMMENT_LIFECYCLE.can('delete', this.state)) {
       return this;
     }
 
-    const deleted = this.with({ state: 'deleted' });
+    const deleted = this.with({
+      state: REVIEW_COMMENT_LIFECYCLE.next('delete', this.state),
+    });
 
     deleted.record(
       new ReviewCommentDeleted(
@@ -422,24 +424,28 @@ export class ReviewComment extends EventRecorder {
     if (this.sentBody === null) {
       return this;
     }
-    if (this.state === 'deleted') {
+    if (REVIEW_COMMENT_LIFECYCLE.isTerminal(this.state)) {
       return this.with({ sentBody: null });
     }
 
     return this.reviewId
-      ? this.with({ state: 'draft', reviewId: null, sentBody: null })
-      : this.with({ state: 'failed', sentBody: null, failure });
+      ? this.returnedToDraft()
+      : this.with({
+          state: REVIEW_COMMENT_LIFECYCLE.next('fail', this.state),
+          sentBody: null,
+          failure,
+        });
   }
 
   returnedToDraftFrom(reviewId: ReviewId): ReviewComment {
     if (this.sentBody === null || !this.belongsTo(reviewId)) {
       return this;
     }
-    if (this.state === 'deleted') {
+    if (REVIEW_COMMENT_LIFECYCLE.isTerminal(this.state)) {
       return this.with({ sentBody: null });
     }
 
-    return this.with({ state: 'draft', reviewId: null, sentBody: null });
+    return this.returnedToDraft();
   }
 
   editSent(body: string): ReviewComment {
@@ -459,7 +465,7 @@ export class ReviewComment extends EventRecorder {
   editedOnGitHub(body: string, at: Date): ReviewComment {
     const edited = body.trim();
 
-    if (this.state === 'deleted') {
+    if (REVIEW_COMMENT_LIFECYCLE.isTerminal(this.state)) {
       return this;
     }
     if (this.pendingOwnEdits.includes(edited)) {
@@ -474,15 +480,23 @@ export class ReviewComment extends EventRecorder {
   }
 
   deletedOnGitHub(): ReviewComment {
-    if (this.state === 'deleted') {
+    if (!REVIEW_COMMENT_LIFECYCLE.can('delete', this.state)) {
       return this;
     }
 
     return this.with({
-      state: 'deleted',
+      state: REVIEW_COMMENT_LIFECYCLE.next('delete', this.state),
       sentBody: null,
       editPending: false,
       pendingOwnEdits: [],
+    });
+  }
+
+  private returnedToDraft(): ReviewComment {
+    return this.with({
+      state: REVIEW_COMMENT_LIFECYCLE.next('returnToDraft', this.state),
+      reviewId: null,
+      sentBody: null,
     });
   }
 

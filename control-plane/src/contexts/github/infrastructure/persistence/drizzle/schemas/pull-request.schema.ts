@@ -1,3 +1,4 @@
+import { PULL_REQUEST_STATES } from '@github/domain/value-objects/pull-request-state.vo';
 import { timestamptz } from '@platform/persistence/drizzle/columns';
 import {
   boolean,
@@ -57,11 +58,10 @@ export interface StoredHeadChecks {
   readonly suites: readonly StoredCheckSuite[];
 }
 
-export const githubPullRequestState = pgEnum('github_pull_request_state', [
-  'open',
-  'merged',
-  'closed',
-]);
+export const githubPullRequestState = pgEnum(
+  'github_pull_request_state',
+  PULL_REQUEST_STATES,
+);
 
 export const githubPullRequest = pgTable(
   'github_pull_request',
