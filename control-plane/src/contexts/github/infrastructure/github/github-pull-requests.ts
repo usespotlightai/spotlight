@@ -200,7 +200,6 @@ export class GitHubPullRequests implements PullRequestPort {
     );
   }
 
-  // Not sent again on a passing failure: GitHub may have posted it already.
   async comment(at: PullRequestAt, body: string): Promise<void> {
     await answered(
       await call(

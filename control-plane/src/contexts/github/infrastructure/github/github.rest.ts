@@ -37,9 +37,6 @@ export const call = (
     throw new GitHubUnansweredError(`${init.method ?? 'GET'} ${path}`, error);
   });
 
-// How long to wait before each retry of a call GitHub failed in passing: a 5xx
-// from its edge, or a dropped connection. Short and bounded, so an agent's tool
-// call still answers quickly.
 const PASSING_FAILURE_WAITS_MS = [250, 1_000] as const;
 
 const PASSING_STATUSES: ReadonlySet<number> = new Set([500, 502, 503, 504]);
@@ -50,9 +47,7 @@ const timedOut = (error: GitHubUnansweredError): boolean =>
 const failedInPassing = (error: unknown): boolean =>
   error instanceof GitHubUnansweredError && !timedOut(error);
 
-// Like call, but sends again, a bounded number of times, where GitHub failed in
-// passing. Only for a call that is safe to send twice: a read, an edit that
-// sets a value, or a create that GitHub refuses as already done.
+/** Only for a call safe to send twice: a read, an edit that sets a value, or a create GitHub refuses as already done. */
 export const callRetrying = async (
   path: string,
   token: string,
@@ -65,6 +60,8 @@ export const callRetrying = async (
       if (!PASSING_STATUSES.has(response.status)) {
         return response;
       }
+
+      await response.body?.cancel();
     } catch (error) {
       if (!failedInPassing(error)) {
         throw error;

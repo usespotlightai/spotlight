@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+
 import type { PullRequestOpening } from '@github/application/ports/pull-request.port';
 import type { RepositoryAccessPort } from '@github/application/ports/repository-access.port';
 import { GitHubPullRequests } from '@github/infrastructure/github/github-pull-requests';
@@ -7,6 +9,10 @@ import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+
+vi.mock('node:timers/promises', () => ({
+  setTimeout: vi.fn(async () => undefined),
+}));
 
 const JSON_OBJECT = z.record(z.string(), z.unknown());
 
@@ -171,8 +177,6 @@ describe('GitHubPullRequests', () => {
       ).rejects.toThrow(/already exists/);
     });
 
-    // GitHub's edge answers 502 now and then, or a connection drops, and the
-    // same call goes through at once when sent again.
     const failingFirst = (times: number, failure: () => unknown) => {
       repository();
       const routed = globalThis.fetch;
@@ -190,15 +194,42 @@ describe('GitHubPullRequests', () => {
       });
     };
 
-    it('sends it again where GitHub answered with a passing server error', async () => {
-      failingFirst(2, () => answering(502, { message: 'Bad Gateway' }));
+    it.each([500, 502, 503, 504])(
+      'sends it again where GitHub answered %i, after a short wait, and lets go of the failed answer',
+      async (status) => {
+        vi.mocked(sleep).mockClear();
+        const cancel = vi.fn(async () => undefined);
+        failingFirst(2, () => ({
+          ...answering(status, { message: 'Bad Gateway' }),
+          body: { cancel },
+        }));
 
-      expect(await new GitHubPullRequests(access).open(opening)).toMatchObject({
-        url: 'https://github.com/acme/api/pull/9',
+        expect(
+          await new GitHubPullRequests(access).open(opening),
+        ).toMatchObject({
+          url: 'https://github.com/acme/api/pull/9',
+        });
+        expect(
+          sentTo('/pulls').filter((each) => each.method === 'POST'),
+        ).toHaveLength(3);
+        expect(cancel).toHaveBeenCalledTimes(2);
+        expect(vi.mocked(sleep).mock.calls.map(([ms]) => ms)).toEqual([
+          250, 1_000,
+        ]);
+      },
+    );
+
+    it('does not send again where GitHub took too long to answer', async () => {
+      failingFirst(1, () => {
+        throw new DOMException('The operation timed out.', 'TimeoutError');
       });
+
+      await expect(
+        new GitHubPullRequests(access).open(opening),
+      ).rejects.toThrow(/POST/);
       expect(
         sentTo('/pulls').filter((each) => each.method === 'POST'),
-      ).toHaveLength(3);
+      ).toHaveLength(1);
     });
 
     it('sends it again where GitHub sent no answer', async () => {
