@@ -177,6 +177,7 @@ const provisioning = (
     error: vi.fn(),
   };
   const stored = new Map(queue.map((each) => [each.id.value, each]));
+  const saves = new Map<string, number>();
   const awaitingProvision = vi.fn(
     async (
       workspaceId: WorkspaceId,
@@ -207,13 +208,26 @@ const provisioning = (
   );
   const awaitingRuns = {
     awaiting: awaitingProvision,
-    workspacesAwaiting: async (at: Date) => [
-      ...new Map(
-        [...stored.values()]
-          .filter((each) => each.provisionableAt(at, true))
-          .map((each) => [each.workspaceId.value, each.workspaceId]),
-      ).values(),
-    ],
+    queuesAwaiting: async (at: Date) => {
+      const queued = [...stored.values()].filter((each) =>
+        each.provisionableAt(at, true),
+      );
+
+      return [
+        ...new Map(
+          queued.map((each) => [each.workspaceId.value, each]),
+        ).values(),
+      ].map(({ workspaceId }) => ({
+        workspaceId,
+        fingerprint: {
+          runs: queued
+            .filter((each) => each.workspaceId.equals(workspaceId))
+            .map((each) => `${each.id.value}:${saves.get(each.id.value) ?? 0}`)
+            .join(','),
+          leasedRequesters: '',
+        },
+      }));
+    },
   } satisfies AwaitingProvisionPort;
   const recorded: DomainEvent[] = [];
   const waits = {
@@ -225,6 +239,7 @@ const provisioning = (
     save: async (run: Run) => {
       recorded.push(...run.pullEvents());
       stored.set(run.id.value, run);
+      saves.set(run.id.value, (saves.get(run.id.value) ?? 0) + 1);
     },
     withExpiredReservations: async (at: Date) =>
       [...stored.values()].filter((each) => each.reservationExpiredAt(at)),
@@ -276,6 +291,9 @@ const provisioning = (
     recorded,
     checks,
     awaitingProvision,
+    enqueue: (run: Run): void => {
+      stored.set(run.id.value, run);
+    },
     run: (id: string): Run => {
       const found = stored.get(id);
 
@@ -335,12 +353,10 @@ describe('ProvisionWork', () => {
     );
   });
 
-  it('notes on the run why it waits at each tick, in one write, with the queueing it belongs to', async () => {
+  it('notes on the run why it waits, in one write, with the queueing it belongs to, and reads the queue again only after it changed', async () => {
     const queued = waiting('run_1', ['gpu']);
-    const { provisioner, waits, logger } = provisioning(
-      [queued],
-      [aPool('burst', ['arm'])],
-    );
+    const { provisioner, waits, logger, awaitingProvision, enqueue } =
+      provisioning([queued], [aPool('burst', ['arm'])]);
 
     await provisioner.due();
     await provisioner.due();
@@ -357,8 +373,118 @@ describe('ProvisionWork', () => {
       NOON,
     ];
 
-    expect(waits.note.mock.calls).toEqual([noted, noted]);
+    expect(awaitingProvision).toHaveBeenCalledOnce();
+    expect(waits.note.mock.calls).toEqual([noted]);
     expect(logger.info).toHaveBeenCalledOnce();
+
+    enqueue(waiting('run_2', ['gpu']));
+    await provisioner.due();
+
+    expect(awaitingProvision).toHaveBeenCalledTimes(2);
+    expect(waits.note).toHaveBeenLastCalledWith(
+      [
+        expect.objectContaining({ runId: RunId.of('run_1') }),
+        expect.objectContaining({ runId: RunId.of('run_2') }),
+      ],
+      NOON,
+    );
+  });
+
+  it('reads the queue again when the sandboxes that hold keys change', async () => {
+    const liveKeys: string[] = [];
+    const { provisioner, awaitingProvision } = provisioning(
+      [waiting('run_1', ['gpu'])],
+      [aPool('burst', ['arm'])],
+      {},
+      NOON,
+      0,
+      {},
+      liveKeys,
+    );
+
+    await provisioner.due();
+    await provisioner.due();
+    liveKeys.push('task/task_9');
+    await provisioner.due();
+
+    expect(awaitingProvision).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the queue again when the offers change', async () => {
+    const pools = [aPool('burst', ['arm'])];
+    const { provisioner, awaitingProvision, provision } = provisioning(
+      [waiting('run_1', ['gpu'])],
+      pools,
+    );
+
+    await provisioner.due();
+    await provisioner.due();
+    pools.push(aPool('gpus', ['gpu']));
+    await provisioner.due();
+
+    expect(awaitingProvision).toHaveBeenCalledTimes(2);
+    expect(provision).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ poolId: 'pool_gpus' }),
+      NOON,
+    );
+  });
+
+  it('reads the queue again after a tick that could not note why its runs wait', async () => {
+    const { provisioner, waits, awaitingProvision } = provisioning(
+      [waiting('run_1', ['gpu'])],
+      [aPool('burst', ['arm'])],
+    );
+
+    waits.note.mockRejectedValueOnce(new Error('connection lost'));
+
+    await expect(provisioner.due()).rejects.toThrow('connection lost');
+    await provisioner.due();
+    await provisioner.due();
+
+    expect(awaitingProvision).toHaveBeenCalledTimes(2);
+    expect(waits.note).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the queue again when the hosts of an offer go quiet', async () => {
+    const hostOffers = [hostsServing(['on-premises'])];
+    const { provisioner, awaitingProvision, waits } = provisioning(
+      [waiting('run_1', ['on-premises'])],
+      [],
+      {},
+      NOON,
+      0,
+      {},
+      [],
+      hostOffers,
+    );
+
+    await provisioner.due();
+    await provisioner.due();
+    hostOffers[0] = hostsServing(['on-premises'], {
+      hosts: ['build-box'],
+      since: NOON,
+    });
+    await provisioner.due();
+
+    expect(awaitingProvision).toHaveBeenCalledTimes(2);
+    expect(waits.note).toHaveBeenLastCalledWith(
+      [expect.objectContaining({ reason: 'hosts-offline' })],
+      NOON,
+    );
+  });
+
+  it('reads the queue at each tick while its head page is full', async () => {
+    const { provisioner, awaitingProvision } = provisioning(
+      Array.from({ length: 200 }, (_, at) => waiting(`run_${at}`, ['gpu'])),
+      [aPool('burst', ['arm'])],
+    );
+
+    await provisioner.due();
+    await provisioner.due();
+
+    expect(
+      awaitingProvision.mock.calls.filter(([, , page]) => page.after === null),
+    ).toHaveLength(2);
   });
 
   it('says a run with secrets waits for the operator when only the platform pool could take it', async () => {
