@@ -104,6 +104,22 @@ describe('NewChatComposer', () => {
     );
   });
 
+  it('asks for repositories while none is chosen, and names the one chosen', async () => {
+    showing();
+
+    const repositories = screen.getByRole('button', { name: 'Repositories' });
+
+    expect(repositories).toHaveTextContent('Choose repositories');
+    expect(repositories).not.toHaveTextContent('No repositories');
+
+    await userEvent.click(repositories);
+    await userEvent.click(
+      screen.getByRole('menuitemcheckbox', { name: 'acme/api' }),
+    );
+
+    expect(repositories).toHaveTextContent('acme/api');
+  });
+
   it('opens the chat it started', async () => {
     started.mockImplementation((_input, { onSuccess }) =>
       onSuccess({ id: 'chat_1' }),

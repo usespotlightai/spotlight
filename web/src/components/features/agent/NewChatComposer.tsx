@@ -102,11 +102,14 @@ export function NewChatComposer({
           onEffort={(next) => choose({ effort: next })}
         />
       }
+      // A new chat reads no repository until one is chosen, and a chat keeps
+      // what it starts with, so the empty choice asks for one.
       below={
         <RepositoriesSelect
           slug={slug}
           value={repositories}
           onChange={chooseRepositories}
+          none="Choose repositories"
           className="h-6 w-auto pointer-coarse:h-9"
         />
       }
