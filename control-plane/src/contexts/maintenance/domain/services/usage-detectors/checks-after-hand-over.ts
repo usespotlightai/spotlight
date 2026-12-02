@@ -4,6 +4,7 @@ import {
   counted,
   cut,
   listed,
+  sentence,
 } from '@maintenance/domain/services/usage-detectors/finding-text';
 import type {
   ChecksRead,
@@ -164,7 +165,7 @@ const proposalOf = (command: string, tests: readonly FailedTest[]): string => {
       ? ` and ${repeated.length - SHOWN_TESTS} more`
       : '';
 
-  return `Find out why the same tests fail on different tasks, and fix the tests or the code they test: ${names}${more}. Tests that fail on work that does not touch them often depend on time, order or machine load`;
+  return `${sentence(`Find out why the same tests fail on different tasks, and fix the tests or the code they test: ${names}${more}`)} Tests that fail on work that does not touch them often depend on time, order or machine load`;
 };
 
 const inStartOrder = (failures: readonly FailedCheck[]): FailedCheck[] =>

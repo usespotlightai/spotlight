@@ -34,6 +34,34 @@ describe('MarkdownEditor', () => {
     expect(shown(true).querySelectorAll('br')).toHaveLength(1);
   });
 
+  it('shows inline code as one box, so a flag like --json does not break across lines', () => {
+    render(
+      <MarkdownEditor
+        readOnly
+        initialValue="- Tasks: `probe: --json flag`"
+        placeholder=""
+        ariaLabel="Brief"
+      />,
+    );
+
+    const code = screen.getByText('probe: --json flag');
+
+    expect(code.closest('code')).not.toBeNull();
+    expect(code).toHaveClass('inline-block', 'max-w-full');
+  });
+
+  it('keeps inline code inline while a person edits, so the caret moves through it', () => {
+    render(
+      <MarkdownEditor
+        initialValue="Run `probe --json` first"
+        placeholder=""
+        ariaLabel="Brief"
+      />,
+    );
+
+    expect(screen.getByText('probe --json')).not.toHaveClass('inline-block');
+  });
+
   const editing = (initialValue: string) => {
     const onChange = vi.fn<(markdown: string) => void>();
     render(

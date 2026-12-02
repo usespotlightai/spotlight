@@ -358,11 +358,16 @@ export class UsageFinding implements UsageFindingParts {
   }
 
   get shownFacts(): readonly UsageFact[] {
+    return this.factsNaming((name) => name);
+  }
+
+  /** The facts, then the tasks the finding names, each task name shown by `shown`. */
+  factsNaming(shown: (name: string) => string): readonly UsageFact[] {
     if (this.namedTasks.length === 0) {
       return this.facts;
     }
 
-    const names = this.namedTasks.map((each) => each.name).join(', ');
+    const names = this.namedTasks.map((each) => shown(each.name)).join(', ');
     const more = this.tasks - this.namedTasks.length;
 
     return [
