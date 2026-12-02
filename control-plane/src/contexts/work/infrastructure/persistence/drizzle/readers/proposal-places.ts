@@ -23,6 +23,7 @@ export interface ProposedRow {
   readonly taskId: string | null;
   readonly blockedBy: readonly number[];
   readonly blockedByTasks: readonly string[];
+  readonly replacedBy: number | null;
 }
 
 const distinct = (ids: readonly string[]): string[] => [...new Set(ids)];
@@ -107,6 +108,7 @@ export class ProposalPlaces {
 
         return title === undefined ? [] : [{ taskId, title }];
       }),
+      replacedBy: proposed.replacedBy,
     };
   }
 }

@@ -38,6 +38,7 @@ const proposed = (
     taskId: null,
     blockedBy: [],
     blockedByTasks: [],
+    replacedBy: null,
   },
 });
 

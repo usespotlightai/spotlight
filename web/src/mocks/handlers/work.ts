@@ -346,6 +346,7 @@ const taskProposalHandlers: RequestHandler[] = [
       return problem(409, 'Sorry, only a dismissed proposal can be restored.');
     }
     entry.proposal.state = 'open';
+    entry.proposal.replacedBy = null;
     askedAgain(String(params.taskId), entry.runId);
 
     return noContent();
