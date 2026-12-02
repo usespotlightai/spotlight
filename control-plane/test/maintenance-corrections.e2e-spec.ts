@@ -443,6 +443,9 @@ describe('maintenance from corrections', () => {
     expect(itemAt(work.filed, work.filed.length - 1)?.description).toContain(
       'Check the timeout for null first',
     );
+    expect(itemAt(work.filed, work.filed.length - 1)?.agentCommands).toEqual([
+      'maintenance check',
+    ]);
     expect((await linePatterns()).open).toBe(1);
     await eventually(async () =>
       (

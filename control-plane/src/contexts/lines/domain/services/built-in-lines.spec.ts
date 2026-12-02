@@ -87,6 +87,13 @@ describe('the built-in Delivery line', () => {
     expect(prompt).toContain('you do not edit');
   });
 
+  it('tells implementation to push a rebased branch with a lease, which its harness lets through', () => {
+    const prompt = opening('implementation')?.agentPrompt?.value;
+
+    expect(prompt).toContain('git push --force-with-lease origin HEAD');
+    expect(prompt).toMatch(/never with `--force` or `-f`/);
+  });
+
   it('tells implementation to leave the pull request to code review', () => {
     expect(opening('implementation')?.agentPrompt?.value).toContain(
       'Do not open a pull request: Code Review opens it.',

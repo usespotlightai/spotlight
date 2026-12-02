@@ -1,6 +1,7 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
 import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -226,6 +227,33 @@ describe('Task, the station a note is written at', () => {
 
   it('names no station when its line no longer has it', () => {
     expect(lastOf(added().notedByStation(newNote))?.station).toBeNull();
+  });
+});
+
+describe('Task, the agent commands its description has the agent run', () => {
+  const filed = (agentCommands?: readonly AgentCommand[]) =>
+    Task.add({
+      line: LINE,
+      at: StationId.of('station_1'),
+      title: TaskTitle.of('Stop bare 404s'),
+      rank: TaskRank.of('i'),
+      filedByMaintenance: true,
+      ...(agentCommands && { agentCommands }),
+      now: NOW,
+      newId: () => 'task_1',
+    });
+
+  it('keeps each once, as it was filed with them', () => {
+    const check = AgentCommand.of('maintenance check');
+
+    expect(
+      filed([check, AgentCommand.of('maintenance check')]).agentCommands,
+    ).toEqual([check]);
+  });
+
+  it('has none unless it is filed with some, whatever its origin', () => {
+    expect(filed().agentCommands).toEqual([]);
+    expect(added().agentCommands).toEqual([]);
   });
 });
 
@@ -3517,9 +3545,7 @@ describe('Task started over on the line’s current configuration', () => {
     expect(started.openAsk).toBeNull();
     expect(started.decisionPending).toBe(false);
     expect(started.revision.value).toBe(waiting.revision.value + 1);
-    expect(lastOf(started)?.body.value).toContain(
-      'does not continue the earlier run’s conversation',
-    );
+    expect(lastOf(started)?.body.value).toContain('not the conversation');
   });
 
   it('stops a run that is still working, so a fresh one takes its place', () => {
@@ -3577,5 +3603,31 @@ describe('Task started over on the line’s current configuration', () => {
     expect(() => finished.startOver(LINE, startNote)).toThrow(
       InvalidTaskTransitionError,
     );
+  });
+});
+
+describe('the pull requests a task waits on', () => {
+  const URL_7 = PullRequestUrl.of('https://github.com/acme/widgets/pull/7');
+  const LATER = new Date(NOW.getTime() + 15 * 60_000);
+  const opened = () =>
+    added().assignRun(RUN, LINE).recordPullRequest(RUN, URL_7, NOW, LINE);
+
+  it('names an open pull request, opened before the time, once no run works the task', () => {
+    const waiting = opened().leaveRun(RUN, NOW);
+
+    expect(waiting.pullRequestsAwaitedSince(LATER)).toEqual([URL_7]);
+    expect(waiting.pullRequestsAwaitedSince(NOW)).toEqual([]);
+  });
+
+  it('names none while a run works the task', () => {
+    expect(opened().pullRequestsAwaitedSince(LATER)).toEqual([]);
+  });
+
+  it('names none once the pull request is closed', () => {
+    const closed = opened()
+      .leaveRun(RUN, NOW)
+      .pullRequestClosed(URL_7, NOW, { line: null, ranksAtHeldMove: [] }, true);
+
+    expect(closed.pullRequestsAwaitedSince(LATER)).toEqual([]);
   });
 });

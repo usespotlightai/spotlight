@@ -1,4 +1,5 @@
 import { Sandboxes } from '@runners/application/services/sandboxes.service';
+import { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import {
   aHost,
   storedHosts,
@@ -97,7 +98,7 @@ const serving = (
     partial<LoggerPort>({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
   );
 
-  return { stored, sandboxes, hosts: hostsStored, service };
+  return { stored, sandboxes, placements, hosts: hostsStored, service };
 };
 
 const forRun = (runId: string, key: string | null = 'task-task_1') => ({
@@ -440,7 +441,7 @@ describe('Sandboxes', () => {
     });
 
     it('names the keys that placed sandboxes keep until they are gone, except those on silent hosts', async () => {
-      const { service } = serving({
+      const { service, placements } = serving({
         known: [
           placed('sandbox_1'),
           placed('sandbox_2', { key: 'task-task_2' }),
@@ -463,6 +464,10 @@ describe('Sandboxes', () => {
       expect(
         [...(await service.liveKeysIn(WORKSPACE.value, later(2_000)))].sort(),
       ).toEqual(['chat-chat_1', 'task-task_1', 'task-task_2', 'task-task_4']);
+      expect(placements.liveKeysOnHostsHeardAfter).toHaveBeenCalledWith(
+        WORKSPACE,
+        RunnerHost.onlineCutoff(later(2_000)),
+      );
 
       const silent = serving({
         known: [placed('sandbox_1')],

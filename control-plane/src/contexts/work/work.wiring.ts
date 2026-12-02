@@ -15,6 +15,10 @@ import {
   type InstallationRepositoriesPort,
 } from '@github/application/ports/installation-repositories.port';
 import {
+  PULL_REQUEST_RECONCILIATION,
+  type PullRequestReconciliationPort,
+} from '@github/application/ports/pull-request-reconciliation.port';
+import {
   PULL_REQUEST_SUMMARIES,
   type PullRequestSummariesPort,
 } from '@github/application/ports/pull-request-summaries.port';
@@ -74,6 +78,7 @@ import { ChangeNotices } from '@platform/live/change-notices';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { Leadership } from '@platform/redis/leadership';
 import { s3ClientsOf } from '@platform/storage/s3-clients';
 import { EDITOR_LEASES } from '@runners/application/ports/editor-leases.port';
 import {
@@ -625,6 +630,7 @@ import { PurgeProcessedEvents } from '@work/application/services/purge-processed
 import { PurgeToolUses } from '@work/application/services/purge-tool-uses.service';
 import { ReactToHappenings } from '@work/application/services/react-to-happenings.service';
 import { ReconcileSetup } from '@work/application/services/reconcile-setup.service';
+import { ReconcileTaskPullRequests } from '@work/application/services/reconcile-task-pull-requests.service';
 import { ResumeTaskRun } from '@work/application/services/resume-task-run.service';
 import { ReviewCommentToolUse } from '@work/application/services/review-comment.tool-use';
 import { ReviewToolUse } from '@work/application/services/review.tool-use';
@@ -749,6 +755,7 @@ import { RunWorkController } from '@work/presentation/http/controllers/run-work.
 import { TaskController } from '@work/presentation/http/controllers/task.controller';
 import { WORK_CHANGE_NOTICES } from '@work/presentation/live/work.change-notices';
 import { ProcessedEventsWorker } from '@work/presentation/workers/processed-events.worker';
+import { ReconcileTaskPullRequestsWorker } from '@work/presentation/workers/reconcile-task-pull-requests.worker';
 import { ToolUsesWorker } from '@work/presentation/workers/tool-uses.worker';
 import { TurnsWorker } from '@work/presentation/workers/turns.worker';
 
@@ -1357,6 +1364,27 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         logger,
         resuming,
       ),
+  },
+
+  {
+    provide: ReconcileTaskPullRequests,
+    inject: [TASK_REPOSITORY, PULL_REQUEST_RECONCILIATION, CLOCK, LOGGER],
+    useFactory: (
+      tasks: TaskRepository,
+      reconciliation: PullRequestReconciliationPort,
+      clock: ClockPort,
+      logger: LoggerPort,
+    ) => new ReconcileTaskPullRequests(tasks, reconciliation, clock, logger),
+  },
+
+  {
+    provide: ReconcileTaskPullRequestsWorker,
+    inject: [ReconcileTaskPullRequests, Leadership, LOGGER],
+    useFactory: (
+      reconciling: ReconcileTaskPullRequests,
+      leadership: Leadership,
+      logger: LoggerPort,
+    ) => new ReconcileTaskPullRequestsWorker(reconciling, leadership, logger),
   },
 
   {

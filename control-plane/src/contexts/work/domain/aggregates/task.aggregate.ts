@@ -1,6 +1,7 @@
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import type { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
 import type { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -279,6 +280,7 @@ export class Task extends EventRecorder {
     readonly pushedHeads: readonly PushedHead[] = [],
     readonly blockedBy: readonly TaskId[] = [],
     readonly completedBlockers: readonly TaskId[] = [],
+    readonly agentCommands: readonly AgentCommand[] = [],
   ) {
     super();
   }
@@ -293,6 +295,7 @@ export class Task extends EventRecorder {
     createdBy?: UserId | null;
     receivedFrom?: Happening | null;
     filedByMaintenance?: boolean;
+    agentCommands?: readonly AgentCommand[];
     proposedIn?: ProposalOrigin | null;
     branch?: Branch | null;
     base?: RequestedBase | null;
@@ -362,6 +365,8 @@ export class Task extends EventRecorder {
       base,
       [],
       blockers,
+      [],
+      Task.distinct(input.agentCommands ?? []),
     );
 
     task.record(
@@ -491,6 +496,7 @@ export class Task extends EventRecorder {
     pushedHeads?: readonly PushedHead[];
     blockedBy?: readonly TaskId[];
     completedBlockers?: readonly TaskId[];
+    agentCommands?: readonly AgentCommand[];
   }): Task {
     if (input.version < 0) {
       throw new InconsistentStateError('task', 'has a negative version');
@@ -666,6 +672,7 @@ export class Task extends EventRecorder {
       input.pushedHeads ?? [],
       blockedBy,
       completedBlockers,
+      Task.distinct(input.agentCommands ?? []),
     );
 
     if (
@@ -1421,6 +1428,17 @@ export class Task extends EventRecorder {
   get openPullRequests(): readonly PullRequestUrl[] {
     return this.ownedPullRequests
       .filter((each) => each.open)
+      .map((each) => each.url);
+  }
+
+  // The open pull requests, opened before the time, that the task waits on with no run of its own. A merge or close that GitHub never reported leaves the task waiting on them, and its dependents with it.
+  pullRequestsAwaitedSince(before: Date): readonly PullRequestUrl[] {
+    if (this.running || this.finished) {
+      return [];
+    }
+
+    return this.ownedPullRequests
+      .filter((each) => each.open && each.openedAt.getTime() < before.getTime())
       .map((each) => each.url);
   }
 
@@ -3685,6 +3703,7 @@ export class Task extends EventRecorder {
       part.pushedHeads ?? this.pushedHeads,
       part.blockedBy ?? this.blockedBy,
       part.completedBlockers ?? this.completedBlockers,
+      this.agentCommands,
     );
 
     next.inheritEvents(this);
@@ -3945,9 +3964,11 @@ export class Task extends EventRecorder {
     return changed;
   }
 
-  private static distinct(ids: readonly TaskId[]): readonly TaskId[] {
-    return ids.filter(
-      (each, at) => ids.findIndex((other) => other.equals(each)) === at,
+  private static distinct<T extends { equals(other: T): boolean }>(
+    items: readonly T[],
+  ): readonly T[] {
+    return items.filter(
+      (each, at) => items.findIndex((other) => other.equals(each)) === at,
     );
   }
 
