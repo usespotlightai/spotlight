@@ -4,6 +4,7 @@ import {
   HARNESS_CONNECTED,
   STEP_ENDED,
   STEP_STARTED,
+  WORKING_COPY_DIFF,
 } from '@runs/domain/value-objects/journal-entry-type';
 import { Money } from '@runs/domain/value-objects/money.vo';
 import { encodedFacts } from '@runs/infrastructure/journal/control-plane-facts';
@@ -316,6 +317,23 @@ describe('JournalBuilder', () => {
     );
 
     expect(builder.steps()[0]?.detail).toHaveLength(4_000);
+  });
+
+  it('keeps the latest diff of the working copy the runner journalled, and none it could not read', () => {
+    const diffed = {
+      checkouts: [
+        { path: 'api', diff: '@@ -1 +1 @@\n-a\n+b', changedLines: 2 },
+      ],
+    };
+    const builder = read(
+      event(WORKING_COPY_DIFF, diffed),
+      event(WORKING_COPY_DIFF, { checkouts: [{ path: 'api' }] }),
+    );
+
+    expect(builder.workingCopyDiff()).toEqual([
+      { ...diffed.checkouts[0], cut: false },
+    ]);
+    expect(read().workingCopyDiff()).toBeNull();
   });
 
   it('keeps the locations a tool touched, down to the line', () => {

@@ -40,6 +40,8 @@ export interface AttemptReading {
   readonly calls: readonly CalledStep[];
   readonly usageUnreadable: boolean;
   readonly contextOverflowed: boolean;
+  // Lines the working copy's diff changed when the attempt handed over; null when the runner did not diff it.
+  readonly diffedLines: number | null;
 }
 
 const latestSessions = (
@@ -168,9 +170,12 @@ const derivedFrom = (
     ms: took.length > 0 ? took.reduce((sum, ms) => sum + ms, 0) : null,
     steps: steps.length,
     errors: steps.filter((step) => faulted(step.status)).length,
-    changedLines: changedLinesOf(
-      steps.flatMap((step) => (step.change ? [step.change] : [])),
-    ),
+    changedLines:
+      [...readings].reverse().find((reading) => reading.diffedLines !== null)
+        ?.diffedLines ??
+      changedLinesOf(
+        steps.flatMap((step) => (step.change ? [step.change] : [])),
+      ),
     contextTokens: latest?.used ?? null,
     contextWindow: latest?.size ?? null,
     contextOverflowed: readings.some((reading) => reading.contextOverflowed),

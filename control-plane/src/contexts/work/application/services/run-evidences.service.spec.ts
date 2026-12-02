@@ -91,7 +91,18 @@ const journal: RunJournal = {
   egressEnforcement: null,
   activity: null,
   background: [],
+  workingCopyDiff: null,
 };
+
+const ATTEMPTS: RunJournal[] = [
+  { ...journal, steps: journal.steps.slice(0, 2) },
+  {
+    ...journal,
+    attempt: 2,
+    firstStep: 1_000_000,
+    steps: journal.steps.slice(2),
+  },
+];
 
 const TASK_RUN = partial<RunFacts>({
   runId: RunId.of('run_1'),
@@ -238,15 +249,7 @@ const evidences = () =>
         }),
     }),
     partial<RunJournalReaderPort>({
-      attemptsOfRun: async () => [
-        { ...journal, steps: journal.steps.slice(0, 2) },
-        {
-          ...journal,
-          attempt: 2,
-          firstStep: 1_000_000,
-          steps: journal.steps.slice(2),
-        },
-      ],
+      attemptsOfRun: async () => ATTEMPTS,
     }),
     partial<DispatchRepository>({
       find: async (id: RunId) => DISPATCHES.get(id.value) ?? null,
@@ -288,10 +291,10 @@ describe('RunEvidences', () => {
     expect((await evidences().of('run_1'))?.blockedTools).toEqual([]);
   });
 
-  it('hands on the hunks cut from the steps of every attempt in the run’s checkouts', async () => {
+  it('hands on the hunks of every attempt in the run’s checkouts', async () => {
     const evidence = await evidences().of('run_1');
 
     expect(evidence?.hunks).toEqual([HUNK]);
-    expect(hunksIn).toHaveBeenLastCalledWith(journal.steps, ['api']);
+    expect(hunksIn).toHaveBeenLastCalledWith(ATTEMPTS, ['api']);
   });
 });

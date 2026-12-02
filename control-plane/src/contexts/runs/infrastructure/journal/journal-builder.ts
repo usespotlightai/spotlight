@@ -1,4 +1,5 @@
 import type {
+  CheckoutDiff,
   EgressEnforcement,
   JournalStep,
   RunMarks,
@@ -34,6 +35,7 @@ import {
   STEP_STARTED,
   TOOL_METERED,
   TOOL_REFUSED,
+  WORKING_COPY_DIFF,
 } from '@runs/domain/value-objects/journal-entry-type';
 import { Money } from '@runs/domain/value-objects/money.vo';
 import type { SpentReading } from '@runs/domain/value-objects/run-usage.vo';
@@ -84,6 +86,7 @@ import {
   decoded,
   type Journalled,
 } from '@runs/infrastructure/journal/journalled';
+import { workingCopyDiffOf } from '@runs/infrastructure/journal/working-copy-diff';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { ModelUsage } from '@shared-kernel/domain/value-objects/model-usage.vo';
@@ -402,6 +405,7 @@ export class JournalBuilder {
   #textId: string | null = null;
   #spent: SpentReading | null = null;
   #egressEnforcement: EgressEnforcement | null = null;
+  #workingCopyDiff: readonly CheckoutDiff[] | null = null;
   readonly #spentBySession = new Map<string, SpentReading>();
   readonly #spending: TrailSpend[] = [];
   #tokens = Tokens.UNREPORTED;
@@ -457,6 +461,10 @@ export class JournalBuilder {
     switch (event.type) {
       case 'working-copy.ready':
         this.#ready = event.at;
+        break;
+      case WORKING_COPY_DIFF:
+        this.#workingCopyDiff =
+          workingCopyDiffOf(event.data) ?? this.#workingCopyDiff;
         break;
       case STEP_STARTED:
         this.stepStarted(event);
@@ -981,6 +989,10 @@ export class JournalBuilder {
 
   egressEnforcement(): EgressEnforcement | null {
     return this.#egressEnforcement;
+  }
+
+  workingCopyDiff(): readonly CheckoutDiff[] | null {
+    return this.#workingCopyDiff;
   }
 
   activity(): AgentActivity | null {

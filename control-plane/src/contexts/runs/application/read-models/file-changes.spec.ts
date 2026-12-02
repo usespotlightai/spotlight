@@ -2,7 +2,10 @@ import type {
   JournalStep,
   RunJournal,
 } from '@runs/application/contracts/run-journal.contract';
-import { fileChangesOf } from '@runs/application/read-models/file-changes';
+import {
+  fileChangesOf,
+  hunksOfRun,
+} from '@runs/application/read-models/file-changes';
 import { describe, expect, it } from 'vitest';
 
 const step = (
@@ -41,6 +44,7 @@ const journal = (steps: JournalStep[]): RunJournal => ({
   egressEnforcement: null,
   activity: null,
   background: [],
+  workingCopyDiff: null,
 });
 
 describe('fileChangesOf', () => {
@@ -100,5 +104,58 @@ describe('fileChangesOf', () => {
       false,
       true,
     ]);
+  });
+});
+
+describe('hunksOfRun', () => {
+  const edited = journal([
+    step({ path: '/workspace/api/a.ts', before: 'one\n', after: 'two\n' }),
+  ]);
+  const diff = [
+    'diff --git a/b.ts b/b.ts',
+    '--- a/b.ts',
+    '+++ b/b.ts',
+    '@@ -1 +1 @@',
+    '-old',
+    '+new',
+  ].join('\n');
+
+  it('cuts hunks from the edits of tools when the runner diffed nothing', () => {
+    expect(hunksOfRun([edited], ['api']).map((each) => each.id)).toEqual([
+      'api/a.ts#1',
+    ]);
+  });
+
+  it('prefers the latest diff of the working copy, which also holds what commands changed', () => {
+    const diffed = {
+      ...edited,
+      workingCopyDiff: [{ path: 'api', diff, changedLines: 2, cut: false }],
+    };
+
+    expect(hunksOfRun([{ ...diffed, attempt: 2 }, edited], ['api'])).toEqual([
+      {
+        id: 'api/b.ts#1',
+        path: 'api/b.ts',
+        index: 1,
+        header: '@@ -1 +1 @@',
+        lines: ['-old', '+new'],
+      },
+    ]);
+  });
+
+  it('finds no hunks when the working copy ended as it began', () => {
+    expect(
+      hunksOfRun(
+        [
+          {
+            ...edited,
+            workingCopyDiff: [
+              { path: 'api', diff: '', changedLines: 0, cut: false },
+            ],
+          },
+        ],
+        ['api'],
+      ),
+    ).toEqual([]);
   });
 });

@@ -55,12 +55,8 @@ export class RunEvidences implements RunEvidencePort {
     const run = await this.found(RunId.of(runId));
     const dispatch = run ? await this.dispatches.find(run.runId) : null;
     const task = dispatch ? await this.taskOf(dispatch) : null;
-    const numbered = run
-      ? this.readings.stepsThrough(
-          await this.journals.attemptsOfRun(run.runId),
-          null,
-        )
-      : null;
+    const attempts = run ? await this.journals.attemptsOfRun(run.runId) : [];
+    const numbered = run ? this.readings.stepsThrough(attempts, null) : null;
 
     if (!run || !dispatch || !task || !numbered) {
       return null;
@@ -70,10 +66,7 @@ export class RunEvidences implements RunEvidencePort {
       runId: run.runId.value,
       ...task,
       steps: numbered.map(({ step, index }) => evidenced(step, index)),
-      hunks: this.readings.hunksIn(
-        numbered.map((each) => each.step),
-        run.checkouts,
-      ),
+      hunks: this.readings.hunksIn(attempts, run.checkouts),
       blockedTools:
         dispatch.subject.kind === 'trial' && dispatch.order
           ? RunOrdersMapper.blockedToolsOf(dispatch.order)

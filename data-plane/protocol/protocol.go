@@ -284,6 +284,7 @@ type EventType string
 
 const (
 	EventWorkingCopyReady EventType = "working-copy.ready"
+	EventWorkingCopyDiff  EventType = "working-copy.diff"
 	EventStepStarted      EventType = "step.started"
 	EventStepEnded        EventType = "step.ended"
 	EventFailed           EventType = "failed"
@@ -297,6 +298,18 @@ const (
 	EventBackgroundDone   EventType = "background.settled"
 	EventBackgroundLost   EventType = "background.lost"
 )
+
+// WorkingCopyDiff is what each checkout changed since the run began, as a unified diff, at the end of a turn.
+type WorkingCopyDiff struct {
+	Checkouts []CheckoutDiff `json:"checkouts"`
+}
+
+type CheckoutDiff struct {
+	Path         string `json:"path"`
+	Diff         string `json:"diff"`
+	ChangedLines int    `json:"changedLines"`
+	Cut          bool   `json:"cut,omitempty"`
+}
 
 type StepStart struct {
 	ID string `json:"id"`
