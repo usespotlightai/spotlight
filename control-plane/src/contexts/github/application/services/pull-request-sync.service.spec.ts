@@ -47,6 +47,8 @@ const snapshotOf = (
   state: 'open',
   closedAt: null,
   updatedAt: new Date(NOW.getTime() - DAY),
+  gitHubId: null,
+  mergeCommit: null,
   ...over,
 });
 
@@ -163,6 +165,7 @@ class PullRequestsInMemory implements PullRequestRepository {
         closedAt: pullRequest.closedAt,
         updatedAt: pullRequest.updatedAt,
         reverts: pullRequest.reverts,
+        revertReason: pullRequest.revertReason,
         reviews: pullRequest.reviews,
         dismissedReviews: pullRequest.dismissedReviews,
         comments: pullRequest.comments,
@@ -170,6 +173,7 @@ class PullRequestsInMemory implements PullRequestRepository {
         botComments: pullRequest.botComments,
         threads: pullRequest.threads,
         revertedBy: pullRequest.revertedBy,
+        revertedBecause: pullRequest.revertedBecause,
         mergeable: pullRequest.mergeable,
         headChecks: pullRequest.headChecks,
         version: pullRequest.version + 1,
@@ -362,11 +366,15 @@ describe('PullRequestSync', () => {
         urlOf(9),
         Repository.of('acme/api'),
         { kind: 'number', number: 7 },
+        'It broke the nightly build.',
         null,
       ),
     );
 
     expect(pullRequests.rows.get(urlOf(7).value)?.revertedBy).toEqual(urlOf(9));
+    expect(pullRequests.rows.get(urlOf(7).value)?.revertedBecause).toBe(
+      'It broke the nightly build.',
+    );
   });
 
   it('marks the last merged pull request of a reverted title reverted', async () => {
@@ -382,6 +390,7 @@ describe('PullRequestSync', () => {
         urlOf(9),
         Repository.of('acme/api'),
         { kind: 'title', title: 'Change 7' },
+        null,
         null,
       ),
     );
@@ -502,6 +511,72 @@ describe('PullRequestSync', () => {
       title: 'Renamed',
     });
     expect(pullRequests.rows.get(urlOf(7).value)?.reviews).toHaveLength(1);
+  });
+
+  it('announces a merge once, as reconciled, when a review shows it after the webhook of the merge never came', async () => {
+    const { service, pullRequests } = sync();
+    const mergedAt = new Date(NOW.getTime() - 60_000);
+    await service.updateDetails(FROM, snapshotOf(7));
+
+    await service.reviewed(
+      FROM,
+      urlOf(7).value,
+      snapshotOf(7, {
+        state: 'merged',
+        closedAt: mergedAt,
+        updatedAt: NOW,
+        gitHubId: 707,
+        mergeCommit: 'c'.repeat(40),
+      }),
+      PullRequestReview.of({
+        id: 1,
+        state: 'approved',
+        login: 'grace',
+        byBot: false,
+        at: NOW,
+      }),
+    );
+    await service.closed(FROM, urlOf(7).value, null, {
+      repository: Repository.of('acme/api'),
+      gitHubId: 707,
+      merge: { commit: 'c'.repeat(40) },
+      closedAt: mergedAt,
+    });
+
+    expect(pullRequests.rows.get(urlOf(7).value)?.state).toBe('merged');
+    expect(
+      pullRequests.dispatched.filter(
+        (each) => each.kind === 'pull-request.closed',
+      ),
+    ).toEqual([expect.objectContaining({ gitHubId: 707, reconciled: true })]);
+  });
+
+  it('takes in a pull request it first hears of by its close, and announces the close', async () => {
+    const { service, pullRequests } = sync();
+    const mergedAt = new Date(NOW.getTime() - 60_000);
+    const closing = {
+      repository: Repository.of('acme/api'),
+      gitHubId: 707,
+      merge: { commit: 'c'.repeat(40) },
+      closedAt: mergedAt,
+    };
+    const snapshot = snapshotOf(7, {
+      state: 'merged',
+      closedAt: mergedAt,
+      updatedAt: mergedAt,
+      gitHubId: 707,
+      mergeCommit: 'c'.repeat(40),
+    });
+
+    await service.closed(FROM, urlOf(7).value, snapshot, closing);
+    await service.updateDetails(FROM, snapshot);
+
+    expect(pullRequests.rows.get(urlOf(7).value)?.state).toBe('merged');
+    expect(
+      pullRequests.dispatched.filter(
+        (each) => each.kind === 'pull-request.closed',
+      ),
+    ).toEqual([expect.objectContaining({ gitHubId: 707, reconciled: false })]);
   });
 
   it('records a dismissed review as dismissed', async () => {

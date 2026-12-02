@@ -11,6 +11,7 @@ import {
   sortableTime,
 } from '@platform/persistence/drizzle/keyset';
 import { timeCursorOf } from '@platform/persistence/drizzle/page-cursor';
+import { holdsEachWord } from '@platform/persistence/drizzle/word-search';
 import {
   RUN_FACTS,
   type RunFacts,
@@ -24,6 +25,7 @@ import type { Page } from '@shared-kernel/application/dto/page.dto';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -205,11 +207,13 @@ export class DrizzleRunReader implements RunReaderPort {
   async listForTeam(
     teamId: TeamId,
     page: PageRequest,
+    search: SearchWords | null,
   ): Promise<Page<TeamRunSummary>> {
     const before = timeCursorOf(page.before);
     const rows = await this.taskRunsWhere(
       and(
         eq(dispatch.teamId, teamId.value),
+        holdsEachWord(search, [task.title], [dispatch.id]),
         before ? olderThan(dispatch.orderedAt, dispatch.id, before) : undefined,
       ),
       page.limit + 1,

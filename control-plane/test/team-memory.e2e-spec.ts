@@ -208,6 +208,36 @@ describe('the team’s memory', () => {
     }
   });
 
+  it('finds the memories whose text holds each word of a search, in any case', async () => {
+    const found = await listing(
+      `?search=${encodeURIComponent('UPLOADS queue')}`,
+    );
+
+    expect(found.map((each) => each.body)).toEqual([
+      'Uploads retry in the request, not from a queue.',
+    ]);
+    expect(
+      await listing(`?search=${encodeURIComponent('uploads nowhere')}`),
+    ).toEqual([]);
+  });
+
+  it('lists no more memories than a limit asks for, the latest first', async () => {
+    const all = await listing();
+    const one = await listing('?limit=1');
+
+    expect(all.length).toBeGreaterThan(1);
+    expect(one.map((each) => each.id)).toEqual([all[0]?.id]);
+    for (const wrong of ['0', '-1', 'many']) {
+      expect(
+        (
+          await served(app)
+            .get(`${memories()}?limit=${wrong}`)
+            .set(TEST_USER_HEADER, team.owner.value)
+        ).status,
+      ).toBe(400);
+    }
+  });
+
   it('corrects a memory with a new one, retiring the old and linking the two', async () => {
     const old = bodyOf<MemoryBody>(
       await writing({

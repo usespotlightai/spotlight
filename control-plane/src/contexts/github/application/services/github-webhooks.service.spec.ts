@@ -60,6 +60,7 @@ const MERGED: Extract<WebhookEvent, { kind: 'pull-request-activity' }> = {
     sentByBot: false,
     checkSuite: null,
     failedChecks: [],
+    closedAt: null,
   },
 };
 
@@ -70,6 +71,7 @@ const CLOSED: WebhookEvent = {
   gitHubId: 707,
   merge: null,
   closedAt: null,
+  snapshot: null,
 };
 
 const BUILD_FAILED: FailedCheckDto = {
@@ -531,6 +533,7 @@ describe('GitHubWebhooks', () => {
             gitHubId: 707,
             merge: { commit: 'c'.repeat(40) },
             closedAt,
+            snapshot: null,
           },
         ],
       });
@@ -540,6 +543,7 @@ describe('GitHubWebhooks', () => {
       expect(sync.closed).toHaveBeenCalledWith(
         { installation: GitHubInstallation.of('42'), workspaceId: WORKSPACE },
         'https://github.com/acme/api/pull/7',
+        null,
         {
           repository: Repository.of('acme/api'),
           gitHubId: 707,
@@ -655,6 +659,8 @@ describe('GitHubWebhooks', () => {
         state: 'open' as const,
         closedAt: null,
         updatedAt: new Date('2026-09-21T08:30:00Z'),
+        gitHubId: null,
+        mergeCommit: null,
       };
       const { service, sync } = hooks({
         installation: '42',
@@ -1108,6 +1114,8 @@ describe('GitHubWebhooks', () => {
         state: 'open' as const,
         closedAt: null,
         updatedAt: new Date('2026-09-21T08:30:00Z'),
+        gitHubId: null,
+        mergeCommit: null,
       };
       const { service, sync } = hooks({
         installation: '42',

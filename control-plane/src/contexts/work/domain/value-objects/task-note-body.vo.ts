@@ -267,6 +267,12 @@ export class TaskNoteBody {
     );
   }
 
+  static startedOver(station: StationName): TaskNoteBody {
+    return TaskNoteBody.of(
+      `Started over at ${station.value} with the line’s current configuration. The files are kept, but not the conversation, installed tools or running processes.`,
+    );
+  }
+
   static blockedBy(count: number): TaskNoteBody {
     if (count === 0) {
       return TaskNoteBody.of('No longer blocked by other tasks.');

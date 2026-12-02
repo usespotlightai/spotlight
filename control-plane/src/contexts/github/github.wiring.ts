@@ -20,6 +20,7 @@ import {
 } from '@github/application/ports/installations.port';
 import { PULL_REQUEST_COMMENTS } from '@github/application/ports/pull-request-comments.port';
 import { PULL_REQUEST_REACTIONS } from '@github/application/ports/pull-request-reactions.port';
+import { PULL_REQUEST_RECONCILIATION } from '@github/application/ports/pull-request-reconciliation.port';
 import { PULL_REQUEST_REVIEWS } from '@github/application/ports/pull-request-reviews.port';
 import { PULL_REQUEST_SUMMARIES } from '@github/application/ports/pull-request-summaries.port';
 import {
@@ -66,6 +67,7 @@ import { GitHubWebhooks } from '@github/application/services/github-webhooks.ser
 import { HookRedeliveries } from '@github/application/services/hook-redeliveries.service';
 import { Installations } from '@github/application/services/installations.service';
 import { PullRequestMergeability } from '@github/application/services/pull-request-mergeability.service';
+import { PullRequestReconciliation } from '@github/application/services/pull-request-reconciliation.service';
 import { PullRequestSync } from '@github/application/services/pull-request-sync.service';
 import { RepositoryVisibilities } from '@github/application/services/repository-visibility.service';
 import { StoredPullRequestSummaries } from '@github/application/services/stored-pull-request-summaries.service';
@@ -174,6 +176,18 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
     inject: [DrizzlePullRequestSummaryReader],
     useFactory: (reader: DrizzlePullRequestSummaryReader) =>
       new StoredPullRequestSummaries(reader),
+  },
+
+  {
+    provide: PULL_REQUEST_RECONCILIATION,
+    inject: [DrizzlePullRequests, PULL_REQUESTS, TRANSACTION, LOGGER],
+    useFactory: (
+      pullRequests: DrizzlePullRequests,
+      github: PullRequestPort,
+      transaction: TransactionPort,
+      logger: LoggerPort,
+    ) =>
+      new PullRequestReconciliation(pullRequests, github, transaction, logger),
   },
 
   {

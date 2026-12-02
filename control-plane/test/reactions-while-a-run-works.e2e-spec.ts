@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { WORKSPACE_CONNECTIONS } from '@github/application/ports/workspace-connections.port';
 import { Line } from '@lines/domain/aggregates/line.aggregate';
 import { BUILT_IN_LINES } from '@lines/domain/services/built-in-lines';
 import { LineRepositoryConfig } from '@lines/domain/value-objects/line-repository-config.vo';
@@ -9,6 +10,10 @@ import { CommandBus } from '@nestjs/cqrs';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { CompleteRunCommand } from '@runs/application/commands/runner.commands';
+import {
+  AWAITING_PROVISION,
+  type AwaitingProvisionPort,
+} from '@runs/application/ports/awaiting-provision.port';
 import { claimer } from '@runs/domain/aggregates/run.fake-spec';
 import { ClaimOrder } from '@runs/domain/services/claim-order';
 import { ExitCode } from '@runs/domain/value-objects/exit-code.vo';
@@ -66,6 +71,7 @@ let team: Awaited<ReturnType<typeof createTeam>>;
 let line: LineMap;
 let tasks: DrizzleTaskRepository;
 let runs: DrizzleRunRepository;
+let awaitingRuns: AwaitingProvisionPort;
 
 const stationKeyed = (key: string) => {
   const station = line.stationKeyed(StationKey.of(key));
@@ -244,7 +250,7 @@ const approvalRequested = async (task: Task, runId: RunId) => {
 
 const awaitingProvision = async () =>
   ClaimOrder.provisionable(
-    await runs.awaitingProvision(team.workspaceId, new Date(), {
+    await awaitingRuns.awaiting(team.workspaceId, new Date(), {
       after: null,
       max: 1_000,
       withSecrets: false,
@@ -260,11 +266,17 @@ const atStation = (task: Task, station: string) =>
     return each.stationId.equals(stationKeyed(station).id) && each;
   });
 
+// The line's runs check out a repository, which needs a workspace connected to GitHub.
+const connectedToGitHub = { isConnected: async () => true };
+
 beforeAll(async () => {
-  app = await openApp();
+  app = await openApp((module) =>
+    module.overrideProvider(WORKSPACE_CONNECTIONS).useValue(connectedToGitHub),
+  );
   db = app.get(DRIZZLE);
   tasks = app.get(DrizzleTaskRepository);
   runs = app.get(DrizzleRunRepository);
+  awaitingRuns = app.get<AwaitingProvisionPort>(AWAITING_PROVISION);
   team = await createTeam(db, tasks, `reactions-${randomUUID().slice(0, 8)}`);
 
   const opening = BUILT_IN_LINES.find(

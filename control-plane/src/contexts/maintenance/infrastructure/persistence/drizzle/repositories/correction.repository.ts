@@ -8,7 +8,7 @@ import {
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
-import { isCorrectionPatternType } from '@maintenance/domain/value-objects/pattern-type';
+import { CORRECTION_PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
 import { correction } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
@@ -36,24 +36,23 @@ const classificationOf = (row: Row): CorrectionClassification | null => {
     return NOT_A_PATTERN;
   }
 
-  if (
-    !nonEmpty(row.patternKey) ||
-    !nonEmpty(row.patternSummary) ||
-    row.patternType === null ||
-    !isCorrectionPatternType(row.patternType)
-  ) {
+  const named = row.patterns ?? [];
+  const patterns = named.flatMap((each) => {
+    const type = CORRECTION_PATTERN_TYPES.find((known) => known === each.type);
+
+    return nonEmpty(each.key) && nonEmpty(each.summary) && type
+      ? [{ key: each.key, summary: each.summary, type }]
+      : [];
+  });
+
+  if (patterns.length === 0 || patterns.length !== named.length) {
     throw new InconsistentStateError(
       'correction',
       'is classified into a pattern it does not name',
     );
   }
 
-  return {
-    verdict: 'pattern',
-    key: row.patternKey,
-    summary: row.patternSummary,
-    type: row.patternType,
-  };
+  return { verdict: 'pattern', patterns };
 };
 
 const toCorrection = (row: Row): Correction =>
@@ -97,7 +96,6 @@ const toCorrection = (row: Row): Correction =>
 
 const columnsOf = (each: Correction) => {
   const classification = each.classification;
-  const pattern = classification?.verdict === 'pattern' ? classification : null;
 
   return {
     workspaceId: each.workspaceId.value,
@@ -120,9 +118,10 @@ const columnsOf = (each: Correction) => {
     authorId: each.author?.value ?? null,
     at: each.at,
     verdict: classification?.verdict ?? null,
-    patternKey: pattern?.key ?? null,
-    patternSummary: pattern?.summary ?? null,
-    patternType: pattern?.type ?? null,
+    patterns:
+      classification?.verdict === 'pattern'
+        ? classification.patterns.map((each) => ({ ...each }))
+        : null,
   };
 };
 

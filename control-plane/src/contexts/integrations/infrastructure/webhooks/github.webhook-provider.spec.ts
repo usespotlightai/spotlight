@@ -22,6 +22,7 @@ const MERGED: PullRequestActivity = {
   sentByBot: false,
   checkSuite: null,
   failedChecks: [],
+  closedAt: null,
 };
 
 const OPENED: PullRequestActivity = {
@@ -42,6 +43,7 @@ const OPENED: PullRequestActivity = {
   sentByBot: false,
   checkSuite: null,
   failedChecks: [],
+  closedAt: null,
 };
 
 const providerOver = (activity: readonly PullRequestActivity[]) => {
@@ -147,6 +149,94 @@ describe('GitHubWebhookProvider', () => {
       },
       ourOwn: false,
       closedPullRequest: null,
+    });
+  });
+
+  it('raises a merge whose webhook never came on the task and the reviews of the pull request', () => {
+    const raised = providerOver([]).provider.reconciledClose({
+      pullRequest: 'https://github.com/acme/api/pull/66',
+      merged: true,
+      closedAt: null,
+    });
+
+    expect(raised).toMatchObject([
+      {
+        happening: 'github.pull_request.merged',
+        correlationKeys: {
+          branch: null,
+          marks: [
+            {
+              kind: PULL_REQUEST_MARK,
+              value: 'https://github.com/acme/api/pull/66',
+            },
+          ],
+        },
+        ourOwn: false,
+        closedPullRequest: 'https://github.com/acme/api/pull/66',
+        closedUnmerged: false,
+      },
+      {
+        happening: 'github.pull_request.merged',
+        correlationKeys: {
+          branch: null,
+          marks: [
+            {
+              kind: REVIEW_MARK,
+              value: 'https://github.com/acme/api/pull/66',
+            },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it('names one close the same, whether its webhook or Spotlight reports it, so work reacts to it once', async () => {
+    const closedAt = new Date('2026-11-30T22:59:00Z');
+    const pullRequest = 'https://github.com/acme/api/pull/7';
+    const delivered = (
+      await providerOver([{ ...MERGED, closedAt }]).provider.read(DELIVERED)
+    ).happenings;
+    const reconciled = providerOver([]).provider.reconciledClose({
+      pullRequest,
+      merged: true,
+      closedAt,
+    });
+
+    expect(delivered.map((each) => each.occurrence)).toEqual([
+      `pull-request-close\n${pullRequest}\n2026-11-30T22:59:00.000Z\nits-task`,
+      `pull-request-close\n${pullRequest}\n2026-11-30T22:59:00.000Z\nits-review`,
+    ]);
+    expect(reconciled.map((each) => each.occurrence)).toEqual(
+      delivered.map((each) => each.occurrence),
+    );
+  });
+
+  it('names no close it does not know the time of, nor anything but a close', async () => {
+    const occurrencesOf = async (activity: PullRequestActivity) =>
+      (await providerOver([activity]).provider.read(DELIVERED)).happenings.map(
+        (each) => each.occurrence,
+      );
+
+    expect(await occurrencesOf(MERGED)).toEqual([undefined, undefined]);
+    expect(
+      await occurrencesOf({
+        ...MERGED,
+        activity: 'changes-requested',
+        closedAt: null,
+      }),
+    ).not.toContainEqual(expect.any(String));
+  });
+
+  it('raises a close without a merge whose webhook never came', () => {
+    const [raised] = providerOver([]).provider.reconciledClose({
+      pullRequest: 'https://github.com/acme/api/pull/66',
+      merged: false,
+      closedAt: null,
+    });
+
+    expect(raised).toMatchObject({
+      happening: 'github.pull_request.closed-unmerged',
+      closedUnmerged: true,
     });
   });
 

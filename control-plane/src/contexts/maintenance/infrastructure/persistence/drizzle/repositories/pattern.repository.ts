@@ -21,6 +21,7 @@ import {
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { holdsEachWord } from '@platform/persistence/drizzle/word-search';
 import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
@@ -29,12 +30,14 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, eq, inArray, or, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, or, type SQL, sql } from 'drizzle-orm';
 
 type Row = typeof pattern.$inferSelect;
 type MemberRow = typeof patternMember.$inferSelect;
@@ -175,6 +178,28 @@ const patternOf = (row: Row, members: readonly MemberRow[]): Pattern =>
     surfacedAt: row.surfacedAt,
     fixingSince: row.fixingSince,
     searchClaimedAt: row.searchClaimedAt,
+    searchEnd:
+      row.searchEndedAt !== null && nonEmpty(row.searchEndReason)
+        ? { at: row.searchEndedAt, reason: row.searchEndReason }
+        : null,
+    configFix:
+      row.configFixMergedAt === null
+        ? null
+        : {
+            mergedAt: row.configFixMergedAt,
+            unappliedAt: row.configFixUnappliedAt,
+          },
+    fixRevert:
+      row.fixRevertedAt !== null && nonEmpty(row.fixRevertedBy)
+        ? {
+            at: row.fixRevertedAt,
+            by: PullRequestUrl.of(row.fixRevertedBy),
+            reason: row.fixRevertReason,
+            fix: nonEmpty(row.fixRevertedPullRequest)
+              ? PullRequestUrl.of(row.fixRevertedPullRequest)
+              : null,
+          }
+        : null,
     dismissal:
       row.dismissedAt && row.dismissedUntil
         ? {
@@ -252,6 +277,14 @@ const columnsOf = (written: Pattern) => {
     surfacedAt: written.surfacedAt,
     fixingSince: written.fixingSince,
     searchClaimedAt: written.searchClaimedAt,
+    searchEndedAt: written.searchEnd?.at ?? null,
+    searchEndReason: written.searchEnd?.reason ?? null,
+    configFixMergedAt: written.configFix?.mergedAt ?? null,
+    configFixUnappliedAt: written.configFix?.unappliedAt ?? null,
+    fixRevertedAt: written.fixRevert?.at ?? null,
+    fixRevertedBy: written.fixRevert?.by.value ?? null,
+    fixRevertReason: written.fixRevert?.reason ?? null,
+    fixRevertedPullRequest: written.fixRevert?.fix?.value ?? null,
     dismissedBy: written.dismissal?.by?.value ?? null,
     dismissedAt: written.dismissal?.at ?? null,
     dismissedUntil: written.dismissal?.until ?? null,
@@ -345,8 +378,48 @@ export class DrizzlePatternRepository implements PatternRepository {
     return this.where(eq(pattern.state, 'fixing'));
   }
 
+  fixingBySearch(workspaceId: WorkspaceId): Promise<Pattern[]> {
+    return this.where(
+      and(
+        eq(pattern.workspaceId, workspaceId.value),
+        eq(pattern.state, 'fixing'),
+        eq(pattern.routeKind, 'search'),
+      ),
+    );
+  }
+
   ofTeam(teamId: TeamId): Promise<Pattern[]> {
     return this.where(eq(pattern.teamId, teamId.value));
+  }
+
+  async listedMatching(
+    teamId: TeamId,
+    workspaceId: WorkspaceId,
+    search: SearchWords,
+    limit: number,
+  ): Promise<Pattern[]> {
+    // Pattern.lastSeenAt: the latest correction, or the end of the usage finding.
+    const lastSeenAt = sql`coalesce(
+      (select max(${patternMember.at}) from ${patternMember}
+        where ${patternMember.patternId} = ${pattern.id}),
+      (${pattern.finding} ->> 'to')::timestamptz
+    )`;
+    const rows = await this.context.db
+      .select()
+      .from(pattern)
+      .where(
+        and(
+          eq(pattern.teamId, teamId.value),
+          eq(pattern.workspaceId, workspaceId.value),
+          // Pattern.isListed
+          ne(pattern.state, 'watching'),
+          holdsEachWord(search, [pattern.summary]),
+        ),
+      )
+      .orderBy(desc(lastSeenAt), pattern.id)
+      .limit(limit);
+
+    return this.withMembers(rows);
   }
 
   ofWorkspace(workspaceId: WorkspaceId): Promise<Pattern[]> {

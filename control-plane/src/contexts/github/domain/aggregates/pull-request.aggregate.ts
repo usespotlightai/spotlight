@@ -21,6 +21,7 @@ import {
 import { pastRetention } from '@github/domain/services/pull-request-retention';
 import {
   type RevertTarget,
+  revertReasonOf,
   revertTargetOf,
   sameRevertTarget,
 } from '@github/domain/services/revert-convention';
@@ -31,7 +32,10 @@ import {
   HeadCheckSuites,
 } from '@github/domain/value-objects/head-check-suites.vo';
 import type { MergeabilityRead } from '@github/domain/value-objects/mergeability-read.vo';
-import type { PullRequestMerge } from '@github/domain/value-objects/pull-request-merge.vo';
+import {
+  type PullRequestMerge,
+  mergeOf,
+} from '@github/domain/value-objects/pull-request-merge.vo';
 import type { PullRequestReview } from '@github/domain/value-objects/pull-request-review.vo';
 import type { PullRequestState } from '@github/domain/value-objects/pull-request-state.vo';
 import type { PullRequestThread } from '@github/domain/value-objects/pull-request-thread.vo';
@@ -66,6 +70,9 @@ export interface PullRequestSnapshot {
   readonly state: PullRequestState;
   readonly closedAt: Date | null;
   readonly updatedAt: Date | null;
+  readonly gitHubId: number | null;
+  // GitHub's merge commit, which proves a merge.
+  readonly mergeCommit: string | null;
 }
 
 type LineCommentDetails = {
@@ -122,6 +129,8 @@ interface Props {
   readonly closedAt: Date | null;
   readonly updatedAt: Date;
   readonly reverts: RevertTarget | null;
+  // Why this revert reverts, as its description says.
+  readonly revertReason: string | null;
   readonly reviews: readonly PullRequestReview[];
   readonly dismissedReviews: readonly number[];
   readonly comments: readonly number[];
@@ -129,6 +138,8 @@ interface Props {
   readonly botComments: readonly BotComment[];
   readonly threads: readonly PullRequestThread[];
   readonly revertedBy: PullRequestUrl | null;
+  // Why it was reverted, as the description of the revert says.
+  readonly revertedBecause: string | null;
   readonly mergeable: boolean | null;
   readonly headChecks: HeadCheckSuites | null;
 }
@@ -210,6 +221,7 @@ export class PullRequest extends EventRecorder {
         closedAt,
         updatedAt,
         reverts: revertTargetOf({ ...snapshot, repository }),
+        revertReason: revertReasonOf({ ...snapshot, repository }),
         reviews: [],
         dismissedReviews: [],
         comments: [],
@@ -217,6 +229,7 @@ export class PullRequest extends EventRecorder {
         botComments: [],
         threads: [],
         revertedBy: null,
+        revertedBecause: null,
         mergeable: null,
         headChecks: null,
       },
@@ -230,6 +243,26 @@ export class PullRequest extends EventRecorder {
     }
 
     return created;
+  }
+
+  // A pull request that Spotlight first hears of by its close is taken in as it was while open, then closed, so its close is announced as for any other.
+  static fromCloseWebhook(
+    workspaceId: WorkspaceId,
+    snapshot: PullRequestSnapshot,
+    closing: PullRequestClosing,
+    now: Date,
+  ): PullRequest | null {
+    if (!PullRequest.fromWebhook(workspaceId, snapshot, now)) {
+      return null;
+    }
+
+    return (
+      PullRequest.fromWebhook(
+        workspaceId,
+        { ...snapshot, state: 'open', closedAt: null },
+        now,
+      )?.closedBy(closing) ?? null
+    );
   }
 
   static rehydrate(
@@ -275,6 +308,7 @@ export class PullRequest extends EventRecorder {
         closedAt: input.closedAt,
         updatedAt: input.updatedAt,
         reverts: input.reverts,
+        revertReason: input.revertReason,
         reviews: input.reviews,
         dismissedReviews: input.dismissedReviews,
         comments: input.comments,
@@ -282,6 +316,7 @@ export class PullRequest extends EventRecorder {
         botComments: input.botComments,
         threads: input.threads,
         revertedBy: input.revertedBy,
+        revertedBecause: input.revertedBecause,
         mergeable: input.mergeable,
         headChecks: input.headChecks ?? null,
       },
@@ -342,6 +377,10 @@ export class PullRequest extends EventRecorder {
     return this.props.reverts;
   }
 
+  get revertReason(): string | null {
+    return this.props.revertReason;
+  }
+
   get reviews(): readonly PullRequestReview[] {
     return this.props.reviews;
   }
@@ -368,6 +407,10 @@ export class PullRequest extends EventRecorder {
 
   get revertedBy(): PullRequestUrl | null {
     return this.props.revertedBy;
+  }
+
+  get revertedBecause(): string | null {
+    return this.props.revertedBecause;
   }
 
   get mergeable(): boolean | null {
@@ -410,7 +453,7 @@ export class PullRequest extends EventRecorder {
         : this;
     }
 
-    const state: PullRequestState =
+    const seen: PullRequestState =
       this.props.state === 'merged'
         ? 'merged'
         : this.props.state === 'closed' &&
@@ -418,6 +461,11 @@ export class PullRequest extends EventRecorder {
             !this.newerThanStored(snapshot.updatedAt)
           ? 'closed'
           : snapshot.state;
+    const closes = this.props.state === 'open' && seen !== 'open';
+    const merge = mergeOf(seen === 'merged', snapshot.mergeCommit);
+    // A close is applied only with its announcement, and a merge is announced only with its commit, so a snapshot of a merge without one leaves the pull request open until a close proves it.
+    const state: PullRequestState =
+      closes && merge.outcome === 'unproven' ? 'open' : seen;
     const closedAt =
       state === 'open'
         ? null
@@ -451,6 +499,11 @@ export class PullRequest extends EventRecorder {
         body: snapshot.body,
         repository: this.repository,
       }),
+      revertReason: revertReasonOf({
+        title: snapshot.title,
+        body: snapshot.body,
+        repository: this.repository,
+      }),
     };
 
     if (this.unchanged(next)) {
@@ -465,7 +518,20 @@ export class PullRequest extends EventRecorder {
       updated.recordRevertMerged();
     }
 
-    return updated;
+    // The snapshot of another delivery shows a close whose own webhook never came, so Spotlight announces it, as reconciled.
+    return this.props.state === 'open' && state !== 'open'
+      ? updated.noticed(
+          new PullRequestClosed(
+            this.workspaceId,
+            this.url,
+            snapshot.repository,
+            snapshot.gitHubId,
+            merge.outcome === 'merged' ? merge.merge : null,
+            closedAt,
+            true,
+          ),
+        )
+      : updated;
   }
 
   recordReview(
@@ -496,17 +562,14 @@ export class PullRequest extends EventRecorder {
       : recorded;
   }
 
+  // GitHub reported the close with its webhook. A pull request that is already closed or merged stays as it is, so each close is announced once, whichever way Spotlight learned of it first.
   closedBy(closing: PullRequestClosing): PullRequest {
-    return this.noticed(
-      new PullRequestClosed(
-        this.workspaceId,
-        this.url,
-        closing.repository,
-        closing.gitHubId,
-        closing.merge,
-        closing.closedAt,
-      ),
-    );
+    return this.closing(closing, false);
+  }
+
+  // GitHub closed the pull request, but its webhook never came, and Spotlight found out by asking GitHub.
+  reconcileClose(closing: PullRequestClosing): PullRequest {
+    return this.closing(closing, true);
   }
 
   reopenedBy(reopening: PullRequestReopening): PullRequest {
@@ -687,16 +750,21 @@ export class PullRequest extends EventRecorder {
     });
   }
 
-  recordRevert(revert: PullRequestUrl): PullRequest {
+  recordRevert(revert: PullRequestUrl, because: string | null): PullRequest {
     if (
       !this.merged ||
       revert.equals(this.url) ||
-      this.props.revertedBy?.equals(revert)
+      (this.props.revertedBy?.equals(revert) &&
+        this.props.revertedBecause === because)
     ) {
       return this;
     }
 
-    return this.withEvent({ ...this.props, revertedBy: revert });
+    return this.withEvent({
+      ...this.props,
+      revertedBy: revert,
+      revertedBecause: because,
+    });
   }
 
   purge(): PullRequest {
@@ -786,7 +854,8 @@ export class PullRequest extends EventRecorder {
       DraftPeriod.sameAll(next.draftPeriods, this.props.draftPeriods) &&
       next.state === this.props.state &&
       sameTime(next.closedAt, this.props.closedAt) &&
-      sameRevertTarget(next.reverts, this.props.reverts)
+      sameRevertTarget(next.reverts, this.props.reverts) &&
+      next.revertReason === this.props.revertReason
     );
   }
 
@@ -795,6 +864,41 @@ export class PullRequest extends EventRecorder {
     changed.recordUpdated();
 
     return changed;
+  }
+
+  // Every close of an open pull request goes through here, and announces itself once.
+  private closing(
+    closing: PullRequestClosing,
+    reconciled: boolean,
+  ): PullRequest {
+    if (this.props.state !== 'open') {
+      return this;
+    }
+
+    const state: PullRequestState = closing.merge ? 'merged' : 'closed';
+    const closedAt = closing.closedAt ?? this.props.closedAt;
+    const updated = this.withEvent({
+      ...this.props,
+      state,
+      closedAt,
+      updatedAt: laterOf(this.props.updatedAt, closedAt),
+    });
+
+    if (state === 'merged') {
+      updated.recordRevertMerged();
+    }
+
+    return updated.noticed(
+      new PullRequestClosed(
+        this.workspaceId,
+        this.url,
+        closing.repository,
+        closing.gitHubId,
+        closing.merge,
+        closing.closedAt,
+        reconciled,
+      ),
+    );
   }
 
   private withoutEvent(next: Props): PullRequest {
@@ -840,6 +944,7 @@ export class PullRequest extends EventRecorder {
           this.url,
           this.repository,
           this.props.reverts,
+          this.props.revertReason,
           this.props.closedAt,
         ),
       );
@@ -871,6 +976,7 @@ export class PullRequest extends EventRecorder {
       threads: this.props.threads,
       isRevert: this.props.reverts !== null,
       revertedBy: this.props.revertedBy,
+      revertedBecause: this.props.revertedBecause,
       version: this.isStored ? this.version + 1 : this.version,
     };
   }

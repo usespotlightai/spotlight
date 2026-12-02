@@ -424,7 +424,7 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
     }
 
     if (event.kind === 'pull-request-closed') {
-      await this.sync.closed(from, event.pullRequest, {
+      await this.sync.closed(from, event.pullRequest, event.snapshot, {
         repository: Repository.of(event.repository),
         gitHubId: event.gitHubId,
         merge: event.merge,

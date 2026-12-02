@@ -289,6 +289,28 @@ export class PatternViews {
       lastSeenAt: pattern.lastSeenAt.toISOString(),
       surfacedAt: iso(pattern.surfacedAt),
       fixingSince: iso(pattern.fixingSince),
+      searchEnd: pattern.searchEnd
+        ? {
+            at: pattern.searchEnd.at.toISOString(),
+            reason: pattern.searchEnd.reason,
+          }
+        : null,
+      configFix: pattern.configFix
+        ? {
+            mergedAt: pattern.configFix.mergedAt.toISOString(),
+            unappliedAt: iso(pattern.configFix.unappliedAt),
+          }
+        : null,
+      fixRevert: pattern.fixRevert
+        ? {
+            at: pattern.fixRevert.at.toISOString(),
+            pullRequest: pattern.fixRevert.by.value,
+            number: pattern.fixRevert.by.number,
+            reason: pattern.fixRevert.reason,
+            fix: pattern.fixRevert.fix?.value ?? null,
+            fixNumber: pattern.fixRevert.fix?.number ?? null,
+          }
+        : null,
       dismissedUntil: iso(pattern.dismissal?.until ?? null),
       route: route
         ? {

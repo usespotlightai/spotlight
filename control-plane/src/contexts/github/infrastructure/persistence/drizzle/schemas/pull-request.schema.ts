@@ -88,6 +88,8 @@ export const githubPullRequest = pgTable(
     closedAt: timestamptz('closed_at'),
     updatedAt: timestamptz('updated_at').notNull(),
     reverts: jsonb('reverts').$type<StoredRevertTarget>(),
+    // Why a revert reverts, as its description says.
+    revertReason: text('revert_reason'),
     reviews: jsonb('reviews').$type<StoredReview[]>().notNull().default([]),
     dismissedReviews: jsonb('dismissed_reviews')
       .$type<number[]>()
@@ -104,6 +106,8 @@ export const githubPullRequest = pgTable(
       .default([]),
     threads: jsonb('threads').$type<StoredThread[]>().notNull().default([]),
     revertedBy: text('reverted_by'),
+    // Why it was reverted, as the description of the revert says.
+    revertedBecause: text('reverted_because'),
     mergeable: boolean('mergeable'),
     headChecks: jsonb('head_checks').$type<StoredHeadChecks>(),
     version: integer('version').notNull().default(0),

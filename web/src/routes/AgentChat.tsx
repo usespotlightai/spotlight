@@ -7,7 +7,7 @@ import { ChatThread } from '@/components/features/agent/ChatThread';
 import { OpenInEditor } from '@/components/features/editor/OpenInEditor';
 import { FileDropZone } from '@/components/shared/attachment/FileDropZone';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
-import { PageNotice } from '@/components/shared/PageNotice';
+import { NotFound } from '@/components/shared/NotFound';
 import { THREAD_COLUMN } from '@/components/shared/thread-column';
 import {
   type BreadcrumbSegment,
@@ -18,16 +18,19 @@ import { useChat } from '@/hooks/api/useChat';
 import { useChatJournal } from '@/hooks/api/useChatJournal';
 import { useChatRefresh } from '@/hooks/api/useChatRefresh';
 import { useMarkChatReadOnView } from '@/hooks/api/useMarkChatReadOnView';
+import type { RunJournals } from '@/hooks/api/useRunJournals';
 import { useAgentChatTrail } from '@/hooks/useAgentChatTrail';
 import { notFound } from '@/lib/error';
 import { JournalDemandContext } from '@/lib/journal-demand';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { useTabTitle } from '@/lib/tab-title';
+import { teamSectionPath } from '@/lib/team';
 import { TrailContext, useTrail } from '@/lib/trail';
 
 type ChatNotLoadedProps = {
   error: unknown;
+  agentAt: string;
   trail: readonly BreadcrumbSegment[];
   retrying: boolean;
   onRetry: () => void;
@@ -35,17 +38,16 @@ type ChatNotLoadedProps = {
 
 function ChatNotLoaded({
   error,
+  agentAt,
   trail,
   retrying,
   onRetry,
 }: ChatNotLoadedProps) {
   if (notFound(error)) {
     return (
-      <PageNotice title={<Breadcrumbs segments={trail} />}>
-        <p className="text-muted-foreground text-sm">
-          This team has no chat at that address.
-        </p>
-      </PageNotice>
+      <NotFound title="Chat not found" to={agentAt} action="Open the agent">
+        This team has no chat at that address.
+      </NotFound>
     );
   }
 
@@ -65,6 +67,23 @@ function ChatNotLoaded({
   );
 }
 
+function RepliesLost({ journal }: { journal: RunJournals }) {
+  if (!failed(journal) && !journal.someLost) {
+    return null;
+  }
+
+  return (
+    <CouldNotLoad
+      what={
+        failed(journal) ? 'The agent’s replies' : 'Some of the agent’s replies'
+      }
+      retrying={journal.isFetching}
+      onRetry={journal.refetch}
+      className="mt-6"
+    />
+  );
+}
+
 export function AgentChat() {
   const { slug, teamId, chatId } = useParams();
   const thread = useChat(teamId, chatId);
@@ -72,7 +91,7 @@ export function AgentChat() {
   const journal = useChatJournal(teamId, chatId, [chat?.runId]);
 
   useChatRefresh(chatId, chat);
-  useMarkChatReadOnView(slug, chat);
+  useMarkChatReadOnView(slug, teamId, chat);
 
   const [openedId, setOpenedId] = useState<string>();
   if (chat && !loading(journal) && openedId !== chat.id) {
@@ -97,6 +116,7 @@ export function AgentChat() {
     return (
       <ChatNotLoaded
         error={thread.error}
+        agentAt={teamSectionPath(slug, teamId, 'agent')}
         trail={trail}
         retrying={thread.isFetching}
         onRetry={() => void thread.refetch()}
@@ -125,6 +145,7 @@ export function AgentChat() {
             chat={chat}
             journals={journal.data ?? []}
             runs={journal.demand.runs}
+            notice={<RepliesLost journal={journal} />}
             footer={
               <ChatComposer
                 key={chat.id}

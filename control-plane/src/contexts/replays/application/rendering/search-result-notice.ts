@@ -5,6 +5,7 @@ import type {
   ReplayChecks,
   SkippedChecks,
 } from '@replays/domain/services/replay-checks';
+import type { SearchEndWithoutChange } from '@replays/domain/services/search-ask-progress';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
@@ -338,6 +339,19 @@ export const SearchResultWording = {
       headline: `The search of ${stationOf(stationName)} stopped before a result`,
       points: [STOPS[reason], ...resultsOf(summary, results)],
     };
+  },
+
+  // One sentence that says why the search proposed no config change for the asked candidate.
+  endedWithoutChange(end: SearchEndWithoutChange): string {
+    if (end.kind === 'stopped') {
+      return STOPS[end.reason];
+    }
+
+    const first = end.stopReason ? ENDED_FIRST[end.stopReason] : undefined;
+
+    return !end.replayed && first !== undefined
+      ? `Spotlight did not replay the candidate: ${first}.`
+      : DECLINES[end.reason];
   },
 
   stalled(stationName: string | null, fixes: readonly string[]): NoticeWords {

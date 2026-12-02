@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   blockedByNote,
   blockerCandidates,
+  configurationChangedNote,
   handMoveDenial,
   handMoveHint,
   mayLand,
@@ -10,6 +11,7 @@ import {
   placed,
   stopsRun,
   type Task,
+  taskUrl,
 } from '@/lib/task';
 
 const task = (
@@ -42,6 +44,8 @@ const task = (
   blocks: [],
   related: [],
   blockable: false,
+  startsOver: false,
+  configurationChanged: [],
 });
 
 const board = [task('a', 'triage'), task('b', 'triage'), task('c', 'spec')];
@@ -333,5 +337,34 @@ describe('a task blocked by others', () => {
         blockedBy: [{ id: 'x', title: null, teamId: 'team_2', station: null }],
       })?.list?.items,
     ).toEqual(['A task on another team']);
+  });
+});
+
+describe('taskUrl', () => {
+  it('links to the task itself, without the query or hash of the page', () => {
+    expect(
+      taskUrl('https://app.test', 'acme', 'team_1', 'task_1', '/elsewhere'),
+    ).toBe('https://app.test/w/acme/team/team_1/tasks/task_1');
+  });
+
+  it('falls back to the current path, still without query or hash', () => {
+    expect(
+      taskUrl('https://app.test', undefined, 'team_1', 'task_1', '/w/a/x'),
+    ).toBe('https://app.test/w/a/x');
+  });
+});
+
+describe('configurationChangedNote', () => {
+  it('says nothing when nothing changed', () => {
+    expect(configurationChangedNote([])).toBeNull();
+  });
+
+  it('names what changed, and what answering and starting over each do', () => {
+    expect(configurationChangedNote(['image'])).toBe(
+      'The runner image changed after this run started. Answering keeps the old run.',
+    );
+    expect(configurationChangedNote(['image', 'setup', 'prompt'])).toContain(
+      'The runner image, a repository’s setup and the station’s prompt changed',
+    );
   });
 });

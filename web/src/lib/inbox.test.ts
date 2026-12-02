@@ -23,6 +23,7 @@ import {
   noticePath,
   noticePreviewOf,
   previewOf,
+  resolvedCountOf,
   proposingRunsOf,
   reopenable,
   resolvable,
@@ -151,6 +152,21 @@ describe('previewOf', () => {
         ),
       ),
     ).toBe('Planning asks: Which queue?');
+  });
+
+  it('shows the station’s question as plain text after its name', () => {
+    expect(
+      previewOf(
+        item(
+          {
+            form: 'words',
+            body: '## Triage: which label?\n\n**Two** fit.',
+            voice: 'station',
+          },
+          { latest: { kind: 'question', count: 1 } },
+        ),
+      ),
+    ).toBe('Planning asks: Triage: which label? Two fit.');
   });
 
   it('shows a person’s answer to the open question as it is, not as the station’s question', () => {
@@ -541,6 +557,16 @@ describe('notices', () => {
     expect(noticePreviewOf(notice())).toBe('Candidate terse changes prompt.');
   });
 
+  it('previews a Markdown first point as plain text', () => {
+    expect(
+      noticePreviewOf(
+        notice({
+          points: ['## Runner **gpu-1** is offline, see [the logs](/logs)'],
+        }),
+      ),
+    ).toBe('Runner gpu-1 is offline, see the logs');
+  });
+
   it('tells a notice from a conversation sharing its id', () => {
     const entries: InboxEntry[] = [
       notice({ id: 'same' }),
@@ -766,5 +792,26 @@ describe('proposingRunsOf', () => {
         }),
       ),
     ).toEqual(['run_1', 'run_4']);
+  });
+});
+
+describe('resolvedCountOf', () => {
+  it('gives the count when every resolved item is loaded', () => {
+    expect(resolvedCountOf(12, false)).toBe('12');
+    expect(resolvedCountOf(50, false)).toBe('50');
+  });
+
+  it('keeps the capped count once the last page past the cap has loaded', () => {
+    expect(resolvedCountOf(54, false)).toBe('50+');
+  });
+
+  it('says there are more while a page is still to load', () => {
+    expect(resolvedCountOf(12, true)).toBe('12+');
+  });
+
+  it('keeps one capped count as more pages load', () => {
+    expect(resolvedCountOf(50, true)).toBe('50+');
+    expect(resolvedCountOf(54, true)).toBe('50+');
+    expect(resolvedCountOf(100, true)).toBe('50+');
   });
 });

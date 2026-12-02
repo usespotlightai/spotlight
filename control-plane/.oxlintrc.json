@@ -1135,14 +1135,13 @@
                 "group": [
                   "@secrets/**",
                   "@catalog/**",
-                  "@github/**",
                   "@runners/**",
                   "@runs/**",
                   "@configuration/**",
                   "@integrations/**",
                   "@notifications/**"
                 ],
-                "message": "Context boundary: 'maintenance' may depend on identity, lines, work, change-review, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'maintenance' may depend on identity, github, lines, work, change-review, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -1150,6 +1149,10 @@
                   "!@identity/application/ports/**",
                   "!@identity/application/contracts/**",
                   "!@identity/identity.module",
+                  "@github/**",
+                  "!@github/application/ports/**",
+                  "!@github/application/contracts/**",
+                  "!@github/github.module",
                   "@lines/**",
                   "!@lines/application/ports/**",
                   "!@lines/application/contracts/**",
@@ -3476,14 +3479,13 @@
                 "group": [
                   "@secrets/**",
                   "@catalog/**",
-                  "@github/**",
                   "@runners/**",
                   "@runs/**",
                   "@configuration/**",
                   "@integrations/**",
                   "@notifications/**"
                 ],
-                "message": "Context boundary: 'maintenance' may depend on identity, lines, work, change-review, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'maintenance' may depend on identity, github, lines, work, change-review, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3491,6 +3493,10 @@
                   "!@identity/application/ports/**",
                   "!@identity/application/contracts/**",
                   "!@identity/identity.module",
+                  "@github/**",
+                  "!@github/application/ports/**",
+                  "!@github/application/contracts/**",
+                  "!@github/github.module",
                   "@lines/**",
                   "!@lines/application/ports/**",
                   "!@lines/application/contracts/**",
@@ -3629,14 +3635,13 @@
                 "group": [
                   "@secrets/**",
                   "@catalog/**",
-                  "@github/**",
                   "@runners/**",
                   "@runs/**",
                   "@configuration/**",
                   "@integrations/**",
                   "@notifications/**"
                 ],
-                "message": "Context boundary: 'maintenance' may depend on identity, lines, work, change-review, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'maintenance' may depend on identity, github, lines, work, change-review, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3644,6 +3649,10 @@
                   "!@identity/application/ports/**",
                   "!@identity/application/contracts/**",
                   "!@identity/identity.module",
+                  "@github/**",
+                  "!@github/application/ports/**",
+                  "!@github/application/contracts/**",
+                  "!@github/github.module",
                   "@lines/**",
                   "!@lines/application/ports/**",
                   "!@lines/application/contracts/**",
@@ -4911,14 +4920,13 @@
                 "group": [
                   "@secrets/**",
                   "@catalog/**",
-                  "@github/**",
                   "@runners/**",
                   "@runs/**",
                   "@configuration/**",
                   "@integrations/**",
                   "@notifications/**"
                 ],
-                "message": "Context boundary: 'maintenance' may depend on identity, lines, work, change-review, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'maintenance' may depend on identity, github, lines, work, change-review, memory, insights, replays, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -4928,6 +4936,12 @@
                   "!@identity/application/dto/**",
                   "!@identity/application/errors/**",
                   "!@identity/identity.module",
+                  "@github/**",
+                  "!@github/application/ports/**",
+                  "!@github/application/contracts/**",
+                  "!@github/application/dto/**",
+                  "!@github/application/errors/**",
+                  "!@github/github.module",
                   "@lines/**",
                   "!@lines/application/ports/**",
                   "!@lines/application/contracts/**",

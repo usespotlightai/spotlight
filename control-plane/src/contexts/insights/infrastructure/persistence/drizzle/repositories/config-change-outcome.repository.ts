@@ -4,10 +4,17 @@ import type {
   ConfigChangeOutcomeRepository,
   GoverningConfig,
 } from '@insights/domain/repositories/config-change-outcome.repository';
-import type { MeasureOutcome } from '@insights/domain/services/change-outcome-verdicts';
+import {
+  causeOfOlderOutcome,
+  type MeasureOutcome,
+} from '@insights/domain/services/change-outcome-verdicts';
 import {
   changeMeasureOf,
+  type ChangeVerdict,
   changeVerdictOf,
+  type ClosedWindow,
+  type UncomparedCause,
+  uncomparedCauseOf,
 } from '@insights/domain/value-objects/change-measure';
 import { ConfigChangeOutcomeId } from '@insights/domain/value-objects/config-change-outcome-id.vo';
 import { ConfigFingerprint } from '@insights/domain/value-objects/config-fingerprint.vo';
@@ -49,20 +56,41 @@ import {
 
 type ConfigChangeOutcomeRow = typeof configChangeOutcome.$inferSelect;
 
-const measureOf = (stored: StoredMeasureOutcome): MeasureOutcome => {
-  const measure = changeMeasureOf(stored.measure);
-  const verdict =
-    stored.verdict === null ? null : changeVerdictOf(stored.verdict);
-
-  if (measure === null || (stored.verdict !== null && verdict === null)) {
-    throw new InconsistentStateError(
-      'config change outcome',
-      'must keep only known measures and verdicts',
-    );
+const storedCauseOf = (
+  stored: StoredMeasureOutcome,
+  verdict: ChangeVerdict | null,
+  window: ClosedWindow,
+): UncomparedCause | null => {
+  if (stored.uncompared === undefined) {
+    return causeOfOlderOutcome(window, { ...stored, verdict });
   }
 
-  return { ...stored, measure, verdict };
+  return stored.uncompared === null
+    ? null
+    : uncomparedCauseOf(stored.uncompared);
 };
+
+const measureOf =
+  (window: ClosedWindow) =>
+  (stored: StoredMeasureOutcome): MeasureOutcome => {
+    const measure = changeMeasureOf(stored.measure);
+    const verdict =
+      stored.verdict === null ? null : changeVerdictOf(stored.verdict);
+    const uncompared = storedCauseOf(stored, verdict, window);
+
+    if (
+      measure === null ||
+      (stored.verdict !== null && verdict === null) ||
+      (typeof stored.uncompared === 'string' && uncompared === null)
+    ) {
+      throw new InconsistentStateError(
+        'config change outcome',
+        'must keep only known measures, verdicts and causes',
+      );
+    }
+
+    return { ...stored, measure, verdict, uncompared };
+  };
 
 const toOutcome = (row: ConfigChangeOutcomeRow): ConfigChangeOutcome =>
   ConfigChangeOutcome.rehydrate({
@@ -104,7 +132,8 @@ const toOutcome = (row: ConfigChangeOutcomeRow): ConfigChangeOutcome =>
         ? {
             at: row.closedAt,
             window: row.closedAs,
-            measures: row.measures.map(measureOf),
+            baseline: row.baseline ?? 'previous-config',
+            measures: row.measures.map(measureOf(row.closedAs)),
           }
         : null,
     remeasureAt: row.remeasureAt,
@@ -126,6 +155,7 @@ const columnsOf = (stored: ConfigChangeOutcome) => ({
   closedAt: stored.closing?.at ?? null,
   remeasureAt: stored.remeasureAt,
   closedAs: stored.closing?.window ?? null,
+  baseline: stored.closing?.baseline ?? null,
   measures: stored.closing ? [...stored.closing.measures] : null,
 });
 

@@ -22,6 +22,7 @@ const measured = (
   after: 0.5,
   difference: { estimate: 0, low: -0.1, high: 0.1 },
   verdict: 'no-clear-difference',
+  uncompared: null,
   currency: null,
   runsBefore: 30,
   runsAfter: 10,
@@ -29,7 +30,10 @@ const measured = (
   ...shape,
 });
 
-const closedWith = (measures: readonly MeasureOutcome[]) =>
+const closedWith = (
+  measures: readonly MeasureOutcome[],
+  baseline: 'previous-config' | 'restored-config' = 'previous-config',
+) =>
   ConfigChangeOutcome.rehydrate({
     remeasureAt: null,
     id: ConfigChangeOutcomeId.of('outcome_1'),
@@ -55,6 +59,7 @@ const closedWith = (measures: readonly MeasureOutcome[]) =>
     closing: {
       at: new Date('2026-11-12T12:00:00.000Z'),
       window: 'closed',
+      baseline,
       measures,
     },
     version: 4,
@@ -114,6 +119,7 @@ describe('config change outcome words', () => {
             after: null,
             difference: null,
             verdict: null,
+            uncompared: 'no-accepted-run',
           }),
         ]),
         stationName: 'Build',
@@ -123,6 +129,63 @@ describe('config change outcome words', () => {
     expect(comment).toContain(
       '| Cost per accepted run | 1.50 | Unknown | Not compared | Not compared |',
     );
+    expect(comment).toContain(
+      '- Cost per accepted run is not compared: no run on one side was accepted, so there is no cost per accepted run.',
+    );
+  });
+
+  it('says in plain words why a quick change could not be compared', () => {
+    const tooFew = (measure: MeasureOutcome['measure']) =>
+      measured({
+        measure,
+        difference: null,
+        verdict: null,
+        uncompared: 'few-runs-before',
+        runsBefore: 8,
+      });
+    const comment = outcomesCommentOf([
+      {
+        outcome: closedWith([
+          tooFew('follow-ups-per-run'),
+          tooFew('sent-back-or-held-rate'),
+          tooFew('cost-per-accepted-run'),
+        ]),
+        stationName: 'Code Review',
+      },
+    ]);
+
+    expect(comment).toContain(
+      '- Follow-ups per run is not compared: only 8 runs before the change count, and a comparison needs 10. A run counts only when a person accepted it, sent it back or held it, or its pull request merged. Runs before the change count only when they are the same size as runs after it.',
+    );
+  });
+
+  it('says a change that brings back an earlier config is compared with that config, also in the notice', () => {
+    const reverted = closedWith(
+      [
+        measured({ measure: 'follow-ups-per-run' }),
+        measured({ measure: 'sent-back-or-held-rate' }),
+        measured({ measure: 'cost-per-accepted-run' }),
+        measured({
+          measure: 'asked-a-person-rate',
+          before: 0,
+          after: 0.5,
+          difference: { estimate: 0.5, low: 0.2, high: 0.8 },
+          verdict: 'worse',
+        }),
+        measured({ measure: 'run-time', before: 20_000, after: 26_000 }),
+      ],
+      'restored-config',
+    );
+
+    expect(
+      outcomesCommentOf([{ outcome: reverted, stationName: 'Code Review' }]),
+    ).toContain(
+      'The Code Review station ran 10 runs on this config. This change brings back an earlier config. Spotlight compared them with 30 earlier runs on that config, because too few runs on the config before it count.',
+    );
+    expect(worsePointsOf(reverted)).toEqual([
+      'Asked a person: 0% before, 50% after.',
+      '"Before" is 30 earlier runs on the config that this change brings back.',
+    ]);
   });
 
   it('comments every outcome of one pull request in one comment, a superseded one with its partial numbers and no verdict', () => {
@@ -136,10 +199,12 @@ describe('config change outcome words', () => {
       closing: {
         at: new Date('2026-11-12T12:00:00.000Z'),
         window: 'superseded',
+        baseline: 'previous-config',
         measures: (closed.closing?.measures ?? []).map((each) => ({
           ...each,
           difference: null,
           verdict: null,
+          uncompared: 'superseded' as const,
           runsAfter: 4,
         })),
       },
@@ -161,6 +226,51 @@ describe('config change outcome words', () => {
       'The Review station ran 4 of 10 runs on this config before a newer config change took effect. Spotlight gives no verdict.',
     );
     expect(comment).toContain('| Sent back or held | 10% | 60% |\n');
+  });
+
+  it('comments and points out runs that ask a person and take longer, in plain shares and times', () => {
+    const asking = closedWith([
+      measured({ measure: 'follow-ups-per-run', before: 0, after: 0 }),
+      measured({ measure: 'sent-back-or-held-rate', before: 0, after: 0 }),
+      measured({
+        measure: 'cost-per-accepted-run',
+        before: 0.1,
+        after: 0.15,
+        currency: 'USD',
+        difference: { estimate: 0.05, low: 0.02, high: 0.07 },
+        verdict: 'worse',
+      }),
+      measured({
+        measure: 'asked-a-person-rate',
+        before: 0,
+        after: 0.9,
+        difference: { estimate: 0.9, low: 0.7, high: 1 },
+        verdict: 'worse',
+      }),
+      measured({
+        measure: 'run-time',
+        before: 20_000,
+        after: 264_400,
+        difference: { estimate: 244_400, low: 200_000, high: 3_725_000 },
+        verdict: 'worse',
+      }),
+    ]);
+
+    const comment = outcomesCommentOf([
+      { outcome: asking, stationName: 'Code Review' },
+    ]);
+
+    expect(comment).toContain(
+      '| Asked a person | 0% | 90% | +70% to +100% | Worse |',
+    );
+    expect(comment).toContain(
+      '| Run time | 20s | 4m 24s | +3m 20s to +1h 2m | Worse |',
+    );
+    expect(worsePointsOf(asking)).toEqual([
+      'Cost per accepted run: 0.10 USD before, 0.15 USD after.',
+      'Asked a person: 0% before, 90% after.',
+      'Run time: 20s before, 4m 24s after.',
+    ]);
   });
 
   it('names the pull request in the headline and gives the numbers of each worse measure only', () => {

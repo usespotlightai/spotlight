@@ -15,6 +15,8 @@ export class JudgedRuns implements JudgedRunsPort {
       run && {
         title: run.title,
         description: run.description,
+        taskBranch: run.branch,
+        baseBranch: run.base,
         steps: run.steps.map((each) => ({
           index: each.index,
           kind: each.kind,

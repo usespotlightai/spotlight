@@ -9,6 +9,7 @@ import { SettingsSection } from '@/components/features/settings/SettingsSection'
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { RowIcon } from '@/components/shared/RowIcon';
 import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Button } from '@/components/ui/button';
 import { useMyEmails } from '@/hooks/api/useMyEmails';
 import { failed, loading } from '@/lib/query';
@@ -24,18 +25,14 @@ export function AccountEmails() {
         description="Spotlight recognizes you by your sign-in email and any additional verified email addresses. This allows Spotlight to identify you across connected services, regardless of which verified address you use."
       >
         {loading(emails) && (
-          <div
-            role="status"
-            aria-label="Loading your emails"
-            className="contents"
-          >
+          <LoadingStatus label="Loading your emails" className="contents">
             <SettingsSection title="Sign-in email">
               <IconRowSkeleton nameWidth="w-40" />
             </SettingsSection>
             <SettingsSection title="Additional emails">
               <IconRowSkeleton nameWidth="w-48" />
             </SettingsSection>
-          </div>
+          </LoadingStatus>
         )}
 
         {failed(emails) && (

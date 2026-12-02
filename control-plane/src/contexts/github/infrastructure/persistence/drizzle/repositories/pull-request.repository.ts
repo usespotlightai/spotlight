@@ -63,6 +63,7 @@ const toPullRequest = (row: PullRequestRow): PullRequest =>
     closedAt: row.closedAt,
     updatedAt: row.updatedAt,
     reverts: row.reverts,
+    revertReason: row.revertReason,
     reviews: row.reviews.map((each) =>
       PullRequestReview.of({
         ...each,
@@ -77,6 +78,7 @@ const toPullRequest = (row: PullRequestRow): PullRequest =>
     revertedBy: nonEmpty(row.revertedBy)
       ? PullRequestUrl.of(row.revertedBy)
       : null,
+    revertedBecause: row.revertedBecause,
     mergeable: row.mergeable,
     headChecks: headChecksOf(row.headChecks),
     version: row.version,
@@ -103,6 +105,7 @@ const columnsOf = (pullRequest: PullRequest) => ({
   closedAt: pullRequest.closedAt,
   updatedAt: pullRequest.updatedAt,
   reverts: pullRequest.reverts,
+  revertReason: pullRequest.revertReason,
   reviews: pullRequest.reviews.map((each): StoredReview => ({
     id: each.id,
     state: each.state,
@@ -128,6 +131,7 @@ const columnsOf = (pullRequest: PullRequest) => ({
     resolved: each.resolved,
   })),
   revertedBy: pullRequest.revertedBy?.value ?? null,
+  revertedBecause: pullRequest.revertedBecause,
   mergeable: pullRequest.mergeable,
   headChecks: storedHeadChecksOf(pullRequest.headChecks),
 });

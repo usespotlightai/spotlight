@@ -116,6 +116,7 @@ const withUsageRecorded = (record: RunRecord): RunRecord =>
       changedLines: 40,
       contextTokens: null,
       contextWindow: null,
+      contextOverflowed: false,
       harnessCost: 1.25,
       harnessCurrency: 'USD',
       metered: MeteredSpend.NONE,

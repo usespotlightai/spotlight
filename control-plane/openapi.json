@@ -14085,6 +14085,15 @@
             "schema": {
               "type": "number"
             }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Only the runs whose task title holds each word, in any case, or whose id begins with it. At most 200 characters",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -15279,6 +15288,60 @@
         ]
       }
     },
+    "/teams/{teamId}/tasks/{taskId}/start-over": {
+      "post": {
+        "description": "Spotlight stops the task’s current run, or lets go of the run it waits on, closes its open question, and starts a fresh run at the same station. The fresh run gets a new sandbox with the line’s configuration as it is now (image, setup, the station’s prompt) and does not continue the earlier run’s conversation. Its working copy is as the earlier run last saved it. Anything else left in the old sandbox, such as installed tools or running processes, is lost.",
+        "operationId": "startTaskOver",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team, nor a workspace admin"
+          },
+          "404": {
+            "description": "No such task for this caller"
+          },
+          "409": {
+            "description": "The task has no run to start over: it is finished, blocked, on hold, or at a station where no agent runs"
+          }
+        },
+        "summary": "Start the task’s run over on the line’s current configuration",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
     "/teams/{teamId}/chats": {
       "get": {
         "operationId": "listChats",
@@ -15308,6 +15371,15 @@
             "description": "At most this many, 50 by default, up to 200",
             "schema": {
               "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Only the chats whose title holds each word, in any case. At most 200 characters",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -16228,6 +16300,55 @@
         ]
       }
     },
+    "/teams/{teamId}/maintenance/patterns": {
+      "get": {
+        "operationId": "searchTeamPatterns",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": true,
+            "in": "query",
+            "description": "The words, in any case. At most 200 characters",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PatternMatchResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such team, line, task or pattern for this caller"
+          }
+        },
+        "summary": "The patterns of the team whose summary holds each word of the search, the latest seen first. At most 10",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
     "/teams/{teamId}/maintenance/patterns/{patternId}": {
       "get": {
         "operationId": "readPattern",
@@ -16548,7 +16669,7 @@
     },
     "/admin/run-digests/rebuild": {
       "post": {
-        "description": "Spotlight keeps a digest of each task run attempt, such as its failed tool calls, once it records the usage of the attempt, and keeps it 30 days. Usage patterns read the digests, not the journals, and measure nothing at a station while one of its runs has an attempt with no digest. This reads the run attempts whose usage Spotlight recorded in the last 30 days, at most limit a call, in the order Spotlight recorded them. It digests each task run attempt that has no digest, an unreadable or undigestible digest, or a digest of an older shape than the current one. An attempt whose journal cannot be read gets an unreadable digest. An attempt whose journal it cannot digest is logged, reported and gets an undigestible digest. Usage patterns count unreadable and undigestible attempts as not failing, and do not judge a window in which more than a quarter of the attempts are not read. A digest read from a journal is never replaced by an unreadable or undigestible one. Pass the next of the answer as after to read the next attempts, until next is null. A digest that does not change is not saved again, so a call can be repeated, and a stopped rebuild goes on from the last next it gave. Use it after a deploy that changed the shape of the digests, or once a run is repaired.",
+        "description": "Spotlight keeps a digest of each task run attempt, such as its failed tool calls, once it records the usage of the attempt, and keeps it 30 days. Usage patterns read the digests, not the journals, and measure nothing at a station while one of its runs has an attempt with no digest. This reads the run attempts whose usage Spotlight recorded in the last 30 days, at most limit a call, in the order Spotlight recorded them. It digests each task run attempt that has no digest, an unreadable or undigestible digest, or a digest of an older shape than the current one. An attempt whose journal cannot be read gets an unreadable digest. An attempt whose journal it cannot digest is logged, reported and gets an undigestible digest. Usage patterns count unreadable and undigestible attempts as not failing, and do not judge a window in which more than a quarter of the attempts are not read. A digest read from a journal is never replaced by an unreadable or undigestible one. Pass the next of the answer as after to read the next attempts, until next is null. A digest that does not change is not saved again, so a call can be repeated, and a stopped rebuild goes on from the last next it gave. Spotlight does the same once each time it starts, for the attempts recorded before the start, so the usage patterns that read digests do not start blind after an upgrade. Use this to digest again sooner, or once a run is repaired.",
         "operationId": "rebuildRunDigests",
         "parameters": [],
         "requestBody": {
@@ -16857,6 +16978,24 @@
             }
           },
           {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "At most this many, the latest first, up to 200. All of them by default",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Only the memories whose text holds each word, in any case. At most 200 characters",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "path",
             "required": false,
             "in": "query",
@@ -16923,6 +17062,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "A limit that is not a whole number above 0"
           },
           "401": {
             "description": "No valid session"
@@ -25347,6 +25489,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "ends": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether a run here may hand its task over as done: the end of the line. A run at any other station passes its task on."
           }
         },
         "required": [
@@ -25367,7 +25514,8 @@
           "kind",
           "skills",
           "tools",
-          "passesTo"
+          "passesTo",
+          "ends"
         ]
       },
       "ReactionResponseDto": {
@@ -32673,11 +32821,6 @@
               }
             ]
           },
-          "briefing": {
-            "type": "string",
-            "nullable": true,
-            "description": "The briefing of the station that opened this conversation"
-          },
           "failure": {
             "nullable": true,
             "description": "The failure this conversation is about, where it is about one",
@@ -32731,7 +32874,6 @@
           "conversationId",
           "parts",
           "firstUnread",
-          "briefing",
           "failure",
           "lastNote"
         ]
@@ -33273,11 +33415,6 @@
               }
             ]
           },
-          "briefing": {
-            "type": "string",
-            "nullable": true,
-            "description": "The briefing of the station that opened this conversation"
-          },
           "failure": {
             "nullable": true,
             "description": "The failure this conversation is about, where it is about one",
@@ -33297,6 +33434,11 @@
                 "$ref": "#/components/schemas/NoteResponseDto"
               }
             ]
+          },
+          "briefing": {
+            "type": "string",
+            "nullable": true,
+            "description": "The briefing of the station that opened this conversation. Only the item opened carries it, not the inbox list"
           },
           "notes": {
             "description": "Every note of the conversation, oldest first",
@@ -33345,9 +33487,9 @@
           "conversationId",
           "parts",
           "firstUnread",
-          "briefing",
           "failure",
           "lastNote",
+          "briefing",
           "notes",
           "folded"
         ]
@@ -34041,6 +34183,26 @@
             "type": "boolean",
             "example": true,
             "description": "Whether the task can start to wait for other tasks: only a task that has not started can"
+          },
+          "startsOver": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether a person may start the task’s run over at its station (`POST /teams/{teamId}/tasks/{taskId}/start-over`): true while a run works the task, waits on a person, or left a session the next run would resume"
+          },
+          "configurationChanged": {
+            "type": "array",
+            "example": [
+              "image"
+            ],
+            "description": "What of the line’s configuration changed since the task’s current run started: its runner image, a repository’s setup, or the station’s prompt. Answering continues that run as it was; starting over uses the configuration as it is now. Empty while no run holds the task, or nothing changed",
+            "items": {
+              "type": "string",
+              "enum": [
+                "image",
+                "setup",
+                "prompt"
+              ]
+            }
           }
         },
         "required": [
@@ -34068,7 +34230,9 @@
           "blockedBy",
           "blocks",
           "related",
-          "blockable"
+          "blockable",
+          "startsOver",
+          "configurationChanged"
         ]
       },
       "TaskPageResponseDto": {
@@ -36393,6 +36557,86 @@
           "dismissed"
         ]
       },
+      "PatternSearchEndResponseDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "example": "2026-11-30T01:24:54.668Z"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Spotlight did not replay the candidate: the search reached its ceiling first."
+          }
+        },
+        "required": [
+          "at",
+          "reason"
+        ]
+      },
+      "PatternConfigFixResponseDto": {
+        "type": "object",
+        "properties": {
+          "mergedAt": {
+            "type": "string",
+            "example": "2026-12-02T03:26:17.052Z",
+            "description": "When the fix merged"
+          },
+          "unappliedAt": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-05T03:30:00.000Z",
+            "description": "When Spotlight found that the runs of the station still used the config from before the fix. Null while Spotlight still checks"
+          }
+        },
+        "required": [
+          "mergedAt",
+          "unappliedAt"
+        ]
+      },
+      "PatternFixRevertResponseDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "example": "2026-12-02T03:34:50.000Z"
+          },
+          "pullRequest": {
+            "type": "string",
+            "example": "https://github.com/acme/api/pull/162",
+            "description": "The pull request that reverted the fix"
+          },
+          "number": {
+            "type": "number",
+            "nullable": true,
+            "example": 162
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why, as the description of the revert says, when it says more than what it reverts"
+          },
+          "fix": {
+            "type": "string",
+            "nullable": true,
+            "example": "https://github.com/acme/api/pull/155",
+            "description": "The merged pull request of the fix that was reverted, when Spotlight knows it"
+          },
+          "fixNumber": {
+            "type": "number",
+            "nullable": true,
+            "example": 155
+          }
+        },
+        "required": [
+          "at",
+          "pullRequest",
+          "number",
+          "reason",
+          "fix",
+          "fixNumber"
+        ]
+      },
       "PatternRouteKind": {
         "type": "string",
         "enum": [
@@ -36586,6 +36830,36 @@
             "type": "string",
             "nullable": true
           },
+          "searchEnd": {
+            "nullable": true,
+            "description": "When and why the last station search of the pattern ended without a config change, while the pattern waits for the team",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternSearchEndResponseDto"
+              }
+            ]
+          },
+          "configFix": {
+            "nullable": true,
+            "description": "A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternConfigFixResponseDto"
+              }
+            ]
+          },
+          "fixRevert": {
+            "nullable": true,
+            "description": "When and how a person reverted the merged fix of the task the pattern was filed to, while the pattern waits for the team",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternFixRevertResponseDto"
+              }
+            ]
+          },
           "dismissedUntil": {
             "type": "string",
             "nullable": true
@@ -36613,7 +36887,7 @@
             "enum": [
               "corrections"
             ],
-            "description": "People corrected the agents for the same thing"
+            "description": "People or reviewing agents corrected the agents for the same thing"
           },
           "historyCheck": {
             "nullable": true,
@@ -36626,7 +36900,7 @@
           },
           "fix": {
             "nullable": true,
-            "description": "How often people corrected this in the 30 days before the fix against since, per run at its stations",
+            "description": "How often people or reviewing agents corrected this in the 30 days before the fix against since, per run at its stations",
             "type": "object",
             "allOf": [
               {
@@ -36650,6 +36924,9 @@
           "lastSeenAt",
           "surfacedAt",
           "fixingSince",
+          "searchEnd",
+          "configFix",
+          "fixRevert",
           "dismissedUntil",
           "route",
           "filesTo",
@@ -36666,7 +36943,8 @@
           "held",
           "review-comment",
           "push",
-          "revert"
+          "revert",
+          "agent-review"
         ]
       },
       "CorrectionCheckOutcome": {
@@ -37037,6 +37315,36 @@
             "type": "string",
             "nullable": true
           },
+          "searchEnd": {
+            "nullable": true,
+            "description": "When and why the last station search of the pattern ended without a config change, while the pattern waits for the team",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternSearchEndResponseDto"
+              }
+            ]
+          },
+          "configFix": {
+            "nullable": true,
+            "description": "A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternConfigFixResponseDto"
+              }
+            ]
+          },
+          "fixRevert": {
+            "nullable": true,
+            "description": "When and how a person reverted the merged fix of the task the pattern was filed to, while the pattern waits for the team",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternFixRevertResponseDto"
+              }
+            ]
+          },
           "dismissedUntil": {
             "type": "string",
             "nullable": true
@@ -37109,6 +37417,9 @@
           "lastSeenAt",
           "surfacedAt",
           "fixingSince",
+          "searchEnd",
+          "configFix",
+          "fixRevert",
           "dismissedUntil",
           "route",
           "filesTo",
@@ -37309,6 +37620,36 @@
           "correctionRate",
           "measures",
           "patterns"
+        ]
+      },
+      "PatternMatchResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "pattern_1"
+          },
+          "lineId": {
+            "type": "string",
+            "example": "line_1"
+          },
+          "summary": {
+            "type": "string",
+            "example": "Agents forget the null check on optional settings"
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternState"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "lineId",
+          "summary",
+          "state"
         ]
       },
       "TaskMaintenanceResponseDto": {
@@ -40920,6 +41261,11 @@
       "TallyDeltasResponseDto": {
         "type": "object",
         "properties": {
+          "runsBefore": {
+            "type": "number",
+            "example": 42,
+            "description": "Runs in the period before; with none there is nothing to compare with, and every change is null"
+          },
           "runs": {
             "nullable": true,
             "description": "Runs against the period before",
@@ -40980,6 +41326,7 @@
           }
         },
         "required": [
+          "runsBefore",
           "runs",
           "failed",
           "resolutions",
@@ -44713,9 +45060,11 @@
             "enum": [
               "follow-ups-per-run",
               "sent-back-or-held-rate",
-              "cost-per-accepted-run"
+              "cost-per-accepted-run",
+              "asked-a-person-rate",
+              "run-time"
             ],
-            "description": "Person messages on the task per run between the run end and the decision on it, the share of runs sent back or held as wrong, or the cost per accepted run. Lower is better for each"
+            "description": "Person messages on the task per run between the run end and the decision on it, the share of runs sent back or held as wrong, the cost per accepted run, the share of runs that asked a person, or the run time in milliseconds from the start of a run to its end, with any wait for an answer. Lower is better for each. An outcome closed before a measure was added has none for it"
           },
           "before": {
             "type": "number",
@@ -44750,6 +45099,19 @@
             "nullable": true,
             "description": "Better or worse where the whole interval is below or above zero, otherwise no clear difference. None where the measure was not compared: no difference, or an outcome a newer change superseded"
           },
+          "uncompared": {
+            "type": "string",
+            "enum": [
+              "few-runs-before",
+              "few-runs-after",
+              "mixed-currencies",
+              "no-accepted-run",
+              "superseded",
+              null
+            ],
+            "nullable": true,
+            "description": "Why the measure has no verdict: fewer than 10 counted runs before or after the change, costs in different currencies, no accepted run to price on one side, or a newer change that took effect before the window was full. None where it has a verdict"
+          },
           "currency": {
             "type": "string",
             "nullable": true,
@@ -44759,7 +45121,7 @@
           "runsBefore": {
             "type": "number",
             "example": 30,
-            "description": "Runs before the change that count for the measure, at most the last 30"
+            "description": "Runs the change is compared with that count for the measure, at most the last 30"
           },
           "runsAfter": {
             "type": "number",
@@ -44777,6 +45139,7 @@
           "after",
           "difference",
           "verdict",
+          "uncompared",
           "currency",
           "runsBefore",
           "runsAfter",
@@ -44839,6 +45202,16 @@
             "example": "2026-11-14T09:30:00.000Z",
             "description": "When the window closed or a newer change superseded it; none while it collects"
           },
+          "baseline": {
+            "type": "string",
+            "enum": [
+              "previous-config",
+              "restored-config",
+              null
+            ],
+            "nullable": true,
+            "description": "The runs the runs after the change are compared with: the last 30 runs on the config before the change, or, where those are fewer than 10 and the change brings back a config that ran earlier, the last 30 earlier runs on that config. None while it collects"
+          },
           "measures": {
             "description": "One outcome for each measure once the window is closed or superseded; none while it collects",
             "type": "array",
@@ -44858,6 +45231,7 @@
           "collected",
           "windowRuns",
           "closedAt",
+          "baseline",
           "measures"
         ]
       },

@@ -1,6 +1,7 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { RunDigest } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { digestedRunsOf } from '@maintenance/domain/services/digested-runs';
+import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import type { RecordedRunsRead } from '@maintenance/domain/value-objects/digest-read';
 import type {
   SetupRun,
@@ -162,8 +163,8 @@ const findingOf = (input: {
   const wall = durationOf(medianOf(runs.map((each) => each.setup.wallMs)));
   const over = runs.filter((each) => shareOf(each.setup) >= threshold).length;
   const which = input.afterFix
-    ? `the ${runs.length} runs after the fix`
-    : `the last ${runs.length} runs`;
+    ? `the ${counted(runs.length, 'run', 'runs')} after the fix`
+    : `the last ${counted(runs.length, 'run', 'runs')}`;
   const slowest = [...runs]
     .sort(
       (a, b) =>
