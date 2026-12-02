@@ -27,6 +27,25 @@ const FAST_FLING_TRAVEL_PX = 40;
 const gutterWidthOf = (width: number) =>
   `max(var(--sidebar-floor), ${width}px)`;
 
+type GutterState = Record<
+  'collapsed' | 'floating' | 'toggling' | 'docking' | 'resizing',
+  boolean
+>;
+
+const gutterClassOf = ({
+  collapsed,
+  floating,
+  toggling,
+  docking,
+  resizing,
+}: GutterState) =>
+  cn(
+    'relative shrink-0 max-md:w-0',
+    collapsed ? 'w-2' : 'w-[max(var(--sidebar-floor),var(--sidebar-width))]',
+    ((collapsed && !floating) || (toggling && !docking)) && 'overflow-hidden',
+    !resizing && cn('transition-[width] max-md:transition-none', SPRING),
+  );
+
 type ToggleRoomProps = {
   touch: boolean;
   narrow: boolean;
@@ -58,8 +77,8 @@ type CollapsibleSidebarProps = {
 export function CollapsibleSidebar({ children }: CollapsibleSidebarProps) {
   const [closing, setClosing] = useState(false);
   const [leaving, setLeaving] = useSettling<true>();
-  const asideRef = useRef<HTMLElement | null>(null);
-  const pane = usePaneWidth<HTMLDivElement>({
+  const asideRef = useRef<HTMLDivElement | null>(null);
+  const pane = usePaneWidth({
     ...WORKSPACE_SIDEBAR,
     onDrag: (dragged) => {
       const aside = asideRef.current;
@@ -146,18 +165,18 @@ export function CollapsibleSidebar({ children }: CollapsibleSidebarProps) {
         />
       )}
 
-      <div
+      <aside
         ref={paneRef}
+        aria-label="Sidebar"
+        aria-hidden={hidden || undefined}
         data-slot="sidebar-gutter"
-        className={cn(
-          'relative shrink-0 max-md:w-0',
-          collapsed
-            ? 'w-2'
-            : 'w-[max(var(--sidebar-floor),var(--sidebar-width))]',
-          ((collapsed && !floating) || (toggling && !docking)) &&
-            'overflow-hidden',
-          !resizing && cn('transition-[width] max-md:transition-none', SPRING),
-        )}
+        className={gutterClassOf({
+          collapsed,
+          floating,
+          toggling,
+          docking,
+          resizing,
+        })}
       >
         <SidebarAside
           ref={asideRef}
@@ -196,11 +215,11 @@ export function CollapsibleSidebar({ children }: CollapsibleSidebarProps) {
           edge="right"
           resizing={resizing}
           className={cn(
-            'touch-none pointer-coarse:-right-3 pointer-coarse:w-6',
+            'inset-y-auto top-[calc(var(--spacing)*2+var(--tab-row-height,0px))] bottom-2 touch-none pointer-coarse:-right-3 pointer-coarse:w-6',
             collapsed && 'hidden',
           )}
         />
-      </div>
+      </aside>
 
       <SidebarExpand
         toggleRef={toggleRef}
