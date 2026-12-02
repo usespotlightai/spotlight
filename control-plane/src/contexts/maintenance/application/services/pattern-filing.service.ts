@@ -32,28 +32,7 @@ import type { PatternRoute } from '@maintenance/domain/value-objects/pattern-rou
 import { filesTasks } from '@maintenance/domain/value-objects/usage-detector';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
-import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
-
-const searchedStation = (pattern: Pattern): StationId => {
-  const { evidence } = pattern;
-
-  if (evidence.source === 'usage') {
-    return evidence.stationId;
-  }
-
-  const counts = new Map<string, { id: StationId; count: number }>();
-
-  for (const member of evidence.members) {
-    const seen = counts.get(member.stationId.value);
-    counts.set(member.stationId.value, {
-      id: member.stationId,
-      count: (seen?.count ?? 0) + 1,
-    });
-  }
-
-  return [...counts.values()].sort((a, b) => b.count - a.count)[0].id;
-};
 
 interface SearchClaim {
   readonly pattern: Pattern;
@@ -293,7 +272,7 @@ export class PatternFiling {
         workspaceId: pattern.workspaceId,
         teamId: pattern.teamId,
         lineId: pattern.lineId,
-        stationId: searchedStation(pattern),
+        stationId: pattern.searchedStation,
         requester: by,
         hypothesis: searchHypothesisOf(pattern),
       })

@@ -41,6 +41,11 @@ export interface UsageFindingDto {
   }[];
 }
 
+export interface PatternSearchEndDto {
+  readonly at: string;
+  readonly reason: string;
+}
+
 // A pattern a search found: enough to name it and open it.
 export interface PatternMatchDto {
   readonly id: string;
@@ -64,6 +69,7 @@ interface PatternBaseDto {
   readonly lastSeenAt: string;
   readonly surfacedAt: string | null;
   readonly fixingSince: string | null;
+  readonly searchEnd: PatternSearchEndDto | null;
   readonly dismissedUntil: string | null;
   readonly route: PatternRouteDto | null;
   readonly filesTo: PatternRouteKind;

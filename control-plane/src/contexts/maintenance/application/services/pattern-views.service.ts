@@ -289,6 +289,12 @@ export class PatternViews {
       lastSeenAt: pattern.lastSeenAt.toISOString(),
       surfacedAt: iso(pattern.surfacedAt),
       fixingSince: iso(pattern.fixingSince),
+      searchEnd: pattern.searchEnd
+        ? {
+            at: pattern.searchEnd.at.toISOString(),
+            reason: pattern.searchEnd.reason,
+          }
+        : null,
       dismissedUntil: iso(pattern.dismissal?.until ?? null),
       route: route
         ? {

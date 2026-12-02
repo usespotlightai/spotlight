@@ -12,6 +12,7 @@ import type {
   PatternFromUsageDto,
   PatternMatchDto,
   PatternRouteDto,
+  PatternSearchEndDto,
   RateChangeDto,
   UsageFindingDto,
   UsageSettlingByRunsDto,
@@ -63,6 +64,22 @@ export class CorrectionRateChangeResponseDto {
     this.before = change.before;
     this.after = change.after;
     this.verdict = change.verdict;
+  }
+}
+
+class PatternSearchEndResponseDto {
+  @ApiProperty({ example: '2026-11-30T01:24:54.668Z' })
+  readonly at: string;
+
+  @ApiProperty({
+    example:
+      'Spotlight did not replay the candidate: the search reached its ceiling first.',
+  })
+  readonly reason: string;
+
+  constructor(end: PatternSearchEndDto) {
+    this.at = end.at;
+    this.reason = end.reason;
   }
 }
 
@@ -268,6 +285,14 @@ class PatternBaseResponseDto {
   @ApiProperty({ type: String, nullable: true })
   readonly fixingSince: string | null;
 
+  @ApiProperty({
+    type: PatternSearchEndResponseDto,
+    nullable: true,
+    description:
+      'When and why the last station search of the pattern ended without a config change, while the pattern waits for the team',
+  })
+  readonly searchEnd: PatternSearchEndResponseDto | null;
+
   @ApiProperty({ type: String, nullable: true })
   readonly dismissedUntil: string | null;
 
@@ -301,6 +326,9 @@ class PatternBaseResponseDto {
     this.lastSeenAt = pattern.lastSeenAt;
     this.surfacedAt = pattern.surfacedAt;
     this.fixingSince = pattern.fixingSince;
+    this.searchEnd = pattern.searchEnd
+      ? new PatternSearchEndResponseDto(pattern.searchEnd)
+      : null;
     this.dismissedUntil = pattern.dismissedUntil;
     this.route = pattern.route
       ? new PatternRouteResponseDto(pattern.route)

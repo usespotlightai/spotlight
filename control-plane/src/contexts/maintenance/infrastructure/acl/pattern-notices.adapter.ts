@@ -1,6 +1,7 @@
 import type {
   PatternNotice,
   PatternNoticesPort,
+  SearchEndNotice,
 } from '@maintenance/application/ports/pattern-notices.port';
 import type { SurfacedEvidence } from '@maintenance/domain/events/pattern-surfaced.event';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
@@ -60,6 +61,26 @@ export class PatternNotices implements PatternNoticesPort {
       headline: headlineOf(notice),
       points: pointsOf(notice.evidence),
       autoResolve: true,
+    });
+  }
+
+  // One notice for each search that ended, apart from the notice of the pattern, which resolves itself when the team files the pattern. A person resolves this one once read.
+  searchEnded(notice: SearchEndNotice): Promise<void> {
+    return this.notices.create({
+      workspaceId: notice.workspaceId,
+      teamId: notice.teamId,
+      addressee: null,
+      form: 'pattern',
+      subject: `${subjectOf(notice.patternId)} search ended ${notice.at.toISOString()}`,
+      link: `insights?tab=patterns&pattern=${notice.patternId.value}`,
+      linkLabel: 'Open the pattern',
+      externalLink: null,
+      headline: `The search of ${notice.stationName === null ? 'a station' : `the ${notice.stationName} station`} for a pattern ended without a config change`,
+      points: [
+        notice.reason,
+        'Nothing fixes the pattern now. Change the station config by hand, or dismiss the pattern.',
+      ],
+      autoResolve: false,
     });
   }
 

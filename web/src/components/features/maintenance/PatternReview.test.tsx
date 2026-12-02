@@ -57,6 +57,7 @@ const pattern = (
   lastSeenAt: '2026-11-27T10:00:00.000Z',
   surfacedAt: '2026-11-27T10:00:00.000Z',
   fixingSince: null,
+  searchEnd: null,
   dismissedUntil: null,
   route: null,
   filesTo: FILES_TO[over.type ?? 'codebase'],
@@ -86,6 +87,7 @@ const usage = (
   lastSeenAt: '2026-11-27T10:00:00.000Z',
   surfacedAt: '2026-11-27T11:00:00.000Z',
   fixingSince: null,
+  searchEnd: null,
   dismissedUntil: null,
   route: null,
   filesTo: 'search',
@@ -403,7 +405,7 @@ describe('PatternReview', () => {
     ).toBeInTheDocument();
   });
 
-  it('keeps the link it is given beside the decision', () => {
+  it('keeps the link it is given beside the decision, with filing as the one primary action', () => {
     found.data = {
       source: 'corrections',
       pattern: pattern({}),
@@ -412,16 +414,77 @@ describe('PatternReview', () => {
     };
     render(
       <MemoryRouter>
-        <PatternReview slug="acme" teamId="team_1" patternId="pattern_1">
-          <a href="/pattern">Open the pattern</a>
-        </PatternReview>
+        <PatternReview
+          slug="acme"
+          teamId="team_1"
+          patternId="pattern_1"
+          link={{ to: '/pattern', label: 'Open the pattern' }}
+        />
       </MemoryRouter>,
     );
 
     expect(
       screen.getByRole('link', { name: 'Open the pattern' }),
+    ).toHaveAttribute('data-variant', 'outline');
+    expect(screen.getByRole('button', { name: 'File a task' })).toHaveAttribute(
+      'data-variant',
+      'default',
+    );
+  });
+
+  const SEARCH_END = {
+    at: '2026-11-30T01:24:54.668Z',
+    reason:
+      'Spotlight did not replay the candidate: the search reached its ceiling first.',
+  };
+
+  it('leads with the link and offers searching again only as a secondary action once a search ended without a change', () => {
+    found.data = {
+      source: 'corrections',
+      pattern: pattern({ type: 'station', searchEnd: SEARCH_END }),
+      corrections: [correction],
+      filingBlock: null,
+    };
+    render(
+      <MemoryRouter>
+        <PatternReview
+          slug="acme"
+          teamId="team_1"
+          patternId="pattern_1"
+          link={{ to: '/pattern', label: 'Open the pattern' }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole('link', { name: 'Open the pattern' }),
+    ).toHaveAttribute('data-variant', 'default');
+    expect(
+      screen.getByRole('button', { name: 'Search the station again' }),
+    ).toHaveAttribute('data-variant', 'outline');
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveAttribute(
+      'data-variant',
+      'outline',
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Search the station' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/The last search of the station ended/),
+    ).not.toBeInTheDocument();
+  });
+
+  it('says in Insights why the last search ended and what to do instead', () => {
+    showing(pattern({ type: 'station', searchEnd: SEARCH_END }));
+
+    expect(
+      screen.getByText(
+        'The last search of the station ended without a config change: Spotlight did not replay the candidate: the search reached its ceiling first. Change the station config by hand, or dismiss the pattern.',
+      ),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'File a task' })).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Search the station again' }),
+    ).toHaveAttribute('data-variant', 'outline');
   });
 
   it('links a filed pattern to its maintenance task and offers no choice', () => {

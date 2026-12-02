@@ -13,7 +13,19 @@ export interface PatternNotice {
   readonly evidence: SurfacedEvidence;
 }
 
+// The station search of a pattern ended without a config change: why, and when.
+export interface SearchEndNotice {
+  readonly patternId: PatternId;
+  readonly workspaceId: WorkspaceId;
+  readonly teamId: TeamId;
+  // The station the search tried to change, when the line still has it.
+  readonly stationName: string | null;
+  readonly reason: string;
+  readonly at: Date;
+}
+
 export interface PatternNoticesPort {
   surfaced(notice: PatternNotice): Promise<void>;
+  searchEnded(notice: SearchEndNotice): Promise<void>;
   settled(patternId: PatternId, teamId: TeamId): Promise<void>;
 }

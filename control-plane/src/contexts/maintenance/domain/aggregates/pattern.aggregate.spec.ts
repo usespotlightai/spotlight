@@ -183,6 +183,73 @@ describe('a pattern from corrections', () => {
     ).toBeNull();
   });
 
+  it('waits for the team again, with the reason, when its station search ends without a config change', () => {
+    const fixing = surfacedStation().filed({ kind: 'search' }, NOW);
+    fixing.pullEvents();
+
+    const ended = fixing.searchEnded(
+      'No candidate did better than the live config on the searched tasks.',
+      at(1),
+    );
+
+    expect(ended.state).toBe('surfaced');
+    expect(ended.route).toBeNull();
+    expect(ended.fixingSince).toBeNull();
+    expect(ended.surfacedAt).toEqual(at(1));
+    expect(ended.history).toEqual({
+      filed: 1,
+      merged: 0,
+      closed: 1,
+      dismissed: 0,
+    });
+    expect(ended.pullEvents()).toEqual([
+      expect.objectContaining({ kind: 'pattern.surfaced' }),
+      expect.objectContaining({
+        kind: 'pattern.search-ended',
+        lineId: LineId.of('line_1'),
+        stationId: StationId.of('station_build'),
+        reason:
+          'No candidate did better than the live config on the searched tasks.',
+        at: at(1),
+      }),
+    ]);
+    expect(ended.searchEnd).toEqual({
+      at: at(1),
+      reason:
+        'No candidate did better than the live config on the searched tasks.',
+    });
+    expect(ended.claimedForSearch(at(1)).searchEnd).not.toBeNull();
+    expect(ended.claimedForSearch(at(1)).searchClaimedAt).toEqual(at(1));
+    expect(
+      ended.claimedForSearch(at(1)).filedToSearch(at(1), at(2)).searchEnd,
+    ).toBeNull();
+    expect(ended.dismissed(UserId.of('user_1'), at(2)).searchEnd).toBeNull();
+  });
+
+  it('keeps how its search ended only while it waits for the team', () => {
+    const end = { at: NOW, reason: 'The replay of the live config failed.' };
+    const fixing = surfacedStation().filed({ kind: 'search' }, NOW);
+
+    expect(() =>
+      Pattern.rehydrate({ ...fieldsOf(fixing), searchEnd: end }),
+    ).toThrow(InconsistentStateError);
+    expect(
+      Pattern.rehydrate({ ...fieldsOf(surfacedStation()), searchEnd: end })
+        .searchEnd,
+    ).toEqual(end);
+  });
+
+  it('goes back to the team after a search only from fixing by that search, and only with a reason', () => {
+    const fixing = surfacedStation().filed({ kind: 'search' }, NOW);
+    const byTask = surfaced().filed(TASK_ROUTE, NOW).merged(NOW);
+
+    const waiting = surfacedStation();
+
+    expect(waiting.searchEnded('stopped', NOW)).toBe(waiting);
+    expect(byTask.searchEnded('stopped', NOW)).toBe(byTask);
+    expect(() => fixing.searchEnded('  ', NOW)).toThrow(InvalidPatternError);
+  });
+
   it('goes to a station search only when it is about a station config', () => {
     expect(() => surfaced().claimedForSearch(NOW)).toThrow(InvalidPatternError);
   });
@@ -535,6 +602,7 @@ const fieldsOf = (pattern: Pattern) => ({
   surfacedAt: pattern.surfacedAt,
   fixingSince: pattern.fixingSince,
   searchClaimedAt: pattern.searchClaimedAt,
+  searchEnd: pattern.searchEnd,
   dismissal: pattern.dismissal,
   history: pattern.history,
   version: pattern.version,
@@ -893,6 +961,16 @@ describe('a pattern from usage', () => {
     expect(withdrawnFrom(searched().settledBy({ kind: 'under' }, at(1)))).toBe(
       false,
     );
+  });
+
+  it('drops how far its fix settled when its station search ends without a config change', () => {
+    const ended = searched().searchEnded(
+      'The replay of the live config failed.',
+      at(1),
+    );
+
+    expect(ended.state).toBe('surfaced');
+    expect(settlingIn(ended)).toBeNull();
   });
 
   it('opens again only on a finding after its fix that meets the evidence minimum', () => {

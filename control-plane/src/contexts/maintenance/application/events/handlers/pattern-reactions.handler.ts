@@ -1,7 +1,9 @@
+import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { PatternNoticesPort } from '@maintenance/application/ports/pattern-notices.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import type { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
+import type { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import type { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
 import type { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
 
@@ -15,6 +17,7 @@ export class PatternReactions {
     private readonly notices: PatternNoticesPort,
     private readonly filing: PatternFiling,
     private readonly work: WorkPort,
+    private readonly lines: LinesPort,
   ) {}
 
   async onSurfaced(event: PatternSurfaced): Promise<void> {
@@ -26,6 +29,22 @@ export class PatternReactions {
       evidence: event.evidence,
     });
     await this.filing.fileAutomatically(event.patternId);
+  }
+
+  async onSearchEnded(event: PatternSearchEnded): Promise<void> {
+    const line = await this.lines.line(event.lineId);
+    const station = line?.stations.find((each) =>
+      each.id.equals(event.stationId),
+    );
+
+    await this.notices.searchEnded({
+      patternId: event.patternId,
+      workspaceId: event.workspaceId,
+      teamId: event.teamId,
+      stationName: station?.name ?? null,
+      reason: event.reason,
+      at: event.at,
+    });
   }
 
   onSettled(event: PatternSettled): Promise<void> {

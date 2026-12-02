@@ -5,6 +5,7 @@ import type { FollowThrough } from '@maintenance/application/services/follow-thr
 import type { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
+import type { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import type { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
 import type { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
 import {
@@ -39,6 +40,10 @@ import {
   RUN_USAGE_RECORDED,
   type RunUsageRecordedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/run-usage-recorded.integration-event';
+import {
+  SEARCH_SETTLED,
+  type SearchSettledIntegrationEvent,
+} from '@shared-kernel/application/integration-events/search-settled.integration-event';
 import {
   TASK_ACTED_ON,
   type TaskActedOnIntegrationEvent,
@@ -246,6 +251,11 @@ export const maintenanceSubscribers = (
         merged: event.merged,
       }),
   ),
+  subscribing<SearchSettledIntegrationEvent>(
+    'maintenance.follow-through-on-settled-search',
+    [SEARCH_SETTLED],
+    (event) => following.searchSettled(WorkspaceId.of(event.workspaceId)),
+  ),
   subscribing<AssistSessionSettledIntegrationEvent>(
     'maintenance.wake-grouping-on-assist-session-settled',
     [ASSIST_SESSION_SETTLED],
@@ -260,6 +270,11 @@ export const maintenanceSubscribers = (
     'maintenance.notify-surfaced-pattern',
     ['pattern.surfaced'],
     (event) => reactions.onSurfaced(event),
+  ),
+  subscribing<PatternSearchEnded>(
+    'maintenance.notify-ended-pattern-search',
+    ['pattern.search-ended'],
+    (event) => reactions.onSearchEnded(event),
   ),
   subscribing<PatternSettled>(
     'maintenance.resolve-settled-pattern-notice',

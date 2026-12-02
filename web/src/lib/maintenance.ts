@@ -197,7 +197,15 @@ const FILE_LABELS: Record<Pattern['filesTo'], string> = {
 };
 
 export const fileLabelOf = (pattern: Pattern): string =>
-  FILE_LABELS[pattern.filesTo];
+  searchEndedOf(pattern) === null
+    ? FILE_LABELS[pattern.filesTo]
+    : 'Search the station again';
+
+// Why the last station search of a waiting pattern ended without a config change, or null. Searching again with nothing changed is likely to end the same way.
+export const searchEndedOf = (pattern: Pattern): string | null =>
+  pattern.state === 'surfaced' && pattern.searchEnd !== null
+    ? `The last search of the station ended without a config change: ${pattern.searchEnd.reason} Change the station config by hand, or dismiss the pattern.`
+    : null;
 
 export const waitsForTeam = (pattern: Pattern): boolean =>
   pattern.state === 'surfaced';

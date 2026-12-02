@@ -177,6 +177,10 @@ const patternOf = (row: Row, members: readonly MemberRow[]): Pattern =>
     surfacedAt: row.surfacedAt,
     fixingSince: row.fixingSince,
     searchClaimedAt: row.searchClaimedAt,
+    searchEnd:
+      row.searchEndedAt !== null && nonEmpty(row.searchEndReason)
+        ? { at: row.searchEndedAt, reason: row.searchEndReason }
+        : null,
     dismissal:
       row.dismissedAt && row.dismissedUntil
         ? {
@@ -254,6 +258,8 @@ const columnsOf = (written: Pattern) => {
     surfacedAt: written.surfacedAt,
     fixingSince: written.fixingSince,
     searchClaimedAt: written.searchClaimedAt,
+    searchEndedAt: written.searchEnd?.at ?? null,
+    searchEndReason: written.searchEnd?.reason ?? null,
     dismissedBy: written.dismissal?.by?.value ?? null,
     dismissedAt: written.dismissal?.at ?? null,
     dismissedUntil: written.dismissal?.until ?? null,
@@ -345,6 +351,16 @@ export class DrizzlePatternRepository implements PatternRepository {
 
   fixing(): Promise<Pattern[]> {
     return this.where(eq(pattern.state, 'fixing'));
+  }
+
+  fixingBySearch(workspaceId: WorkspaceId): Promise<Pattern[]> {
+    return this.where(
+      and(
+        eq(pattern.workspaceId, workspaceId.value),
+        eq(pattern.state, 'fixing'),
+        eq(pattern.routeKind, 'search'),
+      ),
+    );
   }
 
   ofTeam(teamId: TeamId): Promise<Pattern[]> {

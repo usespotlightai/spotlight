@@ -502,14 +502,16 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: FollowThrough,
-    inject: [PATTERNS, RecordCorrections, WORK, CLOCK, TRANSACTION],
+    inject: [PATTERNS, RecordCorrections, WORK, ROUTES, CLOCK, TRANSACTION],
     useFactory: (
       patterns: PatternRepository,
       recording: RecordCorrections,
       work: WorkPort,
+      routes: RoutesPort,
       clock: ClockPort,
       transaction: TransactionPort,
-    ) => new FollowThrough(patterns, recording, work, clock, transaction),
+    ) =>
+      new FollowThrough(patterns, recording, work, routes, clock, transaction),
   },
   {
     provide: DetectUsagePatterns,
@@ -558,12 +560,13 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: PatternReactions,
-    inject: [PATTERN_NOTICES, PatternFiling, WORK],
+    inject: [PATTERN_NOTICES, PatternFiling, WORK, LINES],
     useFactory: (
       notices: PatternNoticesPort,
       filing: PatternFiling,
       work: WorkPort,
-    ) => new PatternReactions(notices, filing, work),
+      lines: LinesPort,
+    ) => new PatternReactions(notices, filing, work, lines),
   },
   {
     provide: EraseMaintenance,
