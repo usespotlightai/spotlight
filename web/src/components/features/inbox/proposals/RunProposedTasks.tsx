@@ -13,6 +13,7 @@ import {
   ofRun,
   proposedTasksSummary,
   taskProposalDecisionId,
+  replacementIn,
   waitedForIn,
 } from '@/lib/task-proposal';
 
@@ -74,6 +75,7 @@ export function RunProposedTasks({
                   taskId={taskId}
                   entry={entry}
                   blockerTitles={waitedForIn(all, entry)}
+                  replacement={replacementIn(all, entry)}
                   awaiting={awaiting ?? own}
                 />
               </Dockable>

@@ -58,12 +58,13 @@ export const ProposalList = {
   replacedBy(
     list: readonly NumberedProposal[],
     numbers: readonly number[],
+    by: ProposalPosition,
     at: Date,
   ): readonly TaskProposal[] {
     return [...new Set(numbers)]
       .map((number) => numbered(list, number, 'replace'))
       .filter((proposal) => proposal.isOpen)
-      .map((proposal) => proposal.replace(at));
+      .map((proposal) => proposal.replace(by, at));
   },
 
   positionsOf(

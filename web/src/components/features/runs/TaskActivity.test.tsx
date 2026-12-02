@@ -85,6 +85,7 @@ const proposed = (
     taskId: null,
     blockedBy: [],
     blockedByTasks: [],
+    replacedBy: null,
     ...over,
   },
 });
@@ -223,6 +224,20 @@ describe('TaskActivity', () => {
     expect(within(cards[1]).getByText('Send Retry-After')).toBeInTheDocument();
     expect(
       within(cards[1]).getByRole('button', { name: 'Create task' }),
+    ).toBeInTheDocument();
+  });
+
+  it('names the proposal that replaced another', () => {
+    runs.mockReturnValue([]);
+    moves.mockReturnValue([]);
+    proposals.mockReturnValue([
+      proposed(1, 'x', { state: 'replaced', replacedBy: 2 }),
+      proposed(2, 'Encrypt webhook secrets at rest'),
+    ]);
+    shown();
+
+    expect(
+      screen.getByText('Replaced by “Encrypt webhook secrets at rest”'),
     ).toBeInTheDocument();
   });
 });

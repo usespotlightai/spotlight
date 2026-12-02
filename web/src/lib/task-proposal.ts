@@ -15,6 +15,13 @@ export const waitedForIn = (
   ...proposal.blockedByTasks.map((each) => each.title),
 ];
 
+export const replacementIn = (
+  proposals: readonly TaskProposal[],
+  { proposal }: TaskProposal,
+): string | null =>
+  proposals.find((each) => each.number === proposal.replacedBy)?.proposal
+    .title ?? null;
+
 export const decidedAmong = (
   proposals: readonly TaskProposal[],
   number: number,

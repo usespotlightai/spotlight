@@ -14,6 +14,7 @@ type TaskRunProposalProps = {
   taskId: string;
   entry: TaskProposal;
   blockerTitles: readonly string[];
+  replacement?: string | null;
   awaiting: RefObject<Set<number>>;
 };
 
@@ -23,6 +24,7 @@ export function TaskRunProposal({
   taskId,
   entry: { number, proposal, attachments },
   blockerTitles,
+  replacement = null,
   awaiting,
 }: TaskRunProposalProps) {
   const accept = useAcceptTaskProposal();
@@ -47,6 +49,7 @@ export function TaskRunProposal({
       teamId={teamId}
       proposal={proposal}
       blockerTitles={blockerTitles}
+      replacement={replacement}
       attachments={attachments}
       pending={pending}
       onCreate={() => {

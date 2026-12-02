@@ -165,7 +165,7 @@ export const proposalAt = (
     Partial<
       Pick<
         ProposalResponseDto,
-        'state' | 'taskId' | 'blockedBy' | 'blockedByTasks'
+        'state' | 'taskId' | 'blockedBy' | 'blockedByTasks' | 'replacedBy'
       >
     >,
 ): ProposalResponseDto => {
@@ -186,6 +186,7 @@ export const proposalAt = (
     taskId: null,
     blockedBy: [],
     blockedByTasks: [],
+    replacedBy: null,
     ...over,
   };
 };
@@ -506,16 +507,14 @@ const proposalStatesChat = (): ChatRecord => {
           'Is anything wrong with how we check webhook signatures?',
           sentAt,
         ),
-        proposed(
-          1,
-          'run_chat_proposal_states_1',
-          proposedAt,
-          proposal(
+        proposed(1, 'run_chat_proposal_states_1', proposedAt, {
+          ...proposal(
             'Check webhook signatures before parsing the body',
             'replaced',
             'Verify the signature on the raw body, and refuse bodies over 1 MB before reading them.',
           ),
-        ),
+          replacedBy: 4,
+        }),
         proposed(
           2,
           'run_chat_proposal_states_1',

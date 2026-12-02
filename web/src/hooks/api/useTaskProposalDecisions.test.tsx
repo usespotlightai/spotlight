@@ -39,6 +39,7 @@ const entry = (number: number, state: Proposal['state']): TaskProposal => ({
     taskId: null,
     blockedBy: [],
     blockedByTasks: [],
+    replacedBy: null,
   },
 });
 

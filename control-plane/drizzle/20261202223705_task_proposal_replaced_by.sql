@@ -1,0 +1,1 @@
+ALTER TABLE "task_proposal" ADD COLUMN "replaced_by" integer;
