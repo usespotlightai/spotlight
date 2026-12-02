@@ -183,19 +183,39 @@ describe('TraceView', () => {
     expect(rows().map((row) => row.textContent)).toEqual([
       expect.stringContaining('Implementation'),
       expect.stringContaining('Prepare'),
-      expect.stringContaining('prepare'),
+      expect.stringContaining('Prepare the workspace'),
       expect.stringContaining('Turn · claude-code'),
-      expect.stringContaining('npm test'),
-      expect.stringContaining('llm_request'),
+      expect.stringContaining('Ran npm test'),
+      expect.stringContaining('Model call'),
       expect.stringContaining('Message'),
       expect.stringContaining('Publish'),
     ]);
   });
 
-  it('says what a run cost on the row that ran it', () => {
+  it('says what a run cost on the row that ran it, plainly', () => {
     view();
 
     expect(rows()[0]).toHaveTextContent('$0.07');
+    expect(rows()[0]).not.toHaveTextContent('∑');
+  });
+
+  it('names the spans and runner steps for people, and keeps their own names', async () => {
+    const user = userEvent.setup();
+    view();
+
+    expect(screen.queryByText('llm_request')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Model call' })).toHaveAttribute(
+      'title',
+      'Model call (claude_code.llm_request)',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Prepare the workspace' }),
+    ).toHaveAttribute('title', 'Prepare the workspace (prepare)');
+
+    await user.click(screen.getByRole('button', { name: 'Model call' }));
+
+    expect(screen.getByText('Reported as')).toBeInTheDocument();
+    expect(screen.getByText('claude_code.llm_request')).toBeInTheDocument();
   });
 
   it('says the cost of a run is unknown where Spotlight could not read what it used', async () => {
@@ -215,8 +235,8 @@ describe('TraceView', () => {
       />,
     );
 
-    expect(rows()[0]).toHaveTextContent('∑?');
-    expect(rows()[0]).toHaveTextContent('cost unknown');
+    expect(rows()[0]).toHaveTextContent('Cost unknown');
+    expect(rows()[0]).not.toHaveTextContent('∑');
     expect(rows()[0]).not.toHaveTextContent('$');
 
     await user.click(screen.getByRole('button', { name: 'Implementation' }));
@@ -228,7 +248,7 @@ describe('TraceView', () => {
   it('marks what failed', () => {
     view();
 
-    expect(screen.getByRole('button', { name: 'npm test' })).toHaveClass(
+    expect(screen.getByRole('button', { name: 'Ran npm test' })).toHaveClass(
       'text-destructive',
     );
   });
@@ -237,7 +257,7 @@ describe('TraceView', () => {
     const user = userEvent.setup();
     view();
 
-    await user.click(screen.getByRole('button', { name: 'npm test' }));
+    await user.click(screen.getByRole('button', { name: 'Ran npm test' }));
 
     expect(
       screen.getByText('sh: vitest: command not found'),
@@ -248,7 +268,7 @@ describe('TraceView', () => {
     const user = userEvent.setup();
     view();
 
-    await user.click(screen.getByRole('button', { name: 'llm_request' }));
+    await user.click(screen.getByRole('button', { name: 'Model call' }));
 
     expect(screen.getByText('Model')).toBeInTheDocument();
     expect(screen.getByText('claude-opus-5')).toBeInTheDocument();
@@ -259,7 +279,7 @@ describe('TraceView', () => {
     const user = userEvent.setup();
     view();
 
-    await user.click(screen.getByRole('button', { name: 'llm_request' }));
+    await user.click(screen.getByRole('button', { name: 'Model call' }));
 
     expect(screen.getByText('gen_ai.request.temperature')).toBeInTheDocument();
     expect(screen.getByText('"0.7"')).toBeInTheDocument();
@@ -280,7 +300,7 @@ describe('TraceView', () => {
     const user = userEvent.setup();
     view();
 
-    await user.click(screen.getByRole('button', { name: 'npm test' }));
+    await user.click(screen.getByRole('button', { name: 'Ran npm test' }));
     expect(
       screen.getByText('sh: vitest: command not found'),
     ).toBeInTheDocument();
@@ -296,7 +316,7 @@ describe('TraceView', () => {
     const user = userEvent.setup();
     view();
 
-    await user.click(screen.getByRole('button', { name: 'npm test' }));
+    await user.click(screen.getByRole('button', { name: 'Ran npm test' }));
     expect(
       screen.getByText('sh: vitest: command not found'),
     ).toBeInTheDocument();
@@ -315,7 +335,7 @@ describe('TraceView', () => {
     const user = userEvent.setup();
     view();
 
-    await user.click(screen.getByRole('button', { name: 'npm test' }));
+    await user.click(screen.getByRole('button', { name: 'Ran npm test' }));
     expect(
       screen.getByText('sh: vitest: command not found'),
     ).toBeInTheDocument();
@@ -433,7 +453,7 @@ describe('TraceView', () => {
     expect(rows().map((row) => row.textContent)).toEqual([
       expect.stringContaining('Implementation'),
       expect.stringContaining('Prepare'),
-      expect.stringContaining('prepare'),
+      expect.stringContaining('Prepare the workspace'),
       expect.stringContaining('Turn · claude-code'),
       expect.stringContaining('Publish'),
     ]);

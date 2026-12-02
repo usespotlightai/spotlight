@@ -125,6 +125,14 @@ export const shownStep = (step: JournalStep): ShownStep => {
 
 const UNNAMED = new Set(['Terminal']);
 
+// What a runner step did, as a trace row names it.
+export const HOOK_NAMES: ReadonlyMap<string, string> = new Map([
+  ['restore', 'Restore the workspace'],
+  ['prepare', 'Prepare the workspace'],
+  ['setup', 'Run setup'],
+  ['archive', 'Save the workspace'],
+]);
+
 const HOOK_DOING = new Map([
   ['restore', 'Restoring the workspace'],
   ['prepare', 'Preparing the workspace'],
