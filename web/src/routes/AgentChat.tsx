@@ -91,7 +91,7 @@ export function AgentChat() {
   const journal = useChatJournal(teamId, chatId, [chat?.runId]);
 
   useChatRefresh(chatId, chat);
-  useMarkChatReadOnView(slug, chat);
+  useMarkChatReadOnView(slug, teamId, chat);
 
   const [openedId, setOpenedId] = useState<string>();
   if (chat && !loading(journal) && openedId !== chat.id) {
