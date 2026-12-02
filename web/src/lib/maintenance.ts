@@ -194,7 +194,9 @@ const CAUSES: Record<Pattern['type'], string> = {
   memory: 'In what the team remembers',
 };
 
-export const causeOf = (pattern: Pattern): string => CAUSES[pattern.type];
+// A fix that changed the station config shows where the cause was, whatever type the pattern was found as.
+export const causeOf = (pattern: Pattern): string =>
+  pattern.configFix === null ? CAUSES[pattern.type] : CAUSES.station;
 
 const FILE_LABELS: Record<Pattern['filesTo'], string> = {
   task: 'File a task',

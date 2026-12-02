@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { patternOf, viewOf } from '@/lib/insights';
 import {
+  causeOf,
   configFixUnappliedOf,
   patternIdOfLink,
   patternPath,
@@ -70,5 +71,23 @@ describe('a fix that changed the station config', () => {
       'Apply it and dismiss the pattern, or file the pattern again.',
     );
     expect(configFixUnappliedOf(fixing())).toBeNull();
+  });
+
+  it('puts the cause in the station config, as its state does, whatever type the pattern was found as', () => {
+    const inCode = { ...fixing(), type: 'codebase' as const };
+
+    expect(causeOf(inCode)).toBe('In the code');
+    expect(
+      causeOf({
+        ...inCode,
+        configFix: {
+          mergedAt: '2026-11-28T10:00:00.000Z',
+          unappliedAt: null,
+        },
+      }),
+    ).toBe('In the station config');
+    expect(causeOf(patternRecords()[UNAPPLIED_FIX_PATTERN_ID].pattern)).toBe(
+      'In the station config',
+    );
   });
 });
