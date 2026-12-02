@@ -1,3 +1,4 @@
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Skeleton } from '@/components/shared/skeleton/Skeleton';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { TrailSkeleton } from '@/components/shared/skeleton/TrailSkeleton';
@@ -15,9 +16,8 @@ export function ChangeStackSkeleton({ known }: { known: BreadcrumbSegment[] }) {
   const { paneRef } = usePaneWidth<HTMLDivElement>(STACK_NAV_PANE);
 
   return (
-    <div
-      role="status"
-      aria-label="Loading the change stack"
+    <LoadingStatus
+      label="Loading the change stack"
       className="flex min-h-0 flex-1 flex-col"
     >
       <PageHeader title={<TrailSkeleton known={known} />} />
@@ -61,6 +61,6 @@ export function ChangeStackSkeleton({ known }: { known: BreadcrumbSegment[] }) {
           <Skeleton className="h-32 rounded-lg" />
         </div>
       </div>
-    </div>
+    </LoadingStatus>
   );
 }

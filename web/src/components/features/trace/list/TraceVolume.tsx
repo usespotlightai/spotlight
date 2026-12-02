@@ -121,6 +121,7 @@ export function TraceVolume({
       >
         <ResponsiveChart height={HEIGHT}>
           <BarChart
+            title="Traces and errors over time"
             data={buckets}
             barGap={0}
             margin={{ top: TOP_ROOM, right: 8, bottom: 0, left: 8 }}

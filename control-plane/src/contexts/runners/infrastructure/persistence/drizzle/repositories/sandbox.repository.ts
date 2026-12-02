@@ -274,20 +274,6 @@ export class DrizzleSandboxRepository implements SandboxRepository {
     return rows.map(toSandbox);
   }
 
-  async liveIn(workspaceId: WorkspaceId): Promise<readonly Sandbox[]> {
-    const rows = await this.context.db
-      .select()
-      .from(sandbox)
-      .where(
-        and(
-          eq(sandbox.workspaceId, workspaceId.value),
-          ne(sandbox.state, 'gone'),
-        ),
-      );
-
-    return rows.map(toSandbox);
-  }
-
   async openWarm(): Promise<readonly Sandbox[]> {
     const rows = await this.context.db
       .select()

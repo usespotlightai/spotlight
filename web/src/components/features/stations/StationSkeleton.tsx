@@ -2,6 +2,7 @@ import { STATION_COLUMN } from '@/components/features/stations/station-column';
 import { StationPane } from '@/components/features/stations/StationPane';
 import { StationTabSkeleton } from '@/components/features/stations/StationTabSkeleton';
 import { CrumbSeparator } from '@/components/shared/skeleton/CrumbSeparator';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Skeleton } from '@/components/shared/skeleton/Skeleton';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { PageHeader } from '@/components/shell/layout/PageHeader';
@@ -10,9 +11,8 @@ import { cn } from '@/lib/utils';
 
 export function StationSkeleton({ tab }: { tab: StationTab }) {
   return (
-    <div
-      role="status"
-      aria-label="Loading the station"
+    <LoadingStatus
+      label="Loading the station"
       className="flex min-h-0 flex-1 flex-col"
     >
       <PageHeader
@@ -33,7 +33,7 @@ export function StationSkeleton({ tab }: { tab: StationTab }) {
       <StationPane heading={<HeadingSkeleton tab={tab} />}>
         <StationTabSkeleton tab={tab} />
       </StationPane>
-    </div>
+    </LoadingStatus>
   );
 }
 

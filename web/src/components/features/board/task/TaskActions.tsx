@@ -1,6 +1,7 @@
-import { Link, MoreHorizontal, Trash } from 'lucide-react';
+import { Link, MoreHorizontal, RotateCcw, Trash } from 'lucide-react';
 import { useState } from 'react';
 
+import { StartOverDialog } from '@/components/features/runs/StartOverDialog';
 import { ShortcutKeys } from '@/components/shared/shortcut/ShortcutKeys';
 import { Button } from '@/components/ui/button';
 import {
@@ -21,10 +22,17 @@ import {
 import { useCommands } from '@/hooks/useCommands';
 import { copyLink } from '@/lib/copy-link';
 
+type StartsOver = {
+  teamId: string;
+  taskId: string;
+  station: string;
+};
+
 type TaskActionsProps = {
   title: string;
   href: string;
   running: boolean;
+  startsOver?: StartsOver | null;
   onDelete: () => void;
 };
 
@@ -32,9 +40,11 @@ export function TaskActions({
   title,
   href,
   running,
+  startsOver = null,
   onDelete,
 }: TaskActionsProps) {
   const [confirming, setConfirming] = useState(false);
+  const [startingOver, setStartingOver] = useState(false);
   useCommands([{ id: 'task.delete', run: () => setConfirming(true) }]);
 
   return (
@@ -52,6 +62,16 @@ export function TaskActions({
             <Link className="size-3.5" aria-hidden />
             Copy link
           </DropdownMenuItem>
+
+          {startsOver && (
+            <DropdownMenuItem
+              closeOnClick
+              onClick={() => setStartingOver(true)}
+            >
+              <RotateCcw className="size-3.5" aria-hidden />
+              Start over
+            </DropdownMenuItem>
+          )}
 
           <DropdownMenuSeparator />
 
@@ -89,6 +109,16 @@ export function TaskActions({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {startsOver && (
+        <StartOverDialog
+          teamId={startsOver.teamId}
+          taskId={startsOver.taskId}
+          station={startsOver.station}
+          open={startingOver}
+          onOpenChange={setStartingOver}
+        />
+      )}
     </>
   );
 }

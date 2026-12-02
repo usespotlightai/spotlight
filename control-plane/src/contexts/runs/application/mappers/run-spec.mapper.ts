@@ -422,6 +422,13 @@ const read = (raw: unknown): RunSpec => {
     (each) => stringAt(each, 'where its harness stores settings'),
   );
 
+  const agentCommands = optionalListAt(
+    input.agentCommands,
+    'the agent commands its briefing has the agent run',
+    (each) =>
+      stringAt(each, 'the agent commands its briefing has the agent run'),
+  );
+
   const spotlightApi =
     input.spotlightApi === undefined
       ? undefined
@@ -467,6 +474,7 @@ const read = (raw: unknown): RunSpec => {
     ...(sandboxEnv ? { sandboxEnv } : {}),
     ...(harnessKeys ? { harnessKeys } : {}),
     ...(spotlightApi ? { spotlightApi } : {}),
+    ...(agentCommands ? { agentCommands } : {}),
   });
 };
 

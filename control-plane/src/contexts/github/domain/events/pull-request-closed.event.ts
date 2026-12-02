@@ -14,5 +14,7 @@ export class PullRequestClosed implements DomainEvent {
     readonly gitHubId: number | null,
     readonly merge: PullRequestMerge | null,
     readonly closedAt: Date | null,
+    // GitHub never reported the close: Spotlight found it by asking GitHub, or in the snapshot of another delivery, so nothing else read it as a happening.
+    readonly reconciled = false,
   ) {}
 }

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   blockedByNote,
   blockerCandidates,
+  configurationChangedNote,
   handMoveDenial,
   handMoveHint,
   mayLand,
@@ -43,6 +44,8 @@ const task = (
   blocks: [],
   related: [],
   blockable: false,
+  startsOver: false,
+  configurationChanged: [],
 });
 
 const board = [task('a', 'triage'), task('b', 'triage'), task('c', 'spec')];
@@ -348,5 +351,20 @@ describe('taskUrl', () => {
     expect(
       taskUrl('https://app.test', undefined, 'team_1', 'task_1', '/w/a/x'),
     ).toBe('https://app.test/w/a/x');
+  });
+});
+
+describe('configurationChangedNote', () => {
+  it('says nothing when nothing changed', () => {
+    expect(configurationChangedNote([])).toBeNull();
+  });
+
+  it('names what changed, and what answering and starting over each do', () => {
+    expect(configurationChangedNote(['image'])).toBe(
+      'The runner image changed after this run started. Answering keeps the old run.',
+    );
+    expect(configurationChangedNote(['image', 'setup', 'prompt'])).toContain(
+      'The runner image, a repository’s setup and the station’s prompt changed',
+    );
   });
 });

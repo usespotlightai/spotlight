@@ -1,8 +1,9 @@
 import { ChevronRight } from 'lucide-react';
-import { Fragment, type ReactElement } from 'react';
+import { Fragment, type ReactElement, type ReactNode, use } from 'react';
 import { Link } from 'react-router';
 
 import { InitialAvatar } from '@/components/shared/avatar/InitialAvatar';
+import { CrumbHeadingContext } from '@/components/shell/layout/crumb-heading';
 import { nonEmpty } from '@/lib/non-empty';
 import { useTabTitle } from '@/lib/tab-title';
 import { cn } from '@/lib/utils';
@@ -24,6 +25,45 @@ const fitOf = (label: string, parent: boolean) => {
   return label.length <= SHORT_LABEL ? 'shrink-0' : 'min-w-12 shrink-[10000]';
 };
 
+type CrumbLinkProps = {
+  to: string;
+  label: string;
+  className: string;
+  heading: boolean;
+  children: ReactNode;
+};
+
+const CRUMB_LINK =
+  '-mx-1.5 rounded-md px-1.5 py-0.5 outline-none transition-colors hover:bg-accent';
+
+function CrumbLink({
+  to,
+  label,
+  className,
+  heading,
+  children,
+}: CrumbLinkProps) {
+  if (!heading) {
+    return (
+      <Link to={to} title={label} className={cn(className, CRUMB_LINK)}>
+        {children}
+      </Link>
+    );
+  }
+
+  return (
+    <h1 className={className}>
+      <Link
+        to={to}
+        title={label}
+        className={cn('flex min-w-0 items-center gap-1.5', CRUMB_LINK)}
+      >
+        {children}
+      </Link>
+    </h1>
+  );
+}
+
 type BreadcrumbsProps = {
   segments: readonly BreadcrumbSegment[];
   namesTab?: boolean;
@@ -34,6 +74,7 @@ export function Breadcrumbs({
   namesTab = true,
 }: BreadcrumbsProps): ReactElement[] {
   useTabTitle(namesTab ? segments.at(-1)?.label : undefined);
+  const heading = use(CrumbHeadingContext);
 
   const last = segments.length - 1;
 
@@ -74,16 +115,18 @@ export function Breadcrumbs({
         )}
 
         {nonEmpty(to) ? (
-          <Link
+          <CrumbLink
             to={to}
-            title={label}
-            className={cn(
-              crumb,
-              '-mx-1.5 rounded-md px-1.5 py-0.5 outline-none transition-colors hover:bg-accent',
-            )}
+            label={label}
+            className={crumb}
+            heading={heading && index === last}
           >
             {content}
-          </Link>
+          </CrumbLink>
+        ) : heading && index === last ? (
+          <h1 title={label} className={crumb}>
+            {content}
+          </h1>
         ) : (
           <span title={label} className={crumb}>
             {content}
