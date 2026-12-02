@@ -127,6 +127,17 @@ describe('the mock inbox', () => {
     );
   });
 
+  it('names the person who moved a task in its conversation', async () => {
+    const disk = await itemIn('task_disk:0');
+    const notes = disk?.kind === 'task' ? disk.notes : [];
+
+    expect(notes.find((each) => each.move !== null)?.move).toEqual({
+      station: 'Resolved',
+      by: 'person',
+      person: { id: 'user_4', name: 'Tom Becker', image: null },
+    });
+  });
+
   it('answers a question, and its pending review is answered', async () => {
     await answerInboxItem({
       path: { slug: SLUG, itemId: 'task_rate_limits:0' },

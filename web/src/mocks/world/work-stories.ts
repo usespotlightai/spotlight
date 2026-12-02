@@ -35,6 +35,7 @@ export type NoteScript = {
   readonly minutesAfterEnd?: number;
   readonly minutesIn?: number;
   readonly suggestsClosing?: boolean;
+  readonly move?: NoteResponseDto['move'];
 };
 
 export type RunStory = {
@@ -838,6 +839,12 @@ export const RUN_STORIES: Record<string, RunStory> = {
         'The eu-west-1 workers log at `info` again and the disk is at 38%. Should I also add a disk alert at 80%?',
       ),
       answered(TOM, 'Yes, add the alert. Thanks.', 25),
+      {
+        kind: 'passed',
+        minutesAfterEnd: 40,
+        body: 'Moved to Resolved. The person who moved it gave this reason:\n\nThe disk alert is in place.',
+        move: { station: 'Resolved', by: 'person', person: TOM },
+      },
     ],
     output: 'Logging back at info; disk at 38%.',
   },
