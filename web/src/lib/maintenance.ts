@@ -283,10 +283,26 @@ export const fixOf = (pattern: Pattern): string | null => {
   return `${since}. ${comparedWithBefore(pattern.fix)}.`;
 };
 
-export const historyCheckOf = (pattern: Pattern): string | null =>
-  pattern.source !== 'corrections' || pattern.historyCheck === null
-    ? null
-    : `${pattern.historyCheck.caught} caught, ${pattern.historyCheck.missed} missed, ${pattern.historyCheck.tooWide} too wide`;
+export const historyCheckOf = (pattern: Pattern): string | null => {
+  if (pattern.source !== 'corrections' || pattern.historyCheck === null) {
+    return null;
+  }
+
+  const { caught, missed, tooWide, notCheckable } = pattern.historyCheck;
+
+  if (caught + missed + tooWide === 0) {
+    const counted =
+      notCheckable === 0 ? '' : ` (${notCheckable} not checkable)`;
+
+    return `No correction could be checked${counted}. This does not show that the fix works.`;
+  }
+
+  const checked = `${caught} caught, ${missed} missed, ${tooWide} too wide`;
+
+  return notCheckable === 0
+    ? checked
+    : `${checked}, ${notCheckable} not checkable`;
+};
 
 export const closedOf = (line: LineMaintenance): string =>
   `${line.measures.closed} closed without a merge`;

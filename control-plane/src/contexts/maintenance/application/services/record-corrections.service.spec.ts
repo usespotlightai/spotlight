@@ -60,7 +60,7 @@ const recording = (
     task?: boolean;
     repositories?: readonly string[];
     trigger?: RunTrigger;
-    passedNote?: string | null;
+    handoverNote?: string | null;
   } = {},
 ) => {
   const added: Correction[] = [];
@@ -94,16 +94,17 @@ const recording = (
               },
             ]),
         ),
-      passedNote: async () =>
-        over.passedNote === null
-          ? null
-          : {
+      handoverNotes: async (runIds) =>
+        over.handoverNote === null
+          ? []
+          : runIds.map((runId) => ({
+              runId,
               position: 4,
               text:
-                over.passedNote ??
+                over.handoverNote ??
                 'medium: the endpoint has no tests, though SPEC.md asks for them',
               at: AT,
-            },
+            })),
     }),
     partial<PeoplePort>({}),
     partial<LinesPort>({
@@ -311,7 +312,7 @@ describe('recording what a reviewing agent sent back as a correction', () => {
   });
 
   it('leaves out a send-back with no note', async () => {
-    const { service, added } = recording({ passedNote: '  ' });
+    const { service, added } = recording({ handoverNote: '  ' });
 
     await service.passed(SENT_BACK);
 
