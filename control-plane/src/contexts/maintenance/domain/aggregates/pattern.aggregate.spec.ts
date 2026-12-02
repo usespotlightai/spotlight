@@ -90,10 +90,11 @@ describe('a pattern from corrections', () => {
     expect(kinds(ready)).toEqual(['pattern.surfaced']);
   });
 
-  it('has surfaced to the team once it stops only watching, and stays so', () => {
-    expect(started().hasSurfaced).toBe(false);
-    expect(surfaced().hasSurfaced).toBe(true);
-    expect(surfaced().filed(TASK_ROUTE, NOW).hasSurfaced).toBe(true);
+  it('is listed once it stops watching', () => {
+    expect(started().isListed).toBe(false);
+    expect(surfaced().isListed).toBe(true);
+    expect(surfaced().filed(TASK_ROUTE, NOW).isListed).toBe(true);
+    expect(surfaced().dismissed(UserId.of('user_1'), NOW).isListed).toBe(true);
   });
 
   it('does not count corrections older than its window', () => {
@@ -1672,6 +1673,7 @@ describe('a pattern about a memory', () => {
     const held = shown.heldBy({ kind: 'reviewing' }, at(1));
 
     expect(held).toMatchObject({ state: 'watching', surfacedAt: null });
+    expect(held.isListed).toBe(false);
     expect(held.pullEvents()).toMatchObject([
       { kind: 'pattern.settled', state: 'held' },
     ]);

@@ -18,7 +18,7 @@ const matchOf = (pattern: Pattern): PatternMatchDto => ({
   state: pattern.state,
 });
 
-// The patterns of a team the team was shown, whose summary holds each word of a search,
+// The listed patterns of a team whose summary holds each word of a search,
 // the latest seen first.
 export class SearchTeamPatternsHandler implements QueryHandlerPort<
   SearchTeamPatternsQuery,
@@ -42,7 +42,7 @@ export class SearchTeamPatternsHandler implements QueryHandlerPort<
         .filter(
           (each) =>
             each.workspaceId.equals(viewer.workspaceId) &&
-            each.hasSurfaced &&
+            each.isListed &&
             search.foundIn(each.summary),
         )
         .sort((a, b) => b.lastSeenAt.getTime() - a.lastSeenAt.getTime())
