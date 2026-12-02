@@ -1,0 +1,186 @@
+package prepare
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/shell"
+)
+
+// Past has a replay's checkouts work against their remote as it was when the replayed run started: a local bare
+// copy that the run fetches from and pushes to, while the real remote never sees the replay.
+type Past struct {
+	// At is when the replayed run started. When zero, the commit a checkout starts from tells.
+	At time.Time
+	// Root holds the copies, outside the workspace.
+	Root string
+	// Via is the remote of the git proxy. Only checkouts fetched through it get a copy.
+	Via string
+	// Serve has the proxy answer the checkout at path from the copy at bare.
+	Serve func(path, bare string)
+}
+
+func (p *Past) covers(checkout protocol.Checkout) bool {
+	return p != nil && p.Via != "" && strings.HasPrefix(checkout.Remote, p.Via+"/")
+}
+
+const kept = "refs/spotlight/kept/"
+
+// copyPast clones the remote as it is now into a bare copy, puts its branches and tags back where they were at
+// Past.At, and has the proxy serve that copy as the checkout's remote.
+func (o Options) copyPast(ctx context.Context, tree repository, checkout protocol.Checkout, restored bool, out *output) error {
+	bare := filepath.Join(o.Past.Root, checkout.Path+".git")
+	if err := os.MkdirAll(filepath.Dir(bare), 0o755); err != nil {
+		return fmt.Errorf("make room for the remote of %s: %w", checkout.Path, err)
+	}
+
+	var extra []string
+	if mirror := filepath.Join(o.Mirrors, checkout.Path+".git"); o.Mirrors != "" && exists(mirror) {
+		extra = []string{"--reference-if-able", mirror, "--dissociate"}
+	}
+	args := append(append([]string{"clone", "--quiet", "--bare"}, extra...), checkout.Remote, bare)
+	if output, err := retried(ctx, "git clone "+checkout.Path, out, func() (string, error) {
+		return shell.Run(ctx, shell.Command{Env: map[string]string{"GIT_TERMINAL_PROMPT": "0"}, Name: "git", Args: args})
+	}); err != nil {
+		return fmt.Errorf("copy the remote of %s: %w: %s", checkout.Path, err, shell.Tail(output))
+	}
+
+	past := repository{ctx: ctx, tree: bare, path: checkout.Path, out: out}
+	if checkout.Ref != "" && !past.has(checkout.Ref+"^{commit}") && !(restored && tree.has(checkout.Ref+"^{commit}")) {
+		_ = past.git("fetch", "--quiet", checkout.Remote, checkout.Ref)
+	}
+	if restored {
+		if err := past.git("fetch", "--quiet", "--no-tags", tree.tree, "+refs/remotes/origin/*:"+kept+"*"); err != nil {
+			return err
+		}
+	}
+
+	at := o.Past.At
+	if at.IsZero() {
+		started, err := tree.output("log", "-1", "--format=%cI", checkout.Ref)
+		if err != nil {
+			started, err = past.output("log", "-1", "--format=%cI", checkout.Ref)
+		}
+		if err != nil {
+			return fmt.Errorf("tell when the replayed run of %s started: %w", checkout.Path, err)
+		}
+		if at, err = time.Parse(time.RFC3339, started); err != nil {
+			return fmt.Errorf("tell when the replayed run of %s started: %w", checkout.Path, err)
+		}
+	}
+
+	head, err := rewind(past, at)
+	if err != nil {
+		return err
+	}
+	if err := past.git("config", "uploadpack.allowAnySHA1InWant", "true"); err != nil {
+		return err
+	}
+
+	o.Past.Serve(checkout.Path, bare)
+	out.add("serving the remote of %s as it was at %s, %s", checkout.Path, at.UTC().Format(time.RFC3339), head)
+	return nil
+}
+
+// rewind puts each branch where it was at the time: the last commit its first-parent history had by then, or the
+// branch as the restored checkout last fetched it, whichever came later. A branch holding nothing of its own then
+// is left out, as is a tag made after.
+func rewind(past repository, at time.Time) (string, error) {
+	until := "--until=" + at.UTC().Format(time.RFC3339)
+	asOf := func(ref string) string {
+		commit, _ := past.output("rev-list", "-1", "--first-parent", until, ref)
+		return commit
+	}
+
+	defaultBranch, _ := past.output("symbolic-ref", "--quiet", "--short", "HEAD")
+	defaultAt := ""
+	if defaultBranch != "" {
+		defaultAt = asOf("refs/heads/" + defaultBranch)
+	}
+
+	listed, err := past.output("for-each-ref", "--format=%(refname)", "refs/heads", kept)
+	if err != nil {
+		return "", err
+	}
+	branches := map[string]bool{}
+	for _, ref := range strings.Fields(listed) {
+		if name, ok := strings.CutPrefix(ref, kept); ok && name != "HEAD" {
+			branches[name] = true
+		} else if name, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
+			branches[name] = true
+		}
+	}
+
+	for name := range branches {
+		then := ""
+		if past.has("refs/heads/" + name) {
+			then = asOf("refs/heads/" + name)
+		}
+		if then != "" && name != defaultBranch && defaultAt != "" && past.contains(then, defaultAt) {
+			then = ""
+		}
+		if fetched, _ := past.output("rev-parse", "--verify", "--quiet", kept+name+"^{commit}"); fetched != "" {
+			then = later(past, fetched, then)
+		}
+
+		if then == "" {
+			err = past.git("update-ref", "-d", "refs/heads/"+name)
+		} else {
+			err = past.git("update-ref", "refs/heads/"+name, then)
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+
+	tags, err := past.output("for-each-ref", "--format=%(refname) %(taggerdate:unix) %(committerdate:unix)", "refs/tags", kept)
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(tags, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		made := int64(-1)
+		if len(fields) > 1 {
+			made, _ = strconv.ParseInt(fields[1], 10, 64)
+		}
+		if strings.HasPrefix(fields[0], kept) || made < 0 || made > at.Unix() {
+			if err := past.git("update-ref", "-d", fields[0]); err != nil {
+				return "", err
+			}
+		}
+	}
+
+	if defaultBranch == "" || !past.has("refs/heads/"+defaultBranch) {
+		return "with no default branch", nil
+	}
+	short, _ := past.output("rev-parse", "--short", "refs/heads/"+defaultBranch)
+	return fmt.Sprintf("%s at %s", defaultBranch, short), nil
+}
+
+func later(past repository, fetched, then string) string {
+	switch {
+	case then == "" || then == fetched || past.contains(then, fetched):
+		return fetched
+	case past.contains(fetched, then):
+		return then
+	}
+	if committed(past, fetched) >= committed(past, then) {
+		return fetched
+	}
+	return then
+}
+
+func committed(past repository, commit string) int64 {
+	at, _ := past.output("log", "-1", "--format=%ct", commit)
+	seconds, _ := strconv.ParseInt(at, 10, 64)
+	return seconds
+}

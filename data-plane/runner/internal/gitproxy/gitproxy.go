@@ -20,6 +20,7 @@ type Serving struct {
 	listener net.Listener
 	server   *http.Server
 	frozen   *atomic.Bool
+	local    *localRepositories
 }
 
 func Serve(controlPlane, token, subject, workspace string, fetchOnly bool, transport http.RoundTripper) (*Serving, error) {
@@ -35,15 +36,17 @@ func Serve(controlPlane, token, subject, workspace string, fetchOnly bool, trans
 
 	prefix := "/" + subject + "/"
 	frozen := &atomic.Bool{}
+	local := &localRepositories{}
 
 	served := &Serving{
 		Remote:   fmt.Sprintf("http://%s/%s", listener.Addr().String(), subject),
 		listener: listener,
 		server: &http.Server{
-			Handler:           forwarding(base, token, prefix, workspace, fetchOnly, frozen, transport),
+			Handler:           forwarding(base, token, prefix, workspace, fetchOnly, frozen, local, transport),
 			ReadHeaderTimeout: 30 * time.Second,
 		},
 		frozen: frozen,
+		local:  local,
 	}
 
 	go func() {
@@ -53,7 +56,7 @@ func Serve(controlPlane, token, subject, workspace string, fetchOnly bool, trans
 	return served, nil
 }
 
-// Freeze refuses every later fetch and push, so the remote stays as the checkouts last saw it.
+// Freeze refuses every later fetch and push it would forward; repositories it serves locally still answer.
 func (s *Serving) Freeze() {
 	if s != nil {
 		s.frozen.Store(true)
@@ -82,13 +85,19 @@ func pushes(r *http.Request) bool {
 }
 
 func forwarding(
-	base *url.URL, token, prefix, workspace string, fetchOnly bool, frozen *atomic.Bool, transport http.RoundTripper,
+	base *url.URL, token, prefix, workspace string, fetchOnly bool, frozen *atomic.Bool, local *localRepositories,
+	transport http.RoundTripper,
 ) http.Handler {
 	client := &http.Client{Transport: transport}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, prefix) {
 			http.NotFound(w, r)
+			return
+		}
+
+		if bare, service, advertises, ok := localRequest(local, r, prefix); ok {
+			serveLocally(w, r, bare, service, advertises)
 			return
 		}
 

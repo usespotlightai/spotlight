@@ -1,0 +1,202 @@
+package prepare_test
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"net/http"
+	"net/http/cgi"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/gitproxy"
+	"usespotlight.ai/data-plane/runner/internal/prepare"
+)
+
+func dated(t *testing.T, dir string, at time.Time, args ...string) string {
+	t.Helper()
+
+	date := at.UTC().Format(time.RFC3339)
+	command := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	command.Env = append(os.Environ(),
+		"GIT_AUTHOR_NAME=Someone", "GIT_AUTHOR_EMAIL=someone@example.com", "GIT_AUTHOR_DATE="+date,
+		"GIT_COMMITTER_NAME=Someone", "GIT_COMMITTER_EMAIL=someone@example.com", "GIT_COMMITTER_DATE="+date,
+	)
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, output)
+	}
+	return strings.TrimSpace(string(output))
+}
+
+func (f fixture) commitAt(t *testing.T, at time.Time, name string) string {
+	t.Helper()
+
+	write(t, filepath.Join(f.origin, name), name+"\n")
+	git(t, f.origin, "add", "--all")
+	dated(t, f.origin, at, "commit", "--quiet", "--message", name)
+	return git(t, f.origin, "rev-parse", "HEAD")
+}
+
+// throughProxy serves the fixture's origin as the control plane would, behind the runner's git proxy.
+func (f fixture) throughProxy(t *testing.T, at time.Time) (protocol.Checkout, prepare.Options) {
+	t.Helper()
+
+	gitPath, _ := exec.LookPath("git")
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "run_1", "acme"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(f.origin, filepath.Join(root, "run_1", "acme", "api")); err != nil {
+		t.Fatal(err)
+	}
+	backend := &cgi.Handler{
+		Path: gitPath,
+		Args: []string{"http-backend"},
+		Root: "/api/git",
+		Env:  []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1"},
+	}
+	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		r.ContentLength = int64(len(body))
+		r.TransferEncoding = nil
+		backend.ServeHTTP(w, r)
+	}))
+	t.Cleanup(control.Close)
+
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", true, nil)
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	t.Cleanup(func() { _ = served.Close() })
+
+	options := f.options()
+	options.Frozen = true
+	options.Past = &prepare.Past{At: at, Root: t.TempDir(), Via: served.Remote, Serve: served.ServeLocally}
+	return protocol.Checkout{Remote: served.Remote + "/acme/api", Path: "acme/api"}, options
+}
+
+func TestAReplayWorksAgainstItsRemoteAsItWasWhenTheReplayedRunStarted(t *testing.T) {
+	f := setUp(t)
+	now := time.Now()
+	started := now.Add(2 * time.Hour)
+
+	git(t, f.origin, "switch", "--quiet", "-c", "spotlight/task-1")
+	task := f.commitAt(t, now.Add(10*time.Minute), "task.md")
+	git(t, f.origin, "switch", "--quiet", "main")
+	if _, err := prepared(context.Background(), []protocol.Checkout{f.checkout("spotlight/task-1")}, f.options()); err != nil {
+		t.Fatal(err)
+	}
+
+	mergedBefore := f.commitAt(t, now.Add(time.Hour), "before.md")
+	git(t, f.origin, "tag", "v1")
+	mergedAfter := f.commitAt(t, now.Add(3*time.Hour), "after.md")
+	dated(t, f.origin, now.Add(3*time.Hour), "tag", "--annotate", "--message", "later", "v2")
+	git(t, f.origin, "branch", "spotlight/later")
+	git(t, f.origin, "branch", "spotlight/plain", mergedBefore)
+	git(t, f.origin, "switch", "--quiet", "spotlight/task-1")
+	dated(t, f.origin, now.Add(3*time.Hour), "rebase", "--quiet", "main")
+	rebased := git(t, f.origin, "rev-parse", "HEAD")
+	git(t, f.origin, "switch", "--quiet", "main")
+
+	replayed, options := f.throughProxy(t, started)
+	replayed.Ref = task
+	if output, err := prepared(context.Background(), []protocol.Checkout{replayed}, options); err != nil {
+		t.Fatalf("prepare: %v\n%s", err, output)
+	}
+
+	if got := git(t, f.tree(), "rev-parse", "origin/main"); got != mergedBefore {
+		t.Errorf("origin/main is at %s, want what was merged before the run started, %s", got, mergedBefore)
+	}
+	if got := git(t, f.tree(), "rev-parse", "origin/spotlight/task-1"); got != task {
+		t.Errorf("the task's branch is at %s, want it as the run started, %s", got, task)
+	}
+	refs := git(t, f.tree(), "for-each-ref", "--format=%(refname)")
+	for _, later := range []string{"spotlight/later", "spotlight/plain", "refs/tags/v2"} {
+		if strings.Contains(refs, later) {
+			t.Errorf("%s shows, made after the run started:\n%s", later, refs)
+		}
+	}
+	if !strings.Contains(refs, "refs/tags/v1") {
+		t.Errorf("the tag made before the run started is gone:\n%s", refs)
+	}
+
+	git(t, f.tree(), "fetch", "--quiet", "origin")
+	git(t, f.tree(), "rebase", "--quiet", "origin/main")
+	git(t, f.tree(), "push", "--quiet", "--force-with-lease", "origin", "HEAD:spotlight/task-1")
+	if got, want := git(t, f.tree(), "ls-remote", "origin", "refs/heads/spotlight/task-1"), git(t, f.tree(), "rev-parse", "HEAD"); !strings.HasPrefix(got, want) {
+		t.Errorf("the remote's task branch is %q, want the pushed %s", got, want)
+	}
+	if got := git(t, f.origin, "rev-parse", "spotlight/task-1"); got != rebased {
+		t.Errorf("the push reached the real remote: its task branch is %s, want %s", got, rebased)
+	}
+	if exec.Command("git", "-C", f.tree(), "cat-file", "-e", mergedAfter).Run() == nil {
+		t.Errorf("the checkout holds %s, merged after the run started", mergedAfter)
+	}
+
+	// A commit named by its sha, as maintenance check fetches a correction, still comes from the copy.
+	git(t, f.tree(), "fetch", "--quiet", "origin", mergedAfter)
+	if output, err := exec.Command("git", "-C", f.tree(), "fetch", "origin", strings.Repeat("ab", 20)).CombinedOutput(); err == nil ||
+		!strings.Contains(string(output), "not our ref") {
+		t.Errorf("fetching an unknown commit: %v\n%s", err, output)
+	}
+}
+
+func TestAReplayClonesItsRemoteAsItWasAndStartsFromACommitNoBranchHoldsNow(t *testing.T) {
+	f := setUp(t)
+	now := time.Now()
+
+	git(t, f.origin, "switch", "--quiet", "-c", "spotlight/task-1")
+	task := f.commitAt(t, now.Add(10*time.Minute), "task.md")
+	git(t, f.origin, "switch", "--quiet", "main")
+	mergedBefore := f.commitAt(t, now.Add(time.Hour), "before.md")
+	mergedAfter := f.commitAt(t, now.Add(3*time.Hour), "after.md")
+	git(t, f.origin, "switch", "--quiet", "spotlight/task-1")
+	dated(t, f.origin, now.Add(3*time.Hour), "rebase", "--quiet", "main")
+	git(t, f.origin, "switch", "--quiet", "main")
+	git(t, f.origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+
+	replayed, options := f.throughProxy(t, now.Add(2*time.Hour))
+	replayed.Ref = task
+	output, err := prepared(context.Background(), []protocol.Checkout{replayed}, options)
+	if err != nil {
+		t.Fatalf("prepare: %v\n%s", err, output)
+	}
+
+	if got := git(t, f.tree(), "rev-parse", "HEAD"); got != task {
+		t.Errorf("started at %s, want %s", got, task)
+	}
+	if got := git(t, f.tree(), "rev-parse", "origin/main"); got != mergedBefore {
+		t.Errorf("origin/main is at %s, want %s", got, mergedBefore)
+	}
+	if exec.Command("git", "-C", f.tree(), "cat-file", "-e", mergedAfter).Run() == nil {
+		t.Errorf("the clone holds %s, merged after the run started", mergedAfter)
+	}
+	if !strings.Contains(output, "as it was at") {
+		t.Errorf("output %q, want it to say which remote it serves", output)
+	}
+}
+
+func TestAReplayWithoutItsStartTakesItFromTheCommitItStartsFrom(t *testing.T) {
+	f := setUp(t)
+	now := time.Now()
+	start := f.commitAt(t, now.Add(time.Hour), "start.md")
+	f.commitAt(t, now.Add(3*time.Hour), "after.md")
+
+	replayed, options := f.throughProxy(t, time.Time{})
+	replayed.Ref = start
+	if output, err := prepared(context.Background(), []protocol.Checkout{replayed}, options); err != nil {
+		t.Fatalf("prepare: %v\n%s", err, output)
+	}
+
+	if got := git(t, f.tree(), "rev-parse", "origin/main"); got != start {
+		t.Errorf("origin/main is at %s, want the commit the replay starts from, %s", got, start)
+	}
+}

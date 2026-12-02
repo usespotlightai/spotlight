@@ -48,6 +48,8 @@ export type TrialOrdering =
       readonly checkouts: readonly TrialCheckout[];
       readonly movesOnAfter: readonly string[];
       readonly blockedTools: readonly string[];
+      /** When the run the trial replays started: the trial works against its remotes as they were then. */
+      readonly asOf: Date | null;
     }
   | {
       readonly outcome: 'untrialable';
