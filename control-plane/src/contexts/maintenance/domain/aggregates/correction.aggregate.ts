@@ -187,14 +187,19 @@ export class Correction {
 
   // Whether the run it corrects needed a person to step in. Every source but
   // a message does: a send-back, a hold, a review comment, a push over the
-  // agent's work, a revert. A message does too, unless its classification
-  // found it corrects no mistake: it answers a question, asks for something
-  // new, or thanks the agent. A message not yet classified still counts.
+  // agent's work, a revert. A message does only once its classification found
+  // it corrects a mistake: until then it may be a thanks or a question, and
+  // counting it would let a finding appear and vanish between passes.
+  // Classification follows within minutes, so a real correction counts on the
+  // next pass.
   get faultsItsRun(): boolean {
-    return (
-      this.s.source !== 'message' ||
-      this.s.classification?.verdict !== NOT_A_PATTERN.verdict
-    );
+    if (this.s.source !== 'message') {
+      return true;
+    }
+
+    const verdict = this.s.classification?.verdict;
+
+    return verdict !== undefined && verdict !== NOT_A_PATTERN.verdict;
   }
 
   as(source: 'sent-back' | 'held'): Correction {

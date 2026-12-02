@@ -1,6 +1,9 @@
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { CorrectedRuns } from '@maintenance/domain/value-objects/corrected-runs.vo';
-import { NOT_A_PATTERN } from '@maintenance/domain/value-objects/correction-classification.vo';
+import {
+  NOT_A_PATTERN,
+  patternClassification,
+} from '@maintenance/domain/value-objects/correction-classification.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -29,10 +32,17 @@ const correction = (run: string, source: 'message' | 'sent-back') =>
     at: new Date('2026-12-02T11:53:56.000Z'),
   });
 
+const MISTAKE = patternClassification({
+  key: 'missing-api-section',
+  summary: 'Glossary entries leave out the API section.',
+  type: 'station',
+});
+
 describe('the runs a person corrected', () => {
-  it('holds the runs its corrections fault, and none of the runs only thanked or asked', () => {
+  it('holds the runs its corrections fault, and none of the runs only thanked, asked, or not yet classified', () => {
     const corrected = CorrectedRuns.of([
-      correction('run_slo', 'message'),
+      correction('run_slo', 'message').classifiedAs(MISTAKE),
+      correction('run_new', 'message'),
       correction('run_probe', 'message').classifiedAs(NOT_A_PATTERN),
       correction('run_sla', 'sent-back').classifiedAs(NOT_A_PATTERN),
     ]);
@@ -40,13 +50,14 @@ describe('the runs a person corrected', () => {
     expect(corrected.has(RunId.of('run_slo'))).toBe(true);
     expect(corrected.has(RunId.of('run_sla'))).toBe(true);
     expect(corrected.has(RunId.of('run_probe'))).toBe(false);
+    expect(corrected.has(RunId.of('run_new'))).toBe(false);
     expect(CorrectedRuns.NONE.has(RunId.of('run_slo'))).toBe(false);
   });
 
   it('joins the runs of two reads', () => {
-    const joined = CorrectedRuns.of([correction('run_slo', 'message')]).with(
-      CorrectedRuns.of([correction('run_old', 'sent-back')]),
-    );
+    const joined = CorrectedRuns.of([
+      correction('run_slo', 'message').classifiedAs(MISTAKE),
+    ]).with(CorrectedRuns.of([correction('run_old', 'sent-back')]));
 
     expect(joined.has(RunId.of('run_slo'))).toBe(true);
     expect(joined.has(RunId.of('run_old'))).toBe(true);

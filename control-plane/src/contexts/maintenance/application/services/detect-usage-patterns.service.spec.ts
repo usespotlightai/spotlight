@@ -42,6 +42,7 @@ import {
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import { patternClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import type {
   RunIdentity,
@@ -1882,7 +1883,13 @@ describe('detecting memories with no effect', () => {
           notePosition: 1,
           author: null,
           at: each.beganAt,
-        }),
+        }).classifiedAs(
+          patternClassification({
+            key: 'section-left-out',
+            summary: 'The section is left out.',
+            type: 'station',
+          }),
+        ),
       );
     const unseen = new Patterns();
 

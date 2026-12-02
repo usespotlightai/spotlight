@@ -57,6 +57,7 @@ import {
   ineffectiveMemorySettling,
   memoriesBriefingRuns,
   memoryHoldOf,
+  type RunsBefore,
   runsBeforeOf,
 } from '@maintenance/domain/services/usage-detectors/ineffective-memory';
 import {
@@ -1098,35 +1099,57 @@ export class DetectUsagePatterns implements PendingJobsPort {
       return [];
     }
 
-    const corrected = await this.correctedRunsOf(runs);
-    const findings: UsageFinding[] = [];
+    // Memories approved at the same time on the same setups want the same
+    // earlier runs: read each such set once, and the corrections of all of
+    // them in one query, rather than two queries per memory.
+    const wants = new Map<string, RunsBefore>();
+    const wantOf = new Map<UsageMemory, string>();
 
     for (const memory of memories) {
       const wanted = runsBeforeOf(memory, runs);
-      const before =
-        wanted && wanted.setups.length > 0
-          ? await this.runs.lastBefore(
-              {
-                workspaceId: line.workspaceId,
-                teamId: line.teamId,
-                stationId: station.id,
-              },
-              {
-                count: INEFFECTIVE_MEMORY_BEFORE_RUNS,
-                kept: 'any',
-                ...wanted,
-              },
-            )
-          : [];
+
+      if (wanted && wanted.setups.length > 0) {
+        const key = [
+          wanted.from.toISOString(),
+          wanted.before.toISOString(),
+          ...[...wanted.setups].sort(),
+        ].join('|');
+
+        wants.set(key, wanted);
+        wantOf.set(memory, key);
+      }
+    }
+
+    const earlier = new Map<string, readonly UsageRun[]>();
+
+    for (const [key, wanted] of wants) {
+      earlier.set(
+        key,
+        await this.runs.lastBefore(
+          {
+            workspaceId: line.workspaceId,
+            teamId: line.teamId,
+            stationId: station.id,
+          },
+          { count: INEFFECTIVE_MEMORY_BEFORE_RUNS, kept: 'any', ...wanted },
+        ),
+      );
+    }
+
+    const corrected = await this.correctedRunsOf([
+      ...runs,
+      ...[...earlier.values()].flat(),
+    ]);
+    const findings: UsageFinding[] = [];
+
+    for (const memory of memories) {
+      const key = wantOf.get(memory);
       const finding = ineffectiveMemoryFinding({
         station,
         memory,
         runs,
-        before,
-        corrected:
-          before.length === 0
-            ? corrected
-            : corrected.with(await this.correctedRunsOf(before)),
+        before: key === undefined ? [] : (earlier.get(key) ?? []),
+        corrected,
       });
 
       if (finding) {

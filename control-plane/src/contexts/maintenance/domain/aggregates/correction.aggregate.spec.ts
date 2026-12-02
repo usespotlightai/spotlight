@@ -108,18 +108,19 @@ describe('a correction', () => {
     );
   });
 
-  it('faults its run unless it is a message found to correct no mistake', () => {
+  it('faults its run unless it is a message not yet found to correct a mistake', () => {
     const pattern = patternClassification({
       key: 'missing-api-section',
       summary: 'Glossary entries leave out the API section.',
       type: 'station',
     });
 
-    expect(noted().faultsItsRun).toBe(true);
+    expect(noted().faultsItsRun).toBe(false);
     expect(noted().classifiedAs(pattern).faultsItsRun).toBe(true);
     expect(noted().classifiedAs(NOT_A_PATTERN).faultsItsRun).toBe(false);
 
     for (const source of ['sent-back', 'held', 'review-comment'] as const) {
+      expect(noted({ source }).faultsItsRun).toBe(true);
       expect(noted({ source }).classifiedAs(NOT_A_PATTERN).faultsItsRun).toBe(
         true,
       );

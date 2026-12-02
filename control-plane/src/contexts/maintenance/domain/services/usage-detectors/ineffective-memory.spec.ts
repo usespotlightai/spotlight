@@ -715,8 +715,13 @@ describe('judging a memory on runs a person corrected', () => {
       before: [BEFORE],
       corrected: CorrectedRuns.of(corrections),
     });
+  const ASKED_FOR_CHANGES = patternClassification({
+    key: 'glossary-asked-for-changes',
+    summary: 'Glossary entries need another pass before they are accepted.',
+    type: 'station',
+  });
   const sentBack = (
-    asked: CorrectionClassification | null = null,
+    asked: CorrectionClassification | null = ASKED_FOR_CHANGES,
   ): Correction[] => [
     ...ACRONYMS.map((each) =>
       correctionOf(
