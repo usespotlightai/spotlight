@@ -314,6 +314,8 @@ function notedOf(text: string): JudgedRun {
       },
     ],
     hunks: [],
+    taskBranch: null,
+    baseBranch: null,
     blockedTools: [],
     handover: null,
   };
