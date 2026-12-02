@@ -39,6 +39,7 @@ export interface AttemptReading {
   readonly metered: ModelUsage;
   readonly calls: readonly CalledStep[];
   readonly usageUnreadable: boolean;
+  readonly contextOverflowed: boolean;
 }
 
 const latestSessions = (
@@ -141,6 +142,8 @@ export interface UsageMeasures {
   readonly changedLines: number;
   readonly contextTokens: number | null;
   readonly contextWindow: number | null;
+  // A turn failed because the conversation no longer fit the context window. The context reading is from before the overflow, so it understates how full the context got.
+  readonly contextOverflowed: boolean;
   readonly harnessCost: Money | null;
   readonly spentCosts: readonly Money[];
   readonly unpricedCalls: number;
@@ -170,6 +173,7 @@ const derivedFrom = (
     ),
     contextTokens: latest?.used ?? null,
     contextWindow: latest?.size ?? null,
+    contextOverflowed: readings.some((reading) => reading.contextOverflowed),
     harnessCost: harnessCostOf(latest, latestSessions(every)),
     spentCosts: spend.spentCosts,
     unpricedCalls: spend.unpricedCalls,
@@ -193,6 +197,7 @@ export class MeasuredRunUsage implements UsageMeasures {
   readonly changedLines: number;
   readonly contextTokens: number | null;
   readonly contextWindow: number | null;
+  readonly contextOverflowed: boolean;
   readonly harnessCost: Money | null;
   readonly spentCosts: readonly Money[];
   readonly unpricedCalls: number;
@@ -207,6 +212,7 @@ export class MeasuredRunUsage implements UsageMeasures {
     this.changedLines = usage.changedLines;
     this.contextTokens = usage.contextTokens;
     this.contextWindow = usage.contextWindow;
+    this.contextOverflowed = usage.contextOverflowed;
     this.harnessCost = usage.harnessCost;
     this.spentCosts = usage.spentCosts;
     this.unpricedCalls = usage.unpricedCalls;

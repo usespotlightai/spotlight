@@ -147,6 +147,10 @@ export const task = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    agentCommands: text('agent_commands')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     version: integer('version').notNull().default(0),
     createdAt: timestamptz('created_at').defaultNow().notNull(),
     updatedAt: timestamptz('updated_at')

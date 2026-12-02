@@ -4,6 +4,7 @@ import { InviteRow } from '@/components/features/members/InviteRow';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import type { useWorkspaceInvites } from '@/hooks/api/useWorkspaceInvites';
 import { failed, loading } from '@/lib/query';
 
@@ -32,8 +33,10 @@ export function PendingInvites({
       listLabel="Pending invites"
     >
       {loading(invites) && (
-        <li role="status" aria-label="Loading the pending invites">
-          <IconRowSkeleton nameWidth="w-40" aboutWidth="w-64" />
+        <li>
+          <LoadingStatus label="Loading the pending invites">
+            <IconRowSkeleton nameWidth="w-40" aboutWidth="w-64" />
+          </LoadingStatus>
         </li>
       )}
 

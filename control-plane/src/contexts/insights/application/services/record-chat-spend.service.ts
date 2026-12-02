@@ -39,6 +39,7 @@ export class RecordChatSpend {
       changedLines: event.changedLines,
       contextTokens: event.contextTokens,
       contextWindow: event.contextWindow,
+      contextOverflowed: event.contextOverflowed,
       harnessCost: event.harnessCost,
       harnessCurrency: event.harnessCurrency,
       metered: MeteredSpend.of(event.metered),

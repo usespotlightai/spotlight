@@ -43,18 +43,14 @@ export function TaskRow({
   mergeBottom,
   onSelectedChange,
 }: TaskRowProps) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({
-    id: task.id,
-    data: { kind: 'task', stationId: task.stationId },
-    animateLayoutChanges: () => false,
-  });
+  // No `attributes`: they make the row a focusable button around its own
+  // controls. Tasks move by keyboard with "Move to a station", not by drag.
+  const { listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({
+      id: task.id,
+      data: { kind: 'task', stationId: task.stationId },
+      animateLayoutChanges: () => false,
+    });
   const { focused, handlers } = useFocusWithin();
   const [hovered, setHovered] = useState(false);
   const menu = useMenuActions([
@@ -69,7 +65,6 @@ export function TaskRow({
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      {...attributes}
       {...listeners}
       {...handlers}
       {...menu}

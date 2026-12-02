@@ -155,6 +155,7 @@ describe('RUNS_EVENT_MAPPERS', () => {
             changedLines: 40,
             contextTokens: 40_000,
             contextWindow: 200_000,
+            contextOverflowed: false,
             harnessCost: Money.of(0.42, 'USD'),
             spentCosts: [Money.of(0.42, 'USD'), Money.of(0.1, 'EUR')],
             unpricedCalls: 1,
@@ -197,6 +198,7 @@ describe('RUNS_EVENT_MAPPERS', () => {
           changedLines: 40,
           contextTokens: 40_000,
           contextWindow: 200_000,
+          contextOverflowed: false,
           harnessCost: 0.42,
           harnessCurrency: 'USD',
           spentCosts: [
@@ -243,6 +245,7 @@ describe('RUNS_EVENT_MAPPERS', () => {
         changedLines: 0,
         contextTokens: null,
         contextWindow: null,
+        contextOverflowed: false,
         harnessCost: Money.of(0.42, 'USD'),
         spentCosts: [Money.of(0.42, 'USD')],
         unpricedCalls: 0,

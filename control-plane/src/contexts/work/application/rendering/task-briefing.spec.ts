@@ -330,6 +330,36 @@ describe('TaskBriefing', () => {
     expect(brief(triage())).toContain('## Remembering');
   });
 
+  it('tells every station that remembers to leave the state of its sandbox to its note', () => {
+    const remembering = stationOf({
+      id: StationId.of('station_1'),
+      key: StationKey.of('implementation'),
+      name: StationName.of('Implementation'),
+      position: 0,
+      color: '#93a1b5',
+      harness: HarnessId.of('dev'),
+      memories: true,
+      routes: routesOf({
+        stations: [StationId.of('station_2')],
+        ends: false,
+      }),
+    });
+    const said = [
+      'such as a tool the sandbox image lacks, a service that is down or a secret that is not set',
+      'Write it in your note instead',
+      'A trap that comes with the code or with how the team works is worth remembering',
+    ];
+
+    for (const briefing of [brief(remembering), brief(triage())]) {
+      for (const each of said) {
+        expect(briefing).toContain(each);
+      }
+      expect(briefing).not.toContain('a trap in the environment');
+    }
+    expect(brief(remembering)).toContain('Before you hand over, propose');
+    expect(brief(triage())).not.toContain('Before you hand over, propose');
+  });
+
   it('says nothing of decisions where none are on record', () => {
     expect(brief(triage())).not.toContain('Decisions on record');
   });

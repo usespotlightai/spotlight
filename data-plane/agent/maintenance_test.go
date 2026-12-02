@@ -391,3 +391,15 @@ func TestShellLineQuotesOnlyWhatTheShellWouldSplit(t *testing.T) {
 		t.Errorf("got %s", got)
 	}
 }
+
+func TestMaintenanceCheckSaysOneCorrectionInTheSingular(t *testing.T) {
+	task := protocol.MaintenanceCorrections{
+		PatternID:   "p1",
+		Corrections: []protocol.MaintenanceCorrection{{ID: "c1", Source: "message"}},
+	}
+	results := []protocol.MaintenanceResult{{CorrectionID: "c1", Outcome: protocol.MaintenanceNotCheckable}}
+
+	if summary := checkSummary(task, []string{"npm", "test"}, results, protocol.MaintenanceCheckAnswer{NotCheckable: 1}); !strings.HasPrefix(summary, "Checked 1 correction with `npm test`") {
+		t.Errorf("summary %q", summary)
+	}
+}

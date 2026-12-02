@@ -61,7 +61,7 @@ export function TaskProperties({
   };
 
   return (
-    <aside className={TASK_PROPERTIES}>
+    <aside aria-label="Properties" className={TASK_PROPERTIES}>
       <section className="flex flex-col gap-1.5">
         <h2 className={TASK_PROPERTIES_HEADING}>Properties</h2>
 

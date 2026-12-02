@@ -33,14 +33,50 @@ function DialogOverlay({
   )
 }
 
+function useOpener() {
+  const opened = React.useRef<{
+    popup: Element
+    opener: HTMLElement | null
+  } | null>(null)
+
+  const onFocusCapture = (event: React.FocusEvent<HTMLElement>) => {
+    const popup = event.currentTarget
+    if (
+      opened.current?.popup === popup ||
+      !(event.target instanceof Node && popup.contains(event.target))
+    ) {
+      return
+    }
+
+    const from = event.relatedTarget
+    opened.current = {
+      popup,
+      opener:
+        from instanceof HTMLElement && !popup.contains(from) ? from : null,
+    }
+  }
+
+  const finalFocus = () => {
+    const opener = opened.current?.opener
+    opened.current = null
+    return opener?.isConnected ? opener : true
+  }
+
+  return { onFocusCapture, finalFocus }
+}
+
 function DialogContent({
   className,
   children,
   showCloseButton = true,
+  finalFocus,
+  onFocusCapture,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
 }) {
+  const opener = useOpener()
+
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -50,6 +86,11 @@ function DialogContent({
           "fixed top-1/2 left-1/2 z-50 grid w-full grid-cols-[minmax(0,1fr)] max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-sm text-popover-foreground shadow-overlay ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
         )}
+        finalFocus={finalFocus ?? opener.finalFocus}
+        onFocusCapture={(event) => {
+          opener.onFocusCapture(event)
+          onFocusCapture?.(event)
+        }}
         {...props}
       >
         {children}

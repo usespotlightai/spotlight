@@ -697,7 +697,7 @@ func checkSummary(
 ) string {
 	var written strings.Builder
 
-	fmt.Fprintf(&written, "Checked %d corrections with `%s`", len(results), shellLine(command))
+	fmt.Fprintf(&written, "Checked %d %s with `%s`", len(results), plural(len(results), "correction", "corrections"), shellLine(command))
 	if summary := strings.TrimSpace(task.Summary); summary != "" {
 		fmt.Fprintf(&written, " for the pattern %q", flat(summary))
 	}

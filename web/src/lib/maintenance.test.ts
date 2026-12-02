@@ -5,6 +5,7 @@ import {
   historyCheckOf,
   patternIdOfLink,
   patternPath,
+  rateChangeOf,
 } from '@/lib/maintenance';
 import { FIXING_PATTERN_ID, patternRecords } from '@/mocks/world/patterns';
 
@@ -83,5 +84,33 @@ describe('the history check of a pattern', () => {
     expect(checked({ caught: 2, missed: 1 })).toBe(
       '2 caught, 1 missed, 0 too wide',
     );
+  });
+});
+
+describe('the corrections per run against the 30 days before', () => {
+  it('reads as one phrase where nothing ran before', () => {
+    expect(
+      rateChangeOf({ before: null, after: 0.02, verdict: 'insufficient' }),
+    ).toEqual({ value: '0.02', detail: 'No runs before to compare with' });
+  });
+
+  it('names the rate before beside a verdict', () => {
+    expect(
+      rateChangeOf({ before: 0.05, after: 0.02, verdict: 'insufficient' })
+        .detail,
+    ).toBe('Too few runs to compare with the 0.05 before');
+    expect(
+      rateChangeOf({ before: 0.31, after: 0.18, verdict: 'better' }).detail,
+    ).toBe('Fewer corrections than the 0.31 before');
+    expect(
+      rateChangeOf({ before: 0.31, after: 0.3, verdict: 'unchanged' }).detail,
+    ).toBe('No clear difference from the 0.31 before');
+  });
+
+  it('says no runs where none ran since', () => {
+    expect(
+      rateChangeOf({ before: null, after: null, verdict: 'insufficient' })
+        .value,
+    ).toBe('No runs');
   });
 });

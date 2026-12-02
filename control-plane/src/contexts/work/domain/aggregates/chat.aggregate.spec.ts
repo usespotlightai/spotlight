@@ -1157,6 +1157,94 @@ describe('Chat', () => {
       );
     });
 
+    it('resolves once the person reads an answer that leaves nothing to decide, and keeps its working copy for a follow-up', () => {
+      const answered = ended(working());
+      answered.pullEvents();
+
+      const read = answered.markRead(LEON, LATEST);
+
+      expect(read.resolvedAt).toEqual(LATEST);
+      expect(read.readAt).toEqual(LATEST);
+      expect(read.pullEvents()).toEqual([]);
+    });
+
+    it('takes a follow-up on a chat resolved on read without resolving or reopening it again', () => {
+      const answered = ended(working());
+      answered.pullEvents();
+      const read = answered.markRead(LEON, LATEST);
+      const followedUp = read.addMessage({
+        by: LEON,
+        body: ChatMessageBody.of('And what about jitter?'),
+        at: new Date('2026-09-15T12:00:00.000Z'),
+      });
+
+      expect(followedUp.resolvedAt).toBeNull();
+      expect(followedUp.keepsNoLiveWorkingCopy).toBe(false);
+      expect(followedUp.pullEvents().map((event) => event.constructor)).toEqual(
+        [ChatMessageSent],
+      );
+    });
+
+    it('keeps waiting for the person on read while a proposal is open', () => {
+      const read = ended(proposing()).markRead(LEON, LATEST);
+
+      expect(read.resolvedAt).toBeNull();
+      expect(read.readAt).toEqual(LATEST);
+    });
+
+    it('keeps waiting on read while the agent has not answered yet', () => {
+      expect(working().markRead(LEON, LATEST).resolvedAt).toBeNull();
+      expect(started().markRead(LEON, LATEST).resolvedAt).toBeNull();
+      expect(
+        ended(working())
+          .addMessage({
+            by: LEON,
+            body: ChatMessageBody.of('And what about jitter?'),
+            at: LATER,
+          })
+          .markRead(LEON, LATEST).resolvedAt,
+      ).toBeNull();
+    });
+
+    it('stays open on read when the person reopened it after the answer', () => {
+      const reopened = ended(working())
+        .resolve(LEON, LATER)
+        .reopen(LEON, LATEST);
+      const readAt = new Date('2026-09-14T09:15:00.000Z');
+
+      expect(reopened.markRead(LEON, readAt).resolvedAt).toBeNull();
+    });
+
+    it('resolves on read again once the agent answers a message sent after a reopen', () => {
+      const answeredAgain = ended(working())
+        .resolve(LEON, LATER)
+        .reopen(LEON, LATEST)
+        .addMessage({
+          by: LEON,
+          body: ChatMessageBody.of('And what about jitter?'),
+          at: LATEST,
+        })
+        .assignRun(RunId.of('run_2'), new Date('2026-09-14T09:12:00.000Z'))
+        .runEnded(RunId.of('run_2'), {
+          session: SESSION,
+          claimedBy: null,
+          lastWordsAt: null,
+          endedAt: new Date('2026-09-14T09:14:00.000Z'),
+        }).chat;
+      const readAt = new Date('2026-09-14T09:15:00.000Z');
+
+      expect(answeredAgain.markRead(LEON, readAt).resolvedAt).toEqual(readAt);
+    });
+
+    it('keeps waiting on read while a proposal waits for its task', () => {
+      const read = ended(proposing().accept(SECOND, LEON, LATER)).markRead(
+        LEON,
+        LATEST,
+      );
+
+      expect(read.resolvedAt).toBeNull();
+    });
+
     it('resolves and reopens by hand, only for the person who started it', () => {
       const resolved = started().resolve(LEON, LATER);
 
@@ -1478,6 +1566,17 @@ describe('Chat', () => {
 
       expect(again.setup?.pullRequest?.equals(URL)).toBe(true);
       expect(again.pullEvents()).toEqual([]);
+    });
+
+    it('stays open on read, as only merging its pull request resolves it', () => {
+      const answered = settingUp().runEnded(RunId.of('run_1'), {
+        session: HarnessSession.of('session_1'),
+        claimedBy: null,
+        lastWordsAt: null,
+        endedAt: LATER,
+      }).chat;
+
+      expect(answered.markRead(LEON, LATEST).resolvedAt).toBeNull();
     });
 
     it('resolves once its pull request is merged', () => {

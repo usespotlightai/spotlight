@@ -77,11 +77,13 @@ const ranAt = async (input: {
   taskId: string;
   accepted: boolean;
   briefed: boolean;
-}): Promise<void> => {
+  agentFingerprint?: string;
+}): Promise<string> => {
   const endedAt = new Date(input.beganAt.getTime() + 10 * 60 * 1000);
+  const runId = `run_${randomUUID()}`;
 
   await db.insert(schema.runFact).values({
-    runId: `run_${randomUUID()}`,
+    runId,
     workspaceId: team.workspaceId.value,
     teamId: team.teamId.value,
     lineId,
@@ -93,7 +95,7 @@ const ranAt = async (input: {
     repositories: ['acme/api'],
     skills: [],
     fingerprint: 'a'.repeat(64),
-    agentFingerprint: 'a'.repeat(64),
+    agentFingerprint: input.agentFingerprint ?? 'a'.repeat(64),
     startedAt: input.beganAt,
     endedAt,
     beganAt: input.beganAt,
@@ -124,6 +126,8 @@ const ranAt = async (input: {
       used: input.briefed,
     },
   });
+
+  return runId;
 };
 
 const ran = async (input: {
@@ -339,9 +343,12 @@ describe('maintenance of a memory with no effect', () => {
     );
     expect(surfaced.finding?.facts).toEqual(
       expect.arrayContaining([
-        { label: 'Accepted when briefed with it', value: '4 of 20 runs (20%)' },
         {
-          label: 'Accepted without it',
+          label: 'Accepted with no correction when briefed with it',
+          value: '4 of 20 runs (20%)',
+        },
+        {
+          label: 'Accepted with no correction without it',
           value: '30 of 40 runs since it was approved (75%)',
         },
         { label: 'At best', value: '28.5 points lower, with 95% confidence' },
@@ -503,5 +510,132 @@ describe('maintenance of a memory with no effect', () => {
     const version = await versionOf(held);
     await detection.sweep();
     expect(await versionOf(held)).toBe(version);
+  }, 120_000);
+
+  it('judges a memory on the runs a person corrected, against the station’s runs from before it on the same agent setup', async () => {
+    const glossaryId = randomUUID();
+    const correctedId = randomUUID();
+    const approvedAt = Date.now() - 50 * HOUR_MS;
+
+    await db
+      .update(schema.station)
+      .set({ position: 4 })
+      .where(
+        and(
+          eq(schema.station.lineId, lineId),
+          eq(schema.station.kind, 'completed'),
+        ),
+      );
+    await insertStations(db, {
+      id: glossaryId,
+      workspaceId: team.workspaceId.value,
+      lineId,
+      key: 'glossary',
+      name: 'Glossary',
+      position: 3,
+      kind: 'work',
+    });
+    await db.insert(schema.memory).values({
+      id: correctedId,
+      handle: sql`nextval('memory_handle_seq')`,
+      workspaceId: team.workspaceId.value,
+      kind: 'preference',
+      body: 'Glossary entries for acronyms leave out the API section.',
+      teamId: team.teamId.value,
+      paths: [],
+      source: 'person',
+      approvedById: team.owner.value,
+      approvedAt: new Date(approvedAt),
+    });
+
+    const on = (input: {
+      at: number;
+      task: string;
+      briefed: boolean;
+      agentFingerprint?: string;
+    }) =>
+      ranAt({
+        stationId: glossaryId,
+        memoryIds: [correctedId],
+        beganAt: new Date(input.at),
+        taskId: input.task,
+        accepted: true,
+        briefed: input.briefed,
+        agentFingerprint: input.agentFingerprint,
+      });
+
+    await on({
+      at: approvedAt - 45 * HOUR_MS,
+      task: 'task_glossary_other_setup',
+      briefed: false,
+      agentFingerprint: 'b'.repeat(64),
+    });
+    for (let index = 0; index < 30; index += 1) {
+      await on({
+        at: approvedAt - (30 - index) * HOUR_MS,
+        task: `task_glossary_before_${index}`,
+        briefed: false,
+      });
+    }
+    for (let index = 0; index < 2; index += 1) {
+      await on({
+        at: approvedAt + (index + 1) * 60_000,
+        task: `task_glossary_unbriefed_${index}`,
+        briefed: false,
+      });
+    }
+    for (let index = 0; index < 20; index += 1) {
+      const runId = await on({
+        at: approvedAt + (index + 10) * 60_000,
+        task: `task_glossary_${index}`,
+        briefed: true,
+      });
+
+      if (index < 16) {
+        await db.insert(schema.correction).values({
+          id: randomUUID(),
+          workspaceId: team.workspaceId.value,
+          teamId: team.teamId.value,
+          lineId,
+          stationId: glossaryId,
+          taskId: `task_glossary_${index}`,
+          runId,
+          source: 'message',
+          key: 'note:1',
+          text: 'Every entry needs an `## In the API` section, acronyms included.',
+          notePosition: 1,
+          authorId: team.owner.value,
+          at: new Date(approvedAt + (index + 11) * 60_000),
+          // A message counts against its run once classified as a mistake.
+          verdict: 'pattern',
+          patternKey: 'acronym-api-section',
+          patternSummary: 'Acronym entries leave out the API section.',
+          patternType: 'station',
+        });
+      }
+    }
+
+    await detection.sweep();
+
+    expect(
+      (await memoryPattern(correctedId, glossaryId)).finding?.facts,
+    ).toEqual(
+      expect.arrayContaining([
+        {
+          label: 'Accepted with no correction when briefed with it',
+          value: '4 of 20 runs (20%)',
+        },
+        {
+          label: 'Accepted with no correction without it',
+          value:
+            '32 of 32 runs (100%): 2 since it was approved, 30 before it on the same agent setup',
+        },
+        {
+          label: 'Compared over time',
+          value:
+            '30 runs without it began before it was approved, so other changes since then may account for part of the difference',
+        },
+      ]),
+    );
   }, 120_000);
 });

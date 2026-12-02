@@ -16,4 +16,5 @@ export const readingOf = (
   metered: journal.metered(),
   calls: journal.calls(),
   usageUnreadable: journal.usageUnreadable(),
+  contextOverflowed: journal.contextOverflowed(),
 });
