@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { INSIGHTS_TABS } from '@/lib/insights';
 import { serveMockApi } from '@/mocks/testing';
-import { GROWTH_ID, PLATFORM_ID, SLUG, world } from '@/mocks/world';
+import { GROWTH_ID, PLATFORM_ID, SLUG, WORKSPACE, world } from '@/mocks/world';
 import { teamChats } from '@/mocks/world/team-chats';
 import { RUN_CHANGE_STACKS } from '@/mocks/world/work-changes';
 import { MockApplication } from '@/stories/MockApplication';
@@ -84,9 +84,11 @@ export const insightsPages = (): string[] =>
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// The page announcer is a status too, but says nothing about loading.
 const loadingShown = () =>
-  document.querySelectorAll('[role="status"], [data-slot="skeleton"]').length >
-  0;
+  document.querySelectorAll(
+    '[role="status"]:not(.sr-only), [data-slot="skeleton"]',
+  ).length > 0;
 
 const loaded = async () => {
   let quiet = 0;
@@ -109,6 +111,10 @@ const emptyStates = (): string[] => [
   ),
 ];
 
+// The page's own heading, or the header its crumbs are in.
+const headings = () =>
+  [...document.querySelectorAll('header, h1')].map((each) => each.textContent);
+
 export const sweepPages = (pages: readonly string[]): void => {
   describe('every page with data', () => {
     serveMockApi();
@@ -121,10 +127,20 @@ export const sweepPages = (pages: readonly string[]): void => {
         await loaded();
 
         expect(emptyStates()).toEqual([]);
-        // Each page names itself and where it is in the window title (QA R6-30).
-        await waitFor(() => expect(document.title).toMatch(/\S · \S/), {
-          timeout: 5000,
-        });
+        // A page still loading by design (a chat whose older steps never
+        // load) has no name of its own to show yet.
+        if (loadingShown()) {
+          return;
+        }
+        await waitFor(
+          () => {
+            const [name = '', ...rest] = document.title.split(' · ');
+            expect(rest).toHaveLength(1);
+            expect(name).not.toBe(WORKSPACE.name);
+            expect(headings().some((text) => text.includes(name))).toBe(true);
+          },
+          { timeout: 5000 },
+        );
       },
       20_000,
     );

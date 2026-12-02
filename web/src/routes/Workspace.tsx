@@ -28,7 +28,7 @@ import { useSlideFrom } from '@/hooks/useSlideFrom';
 import { useTabLinks } from '@/hooks/useTabLinks';
 import { useWindowTitle } from '@/hooks/useWindowTitle';
 import { useWorkspaceOverlays } from '@/hooks/useWorkspaceOverlays';
-import { activeTabOf, type SplitSide } from '@/lib/app-tabs';
+import { activeTabOf, shownTitleOf, type SplitSide } from '@/lib/app-tabs';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { windowTitleOf } from '@/lib/tab-title';
@@ -52,7 +52,8 @@ export function Workspace({ pages }: WorkspaceProps) {
   useDesktopBadge(slug);
   useDesktopCommands(slug, tabs);
   useTabLinks(slug, tabs.openAt);
-  const pageTitle = windowTitleOf(activeTabOf(tabs), workspace.data?.name);
+  const shown = shownTitleOf(activeTabOf(tabs));
+  const pageTitle = windowTitleOf(shown, workspace.data?.name);
   useWindowTitle(pageTitle);
   const strip = (
     <AppTabStrip
@@ -186,7 +187,7 @@ export function Workspace({ pages }: WorkspaceProps) {
 
         <ShortcutSheet {...overlays.sheet} />
 
-        <PageAnnouncer title={pageTitle} />
+        <PageAnnouncer title={shown.title === null ? '' : pageTitle} />
       </TabDrag>
     </WorkspaceContextMenu>
   );
