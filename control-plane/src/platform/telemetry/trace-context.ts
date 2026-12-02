@@ -9,7 +9,6 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const TRACEPARENT = 'traceparent';
 
-// Untraced work still stores the trace of the span around it.
 export function activeTraceparent(): string | null {
   const span = trace.getActiveSpan();
 
