@@ -21,7 +21,6 @@ import type {
 } from '@/lib/api';
 import { useBeforeAfterActions } from '@/lib/before-after-panel';
 import { configSummaryOf } from '@/lib/config-summary';
-import { formatDay } from '@/lib/date-format';
 import { stationNamesOf } from '@/lib/insights';
 import type {
   InsightsAgentConfigs,
@@ -63,10 +62,27 @@ vi.mock('@/lib/config-summary', async (original) => {
   const actual = await original<typeof import('@/lib/config-summary')>();
   return { ...actual, configSummaryOf: vi.fn(actual.configSummaryOf) };
 });
-vi.mock('@/lib/date-format', async (original) => {
-  const actual = await original<typeof import('@/lib/date-format')>();
-  return { ...actual, formatDay: vi.fn(actual.formatDay) };
-});
+const rendered: { runIds: string[] } = { runIds: [] };
+
+vi.mock(
+  '@/components/features/insights/changes/ChangeMarkerRow',
+  async (original) => {
+    const { memo } = await import('react');
+    const actual =
+      await original<
+        typeof import('@/components/features/insights/changes/ChangeMarkerRow')
+      >();
+    const Row = actual.ChangeMarkerRow.type;
+    return {
+      ChangeMarkerRow: memo(function CountedRow(
+        props: Parameters<typeof Row>[0],
+      ) {
+        rendered.runIds.push(props.marker.runId);
+        return Row(props);
+      }),
+    };
+  },
+);
 vi.mock('@/hooks/api/useInsightsChanges', () => ({
   useInsightsChanges: () => answer.changes,
 }));
@@ -280,7 +296,7 @@ beforeEach(() => {
   answer.candidates = queried(REPLAYED);
   answer.requested = [];
   vi.mocked(configSummaryOf).mockClear();
-  vi.mocked(formatDay).mockClear();
+  rendered.runIds = [];
 });
 
 describe('the Changes tab', () => {
@@ -694,16 +710,10 @@ const MANY = partial<InsightsChanges>({
   })),
 });
 
-// Each row formats its own first-run day once a render.
 const rendersOf = (rows: readonly string[]) =>
-  rows.map(
-    (day) =>
-      vi.mocked(formatDay).mock.calls.filter(([each]) => each === day).length,
-  );
+  rows.map((runId) => rendered.runIds.filter((each) => each === runId).length);
 
-const daysOfRows = () => [
-  ...new Set(vi.mocked(formatDay).mock.calls.map(([day]) => day)),
-];
+const runIdsOfRows = () => [...new Set(rendered.runIds)];
 
 describe('the Changes tab render cost', () => {
   beforeEach(() => {
@@ -727,7 +737,7 @@ describe('the Changes tab render cost', () => {
 
   it('re-renders no row whose pressed state stays the same when the panel opens and closes', async () => {
     showing();
-    const rows = daysOfRows();
+    const rows = runIdsOfRows();
     const before = rendersOf(rows);
     expect(rows).toHaveLength(3);
     const untouched = (now: number[], was: number[], changed: number[]) =>

@@ -47,6 +47,18 @@ describe('changePhraseOf', () => {
     ).toBe('Image set to ghcr.io/acme/runner:1.3');
   });
 
+  it('names the value of a setting that was removed', () => {
+    expect(
+      changePhraseOf(
+        change({
+          part: 'image',
+          kind: 'removed',
+          was: 'ghcr.io/acme/runner:1.2',
+        }),
+      ),
+    ).toBe('Image ghcr.io/acme/runner:1.2 removed');
+  });
+
   it('names a long or multi-line text without quoting it', () => {
     expect(
       changePhraseOf(

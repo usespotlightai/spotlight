@@ -94,7 +94,9 @@ export const ChangeMarkerRow = memo(function ChangeMarkerRow({
 
       <div className="col-span-full min-w-0 @4xl:col-span-1 @lg:group-data-compact/nested:col-span-1">
         {marker.changes.length > 0 ? (
-          <p className="truncate text-foreground">{summary}</p>
+          <p className="truncate text-foreground" title={summary}>
+            {summary}
+          </p>
         ) : (
           <p className="truncate text-muted-foreground">Config not on record</p>
         )}

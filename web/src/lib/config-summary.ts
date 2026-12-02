@@ -43,6 +43,10 @@ const valuePhraseOf = (change: ConfigChange): string => {
     return `${label} set to ${now}`;
   }
 
+  if (change.kind === 'removed' && nonEmpty(was)) {
+    return `${label} ${was} removed`;
+  }
+
   return `${label} ${change.kind}`;
 };
 
