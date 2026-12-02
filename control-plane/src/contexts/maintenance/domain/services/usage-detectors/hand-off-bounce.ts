@@ -1,4 +1,5 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import type {
   HandOffRun,
   SendBackReason,
@@ -218,7 +219,7 @@ const findingOf = (input: {
     detector: 'hand-off-bounce',
     stationId: pair.from.id,
     subject: pair.to.id.value,
-    summary: `${to} sent work from ${from} back on ${tasks} tasks ${when}`,
+    summary: `${to} sent work from ${from} back on ${counted(tasks, 'task', 'tasks')} ${when}`,
     proposal: `Agree on what work from ${from} must have before ${to} takes it`,
     measure: {
       value: tasks,
