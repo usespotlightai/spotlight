@@ -163,13 +163,13 @@ const verdictOf = (
   return difference.low > ROUNDING ? 'worse' : 'no-clear-difference';
 };
 
-export interface ComparedCounts {
+interface ComparedCounts {
   readonly runsBefore: number;
   readonly runsAfter: number;
   readonly mixedCurrencies: boolean;
 }
 
-export const causeOfNoComparison = (
+const causeOfNoComparison = (
   counts: ComparedCounts,
 ): UncomparedCause => {
   if (counts.mixedCurrencies) {
