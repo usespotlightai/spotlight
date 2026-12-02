@@ -58,7 +58,8 @@ func (o Options) copyPast(ctx context.Context, tree repository, checkout protoco
 		}
 	}
 	if restored {
-		if err := past.git("fetch", "--quiet", "--no-tags", tree.tree, "+refs/remotes/origin/*:"+kept+"*"); err != nil {
+		// The restored checkout belongs to the agent's user, so the upload-pack reading it needs safe.directory too.
+		if err := past.git("fetch", "--quiet", "--no-tags", "--upload-pack=git -c safe.directory=* upload-pack", tree.tree, "+refs/remotes/origin/*:"+kept+"*"); err != nil {
 			return err
 		}
 	}
