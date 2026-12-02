@@ -263,6 +263,13 @@ const pullRequestActivity = (
     sentByBot: sentByBot(payload),
     checkSuite: checkSuiteOf(payload),
     failedChecks: [],
+    closedAt:
+      activity === 'merged' || activity === 'closed-unmerged'
+        ? closedAtOf(activity === 'merged' ? 'merged' : 'closed', {
+            mergedAt: writtenAt(payload.pull_request?.merged_at),
+            closedAt: writtenAt(payload.pull_request?.closed_at),
+          })
+        : null,
   };
 
   return [{ kind: 'pull-request-activity', activity: read }];
@@ -348,6 +355,8 @@ const snapshotOf = (payload: Payload): PullRequestSnapshot | null => {
         closedAt: writtenAt(pull.closed_at),
       }),
       updatedAt: writtenAt(pull.updated_at),
+      gitHubId: at(pull.id),
+      mergeCommit: text(pull.merge_commit_sha),
     };
   } catch {
     return null;
@@ -506,6 +515,7 @@ const pullRequestClosed = (payload: Payload): WebhookEvent[] => {
       gitHubId: at(pull.id),
       merge: merge.outcome === 'merged' ? merge.merge : null,
       closedAt: writtenAt(pull.closed_at),
+      snapshot: snapshotOf(payload),
     },
   ];
 };
@@ -669,8 +679,9 @@ const eventsIn = (
     ...(event === 'pull_request_review_comment' ? reviewComment(payload) : []),
     ...(event === 'issue_comment' ? conversationComment(payload) : []),
     ...(event === 'pull_request_review_thread' ? reviewThread(payload) : []),
-    ...(event === 'pull_request' ? pullRequestSnapshot(payload) : []),
+    // The close goes first, so that it, and not the snapshot after it, announces the close.
     ...(event === 'pull_request' ? pullRequestClosed(payload) : []),
+    ...(event === 'pull_request' ? pullRequestSnapshot(payload) : []),
     ...(event === 'pull_request' ? pullRequestReopened(payload) : []),
     ...(event === 'pull_request' ? pullRequestPushed(payload) : []),
     ...(event === 'pull_request_review' ? pullRequestReviewed(payload) : []),

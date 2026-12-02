@@ -82,6 +82,7 @@ describe('GitHubWebhookParser', () => {
         sentByBot: false,
         checkSuite: null,
         failedChecks: [],
+        closedAt: null,
       });
     });
 
@@ -477,6 +478,7 @@ describe('GitHubWebhookParser', () => {
         pullRequest: null,
         checkSuite: null,
         failedChecks: [],
+        closedAt: null,
       });
     });
 
@@ -611,8 +613,41 @@ describe('GitHubWebhookParser', () => {
           gitHubId: 707,
           merge: { commit: 'c'.repeat(40) },
           closedAt: new Date('2026-09-21T09:30:00Z'),
+          snapshot: null,
         },
       ]);
+    });
+
+    it('reads the close, with the snapshot it carries, before the snapshot of the same delivery, so the close announces it', () => {
+      const read = eventsOf('pull_request', {
+        action: 'closed',
+        repository: { full_name: 'acme/api' },
+        pull_request: pull({
+          id: 707,
+          number: 7,
+          title: 'Retry failed uploads',
+          state: 'closed',
+          created_at: '2026-09-20T08:00:00Z',
+          merged_at: '2026-09-21T09:30:00Z',
+          merge_commit_sha: 'c'.repeat(40),
+          closed_at: '2026-09-21T09:30:00Z',
+        }),
+      }).filter(
+        (each) =>
+          each.kind === 'pull-request-closed' || each.kind === 'pull-request',
+      );
+
+      expect(read.map((each) => each.kind)).toEqual([
+        'pull-request-closed',
+        'pull-request',
+      ]);
+      expect(read[0]).toMatchObject({
+        snapshot: {
+          state: 'merged',
+          gitHubId: 707,
+          mergeCommit: 'c'.repeat(40),
+        },
+      });
     });
 
     it('reads a close without a merge, naming no commit', () => {
@@ -798,6 +833,8 @@ describe('GitHubWebhookParser', () => {
             state: 'open',
             closedAt: null,
             updatedAt: new Date('2026-09-20T09:00:00Z'),
+            gitHubId: null,
+            mergeCommit: null,
           },
         ]);
       }

@@ -12,6 +12,7 @@ export interface ConflictedPullRequest {
 export interface ReconciledClose {
   readonly pullRequest: string;
   readonly merged: boolean;
+  readonly closedAt: Date | null;
 }
 
 export interface GitHubHappeningsPort {

@@ -43,6 +43,7 @@ import {
   type DomainEventSubscriber,
   subscribing,
 } from '@shared-kernel/application/ports/domain-event-subscriber.port';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -211,7 +212,11 @@ export const integrationsSubscribers = (
       event.reconciled === true &&
       reconciledCloses.closed(
         WorkspaceId.of(event.workspaceId),
-        { pullRequest: event.pullRequest, merged: event.merged },
+        {
+          pullRequest: event.pullRequest,
+          merged: event.merged,
+          closedAt: nonEmpty(event.closedAt) ? new Date(event.closedAt) : null,
+        },
         `github-reconciled-close:${record.id}`,
       ),
     { callsOut: true },

@@ -12,6 +12,7 @@ const WORKSPACE = WorkspaceId.of('ws_1');
 const CLOSE = {
   pullRequest: 'https://github.com/acme/api/pull/66',
   merged: true,
+  closedAt: new Date('2026-11-30T22:59:00Z'),
 };
 
 const RAISED = partial<Happened>({ happening: 'github.pull_request.merged' });

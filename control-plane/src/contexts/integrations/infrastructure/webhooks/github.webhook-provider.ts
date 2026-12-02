@@ -16,6 +16,7 @@ import {
   type PullRequestActivityFacts,
   type PullRequestHappening,
   PullRequestHappenings,
+  closeOccurrenceOf,
   type ReportedActivity,
   type ReviewTrigger,
 } from '@integrations/domain/services/pull-request-happenings';
@@ -151,6 +152,7 @@ interface Report {
   readonly message: Happened['message'];
   readonly ourOwn: boolean;
   readonly closedPullRequest: string | null;
+  readonly occurrence: string | null;
 }
 
 const reviewRequested = (
@@ -229,6 +231,7 @@ const reported = (
     opens: null,
     closedPullRequest: report.closedPullRequest,
     closedUnmerged: activity === 'closed-unmerged',
+    ...(nonEmpty(report.occurrence) ? { occurrence: report.occurrence } : {}),
   };
 };
 
@@ -243,6 +246,7 @@ const happenedFrom = (
   }
 
   const { activity } = happening;
+  const closes = activity === 'merged' || activity === 'closed-unmerged';
 
   return reported(activity, correlationOf(happening), {
     message:
@@ -251,9 +255,10 @@ const happenedFrom = (
         happening.statesVerdict ? RAISED[activity].summary : null,
       ) ?? failedChecksOf(event),
     ourOwn: event.ignoredAsBot,
-    closedPullRequest:
-      activity === 'merged' || activity === 'closed-unmerged'
-        ? (event.pullRequest ?? null)
+    closedPullRequest: closes ? (event.pullRequest ?? null) : null,
+    occurrence:
+      closes && nonEmpty(event.pullRequest)
+        ? closeOccurrenceOf(event.pullRequest, event.closedAt, happening.to)
         : null,
   });
 };
@@ -323,6 +328,7 @@ export class GitHubWebhookProvider
               message: conflictOf(conflict),
               ourOwn: false,
               closedPullRequest: null,
+              occurrence: null,
             }),
           ]
         : [],
@@ -346,6 +352,11 @@ export class GitHubWebhookProvider
               message: null,
               ourOwn: false,
               closedPullRequest: close.pullRequest,
+              occurrence: closeOccurrenceOf(
+                close.pullRequest,
+                close.closedAt,
+                happening.to,
+              ),
             }),
           ]
         : [],

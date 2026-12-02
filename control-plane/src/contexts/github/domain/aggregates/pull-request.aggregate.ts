@@ -27,7 +27,10 @@ import {
 import { BotComment } from '@github/domain/value-objects/bot-comment.vo';
 import { DraftPeriod } from '@github/domain/value-objects/draft-period.vo';
 import type { MergeabilityRead } from '@github/domain/value-objects/mergeability-read.vo';
-import type { PullRequestMerge } from '@github/domain/value-objects/pull-request-merge.vo';
+import {
+  type PullRequestMerge,
+  mergeOf,
+} from '@github/domain/value-objects/pull-request-merge.vo';
 import type { PullRequestReview } from '@github/domain/value-objects/pull-request-review.vo';
 import type { PullRequestState } from '@github/domain/value-objects/pull-request-state.vo';
 import type { PullRequestThread } from '@github/domain/value-objects/pull-request-thread.vo';
@@ -62,6 +65,9 @@ export interface PullRequestSnapshot {
   readonly state: PullRequestState;
   readonly closedAt: Date | null;
   readonly updatedAt: Date | null;
+  readonly gitHubId: number | null;
+  // GitHub's merge commit, which proves a merge.
+  readonly mergeCommit: string | null;
 }
 
 type LineCommentDetails = {
@@ -224,6 +230,26 @@ export class PullRequest extends EventRecorder {
     }
 
     return created;
+  }
+
+  // A pull request that Spotlight first hears of by its close is taken in as it was while open, then closed, so its close is announced as for any other.
+  static fromCloseWebhook(
+    workspaceId: WorkspaceId,
+    snapshot: PullRequestSnapshot,
+    closing: PullRequestClosing,
+    now: Date,
+  ): PullRequest | null {
+    if (!PullRequest.fromWebhook(workspaceId, snapshot, now)) {
+      return null;
+    }
+
+    return (
+      PullRequest.fromWebhook(
+        workspaceId,
+        { ...snapshot, state: 'open', closedAt: null },
+        now,
+      )?.closedBy(closing) ?? null
+    );
   }
 
   static rehydrate(
@@ -398,7 +424,7 @@ export class PullRequest extends EventRecorder {
         : this;
     }
 
-    const state: PullRequestState =
+    const seen: PullRequestState =
       this.props.state === 'merged'
         ? 'merged'
         : this.props.state === 'closed' &&
@@ -406,6 +432,11 @@ export class PullRequest extends EventRecorder {
             !this.newerThanStored(snapshot.updatedAt)
           ? 'closed'
           : snapshot.state;
+    const closes = this.props.state === 'open' && seen !== 'open';
+    const merge = mergeOf(seen === 'merged', snapshot.mergeCommit);
+    // A close is applied only with its announcement, and a merge is announced only with its commit, so a snapshot of a merge without one leaves the pull request open until a close proves it.
+    const state: PullRequestState =
+      closes && merge.outcome === 'unproven' ? 'open' : seen;
     const closedAt =
       state === 'open'
         ? null
@@ -453,7 +484,20 @@ export class PullRequest extends EventRecorder {
       updated.recordRevertMerged();
     }
 
-    return updated;
+    // The snapshot of another delivery shows a close whose own webhook never came, so Spotlight announces it, as reconciled.
+    return this.props.state === 'open' && state !== 'open'
+      ? updated.noticed(
+          new PullRequestClosed(
+            this.workspaceId,
+            this.url,
+            snapshot.repository,
+            snapshot.gitHubId,
+            merge.outcome === 'merged' ? merge.merge : null,
+            closedAt,
+            true,
+          ),
+        )
+      : updated;
   }
 
   recordReview(
@@ -484,49 +528,14 @@ export class PullRequest extends EventRecorder {
       : recorded;
   }
 
+  // GitHub reported the close with its webhook. A pull request that is already closed or merged stays as it is, so each close is announced once, whichever way Spotlight learned of it first.
   closedBy(closing: PullRequestClosing): PullRequest {
-    return this.noticed(
-      new PullRequestClosed(
-        this.workspaceId,
-        this.url,
-        closing.repository,
-        closing.gitHubId,
-        closing.merge,
-        closing.closedAt,
-      ),
-    );
+    return this.closing(closing, false);
   }
 
-  // GitHub closed the pull request, but its webhook never came, and Spotlight found out by asking GitHub. It changes only a pull request that Spotlight still holds open, so a close that a webhook reported is never noticed twice.
+  // GitHub closed the pull request, but its webhook never came, and Spotlight found out by asking GitHub.
   reconcileClose(closing: PullRequestClosing): PullRequest {
-    if (this.props.state !== 'open') {
-      return this;
-    }
-
-    const state: PullRequestState = closing.merge ? 'merged' : 'closed';
-    const closedAt = closing.closedAt ?? this.props.closedAt;
-    const updated = this.withEvent({
-      ...this.props,
-      state,
-      closedAt,
-      updatedAt: laterOf(this.props.updatedAt, closedAt),
-    });
-
-    if (state === 'merged') {
-      updated.recordRevertMerged();
-    }
-
-    return updated.noticed(
-      new PullRequestClosed(
-        this.workspaceId,
-        this.url,
-        closing.repository,
-        closing.gitHubId,
-        closing.merge,
-        closing.closedAt,
-        true,
-      ),
-    );
+    return this.closing(closing, true);
   }
 
   reopenedBy(reopening: PullRequestReopening): PullRequest {
@@ -797,6 +806,41 @@ export class PullRequest extends EventRecorder {
     changed.recordUpdated();
 
     return changed;
+  }
+
+  // Every close of an open pull request goes through here, and announces itself once.
+  private closing(
+    closing: PullRequestClosing,
+    reconciled: boolean,
+  ): PullRequest {
+    if (this.props.state !== 'open') {
+      return this;
+    }
+
+    const state: PullRequestState = closing.merge ? 'merged' : 'closed';
+    const closedAt = closing.closedAt ?? this.props.closedAt;
+    const updated = this.withEvent({
+      ...this.props,
+      state,
+      closedAt,
+      updatedAt: laterOf(this.props.updatedAt, closedAt),
+    });
+
+    if (state === 'merged') {
+      updated.recordRevertMerged();
+    }
+
+    return updated.noticed(
+      new PullRequestClosed(
+        this.workspaceId,
+        this.url,
+        closing.repository,
+        closing.gitHubId,
+        closing.merge,
+        closing.closedAt,
+        reconciled,
+      ),
+    );
   }
 
   private withoutEvent(next: Props): PullRequest {

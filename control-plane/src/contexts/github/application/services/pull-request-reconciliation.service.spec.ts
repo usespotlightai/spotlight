@@ -41,6 +41,8 @@ const open = (): PullRequest => {
       state: 'open',
       closedAt: null,
       updatedAt: null,
+      gitHubId: null,
+      mergeCommit: null,
     },
     NOW,
   );

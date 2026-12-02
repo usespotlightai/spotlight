@@ -234,7 +234,11 @@ describe('integrationsSubscribers', () => {
 
     expect(closed).toHaveBeenCalledExactlyOnceWith(
       WorkspaceId.of('ws_1'),
-      { pullRequest: 'https://github.com/acme/api/pull/66', merged: true },
+      {
+        pullRequest: 'https://github.com/acme/api/pull/66',
+        merged: true,
+        closedAt: new Date('2026-11-30T22:59:00.000Z'),
+      },
       'github-reconciled-close:evt_2',
     );
   });
