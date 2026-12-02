@@ -7,6 +7,7 @@ import {
   type CalledStep,
   toolUseOf,
 } from '@runs/domain/services/tool-attribution';
+import { lastAttemptsDiff } from '@runs/domain/services/unified-diff';
 import type { Money } from '@runs/domain/value-objects/money.vo';
 import { faulted } from '@runs/domain/value-objects/step-status';
 import { Tokens } from '@runs/domain/value-objects/tokens.vo';
@@ -41,7 +42,7 @@ export interface AttemptReading {
   readonly usageUnreadable: boolean;
   readonly contextOverflowed: boolean;
   // Lines the working copy's diff changed when the attempt handed over; null when the runner did not diff it.
-  readonly diffedLines: number | null;
+  readonly workingCopyChangedLines: number | null;
 }
 
 const latestSessions = (
@@ -171,8 +172,7 @@ const derivedFrom = (
     steps: steps.length,
     errors: steps.filter((step) => faulted(step.status)).length,
     changedLines:
-      [...readings].reverse().find((reading) => reading.diffedLines !== null)
-        ?.diffedLines ??
+      lastAttemptsDiff(readings, (each) => each.workingCopyChangedLines) ??
       changedLinesOf(
         steps.flatMap((step) => (step.change ? [step.change] : [])),
       ),

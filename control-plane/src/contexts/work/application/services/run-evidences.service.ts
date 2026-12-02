@@ -36,7 +36,7 @@ const clippedOrNone = (text: string | null): string | null =>
   text === null ? null : clipped(text, MAX_TOOL_IO_CHARS);
 
 // Commands print their outcome last, so a long output keeps its end.
-const headAndTail = (text: string | null): string | null =>
+const keepingEnd = (text: string | null): string | null =>
   text === null || text.length <= MAX_TOOL_IO_CHARS
     ? text
     : `${text.slice(0, OUTPUT_HEAD_CHARS)}\n…\n${text.slice(OUTPUT_HEAD_CHARS - MAX_TOOL_IO_CHARS)}`;
@@ -47,8 +47,10 @@ const evidenced = (step: JournalStep, index: number): EvidencedStep => ({
   tool: step.tool,
   text: clipped(step.text, MAX_TEXT),
   input: clippedOrNone(step.input),
-  // A command's printed output arrives as the step's detail, not its output.
-  output: headAndTail(step.output ?? step.detail),
+  // What a command printed arrives as the tool step's detail, not its output.
+  output: keepingEnd(
+    step.output ?? (step.kind === 'tool' ? step.detail : null),
+  ),
 });
 
 export class RunEvidences implements RunEvidencePort {

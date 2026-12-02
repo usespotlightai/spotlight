@@ -2,7 +2,7 @@ import type { CheckoutDiff } from '@runs/application/contracts/run-journal.contr
 import type { AttemptReading } from '@runs/domain/value-objects/run-usage.vo';
 import type { JournalBuilder } from '@runs/infrastructure/journal/journal-builder';
 
-const diffedLinesOf = (diffs: readonly CheckoutDiff[] | null): number | null =>
+const changedLinesIn = (diffs: readonly CheckoutDiff[] | null): number | null =>
   diffs === null
     ? null
     : diffs.reduce((sum, each) => sum + each.changedLines, 0);
@@ -23,5 +23,5 @@ export const readingOf = (
   calls: journal.calls(),
   usageUnreadable: journal.usageUnreadable(),
   contextOverflowed: journal.contextOverflowed(),
-  diffedLines: diffedLinesOf(journal.workingCopyDiff()),
+  workingCopyChangedLines: changedLinesIn(journal.workingCopyDiff()),
 });

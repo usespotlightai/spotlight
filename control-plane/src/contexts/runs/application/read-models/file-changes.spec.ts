@@ -126,12 +126,17 @@ describe('hunksOfRun', () => {
     ]);
   });
 
-  it('prefers the latest diff of the working copy, which also holds what commands changed', () => {
+  it('prefers the last attempt’s diff of the working copy, which also holds what commands changed', () => {
     const diffed = {
       ...edited,
-      workingCopyDiff: [{ path: 'api', diff, changedLines: 2, cut: false }],
+      workingCopyDiff: [{ path: 'api', diff, changedLines: 2 }],
     };
 
+    expect(
+      hunksOfRun([{ ...edited, attempt: 2 }, diffed], ['api']).map(
+        (each) => each.id,
+      ),
+    ).toEqual(['api/a.ts#1']);
     expect(hunksOfRun([{ ...diffed, attempt: 2 }, edited], ['api'])).toEqual([
       {
         id: 'api/b.ts#1',
@@ -149,9 +154,7 @@ describe('hunksOfRun', () => {
         [
           {
             ...edited,
-            workingCopyDiff: [
-              { path: 'api', diff: '', changedLines: 0, cut: false },
-            ],
+            workingCopyDiff: [{ path: 'api', diff: '', changedLines: 0 }],
           },
         ],
         ['api'],

@@ -41,7 +41,7 @@ const recorded = () =>
         calls: [],
         usageUnreadable: false,
         contextOverflowed: false,
-        diffedLines: null,
+        workingCopyChangedLines: null,
       },
     ],
     skillHomes: [],

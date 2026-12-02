@@ -99,7 +99,6 @@ export interface CheckoutDiff {
   readonly path: string;
   readonly diff: string;
   readonly changedLines: number;
-  readonly cut: boolean;
 }
 
 export interface RunJournal {

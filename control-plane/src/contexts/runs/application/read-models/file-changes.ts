@@ -5,7 +5,10 @@ import type {
   RunJournal,
 } from '@runs/application/contracts/run-journal.contract';
 import { hunksOf } from '@runs/domain/services/change-hunks';
-import { hunksOfDiff } from '@runs/domain/services/unified-diff';
+import {
+  hunksOfDiff,
+  lastAttemptsDiff,
+} from '@runs/domain/services/unified-diff';
 import { workingCopyPath } from '@runs/domain/services/working-copy-path';
 
 const MAX_TEXT_PER_FILE = 256_000;
@@ -86,14 +89,10 @@ export const hunksOfRun = (
   const ordered = [...attempts].sort(
     (one, other) => one.attempt - other.attempt,
   );
-  const diffed = [...ordered]
-    .reverse()
-    .find((each) => each.workingCopyDiff !== null);
+  const diffed = lastAttemptsDiff(ordered, (each) => each.workingCopyDiff);
 
-  return diffed?.workingCopyDiff
-    ? diffed.workingCopyDiff.flatMap((each) =>
-        hunksOfDiff(each.path, each.diff),
-      )
+  return diffed
+    ? diffed.flatMap((each) => hunksOfDiff(each.path, each.diff))
     : netHunksOf(
         ordered.flatMap((each) => each.steps),
         checkouts,

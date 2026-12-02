@@ -17,7 +17,6 @@ const checkoutDiffOf = (raw: unknown): CheckoutDiff | null =>
         path: raw.path,
         diff: raw.diff,
         changedLines: raw.changedLines,
-        cut: 'cut' in raw && raw.cut === true,
       }
     : null;
 

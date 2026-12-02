@@ -333,9 +333,7 @@ describe('JournalBuilder', () => {
       event(WORKING_COPY_DIFF, { checkouts: [{ path: 'api' }] }),
     );
 
-    expect(builder.workingCopyDiff()).toEqual([
-      { ...diffed.checkouts[0], cut: false },
-    ]);
+    expect(builder.workingCopyDiff()).toEqual(diffed.checkouts);
     expect(read().workingCopyDiff()).toBeNull();
   });
 

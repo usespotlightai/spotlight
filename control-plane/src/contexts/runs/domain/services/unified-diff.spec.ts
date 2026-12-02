@@ -55,6 +55,21 @@ describe('hunksOfDiff', () => {
     ]);
   });
 
+  it('reads a name git quoted for its unusual bytes', () => {
+    const quoted = [
+      'diff --git "a/caf\\303\\251 \\"x\\".ts" "b/caf\\303\\251 \\"x\\".ts"',
+      '--- "a/caf\\303\\251 \\"x\\".ts"',
+      '+++ "b/caf\\303\\251 \\"x\\".ts"',
+      '@@ -1 +1 @@',
+      '-a',
+      '+b',
+    ].join('\n');
+
+    expect(hunksOfDiff('api', quoted).map((each) => each.path)).toEqual([
+      'api/café "x".ts',
+    ]);
+  });
+
   it('finds nothing in an empty diff', () => {
     expect(hunksOfDiff('api', '')).toEqual([]);
   });
