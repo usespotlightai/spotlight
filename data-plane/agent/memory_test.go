@@ -187,8 +187,14 @@ func TestRememberRequiresAKindAndABody(t *testing.T) {
 func TestRememberHelpLeavesTheStateOfTheSandboxToTheNote(t *testing.T) {
 	rendered := help.NewRegistry(Commands).Render(rememberHelp)
 
-	if !strings.Contains(rendered, "such as a tool the sandbox image lacks") {
-		t.Errorf("remember --help does not say to leave the sandbox's state to the note:\n%s", rendered)
+	for _, want := range []string{
+		"such as a tool the sandbox image lacks, a service that is down or a secret that is not set",
+		"Write it in your handover note instead",
+		"A trap that comes with the code or with how the team works is worth remembering",
+	} {
+		if !strings.Contains(rendered, want) {
+			t.Errorf("remember --help does not say %q:\n%s", want, rendered)
+		}
 	}
 }
 
