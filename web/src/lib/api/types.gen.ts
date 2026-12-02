@@ -4360,6 +4360,17 @@ export type SendMessageRequestDto = {
   draftGeneration?: number | null;
 };
 
+export type TaskPullRequestChecksResponseDto = {
+  /**
+   * Where the check suites that completed on the head commit stand: failing once any failed, cancelled when one was cancelled and none failed, passing once all that completed passed, or none while none completed since the last push. A suite that still runs is not counted.
+   */
+  state: 'passing' | 'pending' | 'failing' | 'cancelled' | 'none';
+  /**
+   * The checks that failed on the head commit, such as api / test, or the app of a failed check suite whose checks GitHub did not name, such as GitHub Actions
+   */
+  failed: Array<string>;
+};
+
 export type TaskPullRequestResponseDto = {
   url: string;
   /**
@@ -4385,6 +4396,10 @@ export type TaskPullRequestResponseDto = {
    * When the pull request last changed on GitHub
    */
   updatedAt: string | null;
+  /**
+   * What GitHub last reported of the checks on the head commit, from the check suites that completed on it, while the pull request is open. Null once it is merged or closed, and until GitHub reports a check suite on it.
+   */
+  checks: TaskPullRequestChecksResponseDto | null;
 };
 
 export type TaskRunResponseDto = {

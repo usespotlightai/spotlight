@@ -850,6 +850,59 @@ describe('GitHubWebhookParser', () => {
     });
   });
 
+  describe('reading a completed check suite', () => {
+    const SHA = 'b0236dc6'.padEnd(40, '0');
+    const suite = (over: Record<string, unknown> = {}) => ({
+      action: 'completed',
+      check_suite: {
+        id: 42,
+        conclusion: 'failure',
+        head_branch: 'feature/login',
+        head_sha: SHA,
+        updated_at: '2026-11-30T22:11:59Z',
+        app: { name: 'GitHub Actions' },
+        pull_requests: [{ number: 7, base: { repo: { id: 1 } } }],
+        ...over,
+      },
+      repository: {
+        id: 1,
+        full_name: 'acme/api',
+        html_url: 'https://github.com/acme/api',
+      },
+    });
+    const completed = (body: Record<string, unknown>) =>
+      eventsOf('check_suite', body).filter(
+        (each) => each.kind === 'check-suite-completed',
+      );
+
+    it('reads the suite, its head and its app for the pull request it ran for', () => {
+      expect(completed(suite())).toEqual([
+        {
+          kind: 'check-suite-completed',
+          pullRequest: 'https://github.com/acme/api/pull/7',
+          suite: {
+            id: 42,
+            head: SHA,
+            app: 'GitHub Actions',
+            conclusion: 'failure',
+            completedAt: new Date('2026-11-30T22:11:59Z'),
+          },
+        },
+      ]);
+    });
+
+    it('reads a suite that passed too', () => {
+      expect(completed(suite({ conclusion: 'success' }))).toMatchObject([
+        { suite: { conclusion: 'success' } },
+      ]);
+    });
+
+    it('reads nothing for a suite with no pull request, or one that has not completed', () => {
+      expect(completed(suite({ pull_requests: [] }))).toEqual([]);
+      expect(completed({ ...suite(), action: 'requested' })).toEqual([]);
+    });
+  });
+
   describe('reading a push to the default branch', () => {
     const pushedTo = (body: Record<string, unknown> = {}) =>
       eventsOf('push', {

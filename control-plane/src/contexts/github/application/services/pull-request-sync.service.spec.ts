@@ -175,6 +175,7 @@ class PullRequestsInMemory implements PullRequestRepository {
         revertedBy: pullRequest.revertedBy,
         revertedBecause: pullRequest.revertedBecause,
         mergeable: pullRequest.mergeable,
+        headChecks: pullRequest.headChecks,
         version: pullRequest.version + 1,
       }),
     );
@@ -302,6 +303,26 @@ describe('PullRequestSync', () => {
     });
 
     expect(pullRequests.rows.get(urlOf(7).value)?.comments).toEqual([1]);
+  });
+
+  it('keeps what a completed check suite says of the head of a pull request it has, and nothing of one it does not', async () => {
+    const { service, pullRequests } = sync();
+    await service.updateDetails(FROM, snapshotOf(7));
+    const suite = {
+      id: 42,
+      head: 'a'.repeat(40),
+      app: 'GitHub Actions',
+      conclusion: 'failure',
+      completedAt: new Date('2026-11-30T22:11:59Z'),
+    };
+
+    await service.checkSuiteCompleted(FROM, urlOf(7).value, suite);
+    await service.checkSuiteCompleted(FROM, urlOf(8).value, suite);
+
+    expect(pullRequests.rows.get(urlOf(7).value)?.headChecks?.state).toBe(
+      'failing',
+    );
+    expect(pullRequests.rows.has(urlOf(8).value)).toBe(false);
   });
 
   it('records a review thread resolved on a pull request it has', async () => {

@@ -33,6 +33,10 @@ export class GitHubTaskPullRequestSummaries implements TaskPullRequestSummariesP
           deletions: each.deletions,
           changedFiles: each.changedFiles,
           updatedAt: each.updatedAt,
+          checks: each.checks && {
+            state: each.checks.state,
+            failed: [...each.checks.failed],
+          },
         },
       ]),
     );
