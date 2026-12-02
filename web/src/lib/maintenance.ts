@@ -218,7 +218,6 @@ const FILE_LABELS: Record<Pattern['filesTo'], string> = {
   'memory-change': 'Propose retiring the memory',
 };
 
-// One label for each action, whether the pattern surfaced or is still watched: the state caption says which.
 export const fileLabelOf = (pattern: Pattern): string =>
   FILE_LABELS[pattern.filesTo];
 
