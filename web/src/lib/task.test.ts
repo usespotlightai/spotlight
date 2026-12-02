@@ -346,10 +346,10 @@ describe('configurationChangedNote', () => {
 
   it('names what changed, and what answering and starting over each do', () => {
     expect(configurationChangedNote(['image'])).toBe(
-      'The line’s configuration changed since this run started: its runner image. Answering continues the old run. Start over to use the new configuration.',
+      'The runner image changed after this run started. Answering keeps the old run.',
     );
     expect(configurationChangedNote(['image', 'setup', 'prompt'])).toContain(
-      'its runner image, a repository’s setup and the station’s prompt.',
+      'The runner image, a repository’s setup and the station’s prompt changed',
     );
   });
 });

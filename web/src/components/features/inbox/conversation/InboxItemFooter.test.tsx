@@ -221,7 +221,7 @@ describe('InboxItemFooter', () => {
         name: 'The line’s configuration changed',
       }),
     ).toHaveTextContent(
-      'The line’s configuration changed since this run started: its runner image and a repository’s setup. Answering continues the old run. Start over to use the new configuration.',
+      'The runner image and a repository’s setup changed after this run started. Answering keeps the old run.',
     );
     expect(screen.getByText('Answer Build')).toBeInTheDocument();
 
@@ -229,9 +229,11 @@ describe('InboxItemFooter', () => {
 
     expect(
       await screen.findByRole('dialog', {
-        name: 'Start the run over at Build?',
+        name: 'Start over at Build?',
       }),
-    ).toHaveTextContent('installed tools or running processes, is lost');
+    ).toHaveTextContent(
+      'not the conversation, installed tools or running processes',
+    );
     expect(startOver).not.toHaveBeenCalled();
 
     await userEvent.click(

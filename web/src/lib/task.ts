@@ -249,7 +249,7 @@ export const placed = (
 };
 
 const DRIFTED: Record<Task['configurationChanged'][number], string> = {
-  image: 'its runner image',
+  image: 'the runner image',
   setup: 'a repository’s setup',
   prompt: 'the station’s prompt',
 };
@@ -267,5 +267,5 @@ export const configurationChangedNote = (
       ? parts[0]
       : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
 
-  return `The line’s configuration changed since this run started: ${named}. Answering continues the old run. Start over to use the new configuration.`;
+  return `${named.charAt(0).toUpperCase()}${named.slice(1)} changed after this run started. Answering keeps the old run.`;
 };

@@ -60,7 +60,7 @@ export function TaskActions({
               onClick={() => setStartingOver(true)}
             >
               <RotateCcw className="size-3.5" aria-hidden />
-              Start the run over
+              Start over
             </DropdownMenuItem>
           )}
           <DropdownMenuItem closeOnClick onClick={() => setConfirming(true)}>

@@ -269,7 +269,7 @@ export class TaskNoteBody {
 
   static startedOver(station: StationName): TaskNoteBody {
     return TaskNoteBody.of(
-      `Started over at ${station.value}, on the line’s configuration as it is now. This run starts in a new sandbox, with the line’s current image, setup and prompt, and does not continue the earlier run’s conversation. The working copy is as the earlier run last saved it. Anything else that run left in its sandbox, such as installed tools or running processes, is gone.`,
+      `Started over at ${station.value} with the line’s current configuration. The files are kept, but not the conversation, installed tools or running processes.`,
     );
   }
 

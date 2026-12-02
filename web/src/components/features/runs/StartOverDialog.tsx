@@ -40,14 +40,11 @@ export function StartOverDialog({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Start the run over at {station}?</DialogTitle>
+          <DialogTitle>Start over at {station}?</DialogTitle>
           <DialogDescription>
-            Spotlight stops the current run and closes its open question. A
-            fresh run starts at {station} in a new sandbox, with the line’s
-            current image, setup and prompt. It keeps the files as the earlier
-            run last saved them, but not its conversation with the agent.
-            Anything else in the old sandbox, such as installed tools or running
-            processes, is lost.
+            A new run starts at {station} with the line’s current configuration.
+            It keeps the files, but not the conversation, installed tools or
+            running processes.
           </DialogDescription>
         </DialogHeader>
 
