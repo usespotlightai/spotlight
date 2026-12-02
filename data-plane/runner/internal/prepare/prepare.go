@@ -192,6 +192,10 @@ func (o Options) checkout(ctx context.Context, checkout protocol.Checkout, out *
 		}
 	}
 
+	if o.Frozen && checkout.Ref == "" {
+		return fmt.Errorf("a frozen checkout of %s needs the commit it starts from", checkout.Path)
+	}
+
 	if checkout.Ref != "" {
 		at := checkout.Ref
 		if git("cat-file", "-e", checkout.Ref+"^{commit}") != nil {

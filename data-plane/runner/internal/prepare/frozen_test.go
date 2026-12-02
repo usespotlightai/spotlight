@@ -40,6 +40,7 @@ func TestAFrozenCloneKeepsOnlyWhatTheReplayedCommitContains(t *testing.T) {
 	merged := f.commit(t, "merged.md", "the replayed run's work, merged later\n")
 	git(t, f.origin, "branch", "spotlight/task-1")
 	git(t, f.origin, "tag", "v2")
+	git(t, f.origin, "tag", "--annotate", "--message", "later", "v3")
 
 	replayed := f.checkout("")
 	replayed.Ref = started
@@ -51,7 +52,7 @@ func TestAFrozenCloneKeepsOnlyWhatTheReplayedCommitContains(t *testing.T) {
 	}
 
 	refs := git(t, f.tree(), "for-each-ref", "--format=%(refname) %(objectname)")
-	for _, later := range []string{"spotlight/task-1", "refs/tags/v2", merged} {
+	for _, later := range []string{"spotlight/task-1", "refs/tags/v2", "refs/tags/v3", merged} {
 		if strings.Contains(refs, later) {
 			t.Errorf("%s shows after the replayed commit:\n%s", later, refs)
 		}
@@ -82,5 +83,15 @@ func TestALiveCheckoutStillFetchesWhatWasPushedSince(t *testing.T) {
 
 	if got := git(t, f.tree(), "rev-parse", "origin/main"); got != merged {
 		t.Errorf("origin/main is at %s, want what was pushed since, %s", got, merged)
+	}
+}
+
+func TestAFrozenCheckoutRefusesToStartWithoutItsCommit(t *testing.T) {
+	f := setUp(t)
+	options := f.options()
+	options.Frozen = true
+
+	if _, err := prepared(context.Background(), []protocol.Checkout{f.checkout("")}, options); err == nil {
+		t.Error("a frozen checkout with no commit to start from was prepared")
 	}
 }

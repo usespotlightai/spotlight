@@ -81,8 +81,6 @@ func pushes(r *http.Request) bool {
 	return strings.HasSuffix(r.URL.Path, "/"+receivePack) || r.URL.Query().Get("service") == receivePack
 }
 
-const frozenAnswer = "this run works from the commits it started with, so it cannot fetch"
-
 func forwarding(
 	base *url.URL, token, prefix, workspace string, fetchOnly bool, frozen *atomic.Bool, transport http.RoundTripper,
 ) http.Handler {
@@ -100,7 +98,7 @@ func forwarding(
 		}
 
 		if frozen.Load() {
-			http.Error(w, frozenAnswer, http.StatusForbidden)
+			http.Error(w, "this run works from the commits it started with, so it cannot fetch", http.StatusForbidden)
 			return
 		}
 

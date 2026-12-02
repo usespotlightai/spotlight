@@ -198,6 +198,9 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 	if err != nil {
 		return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
 	}
+	if replays(run) {
+		serving.Freeze()
+	}
 
 	bases := markBases(ctx, space.Dir, run.Spec.Checkouts, log)
 	archiver.started(ctx)
@@ -264,9 +267,6 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		s.setUp = setUps{}
 	}
 	unready := opts.setUp(ctx, space.Dir, run.Spec.Checkouts, secrets, s.setUp, journal, log)
-	if replays(run) {
-		serving.Freeze()
-	}
 
 	if err := lifecycle.advance(WorkspaceReady); err != nil {
 		return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
