@@ -55,17 +55,7 @@ describe('InboxIndex', () => {
 
     expect(container.querySelector('header')).toBeInTheDocument();
     expect(
-      screen.getByText(/Choose an item in the list to open it/),
-    ).toBeInTheDocument();
-  });
-
-  it('names every kind of item the list holds, not only tasks', () => {
-    renderIndex();
-
-    expect(
-      screen.getByText(
-        'Choose an item in the list to open it. Tasks and chats show what they wait on. Requests ask for your answer or decision. Notices tell you about your team’s work.',
-      ),
+      screen.getByText('Choose an item in the list to open it.'),
     ).toBeInTheDocument();
   });
 
