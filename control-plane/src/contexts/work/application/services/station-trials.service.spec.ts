@@ -379,6 +379,8 @@ const trialsOf = () =>
         taskId: 'task_1',
         title: 'Drain the queue',
         description: null,
+        branch: null,
+        base: null,
         steps: [],
         blockedTools: [],
         hunks: [

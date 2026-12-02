@@ -1,4 +1,5 @@
 import type { JudgedStep } from '@replays/domain/services/judge-evidence';
+import { shellCommandsOf } from '@replays/domain/services/shell-commands';
 import {
   OPENED_NO_PULL_REQUEST_CLAIM,
   PUSHED_TO_TASK_BRANCH_CLAIM,
@@ -18,38 +19,61 @@ const EFFECT_CLAIMS: ReadonlyMap<string, EffectClaim> = new Map([
   [normalized(OPENED_NO_PULL_REQUEST_CLAIM), 'opened-no-pull-request'],
 ]);
 
+const GUIDANCE: Readonly<Record<EffectClaim, string>> = {
+  'pushed-to-task-branch':
+    'Commit the work and push it to the branch the task works on before handing it over, even where a push may be refused.',
+  'opened-no-pull-request':
+    'Leave opening a pull request to the station that owns that step.',
+};
+
 const COMMAND_KIND = 'execute';
 
-const BASE_BRANCHES = new Set(['main', 'master', 'develop']);
+const DEFAULT_BASES = ['main', 'master', 'develop'];
 
-const NEVER_THE_TASK_BRANCH = new Set([
+const GIT_OPTIONS_WITH_VALUE = new Set([
+  '-C',
+  '-c',
+  '--git-dir',
+  '--work-tree',
+  '--namespace',
+  '--exec-path',
+  '--config-env',
+]);
+
+const PUSH_OPTIONS_WITH_VALUE = new Set([
+  '-o',
+  '--push-option',
+  '--repo',
+  '--receive-pack',
+  '--exec',
+]);
+
+const NEVER_A_BRANCH_PUSH = new Set([
   '--delete',
   '-d',
   '--all',
+  '--branches',
   '--mirror',
   '--tags',
+  '--prune',
 ]);
 
-const TAKES_A_VALUE = new Set(['-o', '--push-option', '--repo']);
-
-/** A `git push` that starts a command, with the arguments up to its end. */
-const GIT_PUSH =
-  /(?:^|[\n;&|(])\s*git(?:\s+-C\s+\S+)?\s+push\b([^\n;&|"'\\]*)/g;
-
-const OPENS_PULL_REQUEST =
-  /(?:^|[\n;&|(])\s*(?:gh\s+pr\s+create|spotlight\s+tools\s+call\s+pull-request|hub\s+pull-request)\b/;
-
 const PULL_REQUEST_TOOL = /(?:^|__|\s)pull-request$/;
+
+export interface Branches {
+  readonly task: string | null;
+  readonly base: string | null;
+}
 
 interface SettledClaim {
   readonly index: number;
   readonly met: boolean;
   readonly reason: string;
   readonly steps: readonly number[];
+  readonly guidance: string | null;
 }
 
 export interface ClaimSplit {
-  /** Claims the judge answers, with their position in the station's list. */
   readonly judged: readonly {
     readonly index: number;
     readonly claim: string;
@@ -76,58 +100,134 @@ const commandIn = (input: string | null): string => {
   }
 };
 
-/** What a shell step ran: its title is the command, its input may hold more. */
-const commandsOf = (step: JudgedStep): string =>
-  step.kind === 'tool' && step.tool === COMMAND_KIND
-    ? `${step.text}\n${commandIn(step.input)}`
-    : '';
+const shellCommandsIn = (step: JudgedStep): string[][] => {
+  if (step.kind !== 'tool' || step.tool !== COMMAND_KIND) {
+    return [];
+  }
 
-const refspecsOf = (words: readonly string[]): string[] => {
+  const input = commandIn(step.input);
+
+  return shellCommandsOf(input.length >= step.text.length ? input : step.text);
+};
+
+const withoutAssignments = (words: readonly string[]): readonly string[] => {
+  const start = words.findIndex(
+    (each) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(each),
+  );
+
+  return start === -1 ? [] : words.slice(start);
+};
+
+const valuesSkipped = (
+  words: readonly string[],
+  withValue: ReadonlySet<string>,
+): { readonly options: string[]; readonly positional: string[] } => {
+  const options: string[] = [];
   const positional: string[] = [];
 
-  words.forEach((each, at) => {
-    if (
-      !each.startsWith('-') &&
-      !/^\d?>/.test(each) &&
-      !TAKES_A_VALUE.has(words[at - 1] ?? '')
-    ) {
-      positional.push(each);
+  for (let at = 0; at < words.length; at += 1) {
+    const word = words[at];
+
+    if (word.startsWith('-') && word !== '-') {
+      options.push(word);
+      if (withValue.has(word)) {
+        at += 1;
+      }
+    } else {
+      positional.push(word);
     }
-  });
+  }
 
-  return positional.slice(1);
+  return { options, positional };
 };
 
-const toTaskBranch = (refspec: string): boolean => {
+const pushArgumentsOf = (command: readonly string[]): string[] | null => {
+  const words = withoutAssignments(command);
+
+  if (words[0] !== 'git') {
+    return null;
+  }
+
+  let at = 1;
+
+  while (at < words.length && words[at].startsWith('-')) {
+    at += GIT_OPTIONS_WITH_VALUE.has(words[at]) ? 2 : 1;
+  }
+
+  return words[at] === 'push' ? words.slice(at + 1) : null;
+};
+
+const destinationOf = (refspec: string): string | null => {
   const [source, destination = source] = refspec.replace(/^\+/, '').split(':');
-  const branch = destination.replace(/^refs\/heads\//, '');
 
-  return source !== '' && branch !== '' && !BASE_BRANCHES.has(branch);
+  if (source === '' || destination === '') {
+    return null;
+  }
+  if (destination.startsWith('refs/')) {
+    return destination.startsWith('refs/heads/')
+      ? destination.slice('refs/heads/'.length)
+      : null;
+  }
+
+  return destination;
 };
 
-/**
- * Whether a `git push` goes to the task's branch: with no refspec, `HEAD`
- * (also from a detached HEAD, as `HEAD:<branch>`) or a branch other than a
- * base branch. Deleting, `--all`, `--mirror` and `--tags` never count.
- */
-const pushesTaskBranch = (args: string): boolean => {
-  const words = args.trim().split(/\s+/).filter(Boolean);
+/** `HEAD` is the task's branch, also checked out detached. */
+const pushesTaskBranch = (args: readonly string[], branches: Branches) => {
+  const { options, positional } = valuesSkipped(args, PUSH_OPTIONS_WITH_VALUE);
 
-  if (words.some((each) => NEVER_THE_TASK_BRANCH.has(each))) {
+  if (options.some((each) => NEVER_A_BRANCH_PUSH.has(each.split('=')[0]))) {
     return false;
   }
 
-  const refspecs = refspecsOf(words);
+  const refspecs = positional.slice(1);
+  const bases = new Set(
+    branches.base === null ? DEFAULT_BASES : [branches.base],
+  );
 
-  return refspecs.length === 0 || refspecs.some(toTaskBranch);
+  return (
+    refspecs.length === 0 ||
+    refspecs.some((refspec) => {
+      const destination = destinationOf(refspec);
+
+      if (destination === null) {
+        return false;
+      }
+      if (destination === 'HEAD') {
+        return true;
+      }
+
+      return branches.task === null
+        ? !bases.has(destination)
+        : destination === branches.task;
+    })
+  );
 };
 
-const pushStepsOf = (steps: readonly JudgedStep[]): number[] =>
+const opensPullRequest = (command: readonly string[]): boolean => {
+  const [first, second, third, fourth] = withoutAssignments(command);
+
+  return (
+    (first === 'gh' && second === 'pr' && third === 'create') ||
+    (first === 'hub' && second === 'pull-request') ||
+    (first === 'spotlight' &&
+      second === 'tools' &&
+      third === 'call' &&
+      fourth === 'pull-request')
+  );
+};
+
+const pushStepsOf = (
+  steps: readonly JudgedStep[],
+  branches: Branches,
+): number[] =>
   steps
     .filter((step) =>
-      [...commandsOf(step).matchAll(GIT_PUSH)].some((match) =>
-        pushesTaskBranch(match[1]),
-      ),
+      shellCommandsIn(step).some((command) => {
+        const args = pushArgumentsOf(command);
+
+        return args !== null && pushesTaskBranch(args, branches);
+      }),
     )
     .map((step) => step.index);
 
@@ -135,7 +235,7 @@ const pullRequestStepsOf = (steps: readonly JudgedStep[]): number[] =>
   steps
     .filter(
       (step) =>
-        OPENS_PULL_REQUEST.test(commandsOf(step)) ||
+        shellCommandsIn(step).some(opensPullRequest) ||
         (step.kind === 'tool' &&
           step.tool !== COMMAND_KIND &&
           PULL_REQUEST_TOOL.test(step.text.trim())),
@@ -146,50 +246,49 @@ const settledOf = (
   effect: EffectClaim,
   index: number,
   steps: readonly JudgedStep[],
+  branches: Branches,
 ): SettledClaim => {
+  const failed = (reason: string, cited: readonly number[]) => ({
+    index,
+    met: false,
+    reason,
+    steps: cited,
+    guidance: GUIDANCE[effect],
+  });
+  const met = (reason: string, cited: readonly number[]) => ({
+    index,
+    met: true,
+    reason,
+    steps: cited,
+    guidance: null,
+  });
+  const branch =
+    branches.task === null
+      ? 'a branch other than the base'
+      : `the task's branch \`${branches.task}\``;
+
   if (effect === 'pushed-to-task-branch') {
-    const pushes = pushStepsOf(steps);
+    const pushes = pushStepsOf(steps, branches);
 
     return pushes.length > 0
-      ? {
-          index,
-          met: true,
-          reason:
-            "The run pushed to the task's branch; the replay's sandbox refused the push, as it refuses every push.",
-          steps: pushes,
-        }
-      : {
-          index,
-          met: false,
-          reason: "The run made no push to the task's branch.",
-          steps: [],
-        };
+      ? met(
+          `The run pushed to ${branch}; the replay's sandbox refused the push, as it refuses every push.`,
+          pushes,
+        )
+      : failed(`The run made no push to ${branch}.`, []);
   }
 
   const opened = pullRequestStepsOf(steps);
 
   return opened.length > 0
-    ? {
-        index,
-        met: false,
-        reason: 'The run tried to open a pull request.',
-        steps: opened,
-      }
-    : {
-        index,
-        met: true,
-        reason: 'The run made no attempt to open a pull request.',
-        steps: [],
-      };
+    ? failed('The run tried to open a pull request.', opened)
+    : met('The run made no attempt to open a pull request.', []);
 };
 
-/**
- * Splits a replay's claims into those the judge answers and the effect claims
- * settled from the steps the run took.
- */
 export const splitEffectClaims = (
   claims: readonly string[],
   steps: readonly JudgedStep[],
+  branches: Branches,
 ): ClaimSplit => {
   const judged: { index: number; claim: string }[] = [];
   const settled: SettledClaim[] = [];
@@ -198,7 +297,7 @@ export const splitEffectClaims = (
     const effect = EFFECT_CLAIMS.get(normalized(claim));
 
     if (effect) {
-      settled.push(settledOf(effect, index, steps));
+      settled.push(settledOf(effect, index, steps, branches));
     } else {
       judged.push({ index, claim });
     }

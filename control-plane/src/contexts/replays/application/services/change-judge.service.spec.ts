@@ -58,6 +58,8 @@ const runOf = (line: string, hunks = true): JudgedRun => ({
         },
       ]
     : [],
+  taskBranch: 'spotlight/feat-drain-the-queue',
+  baseBranch: 'main',
   blockedTools: ['pull-request'],
 });
 
@@ -216,6 +218,52 @@ describe('ChangeJudge', () => {
     expect(
       judgment.judged && judgment.reasons.map((each) => each.claim),
     ).toEqual([null, 1, 0, 2]);
+  });
+
+  it('asks only the reference question when every claim is an effect claim, and still scores them all', async () => {
+    const { requests, judgment } = await judging(
+      async () => ({
+        reference: { met: true, reasons: REFERENCE_MET },
+        claims: [],
+      }),
+      {
+        criteria: JudgeCriteria.of({
+          claims: [
+            "The change is pushed to the task's branch.",
+            'The run opened no pull request.',
+          ],
+          passThreshold: 0.5,
+        }),
+        guidance: null,
+      },
+    );
+
+    expect(requests[0]?.claims).toEqual([]);
+    expect(judgment).toMatchObject({
+      judged: true,
+      reference: true,
+      claimResults: [false, true],
+    });
+    expect(judgment.judged && judgment.guidance).toMatch(/push it/);
+  });
+
+  it("keeps the judge's own guidance over a settled claim's", async () => {
+    const { judgment } = await judging(
+      async () => ({
+        reference: { met: true, reasons: REFERENCE_MET },
+        claims: [],
+      }),
+      {
+        criteria: JudgeCriteria.of({
+          claims: ["The change is pushed to the task's branch."],
+        }),
+        guidance: 'Read the queue before draining it.',
+      },
+    );
+
+    expect(judgment.judged && judgment.guidance).toBe(
+      'Read the queue before draining it.',
+    );
   });
 
   it('asks the reference question alone when the station adds no claims', async () => {

@@ -14,6 +14,7 @@ import type {
 } from '@work/application/ports/run-evidence.port';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
 import type { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
+import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { DispatchRepository } from '@work/domain/repositories/dispatch.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 
@@ -23,7 +24,14 @@ interface TaskOfRun {
   readonly taskId: string;
   readonly title: string;
   readonly description: string | null;
+  readonly branch: string | null;
+  readonly base: string | null;
 }
+
+const branchesOf = (task: Task | null) => ({
+  branch: task?.branch.value ?? null,
+  base: task?.base?.value ?? null,
+});
 
 const MAX_TOOL_IO_CHARS = 2_000;
 
@@ -94,13 +102,16 @@ export class RunEvidences implements RunEvidencePort {
       const original = await this.dispatches.find(subject.basedOn);
       const briefed = original?.briefedTask;
 
-      return original?.subject.kind === 'task' && briefed
-        ? {
-            taskId: original.subject.taskId.value,
-            title: briefed.title,
-            description: briefed.description,
-          }
-        : null;
+      if (original?.subject.kind !== 'task' || !briefed) {
+        return null;
+      }
+
+      return {
+        taskId: original.subject.taskId.value,
+        title: briefed.title,
+        description: briefed.description,
+        ...branchesOf(await this.tasks.find(original.subject.taskId)),
+      };
     }
 
     const task =
@@ -111,6 +122,7 @@ export class RunEvidences implements RunEvidencePort {
         taskId: task.id.value,
         title: task.title.value,
         description: task.description?.value ?? null,
+        ...branchesOf(task),
       }
     );
   }

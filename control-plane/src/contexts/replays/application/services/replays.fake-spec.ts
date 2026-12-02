@@ -928,6 +928,8 @@ export class FakeJudgedRuns implements JudgedRunsPort {
       description: null,
       steps: [],
       hunks: this.unchanged.has(run.value) ? [] : [hunkOf(run.value)],
+      taskBranch: null,
+      baseBranch: null,
       blockedTools: [],
     };
   }

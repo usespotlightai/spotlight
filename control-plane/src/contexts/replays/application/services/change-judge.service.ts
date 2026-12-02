@@ -17,7 +17,6 @@ import { AcceptedReference } from '@replays/domain/value-objects/accepted-refere
 import type { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import type { ChangeJudgment } from '@replays/domain/value-objects/change-judgment';
 import type { JudgingFailureCode } from '@replays/domain/value-objects/judging-failure.vo';
-import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 
 const unjudged = (failure: JudgingFailureCode): ChangeJudgment => ({
   judged: false,
@@ -65,11 +64,15 @@ export class ChangeJudge implements ChangeJudgePort {
       return unjudged('no-reference');
     }
 
-    const split = splitEffectClaims(order.criteria.claims, run.steps);
+    const split = splitEffectClaims(order.criteria.claims, run.steps, {
+      task: run.taskBranch,
+      base: run.baseBranch,
+    });
+    const asked = split.judged.map((each) => each.claim);
     const answer = await this.sessions.judge({
       workspaceId: order.workspaceId,
       round: order.round,
-      claims: split.judged.map((each) => each.claim),
+      claims: asked,
       title: evidence.title,
       description: evidence.description,
       steps: evidence.steps,
@@ -88,11 +91,7 @@ export class ChangeJudge implements ChangeJudgePort {
       return unjudged(answer.failure);
     }
 
-    const grounded = groundedVerdict(
-      JudgeCriteria.of({ claims: split.judged.map((each) => each.claim) }),
-      answer.verdict,
-      evidence,
-    );
+    const grounded = groundedVerdict(asked, answer.verdict, evidence);
 
     if (!grounded.grounded) {
       return unjudged(grounded.failure);
@@ -133,7 +132,9 @@ export class ChangeJudge implements ChangeJudgePort {
         })),
       ],
       guidance: order.guidanceRequested
-        ? guardedGuidanceOf(answer.guidance, order.criteria)
+        ? (guardedGuidanceOf(answer.guidance, order.criteria) ??
+          split.settled.find((each) => !each.met)?.guidance ??
+          null)
         : null,
       model: answer.model,
     };
