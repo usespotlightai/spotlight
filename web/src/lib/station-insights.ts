@@ -148,16 +148,15 @@ const columnNamed = (label: string): TallyColumn => {
 export const countedColumnsOf = (counted: TallyCounted): TallyColumn[] =>
   TALLY_COLUMNS.filter((column) => !column.counted || counted[column.counted]);
 
-const NOT_COUNTED_HERE = '–';
+const ACCEPTED_ONLY_WHERE_TASKS_FINISH = '–';
 
-// A run is accepted where its task finishes, so a count of 0 before the end of the line says nothing about the station.
 export const cellOf = (
   column: TallyColumn,
   tally: StationTally,
   ends: boolean,
 ): string =>
   column.counted === 'accepted' && !ends && tally.resolutions.accepted === 0
-    ? NOT_COUNTED_HERE
+    ? ACCEPTED_ONLY_WHERE_TASKS_FINISH
     : column.render(tally);
 
 export const SUMMARY_TITLE = 'Latest runs on this config';
