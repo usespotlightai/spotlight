@@ -359,6 +359,35 @@ describe('ReplaySet', () => {
     expect(digest(set.refresh(adding(), LATER, SetUsers.none()))).toBe(
       digest(set),
     );
+    expect(
+      digest(
+        repinned.refresh(
+          {
+            add: [replayable('run_1')],
+            remove: [RunId.of('run_1')],
+            references: new Map([
+              ['run_1', acceptedOf(RunId.of('run_1'), ['cs_two', 'cs_fix'])],
+            ]),
+          },
+          LATER,
+          SetUsers.none(),
+        ),
+      ),
+    ).toBe(
+      digest(
+        repinned.refresh(
+          {
+            add: [replayable('run_1')],
+            remove: [RunId.of('run_1')],
+            references: new Map([
+              ['run_1', acceptedOf(RunId.of('run_1'), ['cs_fix', 'cs_two'])],
+            ]),
+          },
+          LATER,
+          SetUsers.none(),
+        ),
+      ),
+    );
   });
 
   it('notes once that its station is gone', () => {

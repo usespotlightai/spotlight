@@ -191,7 +191,11 @@ export class ReplaySet extends EventRecorder {
       sha256(
         this.state.entries
           .map(({ runId, reference }) =>
-            [runId.value, reference.run.value, ...reference.stacks].join(' '),
+            [
+              runId.value,
+              reference.run.value,
+              ...[...reference.stacks].sort(),
+            ].join(' '),
           )
           .sort()
           .join('\n'),
