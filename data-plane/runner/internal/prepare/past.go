@@ -79,6 +79,7 @@ func (o Options) copyPast(ctx context.Context, tree repository, checkout protoco
 	if err != nil {
 		return err
 	}
+	// A commit named by its sha still comes from the copy, as maintenance check fetches a correction.
 	if err := past.git("config", "uploadpack.allowAnySHA1InWant", "true"); err != nil {
 		return err
 	}
@@ -139,7 +140,17 @@ func rewind(past repository, at time.Time) (string, error) {
 		}
 	}
 
-	tags, err := past.output("for-each-ref", "--format=%(refname) %(taggerdate:unix) %(committerdate:unix)", "refs/tags", kept)
+	fetched, err := past.output("for-each-ref", "--format=%(refname)", kept)
+	if err != nil {
+		return "", err
+	}
+	for _, ref := range strings.Fields(fetched) {
+		if err := past.git("update-ref", "-d", ref); err != nil {
+			return "", err
+		}
+	}
+
+	tags, err := past.output("for-each-ref", "--format=%(refname) %(taggerdate:unix) %(committerdate:unix)", "refs/tags")
 	if err != nil {
 		return "", err
 	}
@@ -152,7 +163,7 @@ func rewind(past repository, at time.Time) (string, error) {
 		if len(fields) > 1 {
 			made, _ = strconv.ParseInt(fields[1], 10, 64)
 		}
-		if strings.HasPrefix(fields[0], kept) || made < 0 || made > at.Unix() {
+		if made < 0 || made > at.Unix() {
 			if err := past.git("update-ref", "-d", fields[0]); err != nil {
 				return "", err
 			}

@@ -199,7 +199,10 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
 	}
 	if past != nil {
-		defer func() { _ = os.RemoveAll(past.Root) }()
+		defer func() {
+			_ = serving.Close()
+			_ = os.RemoveAll(past.Root)
+		}()
 	}
 
 	checkoutNotes, err := opts.prepare(ctx, space.Dir, run, journal, past)

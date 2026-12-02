@@ -60,6 +60,7 @@ func serveLocally(w http.ResponseWriter, r *http.Request, bare, service string, 
 		args = append(args, "--advertise-refs")
 	}
 	command := exec.CommandContext(r.Context(), "git", append(args, bare)...)
+	// Protocol v0 keeps the advertisement to the one form below.
 	command.Env = append(os.Environ(), "GIT_PROTOCOL=", "GIT_TERMINAL_PROMPT=0")
 	command.Stderr = io.Discard
 

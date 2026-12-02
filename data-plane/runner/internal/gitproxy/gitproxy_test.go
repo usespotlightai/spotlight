@@ -1,6 +1,8 @@
 package gitproxy_test
 
 import (
+	"bytes"
+	"compress/gzip"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -292,5 +294,46 @@ func TestALocallyServedRemoteTakesFetchesAndPushesWithoutTheControlPlane(t *test
 	_ = other.Body.Close()
 	if other.StatusCode != http.StatusForbidden {
 		t.Errorf("a repository it does not serve locally answered %d after the freeze, want 403", other.StatusCode)
+	}
+}
+
+func TestALocallyServedRemoteReadsAGzippedRequest(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	served, err := gitproxy.Serve("http://127.0.0.1:1", "runner-token", "run_1", "", true, nil)
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	defer func() { _ = served.Close() }()
+
+	bare := filepath.Join(t.TempDir(), "api.git")
+	if output, err := exec.Command("git", "init", "--quiet", "--bare", bare).CombinedOutput(); err != nil {
+		t.Fatalf("init: %v\n%s", err, output)
+	}
+	served.ServeLocally("api", bare)
+
+	post := func(body []byte) int {
+		t.Helper()
+		request, _ := http.NewRequest(http.MethodPost, served.Remote+"/api/git-receive-pack", bytes.NewReader(body))
+		request.Header.Set("Content-Encoding", "gzip")
+		answered, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatalf("post: %v", err)
+		}
+		_ = answered.Body.Close()
+		return answered.StatusCode
+	}
+
+	var zipped bytes.Buffer
+	writer := gzip.NewWriter(&zipped)
+	_, _ = writer.Write([]byte("0000"))
+	_ = writer.Close()
+
+	if got := post(zipped.Bytes()); got != http.StatusOK {
+		t.Errorf("a gzipped push answered %d, want 200", got)
+	}
+	if got := post([]byte("0000")); got != http.StatusBadRequest {
+		t.Errorf("a body that is not gzip answered %d, want 400", got)
 	}
 }
