@@ -24,9 +24,6 @@ export const sessionQueryKey = ['auth', 'session'] as const;
 
 const SIGNED_OUT_STATUSES = new Set([401]);
 
-// A timeout, a rate limit or a gateway status (502, 503, 504) means the API
-// did not answer: try again later. A 500 is the API's own answer, an error to
-// show, not an outage.
 const isUnreachableStatus = (status: number): boolean =>
   status === 408 || status === 429 || isGatewayStatus(status);
 
@@ -55,8 +52,6 @@ const readSession = async (): Promise<Session | null> => {
     return null;
   }
 
-  // Anything but a session or null (an HTML page with a 200, say) is not the
-  // API's answer.
   const answered: unknown = data;
   if (!isRecord(answered) || !isRecord(answered.user)) {
     throw new ServerUnreachable();

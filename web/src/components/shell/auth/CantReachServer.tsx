@@ -6,9 +6,6 @@ type CantReachServerProps = {
   onRetry: () => void;
 };
 
-// Shown instead of the sign-in page while the session can't be read because
-// the server is down: signing in could not work, and the session is likely
-// still good (QA R5-37).
 export function CantReachServer({ onRetry }: CantReachServerProps) {
   return (
     <AuthScreen className="w-full max-w-sm">

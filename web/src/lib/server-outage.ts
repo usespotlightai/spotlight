@@ -3,10 +3,6 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { UnreadableAnswer } from '@/lib/api-client';
 import { isGatewayStatus, sentRequestOf } from '@/lib/request-failure';
 
-// Spotlight's server did not answer: no connection, a gateway error, or a
-// page in the API's place. What the server would say (signed in or not, the
-// workspace there or not) is unknown, so nothing may be concluded from it
-// (QA R5-37).
 export class ServerUnreachable extends Error {
   constructor() {
     super('Spotlight can’t reach its server.');
@@ -34,15 +30,11 @@ const RETRY_MAX_MS = 30_000;
 export const unreachableRetryDelay = (failures: number): number =>
   Math.min(RETRY_FIRST_MS * 2 ** failures, RETRY_MAX_MS);
 
-// For the queries the app shell waits on: keep trying for as long as the
-// server is unreachable, and give up on other failures after `otherRetries`.
 export const retryWhileUnreachable =
   (otherRetries: number) =>
   (failures: number, thrown: Error): boolean =>
     isUnreachable(thrown) || failures < otherRetries;
 
-// True while a query has never answered because the server is unreachable.
-// An answer already in hand stays in use through an outage.
 export const waitingForServer = (
   query: Pick<UseQueryResult, 'data' | 'failureReason'>,
 ): boolean => query.data === undefined && isUnreachable(query.failureReason);

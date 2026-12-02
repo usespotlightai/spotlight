@@ -2,10 +2,6 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import type { Plugin } from 'vite';
 
-// The proxy sends /api to the control plane. While the control plane is
-// down, its route is gone and /api reaches this server, whose page fallback
-// would answer with the app's page and a 200: clients read that as an answer
-// (QA R5-37). The web image's nginx.conf does the same in production.
 const API_PATH = /^\/api(\/|\?|$)/;
 
 export const UNAVAILABLE_BODY = JSON.stringify({

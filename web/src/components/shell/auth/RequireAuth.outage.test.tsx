@@ -28,13 +28,11 @@ const WORKSPACES = partial<WorkspaceList>({
   data: [partial<Workspace>({ id: 'ws_1', name: 'Acme', slug: 'acme' })],
 });
 
-// What the API client throws when the proxy answers for the API.
 const gatewayError = () =>
   Object.assign(new Error('Service Unavailable'), {
     sentRequest: { method: 'GET', path: '/api/workspaces', status: 503 },
   });
 
-// What better-auth's client hands back, including answers its types rule out.
 const answer = (
   data: unknown,
   error: unknown = null,
