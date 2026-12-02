@@ -7,8 +7,17 @@ import {
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import {
   commandIn,
+  gitCallOf,
+  maskedOf,
   segmentsIn,
+  unmasked,
+  unquoted,
 } from '@maintenance/domain/services/shell-commands';
+import {
+  type ShellLookups,
+  shellLookupsOf,
+  SHELL_STARTS_IN,
+} from '@maintenance/domain/services/shell-lookups';
 import { isGuidance } from '@maintenance/domain/services/team-guidance';
 import {
   cut,
@@ -33,13 +42,6 @@ const READ_KIND = 'read';
 const SEARCH_KIND = 'search';
 
 const CHANGE_KINDS: ReadonlySet<string> = new Set(['edit', 'delete', 'move']);
-
-const HEREDOC =
-  /((?<!<)<<(?!<)-?[ \t]*(['"]?)(\w+)\2[^\n]*)\n[\s\S]*?(?:\n[ \t]*\3[ \t]*(?=\n|$)|$)/g;
-
-const QUOTED = /'[^']*'|"(?:\\.|[^"\\])*"/g;
-
-const MASKED = /\uE000(\d+)\uE001/g;
 
 const REDIRECT = /(?:(?<![=<>&-])\d*|(?<=^|\s)&)>>?\s*(?!&)([^\s;&|<>]+)/g;
 
@@ -80,14 +82,6 @@ const CHANGE_FOLDER = 'cd';
 
 const CHMOD_MODE =
   /^(?:[ugoa]*[-+=][rwxXst]*(?:,[ugoa]*[-+=][rwxXst]*)*|[0-7]{3,4})$/;
-
-const GIT_OPTIONS_WITH_VALUE: ReadonlySet<string> = new Set([
-  '-C',
-  '-c',
-  '--git-dir',
-  '--work-tree',
-  '--namespace',
-]);
 
 const GIT_CHANGES: ReadonlySet<string> = new Set([
   'am',
@@ -132,9 +126,6 @@ const IN_PLACE_EDITORS: ReadonlyMap<string, RegExp> = new Map([
   ['perl', PERL_IN_PLACE],
 ]);
 
-const unquoted = (word: string): string =>
-  word.replace(/^(['"])(.*)\1$/s, '$2');
-
 const inWorkspace = (raw: string): boolean => {
   const path = unquoted(raw.trim());
 
@@ -144,33 +135,6 @@ const inWorkspace = (raw: string): boolean => {
 
   return !path.startsWith('/') || WORKSPACE_ROOT.test(path);
 };
-
-interface MaskedCommand {
-  readonly text: string;
-  readonly hidden: readonly string[];
-}
-
-const maskedOf = (command: string): MaskedCommand => {
-  const hidden: string[] = [];
-  const hide = (content: string): string => {
-    hidden.push(content);
-
-    return `\uE000${hidden.length - 1}\uE001`;
-  };
-  const text = command
-    .replace(HEREDOC, (_, opening: string) => `${opening} ${hide('')}`)
-    .replace(QUOTED, (each) => hide(each.slice(1, -1)));
-
-  return { text, hidden };
-};
-
-const unmasked = (word: string, masked: MaskedCommand): string =>
-  unquoted(
-    word.replace(
-      MASKED,
-      (_, index: string) => masked.hidden[Number(index)] ?? '',
-    ),
-  );
 
 const argumentsOf = (
   words: readonly string[],
@@ -206,28 +170,6 @@ const chmodFilesOf = (words: readonly string[]): string[] => {
   return mode === -1
     ? []
     : argumentsOf(words.slice(mode + 1), new Set(['--reference']));
-};
-
-const gitCallOf = (
-  words: readonly string[],
-): { readonly folder: string | null; readonly rest: readonly string[] } => {
-  let folder: string | null = null;
-
-  for (let index = 1; index < words.length; index += 1) {
-    const word = words[index] ?? '';
-
-    if (GIT_OPTIONS_WITH_VALUE.has(word)) {
-      if (word === '-C' || word === '--work-tree') {
-        folder = words[index + 1] ?? null;
-      }
-
-      index += 1;
-    } else if (!word.startsWith('-')) {
-      return { folder, rest: words.slice(index) };
-    }
-  }
-
-  return { folder, rest: [] };
 };
 
 const changesInGit = (
@@ -403,7 +345,7 @@ const textIn = (
   return null;
 };
 
-export const readTargetsOf = (call: TrailCall): readonly string[] => {
+const readTargetsOf = (call: TrailCall): readonly string[] => {
   const named = textIn(fieldsOf(call.input), PATH_FIELDS);
   const paths =
     call.paths.length > 0 ? call.paths : named === null ? [] : [named];
@@ -419,24 +361,124 @@ export const readTargetsOf = (call: TrailCall): readonly string[] => {
   ];
 };
 
-export const lookupTargetsOf = (
-  call: TrailCall,
-): { readonly kind: EarlyReadKind; readonly targets: readonly string[] } => {
+// What a call looked up: a file it read, or text it searched the content of files for.
+export interface Lookup {
+  readonly kind: EarlyReadKind;
+  readonly tool: string;
+  readonly target: string;
+}
+
+export interface LookedUpCall {
+  readonly call: TrailCall;
+  // The reads and searches the digests count, without the reads of team guidance, which agents must read first.
+  readonly lookups: readonly Lookup[];
+  // Every file the call read, team guidance too.
+  readonly reads: readonly string[];
+  // For a shell call, the folders, as read targets, that the paths in its output are relative to; null when it runs more than reads, searches and listings. Empty for any other call.
+  readonly shownFrom: readonly string[] | null;
+}
+
+const toolLookupsOf = (call: TrailCall): LookedUpCall => {
+  if (call.failed || (call.kind !== READ_KIND && call.kind !== SEARCH_KIND)) {
+    return { call, lookups: [], reads: [], shownFrom: [] };
+  }
+
+  const tool = toolOf(call);
+
   if (call.kind === SEARCH_KIND) {
     const query = textIn(fieldsOf(call.input), QUERY_FIELDS);
     const target = query === null ? null : steadied(query);
 
-    return { kind: 'search', targets: target === null ? [] : [target] };
+    return {
+      call,
+      lookups: target === null ? [] : [{ kind: 'search', tool, target }],
+      reads: [],
+      shownFrom: [],
+    };
   }
 
+  const reads = readTargetsOf(call);
+
   return {
-    kind: 'read',
-    targets: readTargetsOf(call).filter((each) => !isGuidance(each)),
+    call,
+    lookups: reads
+      .filter((each) => !isGuidance(each))
+      .map((target) => ({ kind: 'read', tool, target })),
+    reads,
+    shownFrom: [],
   };
 };
 
-export const isLookup = (call: TrailCall): boolean =>
-  !call.failed && (call.kind === READ_KIND || call.kind === SEARCH_KIND);
+const targetsOf = (paths: readonly string[]): string[] => [
+  ...new Set(
+    paths.flatMap((each) => {
+      const target = readTargetOf(each);
+
+      return target === null ? [] : [target];
+    }),
+  ),
+];
+
+const folderTargetOf = (folder: string): string =>
+  readTargetOf(`${folder}/`)?.replace(/\/$/, '') ?? '';
+
+const shellLookupsAt = (
+  call: TrailCall,
+  lookups: ShellLookups,
+): LookedUpCall => {
+  if (call.failed) {
+    return { call, lookups: [], reads: [], shownFrom: null };
+  }
+
+  const reads = targetsOf(lookups.reads);
+  const tool = toolOf(call);
+  const found: Lookup[] = [
+    ...reads
+      .filter((each) => !isGuidance(each))
+      .map((target) => ({ kind: 'read' as const, tool, target })),
+    ...lookups.searches.flatMap((each) => {
+      const target = steadied(each.pattern);
+
+      return target === null
+        ? []
+        : [{ kind: 'search' as const, tool: each.tool, target }];
+    }),
+  ];
+
+  return {
+    call,
+    lookups: [
+      ...new Map(found.map((each) => [earlyReadKeyOf(each), each])).values(),
+    ],
+    reads,
+    shownFrom:
+      lookups.shownFrom === null
+        ? null
+        : [...new Set(lookups.shownFrom.map(folderTargetOf))].filter(nonEmpty),
+  };
+};
+
+// Reads what each call looked up, in order. A shell call reads and searches through cat, sed -n, grep and the like, and its relative paths stand from the folder the shell is in, which an agent's shell keeps from one call to the next.
+export const lookupsAlong = (calls: readonly TrailCall[]): LookedUpCall[] => {
+  let folder: string | null = SHELL_STARTS_IN;
+
+  return calls.map((call) => {
+    if (call.kind !== SHELL_KIND) {
+      return toolLookupsOf(call);
+    }
+
+    const command = commandIn(call.input);
+
+    if (command === null) {
+      return { call, lookups: [], reads: [], shownFrom: null };
+    }
+
+    const walked = shellLookupsOf(command, folder);
+    folder = walked.folder;
+
+    return shellLookupsAt(call, walked.lookups);
+  });
+};
 
 const costUntil = (
   spending: readonly TrailSpend[],
@@ -468,11 +510,8 @@ export const earlyReadsOf = (attempt: TrailAttempt): EarlyReads => {
   const reads = new Map<string, EarlyRead>();
   const dropped = new Set<string>();
 
-  for (const call of early.filter(isLookup)) {
-    const { kind, targets } = lookupTargetsOf(call);
-    const tool = toolOf(call);
-
-    for (const target of targets) {
+  for (const { call, lookups } of lookupsAlong(early)) {
+    for (const { kind, tool, target } of lookups) {
       const read: EarlyRead = {
         kind,
         tool,
