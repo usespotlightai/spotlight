@@ -185,6 +185,17 @@ describe('measureOutcomesOf', () => {
     });
   });
 
+  it('reads no worse run time from one run that stalls for days among runs as quick as before', () => {
+    const before = runs(30, (at) => ({ runTimeMs: 18_000 + (at % 5) * 1_000 }));
+    const after = runs(10, (at) => ({
+      runTimeMs: at === 4 ? 3 * 24 * 3_600_000 : 18_000 + (at % 5) * 1_000,
+    }));
+
+    expect(outcomeOf('run-time', before, after).verdict).toBe(
+      'no-clear-difference',
+    );
+  });
+
   it('brackets the difference with its bootstrap interval, the same each time it is read', () => {
     const before = runs(30, (at) => ({ followUps: at % 3 }));
     const after = runs(10, (at) => ({ followUps: 2 + (at % 2) }));
