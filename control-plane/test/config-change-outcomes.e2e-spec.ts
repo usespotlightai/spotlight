@@ -217,6 +217,7 @@ const usageOf = (
     changedLines: 0,
     contextTokens: null,
     contextWindow: null,
+    contextOverflowed: false,
     harnessCost: 0.1,
     harnessCurrency: 'USD',
     spentCosts: [{ amount: 0.1, currency: 'USD' }],
