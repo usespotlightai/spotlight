@@ -127,11 +127,25 @@ class PatternFixRevertResponseDto {
   })
   readonly reason: string | null;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'https://github.com/acme/api/pull/155',
+    description:
+      'The merged pull request of the fix that was reverted, when Spotlight knows it',
+  })
+  readonly fix: string | null;
+
+  @ApiProperty({ type: Number, nullable: true, example: 155 })
+  readonly fixNumber: number | null;
+
   constructor(revert: PatternFixRevertDto) {
     this.at = revert.at;
     this.pullRequest = revert.pullRequest;
     this.number = revert.number;
     this.reason = revert.reason;
+    this.fix = revert.fix;
+    this.fixNumber = revert.fixNumber;
   }
 }
 

@@ -237,13 +237,9 @@ export type FixRevert = NonNullable<Pattern['fixRevert']>;
 export const fixRevertedOf = (pattern: Pattern): FixRevert | null =>
   pattern.state === 'surfaced' ? pattern.fixRevert : null;
 
-// The words around the revert of a pattern's fix: "The fix was reverted in #162. The reason: …"
-export const fixRevertWordsOf = (
-  revert: FixRevert,
-): { lead: string; tail: string } => ({
-  lead: 'The fix was reverted in',
-  tail: `${revert.reason === null ? 'The revert does not say why.' : `The reason: ${revert.reason}`} File a new task, or dismiss the pattern.`,
-});
+// The words after the links of a reverted fix ("The fix in #155 was reverted in #162."): why, and what the team can do. A new task must not make the reverted change again.
+export const fixRevertTailOf = (revert: FixRevert): string =>
+  `${revert.reason === null ? 'The revert does not say why.' : `The reason: ${revert.reason}`} File a new task that removes the cause another way, or dismiss the pattern.`;
 
 // The last search or fix of a waiting pattern failed, or its merged fix did not reach the runs: filing it the same way again is likely to fail the same way, so the team decides first.
 export const failedFixOf = (pattern: Pattern): boolean =>

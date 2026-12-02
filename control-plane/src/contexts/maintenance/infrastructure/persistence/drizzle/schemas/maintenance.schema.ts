@@ -155,6 +155,8 @@ export const pattern = pgTable(
     fixRevertedAt: timestamptz('fix_reverted_at'),
     fixRevertedBy: text('fix_reverted_by'),
     fixRevertReason: text('fix_revert_reason'),
+    // The merged pull request of the fix that the person reverted, when Spotlight knows it.
+    fixRevertedPullRequest: text('fix_reverted_pull_request'),
     dismissedBy: text('dismissed_by'),
     dismissedAt: timestamptz('dismissed_at'),
     dismissedUntil: timestamptz('dismissed_until'),
@@ -194,7 +196,7 @@ export const pattern = pgTable(
     ),
     check(
       'pattern_fix_revert_while_surfaced',
-      sql`(${table.fixRevertedAt} is null) = (${table.fixRevertedBy} is null) and (${table.fixRevertedAt} is not null or ${table.fixRevertReason} is null) and (${table.fixRevertedAt} is null or ${table.state} = 'surfaced')`,
+      sql`(${table.fixRevertedAt} is null) = (${table.fixRevertedBy} is null) and (${table.fixRevertedAt} is not null or (${table.fixRevertReason} is null and ${table.fixRevertedPullRequest} is null)) and (${table.fixRevertedAt} is null or ${table.state} = 'surfaced')`,
     ),
     check(
       'pattern_usage_whole',

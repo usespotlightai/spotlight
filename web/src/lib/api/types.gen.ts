@@ -5022,6 +5022,11 @@ export type PatternFixRevertResponseDto = {
    * Why, as the description of the revert says, when it says more than what it reverts
    */
   reason: string | null;
+  /**
+   * The merged pull request of the fix that was reverted, when Spotlight knows it
+   */
+  fix: string | null;
+  fixNumber: number | null;
 };
 
 /**

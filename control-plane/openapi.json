@@ -36409,13 +36409,26 @@
             "type": "string",
             "nullable": true,
             "description": "Why, as the description of the revert says, when it says more than what it reverts"
+          },
+          "fix": {
+            "type": "string",
+            "nullable": true,
+            "example": "https://github.com/acme/api/pull/155",
+            "description": "The merged pull request of the fix that was reverted, when Spotlight knows it"
+          },
+          "fixNumber": {
+            "type": "number",
+            "nullable": true,
+            "example": 155
           }
         },
         "required": [
           "at",
           "pullRequest",
           "number",
-          "reason"
+          "reason",
+          "fix",
+          "fixNumber"
         ]
       },
       "PatternRouteKind": {

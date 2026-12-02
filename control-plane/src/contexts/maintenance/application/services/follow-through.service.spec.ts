@@ -421,6 +421,7 @@ describe('following maintenance through', () => {
       at: FIXED_AT,
       by: PullRequestUrl.of(REVERT),
       reason: BECAUSE,
+      fix: PullRequestUrl.of('https://github.com/acme/api/pull/155'),
     });
     expect(saved[0]?.history).toMatchObject({ merged: 0, closed: 1 });
   });

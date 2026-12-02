@@ -200,7 +200,12 @@ export class PatternFiling {
 
       return {
         title: usageMaintenanceTitle(detector, finding),
-        description: usageMaintenanceBrief(detector, finding, source),
+        description: usageMaintenanceBrief(
+          detector,
+          finding,
+          source,
+          pattern.fixRevert,
+        ),
       };
     }
 

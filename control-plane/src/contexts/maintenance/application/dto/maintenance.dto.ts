@@ -56,6 +56,8 @@ export interface PatternFixRevertDto {
   readonly pullRequest: string;
   readonly number: number | null;
   readonly reason: string | null;
+  readonly fix: string | null;
+  readonly fixNumber: number | null;
 }
 
 interface PatternBaseDto {

@@ -510,16 +510,19 @@ describe('PatternReview', () => {
     pullRequest: 'https://github.com/acme/api/pull/162',
     number: 162,
     reason: 'Raising the timeout hides slow tests instead of fixing them.',
+    fix: 'https://github.com/acme/api/pull/155',
+    fixNumber: 155,
   };
 
   it('says in Insights that the fix was reverted, why, and links the revert', () => {
     showing(pattern({ fixRevert: FIX_REVERT }));
 
-    expect(
-      screen.getByText(/The fix was reverted in/, { selector: 'p' }),
-    ).toHaveTextContent(
-      'The fix was reverted in #162. The reason: Raising the timeout hides slow tests instead of fixing them. File a new task, or dismiss the pattern.',
+    expect(screen.getByText(/The fix in/, { selector: 'p' })).toHaveTextContent(
+      'The fix in #155 was reverted in #162. The reason: Raising the timeout hides slow tests instead of fixing them. File a new task that removes the cause another way, or dismiss the pattern.',
     );
+    expect(
+      screen.getByRole('link', { name: 'Pull request 155 in acme/api' }),
+    ).toHaveAttribute('href', FIX_REVERT.fix);
     expect(
       screen.getByRole('link', { name: 'Pull request 162 in acme/api' }),
     ).toHaveAttribute('href', FIX_REVERT.pullRequest);
@@ -529,12 +532,16 @@ describe('PatternReview', () => {
   });
 
   it('says when the revert of the fix does not say why', () => {
-    showing(pattern({ fixRevert: { ...FIX_REVERT, reason: null } }));
+    showing(
+      pattern({
+        fixRevert: { ...FIX_REVERT, reason: null, fix: null, fixNumber: null },
+      }),
+    );
 
     expect(
       screen.getByText(/The fix was reverted in/, { selector: 'p' }),
     ).toHaveTextContent(
-      'The fix was reverted in #162. The revert does not say why. File a new task, or dismiss the pattern.',
+      'The fix was reverted in #162. The revert does not say why. File a new task that removes the cause another way, or dismiss the pattern.',
     );
   });
 

@@ -64,6 +64,8 @@ interface PatternBody {
     readonly pullRequest: string;
     readonly number: number | null;
     readonly reason: string | null;
+    readonly fix: string | null;
+    readonly fixNumber: number | null;
   } | null;
 }
 
@@ -389,7 +391,13 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
     );
     expect(reopened).toMatchObject({
       route: null,
-      fixRevert: { pullRequest: urlOf(162), number: 162, reason: REASON },
+      fixRevert: {
+        pullRequest: urlOf(162),
+        number: 162,
+        reason: REASON,
+        fix: urlOf(155),
+        fixNumber: 155,
+      },
     });
     expect((await linePatterns()).measures).toMatchObject({
       filed: 1,

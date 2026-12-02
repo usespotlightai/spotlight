@@ -193,6 +193,8 @@ const seed = (): Record<string, PatternRecord> => ({
         at: hoursAgo(3),
         pullRequest: 'https://github.com/acme/api/pull/162',
         number: 162,
+        fix: 'https://github.com/acme/api/pull/155',
+        fixNumber: 155,
         reason:
           'Raising the default timeout to 30 s for every test hides slow tests instead of fixing them. The two slow tests already have their own timeouts.',
       },
