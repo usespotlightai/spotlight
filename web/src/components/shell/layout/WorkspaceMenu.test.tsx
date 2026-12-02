@@ -83,6 +83,15 @@ afterEach(() => {
 });
 
 describe('WorkspaceMenu', () => {
+  it('shows a focus ring on the menu button', () => {
+    renderMenu();
+
+    expect(screen.getByRole('button', { name: /Acme Inc\./ })).toHaveClass(
+      'focus-visible:ring-2',
+      'focus-visible:ring-ring',
+    );
+  });
+
   it('lists Settings before Theme', async () => {
     await open();
 

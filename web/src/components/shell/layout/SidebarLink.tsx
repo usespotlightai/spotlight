@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 import { NavLink } from 'react-router';
 
 import { ShortcutHint } from '@/components/shared/shortcut/ShortcutHint';
+import { SIDEBAR_ROW_FOCUS } from '@/components/shell/layout/sidebar-row';
 import {
   Tooltip,
   TooltipContent,
@@ -39,6 +40,7 @@ export function SidebarLink({
         cn(
           'flex h-7 items-center pointer-coarse:h-11 gap-2 rounded-md px-2 text-muted-foreground text-sm outline-none transition-colors',
           'hover:bg-sidebar-hover hover:text-foreground',
+          SIDEBAR_ROW_FOCUS,
           (isActive || active === true) &&
             'bg-sidebar-selected font-medium text-foreground hover:bg-sidebar-selected',
           className,
