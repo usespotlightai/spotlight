@@ -40,7 +40,11 @@ const run = (
     context:
       use === null
         ? null
-        : { tokens: Math.round(use * WINDOW), window: WINDOW },
+        : {
+            tokens: Math.round(use * WINDOW),
+            window: WINDOW,
+            overflowed: false,
+          },
     model: 'claude-sonnet-4-5',
     effort: 'medium',
     agentFingerprint: 'config_old',
@@ -48,6 +52,20 @@ const run = (
     skillsRead: [],
     memories: { briefed: [], duringRun: [] },
     ...change,
+  };
+};
+
+// A run that died with "Prompt is too long": its last reading came before the read that overflowed it.
+const overflowed = (lastUse: number, hoursAgo: number): UsageRun => {
+  const each = run(lastUse, hoursAgo, { accepted: false });
+
+  return {
+    ...each,
+    context: {
+      tokens: Math.round(lastUse * WINDOW),
+      window: WINDOW,
+      overflowed: true,
+    },
   };
 };
 
@@ -59,7 +77,7 @@ const found = (each: readonly UsageRun[], now = NOW) =>
 
 const pressed = (): UsageFinding => {
   const finding = found(
-    runs([0.5, 0.82, 0.9, 0.6, 0.85, 0.95, 0.7, 0.81, 0.4, 0.88]),
+    runs([0.5, 0.82, 0.9, 0.55, 0.85, 0.95, 0.58, 0.81, 0.4, 0.88]),
   );
 
   if (!finding) {
@@ -80,12 +98,12 @@ describe('the context pressure detector', () => {
 
     expect(finding.key).toBe('usage:context-pressure:station_build');
     expect(finding.summary).toBe(
-      'Implementation used 80% or more of the context window on 6 of the last 10 runs, with a median of 82%',
+      'Implementation used 60% or more of the context window on 6 of the last 10 runs, with a median of 82%',
     );
     expect(finding.measure).toEqual({
       value: 60,
       threshold: 50,
-      unit: 'percent of runs over 80% of the context window',
+      unit: 'percent of runs over 60% of the context window',
       currency: null,
     });
     expect(finding).toMatchObject({
@@ -101,7 +119,7 @@ describe('the context pressure detector', () => {
 
   it('gives the share, the median and the highest use as facts', () => {
     expect(pressed().facts).toEqual([
-      { label: 'Runs over 80% of the context window', value: '6 of 10' },
+      { label: 'Runs over 60% of the context window', value: '6 of 10' },
       { label: 'Median context use', value: '82%' },
       {
         label: 'Highest context use',
@@ -133,13 +151,13 @@ describe('the context pressure detector', () => {
     ).toMatchObject({ value: 100 });
   });
 
-  it('counts a run at exactly 80% of the window as over', () => {
-    expect(found(runs([0.8, 0.8, 0.8, 0.1, 0.1]))?.measure.value).toBe(60);
+  it('counts a run at exactly 60% of the window as over', () => {
+    expect(found(runs([0.6, 0.6, 0.6, 0.1, 0.1]))?.measure.value).toBe(60);
   });
 
-  it('finds nothing when under half of the recent runs go over 80%', () => {
+  it('finds nothing when under half of the recent runs go over 60%', () => {
     expect(
-      found(runs([0.9, 0.9, 0.9, 0.9, 0.5, 0.5, 0.5, 0.5, 0.5, 0.79])),
+      found(runs([0.9, 0.9, 0.9, 0.9, 0.5, 0.5, 0.5, 0.5, 0.5, 0.59])),
     ).toBeNull();
   });
 
@@ -182,12 +200,52 @@ describe('the context pressure detector', () => {
     expect(found([...earlier, ...runs(Array(10).fill(0.3))])).toBeNull();
   });
 
+  it('counts a run that overflowed its window as full, whatever its last reading', () => {
+    const each = [
+      ...Array.from({ length: 7 }, (_, index) => overflowed(0.73, 20 - index)),
+      run(0.39, 5),
+      run(0.33, 4),
+    ];
+    const finding = found(each);
+
+    expect(finding?.measure.value).toBe(78);
+    expect(finding?.summary).toBe(
+      'Implementation used 60% or more of the context window on 7 of the last 9 runs (7 overflowed it), with a median of 100%',
+    );
+    expect(finding?.facts).toEqual([
+      { label: 'Runs over 60% of the context window', value: '7 of 9' },
+      { label: 'Runs that overflowed the context window', value: '7 of 9' },
+      { label: 'Median context use', value: '100%' },
+      {
+        label: 'Highest context use',
+        value: 'Overflowed, last read at 146k of 200k tokens',
+      },
+      { label: 'Context window', value: '200k tokens' },
+      { label: 'Model', value: 'claude-sonnet-4-5' },
+    ]);
+    expect(finding?.examples[0].note).toBe(
+      'Overflowed its 200k token context window, not accepted',
+    );
+  });
+
+  it('counts an overflowed run as over even when its last reading was low', () => {
+    const each = [
+      overflowed(0.2, 5),
+      overflowed(0.2, 4),
+      overflowed(0.2, 3),
+      run(0.1, 2),
+      run(0.1, 1),
+    ];
+
+    expect(found(each)?.measure.value).toBe(60);
+  });
+
   it('reads only runs with a known context, as many as it measures', () => {
     expect(contextPressure.read.kept).toBe('context-known');
     expect(contextPressure.read.latest(30)).toBe(10);
   });
 
-  it('measures the share of runs at 80% or more of the window', () => {
+  it('measures the share of runs at 60% or more of the window', () => {
     fc.assert(
       fc.property(
         fc.array(fc.integer({ min: 0, max: WINDOW * 1.2 }), {
@@ -198,12 +256,42 @@ describe('the context pressure detector', () => {
           const uses = used.map((tokens) => tokens / WINDOW);
           const each = runs(uses);
           const finding = found(each);
-          const over = used.filter((tokens) => tokens >= WINDOW * 0.8).length;
+          const over = used.filter((tokens) => tokens >= WINDOW * 0.6).length;
 
           expect(finding?.measure.value ?? null).toBe(
             over * 2 >= uses.length
               ? Math.round((over / uses.length) * 100)
               : null,
+          );
+        },
+      ),
+    );
+  });
+});
+
+describe('an overflowed run', () => {
+  it('weighs as much as a run at the full window, whatever its last reading', () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            use: fc.double({ min: 0, max: 1, noNaN: true }),
+            died: fc.boolean(),
+          }),
+          { minLength: 5, maxLength: 10 },
+        ),
+        (shapes) => {
+          const each = shapes.map((shape, index) =>
+            shape.died
+              ? overflowed(shape.use, shapes.length - index)
+              : run(shape.use, shapes.length - index),
+          );
+          const full = shapes.map((shape, index) =>
+            run(shape.died ? 1 : shape.use, shapes.length - index),
+          );
+
+          expect(found(each)?.measure ?? null).toEqual(
+            found(full)?.measure ?? null,
           );
         },
       ),
@@ -231,13 +319,13 @@ describe('settling context pressure', () => {
     });
   };
 
-  it('settles when fewer than 3 of the next 10 runs go over 80%', () => {
+  it('settles when fewer than 3 of the next 10 runs go over 60%', () => {
     expect(
       settled(afterFix([0.9, 0.9, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5])),
     ).toEqual({ kind: 'under' });
   });
 
-  it('opens again when 3 of the next 10 runs go over 80%', () => {
+  it('opens again when 3 of the next 10 runs go over 60%', () => {
     const settling = settled(
       afterFix([0.9, 0.9, 0.9, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]),
     );
@@ -246,11 +334,11 @@ describe('settling context pressure', () => {
     expect(settling.kind === 'over' && settling.finding.measure).toEqual({
       value: 30,
       threshold: 30,
-      unit: 'percent of runs over 80% of the context window',
+      unit: 'percent of runs over 60% of the context window',
       currency: null,
     });
     expect(settling.kind === 'over' && settling.finding.summary).toBe(
-      'Implementation used 80% or more of the context window on 3 of the 10 runs after the fix, with a median of 50%',
+      'Implementation used 60% or more of the context window on 3 of the 10 runs after the fix, with a median of 50%',
     );
   });
 
@@ -288,6 +376,16 @@ describe('settling context pressure', () => {
       kind: 'waiting',
       progress: { runs: 10, tasks: null, waitingFor: 'another-task' },
     });
+  });
+
+  it('opens again when 3 of the next 10 runs overflow their window', () => {
+    const each = afterFix(Array(10).fill(0.4));
+    const died = [0, 1, 2].map((index) => ({
+      ...each[index],
+      context: { tokens: 0.5 * WINDOW, window: WINDOW, overflowed: true },
+    }));
+
+    expect(settled([...died, ...each.slice(3)]).kind).toBe('over');
   });
 
   it('settles exactly when fewer than 3 of the first 10 runs go over', () => {

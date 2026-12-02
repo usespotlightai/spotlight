@@ -40,6 +40,7 @@ const recorded = () =>
         metered: ModelUsage.none(),
         calls: [],
         usageUnreadable: false,
+        contextOverflowed: false,
       },
     ],
     skillHomes: [],

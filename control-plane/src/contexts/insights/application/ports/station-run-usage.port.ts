@@ -15,6 +15,7 @@ interface StationRunTokens {
 interface StationRunContext {
   readonly tokens: number;
   readonly window: number;
+  readonly overflowed: boolean;
 }
 
 interface StationRunMemories {

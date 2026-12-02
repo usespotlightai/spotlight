@@ -22,7 +22,8 @@ import type {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const CONTEXT_PRESSURE_USE = 0.8;
+// Harnesses report the model's whole context window, but part of it is held back for the model's answer: Claude Code on a 200k window with a 64k output limit fails with "Prompt is too long" once the prompt passes about 136k tokens, 68% of the window. No harness reports that reserve, so the bar sits below the smallest usable share seen, and a run that overflowed counts as full.
+const CONTEXT_PRESSURE_USE = 0.6;
 
 const CONTEXT_PRESSURE_RECENT_RUNS = 10;
 
@@ -60,7 +61,20 @@ const measured = (runs: readonly UsageRun[]): MeasuredRun[] =>
   );
 
 const useOf = (run: MeasuredRun): number =>
-  run.context.tokens / run.context.window;
+  run.context.overflowed ? 1 : run.context.tokens / run.context.window;
+
+const overflowedOf = (runs: readonly MeasuredRun[]): number =>
+  runs.filter((each) => each.context.overflowed).length;
+
+const useNoteOf = (run: MeasuredRun): string =>
+  run.context.overflowed
+    ? `Overflowed its ${tokensOf(run.context.window)} token context window`
+    : `${percentOf(useOf(run))}% of a ${tokensOf(run.context.window)} token context window`;
+
+const highestOf = (run: MeasuredRun): string =>
+  run.context.overflowed
+    ? `Overflowed, last read at ${tokensOf(run.context.tokens)} of ${tokensOf(run.context.window)} tokens`
+    : `${percentOf(useOf(run))}%, ${tokensOf(run.context.tokens)} of ${tokensOf(run.context.window)} tokens`;
 
 const overOf = (runs: readonly MeasuredRun[]): number =>
   runs.filter((each) => useOf(each) >= CONTEXT_PRESSURE_USE).length;
@@ -104,6 +118,7 @@ interface Measured {
 const findingOf = (station: UsageStation, measure: Measured): UsageFinding => {
   const { runs } = measure;
   const over = overOf(runs);
+  const overflowed = overflowedOf(runs);
   const median = `${percentOf(medianOf(runs))}%`;
   const [highest] = [...runs].sort(byUse);
   const which = measure.afterFix
@@ -115,7 +130,7 @@ const findingOf = (station: UsageStation, measure: Measured): UsageFinding => {
     stationId: station.id,
     subject: null,
     proposal: PROPOSAL,
-    summary: `${station.name} used ${CONTEXT_PRESSURE_USE * 100}% or more of the context window on ${over} of ${which}, with a median of ${median}`,
+    summary: `${station.name} used ${CONTEXT_PRESSURE_USE * 100}% or more of the context window on ${over} of ${which}${overflowed > 0 ? ` (${overflowed} overflowed it)` : ''}, with a median of ${median}`,
     measure: {
       value: percentOf(over / runs.length),
       threshold: measure.threshold,
@@ -132,11 +147,16 @@ const findingOf = (station: UsageStation, measure: Measured): UsageFinding => {
         label: `Runs over ${CONTEXT_PRESSURE_USE * 100}% of the context window`,
         value: `${over} of ${runs.length}`,
       },
+      ...(overflowed > 0
+        ? [
+            {
+              label: 'Runs that overflowed the context window',
+              value: `${overflowed} of ${runs.length}`,
+            },
+          ]
+        : []),
       { label: 'Median context use', value: median },
-      {
-        label: 'Highest context use',
-        value: `${percentOf(useOf(highest))}%, ${tokensOf(highest.context.tokens)} of ${tokensOf(highest.context.window)} tokens`,
-      },
+      { label: 'Highest context use', value: highestOf(highest) },
       { label: 'Context window', value: windowsOf(runs) },
       { label: 'Model', value: modelsOf(runs) },
     ],
@@ -147,7 +167,7 @@ const findingOf = (station: UsageStation, measure: Measured): UsageFinding => {
         runId: each.runId,
         taskId: each.taskId,
         beganAt: each.beganAt,
-        note: `${percentOf(useOf(each))}% of a ${tokensOf(each.context.window)} token context window, ${each.accepted ? 'accepted' : 'not accepted'}`,
+        note: `${useNoteOf(each)}, ${each.accepted ? 'accepted' : 'not accepted'}`,
         output: null,
         steps: [],
       })),

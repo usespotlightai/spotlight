@@ -10,6 +10,7 @@ import type {
   TrailSpend,
   TrailTiming,
 } from '@runs/application/contracts/run-journal.contract';
+import { overflowedContext } from '@runs/domain/services/context-overflow';
 import type { CalledStep } from '@runs/domain/services/tool-attribution';
 import {
   type AgentActivity,
@@ -69,6 +70,7 @@ import {
   type ToolLocation,
   type SessionStateName,
   type ToolOutput,
+  type TurnEnded,
   type TurnStarted,
   type TurnUsage,
 } from '@runs/infrastructure/journal/harness-events';
@@ -118,6 +120,11 @@ const withoutUnreadableUsage = (event: HarnessEvent): HarnessEvent | null => {
 
   return null;
 };
+
+const overflowedOn = (ended: TurnEnded): boolean =>
+  ended.stop === 'failed' &&
+  typeof ended.error === 'string' &&
+  overflowedContext(ended.error);
 
 const USAGE_EVENTS: ReadonlySet<string> = new Set([
   'turn.ended',
@@ -400,6 +407,7 @@ export class JournalBuilder {
   #tokens = Tokens.UNREPORTED;
   #metered = ModelUsage.none();
   #usageUnreadable = false;
+  #contextOverflowed = false;
   #first: Date | null = null;
   #last: Date | null = null;
   readonly #notifiedAt: Date[] = [];
@@ -579,6 +587,7 @@ export class JournalBuilder {
         break;
       case 'turn.ended':
         this.used(event.data.usage);
+        this.#contextOverflowed ||= overflowedOn(event.data);
         break;
       case 'turn.started':
         this.turned(event.data, at);
@@ -1005,6 +1014,10 @@ export class JournalBuilder {
 
   usageUnreadable(): boolean {
     return this.#usageUnreadable;
+  }
+
+  contextOverflowed(): boolean {
+    return this.#contextOverflowed;
   }
 
   private cost(changed: ContextChanged, session: string, at: Date): void {

@@ -20,6 +20,8 @@ export interface RunTokens {
 export interface RunContext {
   readonly tokens: number;
   readonly window: number;
+  // The run ended because its conversation no longer fit the window. Its tokens are the last reading before that, so they understate the use.
+  readonly overflowed: boolean;
 }
 
 interface RunMemoryReach {
