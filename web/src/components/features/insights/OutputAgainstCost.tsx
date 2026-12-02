@@ -111,7 +111,10 @@ export function OutputAgainstCost({
       }
     >
       <figure data-slot="output-chart" className="flex flex-col gap-1">
-        <OutputLegend priced={priced} />
+        <OutputLegend
+          priced={priced}
+          changed={days.some((day) => day.changes.length > 0)}
+        />
 
         <div className="[&_*:focus:not(:focus-visible)]:outline-none">
           <div {...cursor.area}>

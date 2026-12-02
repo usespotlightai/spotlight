@@ -101,6 +101,14 @@ describe('OutputAgainstCost', () => {
     ).toBeInTheDocument();
   });
 
+  it('explains the config markers in the legend', () => {
+    showing();
+
+    expect(
+      screen.getByText('Config change, below the chart'),
+    ).toBeInTheDocument();
+  });
+
   it('opens the impact of a station’s change from a marker', async () => {
     const show = vi.fn();
     render(

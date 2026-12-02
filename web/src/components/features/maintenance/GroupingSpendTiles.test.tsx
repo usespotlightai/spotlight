@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { GroupingSpendTiles } from '@/components/features/maintenance/GroupingSpendTiles';
+import { formatMonth } from '@/lib/date-format';
 import type { GroupingSpend } from '@/lib/maintenance';
 
 const found = vi.hoisted(() => ({
@@ -42,6 +43,12 @@ describe('GroupingSpendTiles', () => {
     expect(within(tiles).getByText('$0.03')).toBeInTheDocument();
     expect(within(tiles).getByText('$5.00')).toBeInTheDocument();
     expect(within(tiles).getByText('One cap for the team')).toBeInTheDocument();
+    expect(
+      within(tiles).getByText(
+        `On every line of the team, ${formatMonth('2026-12')}`,
+      ),
+    ).toBeInTheDocument();
+    expect(within(tiles).queryByText(/2026-12/)).not.toBeInTheDocument();
   });
 
   it('says the spend could not load', () => {

@@ -38,7 +38,7 @@ export function OverviewSkeleton() {
         description={OUTPUT_NOTE}
       >
         <figure className="flex flex-col gap-1">
-          <OutputLegend priced />
+          <OutputLegend priced changed={false} />
           <ChartSkeleton height={OUTPUT_CHART_HEIGHT} />
           <div className="h-5" />
         </figure>
