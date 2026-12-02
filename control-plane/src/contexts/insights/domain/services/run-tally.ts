@@ -147,6 +147,8 @@ export interface ResolutionDeltas {
 }
 
 export interface TallyDeltas {
+  /** The runs in the period before; with none, there is nothing to compare with and every delta is null. */
+  readonly runsBefore: number;
   readonly runs: Delta | null;
   readonly failed: Delta | null;
   readonly resolutions: ResolutionDeltas;
@@ -155,10 +157,30 @@ export interface TallyDeltas {
   readonly median: Delta | null;
 }
 
-export const tallyDeltasOf = (
+const NOTHING_BEFORE: Omit<TallyDeltas, 'runsBefore'> = {
+  runs: null,
+  failed: null,
+  resolutions: {
+    accepted: null,
+    sentBack: null,
+    movedOn: null,
+    failed: null,
+    other: null,
+  },
+  merged: null,
+  cost: null,
+  median: null,
+};
+
+export const tallyDeltasOf = (now: RunTally, before: RunTally): TallyDeltas =>
+  before.runs === 0
+    ? { runsBefore: 0, ...NOTHING_BEFORE }
+    : { runsBefore: before.runs, ...comparedWith(now, before) };
+
+const comparedWith = (
   now: RunTally,
   before: RunTally,
-): TallyDeltas => ({
+): Omit<TallyDeltas, 'runsBefore'> => ({
   runs: deltaOf(now.runs, before.runs, { better: 'neither', unit: 'percent' }),
   failed: deltaOf(now.failed, before.failed, {
     better: 'down',

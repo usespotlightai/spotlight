@@ -446,6 +446,15 @@ export const shownDeltaOf = (change: Delta | null): ShownDelta | null =>
     tone: change.tone,
   };
 
+const NO_RUNS_BEFORE: ShownDelta = { shown: 'No runs before', tone: 'flat' };
+
+// A tally's change against the period before, or, where that period had no runs, that there is nothing to compare with.
+export const comparedDeltaOf = (
+  changes: Pick<TallyDeltasResponseDto, 'runsBefore'>,
+  change: Delta | null,
+): ShownDelta | null =>
+  changes.runsBefore === 0 ? NO_RUNS_BEFORE : shownDeltaOf(change);
+
 export type TileDrill =
   | { readonly tab: InsightsTab; readonly filter?: InsightsFilter }
   | undefined;
@@ -1092,7 +1101,7 @@ const counted = (
   label: string,
   now: number,
   seen: boolean,
-  change: Delta | null,
+  change: ShownDelta | null,
   drill?: TileDrill,
 ): TallyTile[] =>
   seen
@@ -1101,7 +1110,7 @@ const counted = (
           id,
           label,
           value: formatCount(now),
-          delta: shownDeltaOf(change),
+          delta: change,
           drill,
         },
       ]
@@ -1118,7 +1127,7 @@ export const tallyTiles = (
     id: 'runs',
     label: 'Runs',
     value: formatCount(now.runs),
-    delta: shownDeltaOf(changes.runs),
+    delta: comparedDeltaOf(changes, changes.runs),
     drill: { tab: 'traces', filter },
     trend: trend.map((day) => day.runs),
   },
@@ -1130,7 +1139,7 @@ export const tallyTiles = (
       now.failedRate === null
         ? undefined
         : `${formatShare(now.failedRate)} of runs`,
-    delta: shownDeltaOf(changes.failed),
+    delta: comparedDeltaOf(changes, changes.failed),
     drill: { tab: 'traces', filter: { ...filter, outcome: 'failed' } },
     trend: trend.map((day) => day.failed),
   },
@@ -1139,7 +1148,7 @@ export const tallyTiles = (
     'Accepted',
     now.resolutions.accepted,
     seen.accepted,
-    changes.resolutions.accepted,
+    comparedDeltaOf(changes, changes.resolutions.accepted),
     { tab: 'traces', filter: { ...filter, resolution: 'accepted' } },
   ),
   ...counted(
@@ -1147,15 +1156,21 @@ export const tallyTiles = (
     'Sent back',
     now.resolutions.sentBack,
     seen.sentBack,
-    changes.resolutions.sentBack,
+    comparedDeltaOf(changes, changes.resolutions.sentBack),
     { tab: 'traces', filter: { ...filter, resolution: 'sent-back' } },
   ),
-  ...counted('merged', 'Merged', now.merged, seen.merged, changes.merged),
+  ...counted(
+    'merged',
+    'Merged',
+    now.merged,
+    seen.merged,
+    comparedDeltaOf(changes, changes.merged),
+  ),
   {
     id: 'cost',
     label: 'Cost',
     value: formatSpend(now.cost),
-    delta: shownDeltaOf(changes.cost),
+    delta: comparedDeltaOf(changes, changes.cost),
     drill: { tab: 'cost' },
   },
   {
@@ -1166,7 +1181,7 @@ export const tallyTiles = (
       now.p90Ms === null
         ? undefined
         : `Slowest 10%: ${formatDuration(now.p90Ms)}`,
-    delta: shownDeltaOf(changes.median),
+    delta: comparedDeltaOf(changes, changes.median),
     drill: undefined,
   },
 ];
