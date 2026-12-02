@@ -155,7 +155,7 @@ describe('config change outcome words', () => {
     ]);
 
     expect(comment).toContain(
-      '- Follow-ups per run is not compared: only 8 runs before the change count, and a comparison needs 10. A run counts only when a person accepted it, sent it back or held it. Runs before the change count only when they are the same size as runs after it.',
+      '- Follow-ups per run is not compared: only 8 runs before the change count, and a comparison needs 10. A run counts only when a person accepted it, sent it back or held it, or its pull request merged. Runs before the change count only when they are the same size as runs after it.',
     );
   });
 

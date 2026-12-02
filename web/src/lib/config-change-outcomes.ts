@@ -90,7 +90,7 @@ const signed = (measure: ChangeMeasureOutcome, value: number): string => {
 };
 
 const COUNTED_RUNS =
-  'A run counts only when a person accepted it, sent it back or held it.';
+  'A run counts only when a person accepted it, sent it back or held it, or its pull request merged.';
 
 const SAME_SIZE =
   'Runs before the change count only when they are the same size as runs after it.';

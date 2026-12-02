@@ -374,4 +374,14 @@ describe('causeOfOlderOutcome', () => {
       causeOfOlderOutcome('superseded', { ...counts, verdict: null }),
     ).toBe('superseded');
   });
+
+  it('names no cause where the counts were enough, since an older outcome did not record whether the costs were in two currencies', () => {
+    expect(
+      causeOfOlderOutcome('closed', {
+        runsBefore: OUTCOME_WINDOW_RUNS,
+        runsAfter: OUTCOME_WINDOW_RUNS,
+        verdict: null,
+      }),
+    ).toBeNull();
+  });
 });

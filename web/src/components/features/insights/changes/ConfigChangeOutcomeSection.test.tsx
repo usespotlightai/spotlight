@@ -141,7 +141,7 @@ describe('ConfigChangeOutcomeSection', () => {
     expect(within(table).queryByText('No clear difference')).toBeNull();
     expect(
       screen.getByText(
-        'Spotlight could not compare this change. Only 6 runs before the change count. A comparison needs 10. A run counts only when a person accepted it, sent it back or held it.',
+        'Spotlight could not compare this change. Only 6 runs before the change count. A comparison needs 10. A run counts only when a person accepted it, sent it back or held it, or its pull request merged.',
       ),
     ).toBeInTheDocument();
   });
@@ -152,7 +152,7 @@ describe('ConfigChangeOutcomeSection', () => {
 
     expect(
       screen.getByText(
-        'Compared with 30 runs on the config before the change. A run counts only when a person accepted it, sent it back or held it. Runs before the change count only when they are the same size as runs after it.',
+        'Compared with 30 runs on the config before the change. A run counts only when a person accepted it, sent it back or held it, or its pull request merged. Runs before the change count only when they are the same size as runs after it.',
       ),
     ).toBeInTheDocument();
   });

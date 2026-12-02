@@ -108,7 +108,7 @@ const comparedWithOf = (outcome: ConfigChangeOutcome): string => {
 
 const countedOf = (outcome: MeasureOutcome): string =>
   [
-    'A run counts only when a person accepted it, sent it back or held it.',
+    'A run counts only when a person accepted it, sent it back or held it, or its pull request merged.',
     ...(outcome.measure === 'cost-per-accepted-run'
       ? ['For cost, it must also have a known cost.']
       : []),

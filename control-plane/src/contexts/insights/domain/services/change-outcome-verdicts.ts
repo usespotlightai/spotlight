@@ -190,9 +190,13 @@ export const causeOfOlderOutcome = (
     return null;
   }
 
-  return window === 'superseded'
-    ? 'superseded'
-    : causeOfNoComparison({ ...measure, mixedCurrencies: false });
+  if (window === 'superseded') {
+    return 'superseded';
+  }
+
+  const cause = causeOfNoComparison({ ...measure, mixedCurrencies: false });
+
+  return cause === 'no-accepted-run' ? null : cause;
 };
 
 const currenciesOf = (runs: readonly MeasuredRun[]): ReadonlySet<string> =>
