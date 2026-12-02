@@ -13,8 +13,9 @@ interface StationRunTokens {
 }
 
 interface StationRunContext {
-  readonly tokens: number;
-  readonly window: number;
+  // Null only for a run that overflowed before the harness reported any reading.
+  readonly tokens: number | null;
+  readonly window: number | null;
   readonly overflowed: boolean;
 }
 

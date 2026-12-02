@@ -48,6 +48,9 @@ const usageOf = (
   const tokens = fact.usage?.tokens;
   const contextTokens = fact.usage?.contextTokens ?? null;
   const contextWindow = fact.usage?.contextWindow ?? null;
+  const contextOverflowed = fact.usage?.contextOverflowed ?? false;
+  const contextRead =
+    contextTokens !== null && contextWindow !== null && contextWindow > 0;
 
   return {
     runId: fact.runId.value,
@@ -62,11 +65,11 @@ const usageOf = (
       cacheWrite: tokens?.cacheWrite ?? null,
     },
     context:
-      contextTokens !== null && contextWindow !== null && contextWindow > 0
+      contextRead || contextOverflowed
         ? {
-            tokens: contextTokens,
-            window: contextWindow,
-            overflowed: fact.usage?.contextOverflowed ?? false,
+            tokens: contextRead ? contextTokens : null,
+            window: contextRead ? contextWindow : null,
+            overflowed: contextOverflowed,
           }
         : null,
     model: fact.end.agentConfig.model,
@@ -101,7 +104,7 @@ const KEPT: Readonly<
     kept: (usage) => usage.skillsRead !== null,
   },
   'context-known': {
-    where: sql`${runFact.usageRecorded} and ${runFact.contextTokens} is not null and ${runFact.contextWindow} > 0`,
+    where: sql`${runFact.usageRecorded} and ((${runFact.contextTokens} is not null and ${runFact.contextWindow} > 0) or ${runFact.contextOverflowed})`,
     kept: (usage) => usage.context !== null,
   },
 };

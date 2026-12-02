@@ -357,7 +357,7 @@ describe('maintenance from context pressure', () => {
     });
   }, 120_000);
 
-  it('counts runs that overflowed their context window as full, though nobody labelled them', async () => {
+  it('counts runs that overflowed their context window as full, though nobody labelled them and some overflowed before any reading', async () => {
     const heavy = await placed('Heavy');
     const now = clock.now().getTime();
     const hoursAgo = (hours: number) => new Date(now - hours * HOUR_MS);
@@ -365,9 +365,14 @@ describe('maintenance from context pressure', () => {
       place: heavy,
       context: 70_000,
     });
-    await ran(7, (index) => hoursAgo(10 - index), {
+    await ran(5, (index) => hoursAgo(10 - index), {
       place: heavy,
       context: 145_900,
+      overflowed: true,
+    });
+    await ran(2, (index) => hoursAgo(5 - index), {
+      place: heavy,
+      context: null,
       overflowed: true,
     });
 

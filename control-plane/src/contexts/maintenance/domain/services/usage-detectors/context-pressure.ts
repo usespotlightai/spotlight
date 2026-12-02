@@ -54,15 +54,27 @@ interface MeasuredRun extends UsageRun {
   readonly context: RunContext;
 }
 
+const readOf = (
+  context: RunContext,
+): { readonly tokens: number; readonly window: number } | null =>
+  context.tokens !== null && context.window !== null && context.window > 0
+    ? { tokens: context.tokens, window: context.window }
+    : null;
+
+// A run counts when its use is known: from a reading, or full because it overflowed, even before any reading.
 const measured = (runs: readonly UsageRun[]): MeasuredRun[] =>
   runs.flatMap((each) =>
-    each.context !== null && each.context.window > 0
+    each.context !== null &&
+    (each.context.overflowed || readOf(each.context) !== null)
       ? [{ ...each, context: each.context }]
       : [],
   );
 
-const useOf = (run: MeasuredRun): number =>
-  run.context.overflowed ? 1 : run.context.tokens / run.context.window;
+const useOf = (run: MeasuredRun): number => {
+  const read = readOf(run.context);
+
+  return run.context.overflowed || !read ? 1 : read.tokens / read.window;
+};
 
 const overflowedOf = (runs: readonly MeasuredRun[]): number =>
   runs.filter((each) => each.context.overflowed).length;
@@ -75,15 +87,29 @@ const verdictOf = (accepted: boolean | null): string => {
   return accepted ? 'accepted' : 'not accepted';
 };
 
-const useNoteOf = (run: MeasuredRun): string =>
-  run.context.overflowed
-    ? `Overflowed its ${tokensOf(run.context.window)} token context window`
-    : `${percentOf(useOf(run))}% of a ${tokensOf(run.context.window)} token context window`;
+const useNoteOf = (run: MeasuredRun): string => {
+  const read = readOf(run.context);
 
-const highestOf = (run: MeasuredRun): string =>
-  run.context.overflowed
-    ? `Overflowed, last read at ${tokensOf(run.context.tokens)} of ${tokensOf(run.context.window)} tokens`
-    : `${percentOf(useOf(run))}%, ${tokensOf(run.context.tokens)} of ${tokensOf(run.context.window)} tokens`;
+  if (!read) {
+    return 'Overflowed its context window before any reading';
+  }
+
+  return run.context.overflowed
+    ? `Overflowed its ${tokensOf(read.window)} token context window`
+    : `${percentOf(useOf(run))}% of a ${tokensOf(read.window)} token context window`;
+};
+
+const highestOf = (run: MeasuredRun): string => {
+  const read = readOf(run.context);
+
+  if (!read) {
+    return 'Overflowed before any reading';
+  }
+
+  return run.context.overflowed
+    ? `Overflowed, last read at ${tokensOf(read.tokens)} of ${tokensOf(read.window)} tokens`
+    : `${percentOf(useOf(run))}%, ${tokensOf(read.tokens)} of ${tokensOf(read.window)} tokens`;
+};
 
 const overOf = (runs: readonly MeasuredRun[]): number =>
   runs.filter((each) => useOf(each) >= CONTEXT_PRESSURE_USE).length;
@@ -102,11 +128,21 @@ const medianOf = (runs: readonly MeasuredRun[]): number => {
 const byUse = (a: MeasuredRun, b: MeasuredRun): number =>
   useOf(b) - useOf(a) || a.runId.value.localeCompare(b.runId.value);
 
-const windowsOf = (runs: readonly MeasuredRun[]): string =>
-  [...new Set(runs.map((each) => each.context.window))]
-    .sort((a, b) => a - b)
-    .map((each) => `${tokensOf(each)} tokens`)
-    .join(', ');
+const windowsOf = (runs: readonly MeasuredRun[]): string => {
+  const windows = [
+    ...new Set(
+      runs.flatMap((each) => {
+        const read = readOf(each.context);
+
+        return read ? [read.window] : [];
+      }),
+    ),
+  ].sort((a, b) => a - b);
+
+  return windows.length === 0
+    ? 'Not reported'
+    : windows.map((each) => `${tokensOf(each)} tokens`).join(', ');
+};
 
 const modelsOf = (runs: readonly MeasuredRun[]): string => {
   const models = [

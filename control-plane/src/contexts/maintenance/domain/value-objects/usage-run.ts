@@ -21,8 +21,9 @@ export interface RunTokens {
 }
 
 export interface RunContext {
-  readonly tokens: number;
-  readonly window: number;
+  // Null only for a run that overflowed before the harness reported any reading.
+  readonly tokens: number | null;
+  readonly window: number | null;
   // The run ended because its conversation no longer fit the window. Its tokens are the last reading before that, so they understate the use.
   readonly overflowed: boolean;
 }

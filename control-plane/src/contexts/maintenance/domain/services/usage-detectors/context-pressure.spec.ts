@@ -240,6 +240,33 @@ describe('the context pressure detector', () => {
     expect(found(each)?.measure.value).toBe(60);
   });
 
+  it('counts a run that overflowed before any reading as full', () => {
+    const unread = (hoursAgo: number): UsageRun => ({
+      ...run(null, hoursAgo, { accepted: null }),
+      context: { tokens: null, window: null, overflowed: true },
+    });
+    const finding = found([
+      unread(5),
+      unread(4),
+      unread(3),
+      run(0.1, 2),
+      run(0.1, 1),
+    ]);
+
+    expect(finding?.measure.value).toBe(60);
+    expect(finding?.facts).toContainEqual({
+      label: 'Highest context use',
+      value: 'Overflowed before any reading',
+    });
+    expect(finding?.facts).toContainEqual({
+      label: 'Context window',
+      value: '200k tokens',
+    });
+    expect(finding?.examples[0].note).toBe(
+      'Overflowed its context window before any reading, not labelled',
+    );
+  });
+
   it('reads runs with a known context, and overflowed ones nobody labelled, as many as it measures', () => {
     expect(contextPressure.read.kept).toBe('context-known');
     expect(contextPressure.read.unlabelled).toBe('kept-when-overflowed');
