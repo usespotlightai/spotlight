@@ -381,7 +381,7 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_review_tests',
             beganAt: hoursAgo(15),
-            note: '“No tests for the new endpoint.”',
+            note: '“## Review: send back **No tests for the new endpoint.** Add one for `POST /retries`…”',
           },
           {
             runId: 'run_review_billing',

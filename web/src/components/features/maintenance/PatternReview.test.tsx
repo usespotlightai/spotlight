@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -114,7 +114,7 @@ const correction: Correction = {
   id: 'correction_1',
   taskId: 'task_1',
   source: 'review-comment',
-  text: 'The timeout can be null here.',
+  text: 'The timeout can be **null** here.',
   repository: 'acme/api',
   path: 'src/settings.ts',
   lineStart: 41,
@@ -153,9 +153,12 @@ describe('PatternReview', () => {
 
     expect(screen.getByText('3 corrections on 2 tasks')).toBeInTheDocument();
     expect(screen.getAllByText('Corrections')).toHaveLength(2);
-    expect(
-      screen.getByText('The timeout can be null here.'),
-    ).toBeInTheDocument();
+    const said = screen.getByRole('textbox', {
+      name: /^Review comment, /,
+    });
+
+    expect(said).toHaveTextContent('The timeout can be null here.');
+    expect(within(said).getByText('null').tagName).toBe('STRONG');
     expect(screen.getByText('src/settings.ts:41-44')).toBeInTheDocument();
     expect(screen.getByText('Caught by the new check')).toBeInTheDocument();
   });
@@ -241,7 +244,7 @@ describe('PatternReview', () => {
             {
               runId: 'run_review',
               beganAt: '2026-11-27T10:00:00.000Z',
-              note: '“The migration is missing.”',
+              note: '“## Review: **The migration is missing.** Add `0042_retry.sql`…”',
             },
           ],
         },
@@ -258,7 +261,11 @@ describe('PatternReview', () => {
       'href',
       '/w/acme/team/team_1/runs/run_review',
     );
-    expect(screen.getByText('“The migration is missing.”')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        '“Review: The migration is missing. Add 0042_retry.sql…”',
+      ),
+    ).toBeInTheDocument();
 
     await userEvent.click(
       screen.getByRole('button', { name: 'Take it as a team' }),

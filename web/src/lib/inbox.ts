@@ -15,6 +15,7 @@ import type {
 import { formatDate } from '@/lib/date-format';
 import { nonEmpty } from '@/lib/non-empty';
 import type { Person } from '@/lib/person';
+import { plainPreview } from '@/lib/plain-preview';
 import type { ShownProgress } from '@/lib/run';
 import { offlineWordsOf, quietHostsOf } from '@/lib/run-waiting';
 import { teamPath } from '@/lib/team';
@@ -446,7 +447,7 @@ export const NOTICE_POINTS_LABEL = 'Details';
 export const GONE_FROM_INBOX = 'No longer waiting for you.';
 
 export const noticePreviewOf = (notice: InboxNotice): string =>
-  notice.points[0] ?? '';
+  plainPreview(notice.points[0] ?? '');
 
 export const shownAt = (
   notes: readonly Note[],
@@ -465,7 +466,11 @@ const askedBody = (item: InboxItem): string | null => {
     return null;
   }
 
-  return asked.form === 'setup' ? (item.description ?? '') : asked.body;
+  // The station name can go in front of these words, so remove the marks
+  // first: a heading mark is then no longer at the start of the line.
+  return plainPreview(
+    asked.form === 'setup' ? (item.description ?? '') : asked.body,
+  );
 };
 
 const waitingPreviewOf = (
