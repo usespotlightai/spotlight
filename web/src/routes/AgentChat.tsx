@@ -7,7 +7,7 @@ import { ChatThread } from '@/components/features/agent/ChatThread';
 import { OpenInEditor } from '@/components/features/editor/OpenInEditor';
 import { FileDropZone } from '@/components/shared/attachment/FileDropZone';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
-import { PageNotice } from '@/components/shared/PageNotice';
+import { NotFound } from '@/components/shared/NotFound';
 import { THREAD_COLUMN } from '@/components/shared/thread-column';
 import {
   type BreadcrumbSegment,
@@ -24,10 +24,12 @@ import { JournalDemandContext } from '@/lib/journal-demand';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { useTabTitle } from '@/lib/tab-title';
+import { teamSectionPath } from '@/lib/team';
 import { TrailContext, useTrail } from '@/lib/trail';
 
 type ChatNotLoadedProps = {
   error: unknown;
+  agentAt: string;
   trail: readonly BreadcrumbSegment[];
   retrying: boolean;
   onRetry: () => void;
@@ -35,17 +37,16 @@ type ChatNotLoadedProps = {
 
 function ChatNotLoaded({
   error,
+  agentAt,
   trail,
   retrying,
   onRetry,
 }: ChatNotLoadedProps) {
   if (notFound(error)) {
     return (
-      <PageNotice title={<Breadcrumbs segments={trail} />}>
-        <p className="text-muted-foreground text-sm">
-          This team has no chat at that address.
-        </p>
-      </PageNotice>
+      <NotFound title="Chat not found" to={agentAt} action="Open the agent">
+        This team has no chat at that address.
+      </NotFound>
     );
   }
 
@@ -97,6 +98,7 @@ export function AgentChat() {
     return (
       <ChatNotLoaded
         error={thread.error}
+        agentAt={teamSectionPath(slug, teamId, 'agent')}
         trail={trail}
         retrying={thread.isFetching}
         onRetry={() => void thread.refetch()}
