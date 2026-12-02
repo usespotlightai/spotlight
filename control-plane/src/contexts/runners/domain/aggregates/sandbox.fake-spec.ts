@@ -214,9 +214,17 @@ export const storedSandboxes = (
           ),
       ),
     ),
-    goneBefore: vi.fn(async (cutoff: Date) =>
-      all().filter((each) => each.goneAt !== null && each.goneAt <= cutoff),
-    ),
+    purgeGoneBefore: vi.fn(async (cutoff: Date, max: number) => {
+      const expired = all()
+        .filter((each) => each.goneAt !== null && each.goneAt <= cutoff)
+        .slice(0, max);
+
+      for (const each of expired) {
+        stored.delete(each.id.value);
+      }
+
+      return expired.length;
+    }),
     remove: vi.fn(async (removed: Sandbox) => {
       if (stored.get(removed.id.value)?.version !== removed.version) {
         throw new SandboxVersionConflictError(removed.id.value);

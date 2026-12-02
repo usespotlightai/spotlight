@@ -38,7 +38,7 @@ export interface SandboxRepository {
 
   withArchiveLeaseRenewedBefore(cutoff: Date): Promise<readonly Sandbox[]>;
 
-  goneBefore(cutoff: Date): Promise<readonly Sandbox[]>;
+  purgeGoneBefore(cutoff: Date, max: number): Promise<number>;
 
   remove(sandbox: Sandbox): Promise<void>;
 }

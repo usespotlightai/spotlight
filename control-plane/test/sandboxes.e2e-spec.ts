@@ -252,6 +252,29 @@ describe('sandboxes (e2e)', () => {
     await unseat();
   });
 
+  it('removes sandboxes gone for a day, also one that cannot be loaded, and keeps those gone since', async () => {
+    const goneFor = (ms: number, idleSince: Date | null) => ({
+      id: randomUUID(),
+      workspaceId,
+      key: `work/task-${randomUUID()}`,
+      state: 'gone' as const,
+      leases: [],
+      idleSince,
+      startedAt: new Date(Date.now() - ms - 60_000),
+      goneAt: new Date(Date.now() - ms),
+    });
+    const expired = goneFor(25 * 60 * 60_000, new Date());
+    const unloadable = goneFor(25 * 60 * 60_000, null);
+    const recent = goneFor(60 * 60_000, new Date());
+    await db.insert(schema.sandbox).values([expired, unloadable, recent]);
+
+    await app.get(Sandboxes).drainIdle(new Date());
+
+    expect(await sandboxRow(expired.id)).toBeNull();
+    expect(await sandboxRow(unloadable.id)).toBeNull();
+    expect(await sandboxRow(recent.id)).not.toBeNull();
+  });
+
   it('starts a sandbox for each claimed run, held by the run, under its resume key', async () => {
     const runId = await queue({ key: 'work/task-task_1' });
 

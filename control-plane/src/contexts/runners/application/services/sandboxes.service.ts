@@ -46,6 +46,8 @@ const ATTEMPTS = 3;
 
 const REQUESTS_PER_CLAIM = 20;
 
+const GONE_PURGE_BATCH = 500;
+
 const editorSandboxOf = (
   sandbox: Sandbox,
   host: RunnerHost | null,
@@ -680,6 +682,8 @@ export class Sandboxes
   }
 
   async drainIdle(now: Date): Promise<void> {
+    await this.purgeGone(now);
+
     for (const idle of await this.sandboxes.idleSince(
       new Date(now.getTime() - this.policy.shortestMs),
     )) {
@@ -734,13 +738,27 @@ export class Sandboxes
         );
       }
     }
+  }
 
-    for (const gone of await this.sandboxes.goneBefore(
-      Sandbox.goneBefore(now),
-    )) {
-      if (gone.isExpiredAt(now)) {
-        await this.sandboxes.remove(gone);
+  private async purgeGone(now: Date): Promise<void> {
+    const cutoff = Sandbox.goneBefore(now);
+    let purged = 0;
+
+    for (;;) {
+      const removed = await this.sandboxes.purgeGoneBefore(
+        cutoff,
+        GONE_PURGE_BATCH,
+      );
+
+      purged += removed;
+
+      if (removed < GONE_PURGE_BATCH) {
+        break;
       }
+    }
+
+    if (purged > 0) {
+      this.logger.info({ purged }, 'Purged sandboxes gone for a day');
     }
   }
 
