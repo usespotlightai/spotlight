@@ -28,7 +28,7 @@ func unreadyNote(failures []setupFailure) string {
 	for _, failure := range failures {
 		if missing := (*prepare.MissingToolError)(nil); errors.As(failure.err, &missing) {
 			lacking = true
-			fmt.Fprintf(&note, "\n- %s: `%s` did not run: %v\n", failure.path, failure.command, missing)
+			fmt.Fprintf(&note, "\n- %s: `%s` failed: %v\n", failure.path, failure.command, missing)
 			continue
 		}
 		fmt.Fprintf(&note, "\n- %s: `%s` failed: %v\n", failure.path, failure.command, failure.err)

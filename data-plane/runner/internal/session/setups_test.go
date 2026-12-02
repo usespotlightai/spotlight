@@ -193,7 +193,7 @@ func TestTheRunSaysWhichToolTheImageLacksForASetup(t *testing.T) {
 		t.Fatalf("failures %+v, want api's", failures)
 	}
 	last := endedOf(t, journal.pending[len(journal.pending)-1])
-	if !strings.HasPrefix(last.Output, "Setup did not run for api: the sandbox's image has no `uv`, which `uv sync --frozen` needs.") ||
+	if !strings.Contains(last.Output, "Setup failed for api. Error: the sandbox's image has no `uv`, which `uv sync --frozen` needs.") ||
 		!strings.Contains(last.Output, "Set `image` on the line's repository") {
 		t.Errorf("the journal says %q", last.Output)
 	}

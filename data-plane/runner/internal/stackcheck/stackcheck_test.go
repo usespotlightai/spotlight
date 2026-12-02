@@ -672,7 +672,7 @@ func TestPerformSaysWhichToolTheLinesSetupLacks(t *testing.T) {
 	if skipped == nil || skipped.Code != protocol.SkipSetupFailed {
 		t.Fatalf("skipped %+v", skipped)
 	}
-	if !strings.Contains(skipped.Detail, "The line's setup can't run in this checkout: the sandbox's image has no `uv`") ||
+	if !strings.Contains(skipped.Detail, "The line's setup failed in this checkout: the sandbox's image has no `uv`") ||
 		!strings.Contains(skipped.Detail, "Set `image` on the line's repository") {
 		t.Fatalf("detail %q", skipped.Detail)
 	}

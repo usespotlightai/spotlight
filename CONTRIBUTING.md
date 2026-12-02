@@ -135,11 +135,12 @@ Spotlight detects from `package-lock.json`, `uv.lock` and `requirements.txt`
 (pnpm, Yarn, Bun, Poetry, Go, Cargo, Bundler, Composer) need a team image built
 `FROM` the runner image, named as `image` on the line's repository and allowed
 by the host's comma-separated `SPOTLIGHT_RUNNER_IMAGE`. Setup runs as `agent`
-with the runner's `PATH`, so it can't install system packages. Before a setup
-runs, the runner checks that the tool it starts with is there
-(`prepare/toolchain.go`). When it isn't, the setup fails without running, and
-the run's setup step, the agent's opening note and stack checks say what is
-missing and what to change. For example, for Go and Python's linters:
+with the runner's `PATH`, so it can't install system packages. When a setup
+fails because a program is not found (exit status 127), or because Python
+can't make a virtual environment with pip, the runner reads which tool is
+missing from the output (`prepare/toolchain.go`). The run's setup step, the
+agent's opening note and stack checks then say what is missing and what to
+change. For example, for Go and Python's linters:
 
 ```dockerfile
 FROM golang:1.26-bookworm AS go

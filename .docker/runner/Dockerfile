@@ -25,7 +25,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 # Toolchains: Node.js 24 with npm, Python 3 with venv and pip, uv, make and g++. These are what the setups Spotlight
 # detects from npm, uv and requirements.txt lockfiles need; it also detects pnpm, Yarn and Bun (through Corepack or
 # their own installs), Poetry, Go, Cargo, Bundler and Composer, which a team adds in an image built FROM this one and
-# names as the line's repository image. Setup checks for a step's tool before it runs and names the image to change.
+# names as the line's repository image. When a setup fails for a tool the image lacks, the runner names the tool and what to change.
 FROM debian:bookworm-slim AS runner
 ARG TERRAFORM_VERSION=1.16.4
 ARG TARGETARCH

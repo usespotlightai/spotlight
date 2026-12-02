@@ -274,7 +274,7 @@ func (o Options) step(
 	if step.RunsSetup {
 		output, warned, err := o.setUp(ctx, tree, check, installed)
 		if missing := (*prepare.MissingToolError)(nil); errors.As(err, &missing) {
-			return failed("The line's setup can't run in this checkout: " + missing.Error()), false
+			return failed("The line's setup failed in this checkout: " + missing.Error()), false
 		}
 		if err != nil {
 			o.Log.Warn("could not make the checkout ready", "step", step.ID, "error", err)

@@ -274,8 +274,7 @@ func SetupAll(
 			}
 			var missing *MissingToolError
 			if errors.As(err, &missing) {
-				outcome = "not run"
-				output = missing.Error()
+				output = missing.Error() + "\n\n" + output
 			}
 			outputs[i] = fmt.Sprintf("== `%s` %s · %s in %s ==\n%s",
 				step.Command, where(step.Dir), outcome, time.Since(started).Round(time.Second), strings.TrimSpace(output))

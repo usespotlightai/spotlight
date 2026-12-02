@@ -72,7 +72,7 @@ func TestTheAgentHearsWhatToolTheImageLacksAndIsAskedToPassOnTheFix(t *testing.T
 	}})
 
 	for _, want := range []string{
-		"- tidepool/ingest: `uv sync --frozen` did not run: the sandbox's image has no `uv`",
+		"- tidepool/ingest: `uv sync --frozen` failed: the sandbox's image has no `uv`",
 		"Set `image` on the line's repository",
 		"don't work around it by downloading one",
 	} {

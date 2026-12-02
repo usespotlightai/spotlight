@@ -26,21 +26,18 @@ func sandboxPath(t *testing.T, programs map[string]string) map[string]string {
 	return map[string]string{"PATH": bin}
 }
 
-func TestSetupSaysWhichToolTheImageLacksAndRunsNothing(t *testing.T) {
-	tree := t.TempDir()
-
-	output, err := prepare.Setup(context.Background(), tree, "uv sync --frozen && touch ran", nil, time.Minute,
-		sandboxPath(t, nil))
+func TestSetupSaysWhichToolTheImageLacks(t *testing.T) {
+	_, err := prepare.Setup(context.Background(), t.TempDir(), "uv sync --frozen", nil, time.Minute, sandboxPath(t, nil))
 
 	var missing *prepare.MissingToolError
 	if !errors.As(err, &missing) {
 		t.Fatalf("err %v, want a missing tool", err)
 	}
-	if missing.Tool != "`uv`" || missing.Command != "uv sync --frozen && touch ran" {
+	if missing.Tool != "`uv`" || missing.Command != "uv sync --frozen" {
 		t.Errorf("missing %+v", missing)
 	}
 	for _, want := range []string{
-		"the sandbox's image has no `uv`, which `uv sync --frozen && touch ran` needs.",
+		"the sandbox's image has no `uv`, which `uv sync --frozen` needs.",
 		"Set `image` on the line's repository to a runner image that has `uv`",
 		"or install it in the line's `setup` before this command.",
 	} {
@@ -48,21 +45,39 @@ func TestSetupSaysWhichToolTheImageLacksAndRunsNothing(t *testing.T) {
 			t.Errorf("the error %q does not say %q", err, want)
 		}
 	}
-	if output != "" {
-		t.Errorf("output %q", output)
-	}
-	if _, err := os.Stat(filepath.Join(tree, "ran")); err == nil {
-		t.Error("the setup ran though its tool is missing")
+}
+
+func TestSetupFindsAMissingToolWhereverTheSetupNeedsIt(t *testing.T) {
+	for command, script := range map[string]string{
+		"cd api && go mod download":                       "",
+		"UV_CACHE_DIR=/tmp/uv uv sync --frozen; go build": "",
+		"./bootstrap.sh":                                  "#!/bin/sh\ngo version\n",
+	} {
+		tree := t.TempDir()
+		if err := os.Mkdir(filepath.Join(tree, "api"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if script != "" {
+			if err := os.WriteFile(filepath.Join(tree, "bootstrap.sh"), []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		_, err := prepare.Setup(context.Background(), tree, command, nil, time.Minute, sandboxPath(t, nil))
+
+		var missing *prepare.MissingToolError
+		if !errors.As(err, &missing) || missing.Tool != "`go`" {
+			t.Errorf("%q: %v, want go missing", command, err)
+		}
 	}
 }
 
 func TestSetupSaysWhenPythonCannotMakeAVirtualEnvironment(t *testing.T) {
-	tree := t.TempDir()
 	noEnsurepip := sandboxPath(t, map[string]string{
-		"python3": `case "$*" in *ensurepip*) echo "No module named ensurepip" >&2; exit 1;; esac; touch made`,
+		"python3": `echo "The virtual environment was not created successfully because ensurepip is not available." >&2; exit 1`,
 	})
 
-	_, err := prepare.Setup(context.Background(), tree,
+	_, err := prepare.Setup(context.Background(), t.TempDir(),
 		"python3 -m venv .venv && .venv/bin/pip install -r requirements.txt", nil, time.Minute, noEnsurepip)
 
 	var missing *prepare.MissingToolError
@@ -70,7 +85,7 @@ func TestSetupSaysWhenPythonCannotMakeAVirtualEnvironment(t *testing.T) {
 		t.Fatalf("err %v, want a missing venv module", err)
 	}
 	for _, want := range []string{
-		"the image's python3 can't make a virtual environment with pip (no ensurepip)",
+		"the image's Python can't make a virtual environment with pip (no ensurepip)",
 		"which `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` needs.",
 		"python3-venv and python3-pip",
 		"setup runs as `agent` and can't install them",
@@ -79,13 +94,10 @@ func TestSetupSaysWhenPythonCannotMakeAVirtualEnvironment(t *testing.T) {
 			t.Errorf("the error %q does not say %q", err, want)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(tree, "made")); err == nil {
-		t.Error("the setup ran though python3 has no ensurepip")
-	}
 }
 
 func TestSetupRunsWhenTheImageHasTheTool(t *testing.T) {
-	withVenv := sandboxPath(t, map[string]string{"python3": "exit 0"})
+	withVenv := sandboxPath(t, map[string]string{"python3": "exit 0", "echo": `printf '%s\n' "$*"`})
 
 	output, err := prepare.Setup(context.Background(), t.TempDir(), "python3 -m venv .venv && echo made", nil, time.Minute, withVenv)
 
@@ -94,92 +106,22 @@ func TestSetupRunsWhenTheImageHasTheTool(t *testing.T) {
 	}
 }
 
-func TestSetupChecksOnlyTheToolItStartsWith(t *testing.T) {
+func TestSetupNamesNoMissingToolForOtherFailures(t *testing.T) {
 	for _, command := range []string{
-		// The first command installs the second's tool.
-		"pip install --user poetry && poetry install",
-		// The repository's own script, and shell built-ins, are the shell's to find.
+		// The repository's own file is missing, not a tool of the image's.
 		"./scripts/bootstrap.sh",
-		"test -f deps || echo none",
-		// Without pip, venv needs no ensurepip.
-		"python3 -m venv --without-pip .venv",
+		// The tool is there and fails on its own, though its output says "not found".
+		"npm ci",
+		// The setup's own exit status, with no shell message.
+		"exit 127",
 	} {
-		sandbox := sandboxPath(t, map[string]string{"pip": "exit 0", "python3": "exit 0"})
+		sandbox := sandboxPath(t, map[string]string{"npm": `echo "npm: left-pad: not found" >&2; exit 1`})
 
 		_, err := prepare.Setup(context.Background(), t.TempDir(), command, nil, time.Minute, sandbox)
 
 		var missing *prepare.MissingToolError
-		if errors.As(err, &missing) {
-			t.Errorf("%q: %v, want the setup run", command, err)
-		}
-	}
-}
-
-func TestSetupLooksPastCdAndAssignmentsForTheTool(t *testing.T) {
-	for _, command := range []string{
-		"cd api && uv sync --frozen",
-		"UV_CACHE_DIR=/tmp/uv uv sync --frozen",
-		"export CI=1; uv sync --frozen",
-	} {
-		tree := t.TempDir()
-		if err := os.Mkdir(filepath.Join(tree, "api"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-
-		_, err := prepare.Setup(context.Background(), tree, command, nil, time.Minute, sandboxPath(t, nil))
-
-		var missing *prepare.MissingToolError
-		if !errors.As(err, &missing) || missing.Tool != "`uv`" {
-			t.Errorf("%q: %v, want uv missing", command, err)
-		}
-	}
-}
-
-func TestSetupLooksForTheToolWhereItsOwnPathPutsIt(t *testing.T) {
-	home := t.TempDir()
-	tools := sandboxPath(t, map[string]string{"uv": "exit 0", "go": "exit 0"})["PATH"]
-	if err := os.MkdirAll(filepath.Join(home, ".local"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(tools, filepath.Join(home, ".local", "bin")); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, command := range []string{
-		"export PATH=$HOME/.local/bin:$PATH && uv sync",
-		"export PATH=" + tools + ":$PATH; uv sync",
-		"PATH=" + tools + ":$PATH go build ./...",
-		"cd api && PATH=$HOME/.local/bin:$PATH uv sync",
-	} {
-		tree := t.TempDir()
-		if err := os.Mkdir(filepath.Join(tree, "api"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		env := sandboxPath(t, nil)
-		env["HOME"] = home
-
-		_, err := prepare.Setup(context.Background(), tree, command, nil, time.Minute, env)
-
-		if err != nil {
-			t.Errorf("%q: %v, want the setup run", command, err)
-		}
-	}
-}
-
-func TestSetupChecksATooNarrowPathItSetsItself(t *testing.T) {
-	empty := t.TempDir()
-
-	for _, command := range []string{
-		"export PATH=" + empty + " && uv sync",
-		"PATH=" + empty + " uv sync",
-	} {
-		env := sandboxPath(t, map[string]string{"uv": "exit 0"})
-
-		_, err := prepare.Setup(context.Background(), t.TempDir(), command, nil, time.Minute, env)
-
-		var missing *prepare.MissingToolError
-		if !errors.As(err, &missing) || missing.Tool != "`uv`" {
-			t.Errorf("%q: %v, want uv missing", command, err)
+		if err == nil || errors.As(err, &missing) {
+			t.Errorf("%q: %v, want a plain failure", command, err)
 		}
 	}
 }
@@ -199,8 +141,9 @@ func TestSetupAllShowsTheMissingToolInTheStepsOutput(t *testing.T) {
 	if !strings.HasPrefix(failures[0].Error(), "setup failed in api/ (`go mod download`): the sandbox's image has no `go`") {
 		t.Errorf("failure %q", failures[0])
 	}
-	if !strings.Contains(output, "== `go mod download` in api/ · not run in") ||
-		!strings.Contains(output, "the sandbox's image has no `go`, which `go mod download` needs.") {
-		t.Errorf("output %q, want the step not run and why", output)
+	if !strings.Contains(output, "== `go mod download` in api/ · failed in") ||
+		!strings.Contains(output, "the sandbox's image has no `go`, which `go mod download` needs.") ||
+		!strings.Contains(output, "not found") {
+		t.Errorf("output %q, want the step failed, why, and the shell's own output", output)
 	}
 }
