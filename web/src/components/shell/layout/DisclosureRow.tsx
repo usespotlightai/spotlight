@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 
+import { SIDEBAR_ROW_FOCUS } from '@/components/shell/layout/sidebar-row';
 import { cn } from '@/lib/utils';
 
 type DisclosureRowProps = {
@@ -40,6 +41,7 @@ export function DisclosureRow({
       aria-expanded={open}
       className={cn(
         'flex h-7 w-full items-center gap-2 rounded-md pr-2 text-muted-foreground text-sm outline-none transition-colors hover:bg-sidebar-hover hover:text-foreground',
+        SIDEBAR_ROW_FOCUS,
         className,
       )}
     >

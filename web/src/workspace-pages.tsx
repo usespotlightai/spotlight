@@ -6,6 +6,7 @@ import {
 } from './lib/change-stack-routes.ts';
 import { lazyPage } from './lib/lazy-page.ts';
 import { Inbox } from './routes/Inbox.tsx';
+import { WorkspacePageNotFound } from './routes/WorkspacePageNotFound.tsx';
 
 const AccountEmails = lazyPage(
   () => import('./routes/AccountEmails.tsx'),
@@ -203,5 +204,7 @@ export const workspacePages = (
         <Route path="skills" element={<TeamSkills />} />
       </Route>
     </Route>
+
+    <Route path="*" element={<WorkspacePageNotFound />} />
   </>
 );

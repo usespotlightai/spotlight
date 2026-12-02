@@ -180,7 +180,6 @@ export interface InboxItemDto {
   readonly runId: string | null;
   readonly stoppableByYou: boolean;
   readonly unread: boolean;
-  readonly briefing: string | null;
   readonly failure: InboxFailureDto | null;
   readonly lastNote: NoteDto | null;
   readonly conversationId: string | null;
@@ -200,6 +199,7 @@ export interface FoldedVisitDto {
 }
 
 export interface InboxItemViewDto extends InboxItemDto {
+  readonly briefing: string | null;
   readonly notes: readonly NoteDto[];
   readonly folded: readonly FoldedVisitDto[];
 }

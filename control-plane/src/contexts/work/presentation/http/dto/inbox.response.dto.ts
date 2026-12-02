@@ -876,13 +876,6 @@ export class InboxItemResponseDto {
   readonly firstUnread: InboxFirstUnreadResponseDto | null;
 
   @ApiProperty({
-    nullable: true,
-    type: String,
-    description: 'The briefing of the station that opened this conversation',
-  })
-  readonly briefing: string | null;
-
-  @ApiProperty({
     type: InboxFailureResponseDto,
     nullable: true,
     description:
@@ -928,13 +921,20 @@ export class InboxItemResponseDto {
     this.conversationId = item.conversationId;
     this.parts = item.parts;
     this.firstUnread = item.firstUnread;
-    this.briefing = item.briefing;
     this.failure = item.failure;
     this.lastNote = item.lastNote;
   }
 }
 
 export class InboxItemViewResponseDto extends InboxItemResponseDto {
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description:
+      'The briefing of the station that opened this conversation. Only the item opened carries it, not the inbox list',
+  })
+  readonly briefing: string | null;
+
   @ApiProperty({
     type: NoteResponseDto,
     isArray: true,
@@ -952,10 +952,12 @@ export class InboxItemViewResponseDto extends InboxItemResponseDto {
 
   constructor(
     item: Omit<InboxItemResponseDto, 'kind'>,
+    briefing: string | null,
     notes: readonly NoteResponseDto[],
     folded: readonly FoldedVisitResponseDto[],
   ) {
     super(item);
+    this.briefing = briefing;
     this.notes = notes;
     this.folded = folded;
   }

@@ -1,6 +1,6 @@
-import { plainPreview } from '@/components/features/inbox/plainPreview';
 import type { FoldedVisit, Note } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
+import { plainPreview } from '@/lib/plain-preview';
 import { movedBy, movedTo } from '@/lib/task-move';
 
 export type PlacedVisits = {

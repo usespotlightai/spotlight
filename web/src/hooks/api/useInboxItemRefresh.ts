@@ -25,12 +25,27 @@ export function useInboxItemRefresh(
 
   useRunStream(runId, Boolean(runId), progress, bump);
 
-  const previous = useRef({ runId, progress });
+  const loaded = item !== undefined;
+  const previous = useRef<{
+    itemId: string | undefined;
+    runId: string | undefined;
+    progress: InboxItem['progress'];
+  } | null>(null);
 
+  // Only a change to the item already shown refreshes its journal: the item
+  // loading, or another item opening, fetches it anyway (QA R6-48).
   useEffect(() => {
+    if (!loaded) {
+      return;
+    }
+
     const was = previous.current;
 
-    if (was.runId !== runId || was.progress !== progress) {
+    if (
+      was !== null &&
+      was.itemId === itemId &&
+      (was.runId !== runId || was.progress !== progress)
+    ) {
       void queryClient.invalidateQueries({
         queryKey: journalKeys.ofRun(was.runId),
       });
@@ -38,6 +53,6 @@ export function useInboxItemRefresh(
         queryKey: journalKeys.runsOfTask(taskId),
       });
     }
-    previous.current = { runId, progress };
-  }, [queryClient, runId, progress, taskId]);
+    previous.current = { itemId, runId, progress };
+  }, [queryClient, loaded, itemId, runId, progress, taskId]);
 }

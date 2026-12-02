@@ -2,9 +2,11 @@ import { OutcomeVerdict } from '@/components/features/insights/changes/OutcomeVe
 import { ComparisonTable } from '@/components/features/insights/ComparisonTable';
 import { WithTooltip } from '@/components/shared/WithTooltip';
 import {
+  comparedWithNote,
   type ConfigChangeOutcome,
   formatMeasureValue,
   measureLabel,
+  notComparedNote,
   SUPERSEDED_NOTE,
   windowLabel,
 } from '@/lib/config-change-outcomes';
@@ -61,26 +63,35 @@ export function ConfigChangeOutcomeView({
         />
       );
     case 'closed':
-      return (
-        <ComparisonTable
-          label="Outcome of the change"
-          slot="config-change-outcome"
-          oneLabel="Before"
-          otherLabel="After"
-          lastLabel="Verdict"
-          rows={outcome.measures.map((measure) => ({
-            id: measure.measure,
-            label: measureLabel(measure),
-            one: formatMeasureValue(measure, measure.before),
-            other: formatMeasureValue(measure, measure.after),
-            last: (
-              <OutcomeVerdict
-                measure={measure}
-                windowRuns={outcome.windowRuns}
-              />
-            ),
-          }))}
-        />
-      );
+      return <ClosedOutcome outcome={outcome} />;
   }
+}
+
+function ClosedOutcome({ outcome }: { outcome: ConfigChangeOutcome }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <ComparisonTable
+        label="Outcome of the change"
+        slot="config-change-outcome"
+        oneLabel="Before"
+        otherLabel="After"
+        lastLabel="Verdict"
+        rows={outcome.measures.map((measure) => ({
+          id: measure.measure,
+          label: measureLabel(measure),
+          one: formatMeasureValue(measure, measure.before),
+          other: formatMeasureValue(measure, measure.after),
+          last: (
+            <OutcomeVerdict measure={measure} windowRuns={outcome.windowRuns} />
+          ),
+        }))}
+      />
+      <p
+        data-slot="outcome-compared-with"
+        className="text-muted-foreground text-xs leading-5"
+      >
+        {notComparedNote(outcome) ?? comparedWithNote(outcome)}
+      </p>
+    </div>
+  );
 }

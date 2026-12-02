@@ -480,11 +480,13 @@ describe('TeamInsights', () => {
     expect(
       within(station).getByRole('link', { name: 'Ask the agent' }),
     ).toHaveAttribute('href', '/w/acme/team/team_1/agent');
+    const signal = within(station).getByRole('img', {
+      name: 'Sent back 30% (was 10%, all stations 15%)',
+    });
+    expect(signal.closest('li')).not.toHaveAttribute('role');
     expect(
-      within(station).getByRole('img', {
-        name: 'Sent back 30% (was 10%, all stations 15%)',
-      }),
-    ).toBeInTheDocument();
+      within(signal.closest('ul') ?? station).getAllByRole('listitem').length,
+    ).toBeGreaterThan(0);
   });
 
   it('names the runs of a station worth improving that timed out, as run failures', () => {
@@ -809,6 +811,8 @@ describe('TeamInsights', () => {
 
     showing('?tab=people');
 
+    expect(screen.getByText('Conversations per task')).toBeInTheDocument();
+    expect(screen.queryByText('Asks per task')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: '2.0' })).toHaveAttribute(
       'href',
       '/w/acme/team/team_1/insights?tab=traces&asked=true',

@@ -139,7 +139,6 @@ const taskItemFields = (
   parts: item.parts.map((part) => new InboxPartResponseDto(part)),
   firstUnread:
     item.firstUnread && new InboxFirstUnreadResponseDto(item.firstUnread),
-  briefing: item.briefing,
   failure: item.failure ? new InboxFailureResponseDto(item.failure) : null,
   lastNote: item.lastNote && NoteHttpMapper.toResponse(item.lastNote),
 });
@@ -242,6 +241,7 @@ export class InboxController {
 
     return new InboxItemViewResponseDto(
       taskItemFields(found),
+      found.briefing,
       found.notes.map(NoteHttpMapper.toResponse),
       found.folded.map(NoteHttpMapper.foldedToResponse),
     );

@@ -593,7 +593,7 @@ describe('reviewing a harness profile', () => {
     ]);
   });
 
-  it('sets up only the memory hook for a station that names no profile, and nothing where the harness has no hook', () => {
+  it('sets up the memory hook and the pushes of its own branch for a station that names no profile, and nothing where the harness has neither', () => {
     const bare = (harness: string) =>
       harnesses.preparedFor(HarnessId.of(harness), {
         model: null,
@@ -605,7 +605,19 @@ describe('reviewing a harness profile', () => {
       files: [
         {
           path: 'claude/settings.json',
-          text: `${JSON.stringify({ hooks: CLAUDE_MEMORY_HOOK }, null, 2)}\n`,
+          text: `${JSON.stringify(
+            {
+              permissions: {
+                allow: [
+                  'Bash(git push --force-with-lease origin HEAD)',
+                  'Bash(git push --force-with-lease -u origin HEAD)',
+                ],
+              },
+              hooks: CLAUDE_MEMORY_HOOK,
+            },
+            null,
+            2,
+          )}\n`,
         },
       ],
       mcpServers: [],

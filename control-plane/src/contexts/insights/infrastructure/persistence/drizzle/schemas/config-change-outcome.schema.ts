@@ -1,3 +1,4 @@
+import { OUTCOME_BASELINES } from '@insights/domain/value-objects/change-measure';
 import { timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
@@ -18,6 +19,11 @@ export const configChangeOutcomeClosing = pgEnum(
   ['closed', 'superseded'],
 );
 
+export const configChangeOutcomeBaseline = pgEnum(
+  'config_change_outcome_baseline',
+  OUTCOME_BASELINES,
+);
+
 export interface StoredDifference {
   readonly estimate: number;
   readonly low: number;
@@ -30,6 +36,7 @@ export interface StoredMeasureOutcome {
   readonly after: number | null;
   readonly difference: StoredDifference | null;
   readonly verdict: string | null;
+  readonly uncompared?: string | null;
   readonly currency: string | null;
   readonly runsBefore: number;
   readonly runsAfter: number;
@@ -59,6 +66,7 @@ export const configChangeOutcome = pgTable(
     collected: integer('collected').notNull(),
     closedAt: timestamptz('closed_at'),
     closedAs: configChangeOutcomeClosing('closed_as'),
+    baseline: configChangeOutcomeBaseline('baseline'),
     remeasureAt: timestamptz('remeasure_at'),
     measures: jsonb('measures').$type<StoredMeasureOutcome[]>(),
     version: integer('version').notNull().default(0),

@@ -33,6 +33,7 @@ interface InboxItem {
 
 const HOST = `host-rounds-${randomUUID().slice(0, 8)}`;
 const IMAGE = 'ghcr.io/acme/runner:main';
+const BRIEFING = `## The task\n\nDrain the queue.\n\n${'Shared contract. '.repeat(200)}`;
 const POOL_TOKEN = `${'r'.repeat(8)}${randomUUID().replaceAll('-', '')}`;
 const DELIVERY = randomUUID();
 const BUILD = randomUUID();
@@ -96,6 +97,7 @@ const aTaskWithQueuedRun = async (): Promise<{
       teamId: team.teamId.value,
       taskId,
       stationId: BUILD,
+      briefing: BRIEFING,
     }),
   );
 
@@ -380,5 +382,26 @@ describe('database round trips a hot route makes, one after another', () => {
       ),
       5,
     );
+  });
+});
+
+describe('the briefing of a conversation (QA R6-48)', () => {
+  it('is left out of the inbox list, which never shows it', async () => {
+    const items = bodyOf<{ items: Record<string, unknown>[] }>(
+      await inbox().expect(200),
+    ).items;
+
+    expect(items.filter((each) => each.kind === 'task')).not.toHaveLength(0);
+    expect(items.filter((each) => 'briefing' in each)).toEqual([]);
+  });
+
+  it('comes with the item opened', async () => {
+    const opened = bodyOf<{ briefing: string | null }>(
+      await asOwner(
+        http().get(`/api/workspaces/${team.slug}/inbox/${waiting.id}`),
+      ).expect(200),
+    );
+
+    expect(opened.briefing).toBe(BRIEFING);
   });
 });

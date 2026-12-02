@@ -43,6 +43,20 @@ export interface StoredDraftPeriod {
   readonly to: string | null;
 }
 
+export interface StoredCheckSuite {
+  readonly id: number;
+  readonly app: string | null;
+  readonly conclusion: string | null;
+  readonly completedAt: string;
+  readonly failed?: readonly string[];
+}
+
+export interface StoredHeadChecks {
+  readonly head: string;
+  readonly pushed: boolean;
+  readonly suites: readonly StoredCheckSuite[];
+}
+
 export const githubPullRequestState = pgEnum('github_pull_request_state', [
   'open',
   'merged',
@@ -74,6 +88,8 @@ export const githubPullRequest = pgTable(
     closedAt: timestamptz('closed_at'),
     updatedAt: timestamptz('updated_at').notNull(),
     reverts: jsonb('reverts').$type<StoredRevertTarget>(),
+    // Why a revert reverts, as its description says.
+    revertReason: text('revert_reason'),
     reviews: jsonb('reviews').$type<StoredReview[]>().notNull().default([]),
     dismissedReviews: jsonb('dismissed_reviews')
       .$type<number[]>()
@@ -90,7 +106,10 @@ export const githubPullRequest = pgTable(
       .default([]),
     threads: jsonb('threads').$type<StoredThread[]>().notNull().default([]),
     revertedBy: text('reverted_by'),
+    // Why it was reverted, as the description of the revert says.
+    revertedBecause: text('reverted_because'),
     mergeable: boolean('mergeable'),
+    headChecks: jsonb('head_checks').$type<StoredHeadChecks>(),
     version: integer('version').notNull().default(0),
   },
   (table) => [

@@ -9,8 +9,8 @@ import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { Leadership } from '@platform/redis/leadership';
 import { ageInSeconds, observeGauges } from '@platform/telemetry/gauges';
 import { OPEN_RUN_STATES } from '@runs/domain/value-objects/run-state';
-import { claimableAt } from '@runs/domain/value-objects/run-waiting';
 import { run } from '@runs/infrastructure/persistence/drizzle/schemas/run.schema';
+import { oldestClaimableByWorkspace } from '@runs/infrastructure/telemetry/oldest-claimable';
 import {
   CLOCK,
   type ClockPort,
@@ -34,7 +34,8 @@ export class RunGauges implements OnModuleInit, OnModuleDestroy {
           description: 'Runs that have not ended, by state',
         },
         'spotlight.runs.oldest_queued_age_seconds': {
-          description: 'Age of the oldest run that a runner can claim now',
+          description:
+            'Age of the oldest run that a runner can claim now, by workspace',
         },
       },
       () => this.read(),
@@ -56,6 +57,7 @@ export class RunGauges implements OnModuleInit, OnModuleDestroy {
         .groupBy(run.state),
       this.db
         .select({
+          workspaceId: run.workspaceId,
           state: run.state,
           queuedAt: run.queuedAt,
           claimableFrom: run.claimableFrom,
@@ -64,13 +66,7 @@ export class RunGauges implements OnModuleInit, OnModuleDestroy {
         .from(run)
         .where(eq(run.state, 'queued')),
     ]);
-    const oldest = queued
-      .filter((each) => claimableAt(each, now))
-      .reduce<Date | null>(
-        (first, each) =>
-          first === null || each.queuedAt < first ? each.queuedAt : first,
-        null,
-      );
+    const oldest = oldestClaimableByWorkspace(queued, now);
     const counted = new Map(byState.map((each) => [each.state, each.runs]));
 
     return {
@@ -78,9 +74,12 @@ export class RunGauges implements OnModuleInit, OnModuleDestroy {
         value: counted.get(state) ?? 0,
         attributes: { 'spotlight.run.state': state },
       })),
-      'spotlight.runs.oldest_queued_age_seconds': [
-        { value: ageInSeconds(oldest, now) },
-      ],
+      'spotlight.runs.oldest_queued_age_seconds': [...oldest].map(
+        ([workspaceId, queuedAt]) => ({
+          value: ageInSeconds(queuedAt, now),
+          attributes: { 'spotlight.workspace_id': workspaceId },
+        }),
+      ),
     };
   }
 }

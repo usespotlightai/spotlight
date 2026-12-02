@@ -251,7 +251,7 @@ func (o Options) step(
 		return protocol.CheckStepResult{
 			Step:       step.ID,
 			Passed:     false,
-			Output:     shell.Tail(output),
+			Output:     shell.Excerpt(output),
 			DurationMs: time.Since(started).Milliseconds(),
 		}
 	}
@@ -273,6 +273,9 @@ func (o Options) step(
 	warning := ""
 	if step.RunsSetup {
 		output, warned, err := o.setUp(ctx, tree, check, installed)
+		if missing := (*prepare.MissingToolError)(nil); errors.As(err, &missing) {
+			return failed("The line's setup failed in this checkout: " + missing.Error()), false
+		}
 		if err != nil {
 			o.Log.Warn("could not make the checkout ready", "step", step.ID, "error", err)
 			return failed("The setup failed in this checkout.\n\n" + output), false
@@ -295,7 +298,7 @@ func (o Options) step(
 	return protocol.CheckStepResult{
 		Step:       step.ID,
 		Passed:     err == nil,
-		Output:     shell.Tail(output) + warning,
+		Output:     shell.Excerpt(output) + warning,
 		DurationMs: time.Since(started).Milliseconds(),
 	}, true
 }

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { WORKSPACE_CONNECTIONS } from '@github/application/ports/workspace-connections.port';
 import { Line } from '@lines/domain/aggregates/line.aggregate';
 import { BUILT_IN_LINES } from '@lines/domain/services/built-in-lines';
 import { LineRepositoryConfig } from '@lines/domain/value-objects/line-repository-config.vo';
@@ -265,8 +266,13 @@ const atStation = (task: Task, station: string) =>
     return each.stationId.equals(stationKeyed(station).id) && each;
   });
 
+// The line's runs check out a repository, which needs a workspace connected to GitHub.
+const connectedToGitHub = { isConnected: async () => true };
+
 beforeAll(async () => {
-  app = await openApp();
+  app = await openApp((module) =>
+    module.overrideProvider(WORKSPACE_CONNECTIONS).useValue(connectedToGitHub),
+  );
   db = app.get(DRIZZLE);
   tasks = app.get(DrizzleTaskRepository);
   runs = app.get(DrizzleRunRepository);

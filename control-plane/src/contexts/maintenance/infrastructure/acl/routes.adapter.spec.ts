@@ -6,7 +6,11 @@ import type {
   ProposedRetirement,
   RetirementProposalsPort,
 } from '@memory/application/ports/retirement-proposals.port';
-import type { StationSearchRequest } from '@replays/application/ports/station-search-requests.port';
+import type {
+  StationSearchAsk,
+  StationSearchRequest,
+  StationSearchRequestsPort,
+} from '@replays/application/ports/station-search-requests.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -23,19 +27,19 @@ const ROUTE: SearchRoute = {
   stationId: StationId.of('station_1'),
   requester: UserId.of('user_1'),
   hypothesis:
-    'People keep correcting the agents at this station for the same thing: Agents polish out of order',
+    'The agents at this station keep being corrected for the same thing: Agents polish out of order',
 };
 
 describe('the routes of a pattern', () => {
   it('asks for a station search under a candidate name the search takes, one per pattern', async () => {
     const asked: StationSearchRequest[] = [];
     const routes = new Routes(
-      {
+      partial<StationSearchRequestsPort>({
         request: async (request) => {
           asked.push(request);
           return { outcome: 'started' };
         },
-      },
+      }),
       partial<ProposedMemoriesPort>({}),
       partial<RetirementProposalsPort>({}),
     );
@@ -43,6 +47,41 @@ describe('the routes of a pattern', () => {
     expect(await routes.search(ROUTE)).toEqual({ outcome: 'requested' });
     expect(asked.map((each) => each.name)).toEqual([
       'pattern-9f1c2a3b-4d5e-6f70-8192-a3b4c5d6e7f8',
+    ]);
+  });
+
+  it('asks where the search of a pattern is under the same candidate name it asked for', async () => {
+    const asked: StationSearchAsk[] = [];
+    const routes = new Routes(
+      partial<StationSearchRequestsPort>({
+        progress: async (ask) => {
+          asked.push(ask);
+          return {
+            state: 'ended',
+            reason: 'The station is no longer on the line.',
+          };
+        },
+      }),
+      partial<ProposedMemoriesPort>({}),
+      partial<RetirementProposalsPort>({}),
+    );
+
+    expect(
+      await routes.progress({
+        patternId: ROUTE.patternId,
+        workspaceId: ROUTE.workspaceId,
+        stationId: ROUTE.stationId,
+      }),
+    ).toEqual({
+      state: 'ended',
+      reason: 'The station is no longer on the line.',
+    });
+    expect(asked).toEqual([
+      {
+        workspaceId: 'ws_1',
+        stationId: 'station_1',
+        name: 'pattern-9f1c2a3b-4d5e-6f70-8192-a3b4c5d6e7f8',
+      },
     ]);
   });
 

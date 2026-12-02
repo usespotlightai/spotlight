@@ -7,6 +7,10 @@ import type {
   TaskSummary,
 } from '@work/application/ports/task-reader.port';
 import type { MessageReading } from '@work/application/services/message-reading';
+import {
+  ConfigDrift,
+  type DriftedPart,
+} from '@work/domain/services/config-drift';
 import type { ConversationViewer } from '@work/domain/services/conversation-audience';
 import { HandMoves, mayWaitAt } from '@work/domain/services/hand-moves';
 import { type HeldFor, HoldRights } from '@work/domain/services/hold-rights';
@@ -57,6 +61,18 @@ const seenBy = (
     ? { title: linked.title, station: linked.station }
     : { title: null, station: null }),
 });
+
+const startsOverAt = (line: LineMap | null, summary: TaskSummary): boolean =>
+  Boolean(line?.stationAt(StationId.of(summary.stationId))?.harness) &&
+  !summary.finished &&
+  summary.hold === null &&
+  !summary.blocked &&
+  (summary.running || summary.keepsSession);
+
+const driftOf = (line: LineMap | null, summary: TaskSummary): DriftedPart[] =>
+  line && summary.ranOn && !summary.finished
+    ? ConfigDrift.since(summary.ranOn, line, StationId.of(summary.stationId))
+    : [];
 
 const blockableAt = (line: LineMap | null, summary: TaskSummary): boolean => {
   const station = line?.stationAt(StationId.of(summary.stationId));
@@ -113,6 +129,8 @@ export const TaskMapper = {
       blocks: summary.blocks.map((each) => seenBy(each, teamsSeen)),
       related: summary.related.map((each) => seenBy(each, teamsSeen)),
       blockable: blockableAt(reading.lineOf(summary.stationId), summary),
+      startsOver: startsOverAt(reading.lineOf(summary.stationId), summary),
+      configurationChanged: driftOf(reading.lineOf(summary.stationId), summary),
       note: summary.note
         ? {
             position: summary.note.position,

@@ -19,7 +19,9 @@ export function ChatRow({ slug, chat }: ChatRowProps) {
   return (
     <InboxRowFrame
       to={inboxChatPath(slug, chat.teamId, chat.id)}
-      onOpen={() => markRead.mutate({ slug, chatId: chat.id })}
+      onOpen={() =>
+        markRead.mutate({ slug, teamId: chat.teamId, chatId: chat.id })
+      }
       onIntent={() => prefetch(chat.teamId, chat.id)}
       icon={
         <MousePointer2

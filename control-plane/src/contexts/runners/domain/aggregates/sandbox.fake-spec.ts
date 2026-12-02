@@ -181,11 +181,6 @@ export const storedSandboxes = (
         (each) => each.isLive && each.hostId?.equals(hostId) === true,
       ),
     ),
-    liveIn: vi.fn(async (workspaceId: WorkspaceId) =>
-      all().filter(
-        (each) => each.isLive && each.workspaceId.equals(workspaceId),
-      ),
-    ),
     openWarm: vi.fn(async () => all().filter((each) => each.isWarm)),
     openWarmIn: vi.fn(async (workspaceId: WorkspaceId) =>
       all().filter(
@@ -219,9 +214,17 @@ export const storedSandboxes = (
           ),
       ),
     ),
-    goneBefore: vi.fn(async (cutoff: Date) =>
-      all().filter((each) => each.goneAt !== null && each.goneAt <= cutoff),
-    ),
+    purgeGoneBefore: vi.fn(async (cutoff: Date, max: number) => {
+      const expired = all()
+        .filter((each) => each.goneAt !== null && each.goneAt <= cutoff)
+        .slice(0, max);
+
+      for (const each of expired) {
+        stored.delete(each.id.value);
+      }
+
+      return expired.length;
+    }),
     remove: vi.fn(async (removed: Sandbox) => {
       if (stored.get(removed.id.value)?.version !== removed.version) {
         throw new SandboxVersionConflictError(removed.id.value);
@@ -258,6 +261,23 @@ export const storedSandboxes = (
             silent.includes(each.hostId.value),
         )
         .map((each) => each.id);
+    }),
+    liveKeysOnHostsHeardAfter: vi.fn(async (workspaceId: WorkspaceId) => {
+      const silent = input.silentHosts?.() ?? [];
+      return [
+        ...new Map(
+          all()
+            .filter(
+              (each) =>
+                each.isLive &&
+                each.workspaceId.equals(workspaceId) &&
+                each.hostId !== null &&
+                !silent.includes(each.hostId.value),
+            )
+            .flatMap((each) => (each.key ? [each.key] : []))
+            .map((key) => [key.value, key] as const),
+        ).values(),
+      ];
     }),
   } satisfies SandboxPlacementsPort;
 

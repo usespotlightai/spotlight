@@ -12,6 +12,7 @@ import {
 import { Link } from 'react-router';
 
 import { SettingsNavGroup } from '@/components/shell/layout/SettingsNavGroup';
+import { SIDEBAR_ROW_FOCUS } from '@/components/shell/layout/sidebar-row';
 import { SidebarLink } from '@/components/shell/layout/SidebarLink';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useCustomSettingsPages } from '@/hooks/api/useCustomSettingsPages';
@@ -32,6 +33,7 @@ import {
   workspaceGeneralPath,
 } from '@/lib/settings';
 import type { Team } from '@/lib/team';
+import { cn } from '@/lib/utils';
 
 type SettingsSidebarProps = {
   slug: string;
@@ -64,7 +66,10 @@ export function SettingsSidebar({
       <div className="flex h-12 shrink-0 items-center">
         <Link
           to={back}
-          className="flex h-8 w-full items-center gap-2 rounded-md px-2 font-medium text-foreground text-sm outline-none transition-colors hover:bg-sidebar-hover"
+          className={cn(
+            'flex h-8 w-full items-center gap-2 rounded-md px-2 font-medium text-foreground text-sm outline-none transition-colors hover:bg-sidebar-hover',
+            SIDEBAR_ROW_FOCUS,
+          )}
         >
           <ChevronLeft
             className="size-3.5 shrink-0 text-muted-foreground"
