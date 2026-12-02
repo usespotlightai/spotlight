@@ -259,7 +259,19 @@ describe('NewChatComposer', () => {
 
     expect(textOf(box())).toBe('Plan the retries');
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Send' }),
+    ).toHaveAccessibleDescription('No agent is set up for this workspace yet.');
     expect(started).not.toHaveBeenCalled();
+  });
+
+  it('says why the send waits while the agents load', () => {
+    harnesses.mockReturnValue(undefined);
+    showing();
+
+    expect(
+      screen.getByRole('button', { name: 'Send' }),
+    ).toHaveAccessibleDescription('Loading the agents…');
   });
 
   it('puts a file it was given inline where the cursor is, and an image above the text', async () => {
