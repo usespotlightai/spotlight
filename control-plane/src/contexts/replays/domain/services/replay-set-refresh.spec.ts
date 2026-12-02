@@ -14,6 +14,7 @@ import {
   UNFILLED_SET_REFRESH_EVERY_MS,
 } from '@replays/domain/services/replay-set-refresh';
 import { acceptedOf } from '@replays/domain/value-objects/accepted-reference.fake-spec';
+import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
@@ -183,12 +184,10 @@ describe('refreshOf', () => {
       [],
       {
         outcomes: NO_OUTCOMES,
-        references: new Map(
-          ['kept', 'repinned'].map((run) => [
-            run,
-            acceptedOf(RunId.of(run), ['cs_own']),
-          ]),
-        ),
+        references: new Map([
+          ['kept', acceptedOf(RunId.of('kept'))],
+          ['repinned', acceptedOf(RunId.of('repinned'), ['cs_own'])],
+        ]),
         unresolved: new Set(['repinned', 'dropped']),
       },
       NOW,
@@ -207,6 +206,50 @@ describe('refreshOf', () => {
       refreshed.entries.find((each) => each.runId.value === 'repinned')
         ?.reference.stacks,
     ).toEqual(['cs_own']);
+  });
+
+  it('re-pins an entry pinned with no stacks once its run has stacks, though the empty pin still resolves', () => {
+    const set = setOf([entry('kept', NOW), entry('stackless', daysAgo(1))]);
+    const changes = refreshOf(
+      set,
+      [],
+      {
+        outcomes: NO_OUTCOMES,
+        references: new Map([
+          ['kept', acceptedOf(RunId.of('kept'))],
+          ['stackless', acceptedOf(RunId.of('stackless'), ['cs_own'])],
+        ]),
+      },
+      NOW,
+    );
+
+    expect(removed(changes)).toEqual(['stackless']);
+    expect(added(changes)).toEqual(['stackless']);
+    expect(
+      set
+        .refresh(changes, NOW, SetUsers.none())
+        .entries.find((each) => each.runId.value === 'stackless')?.reference
+        .stacks,
+    ).toEqual(['cs_own']);
+  });
+
+  it('re-pins an entry pinned with no stacks to a fresh reference naming another accepted run', () => {
+    const set = setOf([entry('run_1', NOW)]);
+    const fresh = AcceptedReference.of({
+      run: RunId.of('accepted_later'),
+      stacks: ['cs_later'],
+    });
+    const changes = refreshOf(
+      set,
+      [],
+      { outcomes: NO_OUTCOMES, references: new Map([['run_1', fresh]]) },
+      NOW,
+    );
+
+    expect(added(changes)).toEqual(['run_1']);
+    expect(
+      set.refresh(changes, NOW, SetUsers.none()).entries[0]?.reference,
+    ).toEqual(fresh);
   });
 
   it('skips runs that cannot be replayed, worked no task or worked elsewhere', () => {
