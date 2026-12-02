@@ -4995,6 +4995,11 @@ export type PatternType = 'codebase' | 'station' | 'process' | 'memory';
 
 export type PatternState = 'watching' | 'surfaced' | 'filed' | 'fixing' | 'resolved' | 'dismissed';
 
+export type PatternSearchEndResponseDto = {
+  at: string;
+  reason: string;
+};
+
 /**
  * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about
  */
@@ -5072,6 +5077,10 @@ export type PatternFromCorrectionsResponseDto = {
   lastSeenAt: string;
   surfacedAt: string | null;
   fixingSince: string | null;
+  /**
+   * When and why the last station search of the pattern ended without a config change, while the pattern waits for the team
+   */
+  searchEnd: PatternSearchEndResponseDto | null;
   dismissedUntil: string | null;
   /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
@@ -5238,6 +5247,10 @@ export type PatternFromUsageResponseDto = {
   lastSeenAt: string;
   surfacedAt: string | null;
   fixingSince: string | null;
+  /**
+   * When and why the last station search of the pattern ended without a config change, while the pattern waits for the team
+   */
+  searchEnd: PatternSearchEndResponseDto | null;
   dismissedUntil: string | null;
   /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox

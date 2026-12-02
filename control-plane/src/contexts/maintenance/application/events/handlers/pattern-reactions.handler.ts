@@ -1,3 +1,4 @@
+import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { PatternNoticesPort } from '@maintenance/application/ports/pattern-notices.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
@@ -16,6 +17,7 @@ export class PatternReactions {
     private readonly notices: PatternNoticesPort,
     private readonly filing: PatternFiling,
     private readonly work: WorkPort,
+    private readonly lines: LinesPort,
   ) {}
 
   async onSurfaced(event: PatternSurfaced): Promise<void> {
@@ -29,12 +31,17 @@ export class PatternReactions {
     await this.filing.fileAutomatically(event.patternId);
   }
 
-  onSearchEnded(event: PatternSearchEnded): Promise<void> {
-    return this.notices.searchEnded({
+  async onSearchEnded(event: PatternSearchEnded): Promise<void> {
+    const line = await this.lines.line(event.lineId);
+    const station = line?.stations.find((each) =>
+      each.id.equals(event.stationId),
+    );
+
+    await this.notices.searchEnded({
       patternId: event.patternId,
       workspaceId: event.workspaceId,
       teamId: event.teamId,
-      summary: event.summary,
+      stationName: station?.name ?? null,
       reason: event.reason,
       at: event.at,
     });

@@ -145,6 +145,9 @@ export const pattern = pgTable(
     surfacedAt: timestamptz('surfaced_at'),
     fixingSince: timestamptz('fixing_since'),
     searchClaimedAt: timestamptz('search_claimed_at'),
+    // When and why the last station search of the pattern ended without a config change, while the pattern waits for the team.
+    searchEndedAt: timestamptz('search_ended_at'),
+    searchEndReason: text('search_end_reason'),
     dismissedBy: text('dismissed_by'),
     dismissedAt: timestamptz('dismissed_at'),
     dismissedUntil: timestamptz('dismissed_until'),
@@ -173,6 +176,10 @@ export const pattern = pgTable(
     check(
       'pattern_search_claim_while_surfaced',
       sql`${table.searchClaimedAt} is null or ${table.state} = 'surfaced'`,
+    ),
+    check(
+      'pattern_search_end_while_surfaced',
+      sql`(${table.searchEndedAt} is null) = (${table.searchEndReason} is null) and (${table.searchEndedAt} is null or ${table.state} = 'surfaced')`,
     ),
     check(
       'pattern_usage_whole',

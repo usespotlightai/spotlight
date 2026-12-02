@@ -102,36 +102,45 @@ describe('the notice of a surfaced pattern', () => {
     ]);
   });
 
-  it('tells the team in a notice of its own why the station search of a pattern ended, and what it can do instead', async () => {
-    const created: NoticeOf[] = [];
+  it('tells the team in a notice of its own why the station search of a pattern ended, and what it can do instead, with no count that can go stale', async () => {
+    const searchEnded = async (stationName: string | null) => {
+      const created: NoticeOf[] = [];
 
-    await new PatternNotices(
-      partial<NoticesPort>({
-        create: async (each) => {
-          created.push(each);
-        },
-      }),
-    ).searchEnded({
-      ...PLACE,
-      summary:
-        'Implementation had the skill small-pull-requests on 45 runs in a row, and none of them read it',
-      reason:
-        'Spotlight did not replay the candidate: the search reached its ceiling first.',
-      at: new Date('2026-11-30T01:24:54.668Z'),
-    });
+      await new PatternNotices(
+        partial<NoticesPort>({
+          create: async (each) => {
+            created.push(each);
+          },
+        }),
+      ).searchEnded({
+        ...PLACE,
+        stationName,
+        reason:
+          'Spotlight did not replay the candidate: the search reached its ceiling first.',
+        at: new Date('2026-11-30T01:24:54.668Z'),
+      });
 
-    expect(created).toEqual([
+      return created;
+    };
+
+    expect(await searchEnded('Implementation')).toEqual([
       expect.objectContaining({
         form: 'pattern',
         subject: 'pattern pattern_1 search ended 2026-11-30T01:24:54.668Z',
         link: 'insights?tab=patterns&pattern=pattern_1',
         autoResolve: false,
         headline:
-          'The station search for this pattern ended without a config change: Implementation had the skill small-pull-requests on 45 runs in a row, and none of them read it',
+          'The search of the Implementation station for a pattern ended without a config change',
         points: [
           'Spotlight did not replay the candidate: the search reached its ceiling first.',
           'Nothing fixes the pattern now. Change the station config by hand, or dismiss the pattern.',
         ],
+      }),
+    ]);
+    expect(await searchEnded(null)).toEqual([
+      expect.objectContaining({
+        headline:
+          'The search of a station for a pattern ended without a config change',
       }),
     ]);
   });

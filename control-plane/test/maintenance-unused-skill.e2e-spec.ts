@@ -47,6 +47,7 @@ interface PatternBody {
   readonly seen: number;
   readonly tasks: number;
   readonly fixingSince: string | null;
+  readonly searchEnd: { readonly reason: string } | null;
   readonly route: { readonly kind: string } | null;
   readonly settling: {
     readonly runs: number;
@@ -319,6 +320,7 @@ describe('maintenance from an unused skill', () => {
       route: null,
       fixingSince: null,
       settling: null,
+      searchEnd: { reason: ENDED_BECAUSE },
     });
     const notice = await eventually(async () =>
       firstOf(
@@ -339,7 +341,7 @@ describe('maintenance from an unused skill', () => {
     );
     expect(notice).toMatchObject({
       headline:
-        'The station search for this pattern ended without a config change: Implementation had the skill our-migrations on 34 runs in a row, and none of them read it',
+        'The search of the Implementation station for a pattern ended without a config change',
     });
     expect(notice.points).toEqual([
       ENDED_BECAUSE,
@@ -352,6 +354,7 @@ describe('maintenance from an unused skill', () => {
     expect(filed.pattern).toMatchObject({
       state: 'fixing',
       route: { kind: 'search' },
+      searchEnd: null,
       settling: { runs: 0, needs: 30, waitingFor: 'runs-on-new-config' },
     });
     const search = searches[1];

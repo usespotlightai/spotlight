@@ -48,6 +48,7 @@ const pattern = (
   lastSeenAt: '2026-11-27T10:00:00.000Z',
   surfacedAt: '2026-11-27T10:00:00.000Z',
   fixingSince: null,
+  searchEnd: null,
   dismissedUntil: null,
   route: null,
   filesTo: 'task',

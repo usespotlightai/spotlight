@@ -18,7 +18,8 @@ export interface SearchEndNotice {
   readonly patternId: PatternId;
   readonly workspaceId: WorkspaceId;
   readonly teamId: TeamId;
-  readonly summary: string;
+  // The station the search tried to change, when the line still has it.
+  readonly stationName: string | null;
   readonly reason: string;
   readonly at: Date;
 }

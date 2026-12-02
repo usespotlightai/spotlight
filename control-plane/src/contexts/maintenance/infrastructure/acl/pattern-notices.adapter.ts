@@ -77,7 +77,7 @@ export class PatternNotices implements PatternNoticesPort {
       link: `insights?tab=patterns&pattern=${notice.patternId.value}`,
       linkLabel: 'Open the pattern',
       externalLink: null,
-      headline: `The station search for this pattern ended without a config change: ${notice.summary}`,
+      headline: `The search of ${notice.stationName === null ? 'a station' : `the ${notice.stationName} station`} for a pattern ended without a config change`,
       points: [
         notice.reason,
         'Nothing fixes the pattern now. Change the station config by hand, or dismiss the pattern.',

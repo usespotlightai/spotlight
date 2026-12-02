@@ -199,13 +199,37 @@ describe('a pattern from corrections', () => {
       expect.objectContaining({ kind: 'pattern.surfaced' }),
       expect.objectContaining({
         kind: 'pattern.search-ended',
-        summary: 'Agents forget the null check on optional settings',
+        lineId: LineId.of('line_1'),
+        stationId: StationId.of('station_build'),
         reason:
           'No candidate did better than the live config on the searched tasks.',
         at: at(1),
       }),
     ]);
+    expect(ended.searchEnd).toEqual({
+      at: at(1),
+      reason:
+        'No candidate did better than the live config on the searched tasks.',
+    });
+    expect(ended.claimedForSearch(at(1)).searchEnd).not.toBeNull();
     expect(ended.claimedForSearch(at(1)).searchClaimedAt).toEqual(at(1));
+    expect(
+      ended.claimedForSearch(at(1)).filedToSearch(at(1), at(2)).searchEnd,
+    ).toBeNull();
+    expect(ended.dismissed(UserId.of('user_1'), at(2)).searchEnd).toBeNull();
+  });
+
+  it('keeps how its search ended only while it waits for the team', () => {
+    const end = { at: NOW, reason: 'The replay of the live config failed.' };
+    const fixing = surfacedStation().filed({ kind: 'search' }, NOW);
+
+    expect(() =>
+      Pattern.rehydrate({ ...fieldsOf(fixing), searchEnd: end }),
+    ).toThrow(InconsistentStateError);
+    expect(
+      Pattern.rehydrate({ ...fieldsOf(surfacedStation()), searchEnd: end })
+        .searchEnd,
+    ).toEqual(end);
   });
 
   it('goes back to the team after a search only from fixing by that search, and only with a reason', () => {
@@ -571,6 +595,7 @@ const fieldsOf = (pattern: Pattern) => ({
   surfacedAt: pattern.surfacedAt,
   fixingSince: pattern.fixingSince,
   searchClaimedAt: pattern.searchClaimedAt,
+  searchEnd: pattern.searchEnd,
   dismissal: pattern.dismissal,
   history: pattern.history,
   version: pattern.version,

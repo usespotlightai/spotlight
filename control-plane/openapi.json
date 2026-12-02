@@ -36351,6 +36351,23 @@
           "dismissed"
         ]
       },
+      "PatternSearchEndResponseDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "example": "2026-11-30T01:24:54.668Z"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Spotlight did not replay the candidate: the search reached its ceiling first."
+          }
+        },
+        "required": [
+          "at",
+          "reason"
+        ]
+      },
       "PatternRouteKind": {
         "type": "string",
         "enum": [
@@ -36544,6 +36561,16 @@
             "type": "string",
             "nullable": true
           },
+          "searchEnd": {
+            "nullable": true,
+            "description": "When and why the last station search of the pattern ended without a config change, while the pattern waits for the team",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternSearchEndResponseDto"
+              }
+            ]
+          },
           "dismissedUntil": {
             "type": "string",
             "nullable": true
@@ -36608,6 +36635,7 @@
           "lastSeenAt",
           "surfacedAt",
           "fixingSince",
+          "searchEnd",
           "dismissedUntil",
           "route",
           "filesTo",
@@ -36995,6 +37023,16 @@
             "type": "string",
             "nullable": true
           },
+          "searchEnd": {
+            "nullable": true,
+            "description": "When and why the last station search of the pattern ended without a config change, while the pattern waits for the team",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternSearchEndResponseDto"
+              }
+            ]
+          },
           "dismissedUntil": {
             "type": "string",
             "nullable": true
@@ -37067,6 +37105,7 @@
           "lastSeenAt",
           "surfacedAt",
           "fixingSince",
+          "searchEnd",
           "dismissedUntil",
           "route",
           "filesTo",

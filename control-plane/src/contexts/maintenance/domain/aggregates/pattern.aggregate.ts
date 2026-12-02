@@ -79,6 +79,12 @@ export interface PatternDismissal {
   readonly until: Date;
 }
 
+// The last station search the pattern went to ended without a config change: when, and why. Kept while the pattern waits for the team.
+export interface PatternSearchEnd {
+  readonly at: Date;
+  readonly reason: string;
+}
+
 export interface PatternHistory {
   readonly filed: number;
   readonly merged: number;
@@ -146,6 +152,7 @@ interface PatternFields {
   readonly surfacedAt: Date | null;
   readonly fixingSince: Date | null;
   readonly searchClaimedAt: Date | null;
+  readonly searchEnd: PatternSearchEnd | null;
   readonly dismissal: PatternDismissal | null;
   readonly history: PatternHistory;
   readonly version: number;
@@ -416,6 +423,7 @@ export class Pattern extends EventRecorder {
       surfacedAt: null,
       fixingSince: null,
       searchClaimedAt: null,
+      searchEnd: null,
       dismissal: null,
       history: NO_HISTORY,
       version: 0,
@@ -451,6 +459,15 @@ export class Pattern extends EventRecorder {
     if (fields.searchClaimedAt !== null && fields.state !== 'surfaced') {
       throw inconsistent(
         'holds a station search claim while it does not wait for the team',
+      );
+    }
+
+    if (
+      fields.searchEnd !== null &&
+      (fields.state !== 'surfaced' || fields.type !== 'station')
+    ) {
+      throw inconsistent(
+        'keeps how its station search ended while it does not wait for the team, or is not about a station config',
       );
     }
 
@@ -544,6 +561,10 @@ export class Pattern extends EventRecorder {
 
   get searchClaimedAt(): Date | null {
     return this.s.searchClaimedAt;
+  }
+
+  get searchEnd(): PatternSearchEnd | null {
+    return this.s.searchEnd;
   }
 
   get dismissal(): PatternDismissal | null {
@@ -911,13 +932,16 @@ export class Pattern extends EventRecorder {
 
     const waiting = this.with({
       history: { ...this.s.history, closed: this.s.history.closed + 1 },
-    }).surfaced(now);
+    })
+      .surfaced(now)
+      .with({ searchEnd: { at: now, reason } });
     waiting.record(
       new PatternSearchEnded(
         this.s.id,
         this.s.workspaceId,
         this.s.teamId,
-        waiting.summary,
+        this.s.lineId,
+        this.searchedStation,
         reason,
         now,
       ),
@@ -1216,6 +1240,7 @@ export class Pattern extends EventRecorder {
       ...merged,
       searchClaimedAt:
         merged.state === 'surfaced' ? merged.searchClaimedAt : null,
+      searchEnd: merged.state === 'surfaced' ? merged.searchEnd : null,
       evidence: settlingKept(merged),
     });
     next.inheritEvents(this);

@@ -41,6 +41,11 @@ export interface UsageFindingDto {
   }[];
 }
 
+export interface PatternSearchEndDto {
+  readonly at: string;
+  readonly reason: string;
+}
+
 interface PatternBaseDto {
   readonly id: string;
   readonly lineId: string;
@@ -56,6 +61,7 @@ interface PatternBaseDto {
   readonly lastSeenAt: string;
   readonly surfacedAt: string | null;
   readonly fixingSince: string | null;
+  readonly searchEnd: PatternSearchEndDto | null;
   readonly dismissedUntil: string | null;
   readonly route: PatternRouteDto | null;
   readonly filesTo: PatternRouteKind;
