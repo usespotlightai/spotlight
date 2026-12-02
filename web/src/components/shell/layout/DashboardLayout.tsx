@@ -14,6 +14,7 @@ import { useSidebarCollapsedSetting } from '@/hooks/useCollapsedSidebar';
 import { useDeferredMount } from '@/hooks/useDeferredMount';
 import { useDragToClose } from '@/hooks/useDragToClose';
 import { useNarrowerThan } from '@/hooks/useNarrowerThan';
+import { useOffsetHeight } from '@/hooks/useOffsetHeight';
 import { usePaneWidth } from '@/hooks/usePaneWidth';
 import { useSettling } from '@/hooks/useSettling';
 import { useSnapOnChange } from '@/hooks/useSnapOnChange';
@@ -101,6 +102,8 @@ export function DashboardLayout({
 }: DashboardLayoutProps) {
   const collapsed = useSidebarCollapsedSetting();
   const desktop = framesWindow();
+  const tabRowRef = useRef<HTMLDivElement>(null);
+  const tabRowHeight = useOffsetHeight(tabRowRef) ?? 0;
   const shellSpacing: CSSProperties & Record<`--${string}`, string> = {
     '--spring-duration': `${SPRING_MS}ms`,
     '--sidebar-toggle-left': desktop ? '5.75rem' : '0.5rem',
@@ -108,6 +111,7 @@ export function DashboardLayout({
     '--sidebar-toggle-end':
       'calc(var(--sidebar-toggle-left) + var(--sidebar-toggle-size) + 0.375rem)',
     '--sidebar-floor': desktop ? 'var(--sidebar-toggle-end)' : '0.5rem',
+    '--tab-row-height': `${tabRowHeight}px`,
   };
   const shown = panes ?? [{ key: 'main', content: children }];
   const [mainKey, setMainKey] = useState(shown[0].key);
@@ -182,6 +186,7 @@ export function DashboardLayout({
 
       <div className="flex min-w-0 flex-1 flex-col p-2 md:pl-0">
         <div
+          ref={tabRowRef}
           className={cn(
             'flex min-w-0 items-start transition-[padding]',
             SPRING,

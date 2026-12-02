@@ -87,6 +87,14 @@ describe('DashboardLayout', () => {
     expect(handle().className).toMatch(/focus-visible:after:bg-ring/);
   });
 
+  it('starts the sidebar resize handle below the tab row', () => {
+    render(<DashboardLayout tabs={<nav aria-label="Tabs" />} />);
+
+    expect(handle().className).toMatch(
+      /top-\[calc\(var\(--spacing\)\*2\+var\(--tab-row-height/,
+    );
+  });
+
   it('resizes from the keyboard', async () => {
     const user = userEvent.setup();
     render(<DashboardLayout />);

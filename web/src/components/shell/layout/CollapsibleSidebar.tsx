@@ -215,7 +215,7 @@ export function CollapsibleSidebar({ children }: CollapsibleSidebarProps) {
           edge="right"
           resizing={resizing}
           className={cn(
-            'touch-none pointer-coarse:-right-3 pointer-coarse:w-6',
+            'inset-y-auto top-[calc(var(--spacing)*2+var(--tab-row-height,0px))] bottom-2 touch-none pointer-coarse:-right-3 pointer-coarse:w-6',
             collapsed && 'hidden',
           )}
         />
