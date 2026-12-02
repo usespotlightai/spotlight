@@ -27,6 +27,7 @@ import { BriefingSection } from '@runs/domain/value-objects/run-briefing.vo';
 import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
 import { RunnerSource } from '@runs/domain/value-objects/runner-source.vo';
 import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
+import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
@@ -159,7 +160,7 @@ const claiming = (
     }),
     partial<ProvisionFailures>({ failed }),
     partial<ClaimGate>({ mayStart }),
-    new LongPoll(clock),
+    new LongPoll(clock, telemetryInMemory()),
     partial<SandboxesPort>({
       liveKeysIn: vi.fn(async () => over.liveKeys ?? []),
     }),

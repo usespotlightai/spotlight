@@ -39,7 +39,10 @@ export function startOpenTelemetry(env: NodeJS.ProcessEnv): boolean {
         requestHook: scrubbedRequestSpan,
       }),
       new UndiciInstrumentation({ requestHook: withoutOutboundPath }),
-      new PgInstrumentation({ requireParentSpan: true }),
+      new PgInstrumentation({
+        requireParentSpan: true,
+        ignoreConnectSpans: true,
+      }),
       new PinoInstrumentation({ disableLogSending: true }),
       new RuntimeNodeInstrumentation(),
     ],

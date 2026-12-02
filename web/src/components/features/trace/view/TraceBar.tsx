@@ -1,5 +1,5 @@
-import { formatShortDuration, spentOn } from '@/lib/inbox';
-import { laidOut, type Trace, type TraceNode } from '@/lib/trace';
+import { formatShortDuration } from '@/lib/inbox';
+import { laidOut, runCostOf, type Trace, type TraceNode } from '@/lib/trace';
 import { cn } from '@/lib/utils';
 
 const MIN_WIDTH = 0.4;
@@ -19,6 +19,7 @@ export function TraceBar({ node, trace }: { node: TraceNode; trace: Trace }) {
   const { left, width } = laidOut(node, trace);
 
   const drawn = Math.max(width, MIN_WIDTH);
+  const cost = runCostOf(node.spend);
 
   return (
     <div
@@ -44,16 +45,8 @@ export function TraceBar({ node, trace }: { node: TraceNode; trace: Trace }) {
         }}
       >
         {formatShortDuration(node.ms)}
-        {node.spend?.known === false && (
-          <span className="hidden pl-3 @md/trace:inline">
-            <span aria-hidden>∑?</span>
-            <span className="sr-only">cost unknown</span>
-          </span>
-        )}
-        {node.spend?.known && node.spend.totalCost !== null && (
-          <span className="hidden pl-3 @md/trace:inline">
-            ∑{spentOn(node.spend.totalCost)}
-          </span>
+        {cost !== null && (
+          <span className="hidden pl-3 @md/trace:inline">{cost}</span>
         )}
       </span>
     </div>

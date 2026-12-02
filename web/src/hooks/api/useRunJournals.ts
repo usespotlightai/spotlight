@@ -32,6 +32,7 @@ export type RunJournals = {
   readonly isPending: boolean;
   readonly isFetching: boolean;
   readonly errorUpdateCount: number;
+  readonly someLost: boolean;
   readonly refetch: () => void;
   readonly demand: JournalDemand;
 };
@@ -148,9 +149,9 @@ export function useRunJournals(
 
   const demand = useMemo(() => ({ runs: known, want }), [known, want]);
   const firstOnes = journals.filter((_, at) => shown[at]?.eager);
-  const lost = firstOnes.some(
-    (query) => query.data === undefined && query.errorUpdateCount > 0,
-  );
+  const lostOne = (query: UseQueryResult): boolean =>
+    query.data === undefined && query.errorUpdateCount > 0;
+  const lost = firstOnes.some(lostOne);
 
   return {
     data:
@@ -162,6 +163,7 @@ export function useRunJournals(
     errorUpdateCount:
       runs.errorUpdateCount +
       firstOnes.reduce((sum, query) => sum + query.errorUpdateCount, 0),
+    someLost: journals.some(lostOne),
     refetch: () => {
       void runs.refetch();
       for (const query of journals) {

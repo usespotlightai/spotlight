@@ -232,7 +232,7 @@ describe('LineBoard', () => {
       screen.getByRole('status', { name: 'Loading the line' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { name: /Platform\s*Default/ }),
+      screen.getByRole('heading', { level: 1, name: 'Default' }),
     ).toBeInTheDocument();
   });
 
@@ -306,7 +306,10 @@ describe('LineBoard', () => {
     renderAt('line_1');
 
     expect(
-      screen.getByRole('heading', { name: /Platform\s*Default/ }),
+      screen.getByRole('navigation', { name: 'Breadcrumb' }),
+    ).toHaveTextContent(/Platform\s*Default/);
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Default' }),
     ).toBeInTheDocument();
   });
 
@@ -687,14 +690,14 @@ describe('LineBoard', () => {
     expect(within(triage).queryByText(/1 selected/)).not.toBeInTheDocument();
   });
 
-  it('lets each task be picked up', () => {
+  it('keeps each task a list item, not a button around its own controls', () => {
     renderAt('line_1');
 
-    expect(
-      document
-        .querySelector('[data-slot="task-row"]')
-        ?.getAttribute('aria-roledescription'),
-    ).toBe('sortable');
+    const row = document.querySelector('[data-slot="task-row"]');
+
+    expect(row?.tagName).toBe('LI');
+    expect(row).not.toHaveAttribute('role');
+    expect(row).not.toHaveAttribute('tabindex');
   });
 
   it('shows no landing mark until something is dragged', () => {

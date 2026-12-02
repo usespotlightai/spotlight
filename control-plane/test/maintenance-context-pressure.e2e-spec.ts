@@ -98,11 +98,50 @@ let detection: DetectUsagePatterns;
 let lineId: string;
 let stationId: string;
 
+interface Place {
+  readonly team: CreatedTeam;
+  readonly lineId: string;
+  readonly stationId: string;
+}
+
+// A line with one work station, so maintenance runs on it by default.
+const placed = async (name: string): Promise<Place> => {
+  const made = await createTeam(
+    db,
+    app.get(DrizzleTaskRepository),
+    `context-pressure-${randomUUID().slice(0, 8)}`,
+  );
+  const line = made.line.id.value;
+  const station = randomUUID();
+  await db
+    .update(schema.station)
+    .set({ position: 2 })
+    .where(
+      and(
+        eq(schema.station.lineId, line),
+        eq(schema.station.kind, 'completed'),
+      ),
+    );
+  await insertStations(db, {
+    id: station,
+    workspaceId: made.workspaceId.value,
+    lineId: line,
+    key: 'build',
+    name,
+    position: 1,
+    kind: 'work',
+  });
+
+  return { team: made, lineId: line, stationId: station };
+};
+
 interface Ran {
   readonly beganAt: Date;
   readonly taskId: string;
   readonly config: string;
   readonly context: number | null;
+  readonly overflowed: boolean;
+  readonly place: Place;
 }
 
 const ranAt = async (input: Ran): Promise<void> => {
@@ -110,10 +149,10 @@ const ranAt = async (input: Ran): Promise<void> => {
 
   await db.insert(schema.runFact).values({
     runId: `run_${randomUUID()}`,
-    workspaceId: team.workspaceId.value,
-    teamId: team.teamId.value,
-    lineId,
-    stationId,
+    workspaceId: input.place.team.workspaceId.value,
+    teamId: input.place.team.teamId.value,
+    lineId: input.place.lineId,
+    stationId: input.place.stationId,
     taskId: input.taskId,
     harness: 'claude-code',
     model: 'claude-sonnet-4-5',
@@ -127,22 +166,24 @@ const ranAt = async (input: Ran): Promise<void> => {
     beganAt: input.beganAt,
     queuedMs: 0,
     runningMs: 10 * 60 * 1000,
-    endedAs: 'completed',
-    ending: 'completed',
-    resolution: 'other',
+    endedAs: input.overflowed ? 'failed' : 'completed',
+    ending: input.overflowed ? 'failed' : 'completed',
+    resolution: input.overflowed ? 'failed' : 'other',
+    failure: input.overflowed ? 'exited' : null,
     ran: true,
     ranAConfig: false,
     runNumber: 1,
     asked: false,
-    decidingAction: 'accepted',
-    decidingActionAt: endedAt,
-    decidingActionBy: team.owner.value,
+    decidingAction: input.overflowed ? null : 'accepted',
+    decidingActionAt: input.overflowed ? null : endedAt,
+    decidingActionBy: input.overflowed ? null : input.place.team.owner.value,
     usageRecorded: true,
     steps: 40,
     errors: 0,
     changedLines: 12,
     contextTokens: input.context,
     contextWindow: input.context === null ? null : WINDOW,
+    contextOverflowed: input.overflowed,
     harnessCost: 0.32,
     harnessCurrency: 'USD',
     inputTokens: 12_000,
@@ -174,23 +215,27 @@ const ran = async (
       taskId: `task_${index % 4}`,
       config: FOUND_CONFIG,
       context: 100_000,
+      overflowed: false,
+      place: { team, lineId, stationId },
       ...run,
     });
   }
 };
 
-const linePatterns = async (): Promise<LineBody> =>
+const linePatterns = async (
+  place: Place = { team, lineId, stationId },
+): Promise<LineBody> =>
   bodyOf<LineBody>(
     await served(app)
       .get(
-        `/api/teams/${team.teamId.value}/lines/${lineId}/maintenance/patterns`,
+        `/api/teams/${place.team.teamId.value}/lines/${place.lineId}/maintenance/patterns`,
       )
-      .set(TEST_USER_HEADER, team.owner.value)
+      .set(TEST_USER_HEADER, place.team.owner.value)
       .expect(200),
   );
 
-const usagePattern = async (): Promise<PatternBody> => {
-  const found = (await linePatterns()).patterns.find(
+const usagePattern = async (place?: Place): Promise<PatternBody> => {
+  const found = (await linePatterns(place)).patterns.find(
     (each) => each.source === 'usage',
   );
 
@@ -219,31 +264,7 @@ beforeAll(async () => {
   );
   detection = app.get(DetectUsagePatterns);
   db = app.get(DRIZZLE);
-  team = await createTeam(
-    db,
-    app.get(DrizzleTaskRepository),
-    `context-pressure-${randomUUID().slice(0, 8)}`,
-  );
-  lineId = team.line.id.value;
-  stationId = randomUUID();
-  await db
-    .update(schema.station)
-    .set({ position: 2 })
-    .where(
-      and(
-        eq(schema.station.lineId, lineId),
-        eq(schema.station.kind, 'completed'),
-      ),
-    );
-  await insertStations(db, {
-    id: stationId,
-    workspaceId: team.workspaceId.value,
-    lineId,
-    key: 'build',
-    name: 'Implementation',
-    position: 1,
-    kind: 'work',
-  });
+  ({ team, lineId, stationId } = await placed('Implementation'));
 });
 
 afterAll(async () => {
@@ -277,7 +298,7 @@ describe('maintenance from context pressure', () => {
       stationId,
       state: 'surfaced',
       summary:
-        'Implementation used 80% or more of the context window on 7 of the last 10 runs, with a median of 90%',
+        'Implementation used 60% or more of the context window on 7 of the last 10 runs, with a median of 90%',
       seen: 10,
       tasks: 4,
       settling: null,
@@ -298,7 +319,7 @@ describe('maintenance from context pressure', () => {
     expect(searches).toHaveLength(1);
     expect(search.stationId).toEqual(StationId.of(stationId));
     expect(search.hypothesis).toContain(
-      'Find a station config that brings it under 50 percent of runs over 80% of the context window.\n\nWhat the runs show:\n- Runs over 80% of the context window: 7 of 10\n- Median context use: 90%\n- Highest context use: 90%, 180k of 200k tokens\n- Context window: 200k tokens\n- Model: claude-sonnet-4-5',
+      'Find a station config that brings it under 50 percent of runs over 60% of the context window.\n\nWhat the runs show:\n- Runs over 60% of the context window: 7 of 10\n- Median context use: 90%\n- Highest context use: 90%, 180k of 200k tokens\n- Context window: 200k tokens\n- Model: claude-sonnet-4-5',
     );
 
     const minutesAfter = (from: number, minutes: number) =>
@@ -332,7 +353,37 @@ describe('maintenance from context pressure', () => {
       route: null,
       seen: 10,
       summary:
-        'Implementation used 80% or more of the context window on 10 of the last 10 runs, with a median of 95%',
+        'Implementation used 60% or more of the context window on 10 of the last 10 runs, with a median of 95%',
     });
   }, 120_000);
+
+  it('counts runs that overflowed their context window as full, though nobody labelled them and some overflowed before any reading', async () => {
+    const heavy = await placed('Heavy');
+    const now = clock.now().getTime();
+    const hoursAgo = (hours: number) => new Date(now - hours * HOUR_MS);
+    await ran(2, (index) => hoursAgo(12 - index), {
+      place: heavy,
+      context: 70_000,
+    });
+    await ran(5, (index) => hoursAgo(10 - index), {
+      place: heavy,
+      context: 145_900,
+      overflowed: true,
+    });
+    await ran(2, (index) => hoursAgo(5 - index), {
+      place: heavy,
+      context: null,
+      overflowed: true,
+    });
+
+    await detection.sweep();
+
+    expect(await usagePattern(heavy)).toMatchObject({
+      detector: 'context-pressure',
+      state: 'surfaced',
+      summary:
+        'Heavy used 60% or more of the context window on 7 of the last 9 runs (7 overflowed it), with a median of 100%',
+      seen: 9,
+    });
+  }, 60_000);
 });

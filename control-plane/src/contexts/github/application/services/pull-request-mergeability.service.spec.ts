@@ -48,6 +48,8 @@ const recorded = (
       state,
       closedAt: state === 'open' ? null : new Date('2026-11-19T09:00:00Z'),
       updatedAt: null,
+      gitHubId: null,
+      mergeCommit: null,
     },
     NOW,
   );

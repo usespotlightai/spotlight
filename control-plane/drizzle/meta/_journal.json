@@ -302,6 +302,62 @@
       "when": 1796074961120,
       "tag": "20261130214241_wasted_order_usage_detector",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796156313678,
+      "tag": "20261201201833_task_agent_commands",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796217376550,
+      "tag": "20261202131616_context_overflowed",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796218075440,
+      "tag": "20261202132755_backfill_context_overflowed",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796226129564,
+      "tag": "20261202154209_clean_stored_tool_use_errors",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796238600874,
+      "tag": "20261202191000_agent_review_corrections",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796240531860,
+      "tag": "20261202194211_correction_patterns",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796240533499,
+      "tag": "20261202194213_correction_patterns_from_one",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796240535376,
+      "tag": "20261202194215_correction_patterns_only",
+      "breakpoints": true
     }
   ]
 }

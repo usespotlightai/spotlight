@@ -372,6 +372,7 @@ describe('recording how a run used its tools', () => {
     changedLines: 0,
     contextTokens: null,
     contextWindow: null,
+    contextOverflowed: false,
     harnessCost: null,
     harnessCurrency: null,
     inputTokens: null,

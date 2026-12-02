@@ -1,3 +1,4 @@
+import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -29,6 +30,12 @@ export interface PersonNote {
   readonly at: Date;
 }
 
+export interface PassedNote {
+  readonly position: number;
+  readonly text: string;
+  readonly at: Date;
+}
+
 export interface CorrectedRun {
   readonly runId: RunId;
   readonly lineId: LineId;
@@ -41,6 +48,8 @@ export interface FiledMaintenanceTask {
   readonly title: string;
   readonly description: string;
   readonly filedBy: UserId | null;
+  /** The agent commands, as in `maintenance check`, that the description has the agent run. */
+  readonly agentCommands: readonly string[];
 }
 
 export interface WorkPort {
@@ -60,6 +69,12 @@ export interface WorkPort {
   ): Promise<PersonNote | null>;
 
   agentRunBefore(taskId: TaskId, at: Date): Promise<CorrectedRun | null>;
+
+  triggersOf(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, RunTrigger>>;
+
+  passedNote(taskId: TaskId, runId: RunId): Promise<PassedNote | null>;
 
   pushedHead(taskId: TaskId, repository: string): Promise<string | null>;
 

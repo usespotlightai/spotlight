@@ -3500,10 +3500,6 @@ export type InboxItemResponseDto = {
    */
   firstUnread: InboxFirstUnreadResponseDto | null;
   /**
-   * The briefing of the station that opened this conversation
-   */
-  briefing: string | null;
-  /**
    * The failure this conversation is about, where it is about one
    */
   failure: InboxFailureResponseDto | null;
@@ -3772,10 +3768,6 @@ export type InboxItemViewResponseDto = {
    */
   firstUnread: InboxFirstUnreadResponseDto | null;
   /**
-   * The briefing of the station that opened this conversation
-   */
-  briefing: string | null;
-  /**
    * The failure this conversation is about, where it is about one
    */
   failure: InboxFailureResponseDto | null;
@@ -3783,6 +3775,10 @@ export type InboxItemViewResponseDto = {
    * The newest note of the conversation
    */
   lastNote: NoteResponseDto | null;
+  /**
+   * The briefing of the station that opened this conversation. Only the item opened carries it, not the inbox list
+   */
+  briefing: string | null;
   /**
    * Every note of the conversation, oldest first
    */
@@ -4090,6 +4086,14 @@ export type TaskResponseDto = {
    * Whether the task can start to wait for other tasks: only a task that has not started can
    */
   blockable: boolean;
+  /**
+   * Whether a person may start the task’s run over at its station (`POST /teams/{teamId}/tasks/{taskId}/start-over`): true while a run works the task, waits on a person, or left a session the next run would resume
+   */
+  startsOver: boolean;
+  /**
+   * What of the line’s configuration changed since the task’s current run started: its runner image, a repository’s setup, or the station’s prompt. Answering continues that run as it was; starting over uses the configuration as it is now. Empty while no run holds the task, or nothing changed
+   */
+  configurationChanged: Array<'image' | 'setup' | 'prompt'>;
 };
 
 export type TaskPageResponseDto = {
@@ -5082,17 +5086,17 @@ export type PatternFromCorrectionsResponseDto = {
    */
   filesTo: PatternRouteKind;
   /**
-   * People corrected the agents for the same thing
+   * People or reviewing agents corrected the agents for the same thing
    */
   source: 'corrections';
   historyCheck: HistoryCheckResponseDto | null;
   /**
-   * How often people corrected this in the 30 days before the fix against since, per run at its stations
+   * How often people or reviewing agents corrected this in the 30 days before the fix against since, per run at its stations
    */
   fix: CorrectionRateChangeResponseDto | null;
 };
 
-export type CorrectionSource = 'message' | 'sent-back' | 'held' | 'review-comment' | 'push' | 'revert';
+export type CorrectionSource = 'message' | 'sent-back' | 'held' | 'review-comment' | 'push' | 'revert' | 'agent-review';
 
 /**
  * What the history check found for it
@@ -6734,6 +6738,10 @@ export type ResolutionDeltasResponseDto = {
 };
 
 export type TallyDeltasResponseDto = {
+  /**
+   * Runs in the period before; with none there is nothing to compare with, and every change is null
+   */
+  runsBefore: number;
   /**
    * Runs against the period before
    */
@@ -18755,6 +18763,41 @@ export type StartTaskRunResponses = {
 };
 
 export type StartTaskRunResponse = StartTaskRunResponses[keyof StartTaskRunResponses];
+
+export type StartTaskOverData = {
+  body?: never;
+  path: {
+    teamId: string;
+    taskId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/tasks/{taskId}/start-over';
+};
+
+export type StartTaskOverErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team, nor a workspace admin
+   */
+  403: unknown;
+  /**
+   * No such task for this caller
+   */
+  404: unknown;
+  /**
+   * The task has no run to start over: it is finished, blocked, on hold, or at a station where no agent runs
+   */
+  409: unknown;
+};
+
+export type StartTaskOverResponses = {
+  200: TaskResponseDto;
+};
+
+export type StartTaskOverResponse = StartTaskOverResponses[keyof StartTaskOverResponses];
 
 export type ListChatsData = {
   body?: never;

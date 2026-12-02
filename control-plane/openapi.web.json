@@ -4020,6 +4020,60 @@
         ]
       }
     },
+    "/teams/{teamId}/tasks/{taskId}/start-over": {
+      "post": {
+        "description": "Spotlight stops the task’s current run, or lets go of the run it waits on, closes its open question, and starts a fresh run at the same station. The fresh run gets a new sandbox with the line’s configuration as it is now (image, setup, the station’s prompt) and does not continue the earlier run’s conversation. Its working copy is as the earlier run last saved it. Anything else left in the old sandbox, such as installed tools or running processes, is lost.",
+        "operationId": "startTaskOver",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team, nor a workspace admin"
+          },
+          "404": {
+            "description": "No such task for this caller"
+          },
+          "409": {
+            "description": "The task has no run to start over: it is finished, blocked, on hold, or at a station where no agent runs"
+          }
+        },
+        "summary": "Start the task’s run over on the line’s current configuration",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
     "/teams/{teamId}/chats": {
       "get": {
         "operationId": "listChats",
@@ -11133,11 +11187,6 @@
               }
             ]
           },
-          "briefing": {
-            "type": "string",
-            "nullable": true,
-            "description": "The briefing of the station that opened this conversation"
-          },
           "failure": {
             "nullable": true,
             "description": "The failure this conversation is about, where it is about one",
@@ -11191,7 +11240,6 @@
           "conversationId",
           "parts",
           "firstUnread",
-          "briefing",
           "failure",
           "lastNote"
         ]
@@ -11733,11 +11781,6 @@
               }
             ]
           },
-          "briefing": {
-            "type": "string",
-            "nullable": true,
-            "description": "The briefing of the station that opened this conversation"
-          },
           "failure": {
             "nullable": true,
             "description": "The failure this conversation is about, where it is about one",
@@ -11757,6 +11800,11 @@
                 "$ref": "#/components/schemas/NoteResponseDto"
               }
             ]
+          },
+          "briefing": {
+            "type": "string",
+            "nullable": true,
+            "description": "The briefing of the station that opened this conversation. Only the item opened carries it, not the inbox list"
           },
           "notes": {
             "description": "Every note of the conversation, oldest first",
@@ -11805,9 +11853,9 @@
           "conversationId",
           "parts",
           "firstUnread",
-          "briefing",
           "failure",
           "lastNote",
+          "briefing",
           "notes",
           "folded"
         ]
@@ -12501,6 +12549,26 @@
             "type": "boolean",
             "example": true,
             "description": "Whether the task can start to wait for other tasks: only a task that has not started can"
+          },
+          "startsOver": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether a person may start the task’s run over at its station (`POST /teams/{teamId}/tasks/{taskId}/start-over`): true while a run works the task, waits on a person, or left a session the next run would resume"
+          },
+          "configurationChanged": {
+            "type": "array",
+            "example": [
+              "image"
+            ],
+            "description": "What of the line’s configuration changed since the task’s current run started: its runner image, a repository’s setup, or the station’s prompt. Answering continues that run as it was; starting over uses the configuration as it is now. Empty while no run holds the task, or nothing changed",
+            "items": {
+              "type": "string",
+              "enum": [
+                "image",
+                "setup",
+                "prompt"
+              ]
+            }
           }
         },
         "required": [
@@ -12528,7 +12596,9 @@
           "blockedBy",
           "blocks",
           "related",
-          "blockable"
+          "blockable",
+          "startsOver",
+          "configurationChanged"
         ]
       },
       "TaskPageResponseDto": {
@@ -15031,7 +15101,7 @@
             "enum": [
               "corrections"
             ],
-            "description": "People corrected the agents for the same thing"
+            "description": "People or reviewing agents corrected the agents for the same thing"
           },
           "historyCheck": {
             "nullable": true,
@@ -15044,7 +15114,7 @@
           },
           "fix": {
             "nullable": true,
-            "description": "How often people corrected this in the 30 days before the fix against since, per run at its stations",
+            "description": "How often people or reviewing agents corrected this in the 30 days before the fix against since, per run at its stations",
             "type": "object",
             "allOf": [
               {
@@ -15084,7 +15154,8 @@
           "held",
           "review-comment",
           "push",
-          "revert"
+          "revert",
+          "agent-review"
         ]
       },
       "CorrectionCheckOutcome": {

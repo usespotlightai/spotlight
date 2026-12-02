@@ -33,7 +33,7 @@ export const searchHypothesisOf = (pattern: Pattern): string => {
   const { evidence } = pattern;
 
   if (evidence.source === 'corrections') {
-    return `People keep correcting the agents at this station for the same thing: ${pattern.summary}`;
+    return `The agents at this station keep being corrected for the same thing: ${pattern.summary}`;
   }
 
   const { finding } = evidence;

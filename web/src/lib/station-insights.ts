@@ -222,12 +222,26 @@ export const recentRuns = (
 export const hasRuns = (groups: readonly FingerprintGroup[]): boolean =>
   groups.some((group) => group.runs.length > 0);
 
+export const RUN_ON_TASK = 'Run on task';
+
+export const TASK_PULL_REQUESTS = 'Task’s pull requests';
+
 const OUTCOME_HEADINGS: readonly NestedHeading[] = [
   { label: 'Run', indent: 'outer', size: 'minmax(12rem,3fr)' },
-  { label: 'Run number', size: SPREAD },
+  {
+    label: RUN_ON_TASK,
+    tooltip:
+      'Which run of the task at this station this is. 1 is the first run of the task here.',
+    size: SPREAD,
+  },
   { label: 'Checks', size: SPREAD },
   { label: 'Human action', size: SPREAD },
-  { label: 'Pull request', size: SPREAD },
+  {
+    label: TASK_PULL_REQUESTS,
+    tooltip:
+      'What became of the pull requests of the task. They can come from a different station. A dash shows that the task has no pull request.',
+    size: SPREAD,
+  },
   { label: 'Duration', numeric: true, size: SPREAD },
   { label: 'Cost', numeric: true, size: SPREAD },
   { label: 'Ended', numeric: true, size: SPREAD },

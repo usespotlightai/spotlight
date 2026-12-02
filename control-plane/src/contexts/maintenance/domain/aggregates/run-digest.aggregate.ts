@@ -148,6 +148,20 @@ export const toolLoopKeyOf = (loop: {
   readonly inputKey: string;
 }): string => JSON.stringify([loop.tool, loop.inputKey]);
 
+// The programs that search the content of files from the shell, named as a search records its tool.
+export const SHELL_CONTENT_SEARCHES = ['grep', 'rg', 'git grep'] as const;
+
+export type ShellContentSearch = (typeof SHELL_CONTENT_SEARCHES)[number];
+
+// The Grep tool searches the content of files as grep, rg and git grep do from the shell. A search of the same text keeps one key, whichever of them ran it, and the key the Grep tool always had.
+const CONTENT_SEARCH_TOOL = 'Grep';
+
+const isShellContentSearch = (tool: string): tool is ShellContentSearch =>
+  (SHELL_CONTENT_SEARCHES as readonly string[]).includes(tool);
+
+const searchKeyToolOf = (tool: string): string =>
+  isShellContentSearch(tool) ? CONTENT_SEARCH_TOOL : tool;
+
 const earlyReadKeyPartsOf = (read: {
   readonly kind: EarlyReadKind;
   readonly tool: string;
@@ -155,7 +169,7 @@ const earlyReadKeyPartsOf = (read: {
 }): string[] =>
   read.kind === 'read'
     ? [read.kind, read.target]
-    : [read.kind, read.tool, read.target];
+    : [read.kind, searchKeyToolOf(read.tool), read.target];
 
 export type KeyedEarlyRead =
   | { readonly kind: 'read'; readonly target: string }

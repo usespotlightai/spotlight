@@ -597,9 +597,9 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: LongPoll,
-    inject: [CLOCK, ENV],
-    useFactory: (clock: ClockPort, env: Env) =>
-      new LongPoll(clock, env.SPOTLIGHT_LONG_POLL_MS),
+    inject: [CLOCK, TELEMETRY, ENV],
+    useFactory: (clock: ClockPort, telemetry: TelemetryPort, env: Env) =>
+      new LongPoll(clock, telemetry, env.SPOTLIGHT_LONG_POLL_MS),
   },
 
   {
