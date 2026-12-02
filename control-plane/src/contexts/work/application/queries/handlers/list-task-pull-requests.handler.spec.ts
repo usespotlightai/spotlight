@@ -37,6 +37,8 @@ const task: TaskSummary = {
   origin: 'person',
   hold: null,
   runNotStarted: null,
+  keepsSession: false,
+  ranOn: null,
   blocked: false,
   blockedBy: [],
   blocks: [],

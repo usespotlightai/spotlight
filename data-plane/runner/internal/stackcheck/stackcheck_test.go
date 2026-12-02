@@ -16,6 +16,7 @@ import (
 
 	"usespotlight.ai/data-plane/control"
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/shell"
 	"usespotlight.ai/data-plane/runner/internal/stackcheck"
 )
 
@@ -199,6 +200,39 @@ func TestPerformStopsWhereAStepSaysItShould(t *testing.T) {
 	steps := reported.only().Steps
 	if len(steps) != 1 || steps[0].Passed || steps[0].Output != "broken" {
 		t.Fatalf("steps %+v", steps)
+	}
+}
+
+func TestPerformKeepsAFailedTestFromTheMiddleOfLongOutput(t *testing.T) {
+	r := setUp(t)
+	reported := &reporter{}
+
+	check := r.check(whole(r.whole))
+	check.Command = `i=0; while [ $i -lt 400 ]; do echo " ✓ |api| src/part-$i.test.ts (12 tests) 40ms"; i=$((i+1)); done
+echo " FAIL  |api| src/db/db-owner.test.ts > db owner > migrates the owner of an old database"
+echo "Error: Test timed out in 5000ms."
+i=0; while [ $i -lt 800 ]; do echo " ✓ |web| src/view-$i.test.ts (8 tests) 30ms"; i=$((i+1)); done
+exit 1`
+
+	stackcheck.Perform(context.Background(), reported, check, r.options())
+
+	steps := reported.only().Steps
+	if len(steps) != 1 || steps[0].Passed {
+		t.Fatalf("steps %+v", steps)
+	}
+	output := steps[0].Output
+	if len(output) > shell.MaxOutput {
+		t.Fatalf("the output takes %d bytes, want at most %d", len(output), shell.MaxOutput)
+	}
+	for _, want := range []string{
+		" FAIL  |api| src/db/db-owner.test.ts > db owner > migrates the owner of an old database",
+		"Error: Test timed out in 5000ms.",
+		" ✓ |web| src/view-799.test.ts (8 tests) 30ms",
+		" lines cut …",
+	} {
+		if !strings.Contains(output, want) {
+			t.Errorf("the output does not keep %q", want)
+		}
 	}
 }
 

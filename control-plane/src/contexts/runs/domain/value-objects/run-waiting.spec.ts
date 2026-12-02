@@ -1,8 +1,10 @@
 import {
   claimableAt,
   currentWait,
+  isProvisionableAt,
   waitsForAnyRunnerAt,
 } from '@runs/domain/value-objects/run-waiting';
+import { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-07T12:00:00Z');
@@ -21,6 +23,47 @@ describe('a waiting run', () => {
     expect(claimableAt({ ...queued, claimableFrom: EARLIER }, NOW)).toBe(true);
     expect(claimableAt({ ...queued, claimableFrom: LATER }, NOW)).toBe(false);
     expect(claimableAt({ ...queued, state: 'claimed' }, NOW)).toBe(false);
+  });
+
+  it('gets a new runner only while unreserved, past both back-offs, and with egress when it carries secrets', () => {
+    const awaiting = {
+      state: 'queued' as const,
+      claimableFrom: null,
+      reserved: false,
+      provisioning: Provisioning.rehydrate(0, null),
+      injectsSecrets: false,
+    };
+
+    expect(isProvisionableAt(awaiting, NOW, false)).toBe(true);
+    expect(
+      isProvisionableAt({ ...awaiting, state: 'claimed' }, NOW, false),
+    ).toBe(false);
+    expect(isProvisionableAt({ ...awaiting, reserved: true }, NOW, false)).toBe(
+      false,
+    );
+    expect(
+      isProvisionableAt({ ...awaiting, claimableFrom: LATER }, NOW, false),
+    ).toBe(false);
+    expect(
+      isProvisionableAt(
+        { ...awaiting, provisioning: Provisioning.rehydrate(1, LATER) },
+        NOW,
+        false,
+      ),
+    ).toBe(false);
+    expect(
+      isProvisionableAt(
+        { ...awaiting, provisioning: Provisioning.rehydrate(1, EARLIER) },
+        NOW,
+        false,
+      ),
+    ).toBe(true);
+    expect(
+      isProvisionableAt({ ...awaiting, injectsSecrets: true }, NOW, false),
+    ).toBe(false);
+    expect(
+      isProvisionableAt({ ...awaiting, injectsSecrets: true }, NOW, true),
+    ).toBe(true);
   });
 
   it('waits for any runner only while nobody holds a reservation on it', () => {

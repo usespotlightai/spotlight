@@ -22,7 +22,7 @@ func Setup(
 
 	output, err := shell.Run(ctx, shell.Command{Dir: tree, Env: env, RunAs: as, Name: "/bin/sh", Args: []string{"-c", command}})
 	if ctx.Err() != nil {
-		return shell.Tail(output), fmt.Errorf("did not finish within %s", timeout)
+		return shell.Excerpt(output), fmt.Errorf("did not finish within %s", timeout)
 	}
-	return shell.Tail(output), err
+	return shell.Excerpt(output), err
 }

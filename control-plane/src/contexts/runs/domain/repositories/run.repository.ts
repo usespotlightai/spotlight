@@ -53,20 +53,6 @@ export interface RunRepository {
 
   reservedFor(runner: RunnerId): Promise<Run | null>;
 
-  awaitingProvision(
-    workspaceId: WorkspaceId,
-    now: Date,
-    page: {
-      readonly after: ClaimCursor | null;
-      readonly max: number;
-      readonly withSecrets: boolean;
-      readonly avoiding: readonly WorkingCopyKey[];
-    },
-  ): Promise<QueuedRuns>;
-
-  // The workspaces that have a run that waits for Spotlight to provision a runner now.
-  workspacesAwaitingProvision(now: Date): Promise<readonly WorkspaceId[]>;
-
   withExpiredReservations(now: Date): Promise<readonly Run[]>;
 
   save(run: Run): Promise<void>;

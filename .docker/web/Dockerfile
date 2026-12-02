@@ -8,7 +8,7 @@ ARG NPM_VERSION
 RUN npm install -g npm@${NPM_VERSION}
 WORKDIR /app
 COPY web/package.json web/package-lock.json ./
-RUN npm ci
+RUN npm ci && sha256sum package-lock.json | cut -d' ' -f1 > node_modules/.spotlight-lockfile.sha256
 
 FROM node:${NODE_VERSION} AS build
 ARG SPOTLIGHT_VERSION=dev
@@ -26,6 +26,8 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY web/ ./
 EXPOSE 5173
+COPY .docker/node-dev/sync-node-modules.sh /usr/local/bin/sync-node-modules
+ENTRYPOINT ["sync-node-modules"]
 CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
 
 FROM nginx:${NGINX_VERSION} AS runtime

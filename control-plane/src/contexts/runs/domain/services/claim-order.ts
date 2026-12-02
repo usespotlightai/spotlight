@@ -3,11 +3,19 @@ import type {
   Claimant,
   SandboxRouting,
 } from '@runs/domain/value-objects/claimant';
+import type { RunPriority } from '@runs/domain/value-objects/run-priority.vo';
 import type { RunRequester } from '@runs/domain/value-objects/run-requester.vo';
+import type { RunState } from '@runs/domain/value-objects/run-state';
+import type { RunTags } from '@runs/domain/value-objects/run-tags.vo';
+import { isProvisionableAt } from '@runs/domain/value-objects/run-waiting';
 import type { WarmFingerprint } from '@runs/domain/value-objects/warm-fingerprint.vo';
 import type { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export interface ClaimCursor {
   readonly priority: number;
@@ -15,10 +23,30 @@ export interface ClaimCursor {
   readonly id: string;
 }
 
-export interface QueuedRuns {
-  readonly waiting: readonly Run[];
+export interface QueuedRuns<Waiting = Run> {
+  readonly waiting: readonly Waiting[];
   readonly leasedRequesters: readonly RunRequester[];
 }
+
+// What the provision tick reads of a queued run. It reads the whole run again only when it reserves a runner for it.
+export interface AwaitingRun {
+  readonly id: RunId;
+  readonly workspaceId: WorkspaceId;
+  readonly priority: RunPriority;
+  readonly createdAt: Date;
+  readonly queuedAt: Date;
+  readonly state: RunState;
+  readonly claimableFrom: Date | null;
+  readonly reserved: boolean;
+  readonly provisioning: Provisioning;
+  readonly tags: RunTags;
+  readonly placement: RunnerPlacement;
+  readonly injectsSecrets: boolean;
+  readonly exclusive: boolean;
+  readonly requester: RunRequester;
+}
+
+export type AwaitingRuns = QueuedRuns<AwaitingRun>;
 
 export interface ReadyWarm {
   readonly line: LineId;
@@ -98,10 +126,10 @@ const takeable = (
   routed(run, by.sandbox, archived);
 
 const waitsForItsRequester = (
-  run: Run,
+  run: Pick<AwaitingRun, 'exclusive' | 'requester'>,
   leased: readonly RunRequester[],
 ): boolean =>
-  run.policy.exclusive &&
+  run.exclusive &&
   leased.some((each) => each.subject === run.requester.subject);
 
 type RequestedSandboxClaim = 'skip' | 'run-of-its-key' | 'start';
@@ -128,7 +156,9 @@ export const ClaimOrder = {
     return by.sandbox !== undefined && 'firstOfLine' in by.sandbox;
   },
 
-  cursorAfter(page: readonly Run[]): ClaimCursor | null {
+  cursorAfter(
+    page: readonly Pick<AwaitingRun, 'priority' | 'createdAt' | 'id'>[],
+  ): ClaimCursor | null {
     const last = itemAt(page, page.length - 1);
 
     return last
@@ -182,10 +212,14 @@ export const ClaimOrder = {
     return reserved;
   },
 
-  provisionable(queued: QueuedRuns, now: Date, withEgress: boolean): Run[] {
+  provisionable(
+    queued: AwaitingRuns,
+    now: Date,
+    withEgress: boolean,
+  ): AwaitingRun[] {
     return queued.waiting.filter(
       (each) =>
-        each.provisionableAt(now, withEgress) &&
+        isProvisionableAt(each, now, withEgress) &&
         !waitsForItsRequester(each, queued.leasedRequesters),
     );
   },
@@ -200,7 +234,10 @@ export const ClaimOrder = {
       .filter(
         (each) =>
           takeable(each, by, now, archived) &&
-          !waitsForItsRequester(each, candidates.leasedRequesters),
+          !waitsForItsRequester(
+            { exclusive: each.policy.exclusive, requester: each.requester },
+            candidates.leasedRequesters,
+          ),
       )
       .sort(sooner);
   },

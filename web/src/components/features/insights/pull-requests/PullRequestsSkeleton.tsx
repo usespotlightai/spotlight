@@ -10,6 +10,7 @@ import { PullRequestFilters } from '@/components/features/insights/pull-requests
 import { PullRequestListSkeleton } from '@/components/features/insights/pull-requests/PullRequestListSkeleton';
 import { ChartLegend } from '@/components/features/insights/shipping/ChartLegend';
 import { StackedRowsSkeleton } from '@/components/features/insights/StackedRowsSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Skeleton } from '@/components/shared/skeleton/Skeleton';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import type { InsightsView } from '@/lib/insights';
@@ -59,9 +60,8 @@ export function PullRequestsSkeleton({
 }: PullRequestsSkeletonProps) {
   return (
     <div className="flex flex-col gap-3">
-      <div
-        role="status"
-        aria-label="Loading the pull requests"
+      <LoadingStatus
+        label="Loading the pull requests"
         className="flex flex-col gap-3"
       >
         <InsightsTilesSkeleton label="Merged pull requests" tiles={TILES} />
@@ -135,7 +135,7 @@ export function PullRequestsSkeleton({
             />
           </InsightsCardSkeleton>
         </div>
-      </div>
+      </LoadingStatus>
 
       <InsightsCardSkeleton
         flat

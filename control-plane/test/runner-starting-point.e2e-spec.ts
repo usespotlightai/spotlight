@@ -49,7 +49,7 @@ const atApi = (attempt = 1) => ({
   checkouts: [{ path: 'api', commit: COMMIT }],
 });
 
-const claimed = async (runId: string): Promise<string> => {
+const assignmentOf = async (runId: string) => {
   await http()
     .put(`/api/hosts/${HOST}`)
     .set('Authorization', `Bearer ${POOL_TOKEN}`)
@@ -72,7 +72,13 @@ const claimed = async (runId: string): Promise<string> => {
 
   const assignment = bodyOf<{
     token: string;
-    work: { run: { id: string; attempt: number } };
+    work: {
+      run: {
+        id: string;
+        attempt: number;
+        spec: { agentCommands?: readonly string[] };
+      };
+    };
   }>(
     await http()
       .post('/api/hosts/claim')
@@ -84,8 +90,11 @@ const claimed = async (runId: string): Promise<string> => {
   expect(assignment.work.run.id).toBe(runId);
   expect(assignment.work.run.attempt).toBe(1);
 
-  return assignment.token;
+  return assignment;
 };
+
+const claimed = async (runId: string): Promise<string> =>
+  (await assignmentOf(runId)).token;
 
 const SPEC = {
   checkouts: [{ remote: 'spotlight:repository', path: 'api' }],
@@ -269,6 +278,38 @@ describe('a runner saying where its run started', () => {
 
     await report(leased, atApi(2)).expect(409);
     expect((await runRow(leased.runId))?.startedFromAt).toBeNull();
+  });
+
+  it('hands the runner the agent commands the briefing has the agent run, for it to check its CLI has them', async () => {
+    const taskId = randomUUID();
+    const runId = randomUUID();
+
+    await db.insert(schema.task).values({
+      id: taskId,
+      branch: `feat/test-${taskId}`,
+      openedFrom: 'spotlight:maintenance',
+      workspaceId: team.workspaceId.value,
+      stationId: BUILD,
+      title: 'Stop bare 404s',
+      originStationId: BUILD,
+      createdById: team.owner.value,
+      currentRunId: runId,
+    });
+    await db.insert(schema.run).values({
+      ...requestedByTask(taskId, { teamId: team.teamId.value }),
+      id: runId,
+      workspaceId: team.workspaceId.value,
+      harness: 'dev',
+      state: 'queued',
+      placement: [['linux']],
+      spec: { ...SPEC, agentCommands: ['maintenance check'] },
+    });
+
+    const assignment = await assignmentOf(runId);
+
+    expect(assignment.work.run.spec.agentCommands).toEqual([
+      'maintenance check',
+    ]);
   });
 
   it('rejects a run whose spec asks for no starting point', async () => {
