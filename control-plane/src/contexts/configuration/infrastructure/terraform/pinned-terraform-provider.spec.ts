@@ -8,9 +8,7 @@ import { describe, expect, it } from 'vitest';
 const PIN = readFileSync(join(__dirname, 'provider.tf'), 'utf8');
 
 describe('PinnedTerraformProvider', () => {
-  // rc.13 made a station's judge replay-only, with no `sample` or `minAgreement`.
-  // The export writes judges that way, and rc.11 and rc.12 refuse to plan them.
-  it('requires the release that provider.tf pins, at least the one that reads the export', () => {
+  it('requires the release that provider.tf pins, no older than rc.13, the first that plans the judges the export writes', () => {
     const provider = new PinnedTerraformProvider();
 
     expect(provider.source).toBe('usespotlightai/spotlight');
