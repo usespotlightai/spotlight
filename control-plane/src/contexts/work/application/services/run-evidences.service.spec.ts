@@ -20,6 +20,7 @@ import { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { DispatchRepository } from '@work/domain/repositories/dispatch.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { Branch } from '@work/domain/value-objects/branch.vo';
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
 import {
   runOrderOf,
@@ -254,6 +255,8 @@ const evidences = () =>
           id: TaskId.of('task_1'),
           title: TaskTitle.of('Retry uploads'),
           description: TaskDescription.of('They fail on a flaky network.'),
+          branch: Branch.of('spotlight/fix-retry-uploads'),
+          base: null,
         }),
     }),
     partial<RunJournalReaderPort>({
@@ -286,6 +289,8 @@ describe('RunEvidences', () => {
       taskId: 'task_1',
       title: 'Retry uploads, as briefed',
       description: 'They failed then.',
+      branch: 'spotlight/fix-retry-uploads',
+      base: null,
     });
     expect(evidence?.hunks).toEqual([HUNK]);
   });
