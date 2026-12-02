@@ -173,8 +173,9 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, fmt.Errorf("clear an earlier run's outcome: %w", err))
 	}
 
+	var serving *gitproxy.Serving
 	if len(run.Spec.Checkouts) > 0 {
-		serving, err := gitproxy.Serve(opts.ControlPlane, opts.Token, run.ID, space.Dir, replays(run), opts.Transport)
+		serving, err = gitproxy.Serve(opts.ControlPlane, opts.Token, run.ID, space.Dir, replays(run), opts.Transport)
 		if err != nil {
 			return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
 		}
@@ -263,6 +264,9 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		s.setUp = setUps{}
 	}
 	unready := opts.setUp(ctx, space.Dir, run.Spec.Checkouts, secrets, s.setUp, journal, log)
+	if replays(run) {
+		serving.Freeze()
+	}
 
 	if err := lifecycle.advance(WorkspaceReady); err != nil {
 		return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
@@ -1018,6 +1022,7 @@ func (o Options) prepare(ctx context.Context, dir string, run protocol.Run, jour
 		Dir:     dir,
 		Mirrors: o.Mirrors,
 		Author:  o.Author,
+		Frozen:  replays(run),
 	})
 	output := prepared.Output
 	if err != nil {
