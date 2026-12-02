@@ -585,6 +585,20 @@ describe('DashboardLayout sidebar', () => {
     expect(aside()).toHaveAttribute('data-collapsed');
   });
 
+  it('leaves the empty sidebar landmark out while collapsed, and brings it back on a peek', () => {
+    renderCollapsed();
+
+    expect(
+      screen.queryByRole('complementary', { name: 'Sidebar' }),
+    ).not.toBeInTheDocument();
+
+    peek();
+
+    expect(
+      screen.getByRole('complementary', { name: 'Sidebar' }),
+    ).toBeInTheDocument();
+  });
+
   it('toggles the sidebar with the [ key', () => {
     renderLayout();
 

@@ -149,6 +149,7 @@ export function CollapsibleSidebar({ children }: CollapsibleSidebarProps) {
       <aside
         ref={paneRef}
         aria-label="Sidebar"
+        aria-hidden={(collapsed && !peeking) || undefined}
         data-slot="sidebar-gutter"
         className={cn(
           'relative shrink-0 max-md:w-0',
