@@ -81,6 +81,9 @@ type Spec struct {
 	Search        *SearchSpec       `json:"search,omitempty"`
 	SandboxEnv    []SandboxVariable `json:"sandboxEnv,omitempty"`
 	Assist        *AssistSpec       `json:"assist,omitempty"`
+	// AgentCommands are the agent commands the briefing has the agent run, as in "maintenance check". A runner whose
+	// CLI lacks one fails the run before it starts, instead of the agent finding out halfway.
+	AgentCommands []string `json:"agentCommands,omitempty"`
 }
 
 type SandboxVariable struct {
