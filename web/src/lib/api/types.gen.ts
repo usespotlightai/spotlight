@@ -3500,10 +3500,6 @@ export type InboxItemResponseDto = {
    */
   firstUnread: InboxFirstUnreadResponseDto | null;
   /**
-   * The briefing of the station that opened this conversation
-   */
-  briefing: string | null;
-  /**
    * The failure this conversation is about, where it is about one
    */
   failure: InboxFailureResponseDto | null;
@@ -3772,10 +3768,6 @@ export type InboxItemViewResponseDto = {
    */
   firstUnread: InboxFirstUnreadResponseDto | null;
   /**
-   * The briefing of the station that opened this conversation
-   */
-  briefing: string | null;
-  /**
    * The failure this conversation is about, where it is about one
    */
   failure: InboxFailureResponseDto | null;
@@ -3783,6 +3775,10 @@ export type InboxItemViewResponseDto = {
    * The newest note of the conversation
    */
   lastNote: NoteResponseDto | null;
+  /**
+   * The briefing of the station that opened this conversation. Only the item opened carries it, not the inbox list
+   */
+  briefing: string | null;
   /**
    * Every note of the conversation, oldest first
    */

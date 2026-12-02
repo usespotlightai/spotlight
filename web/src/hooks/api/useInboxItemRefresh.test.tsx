@@ -1,7 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type MockInstance,
+  vi,
+} from 'vitest';
 
 import { inboxKeys } from '@/hooks/api/useInbox';
 import { useInboxItemRefresh } from '@/hooks/api/useInboxItemRefresh';
@@ -101,9 +109,11 @@ describe('the journal of the item shown', () => {
 
   type Props = { itemId: string; item?: InboxItem };
 
-  const journalRefreshes = (invalidated: { mock: { calls: unknown[][] } }) =>
+  const journalRefreshes = (
+    invalidated: MockInstance<QueryClient['invalidateQueries']>,
+  ) =>
     invalidated.mock.calls
-      .map(([filters]) => (filters as { queryKey?: unknown }).queryKey)
+      .map(([filters]) => filters?.queryKey)
       .filter(
         (key) =>
           JSON.stringify(key) !==
@@ -112,7 +122,7 @@ describe('the journal of the item shown', () => {
 
   it('is not fetched again when the item loads (QA R6-48)', () => {
     const invalidated = vi.spyOn(client, 'invalidateQueries');
-    const { rerender } = renderHook(
+    const { rerender } = renderHook<void, Props>(
       ({ itemId, item }: Props) => useInboxItemRefresh('acme', itemId, item),
       { wrapper, initialProps: { itemId: 'task_1:2' } },
     );

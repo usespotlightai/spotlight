@@ -1,7 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type MockInstance,
+  vi,
+} from 'vitest';
 
 import { useChatRefresh } from '@/hooks/api/useChatRefresh';
 import { chatKeys } from '@/hooks/api/useChats';
@@ -101,11 +109,12 @@ describe('what a chat changes elsewhere', () => {
       ),
     });
 
-  const inboxRefreshes = (invalidated: { mock: { calls: unknown[][] } }) =>
+  const inboxRefreshes = (
+    invalidated: MockInstance<QueryClient['invalidateQueries']>,
+  ) =>
     invalidated.mock.calls.filter(
       ([filters]) =>
-        JSON.stringify((filters as { queryKey?: unknown }).queryKey) ===
-        JSON.stringify(inboxKeys.all),
+        JSON.stringify(filters?.queryKey) === JSON.stringify(inboxKeys.all),
     ).length;
 
   it('is not refreshed when the chat opens and loads (QA R6-48)', () => {

@@ -11133,11 +11133,6 @@
               }
             ]
           },
-          "briefing": {
-            "type": "string",
-            "nullable": true,
-            "description": "The briefing of the station that opened this conversation"
-          },
           "failure": {
             "nullable": true,
             "description": "The failure this conversation is about, where it is about one",
@@ -11191,7 +11186,6 @@
           "conversationId",
           "parts",
           "firstUnread",
-          "briefing",
           "failure",
           "lastNote"
         ]
@@ -11733,11 +11727,6 @@
               }
             ]
           },
-          "briefing": {
-            "type": "string",
-            "nullable": true,
-            "description": "The briefing of the station that opened this conversation"
-          },
           "failure": {
             "nullable": true,
             "description": "The failure this conversation is about, where it is about one",
@@ -11757,6 +11746,11 @@
                 "$ref": "#/components/schemas/NoteResponseDto"
               }
             ]
+          },
+          "briefing": {
+            "type": "string",
+            "nullable": true,
+            "description": "The briefing of the station that opened this conversation. Only the item opened carries it, not the inbox list"
           },
           "notes": {
             "description": "Every note of the conversation, oldest first",
@@ -11805,9 +11799,9 @@
           "conversationId",
           "parts",
           "firstUnread",
-          "briefing",
           "failure",
           "lastNote",
+          "briefing",
           "notes",
           "folded"
         ]
