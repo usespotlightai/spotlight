@@ -355,7 +355,7 @@ describe('Run', () => {
     });
   });
 
-  it('says there is no such run under a heading, with a way back (QA R6-40)', () => {
+  it('says there is no such run under a heading, with a way back', () => {
     runs.mockReturnValue([run({ id: 'run_2' })]);
 
     renderRun();

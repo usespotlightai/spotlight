@@ -27,13 +27,12 @@ import { useLiveStream } from '@/hooks/useLiveStream';
 import { useNarrowViewport } from '@/hooks/useNarrowViewport';
 import { useSlideFrom } from '@/hooks/useSlideFrom';
 import { useTabLinks } from '@/hooks/useTabLinks';
-import { useWindowTitle } from '@/hooks/useWindowTitle';
 import { useWorkspaceOverlays } from '@/hooks/useWorkspaceOverlays';
-import { activeTabOf, shownTitleOf, type SplitSide } from '@/lib/app-tabs';
+import { useWorkspaceTitle } from '@/hooks/useWorkspaceTitle';
+import type { SplitSide } from '@/lib/app-tabs';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { waitingForServer } from '@/lib/server-outage';
-import { windowTitleOf } from '@/lib/tab-title';
 import { WORKSPACE_URL_PREFIX } from '@/lib/workspace';
 
 type WorkspaceProps = {
@@ -54,9 +53,7 @@ export function Workspace({ pages }: WorkspaceProps) {
   useDesktopBadge(slug);
   useDesktopCommands(slug, tabs);
   useTabLinks(slug, tabs.openAt);
-  const shown = shownTitleOf(activeTabOf(tabs));
-  const pageTitle = windowTitleOf(shown, workspace.data?.name);
-  useWindowTitle(pageTitle);
+  const announced = useWorkspaceTitle(tabs, workspace.data?.name);
   const strip = (
     <AppTabStrip
       tabs={tabs.tabs}
@@ -193,7 +190,7 @@ export function Workspace({ pages }: WorkspaceProps) {
 
         <ShortcutSheet {...overlays.sheet} />
 
-        <PageAnnouncer title={shown.title === null ? '' : pageTitle} />
+        <PageAnnouncer title={announced} />
       </TabDrag>
     </WorkspaceContextMenu>
   );

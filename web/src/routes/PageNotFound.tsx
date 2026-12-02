@@ -4,7 +4,7 @@ import { useWindowTitle } from '@/hooks/useWindowTitle';
 const TITLE = 'Page not found';
 
 // An address outside every workspace that no page has: say so, rather than
-// open the inbox as if it were asked for (QA R6-40).
+// open the inbox as if it were asked for.
 export function PageNotFound() {
   useWindowTitle(`${TITLE} | Spotlight`);
 

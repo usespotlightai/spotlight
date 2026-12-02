@@ -92,7 +92,7 @@ beforeEach(() => {
 quietBrowser();
 
 describe('routing', () => {
-  it('says an unknown path has no page, with a way back, rather than open the inbox (QA R6-40)', async () => {
+  it('says an unknown path has no page, with a way back, rather than open the inbox', async () => {
     signedIn();
 
     renderAt('/definitely-not-a-page');

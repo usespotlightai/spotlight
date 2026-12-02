@@ -18,7 +18,7 @@ const WAIT = { timeout: 5000 };
 const announced = (title: string) =>
   screen.findByText(title, { selector: '[role="status"]' }, WAIT);
 
-describe('the window title (QA R6-30)', () => {
+describe('the window title', () => {
   serveMockApi();
   quietBrowser();
 

@@ -6,7 +6,7 @@ import { NotFound } from '@/components/shared/NotFound';
 import { TabTitleContext } from '@/lib/tab-title';
 
 describe('NotFound', () => {
-  it('names what is missing in a heading and in its tab, with a way back (QA R6-40)', () => {
+  it('names what is missing in a heading and in its tab, with a way back', () => {
     const report = vi.fn(() => () => {});
 
     render(

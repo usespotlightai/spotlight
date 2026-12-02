@@ -12,7 +12,7 @@ type NotFoundProps = {
 };
 
 // One shape for every address that leads nowhere: a heading that names what
-// is missing (it also names the tab), why, and a way back (QA R6-40).
+// is missing (it also names the tab), why, and a way back.
 export function NotFound({
   title,
   to,

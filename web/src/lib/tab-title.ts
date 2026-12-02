@@ -4,7 +4,7 @@ import { nonEmpty } from '@/lib/non-empty';
 
 // What a page is called: its own name, and the place it is in (the line of a
 // task, the task of a run). The tab shows the name; the window title shows
-// both (QA R6-30).
+// both.
 export type TabTitle = {
   readonly name: string;
   readonly within?: string;
