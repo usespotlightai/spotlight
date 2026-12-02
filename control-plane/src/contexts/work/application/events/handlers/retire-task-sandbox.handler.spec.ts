@@ -8,6 +8,7 @@ import { WorkRequesters } from '@work/application/services/work-requesters';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import { TaskFinished } from '@work/domain/events/task-finished.event';
+import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -36,7 +37,10 @@ const retiring = (
           keepsNoLiveWorkingCopy: input.task?.keepsNoLiveWorkingCopy ?? false,
         });
   const tasks = partial<TaskRepository>({ find: vi.fn(async () => task) });
-  const sandboxes: SandboxRetirementPort = { retire: vi.fn(async () => {}) };
+  const sandboxes: SandboxRetirementPort = {
+    retire: vi.fn(async () => {}),
+    replace: vi.fn(async () => {}),
+  };
 
   return { handler: new RetireTaskSandbox(tasks, sandboxes), sandboxes };
 };
@@ -78,5 +82,14 @@ describe('RetireTaskSandbox', () => {
       WORKSPACE.value,
       KEY,
     );
+  });
+
+  it('replaces the sandbox of a task started over at once, so its fresh run opens one in the line’s current image', async () => {
+    const { handler, sandboxes } = retiring();
+
+    await handler.onStartedOver(new TaskStartedOver(TASK, WORKSPACE));
+
+    expect(sandboxes.replace).toHaveBeenCalledWith(WORKSPACE.value, KEY);
+    expect(sandboxes.retire).not.toHaveBeenCalled();
   });
 });

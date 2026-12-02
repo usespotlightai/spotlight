@@ -14,6 +14,7 @@ import { PIPELINE_HEIGHT } from '@/components/features/insights/shipping/Pipelin
 import { StackedRowsSkeleton } from '@/components/features/insights/StackedRowsSkeleton';
 import { Segmented } from '@/components/shared/Segmented';
 import { ChartSkeleton } from '@/components/shared/skeleton/ChartSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { Button } from '@/components/ui/button';
 import {
@@ -60,9 +61,8 @@ export function ShippingSkeleton() {
   return (
     <>
       <InsightsSection title="What the agents ship">
-        <div
-          role="status"
-          aria-label="Loading what the agents ship"
+        <LoadingStatus
+          label="Loading what the agents ship"
           className="flex flex-col gap-2"
         >
           <InsightsCardSkeleton
@@ -166,13 +166,12 @@ export function ShippingSkeleton() {
               <StackedRowsSkeleton rows={5} />
             </figure>
           </InsightsCardSkeleton>
-        </div>
+        </LoadingStatus>
       </InsightsSection>
 
       <InsightsSection title="Review and approval">
-        <div
-          role="status"
-          aria-label="Loading the reviews"
+        <LoadingStatus
+          label="Loading the reviews"
           className="flex flex-col gap-2"
         >
           <div className="grid gap-x-12 gap-y-10 @4xl/pane:grid-cols-2">
@@ -217,7 +216,7 @@ export function ShippingSkeleton() {
               <DayChartSkeleton />
             </InsightsCardSkeleton>
           </div>
-        </div>
+        </LoadingStatus>
       </InsightsSection>
     </>
   );

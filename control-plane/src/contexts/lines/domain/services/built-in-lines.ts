@@ -183,6 +183,11 @@ task belongs to, so push that branch and nothing else:
 
     git push -u origin HEAD
 
+When you rebased the branch, the push has to replace what it held. Push it
+with a lease, as a command of its own, and never with \`--force\` or \`-f\`:
+
+    git push --force-with-lease origin HEAD
+
 Do not open a pull request: Code Review opens it. If the spec tells you to open
 one, skip that step. When the change is pushed and its checks pass, pass the
 task to Code Review, not to a person.
@@ -283,7 +288,11 @@ Check that the branch still merges into the branch it started from:
     git fetch origin
     git merge-tree --write-tree HEAD refs/spotlight/base-branch
 
-A conflict is a finding: pass the task back to Implementation to rebase it.
+A conflict is a finding, also when Spotlight tells you that the pull request
+conflicts with its base branch. Do not rebase the branch yourself, and do not
+ask a person to rebase it. Pass the task back to Implementation with
+\`spotlight handover --next implementation\`, and in your note name each
+conflicting file and say how to resolve it.
 
 Say in your note what you found, most serious first, each finding with its
 severity, or say plainly that you found nothing. Then end the note with this

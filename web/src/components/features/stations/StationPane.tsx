@@ -13,9 +13,9 @@ export function StationPane({ heading, children }: StationPaneProps) {
   return (
     <PaneScroller>
       {heading}
-      <main className={cn(STATION_COLUMN, 'flex flex-col gap-3 pt-3 pb-6')}>
+      <div className={cn(STATION_COLUMN, 'flex flex-col gap-3 pt-3 pb-6')}>
         {children}
-      </main>
+      </div>
     </PaneScroller>
   );
 }

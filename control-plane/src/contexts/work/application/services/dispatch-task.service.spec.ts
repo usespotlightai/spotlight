@@ -20,6 +20,7 @@ import {
 } from '@shared-kernel/domain/built-in-skills';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
 import { Effort } from '@shared-kernel/domain/value-objects/effort.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
@@ -942,6 +943,30 @@ describe('DispatchTask', () => {
     await dispatch(triage({ tools: ['pull-request'] }));
 
     expect(enabledTools(queued[0])).toEqual(['pull-request']);
+  });
+
+  it('hands a task the agent commands its description has the agent run, for the runner to check it has them', async () => {
+    const filed = Task.add({
+      line: lineWith(),
+      at: StationId.of('station_2'),
+      title: TaskTitle.of('Stop bare 404s'),
+      rank: TaskRank.of('i'),
+      createdBy: UserId.of('user_1'),
+      now: NOW,
+      newId: () => 'task_1',
+      filedByMaintenance: true,
+      agentCommands: [AgentCommand.of('maintenance check')],
+    });
+
+    await dispatch(stations[1], filed);
+
+    expect(written(queued[0]).agentCommands).toEqual(['maintenance check']);
+  });
+
+  it('hands any other task no agent commands to check', async () => {
+    await dispatch(stations[1]);
+
+    expect(written(queued[0]).agentCommands).toBeUndefined();
   });
 
   it('hands a station with no tools none', async () => {

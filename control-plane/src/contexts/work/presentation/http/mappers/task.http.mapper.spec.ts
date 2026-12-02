@@ -45,6 +45,8 @@ const dto: TaskDto = {
   ],
   related: [],
   blockable: true,
+  startsOver: false,
+  configurationChanged: [],
 };
 
 describe('TaskHttpMapper', () => {

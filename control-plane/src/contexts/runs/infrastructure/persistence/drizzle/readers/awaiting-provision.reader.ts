@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
-import type { AwaitingProvisionPort } from '@runs/application/ports/awaiting-provision.port';
+import type {
+  AwaitingProvisionPort,
+  AwaitingQueue,
+} from '@runs/application/ports/awaiting-provision.port';
 import type {
   AwaitingRun,
   AwaitingRuns,
@@ -12,6 +15,7 @@ import type { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key
 import {
   avoidingKeys,
   claimedAfter,
+  leasedExclusive,
   withLeasedRequesters,
 } from '@runs/infrastructure/persistence/drizzle/run-queue.sql';
 import { RunRequesterPersistence } from '@runs/infrastructure/persistence/drizzle/run-requester.persistence';
@@ -23,7 +27,23 @@ import { run } from '@runs/infrastructure/persistence/drizzle/schemas/run.schema
 import { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, desc, eq, isNull, lte, or } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  isNull,
+  lte,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+
+const leased = alias(run, 'leased');
+
+const digestOf = (each: SQL) =>
+  sql<string>`coalesce(md5(string_agg(distinct ${each}, ',' order by ${each})), '')`;
 
 const awaitingAt = (now: Date) =>
   and(
@@ -119,12 +139,32 @@ export class DrizzleAwaitingProvision implements AwaitingProvisionPort {
     );
   }
 
-  async workspacesAwaiting(now: Date): Promise<readonly WorkspaceId[]> {
+  async queuesAwaiting(now: Date): Promise<readonly AwaitingQueue[]> {
     const rows = await this.context.db
-      .selectDistinct({ workspaceId: run.workspaceId })
+      .select({
+        workspaceId: run.workspaceId,
+        runs: digestOf(sql`${run.id} || ':' || ${run.version}`),
+        leasedRequesters: digestOf(
+          sql`${leased.requesterOwner} || '/' || ${leased.requesterKind} || '/' || ${leased.requesterId}`,
+        ),
+      })
       .from(run)
-      .where(awaitingAt(now));
+      .leftJoin(
+        leased,
+        and(
+          eq(run.exclusive, true),
+          eq(leased.requesterOwner, run.requesterOwner),
+          eq(leased.requesterKind, run.requesterKind),
+          eq(leased.requesterId, run.requesterId),
+          leasedExclusive(leased),
+        ),
+      )
+      .where(awaitingAt(now))
+      .groupBy(run.workspaceId);
 
-    return rows.map((row) => WorkspaceId.of(row.workspaceId));
+    return rows.map((row) => ({
+      workspaceId: WorkspaceId.of(row.workspaceId),
+      fingerprint: { runs: row.runs, leasedRequesters: row.leasedRequesters },
+    }));
   }
 }

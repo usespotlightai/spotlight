@@ -13,8 +13,6 @@ type DecisionCardSkeletonProps = {
   block?: boolean;
   buttons: readonly string[];
   children?: ReactNode;
-  role?: string;
-  'aria-label'?: string;
 };
 
 export function DecisionCardSkeleton({
@@ -23,10 +21,9 @@ export function DecisionCardSkeleton({
   block = false,
   buttons,
   children,
-  ...props
 }: DecisionCardSkeletonProps) {
   return (
-    <DecisionCard {...props}>
+    <DecisionCard>
       <DecisionHeader title={<DecisionTitleSkeleton className={title} />} />
       <div className="flex flex-col">
         {sentence.map((width) => (

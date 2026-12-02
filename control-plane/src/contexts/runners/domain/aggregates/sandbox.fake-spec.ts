@@ -181,11 +181,6 @@ export const storedSandboxes = (
         (each) => each.isLive && each.hostId?.equals(hostId) === true,
       ),
     ),
-    liveIn: vi.fn(async (workspaceId: WorkspaceId) =>
-      all().filter(
-        (each) => each.isLive && each.workspaceId.equals(workspaceId),
-      ),
-    ),
     openWarm: vi.fn(async () => all().filter((each) => each.isWarm)),
     openWarmIn: vi.fn(async (workspaceId: WorkspaceId) =>
       all().filter(
@@ -266,6 +261,23 @@ export const storedSandboxes = (
             silent.includes(each.hostId.value),
         )
         .map((each) => each.id);
+    }),
+    liveKeysOnHostsHeardAfter: vi.fn(async (workspaceId: WorkspaceId) => {
+      const silent = input.silentHosts?.() ?? [];
+      return [
+        ...new Map(
+          all()
+            .filter(
+              (each) =>
+                each.isLive &&
+                each.workspaceId.equals(workspaceId) &&
+                each.hostId !== null &&
+                !silent.includes(each.hostId.value),
+            )
+            .flatMap((each) => (each.key ? [each.key] : []))
+            .map((key) => [key.value, key] as const),
+        ).values(),
+      ];
     }),
   } satisfies SandboxPlacementsPort;
 
