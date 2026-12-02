@@ -104,6 +104,44 @@ describe('useTrail', () => {
     );
   });
 
+  it('does not grow when a link leads to another view of the same page', () => {
+    const page = [
+      { label: 'Acme', avatar: 'Acme', to: '/w/a/team/t' },
+      { label: 'Insights', to: '/w/a/team/t/insights' },
+      { label: 'Patterns' },
+    ];
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: '/w/a/team/t/insights',
+            search: '?tab=patterns&pattern=p2',
+            state: {
+              trail: [
+                { label: 'Inbox', to: '/w/a/inbox' },
+                { label: 'Insights', to: '/w/a/team/t/insights' },
+                {
+                  label: 'Patterns',
+                  to: '/w/a/team/t/insights?tab=patterns&pattern=p1',
+                },
+              ],
+            },
+          },
+        ]}
+      >
+        <Probe base={page} own={2} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId('trail').textContent).toBe(
+      'Inbox / Insights / Patterns',
+    );
+    expect(screen.getByTestId('forward').textContent).toBe(
+      'Inbox / Insights / Patterns',
+    );
+  });
+
   it('ignores an empty carried trail', () => {
     at({ pathname: '/w/a/team/t/tasks/x', state: { trail: [] } });
 
