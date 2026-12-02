@@ -837,9 +837,24 @@ export class Pattern extends EventRecorder {
   }
 
   claimReleased(claimedAt: Date): Pattern {
-    return this.holdsClaim(claimedAt)
-      ? this.with({ searchClaimedAt: null })
-      : this;
+    if (!this.holdsClaim(claimedAt)) {
+      return this;
+    }
+
+    return this.broughtForwardBy(claimedAt)
+      ? this.with({
+          state: 'watching',
+          surfacedAt: null,
+          searchClaimedAt: null,
+        })
+      : this.with({ searchClaimedAt: null });
+  }
+
+  private broughtForwardBy(claimedAt: Date): boolean {
+    return (
+      this.s.evidence.source === 'corrections' &&
+      this.s.surfacedAt?.getTime() === claimedAt.getTime()
+    );
   }
 
   filedToSearch(claimedAt: Date, now: Date): Pattern {

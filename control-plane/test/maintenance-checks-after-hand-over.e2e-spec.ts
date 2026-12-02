@@ -438,6 +438,11 @@ describe('maintenance from checks that fail after hand-over', () => {
       .set(TEST_USER_HEADER, team.owner.value)
       .send({ title: 3 })
       .expect(400);
+    await served(app)
+      .post(`${patternPath}/file`)
+      .set(TEST_USER_HEADER, team.owner.value)
+      .send({ title: '  ', stationId })
+      .expect(422);
     expect(filed).toEqual([]);
 
     const filing = bodyOf<{ pattern: PatternBody }>(

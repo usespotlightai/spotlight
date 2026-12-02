@@ -1,7 +1,9 @@
+import { InvalidTaskEditError } from '@maintenance/domain/exceptions/invalid-task-edit.error';
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
 import {
   ensureFilesTask,
   ensureTaskChangeFits,
+  ensureTaskTextGiven,
   filingStationOf,
 } from '@maintenance/domain/services/filing-station';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -48,6 +50,21 @@ describe('changing a maintenance task before it is filed', () => {
     expect(() => ensureTaskChangeFits('team', false)).not.toThrow();
     expect(() => ensureTaskChangeFits('team', true)).toThrow(
       PatternNotRoutableError,
+    );
+  });
+
+  it('refuses a blank title or description, and takes none as no change', () => {
+    expect(() =>
+      ensureTaskTextGiven({ title: null, description: null }),
+    ).not.toThrow();
+    expect(() =>
+      ensureTaskTextGiven({ title: 'Fix it', description: 'Why' }),
+    ).not.toThrow();
+    expect(() =>
+      ensureTaskTextGiven({ title: ' ', description: null }),
+    ).toThrow(InvalidTaskEditError);
+    expect(() => ensureTaskTextGiven({ title: null, description: '' })).toThrow(
+      InvalidTaskEditError,
     );
   });
 });
