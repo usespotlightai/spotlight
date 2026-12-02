@@ -89,15 +89,30 @@ const signed = (measure: ChangeMeasureOutcome, value: number): string => {
   return value < 0 ? `-${shown}` : shown;
 };
 
+const COUNTED_RUNS =
+  'A run counts only when a person accepted it, sent it back or held it.';
+
+const SAME_SIZE =
+  'Runs before the change count only when they are the same size as runs after it.';
+
+const countedNote = (measure: ChangeMeasureOutcome): string =>
+  [
+    COUNTED_RUNS,
+    ...(measure.measure === 'cost-per-accepted-run'
+      ? ['For cost, it must also have a known cost.']
+      : []),
+    ...(measure.likeWithLike ? [SAME_SIZE] : []),
+  ].join(' ');
+
 const uncomparedReason = (
   measure: ChangeMeasureOutcome,
   windowRuns: number,
 ): string | null => {
   switch (measure.uncompared) {
     case 'few-runs-before':
-      return `Only ${measure.runsBefore} runs before the change can be compared. A comparison needs ${windowRuns}.`;
+      return `Only ${measure.runsBefore} runs before the change count. A comparison needs ${windowRuns}. ${countedNote(measure)}`;
     case 'few-runs-after':
-      return `Only ${measure.runsAfter} runs after the change can be compared. A comparison needs ${windowRuns}.`;
+      return `Only ${measure.runsAfter} runs after the change count. A comparison needs ${windowRuns}. ${countedNote(measure)}`;
     case 'mixed-currencies':
       return 'The costs are in different currencies.';
     case 'no-accepted-run':
@@ -129,9 +144,12 @@ const comparedRunsOf = (outcome: ConfigChangeOutcome): number =>
 export const comparedWithNote = (outcome: ConfigChangeOutcome): string => {
   const runs = comparedRunsOf(outcome);
 
+  const first = outcome.measures.at(0);
+  const counted = first === undefined ? COUNTED_RUNS : countedNote(first);
+
   return outcome.baseline === 'restored-config'
-    ? `This change brought back an earlier config. The config before it ran too few runs, so Spotlight compared with ${runs} earlier runs on the config it brought back. "No clear difference" means the station works as it did on that config.`
-    : `Compared with ${runs} runs on the config before the change.`;
+    ? `This change brought back an earlier config. Too few runs on the config before it count, so Spotlight compared with ${runs} earlier runs on the config it brought back. "No clear difference" means the station works as it did on that config. ${counted}`
+    : `Compared with ${runs} runs on the config before the change. ${counted}`;
 };
 
 export const notComparedNote = (

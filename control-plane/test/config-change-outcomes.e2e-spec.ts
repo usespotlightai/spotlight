@@ -55,6 +55,10 @@ import {
   type DispatchEndedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/dispatch-ended.integration-event';
 import {
+  RUN_USAGE_RECORDED,
+  type RunUsageRecordedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/run-usage-recorded.integration-event';
+import {
   TASK_ACTED_ON,
   type TaskActedOnIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-acted-on.integration-event';
@@ -183,11 +187,56 @@ const commented = async () => {
 
 const commentJobs = () => db.select().from(schema.configChangeOutcomeComment);
 
+type Size = 'small' | 'large';
+
+const STEPS: Readonly<Record<Size, number>> = { small: 5, large: 200 };
+
+const usageOf = (
+  { team }: Bench,
+  runId: string,
+  taskId: string,
+  size: Size,
+): RunUsageRecordedIntegrationEvent => ({
+  kind: RUN_USAGE_RECORDED,
+  runId,
+  workspaceId: team.workspaceId.value,
+  requester: {
+    owner: 'work',
+    kind: 'task',
+    id: taskId,
+    token: '0',
+    team: team.teamId.value,
+  },
+  listed: true,
+  attempt: 1,
+  usage: {
+    known: true,
+    ms: 60_000,
+    steps: STEPS[size],
+    errors: 0,
+    changedLines: 0,
+    contextTokens: null,
+    contextWindow: null,
+    harnessCost: 0.1,
+    harnessCurrency: 'USD',
+    spentCosts: [{ amount: 0.1, currency: 'USD' }],
+    unpricedCalls: 0,
+    inputTokens: null,
+    outputTokens: null,
+    cacheReadTokens: null,
+    cacheWriteTokens: null,
+    servers: [],
+    skillsRead: [],
+    metered: { calls: 0, inputTokens: 0, outputTokens: 0, cost: null },
+  },
+});
+
 const ranAndEnded = async (
   { team, stationId }: Bench,
   fingerprint: string,
   minutesAgo: number,
   taskId = team.list.id.value,
+  size: Size | null = null,
 ): Promise<string> => {
   const runId = randomUUID();
 
@@ -233,7 +282,13 @@ const ranAndEnded = async (
     stopped: false,
   };
 
-  await app.get(EventOutbox).record([ended]);
+  await app
+    .get(EventOutbox)
+    .record(
+      size === null
+        ? [ended]
+        : [ended, usageOf({ team, stationId }, runId, taskId, size)],
+    );
 
   return runId;
 };
@@ -266,17 +321,30 @@ const runsDecided = async (
   action: 'sent-back' | 'accepted',
   startingAgo: number,
   count: number,
+  sizeAt: ((at: number) => Size) | null = null,
 ) => {
   for (let at = 0; at < count; at += 1) {
     const minutesAgo = startingAgo - at * 5;
-    const runId = await ranAndEnded(bench, fingerprint, minutesAgo);
+    const size = sizeAt?.(at) ?? null;
+    const runId = await ranAndEnded(
+      bench,
+      fingerprint,
+      minutesAgo,
+      bench.team.list.id.value,
+      size,
+    );
 
     await eventually(async () => {
       await drained();
       const facts = await db
         .select()
         .from(schema.runFact)
-        .where(eq(schema.runFact.runId, runId));
+        .where(
+          and(
+            eq(schema.runFact.runId, runId),
+            size === null ? undefined : eq(schema.runFact.usageRecorded, true),
+          ),
+        );
       return facts.length > 0 ? facts : null;
     }, 60_000);
     await decided(bench, runId, action, minutesAgo - 1);
@@ -711,21 +779,34 @@ describe('the outcome of a station config change (e2e)', () => {
   }, 600_000);
 
   it('compares a quick revert with the earlier runs of the config it brings back, and says so', async () => {
-    await runsDecided(reverted, BEFORE, 'accepted', 700, WINDOW);
-    await runsDecided(reverted, AFTER, 'sent-back', 600, 4);
-    await runsDecided(reverted, BEFORE, 'accepted', 500, WINDOW);
+    const mixed = (at: number): Size => (at % 2 === 0 ? 'small' : 'large');
+
+    // Shaped like R5-31 on tidepool: the bad config has more than a window of
+    // labelled runs, but fewer than a window of the sizes run after the revert.
+    await runsDecided(reverted, BEFORE, 'accepted', 900, 2 * WINDOW, mixed);
+    await runsDecided(reverted, AFTER, 'sent-back', 790, WINDOW + 2, (at) =>
+      at < 4 ? 'small' : 'large',
+    );
+    await runsDecided(reverted, BEFORE, 'accepted', 500, WINDOW, () => 'small');
 
     const read = await eventually(async () => {
       await drained();
       const found = await outcomesRead(reverted);
-      return found.outcomes.some((each) => each.window === 'closed')
+      return found.outcomes.filter((each) => each.window === 'closed')
+        .length === 2
         ? found
         : null;
     }, 60_000);
-    const revert = read.outcomes.find((each) => each.window === 'closed');
+    const newestFirst = [...read.outcomes].sort((one, other) =>
+      other.tookEffectAt.localeCompare(one.tookEffectAt),
+    );
+    const revert = present(itemAt(newestFirst, 0));
+    const bad = present(itemAt(newestFirst, 1));
 
-    expect(revert?.baseline).toBe('restored-config');
-    expect(revert?.measures).toContainEqual(
+    expect(bad.baseline).toBe('previous-config');
+
+    expect(revert.baseline).toBe('restored-config');
+    expect(revert.measures).toContainEqual(
       expect.objectContaining({
         measure: 'sent-back-or-held-rate',
         verdict: 'no-clear-difference',
@@ -733,11 +814,8 @@ describe('the outcome of a station config change (e2e)', () => {
         runsBefore: WINDOW,
       }),
     );
-    expect(read.outcomes).toContainEqual(
-      expect.objectContaining({
-        window: 'superseded',
-        baseline: 'previous-config',
-      }),
+    expect(revert.measures.every((each) => each.uncompared === null)).toBe(
+      true,
     );
   }, 600_000);
 

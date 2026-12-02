@@ -339,6 +339,7 @@ export class ConfigChangeOutcome
     const { baseline, runs: before } = baselineRunsOf(
       lastBefore(sample.before),
       lastBefore(sample.restored),
+      after,
     );
     const seed = this.parts.id.value;
 

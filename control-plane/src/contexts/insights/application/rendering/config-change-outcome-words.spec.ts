@@ -155,7 +155,7 @@ describe('config change outcome words', () => {
     ]);
 
     expect(comment).toContain(
-      '- Follow-ups per run is not compared: only 8 runs before the change can be compared, and a comparison needs 10.',
+      '- Follow-ups per run is not compared: only 8 runs before the change count, and a comparison needs 10. A run counts only when a person accepted it, sent it back or held it. Runs before the change count only when they are the same size as runs after it.',
     );
   });
 
@@ -180,7 +180,7 @@ describe('config change outcome words', () => {
     expect(
       outcomesCommentOf([{ outcome: reverted, stationName: 'Code Review' }]),
     ).toContain(
-      'The Code Review station ran 10 runs on this config. This change brings back an earlier config. Spotlight compared them with 30 earlier runs on that config, because the config before ran too few runs.',
+      'The Code Review station ran 10 runs on this config. This change brings back an earlier config. Spotlight compared them with 30 earlier runs on that config, because too few runs on the config before it count.',
     );
     expect(worsePointsOf(reverted)).toEqual([
       'Asked a person: 0% before, 50% after.',

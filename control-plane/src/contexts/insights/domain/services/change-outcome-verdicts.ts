@@ -292,12 +292,22 @@ export interface OutcomeBaselineRuns {
   readonly runs: readonly MeasuredRun[];
 }
 
+const comparableRunsOf = (
+  before: readonly MeasuredRun[],
+  after: readonly MeasuredRun[],
+): number =>
+  comparisonOf(before, after).strata.reduce(
+    (sum, each) => sum + each.before.length,
+    0,
+  );
+
 export const baselineRunsOf = (
   previous: readonly MeasuredRun[],
   restored: readonly MeasuredRun[],
+  after: readonly MeasuredRun[],
 ): OutcomeBaselineRuns =>
-  previous.length < OUTCOME_WINDOW_RUNS &&
-  restored.length >= OUTCOME_WINDOW_RUNS
+  comparableRunsOf(previous, after) < OUTCOME_WINDOW_RUNS &&
+  comparableRunsOf(restored, after) >= OUTCOME_WINDOW_RUNS
     ? { baseline: 'restored-config', runs: restored }
     : { baseline: 'previous-config', runs: previous };
 

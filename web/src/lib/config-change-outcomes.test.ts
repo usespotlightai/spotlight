@@ -152,7 +152,7 @@ describe('config change outcomes', () => {
         10,
       ),
     ).toBe(
-      'Not compared. Only 6 runs before the change can be compared. A comparison needs 10.',
+      'Not compared. Only 6 runs before the change count. A comparison needs 10. A run counts only when a person accepted it, sent it back or held it.',
     );
     expect(
       measureNote(
@@ -165,6 +165,21 @@ describe('config change outcomes', () => {
         10,
       ),
     ).toBe('Not compared. The costs are in different currencies.');
+    expect(
+      measureNote(
+        measure({
+          measure: 'cost-per-accepted-run',
+          difference: null,
+          verdict: null,
+          uncompared: 'few-runs-before',
+          runsBefore: 7,
+          likeWithLike: false,
+        }),
+        10,
+      ),
+    ).toBe(
+      'Not compared. Only 7 runs before the change count. A comparison needs 10. A run counts only when a person accepted it, sent it back or held it. For cost, it must also have a known cost.',
+    );
   });
 
   it('says why a whole outcome was not compared, and otherwise what it was compared with', () => {
@@ -185,13 +200,13 @@ describe('config change outcomes', () => {
 
     expect(notComparedNote(closed)).toBeNull();
     expect(comparedWithNote(closed)).toBe(
-      'Compared with 30 runs on the config before the change.',
+      'Compared with 30 runs on the config before the change. A run counts only when a person accepted it, sent it back or held it. Runs before the change count only when they are the same size as runs after it.',
     );
     expect(notComparedNote({ ...closed, measures: [uncompared] })).toBe(
-      'Spotlight could not compare this change. Only 8 runs before the change can be compared. A comparison needs 10.',
+      'Spotlight could not compare this change. Only 8 runs before the change count. A comparison needs 10. A run counts only when a person accepted it, sent it back or held it. Runs before the change count only when they are the same size as runs after it.',
     );
     expect(comparedWithNote({ ...closed, baseline: 'restored-config' })).toBe(
-      'This change brought back an earlier config. The config before it ran too few runs, so Spotlight compared with 30 earlier runs on the config it brought back. "No clear difference" means the station works as it did on that config.',
+      'This change brought back an earlier config. Too few runs on the config before it count, so Spotlight compared with 30 earlier runs on the config it brought back. "No clear difference" means the station works as it did on that config. A run counts only when a person accepted it, sent it back or held it. Runs before the change count only when they are the same size as runs after it.',
     );
   });
 });
