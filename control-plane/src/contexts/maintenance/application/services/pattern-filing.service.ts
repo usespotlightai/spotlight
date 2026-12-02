@@ -4,15 +4,18 @@ import type {
 } from '@maintenance/application/ports/lines.port';
 import type { RoutesPort } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
+import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
 import { UnknownPatternError } from '@maintenance/domain/exceptions/unknown-pattern.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import {
+  listedCorrections,
   MAINTENANCE_AGENT_COMMANDS,
   maintenanceBrief,
   maintenanceTitle,
+  type TaskNames,
   usageMaintenanceBrief,
   USAGE_MAINTENANCE_AGENT_COMMANDS,
   usageMaintenanceTitle,
@@ -235,9 +238,34 @@ export class PatternFiling {
 
     return {
       title: maintenanceTitle(pattern),
-      description: maintenanceBrief(pattern, corrections),
+      description: maintenanceBrief(
+        pattern,
+        corrections,
+        await this.taskNamesOf(corrections),
+      ),
       agentCommands: MAINTENANCE_AGENT_COMMANDS,
     };
+  }
+
+  private async taskNamesOf(
+    corrections: readonly Correction[],
+  ): Promise<TaskNames> {
+    const tasks = await Promise.all(
+      [
+        ...new Map(
+          listedCorrections(corrections).map((each) => [
+            each.taskId.value,
+            each.taskId,
+          ]),
+        ).values(),
+      ].map((taskId) => this.work.task(taskId)),
+    );
+
+    return new Map(
+      tasks.flatMap((task) =>
+        task ? [[task.id.value, task.title] as const] : [],
+      ),
+    );
   }
 
   private async claimedForSearch(

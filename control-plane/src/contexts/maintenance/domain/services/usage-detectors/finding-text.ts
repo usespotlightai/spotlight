@@ -4,6 +4,17 @@ export const DAY_FORMAT = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 });
 
+const WRAPPER =
+  /^<tool_use_error(?:\s[^<>]*)?>([\s\S]*?)(?:<\/tool_use_error>)?$/;
+
+// A tool's text without the <tool_use_error> tag the harness wraps it in.
+// Other markup, even at the start, is what the tool said.
+export const unwrapped = (text: string): string => {
+  const trimmed = text.trim();
+
+  return WRAPPER.exec(trimmed)?.[1].trim() ?? trimmed;
+};
+
 export const cut = (text: string, most: number): string =>
   text.length > most ? `${text.slice(0, most - 2)} …` : text;
 

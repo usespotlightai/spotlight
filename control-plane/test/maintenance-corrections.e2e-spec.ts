@@ -443,6 +443,9 @@ describe('maintenance from corrections', () => {
     expect(itemAt(work.filed, work.filed.length - 1)?.description).toContain(
       'Check the timeout for null first',
     );
+    expect(itemAt(work.filed, work.filed.length - 1)?.description).toContain(
+      'on task “Read the timeout from settings”',
+    );
     expect(itemAt(work.filed, work.filed.length - 1)?.agentCommands).toEqual([
       'maintenance check',
     ]);
