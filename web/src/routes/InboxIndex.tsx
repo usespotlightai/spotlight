@@ -27,7 +27,8 @@ export function InboxIndex() {
         <InboxEmpty slug={slug} />
       ) : (
         <p className="text-muted-foreground text-sm">
-          Pick a task to see what it is waiting on.
+          Choose an item in the list to open it. Tasks and chats show what they
+          wait on. Notices tell you about your team's work.
         </p>
       )}
     </PageNotice>

@@ -55,7 +55,18 @@ describe('InboxIndex', () => {
 
     expect(container.querySelector('header')).toBeInTheDocument();
     expect(
-      screen.getByText('Pick a task to see what it is waiting on.'),
+      screen.getByText(/Choose an item in the list to open it/),
+    ).toBeInTheDocument();
+  });
+
+  it('names every kind of item the list holds, not only tasks', () => {
+    renderIndex();
+
+    expect(
+      screen.getByText(/Tasks and chats show what they wait on/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Notices tell you about your team/),
     ).toBeInTheDocument();
   });
 
@@ -68,7 +79,7 @@ describe('InboxIndex', () => {
       renderIndex();
 
       expect(screen.getByText('Inbox empty')).toBeInTheDocument();
-      expect(screen.queryByText(/Pick a task/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Choose an item/)).not.toBeInTheDocument();
     });
 
     it('sends you to the first line to create a task', () => {
