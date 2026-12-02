@@ -138,7 +138,7 @@ describe('the rediscovery detector', () => {
       subject: 'none',
       evidence: { runs: 10, tasks: 3 },
       settle: { kind: 'runs', runs: 10 },
-      digestShape: DIGEST_PART_SHAPES.earlyReads,
+      digestShape: DIGEST_PART_SHAPES.shellLookups,
     });
     expect(RULE.digestShape).toBeLessThanOrEqual(DIGEST_SHAPE);
     expect(comebackMeasureOf('rediscovery', REDISCOVERY_SHARE_PERCENT)).toBe(

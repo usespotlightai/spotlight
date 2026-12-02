@@ -145,7 +145,7 @@ describe('the wasted order detector', () => {
       subject: 'sequence',
       evidence: { runs: 10, tasks: 3 },
       settle: { kind: 'runs', runs: 10 },
-      digestShape: DIGEST_PART_SHAPES.wastedLookups,
+      digestShape: DIGEST_PART_SHAPES.shellLookups,
     });
     expect(RULE.digestShape).toBeLessThanOrEqual(DIGEST_SHAPE);
     expect(comebackMeasureOf('wasted-order', WASTED_ORDER_SHARE_PERCENT)).toBe(
