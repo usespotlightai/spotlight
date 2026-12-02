@@ -24,8 +24,6 @@ export interface SandboxRepository {
 
   liveOn(hostId: HostId): Promise<readonly Sandbox[]>;
 
-  liveIn(workspaceId: WorkspaceId): Promise<readonly Sandbox[]>;
-
   openWarm(): Promise<readonly Sandbox[]>;
 
   openWarmIn(workspaceId: WorkspaceId): Promise<readonly Sandbox[]>;
