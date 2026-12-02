@@ -66,6 +66,16 @@ var operatorSections = []help.Section{
 
 var sandboxSection = help.Section{Title: "Started by the host", Paths: []string{"runner", "egress"}}
 
+// agentCommandPaths names each agent command this binary has, for the runner to refuse a run whose briefing needs another.
+func agentCommandPaths() []string {
+	paths := make([]string, 0, len(agent.Commands))
+	for _, each := range agent.Commands {
+		paths = append(paths, each.Path)
+	}
+
+	return paths
+}
+
 func inRun() bool {
 	return os.Getenv(protocol.AgentAPIURLVar) != ""
 }
@@ -164,7 +174,7 @@ func run(args []string, out, errs io.Writer) int {
 	case "status":
 		return host.Home(args[1:], version)
 	case "runner":
-		return runner.Main(args[1:], version)
+		return runner.Main(args[1:], version, agentCommandPaths())
 	case "egress":
 		return egress.Main(args[1:], version)
 	case "replay":

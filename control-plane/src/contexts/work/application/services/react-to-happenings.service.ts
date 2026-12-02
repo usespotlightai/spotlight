@@ -198,9 +198,11 @@ export class ReactToHappenings implements HappeningReactionsPort {
     let held = false;
 
     for (const arrived of happenings) {
-      const key = nonEmpty(receivedAs)
-        ? `${receivedAs}\n${identityOf(arrived)}`
-        : null;
+      const key = nonEmpty(arrived.occurrence)
+        ? `occurrence\n${arrived.occurrence}`
+        : nonEmpty(receivedAs)
+          ? `${receivedAs}\n${identityOf(arrived)}`
+          : null;
       const happened = this.received(workspaceId, arrived);
 
       if (!happened) {

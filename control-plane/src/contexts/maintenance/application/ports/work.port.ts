@@ -41,6 +41,8 @@ export interface FiledMaintenanceTask {
   readonly title: string;
   readonly description: string;
   readonly filedBy: UserId | null;
+  /** The agent commands, as in `maintenance check`, that the description has the agent run. */
+  readonly agentCommands: readonly string[];
 }
 
 export interface WorkPort {

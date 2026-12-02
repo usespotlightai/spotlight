@@ -47,4 +47,6 @@ export interface PullRequestActivity {
   readonly sentByBot: boolean;
   readonly checkSuite: CheckSuite | null;
   readonly failedChecks: readonly FailedCheck[];
+  // When a merge or a close happened, as GitHub says; null for other activity.
+  readonly closedAt: Date | null;
 }
