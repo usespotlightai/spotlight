@@ -56,6 +56,36 @@ describe('Dialog', () => {
     },
   );
 
+  it('returns focus to the opener of each open, not the first one', async () => {
+    const user = userEvent.setup();
+    function TwoOpeners() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <Button onClick={() => setOpen(true)}>First</Button>
+          <Button onClick={() => setOpen(true)}>Second</Button>
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogContent>
+              <DialogTitle>Create a token</DialogTitle>
+              <input aria-label="Name" autoFocus />
+            </DialogContent>
+          </Dialog>
+        </>
+      );
+    }
+    render(<TwoOpeners />);
+
+    for (const name of ['First', 'Second']) {
+      screen.getByRole('button', { name }).focus();
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(screen.getByLabelText('Name')).toHaveFocus());
+      await user.keyboard('{Escape}');
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name })).toHaveFocus(),
+      );
+    }
+  });
+
   it('closes with one Escape while an icon button shows its tooltip', async () => {
     const user = userEvent.setup();
     render(

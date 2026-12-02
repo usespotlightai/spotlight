@@ -33,13 +33,6 @@ function DialogOverlay({
   )
 }
 
-/**
- * Remembers the element that had focus before the dialog took it, so that
- * closing the dialog returns focus there. Base UI reads the focused element
- * only after React has mounted the popup, and a field with `autoFocus` has
- * taken focus by then, so the opener is read from the first focus event that
- * enters each newly mounted popup.
- */
 function useOpener() {
   const opened = React.useRef<{
     popup: Element
@@ -48,7 +41,10 @@ function useOpener() {
 
   const onFocusCapture = (event: React.FocusEvent<HTMLElement>) => {
     const popup = event.currentTarget
-    if (opened.current?.popup === popup) {
+    if (
+      opened.current?.popup === popup ||
+      !(event.target instanceof Node && popup.contains(event.target))
+    ) {
       return
     }
 
@@ -62,6 +58,7 @@ function useOpener() {
 
   const finalFocus = () => {
     const opener = opened.current?.opener
+    opened.current = null
     return opener?.isConnected ? opener : true
   }
 
