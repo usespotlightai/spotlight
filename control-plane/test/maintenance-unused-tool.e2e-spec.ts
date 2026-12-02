@@ -342,7 +342,7 @@ describe('maintenance from an unused tool', () => {
       stationId,
       state: 'surfaced',
       summary:
-        'Implementation had the tool checks on 34 runs in a row, and none of them called it',
+        'Implementation had the tool checks on 34 runs in a row, and it ran in none of them (a call that was denied does not count)',
       seen: 34,
       tasks: 4,
       settling: null,
@@ -361,7 +361,7 @@ describe('maintenance from an unused tool', () => {
     const [search] = searches;
     expect(search.stationId).toEqual(StationId.of(stationId));
     expect(search.hypothesis).toContain(
-      'none of them called it. Try the station config without the tool checks.\n\nWhat the runs show:\n- Tool: checks\n- Runs with the tool: 34\n- Runs that called it: 0 of 34',
+      'it ran in none of them (a call that was denied does not count). Try the station config without the tool checks.\n\nWhat the runs show:\n- Tool: checks\n- Runs with the tool: 34\n- Runs where it ran: 0 of 34',
     );
 
     const minutesAfter = (from: number, minutes: number) =>

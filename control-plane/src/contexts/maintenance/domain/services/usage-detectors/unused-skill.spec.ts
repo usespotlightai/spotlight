@@ -371,20 +371,20 @@ describe('the unused skill detector on a tool', () => {
     expect(finding.key).toBe('usage:unused-skill:station_build:tool:checks');
     expect(finding.about).toEqual({ kind: 'tool', name: TOOL });
     expect(finding.summary).toBe(
-      'Implementation had the tool checks on 34 runs in a row, and none of them called it',
+      'Implementation had the tool checks on 34 runs in a row, and it ran in none of them (a call that was denied does not count)',
     );
     expect(finding.measure).toEqual({
       value: 34,
       threshold: 30,
-      unit: 'runs with the tool and no call to it',
+      unit: 'runs with the tool where it never ran',
       currency: null,
     });
     expect(finding.facts).toEqual([
       { label: 'Tool', value: TOOL },
       { label: 'Runs with the tool', value: '34' },
-      { label: 'Runs that called it', value: '0 of 34' },
+      { label: 'Runs where it ran', value: '0 of 34' },
     ]);
-    expect(finding.examples[0]?.note).toBe('Accepted, did not call checks');
+    expect(finding.examples[0]?.note).toBe('Accepted, did not run checks');
   });
 
   it('finds nothing for a tool that one run in the window called', () => {
@@ -462,7 +462,7 @@ describe('the unused skill detector on a tool', () => {
     const again = settled(onNewConfig(30));
 
     expect(again.kind === 'over' && again.finding.summary).toBe(
-      'Implementation still had the tool checks on 30 runs in a row after the fix, and none of them called it',
+      'Implementation still had the tool checks on 30 runs in a row after the fix, and it ran in none of them (a call that was denied does not count)',
     );
   });
 });

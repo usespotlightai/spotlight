@@ -55,10 +55,10 @@ const PART_USES: Readonly<Record<PartKind, PartUse>> = {
   tool: {
     configured: (run) => run.tools,
     used: (run) => run.toolsUsed,
-    unit: 'runs with the tool and no call to it',
-    usedBy: 'Runs that called it',
-    notUsed: 'did not call',
-    noneUsed: 'none of them called it',
+    unit: 'runs with the tool where it never ran',
+    usedBy: 'Runs where it ran',
+    notUsed: 'did not run',
+    noneUsed: 'it ran in none of them (a call that was denied does not count)',
   },
 };
 

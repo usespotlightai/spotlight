@@ -165,7 +165,7 @@ describe('PatternReview', () => {
       usage({
         key: 'usage:unused-skill:station_build:tool:checks',
         summary:
-          'Implementation had the tool checks on 60 runs in a row, and none of them called it',
+          'Implementation had the tool checks on 60 runs in a row, and it ran in none of them (a call that was denied does not count)',
         detector: 'unused-skill',
       }),
     );
