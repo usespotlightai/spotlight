@@ -19,9 +19,9 @@ export class TaskPullRequestChecksResponseDto {
   @ApiProperty({
     type: String,
     isArray: true,
-    example: ['GitHub Actions'],
+    example: ['api / test'],
     description:
-      'The apps whose check suites failed on the head commit, such as GitHub Actions',
+      'The checks that failed on the head commit, such as api / test, or the app of a failed check suite whose checks GitHub did not name, such as GitHub Actions',
   })
   readonly failed: string[];
 
