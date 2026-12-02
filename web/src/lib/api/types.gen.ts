@@ -8304,9 +8304,9 @@ export type ChangeDifferenceResponseDto = {
 
 export type ChangeMeasureOutcomeResponseDto = {
   /**
-   * Person messages on the task per run between the run end and the decision on it, the share of runs sent back or held as wrong, or the cost per accepted run. Lower is better for each
+   * Person messages on the task per run between the run end and the decision on it, the share of runs sent back or held as wrong, the cost per accepted run, the share of runs that asked a person, or the run time in milliseconds from the start of a run to its end, with any wait for an answer. Lower is better for each. An outcome closed before a measure was added has none for it
    */
-  measure: 'follow-ups-per-run' | 'sent-back-or-held-rate' | 'cost-per-accepted-run';
+  measure: 'follow-ups-per-run' | 'sent-back-or-held-rate' | 'cost-per-accepted-run' | 'asked-a-person-rate' | 'run-time';
   /**
    * The measure over the runs before the change; none where no run counts for it
    */
@@ -8324,11 +8324,15 @@ export type ChangeMeasureOutcomeResponseDto = {
    */
   verdict: 'better' | 'worse' | 'no-clear-difference' | null;
   /**
+   * Why the measure has no verdict: fewer than 10 counted runs before or after the change, costs in different currencies, no accepted run to price on one side, or a newer change that took effect before the window was full. None where it has a verdict
+   */
+  uncompared: 'few-runs-before' | 'few-runs-after' | 'mixed-currencies' | 'no-accepted-run' | 'superseded' | null;
+  /**
    * The currency of a cost; none for the other measures
    */
   currency: string | null;
   /**
-   * Runs before the change that count for the measure, at most the last 30
+   * Runs the change is compared with that count for the measure, at most the last 30
    */
   runsBefore: number;
   /**
@@ -8373,6 +8377,10 @@ export type ConfigChangeOutcomeResponseDto = {
    * When the window closed or a newer change superseded it; none while it collects
    */
   closedAt: string | null;
+  /**
+   * The runs the runs after the change are compared with: the last 30 runs on the config before the change, or, where those are fewer than 10 and the change brings back a config that ran earlier, the last 30 earlier runs on that config. None while it collects
+   */
+  baseline: 'previous-config' | 'restored-config' | null;
   /**
    * One outcome for each measure once the window is closed or superseded; none while it collects
    */
