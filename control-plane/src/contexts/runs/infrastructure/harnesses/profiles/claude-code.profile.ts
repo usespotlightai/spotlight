@@ -24,14 +24,6 @@ const HARNESS = 'claude-code';
 
 const CLAUDE_SETTINGS = 'claude/settings.json';
 
-/**
- * The pushes Claude Code may make without asking, for a station that names no profile. Without a profile Claude Code
- * starts in its own default mode, where a model decides each command; it lets a rebased branch's force-push through on
- * one run and refuses it on the next. Spotlight's git proxy is what keeps a run to its task's own branch, and to commits
- * that are its own, so these are safe to allow outright, and a push anywhere else is still refused there. Each rule is
- * the full command, with no wildcard: a wildcard after `origin` would also allow `--no-force-with-lease --force`, a
- * push without a lease.
- */
 const OWN_BRANCH_PUSHES: readonly string[] = [
   'Bash(git push --force-with-lease origin HEAD)',
   'Bash(git push --force-with-lease -u origin HEAD)',
