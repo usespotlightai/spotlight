@@ -43,7 +43,7 @@ export class RecordHistoryCheckHandler implements CommandHandlerPort<
       });
 
       if (trial) {
-        pattern.ensureChecksOwnCorrections(check);
+        pattern.assertReplayCheck(check);
       } else {
         await this.savedOnLatest(pattern, check);
       }

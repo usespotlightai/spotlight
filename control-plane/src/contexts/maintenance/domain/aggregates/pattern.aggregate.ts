@@ -1287,12 +1287,20 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    this.ensureChecksOwnCorrections(check);
+    this.assertOwnCorrections(check);
 
     return this.with({ evidence: { ...evidence, historyCheck: check } });
   }
 
-  ensureChecksOwnCorrections(check: HistoryCheck): void {
+  // A replay checks the pattern as it was, so its current state does not matter.
+  assertReplayCheck(check: HistoryCheck): void {
+    this.correctionEvidence(
+      'is checked against its history only when it comes from corrections',
+    );
+    this.assertOwnCorrections(check);
+  }
+
+  private assertOwnCorrections(check: HistoryCheck): void {
     if (!check.results.every((each) => this.has(each.correctionId))) {
       throw new InvalidPatternError(
         'history check reports only corrections of its pattern',
