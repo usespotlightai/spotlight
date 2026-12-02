@@ -554,6 +554,7 @@ export type NamedStation = TargetStation & {
   readonly color: string;
   readonly position: number;
   readonly count: number;
+  readonly ends: boolean;
 };
 
 export type StationNames = ReadonlyMap<string, NamedStation>;
@@ -576,6 +577,7 @@ export const stationNamesOf = (
           color: station.color,
           position: station.position,
           count: line.stations.length,
+          ends: station.ends,
         },
       ]),
     ),
@@ -1299,7 +1301,7 @@ export const workStationCount = (names: StationNames): number =>
   SOME_STATIONS;
 
 export const BY_STATION_NOTE =
-  'The counts are the same as on each station’s page. The columns show runs per day, with failed runs in red. The number beside them is the change in runs since the previous period.';
+  'The counts are the same as on each station’s page. The columns show runs per day, with failed runs in red. The number beside them is the change in runs since the previous period. A run is accepted where its task finishes, so a station before the end of its line shows – for Accepted until a person accepts one of its runs. Merged counts its tasks whose pull requests merged later.';
 
 export const SLICE_TITLE = 'Spend by';
 

@@ -40,6 +40,7 @@ type StationSummaryProps = {
   teamId: string;
   lineId: string;
   stationId: string;
+  ends: boolean;
   period: ActivityPeriod;
 };
 
@@ -53,7 +54,7 @@ export function StationSummary({ period, ...at }: StationSummaryProps) {
 
 type SummaryProps = Omit<StationSummaryProps, 'period'>;
 
-function LiveSummary({ teamId, lineId, stationId }: SummaryProps) {
+function LiveSummary({ teamId, lineId, stationId, ends }: SummaryProps) {
   const outcomes = useStationInsights(teamId, lineId, stationId);
   const inForce = outcomes.data?.inForce;
 
@@ -108,7 +109,13 @@ function LiveSummary({ teamId, lineId, stationId }: SummaryProps) {
               className={column.label === 'Runs' ? RUNS_TILE : undefined}
             />,
             ...(column.label === 'Runs'
-              ? [<OutcomesTile key={OUTCOMES_TITLE} tally={tally} />]
+              ? [
+                  <OutcomesTile
+                    key={OUTCOMES_TITLE}
+                    tally={tally}
+                    ends={ends}
+                  />,
+                ]
               : []),
           ])}
         </InsightsTiles>
@@ -121,6 +128,7 @@ function PeriodSummary({
   slug,
   teamId,
   stationId,
+  ends,
   period,
 }: SummaryProps & { period: InsightsPeriod }) {
   const stations = useInsightsStations(teamId, period);
@@ -169,6 +177,7 @@ function PeriodSummary({
                       <OutcomesTile
                         key={OUTCOMES_TITLE}
                         tally={report.tally}
+                        ends={ends}
                         changes={outcomeChangesOf(report.changes)}
                       />,
                     ]
