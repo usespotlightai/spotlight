@@ -101,6 +101,8 @@ const task = (
   blocks: [],
   related: [],
   blockable: false,
+  startsOver: false,
+  configurationChanged: [],
   createdBy: PRIYA,
   assignee: PRIYA,
   note: null,

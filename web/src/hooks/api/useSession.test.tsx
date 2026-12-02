@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useSession } from '@/hooks/api/useSession';
 import { authClient } from '@/lib/authClient';
+import { ServerUnreachable } from '@/lib/server-outage';
 
 vi.mock('@/lib/authClient', () => ({
   authClient: { getSession: vi.fn() },
@@ -63,12 +64,64 @@ describe('useSession', () => {
     expect((await sessionOf()).data).toBeNull();
   });
 
+  it('reads nobody when the API refuses the session', async () => {
+    read.mockResolvedValue({
+      data: null,
+      error: { message: 'Unauthorized', status: 401 },
+    });
+
+    expect((await sessionOf()).data).toBeNull();
+  });
+
   it('fails when the session cannot be read', async () => {
     read.mockResolvedValue({
       data: null,
-      error: { message: 'down', status: 503 },
+      error: { message: 'denied', status: 403 },
     });
 
-    expect((await sessionOf()).error?.message).toBe('down');
+    const { result } = renderHook(() => useSession(), { wrapper });
+
+    await waitFor(() => expect(result.current.error?.message).toBe('denied'), {
+      timeout: 3000,
+    });
+  });
+
+  it.each([500, 501, 505])(
+    'fails, not waiting for the server, on a %i from the API',
+    async (status) => {
+      read.mockResolvedValue({
+        data: null,
+        error: { message: 'Internal Server Error', status },
+      });
+
+      const { result } = renderHook(() => useSession(), { wrapper });
+
+      await waitFor(
+        () =>
+          expect(result.current.error?.message).toBe('Internal Server Error'),
+        { timeout: 3000 },
+      );
+      expect(result.current.error).not.toBeInstanceOf(ServerUnreachable);
+      expect(result.current.data).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ['a timeout', { data: null, error: { status: 408 } }],
+    ['a rate limit', { data: null, error: { status: 429 } }],
+    ['a bad gateway', { data: null, error: { status: 502 } }],
+    ['a gateway error', { data: null, error: { status: 503 } }],
+    ['a gateway timeout', { data: null, error: { status: 504 } }],
+    ['a page in the API’s place', { data: '<!doctype html>', error: null }],
+  ])('keeps trying, signed-in state unknown, on %s', async (_, answer) => {
+    read.mockResolvedValue(answer);
+
+    const { result } = renderHook(() => useSession(), { wrapper });
+
+    await waitFor(() =>
+      expect(result.current.failureReason).toBeInstanceOf(ServerUnreachable),
+    );
+    expect(result.current.isPending).toBe(true);
+    expect(result.current.data).toBeUndefined();
   });
 });

@@ -51,6 +51,7 @@ export type WebhookEvent =
       readonly gitHubId: number | null;
       readonly merge: { readonly commit: string } | null;
       readonly closedAt: Date | null;
+      readonly snapshot: PullRequestSnapshot | null;
     }
   | {
       readonly kind: 'pull-request-reopened';

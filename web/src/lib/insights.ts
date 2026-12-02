@@ -511,6 +511,7 @@ export const headlineTiles = (
     id: 'actions-per-task',
     label: 'Actions per task',
     value: formatPer(now.actionsPerTask),
+    tooltip: `${formatCount(now.actions)} ${now.actions === 1 ? 'action' : 'actions'} in all: what people did with the tasks`,
     detail: `Over ${formatCount(now.tasks)} ${now.tasks === 1 ? 'task' : 'tasks'}`,
     delta: shownDeltaOf(changes.actionsPerTask),
     drill: { tab: 'people' },

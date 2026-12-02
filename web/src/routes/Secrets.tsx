@@ -7,6 +7,7 @@ import { SettingsPage } from '@/components/features/settings/SettingsPage';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { TerraformResourceLink } from '@/components/shared/TerraformResourceLink';
 import { useWorkspaceSecrets } from '@/hooks/api/useWorkspaceSecrets';
 import { nonEmpty } from '@/lib/non-empty';
@@ -34,12 +35,14 @@ export function Secrets() {
           listLabel="Secrets"
         >
           {loading(secrets) && (
-            <li role="status" aria-label="Loading the secrets">
-              <IconRowSkeleton
-                nameWidth="w-36"
-                aboutWidth="w-28"
-                trailingWidth="w-24"
-              />
+            <li>
+              <LoadingStatus label="Loading the secrets">
+                <IconRowSkeleton
+                  nameWidth="w-36"
+                  aboutWidth="w-28"
+                  trailingWidth="w-24"
+                />
+              </LoadingStatus>
             </li>
           )}
 

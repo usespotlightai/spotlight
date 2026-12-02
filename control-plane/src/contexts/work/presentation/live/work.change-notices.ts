@@ -71,6 +71,7 @@ import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.even
 import type { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
 import type { TaskRunEnded } from '@work/domain/events/task-run-ended.event';
 import type { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
+import type { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import type { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
 
 type ChatEvent =
@@ -105,6 +106,7 @@ type TaskEvent =
   | TaskNotesAcknowledged
   | TaskRunEnded
   | TaskSessionKept
+  | TaskStartedOver
   | TaskDraftSent
   | TaskMarkReleased
   | TaskApprovalReturned
@@ -177,6 +179,7 @@ const TASK_KINDS = [
   'task.notes-acknowledged',
   'task.run-ended',
   'task.session-kept',
+  'task.started-over',
   'task.draft-sent',
   'task.mark-released',
   'task.approval-returned',

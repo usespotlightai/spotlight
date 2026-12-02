@@ -49,6 +49,8 @@ const summaries: TaskSummary[] = [
     origin: 'person',
     hold: null,
     runNotStarted: null,
+    keepsSession: false,
+    ranOn: null,
     blocked: false,
     blockedBy: [],
     blocks: [],
@@ -74,6 +76,8 @@ const summaries: TaskSummary[] = [
     origin: 'person',
     hold: null,
     runNotStarted: null,
+    keepsSession: false,
+    ranOn: null,
     blocked: false,
     blockedBy: [],
     blocks: [],
@@ -84,9 +88,13 @@ const summaries: TaskSummary[] = [
 const asDto = ({
   running: _running,
   blocked: _blocked,
+  keepsSession: _keepsSession,
+  ranOn: _ranOn,
   ...summary
 }: TaskSummary) => ({
   ...summary,
+  startsOver: false,
+  configurationChanged: [],
   handMoves: [],
   createdAt: summary.createdAt.toISOString(),
   waitingForYou: false,
@@ -188,6 +196,52 @@ describe('ListTasksHandler', () => {
       at('implementation'),
     ]);
     await expect(sentBack(false)).resolves.toEqual([]);
+  });
+
+  it('offers to start a waiting run over, and says what of the line changed since it started', async () => {
+    let next = 0;
+    const line = deliveryLineOf({
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      harness: HarnessId.of('claude-code'),
+      newId: () => `station_${++next}`,
+    });
+    const implementation = present(
+      line.stations.find((each) => each.key.value === 'implementation'),
+    );
+    const listed = async (summary: Partial<TaskSummary>) =>
+      (
+        await new ListTasksHandler(
+          reader([
+            {
+              ...summaries[0],
+              stationId: implementation.id.value,
+              ...summary,
+            },
+          ]),
+          seeing(),
+          partial<LineMapsPort>({ ofTeam: async () => [line] }),
+        ).execute(
+          new ListTasksQuery('team_1', 'user_1', 'board', null, FIRST_PAGE),
+        )
+      )?.items[0];
+    const ranOn = {
+      image: 'ghcr.io/acme/runner:1',
+      repositories: [],
+      prompt: implementation.agentPrompt,
+    };
+
+    await expect(listed({ keepsSession: true, ranOn })).resolves.toMatchObject({
+      startsOver: true,
+      configurationChanged: ['image'],
+    });
+    await expect(
+      listed({ keepsSession: true, ranOn: { ...ranOn, image: null } }),
+    ).resolves.toMatchObject({ startsOver: true, configurationChanged: [] });
+    await expect(listed({})).resolves.toMatchObject({
+      startsOver: false,
+      configurationChanged: [],
+    });
   });
 
   it('hands back each task with the station it is at', async () => {
