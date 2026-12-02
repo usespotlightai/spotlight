@@ -301,7 +301,7 @@ describe('a pattern from corrections', () => {
     expect(reverted.route).toBeNull();
     expect(reverted.fixingSince).toBeNull();
     expect(reverted.history).toMatchObject({ filed: 1, merged: 0, closed: 1 });
-    expect(reverted.fixRevert).toEqual({ at: at(1), ...REVERT });
+    expect(reverted.fixRevert).toEqual({ at: at(1), fix: null, ...REVERT });
     expect(reverted.pullEvents()).toEqual([
       expect.objectContaining({ kind: 'pattern.surfaced' }),
       expect.objectContaining({
@@ -373,18 +373,33 @@ describe('a pattern from corrections', () => {
     expect(() =>
       Pattern.rehydrate({
         ...fieldsOf(surfaced().filed(TASK_ROUTE, NOW)),
-        fixRevert: { at: NOW, ...REVERT },
+        fixRevert: { at: NOW, fix: null, ...REVERT },
       }),
     ).toThrow(InconsistentStateError);
     expect(() =>
       Pattern.rehydrate({
         ...fieldsOf(surfacedStation()),
-        fixRevert: { at: NOW, ...REVERT },
+        fixRevert: { at: NOW, fix: null, ...REVERT },
       }),
     ).toThrow(InconsistentStateError);
     expect(Pattern.rehydrate(fieldsOf(reverted)).fixRevert).toEqual(
       reverted.fixRevert,
     );
+  });
+
+  it('keeps the pull request of the reverted fix when the revert names it', () => {
+    const fix = PullRequestUrl.of('https://github.com/acme/api/pull/155');
+    const reverted = surfaced()
+      .filed(TASK_ROUTE, NOW)
+      .merged(NOW)
+      .fixReverted({ ...REVERT, fix }, at(1));
+
+    expect(reverted.fixRevert?.fix).toEqual(fix);
+    expect(
+      surfaced().filed(TASK_ROUTE, NOW).merged(NOW).fixReverted(REVERT, at(1))
+        .fixRevert?.fix,
+    ).toBeNull();
+    expect(Pattern.rehydrate(fieldsOf(reverted)).fixRevert?.fix).toEqual(fix);
   });
 
   it('is dismissed when its filed task is closed without a merge', () => {

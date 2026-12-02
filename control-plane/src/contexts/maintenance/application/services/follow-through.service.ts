@@ -83,6 +83,7 @@ export class FollowThrough implements PendingJobsPort {
     const revert = {
       by: PullRequestUrl.of(input.revertedBy),
       reason: input.reason,
+      fix: PullRequestUrl.of(input.pullRequest),
     };
 
     await this.changed(taskId, (pattern, now) =>

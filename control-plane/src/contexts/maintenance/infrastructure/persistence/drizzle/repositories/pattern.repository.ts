@@ -195,6 +195,9 @@ const patternOf = (row: Row, members: readonly MemberRow[]): Pattern =>
             at: row.fixRevertedAt,
             by: PullRequestUrl.of(row.fixRevertedBy),
             reason: row.fixRevertReason,
+            fix: nonEmpty(row.fixRevertedPullRequest)
+              ? PullRequestUrl.of(row.fixRevertedPullRequest)
+              : null,
           }
         : null,
     dismissal:
@@ -281,6 +284,7 @@ const columnsOf = (written: Pattern) => {
     fixRevertedAt: written.fixRevert?.at ?? null,
     fixRevertedBy: written.fixRevert?.by.value ?? null,
     fixRevertReason: written.fixRevert?.reason ?? null,
+    fixRevertedPullRequest: written.fixRevert?.fix?.value ?? null,
     dismissedBy: written.dismissal?.by?.value ?? null,
     dismissedAt: written.dismissal?.at ?? null,
     dismissedUntil: written.dismissal?.until ?? null,

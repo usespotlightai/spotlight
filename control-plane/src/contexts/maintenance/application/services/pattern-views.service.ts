@@ -307,6 +307,8 @@ export class PatternViews {
             pullRequest: pattern.fixRevert.by.value,
             number: pattern.fixRevert.by.number,
             reason: pattern.fixRevert.reason,
+            fix: pattern.fixRevert.fix?.value ?? null,
+            fixNumber: pattern.fixRevert.fix?.number ?? null,
           }
         : null,
       dismissedUntil: iso(pattern.dismissal?.until ?? null),

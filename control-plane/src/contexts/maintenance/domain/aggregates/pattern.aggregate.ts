@@ -97,11 +97,12 @@ export interface PatternConfigFix {
   readonly unappliedAt: Date | null;
 }
 
-// A person reverted the merged fix of the task the pattern was filed to: when, by which pull request, and why when the revert says. Kept while the pattern waits for the team.
+// A person reverted the merged fix of the task the pattern was filed to: when, by which pull request, and why when the revert says, and the pull request of the fix when it is known. Kept while the pattern waits for the team.
 export interface PatternFixRevert {
   readonly at: Date;
   readonly by: PullRequestUrl;
   readonly reason: string | null;
+  readonly fix: PullRequestUrl | null;
 }
 
 export interface PatternHistory {
@@ -1130,7 +1131,11 @@ export class Pattern extends EventRecorder {
 
   // A person reverted the merged fix of the task the pattern was filed to, so the fix failed: the pattern waits for the team again, and the filing counts as closed, not merged.
   fixReverted(
-    revert: { by: PullRequestUrl; reason: string | null },
+    revert: {
+      by: PullRequestUrl;
+      reason: string | null;
+      fix?: PullRequestUrl | null;
+    },
     now: Date,
   ): Pattern {
     const { state, route, history } = this.s;
@@ -1154,7 +1159,9 @@ export class Pattern extends EventRecorder {
           };
     const waiting = this.with({ history: counted })
       .surfaced(now)
-      .with({ fixRevert: { at: now, by: revert.by, reason } });
+      .with({
+        fixRevert: { at: now, by: revert.by, reason, fix: revert.fix ?? null },
+      });
     waiting.record(
       new PatternFixReverted(
         this.s.id,
