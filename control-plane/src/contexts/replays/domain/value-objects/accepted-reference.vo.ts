@@ -13,6 +13,10 @@ export class AcceptedReference {
     return new AcceptedReference(input.run, [...new Set(input.stacks)]);
   }
 
+  isOutdatedBy(fresh: AcceptedReference): boolean {
+    return this.stacks.length === 0 && fresh.stacks.length > 0;
+  }
+
   equals(other: AcceptedReference): boolean {
     return (
       this.run.equals(other.run) &&

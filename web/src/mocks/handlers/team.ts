@@ -17,6 +17,7 @@ import { nonEmpty } from '@/lib/non-empty';
 import { entryOf } from '@/mocks/entry';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
 import { pageOf } from '@/mocks/paging';
+import { searchHolds } from '@/mocks/search';
 import { taskOfRun, world } from '@/mocks/world';
 import { memoryUpkeeps } from '@/mocks/world/memory-upkeeps';
 import { SAM } from '@/mocks/world/people';
@@ -204,7 +205,13 @@ const memoryHandlers = [
       return problem(422, 'Sorry, no memory has that status or kind.');
     }
 
-    return json(listed(memories, query));
+    const limit = Number(query.get('limit') ?? Number.POSITIVE_INFINITY);
+
+    return json(
+      listed(memories, query)
+        .filter((memory) => searchHolds(request, memory.body))
+        .slice(0, limit),
+    );
   }),
 
   api.get('/teams/:teamId/memories/:memoryId', ({ params }) => {
@@ -483,6 +490,7 @@ const chatHandlers = [
       pageOf(
         (teamChats()[String(params.teamId)] ?? [])
           .map((each) => summaryOfChat(each.chat))
+          .filter((chat) => searchHolds(request, chat.title))
           .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
         request,
         (chat) => chat.id,
@@ -672,6 +680,7 @@ const chatHandlers = [
       }
 
       proposal.state = 'open';
+      proposal.replacedBy = null;
 
       return noContent();
     },

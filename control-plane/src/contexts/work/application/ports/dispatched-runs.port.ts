@@ -16,6 +16,7 @@ export type DispatchedFor =
   | { readonly kind: 'chat'; readonly chatId: ChatId }
   | {
       readonly kind: 'trial';
+      readonly taskId: TaskId;
       readonly stationId: StationId;
       readonly asOf: Date | null;
       readonly repositories: readonly Repository[];

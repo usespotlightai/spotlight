@@ -8,11 +8,11 @@ import {
 import { inputKeyOf } from '@maintenance/domain/services/call-input-keys';
 import {
   changesFiles,
-  isLookup,
-  lookupTargetsOf,
+  type LookedUpCall,
+  type Lookup,
+  lookupsAlong,
   pathsShownIn,
   readTargetOf,
-  readTargetsOf,
 } from '@maintenance/domain/services/early-reads';
 import {
   costBetween,
@@ -25,14 +25,10 @@ import type {
   TrailAttempt,
   TrailCall,
 } from '@maintenance/domain/value-objects/run-trail';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 export const MIN_LOOKUP_KEY_LENGTH = 6;
-
-interface Lookup {
-  readonly kind: EarlyReadKind;
-  readonly target: string;
-}
 
 const LETTER = /[A-Za-z]/;
 
@@ -70,7 +66,10 @@ const literalOf = (query: string): string | null => {
 const isSpecific = (key: string): boolean =>
   key.length >= MIN_LOOKUP_KEY_LENGTH && LETTER.test(key);
 
-const matcherOf = (lookup: Lookup): RegExp | null => {
+const matcherOf = (lookup: {
+  readonly kind: EarlyReadKind;
+  readonly target: string;
+}): RegExp | null => {
   if (lookup.kind === 'read') {
     return isSpecific(lookup.target)
       ? new RegExp(`${PATH_BEFORE}${escaped(lookup.target)}${PATH_AFTER}`)
@@ -101,7 +100,10 @@ const lineIn = (shown: string, matcher: RegExp): string | null => {
   return line.trim();
 };
 
-export const namesLookup = (text: string, lookup: Lookup): boolean => {
+export const namesLookup = (
+  text: string,
+  lookup: { readonly kind: EarlyReadKind; readonly target: string },
+): boolean => {
   const matcher = matcherOf(lookup);
 
   return (
@@ -118,41 +120,21 @@ const keptOutputOf = (output: CallOutput | null): string =>
 interface ScannedCall {
   readonly call: TrailCall;
   readonly lookups: readonly Lookup[];
+  readonly own: readonly string[];
   readonly kept: string;
   readonly pathsShown: string;
   readonly input: string;
   readonly inputPathsShown: string;
   readonly asked: readonly string[];
   readonly askedMatchers: readonly RegExp[];
+  readonly shownFrom: readonly string[];
   readonly informs: boolean;
 }
 
-const lookupsOf = (call: TrailCall): Lookup[] => {
-  if (!isLookup(call)) {
-    return [];
-  }
-
-  const { kind, targets } = lookupTargetsOf(call);
-
-  return targets.map((target) => ({ kind, target }));
-};
-
-const ownTargetsOf = (call: TrailCall): readonly string[] => {
-  if (!isLookup(call)) {
-    return [];
-  }
-
-  const { kind, targets } = lookupTargetsOf(call);
-
-  return kind === 'read' ? readTargetsOf(call) : targets;
-};
-
-const pathsAskedBy = (call: TrailCall): string[] => [
+const pathsAskedBy = (looked: LookedUpCall): string[] => [
   ...new Set([
-    ...(isLookup(call) && lookupTargetsOf(call).kind === 'read'
-      ? readTargetsOf(call)
-      : []),
-    ...(call.input ?? '').split(PATH_TOKEN_SPLIT).flatMap((each) => {
+    ...looked.reads,
+    ...(looked.call.input ?? '').split(PATH_TOKEN_SPLIT).flatMap((each) => {
       const target = readTargetOf(each);
 
       return target !== null && /[/.]/.test(target) ? [target] : [];
@@ -177,20 +159,30 @@ const pathMatchersOf = (paths: readonly string[]): RegExp[] =>
     return matcher === null ? [] : [matcher];
   });
 
-const scanned = (call: TrailCall): ScannedCall => {
+// A shell call informs the agent as the tool it stands for does: cat, head and sed -n as Read, grep, rg and git grep as Grep, and ls, find and git ls-files as Glob. Any other program in the command keeps it from informing, because a test, a build, a diff or git status names what the agent already found.
+const scanned = (looked: LookedUpCall): ScannedCall => {
+  const { call } = looked;
   const kept = keptOutputOf(call.output);
-  const asked = pathsAskedBy(call);
+  const asked = pathsAskedBy(looked);
 
   return {
     call,
-    lookups: lookupsOf(call),
+    lookups: looked.lookups,
+    own:
+      call.kind === SHELL_KIND
+        ? []
+        : looked.reads.length > 0
+          ? looked.reads
+          : looked.lookups.map((each) => each.target),
     kept,
     pathsShown: pathsShownIn(kept),
     input: call.input ?? '',
     inputPathsShown: pathsShownIn(call.input ?? ''),
     asked,
     askedMatchers: pathMatchersOf(asked),
-    informs: !call.failed && call.kind !== SHELL_KIND,
+    shownFrom: looked.shownFrom ?? [],
+    informs:
+      !call.failed && (call.kind !== SHELL_KIND || looked.shownFrom !== null),
   };
 };
 
@@ -202,26 +194,68 @@ const shownFor = (
     ? { output: call.pathsShown, input: call.inputPathsShown }
     : { output: call.kept, input: call.input };
 
+// A shell command names a path from the folder it stands in, so a read of qa-tidepool/docs/a.md shows as docs/a.md from qa-tidepool.
+const matchersFor = (
+  call: ScannedCall,
+  lookup: Lookup,
+  matcher: RegExp,
+): RegExp[] =>
+  lookup.kind === 'read'
+    ? [
+        matcher,
+        ...call.shownFrom.flatMap((folder) => {
+          const relative = lookup.target.startsWith(`${folder}/`)
+            ? matcherOf({
+                kind: 'read',
+                target: lookup.target.slice(folder.length + 1),
+              })
+            : null;
+
+          return relative === null ? [] : [relative];
+        }),
+      ]
+    : [matcher];
+
 const asksFor = (
   later: ScannedCall,
   lookup: Lookup,
-  matcher: RegExp,
+  matchers: readonly RegExp[],
 ): boolean =>
   later.lookups.some(
-    (each) => each.kind === lookup.kind && each.target === lookup.target,
+    (each) => earlyReadKeyOf(each) === earlyReadKeyOf(lookup),
   ) ||
   later.asked.includes(lookup.target) ||
-  matcher.test(shownFor(later, lookup).input);
+  matchers.some((each) => each.test(shownFor(later, lookup).input));
+
+const lineFor = (
+  later: ScannedCall,
+  lookup: Lookup,
+  matchers: readonly RegExp[],
+): string | null => {
+  for (const each of matchers) {
+    const line = lineIn(shownFor(later, lookup).output, each);
+
+    if (line !== null) {
+      return line;
+    }
+  }
+
+  return null;
+};
+
+const fileNameOf = (path: string): string =>
+  path.slice(path.lastIndexOf('/') + 1);
 
 const ledTo = (later: ScannedCall, earlier: ScannedCall): boolean =>
   nonEmpty(earlier.pathsShown.trim()) &&
   later.askedMatchers.some((each) => each.test(earlier.pathsShown));
 
-const laterKeyOf = (call: TrailCall): string | null => {
-  const own = ownTargetsOf(call);
+const laterKeyOf = (later: ScannedCall): string | null => {
+  const { call } = later;
+  const own = firstOf(later.own);
 
-  if (own.length > 0) {
-    return own[0];
+  if (own !== undefined) {
+    return own;
   }
 
   const key = inputKeyOf({
@@ -247,23 +281,35 @@ const pairOf = (input: {
     if (
       index <= earlierAt ||
       !later.informs ||
-      later.call.journalStep <= earlier.call.journalStep ||
-      asksFor(later, lookup, matcher) ||
-      ledTo(later, earlier)
+      later.call.journalStep <= earlier.call.journalStep
     ) {
       continue;
     }
 
-    const line = lineIn(shownFor(later, lookup).output, matcher);
+    // Every path the output could name the read by ends with the file's name, so an output without it is passed over before any matcher runs, and the matchers only run on the few calls that show the lookup.
+    if (
+      lookup.kind === 'read' &&
+      !shownFor(later, lookup).output.includes(fileNameOf(lookup.target))
+    ) {
+      continue;
+    }
 
-    if (line !== null && nonEmpty(line)) {
+    const matchers = matchersFor(later, lookup, matcher);
+    const line = lineFor(later, lookup, matchers);
+
+    if (
+      line !== null &&
+      nonEmpty(line) &&
+      !asksFor(later, lookup, matchers) &&
+      !ledTo(later, earlier)
+    ) {
       return {
         lookupKind: lookup.kind,
-        lookupTool: toolOf(earlier.call),
+        lookupTool: lookup.tool,
         lookupTarget: lookup.target,
         lookupStep: earlier.call.journalStep,
         laterTool: toolOf(later.call),
-        laterKey: laterKeyOf(later.call),
+        laterKey: laterKeyOf(later),
         laterStep: later.call.journalStep,
         calls: index - earlierAt,
         cost: costBetween(
@@ -282,14 +328,16 @@ const pairOf = (input: {
 export const wastedLookupsOf = (attempt: TrailAttempt): WastedLookups => {
   const root = attempt.calls.filter((each) => each.subagentId === null);
   const changeAt = root.findIndex(changesFiles);
-  const calls = (changeAt === -1 ? root : root.slice(0, changeAt)).map(scanned);
+  const calls = lookupsAlong(
+    changeAt === -1 ? root : root.slice(0, changeAt),
+  ).map(scanned);
   const seen = new Set<string>();
   const pairs: WastedLookup[] = [];
   let droppedPairs = 0;
 
   for (const [earlierAt, earlier] of calls.entries()) {
     for (const lookup of earlier.lookups) {
-      const key = earlyReadKeyOf({ ...lookup, tool: toolOf(earlier.call) });
+      const key = earlyReadKeyOf(lookup);
       const matcher = matcherOf(lookup);
 
       if (seen.has(key) || matcher === null) {

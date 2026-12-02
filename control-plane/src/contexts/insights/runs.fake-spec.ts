@@ -149,6 +149,7 @@ export const usageOf = (
     changedLines: change.changedLines ?? 0,
     contextTokens: 1_000,
     contextWindow: null,
+    contextOverflowed: false,
     harnessCost: change.amount === undefined ? 0.5 : change.amount,
     harnessCurrency: change.currency === undefined ? 'USD' : change.currency,
     metered: change.metered ?? MeteredSpend.NONE,

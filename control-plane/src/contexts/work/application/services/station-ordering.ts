@@ -1,3 +1,4 @@
+import type { WorkspaceConnectionsPort } from '@github/application/ports/workspace-connections.port';
 import type { RunSpecShape } from '@runs/application/contracts/run-spec.contract';
 import type {
   HarnessLaunchPort,
@@ -87,6 +88,7 @@ export class StationOrdering {
     private readonly profiles: StationProfilesPort,
     private readonly hash: ContentHashPort,
     private readonly bound: BoundSecretsPort,
+    private readonly connections: WorkspaceConnectionsPort,
   ) {}
 
   ordered(
@@ -131,6 +133,9 @@ export class StationOrdering {
         line,
         profiles.map((each) => readying.profile(each)),
       ),
+      connectedToGitHub:
+        at.checkouts.length === 0 ||
+        (await this.connections.isConnected(line.workspaceId)),
     });
 
     if (!order) {

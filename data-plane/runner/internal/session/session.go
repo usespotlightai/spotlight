@@ -173,8 +173,9 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, fmt.Errorf("clear an earlier run's outcome: %w", err))
 	}
 
+	var serving *gitproxy.Serving
 	if len(run.Spec.Checkouts) > 0 {
-		serving, err := gitproxy.Serve(opts.ControlPlane, opts.Token, run.ID, space.Dir, replays(run), opts.Transport)
+		serving, err = gitproxy.Serve(opts.ControlPlane, opts.Token, run.ID, space.Dir, replays(run), opts.Transport)
 		if err != nil {
 			return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
 		}
@@ -193,9 +194,23 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 	}
 
 	// Prepare as the runner, before the handover, so the agent finds nothing that prepare keeps.
-	checkoutNotes, err := opts.prepare(ctx, space.Dir, run, journal)
+	past, err := pastOf(run, serving)
 	if err != nil {
 		return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
+	}
+	if past != nil {
+		defer func() {
+			_ = serving.Close()
+			_ = os.RemoveAll(past.Root)
+		}()
+	}
+
+	checkoutNotes, err := opts.prepare(ctx, space.Dir, run, journal, past)
+	if err != nil {
+		return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
+	}
+	if replays(run) {
+		serving.Freeze()
 	}
 
 	bases := markBases(ctx, space.Dir, run.Spec.Checkouts, log)
@@ -529,6 +544,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		escalated: &escalated,
 		handOver: func(ctx context.Context) {
 			checkBranches(ctx, space.Dir, run.Spec.Checkouts, journal)
+			opts.journalDiff(ctx, run, space.Dir, journal, log)
 			opts.generateStacks(ctx, run, space.Dir, bases, log)
 		},
 		heartbeat: opts.heartbeat(),
@@ -1008,7 +1024,25 @@ func (p *progress) note(trigger Trigger, log *slog.Logger) {
 	}
 }
 
-func (o Options) prepare(ctx context.Context, dir string, run protocol.Run, journal *journalWriter) ([]string, error) {
+// pastOf has a replay fetch from and push to a local copy of its remotes as they were when the replayed run started.
+func pastOf(run protocol.Run, serving *gitproxy.Serving) (*prepare.Past, error) {
+	if !replays(run) || serving == nil {
+		return nil, nil
+	}
+
+	root, err := os.MkdirTemp("", "spotlight-past-remotes-")
+	if err != nil {
+		return nil, fmt.Errorf("make room for the replay's remotes: %w", err)
+	}
+
+	past := &prepare.Past{Root: root, Via: serving.Remote, Serve: serving.ServeLocally}
+	if run.Spec.Replay.AsOf != nil {
+		past.At = *run.Spec.Replay.AsOf
+	}
+	return past, nil
+}
+
+func (o Options) prepare(ctx context.Context, dir string, run protocol.Run, journal *journalWriter, past *prepare.Past) ([]string, error) {
 	if len(run.Spec.Checkouts) == 0 {
 		return nil, nil
 	}
@@ -1018,6 +1052,8 @@ func (o Options) prepare(ctx context.Context, dir string, run protocol.Run, jour
 		Dir:     dir,
 		Mirrors: o.Mirrors,
 		Author:  o.Author,
+		Frozen:  replays(run),
+		Past:    past,
 	})
 	output := prepared.Output
 	if err != nil {

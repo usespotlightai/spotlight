@@ -4,6 +4,7 @@ import {
   HARNESS_CONNECTED,
   STEP_ENDED,
   STEP_STARTED,
+  WORKING_COPY_DIFF,
 } from '@runs/domain/value-objects/journal-entry-type';
 import { Money } from '@runs/domain/value-objects/money.vo';
 import { encodedFacts } from '@runs/infrastructure/journal/control-plane-facts';
@@ -309,13 +310,54 @@ describe('JournalBuilder', () => {
     expect(builder.steps()[0]?.detail).toBe('total 0');
   });
 
-  it('keeps only as much of an answer as anyone would read', () => {
+  it('keeps only as much of an answer as anyone would read, with its end, where tests say how they went', () => {
     const builder = read(
       tool({ id: 'b2', title: 'Terminal' }),
-      printed('b2', 'x'.repeat(9_000)),
+      printed('b2', `${'x\n'.repeat(4_500)}Tests: 177 passed`),
     );
+    const detail = builder.steps()[0]?.detail ?? '';
 
-    expect(builder.steps()[0]?.detail).toHaveLength(4_000);
+    expect(detail.length).toBeLessThanOrEqual(4_000);
+    expect(detail).toMatch(/^x\n/);
+    expect(detail).toMatch(/lines omitted …\n[\s\S]*Tests: 177 passed$/);
+  });
+
+  it('keeps the latest diff of the working copy the runner journalled', () => {
+    const diffed = {
+      checkouts: [
+        { path: 'api', diff: '@@ -1 +1 @@\n-a\n+b', changedLines: 2 },
+      ],
+    };
+
+    expect(
+      read(
+        event(WORKING_COPY_DIFF, { checkouts: [] }),
+        event(WORKING_COPY_DIFF, diffed),
+      ).workingCopyDiff(),
+    ).toEqual(diffed.checkouts);
+    expect(read().workingCopyDiff()).toBeNull();
+  });
+
+  it('drops an earlier diff of the working copy once a later one failed or cannot be read', () => {
+    const diffed = {
+      checkouts: [{ path: 'api', diff: '', changedLines: 0 }],
+    };
+
+    expect(
+      read(
+        event(WORKING_COPY_DIFF, diffed),
+        event(WORKING_COPY_DIFF, {
+          checkouts: null,
+          failed: 'could not diff api',
+        }),
+      ).workingCopyDiff(),
+    ).toBeNull();
+    expect(
+      read(
+        event(WORKING_COPY_DIFF, diffed),
+        event(WORKING_COPY_DIFF, { checkouts: [{ path: 'api' }] }),
+      ).workingCopyDiff(),
+    ).toBeNull();
   });
 
   it('keeps the locations a tool touched, down to the line', () => {
@@ -519,6 +561,61 @@ describe('JournalBuilder', () => {
     expect(checked(encoded({ enforced: 'yes' }))).toBeNull();
     expect(checked(null)).toBeNull();
     expect(new JournalBuilder().egressEnforcement()).toBeNull();
+  });
+
+  it('knows the context overflowed when a turn failed with the harness saying the prompt is too long', () => {
+    const builder = read(
+      event('context.changed', { used: 145_948, size: 200_000 }),
+      event('turn.ended', {
+        turn: 1,
+        stop: 'failed',
+        reason: 'error',
+        error: 'Internal error: Prompt is too long',
+      }),
+    );
+
+    expect(builder.contextOverflowed()).toBe(true);
+    expect(builder.spent()).toMatchObject({ used: 145_948, size: 200_000 });
+  });
+
+  it('does not take another failure, or a turn that ended, for an overflow', () => {
+    expect(
+      read(
+        event('turn.ended', {
+          turn: 1,
+          stop: 'failed',
+          error: 'API Error: 529 Overloaded',
+        }),
+      ).contextOverflowed(),
+    ).toBe(false);
+    expect(
+      read(
+        event('turn.ended', {
+          turn: 1,
+          stop: 'ended',
+          error: 'Prompt is too long',
+        }),
+      ).contextOverflowed(),
+    ).toBe(false);
+    expect(
+      read(
+        event('turn.ended', { turn: 1, stop: 'failed' }),
+      ).contextOverflowed(),
+    ).toBe(false);
+  });
+
+  it('keeps a subagent overflow to the subagent', () => {
+    const builder = read(
+      event('child.changed', { child: 'child_1', title: 'Explore' }),
+      event('turn.ended', {
+        session: 'child_1',
+        turn: 1,
+        stop: 'failed',
+        error: 'Prompt is too long',
+      }),
+    );
+
+    expect(builder.contextOverflowed()).toBe(false);
   });
 
   it('knows no tokens where no turn reported any', () => {

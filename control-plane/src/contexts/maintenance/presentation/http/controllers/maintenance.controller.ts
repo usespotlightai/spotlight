@@ -6,12 +6,14 @@ import {
 import type {
   LineMaintenanceDto,
   PatternDetailDto,
+  PatternMatchDto,
   PatternTaskDraftDto,
 } from '@maintenance/application/dto/maintenance.dto';
 import { ListLinePatternsQuery } from '@maintenance/application/queries/list-line-patterns.query';
 import { ReadPatternTaskDraftQuery } from '@maintenance/application/queries/read-pattern-task-draft.query';
 import { ReadPatternQuery } from '@maintenance/application/queries/read-pattern.query';
 import { ReadTaskMaintenanceQuery } from '@maintenance/application/queries/read-task-maintenance.query';
+import { SearchTeamPatternsQuery } from '@maintenance/application/queries/search-team-patterns.query';
 import { FilePatternRequestDto } from '@maintenance/presentation/http/dto/file-pattern.request.dto';
 import {
   PATTERN_DETAIL_SCHEMA,
@@ -20,6 +22,7 @@ import {
   PatternFromUsageDetailResponseDto,
   patternDetailToResponse,
   LineMaintenanceResponseDto,
+  PatternMatchResponseDto,
   PatternTaskDraftResponseDto,
   TaskMaintenanceResponseDto,
 } from '@maintenance/presentation/http/dto/maintenance.response.dto';
@@ -32,6 +35,7 @@ import {
   HttpStatus,
   Param,
   Post,
+  Query,
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
@@ -43,6 +47,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
@@ -112,6 +117,32 @@ export class MaintenanceController {
         new ListLinePatternsQuery(teamId, lineId, user.id),
       ),
     );
+  }
+
+  @Get('maintenance/patterns')
+  @ApiOperation({
+    operationId: 'searchTeamPatterns',
+    summary:
+      'The patterns of the team whose summary holds each word of the search, the latest seen first. At most 10',
+  })
+  @ApiQuery({
+    name: 'search',
+    required: true,
+    type: String,
+    description: 'The words, in any case. At most 200 characters',
+  })
+  @ApiOkResponse({ type: PatternMatchResponseDto, isArray: true })
+  async search(
+    @Param('teamId') teamId: string,
+    @Query('search') search: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<PatternMatchResponseDto[]> {
+    const matches = await this.queryBus.execute<
+      SearchTeamPatternsQuery,
+      PatternMatchDto[]
+    >(new SearchTeamPatternsQuery(teamId, user.id, search ?? ''));
+
+    return matches.map((each) => new PatternMatchResponseDto(each));
   }
 
   @Get('maintenance/patterns/:patternId')

@@ -145,6 +145,24 @@ describe('RunSpec', () => {
     );
   });
 
+  it('keeps the agent commands its briefing needs, for the runner to check its CLI has', () => {
+    expect(
+      RunSpec.of(parts({ agentCommands: ['maintenance check'] })).value
+        .agentCommands,
+    ).toEqual(['maintenance check']);
+    expect(
+      RunSpec.of(parts({ agentCommands: [] })).value.agentCommands,
+    ).toBeUndefined();
+  });
+
+  it('names agent commands only by their words', () => {
+    for (const named of ['', 'rm -rf /', 'Maintenance', 'maintenance  check']) {
+      expect(() => RunSpec.of(parts({ agentCommands: [named] }))).toThrow(
+        InvalidRunSpecError,
+      );
+    }
+  });
+
   it('carries on its conversation only once there is one', () => {
     const afresh = RunSpec.of(parts());
     const continuing = RunSpec.of(parts({ resume: { sessionId: 's_1' } }));

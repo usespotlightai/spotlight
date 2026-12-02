@@ -18,6 +18,8 @@ export const PATTERN_ID = 'pattern_null_check';
 
 export const FIXING_PATTERN_ID = 'pattern_retry_after';
 
+export const REVERTED_PATTERN_ID = 'pattern_test_timeout';
+
 export const USAGE_PATTERN_ID = 'pattern_build_cost';
 
 const UNUSED_SKILL_PATTERN_ID = 'pattern_build_unused_skill';
@@ -29,6 +31,9 @@ export const HAND_OFF_PATTERN_ID = 'pattern_review_bounce';
 export const CHECKS_PATTERN_ID = 'pattern_build_checks';
 
 export const TOOL_CALL_PATTERN_ID = 'pattern_build_tool_call';
+
+// A fix that changed a skill in the code repository, while Terraform applies the station config from another branch: the runs still call bash.
+export const UNAPPLIED_FIX_PATTERN_ID = 'pattern_build_bash_name';
 
 export const RETRY_LOOP_PATTERN_ID = 'pattern_build_retry_loop';
 
@@ -72,6 +77,9 @@ const pattern = (
   lastSeenAt: hoursAgo(5),
   surfacedAt: hoursAgo(5),
   fixingSince: null,
+  searchEnd: null,
+  configFix: null,
+  fixRevert: null,
   dismissedUntil: null,
   route: null,
   filesTo: FILES_TO[over.type],
@@ -104,6 +112,9 @@ const usagePattern = (
   lastSeenAt: hoursAgo(2),
   surfacedAt: hoursAgo(1),
   fixingSince: null,
+  searchEnd: null,
+  configFix: null,
+  fixRevert: null,
   dismissedUntil: null,
   route: null,
   filesTo: 'search',
@@ -166,6 +177,44 @@ const seed = (): Record<string, PatternRecord> => ({
         source: 'message',
         text: 'Same as last time: the retry count is optional.',
         at: hoursAgo(5),
+      }),
+    ],
+  },
+  [REVERTED_PATTERN_ID]: {
+    pattern: pattern({
+      id: REVERTED_PATTERN_ID,
+      key: 'tests-time-out-under-load',
+      summary: 'Integration tests time out under load',
+      type: 'codebase',
+      state: 'surfaced',
+      seen: 4,
+      tasks: 2,
+      surfacedAt: hoursAgo(3),
+      fixRevert: {
+        at: hoursAgo(3),
+        pullRequest: 'https://github.com/acme/api/pull/162',
+        number: 162,
+        fix: 'https://github.com/acme/api/pull/155',
+        fixNumber: 155,
+        reason:
+          'Raising the default timeout to 30 s for every test hides slow tests instead of fixing them. The two slow tests already have their own timeouts.',
+      },
+    }),
+    corrections: [
+      correction({
+        id: 'correction_timeout_1',
+        taskId: 'task_checkout',
+        source: 'review-comment',
+        text: 'This integration test times out at the 5 s default under load.',
+        repository: 'acme/api',
+        at: daysAgo(4),
+      }),
+      correction({
+        id: 'correction_timeout_2',
+        taskId: 'task_rate_limits',
+        source: 'message',
+        text: 'The rate limit test timed out again on CI.',
+        at: daysAgo(2),
       }),
     ],
   },
@@ -260,16 +309,22 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_build_costly',
             beganAt: hoursAgo(3),
             note: '$3.10, accepted',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_retry',
             beganAt: hoursAgo(5),
             note: '$1.42, accepted',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_docs',
             beganAt: hoursAgo(9),
             note: '$0.97, accepted',
+            output: null,
+            failedTests: [],
           },
         ],
       },
@@ -300,11 +355,15 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_build_costly',
             beganAt: hoursAgo(3),
             note: 'Accepted, did not read our-migrations',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_retry',
             beganAt: hoursAgo(7),
             note: 'Not accepted, did not read our-migrations',
+            output: null,
+            failedTests: [],
           },
         ],
       },
@@ -338,11 +397,15 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_build_costly',
             beganAt: hoursAgo(3),
             note: '97% of a 200k token context window, accepted',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_retry',
             beganAt: hoursAgo(7),
             note: '91% of a 200k token context window, not accepted',
+            output: null,
+            failedTests: [],
           },
         ],
       },
@@ -378,16 +441,22 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_review_migration',
             beganAt: hoursAgo(11),
             note: '“The migration is missing, so the new column never ships.”',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_review_tests',
             beganAt: hoursAgo(15),
-            note: '“No tests for the new endpoint.”',
+            note: '“## Review: send back **No tests for the new endpoint.** Add one for `POST /retries`…”',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_review_billing',
             beganAt: hoursAgo(19),
             note: 'Sent back with no reason given',
+            output: null,
+            failedTests: [],
           },
         ],
       },
@@ -410,13 +479,18 @@ const seed = (): Record<string, PatternRecord> => ({
       tasks: 4,
       finding: {
         proposal:
-          'Make the agents pass npm test before they hand over their work',
+          'Find out why the same tests fail on different tasks, and fix the tests or the code they test: test/db-owner.test.ts > incident owner columns > migrates an old-schema db, and is idempotent. Tests that fail on work that does not touch them often depend on time, order or machine load',
         facts: [
           { label: 'Check', value: 'npm test' },
           { label: 'Repository', value: 'acme/api' },
           {
             label: 'Failed after hand-over',
             value: '5 runs on 4 tasks in 14 days',
+          },
+          {
+            label: 'Failed tests',
+            value:
+              'test/db-owner.test.ts > incident owner columns > migrates an old-schema db, and is idempotent (on 3 tasks)',
           },
           {
             label: 'Tasks',
@@ -428,12 +502,27 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_build_webhooks',
             beganAt: hoursAgo(23),
-            note: 'Failed after hand-over on Nov 28',
+            note: 'Failed after hand-over',
+            output: [
+              'FAIL test/db-owner.test.ts > incident owner columns > migrates an old-schema db, and is idempotent',
+              'TestTimeoutError: Test timed out in 5000ms.',
+              '❯ test/db-owner.test.ts:92:3',
+              'Tests 1 failed | 763 passed (764)',
+            ].join('\n'),
+            failedTests: [
+              'test/db-owner.test.ts > incident owner columns > migrates an old-schema db, and is idempotent',
+            ],
           },
           {
             runId: 'run_build_billing',
             beganAt: hoursAgo(27),
-            note: 'Failed after hand-over on Nov 26',
+            note: 'Failed after hand-over. The output Spotlight keeps does not show the failure: it keeps only the end of the output',
+            output: [
+              '✓ src/contrast.test.ts (3 tests) 81ms',
+              'Test Files 12 passed (12)',
+              'Tests 284 passed (284)',
+            ].join('\n'),
+            failedTests: [],
           },
         ],
       },
@@ -487,14 +576,54 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_build_webhooks',
             beganAt: hoursAgo(31),
-            note: 'Failed on Nov 28, then 17 more steps and $0.62',
+            note: 'Failed, then 17 more steps and $0.62',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_billing',
             beganAt: hoursAgo(80),
-            note: 'Failed on Nov 26, then 11 more steps and $0.41',
+            note: 'Failed, then 11 more steps and $0.41',
+            output: null,
+            failedTests: [],
           },
         ],
+      },
+    }),
+    corrections: [],
+  },
+  [UNAPPLIED_FIX_PATTERN_ID]: {
+    pattern: usagePattern({
+      id: UNAPPLIED_FIX_PATTERN_ID,
+      key: `usage:failing-tool-call:${BUILD_STATION_ID}:["bash",null,"No such tool available: bash"]`,
+      summary:
+        'Implementation runs fail bash on 6 tasks in 14 days: No such tool available: bash. Tool names are case-sensitive',
+      type: 'codebase',
+      detector: 'failing-tool-call',
+      filesTo: 'task',
+      stationId: BUILD_STATION_ID,
+      state: 'surfaced',
+      rank: 2,
+      seen: 6,
+      tasks: 6,
+      surfacedAt: hoursAgo(3),
+      configFix: { mergedAt: daysAgo(4), unappliedAt: hoursAgo(3) },
+      finding: {
+        proposal:
+          'Fix what makes bash fail in the runs: the tool config, a setup step, or how the repository says to use it',
+        facts: [
+          { label: 'Tool', value: 'bash' },
+          {
+            label: 'Error',
+            value:
+              'No such tool available: bash. Tool names are case-sensitive',
+          },
+          {
+            label: 'Failed calls',
+            value: '8 in 6 runs on 6 tasks in 14 days',
+          },
+        ],
+        examples: [],
       },
     }),
     corrections: [],
@@ -546,12 +675,16 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_build_webhooks',
             beganAt: hoursAgo(31),
-            note: 'Called gh run view 7 times in a row on Nov 28, 10 calls in 2 loops and $0.37',
+            note: 'Called gh run view 7 times in a row, 10 calls in 2 loops and $0.37',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_billing',
             beganAt: hoursAgo(80),
-            note: 'Called gh run view 4 times in a row on Nov 26, 4 calls in 1 loop and $0.18',
+            note: 'Called gh run view 4 times in a row, 4 calls in 1 loop and $0.18',
+            output: null,
+            failedTests: [],
           },
         ],
       },
@@ -600,11 +733,15 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_build_billing',
             beganAt: hoursAgo(20),
             note: 'Read src/billing/invoices.ts, Grep "chargeCustomer" and docs/billing.md in 16 calls and $0.24 before its first change',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_webhooks',
             beganAt: hoursAgo(52),
             note: 'Read src/billing/invoices.ts and docs/billing.md in 11 calls and $0.17 before its first change',
+            output: null,
+            failedTests: [],
           },
         ],
       },
@@ -649,11 +786,15 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_build_billing',
             beganAt: hoursAgo(20),
             note: 'Searched Grep "chargeCustomer" at step 6, then Read docs/billing.md named it at step 17, after 11 calls and $0.13',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_webhooks',
             beganAt: hoursAgo(52),
             note: 'Searched Grep "chargeCustomer" at step 3, then Read docs/billing.md named it at step 10, after 7 calls and $0.08',
+            output: null,
+            failedTests: [],
           },
         ],
       },
@@ -681,11 +822,11 @@ const seed = (): Record<string, PatternRecord> => ({
             value: 'M-41: Leave billing-retries alone while billing is being…',
           },
           {
-            label: 'Accepted when briefed with it',
+            label: 'Accepted with no correction when briefed with it',
             value: '4 of 20 runs (20%)',
           },
           {
-            label: 'Accepted without it',
+            label: 'Accepted with no correction without it',
             value: '28 of 37 runs since it was approved (76%)',
           },
           { label: 'Difference', value: '56 points lower' },
@@ -698,16 +839,22 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_retries_2',
             beganAt: hoursAgo(2),
             note: 'Not accepted, briefed with it',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_retry',
             beganAt: hoursAgo(5),
             note: 'Not accepted, briefed with it',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_docs',
             beganAt: hoursAgo(9),
             note: 'Not accepted, briefed with it',
+            output: null,
+            failedTests: [],
           },
         ],
       },
@@ -757,16 +904,22 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_build_webhooks',
             beganAt: hoursAgo(31),
             note: 'Setup took 4m 2s of 5m 10s, 78%',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_billing',
             beganAt: hoursAgo(80),
             note: 'Setup took 3m 48s of 6m 1s, 63%',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_settings',
             beganAt: hoursAgo(102),
             note: 'Setup took 3m 30s of 5m 2s, 70%',
+            output: null,
+            failedTests: [],
           },
         ],
       },
@@ -790,6 +943,7 @@ export const lineMaintenanceOf = (
     .filter((each) => each.lineId === lineId);
 
   const needsStation = lineId === INCIDENTS_ID;
+  const noRunsBefore = lineId === INCIDENTS_ID;
 
   return {
     lineId,
@@ -806,7 +960,9 @@ export const lineMaintenanceOf = (
       unpriced: 0,
       estimated: 0,
     },
-    correctionRate: { before: 0.31, after: 0.18, verdict: 'better' },
+    correctionRate: noRunsBefore
+      ? { before: null, after: 0.02, verdict: 'insufficient' }
+      : { before: 0.31, after: 0.18, verdict: 'better' },
     measures: {
       filed: patterns.filter((each) => each.route !== null).length,
       dismissed: patterns.filter((each) => each.state === 'dismissed').length,

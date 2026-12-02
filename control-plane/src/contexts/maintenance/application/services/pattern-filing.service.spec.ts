@@ -104,6 +104,7 @@ const filing = (pattern: Pattern) => {
       needsStation: false,
       station: BUILD,
       stations: [BUILD, REVIEW],
+      source: null,
     }),
   });
   const work = partial<WorkPort>({
@@ -184,6 +185,7 @@ const CHECKS_LINE: MaintainedLine = {
   needsStation: false,
   station: BUILD,
   stations: [BUILD],
+  source: null,
 };
 
 let made = 0;
@@ -276,6 +278,7 @@ describe('filing a pattern of checks that fail after hand-over', () => {
       lineId: CHECKS_LINE.id,
       stationId: BUILD.id,
       filedBy: UserId.of('user_1'),
+      agentCommands: [],
       title:
         'Stop handing over work that fails its check: Implementation hands over work that fails npm test in acme/api, on 3 tasks in 14 days',
     });
@@ -355,6 +358,7 @@ describe('filing a pattern of checks that fail after hand-over', () => {
         title: 'Fix the migration tests that time out',
         description: 'Give the two migration tests a longer timeout.',
         filedBy: UserId.of('user_1'),
+        agentCommands: [],
       },
     ]);
     expect(after.state).toBe('filed');

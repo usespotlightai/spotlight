@@ -183,8 +183,9 @@ export const groupOfItem = (
   return part ? groupOf(partsOfTask(entries, part.taskId)) : null;
 };
 
+// The list leaves out what only an opened item shows, as the API does.
 type ListedRow =
-  | Omit<ShownGroup, 'notes' | 'folded'>
+  | Omit<ShownGroup, 'briefing' | 'notes' | 'folded'>
   | ReturnType<typeof shown>;
 
 export const listed = (
@@ -214,7 +215,9 @@ export const listed = (
     )
     .map(shown);
   const rows: ListedRow[] = [
-    ...groups.map(({ notes: _notes, folded: _folded, ...row }) => row),
+    ...groups.map(
+      ({ briefing: _briefing, notes: _notes, folded: _folded, ...row }) => row,
+    ),
     ...others,
   ];
 

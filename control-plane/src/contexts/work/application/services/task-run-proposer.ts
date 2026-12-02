@@ -15,6 +15,7 @@ import { UnknownStationError } from '@work/domain/exceptions/unknown-station.err
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { TaskProposalSetRepository } from '@work/domain/repositories/task-proposal-set.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { ProposalList } from '@work/domain/services/proposal-list';
 import { proposalPlacementWithin } from '@work/domain/services/proposal-placement-within';
 import { PROPOSE_TASK } from '@work/domain/value-objects/built-in-tools';
 
@@ -91,7 +92,7 @@ export class TaskRunProposer {
     });
 
     return {
-      number: proposed.proposals.length,
+      ...ProposalList.answered(proposed.proposals, request.replaces),
       blockedByTasks,
       next: 'A person decides whether to create it. Carry on and hand over as usual, and do not wait for it.',
     };

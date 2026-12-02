@@ -1,8 +1,11 @@
 import { SearchX } from 'lucide-react';
-import type { ReactNode } from 'react';
 
 import { CorrectionList } from '@/components/features/maintenance/CorrectionList';
-import { PatternDecision } from '@/components/features/maintenance/PatternDecision';
+import {
+  PatternDecision,
+  type PatternExternalLink,
+  type PatternLink,
+} from '@/components/features/maintenance/PatternDecision';
 import { PatternFacts } from '@/components/features/maintenance/PatternFacts';
 import { PatternSkeleton } from '@/components/features/maintenance/PatternSkeleton';
 import { UsageFindingDetails } from '@/components/features/maintenance/UsageFindingDetails';
@@ -18,7 +21,8 @@ type PatternReviewProps = {
   teamId: string;
   patternId: string;
   titled?: boolean;
-  children?: ReactNode;
+  link?: PatternLink;
+  externalLink?: PatternExternalLink | null;
 };
 
 export function PatternReview({
@@ -26,7 +30,8 @@ export function PatternReview({
   teamId,
   patternId,
   titled = false,
-  children,
+  link,
+  externalLink = null,
 }: PatternReviewProps) {
   const found = usePattern(teamId, patternId);
   const decide = useDecidePattern();
@@ -93,9 +98,9 @@ export function PatternReview({
             task,
           })
         }
-      >
-        {children}
-      </PatternDecision>
+        link={link}
+        externalLink={externalLink}
+      />
 
       {detail.source === 'usage' ? (
         <UsageFindingDetails

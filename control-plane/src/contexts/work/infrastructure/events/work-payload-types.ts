@@ -70,6 +70,7 @@ import { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
 import { TaskRunEnded } from '@work/domain/events/task-run-ended.event';
 import { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
+import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
 import { ToolUsed } from '@work/domain/events/tool-used.event';
 import { Anchor } from '@work/domain/value-objects/anchor.vo';
@@ -105,6 +106,7 @@ import { DiffSide } from '@work/domain/value-objects/diff-side.vo';
 import { DispatchEnding } from '@work/domain/value-objects/dispatch-ending.vo';
 import { DispatchOrder } from '@work/domain/value-objects/dispatch-order.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
+import { GitHubNotConnected } from '@work/domain/value-objects/github-not-connected.vo';
 import { HandoverOption } from '@work/domain/value-objects/handover-option.vo';
 import { Handover } from '@work/domain/value-objects/handover.vo';
 import { HarnessCatalogue } from '@work/domain/value-objects/harness-catalogue.vo';
@@ -139,6 +141,7 @@ import {
 } from '@work/domain/value-objects/proposal-origin.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
+import { PullRequestChecks } from '@work/domain/value-objects/pull-request-checks.vo';
 import { PullRequestTitle } from '@work/domain/value-objects/pull-request-title.vo';
 import { PushedHead } from '@work/domain/value-objects/pushed-head.vo';
 import { Reaction } from '@work/domain/value-objects/reaction.vo';
@@ -167,7 +170,6 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
-import { TaskSearch } from '@work/domain/value-objects/task-search.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
@@ -215,6 +217,7 @@ export const WORK_PAYLOAD_TYPES = [
   HarnessPermission,
   ProfileMissing,
   RepositoriesMissing,
+  GitHubNotConnected,
   SecretAwaitingValue,
   SecretSandboxNotAllowed,
   HandoverOption,
@@ -226,6 +229,7 @@ export const WORK_PAYLOAD_TYPES = [
   NoteMove,
   ReviewedPullRequest,
   OwnedPullRequest,
+  PullRequestChecks,
   PushedHead,
   PullRequestTitle,
   CiSetup,
@@ -255,7 +259,6 @@ export const WORK_PAYLOAD_TYPES = [
   TaskRank,
   TaskOrigin,
   TaskRevision,
-  TaskSearch,
   TaskTitle,
   TeamMembers,
   TeamStanding,
@@ -327,6 +330,7 @@ export const WORK_PAYLOAD_TYPES = [
   TaskNotesAcknowledged,
   TaskRunEnded,
   TaskSessionKept,
+  TaskStartedOver,
   TaskDraftSent,
   TaskMarkReleased,
   TaskApprovalReturned,

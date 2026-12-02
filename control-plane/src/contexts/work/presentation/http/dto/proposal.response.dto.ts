@@ -77,6 +77,15 @@ export class ProposalResponseDto {
   })
   readonly blockedByTasks: readonly ProposalBlockerResponseDto[];
 
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 9,
+    description:
+      'The later proposal that replaced it, by the position of its message in a chat or by its number on a task. Null unless it is replaced, and for a proposal replaced before Spotlight kept this',
+  })
+  readonly replacedBy: number | null;
+
   constructor(
     lineId: string,
     lineName: string | null,
@@ -91,6 +100,7 @@ export class ProposalResponseDto {
     taskId: string | null,
     blockedBy: readonly number[],
     blockedByTasks: readonly ProposalBlockerResponseDto[],
+    replacedBy: number | null,
   ) {
     this.lineId = lineId;
     this.lineName = lineName;
@@ -105,5 +115,6 @@ export class ProposalResponseDto {
     this.taskId = taskId;
     this.blockedBy = blockedBy;
     this.blockedByTasks = blockedByTasks;
+    this.replacedBy = replacedBy;
   }
 }

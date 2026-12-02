@@ -1,16 +1,29 @@
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 
 import { FilePatternDialog } from '@/components/features/maintenance/FilePatternDialog';
+import { PatternFailedFix } from '@/components/features/maintenance/PatternFailedFix';
 import { DisabledReasonTooltip } from '@/components/shared/DisabledReasonTooltip';
 import { Button } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button-link';
 import {
   type Pattern,
   fileLabelOf,
+  failedFixOf,
   filesTask,
   type PatternDecision as Decision,
   type PatternTaskEdit,
   waitsForTeam,
 } from '@/lib/maintenance';
+
+export type PatternLink = {
+  to: string;
+  label: string;
+};
+
+export type PatternExternalLink = {
+  url: string;
+  label: string;
+};
 
 type PatternDecisionProps = {
   teamId: string;
@@ -19,7 +32,10 @@ type PatternDecisionProps = {
   pending: boolean;
   onDecide: (decision: Decision) => void;
   onFileTask: (task: PatternTaskEdit) => Promise<unknown>;
-  children?: ReactNode;
+  // A link beside the decision, as a notice gives it. The notice then says why a search ended, or why the fix was reverted, in its own points.
+  link?: PatternLink;
+  // A link out of Spotlight that the notice gives, such as the revert of the pattern's fix.
+  externalLink?: PatternExternalLink | null;
 };
 
 export function PatternDecision({
@@ -29,12 +45,15 @@ export function PatternDecision({
   pending,
   onDecide,
   onFileTask,
-  children,
+  link,
+  externalLink = null,
 }: PatternDecisionProps) {
   const [previewing, setPreviewing] = useState(false);
   const waits = waitsForTeam(pattern);
+  // One primary action: filing, while the pattern waits and its last search or fix did not just fail; else the link.
+  const filesFirst = waits && !failedFixOf(pattern);
 
-  if (!waits && children === undefined) {
+  if (!waits && link === undefined) {
     return null;
   }
 
@@ -43,43 +62,91 @@ export function PatternDecision({
     setPreviewing(false);
   };
 
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      {waits && (
-        <>
-          <DisabledReasonTooltip reason={blocked}>
-            {(describedBy) => (
-              <Button
-                variant="default"
-                disabled={pending || blocked !== null}
-                aria-describedby={describedBy}
-                onClick={() =>
-                  filesTask(pattern) ? setPreviewing(true) : onDecide('file')
-                }
-              >
-                {fileLabelOf(pattern)}
-              </Button>
-            )}
-          </DisabledReasonTooltip>
-          <Button
-            variant="outline"
-            disabled={pending}
-            onClick={() => onDecide('dismiss')}
-          >
-            Dismiss
-          </Button>
-          {filesTask(pattern) && (
-            <FilePatternDialog
-              teamId={teamId}
-              patternId={pattern.id}
-              open={previewing}
-              onOpenChange={setPreviewing}
-              onFile={fileTask}
-            />
-          )}
-        </>
+  const file = (
+    <DisabledReasonTooltip reason={blocked}>
+      {(describedBy) => (
+        <Button
+          variant={filesFirst ? 'default' : 'outline'}
+          disabled={pending || blocked !== null}
+          aria-describedby={describedBy}
+          onClick={() =>
+            filesTask(pattern) ? setPreviewing(true) : onDecide('file')
+          }
+        >
+          {fileLabelOf(pattern)}
+        </Button>
       )}
-      {children}
+    </DisabledReasonTooltip>
+  );
+  const dismiss = (
+    <Button
+      variant="outline"
+      disabled={pending}
+      onClick={() => onDecide('dismiss')}
+    >
+      Dismiss
+    </Button>
+  );
+  const linked = link && (
+    <PatternLinks
+      link={link}
+      externalLink={externalLink}
+      primary={!filesFirst}
+    />
+  );
+
+  return (
+    <div className="flex flex-col gap-3">
+      <PatternFailedFix pattern={pattern} linked={link !== undefined} />
+      <div className="flex flex-wrap items-center gap-2">
+        {filesFirst ? (
+          <>
+            {file}
+            {dismiss}
+            {linked}
+          </>
+        ) : (
+          <>
+            {linked}
+            {waits && (
+              <>
+                {dismiss}
+                {file}
+              </>
+            )}
+          </>
+        )}
+      </div>
+      {waits && filesTask(pattern) && (
+        <FilePatternDialog
+          teamId={teamId}
+          patternId={pattern.id}
+          open={previewing}
+          onOpenChange={setPreviewing}
+          onFile={fileTask}
+        />
+      )}
     </div>
+  );
+}
+
+type PatternLinksProps = {
+  link: PatternLink;
+  externalLink: PatternExternalLink | null;
+  primary: boolean;
+};
+
+function PatternLinks({ link, externalLink, primary }: PatternLinksProps) {
+  return (
+    <>
+      <ButtonLink variant={primary ? 'default' : 'outline'} to={link.to}>
+        {link.label}
+      </ButtonLink>
+      {externalLink && (
+        <ButtonLink variant="outline" href={externalLink.url}>
+          {externalLink.label}
+        </ButtonLink>
+      )}
+    </>
   );
 }

@@ -5,6 +5,7 @@ import { OutputLegend } from '@/components/features/insights/OutputLegend';
 import { OVERVIEW_LAYOUT } from '@/components/features/insights/overview-layout';
 import { NestedTableSkeleton } from '@/components/shared/nested-table/NestedTableSkeleton';
 import { ChartSkeleton } from '@/components/shared/skeleton/ChartSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import {
   OUTPUT_NOTE,
   STATIONS_WORTH_IMPROVING_HEADINGS,
@@ -24,11 +25,7 @@ const TILES: readonly TileBones[] = [
 
 export function OverviewSkeleton() {
   return (
-    <div
-      role="status"
-      aria-label="Loading the overview"
-      className={OVERVIEW_LAYOUT}
-    >
+    <LoadingStatus label="Loading the overview" className={OVERVIEW_LAYOUT}>
       <InsightsTilesSkeleton label="Headline numbers" tiles={TILES} />
 
       <InsightsCardSkeleton
@@ -57,6 +54,6 @@ export function OverviewSkeleton() {
           rowClassName="py-2.5"
         />
       </InsightsCardSkeleton>
-    </div>
+    </LoadingStatus>
   );
 }

@@ -334,6 +334,9 @@ describe('agent chats in the inbox, read from the database (e2e)', () => {
       'replaced',
       'open',
     ]);
+    expect(
+      stored.proposals.map((each) => each.proposal.replacedBy?.value ?? null),
+    ).toEqual([stored.proposals[1]?.proposal.position.value, null]);
     expect(chatEntry(await open(viewer), chat)).toMatchObject({
       openProposals: 1,
     });

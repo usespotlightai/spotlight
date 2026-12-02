@@ -41,9 +41,10 @@ const forOf = (row: DispatchRow): DispatchedFor => {
     };
   }
 
-  if (row.kind === 'trial' && nonEmpty(row.stationId)) {
+  if (row.kind === 'trial' && nonEmpty(row.taskId) && nonEmpty(row.stationId)) {
     return {
       kind: 'trial',
+      taskId: TaskId.of(row.taskId),
       stationId: StationId.of(row.stationId),
       asOf: row.asOf,
       repositories: (row.trialRepositories ?? []).map((each) =>

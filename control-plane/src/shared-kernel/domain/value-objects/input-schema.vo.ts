@@ -446,10 +446,7 @@ export class InputSchema {
       case 'object':
         return parsedJson(trimmed) ?? value;
       case 'array':
-        return (
-          parsedJson(trimmed) ??
-          (this.problemWith([value]) === null ? [value] : value)
-        );
+        return this.listFrom(value, parsedJson(trimmed));
       case 'null':
         return trimmed === 'null' ? null : value;
       case 'string':
@@ -464,6 +461,28 @@ export class InputSchema {
           : value;
       }
     }
+  }
+
+  // Text from a command line: a JSON list, that list with each item coerced (as [1] for a list of text), or one item.
+  private listFrom(text: string, parsed: JsonValue | undefined): unknown {
+    const items = isJsonObject(this.written.items)
+      ? new InputSchema(this.written.items)
+      : null;
+    const candidates: unknown[] = [
+      parsed,
+      ...(isJsonArray(parsed) && items
+        ? [parsed.map((each) => items.coerce(each))]
+        : []),
+      [items ? items.coerce(text) : text],
+    ];
+
+    return (
+      candidates.find(
+        (each) => each !== undefined && this.problemWith(each) === null,
+      ) ??
+      parsed ??
+      text
+    );
   }
 
   problemWith(value: unknown): InputProblem | null {

@@ -67,4 +67,28 @@ describe('the journals of a task', () => {
     );
     expect(journal).not.toHaveBeenCalledWith('run_1');
   });
+
+  it('says when a journal shown after the first ones could not be loaded', async () => {
+    const journal = vi.fn(async (runId: string) => {
+      if (runId === 'run_2') {
+        throw new Error('unreachable');
+      }
+      return [journalOf(runId)];
+    });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const { result } = renderHook(() => useRunJournals(sourceOf(journal), []), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+
+    await waitFor(() => expect(result.current.isPending).toBe(false));
+    expect(result.current.someLost).toBe(false);
+    act(() => result.current.demand.want(['run_2']));
+
+    await waitFor(() => expect(result.current.someLost).toBe(true));
+    expect(result.current.data?.map((each) => each.runId)).toEqual(['run_3']);
+  });
 });

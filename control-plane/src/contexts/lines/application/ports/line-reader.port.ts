@@ -58,6 +58,7 @@ export interface StationSummary {
   readonly skills: readonly string[];
   readonly tools: readonly string[];
   readonly passesTo: readonly string[];
+  readonly ends: boolean;
 }
 
 interface ReactionSummary {

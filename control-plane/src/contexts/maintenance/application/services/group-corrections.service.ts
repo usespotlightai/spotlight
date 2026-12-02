@@ -1,6 +1,8 @@
 import type {
   CorrectionGrouperPort,
   GroupedCorrection,
+  PatternExample,
+  SameMistake,
 } from '@maintenance/application/ports/correction-grouper.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
@@ -13,6 +15,7 @@ import type { CorrectionRepository } from '@maintenance/domain/repositories/corr
 import type { GroupingSpendRepository } from '@maintenance/domain/repositories/grouping-spend.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
+import { patternAbsorptionOf } from '@maintenance/domain/services/pattern-absorption';
 import {
   type CorrectionClassification,
   NOT_A_PATTERN,
@@ -27,9 +30,14 @@ import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.p
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { JobLoop } from '@shared-kernel/application/services/job-loop';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 const MAX_GROUPINGS_AT_ONCE = 1;
+
+const MAX_EXAMPLES = 3;
+
+const MAX_EXAMPLE_TEXT = 600;
 
 const placeOf = (correction: Correction): string | null => {
   const place = correction.place;
@@ -54,6 +62,39 @@ const groupedOf = (correction: Correction): GroupedCorrection => ({
     ? { before: correction.pair.before, after: correction.pair.after }
     : null,
 });
+
+const exampleOf = (correction: Correction): PatternExample => ({
+  source: correction.source,
+  text:
+    correction.text !== null && correction.text.length > MAX_EXAMPLE_TEXT
+      ? `${correction.text.slice(0, MAX_EXAMPLE_TEXT)} …`
+      : correction.text,
+  place: placeOf(correction),
+});
+
+const latestOf = (pattern: Pattern) =>
+  [...pattern.members]
+    .sort((a, b) => b.at.getTime() - a.at.getTime())
+    .slice(0, MAX_EXAMPLES);
+
+const keptKeyOf = (
+  absorbedInto: ReadonlyMap<string, string>,
+  key: string,
+): string => {
+  let kept = key;
+
+  for (let step = 0; step <= absorbedInto.size; step += 1) {
+    const next = absorbedInto.get(kept);
+
+    if (next === undefined) {
+      return kept;
+    }
+
+    kept = next;
+  }
+
+  return kept;
+};
 
 export class GroupCorrections implements PendingJobsPort {
   readonly name = 'Correction grouping';
@@ -196,11 +237,7 @@ export class GroupCorrections implements PendingJobsPort {
         basedOnRun: open[open.length - 1].runId,
         taskTitle: task.title,
         corrections: open.map(groupedOf),
-        patterns: known.map((each) => ({
-          key: each.key,
-          summary: each.summary,
-          type: each.type,
-        })),
+        patterns: await this.knownWithExamples(known),
       });
     });
 
@@ -233,22 +270,102 @@ export class GroupCorrections implements PendingJobsPort {
         throw new TaskGroupingVersionConflictError();
       }
 
+      const absorbedInto = await this.absorbedSameMistakes(
+        grouping.lineId,
+        answer.sameMistakes,
+        now,
+        line.enabled,
+      );
+
       for (const correction of open) {
         const classification =
           answer.classifications.get(correction.id.value) ?? NOT_A_PATTERN;
 
         await this.corrections.save(correction.classifiedAs(classification));
-        await this.joined(correction, classification, line.enabled);
+        await this.joined(
+          correction,
+          classification,
+          line.enabled,
+          absorbedInto,
+        );
       }
     });
 
     return grouping.grouped(answer.charge);
   }
 
+  private async knownWithExamples(known: readonly Pattern[]) {
+    const ids = known.flatMap((each) =>
+      latestOf(each).map((member) => member.correctionId),
+    );
+    const found = ids.length === 0 ? [] : await this.corrections.find(ids);
+    const byId = new Map(found.map((each) => [each.id.value, each]));
+
+    return known.map((each) => ({
+      key: each.key,
+      summary: each.summary,
+      type: each.type,
+      examples: latestOf(each).flatMap((member) => {
+        const example = byId.get(member.correctionId.value);
+
+        return example ? [exampleOf(example)] : [];
+      }),
+    }));
+  }
+
+  private async absorbedSameMistakes(
+    lineId: LineId,
+    sameMistakes: readonly SameMistake[],
+    now: Date,
+    surfaces: boolean,
+  ): Promise<ReadonlyMap<string, string>> {
+    const absorbedInto = new Map<string, string>();
+
+    for (const each of sameMistakes) {
+      const named = await this.patterns.withKey(
+        lineId,
+        'corrections',
+        keptKeyOf(absorbedInto, each.key),
+      );
+      const into = await this.patterns.withKey(
+        lineId,
+        'corrections',
+        keptKeyOf(absorbedInto, each.into),
+      );
+      const absorption =
+        named && into ? patternAbsorptionOf(named, into) : null;
+
+      if (!absorption) {
+        this.logger.info(
+          { lineId: lineId.value, key: each.key, into: each.into },
+          'Correction grouping: did not absorb a pattern named as the same mistake',
+        );
+        continue;
+      }
+
+      await this.patterns.save(
+        absorption.kept.absorbed(absorption.absorbed, now, surfaces),
+      );
+      await this.patterns.save(absorption.absorbed.withdrawn());
+      absorbedInto.set(absorption.absorbed.key, absorption.kept.key);
+      this.logger.info(
+        {
+          lineId: lineId.value,
+          absorbed: absorption.absorbed.key,
+          into: absorption.kept.key,
+        },
+        'Correction grouping: absorbed a pattern into one that names the same mistake',
+      );
+    }
+
+    return absorbedInto;
+  }
+
   private async joined(
     correction: Correction,
     classification: CorrectionClassification,
     surfaces: boolean,
+    absorbedInto: ReadonlyMap<string, string>,
   ): Promise<void> {
     if (classification.verdict !== 'pattern') {
       return;
@@ -260,33 +377,44 @@ export class GroupCorrections implements PendingJobsPort {
       stationId: correction.stationId,
       at: correction.at,
     };
-    const found = await this.patterns.withKey(
-      correction.lineId,
-      'corrections',
-      classification.key,
-    );
+    const joinedKeys = new Set<string>();
 
-    if (!found) {
-      await this.patterns.add(
-        Pattern.ofCorrection({
-          id: PatternId.of(this.ids.generate()),
-          workspaceId: correction.workspaceId,
-          teamId: correction.teamId,
-          lineId: correction.lineId,
-          key: classification.key,
-          summary: classification.summary,
-          type: classification.type,
-          member,
-          surfaces,
-        }),
+    for (const named of classification.patterns) {
+      const key = keptKeyOf(absorbedInto, named.key);
+
+      if (joinedKeys.has(key)) {
+        continue;
+      }
+
+      joinedKeys.add(key);
+      const found = await this.patterns.withKey(
+        correction.lineId,
+        'corrections',
+        key,
       );
-      return;
-    }
 
-    const joined = found.joined(member, surfaces);
+      if (!found) {
+        await this.patterns.add(
+          Pattern.ofCorrection({
+            id: PatternId.of(this.ids.generate()),
+            workspaceId: correction.workspaceId,
+            teamId: correction.teamId,
+            lineId: correction.lineId,
+            key,
+            summary: named.summary,
+            type: named.type,
+            member,
+            surfaces,
+          }),
+        );
+        continue;
+      }
 
-    if (joined !== found) {
-      await this.patterns.save(joined);
+      const joined = found.joined(member, surfaces);
+
+      if (joined !== found) {
+        await this.patterns.save(joined);
+      }
     }
   }
 }

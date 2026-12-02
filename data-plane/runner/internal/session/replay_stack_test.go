@@ -3,6 +3,7 @@ package session_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -40,6 +41,28 @@ func inRepository(t *testing.T, dir string, args ...string) string {
 type servedRepository struct {
 	url    string
 	commit string
+	work   string
+	bare   string
+}
+
+func (s servedRepository) merge(t *testing.T, name string, at time.Time) string {
+	t.Helper()
+
+	if err := os.WriteFile(filepath.Join(s.work, name), []byte(name+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	inRepository(t, s.work, "add", ".")
+	date := at.UTC().Format(time.RFC3339)
+	committing := exec.Command("git", "-C", s.work, "commit", "--quiet", "--message", name, "--date", date)
+	committing.Env = append(os.Environ(), "GIT_COMMITTER_DATE="+date,
+		"GIT_AUTHOR_NAME=Someone", "GIT_AUTHOR_EMAIL=someone@example.com",
+		"GIT_COMMITTER_NAME=Someone", "GIT_COMMITTER_EMAIL=someone@example.com")
+	if output, err := committing.CombinedOutput(); err != nil {
+		t.Fatalf("commit %s: %v\n%s", name, err, output)
+	}
+	commit := inRepository(t, s.work, "rev-parse", "HEAD")
+	inRepository(t, s.work, "push", "--quiet", s.bare, "HEAD:refs/heads/main")
+	return commit
 }
 
 func servingGit(t *testing.T, runID string) servedRepository {
@@ -88,7 +111,7 @@ func servingGit(t *testing.T, runID string) servedRepository {
 	}))
 	t.Cleanup(server.Close)
 
-	return servedRepository{url: server.URL, commit: commit}
+	return servedRepository{url: server.URL, commit: commit, work: work, bare: bare}
 }
 
 func TestAReplayHandsOverItsChangeBeforeItEndsFromABaseItsCheckCanFetch(t *testing.T) {
@@ -212,5 +235,142 @@ func TestAStoppedTaskRunHandsOverNoChange(t *testing.T) {
 	}
 	if len(written.generated) != 0 {
 		t.Errorf("generated %d stacks for a stopped run", len(written.generated))
+	}
+}
+
+func fetchingAgent(t *testing.T) string {
+	return harness(t, `try {
+		execSync("git -C api fetch --quiet origin", { stdio: "pipe" });
+		output = "fetched";
+	} catch (error) {
+		output = String(error.stderr);
+	}`, "end_turn")
+}
+
+func TestAReplaysAgentFetchesAndPushesItsRemoteAsItWasWhenTheReplayedRunStarted(t *testing.T) {
+	served := servingGit(t, "run_1")
+	started := time.Now().Add(time.Hour)
+	mergedBefore := served.merge(t, "before.md", started.Add(-30*time.Minute))
+	served.merge(t, "after.md", started.Add(time.Hour))
+	written := &journal{}
+
+	err := session.Execute(context.Background(), protocol.Run{
+		ID: "run_1",
+		Spec: protocol.Spec{
+			Command: protocol.Command{Executable: harness(t, `
+				const run = (c) => execSync(c, { cwd: "api", stdio: "pipe" }).toString().trim();
+				run("git fetch --quiet origin");
+				const main = run("git rev-parse origin/main");
+				run("git -c user.name=A -c user.email=a@example.com commit --quiet --allow-empty -m replayed");
+				run("git push --quiet origin HEAD:refs/heads/task");
+				output = main + " " + run("git ls-remote origin refs/heads/task").split("\t")[0] + " " + run("git rev-parse HEAD");`,
+				"end_turn")},
+			Resume:    protocol.Resume{Key: "replay-run_1"},
+			Checkouts: []protocol.Checkout{{Remote: "spotlight:repository", Path: "api", Ref: served.commit}},
+			Replay: &protocol.Replay{
+				Checkouts: []protocol.CheckoutHead{{Path: "api", Commit: served.commit}},
+				AsOf:      &started,
+			},
+		},
+	}, session.Options{
+		Workspace:    t.TempDir(),
+		Journal:      written,
+		Log:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+		ControlPlane: served.url,
+		Token:        "runner-token",
+	})
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+
+	seen := strings.Fields(agentOutput(t, written))
+	if len(seen) != 3 {
+		t.Fatalf("the replay's agent said %q, want origin/main, the pushed branch and HEAD", agentOutput(t, written))
+	}
+	if seen[0] != mergedBefore {
+		t.Errorf("origin/main is %s, want what was merged before the replayed run started, %s", seen[0], mergedBefore)
+	}
+	if seen[1] != seen[2] {
+		t.Errorf("the remote's task branch is %s, want the pushed %s", seen[1], seen[2])
+	}
+	if refs := inRepository(t, served.bare, "for-each-ref", "--format=%(refname)"); strings.Contains(refs, "refs/heads/task") {
+		t.Errorf("the replay's push reached the real remote: %s", refs)
+	}
+}
+
+func TestATaskRunsAgentStillFetches(t *testing.T) {
+	served := servingGit(t, "run_1")
+	written := &journal{}
+
+	err := session.Execute(context.Background(), protocol.Run{
+		ID: "run_1",
+		Spec: protocol.Spec{
+			Command:   protocol.Command{Executable: fetchingAgent(t)},
+			Resume:    protocol.Resume{Key: "task-1"},
+			Checkouts: []protocol.Checkout{{Remote: "spotlight:repository", Path: "api", Ref: served.commit}},
+		},
+	}, session.Options{
+		Workspace:    t.TempDir(),
+		Journal:      written,
+		Log:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+		ControlPlane: served.url,
+		Token:        "runner-token",
+	})
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+
+	if got := agentOutput(t, written); got != "fetched" {
+		t.Errorf("the task run's agent could not fetch: %q", got)
+	}
+}
+
+func TestARunJournalsWhatItsWorkingCopyChangedWithoutAnEditTool(t *testing.T) {
+	served := servingGit(t, "run_1")
+	written := &journal{}
+
+	err := session.Execute(context.Background(), protocol.Run{
+		ID: "run_1",
+		Spec: protocol.Spec{
+			Command: protocol.Command{Executable: harness(t,
+				`require("node:fs").writeFileSync("api/queue.js", "drain()\n"); output = "drained";`, "end_turn")},
+			Resume:    protocol.Resume{Key: "task-1"},
+			Checkouts: []protocol.Checkout{{Remote: "spotlight:repository", Path: "api", Ref: served.commit}},
+		},
+	}, session.Options{
+		Workspace:    t.TempDir(),
+		Journal:      written,
+		Log:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+		ControlPlane: served.url,
+		Token:        "runner-token",
+	})
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+
+	var diffs []protocol.WorkingCopyDiff
+	for _, event := range written.events {
+		if event.Type != protocol.EventWorkingCopyDiff {
+			continue
+		}
+		var diffed protocol.WorkingCopyDiff
+		if err := json.Unmarshal(event.Data, &diffed); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		diffs = append(diffs, diffed)
+	}
+
+	if len(diffs) != 1 || len(diffs[0].Checkouts) != 1 {
+		t.Fatalf("journalled %+v, want one diff of the one checkout", diffs)
+	}
+	checkout := diffs[0].Checkouts[0]
+	if checkout.Path != "api" || checkout.ChangedLines != 2 || checkout.Cut {
+		t.Errorf("journalled %+v, want api with 2 changed lines", checkout)
+	}
+	if !strings.Contains(checkout.Diff, "-stall()\n+drain()") {
+		t.Errorf("journalled %q, want the change", checkout.Diff)
+	}
+	if len(written.generated) != 0 {
+		t.Errorf("generated %d stacks for a station without diffs", len(written.generated))
 	}
 }

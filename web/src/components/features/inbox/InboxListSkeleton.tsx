@@ -1,4 +1,5 @@
 import { InboxRowSkeleton } from '@/components/features/inbox/InboxRowSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { Disclosure } from '@/components/shell/layout/Disclosure';
 import { DisclosureRow } from '@/components/shell/layout/DisclosureRow';
@@ -46,17 +47,13 @@ export function InboxListSkeleton({
   resolved,
 }: InboxListSkeletonProps) {
   return (
-    <div
-      role="status"
-      aria-label="Loading the inbox"
-      className="flex flex-1 flex-col"
-    >
+    <LoadingStatus label="Loading the inbox" className="flex flex-1 flex-col">
       <SectionSkeleton label="Open" section={open} />
 
       <div className="mt-auto pt-4">
         <SectionSkeleton label="Running" section={running} />
         <SectionSkeleton label="Resolved" section={resolved} />
       </div>
-    </div>
+    </LoadingStatus>
   );
 }

@@ -1,6 +1,7 @@
 import { mapPage, type Page } from '@shared-kernel/application/dto/page.dto';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
+import { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -15,7 +16,6 @@ import type {
 import { blockerTeamsSeen } from '@work/application/services/blocker-teams';
 import { messageReadingOf } from '@work/application/services/message-reading';
 import type { WorkAccess } from '@work/application/services/work-access.service';
-import { TaskSearch } from '@work/domain/value-objects/task-search.vo';
 
 export class ListTasksHandler implements QueryHandlerPort<
   ListTasksQuery,
@@ -41,7 +41,8 @@ export class ListTasksHandler implements QueryHandlerPort<
         return null;
       }
 
-      const search = query.search === null ? null : TaskSearch.of(query.search);
+      const search =
+        query.search === null ? null : SearchWords.of(query.search);
       const found = await this.tasks.listForTeam(
         teamId,
         query.state === 'board'

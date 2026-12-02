@@ -20,4 +20,6 @@ export interface OpenTaskReaderPort {
     current: TaskId | null,
     limit: number,
   ): Promise<readonly OpenTaskReading[]>;
+
+  find(taskId: TaskId): Promise<OpenTaskReading | null>;
 }

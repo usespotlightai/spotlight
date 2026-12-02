@@ -47,6 +47,7 @@ const note = (failure: InboxNote['failure']): InboxNote => ({
   failure,
   connection: null,
   resumption: null,
+  move: null,
   suggestsClosing: false,
 });
 
@@ -82,7 +83,6 @@ const item = (failure: InboxItemSummary['failure']): InboxItemSummary => ({
   runId: null,
   stoppableByYou: false,
   unread: true,
-  briefing: null,
   failure,
   lastNote: note(failure),
   conversationId: 'task_1:0',
@@ -259,6 +259,12 @@ describe('ListInboxHandler', () => {
   it('hands back nothing where the workspace is not visible', async () => {
     await expect(handle(reader([]), access(null))).resolves.toBeNull();
   });
+
+  it('leaves the briefing out of the list, which never shows it (QA R6-48)', async () => {
+    const found = await handle(reader([item(null)]));
+
+    expect(found?.items[0]).not.toHaveProperty('briefing');
+  });
 });
 
 describe('ReadInboxItemHandler', () => {
@@ -266,6 +272,7 @@ describe('ReadInboxItemHandler', () => {
     const inbox = reader([]);
     vi.mocked(inbox.item).mockResolvedValue({
       ...item(null),
+      briefing: 'Drain the queue.',
       notes: [note(null)],
       folded: [
         {
@@ -283,6 +290,7 @@ describe('ReadInboxItemHandler', () => {
       new ReadInboxItemQuery('acme', 'task_1:0', 'user_1'),
     );
 
+    expect(found?.briefing).toBe('Drain the queue.');
     expect(found?.notes.map((each) => each.at)).toEqual([
       '2026-09-26T09:15:00.000Z',
     ]);

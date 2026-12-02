@@ -19,10 +19,9 @@ export function useTrail(
   const location = useLocation();
   const carried: unknown = fieldOf(location.state, 'trail');
   const mine = base.slice(-own);
+  const kept = isTrail(carried) ? trimToPage(carried, location.pathname) : [];
   const ancestors =
-    isTrail(carried) && carried.length > 0
-      ? carried
-      : base.slice(0, Math.max(base.length - own, 0));
+    kept.length > 0 ? kept : base.slice(0, Math.max(base.length - own, 0));
 
   const here = `${location.pathname}${location.search}`;
   const forwardMine = mine.map((crumb, index) =>
@@ -36,6 +35,21 @@ export function useTrail(
     forward: collapse([...ancestors, ...forwardMine]),
   };
 }
+
+const pathOf = (to: string): string =>
+  (to.split(/[?#]/, 1)[0] ?? to).replace(/(?<=.)\/+$/, '');
+
+const trimToPage = (
+  carried: readonly BreadcrumbSegment[],
+  pathname: string,
+): BreadcrumbSegment[] => {
+  const page = pathOf(pathname);
+  const reached = carried.findIndex(
+    (crumb) => nonEmpty(crumb.to) && pathOf(crumb.to) === page,
+  );
+
+  return reached === -1 ? [...carried] : carried.slice(0, reached);
+};
 
 const collapse = (segments: BreadcrumbSegment[]): BreadcrumbSegment[] =>
   segments.filter(

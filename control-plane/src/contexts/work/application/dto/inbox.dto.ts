@@ -25,6 +25,7 @@ import {
 import { APPROVAL_STATUSES } from '@work/domain/value-objects/approval.vo';
 import { HOLD_ENDS } from '@work/domain/value-objects/hold-end';
 import { INBOX_REQUEST_FORMS } from '@work/domain/value-objects/inbox-request-form';
+import type { MoveMaker } from '@work/domain/value-objects/note-move.vo';
 import { NOTICE_FORMS } from '@work/domain/value-objects/notice-form';
 import type { Progress } from '@work/domain/value-objects/progress';
 import { VOICE_KINDS } from '@work/domain/value-objects/voice.vo';
@@ -111,6 +112,13 @@ interface InboxAuthorDto {
   readonly image: string | null;
 }
 
+export interface NoteMoveDto {
+  readonly station: string | null;
+  readonly by: MoveMaker;
+  readonly person: InboxAuthorDto | null;
+  readonly why: string | null;
+}
+
 export interface NoteDto {
   readonly position: number;
   readonly kind: string;
@@ -131,6 +139,7 @@ export interface NoteDto {
   readonly failure: InboxFailureDto | null;
   readonly connection: InboxConnectionDto | null;
   readonly resumption: NoteResumptionDto | null;
+  readonly move: NoteMoveDto | null;
   readonly suggestsClosing: boolean;
 }
 
@@ -171,7 +180,6 @@ export interface InboxItemDto {
   readonly runId: string | null;
   readonly stoppableByYou: boolean;
   readonly unread: boolean;
-  readonly briefing: string | null;
   readonly failure: InboxFailureDto | null;
   readonly lastNote: NoteDto | null;
   readonly conversationId: string | null;
@@ -191,6 +199,7 @@ export interface FoldedVisitDto {
 }
 
 export interface InboxItemViewDto extends InboxItemDto {
+  readonly briefing: string | null;
   readonly notes: readonly NoteDto[];
   readonly folded: readonly FoldedVisitDto[];
 }

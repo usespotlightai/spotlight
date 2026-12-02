@@ -14,6 +14,7 @@ export interface ChangeAtStation {
 
 export interface ConfigChangeRuns {
   readonly before: readonly RunFact[];
+  readonly restored: readonly RunFact[];
   readonly after: readonly RunFact[];
   readonly superseded: boolean;
 }

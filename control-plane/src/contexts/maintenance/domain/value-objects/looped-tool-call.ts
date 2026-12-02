@@ -5,7 +5,6 @@ import type {
 import type { SpentCost } from '@maintenance/domain/value-objects/run-trail';
 
 export interface LoopedToolCall extends RunIdentity {
-  readonly loopedAt: Date;
   readonly tool: string;
   readonly command: string | null;
   readonly input: string | null;

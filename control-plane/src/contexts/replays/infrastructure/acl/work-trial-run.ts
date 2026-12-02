@@ -12,5 +12,6 @@ export class WorkTrialRun implements OrderedTrial {
     readonly checkouts: readonly TrialCheckout[],
     readonly fingerprint: StationFingerprint | null,
     readonly movesOnAfter: MovesOnWords,
+    readonly asOf: Date | null,
   ) {}
 }
