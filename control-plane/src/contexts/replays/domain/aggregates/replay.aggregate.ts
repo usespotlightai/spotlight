@@ -643,6 +643,20 @@ export class Replay extends EventRecorder {
     return this.state.entries;
   }
 
+  get endedWithNothingToCompare(): boolean {
+    return (
+      this.state.state === 'finished' &&
+      this.state.entries.every(
+        (each) =>
+          each.end === null ||
+          (each.end.result === 'failed' &&
+            each.tokens === null &&
+            each.judging === null &&
+            (each.checks === null || each.checks.state === 'absent')),
+      )
+    );
+  }
+
   get startedAt(): Date {
     return this.state.startedAt;
   }
