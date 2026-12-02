@@ -572,7 +572,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
       ]),
     );
     expect(surfaced.finding?.examples).toHaveLength(2);
-    expect(surfaced.finding?.examples[0]?.note).toMatch(/^Failed on /);
+    expect(surfaced.finding?.examples[0]?.note).toMatch(/^Failed, then /);
 
     const version = await versionOf(surfaced.id);
     await detection.sweep();
