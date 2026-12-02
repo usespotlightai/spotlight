@@ -4,6 +4,7 @@ import { MemberRow } from '@/components/features/members/MemberRow';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import type { useWorkspaceMembers } from '@/hooks/api/useWorkspaceMembers';
 import { MEMBER_SHOWS, type MemberShow, visibleMembers } from '@/lib/members';
 import { failed, loading } from '@/lib/query';
@@ -27,10 +28,12 @@ export function MembersList({ slug, members, show, action }: MembersListProps) {
       listLabel="Members"
     >
       {loading(members) && (
-        <li role="status" aria-label="Loading the members">
-          <IconRowSkeleton nameWidth="w-28" aboutWidth="w-56" />
-          <IconRowSkeleton nameWidth="w-24" aboutWidth="w-48" />
-          <IconRowSkeleton nameWidth="w-32" aboutWidth="w-52" />
+        <li>
+          <LoadingStatus label="Loading the members">
+            <IconRowSkeleton nameWidth="w-28" aboutWidth="w-56" />
+            <IconRowSkeleton nameWidth="w-24" aboutWidth="w-48" />
+            <IconRowSkeleton nameWidth="w-32" aboutWidth="w-52" />
+          </LoadingStatus>
         </li>
       )}
 

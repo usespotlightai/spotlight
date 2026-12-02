@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Skeleton } from '@/components/shared/skeleton/Skeleton';
 import { nonEmpty } from '@/lib/non-empty';
 import { cn } from '@/lib/utils';
@@ -26,9 +27,9 @@ export function SkeletonBlock({
   );
 
   return nonEmpty(label) ? (
-    <div role="status" aria-label={label} className={classes}>
+    <LoadingStatus label={label} className={classes}>
       {block}
-    </div>
+    </LoadingStatus>
   ) : (
     <div className={classes}>{block}</div>
   );

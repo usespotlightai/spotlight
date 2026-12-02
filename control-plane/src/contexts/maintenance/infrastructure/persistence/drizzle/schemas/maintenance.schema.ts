@@ -44,6 +44,12 @@ export interface CheckedCorrectionColumn {
   readonly pathsOmitted: number;
 }
 
+export interface PatternNamingColumn {
+  readonly key: string;
+  readonly summary: string;
+  readonly type: string;
+}
+
 export interface UsageFindingColumn {
   readonly subject: string | null;
   readonly proposal: string | null;
@@ -98,9 +104,7 @@ export const correction = pgTable(
     authorId: text('author_id'),
     at: timestamptz('at').notNull(),
     verdict: classificationVerdict('verdict'),
-    patternKey: text('pattern_key'),
-    patternSummary: text('pattern_summary'),
-    patternType: patternType('pattern_type'),
+    patterns: jsonb('patterns').$type<PatternNamingColumn[]>(),
     version: integer('version').notNull().default(0),
   },
   (table) => [
@@ -115,7 +119,7 @@ export const correction = pgTable(
     ),
     check(
       'correction_pattern_classified',
-      sql`(${table.verdict} = 'pattern') = (${table.patternKey} is not null)`,
+      sql`(${table.verdict} = 'pattern') = (${table.patterns} is not null)`,
     ),
   ],
 );

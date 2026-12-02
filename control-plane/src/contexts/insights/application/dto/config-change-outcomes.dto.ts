@@ -4,7 +4,9 @@ import { OUTCOME_WINDOW_RUNS } from '@insights/domain/services/change-outcome-ve
 import type {
   ChangeMeasure,
   ChangeVerdict,
+  OutcomeBaseline,
   OutcomeWindow,
+  UncomparedCause,
 } from '@insights/domain/value-objects/change-measure';
 
 export interface ChangeDifferenceDto {
@@ -19,6 +21,7 @@ export interface ChangeMeasureOutcomeDto {
   readonly after: number | null;
   readonly difference: ChangeDifferenceDto | null;
   readonly verdict: ChangeVerdict | null;
+  readonly uncompared: UncomparedCause | null;
   readonly currency: string | null;
   readonly runsBefore: number;
   readonly runsAfter: number;
@@ -36,6 +39,7 @@ export interface ConfigChangeOutcomeDto {
   readonly collected: number;
   readonly windowRuns: number;
   readonly closedAt: string | null;
+  readonly baseline: OutcomeBaseline | null;
   readonly measures: readonly ChangeMeasureOutcomeDto[];
 }
 
@@ -57,5 +61,6 @@ export const configChangeOutcomeDtoOf = (
   collected: outcome.collected,
   windowRuns: OUTCOME_WINDOW_RUNS,
   closedAt: outcome.closing?.at.toISOString() ?? null,
+  baseline: outcome.closing?.baseline ?? null,
   measures: outcome.closing?.measures ?? [],
 });

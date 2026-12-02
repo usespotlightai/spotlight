@@ -1,0 +1,363 @@
+import { randomUUID } from 'node:crypto';
+
+import type {
+  LinesPort,
+  MaintainedLine,
+} from '@maintenance/application/ports/lines.port';
+import type { PeoplePort } from '@maintenance/application/ports/people.port';
+import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
+import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
+import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
+import { Work } from '@maintenance/infrastructure/acl/work.adapter';
+import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { FiledTasksPort } from '@work/application/ports/filed-tasks.port';
+import type { WorkTaskLookupPort } from '@work/application/ports/work-task-lookup.port';
+import { DrizzleTaskHistory } from '@work/infrastructure/persistence/drizzle/readers/task-history.reader';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { openDatabase, type TestDatabase } from './support/database';
+import { insertRuns } from './support/ended-runs';
+import { silentLogger } from './support/logger';
+import { endingFor } from './support/run-ended';
+import { aDispatch, requestedByTask } from './support/runs';
+import * as schema from './support/schema';
+import { insertStations } from './support/stations';
+
+let database: TestDatabase;
+let db: DrizzleDatabase;
+let history: DrizzleTaskHistory;
+let work: Work;
+
+beforeAll(async () => {
+  database = await openDatabase('task_history_reader');
+  db = database.db;
+  history = new DrizzleTaskHistory(new DrizzleContext(db));
+  work = new Work(
+    history,
+    partial<WorkTaskLookupPort>({}),
+    partial<FiledTasksPort>({}),
+  );
+}, 60_000);
+
+afterAll(async () => {
+  await database.close();
+});
+
+const at = (minute: number): Date =>
+  new Date(`2026-11-20T10:${String(minute).padStart(2, '0')}:00.000Z`);
+
+type NoteRow = typeof schema.taskNote.$inferInsert;
+
+const taskOnLine = async () => {
+  const lineId = randomUUID();
+  const implementation = randomUUID();
+  const review = randomUUID();
+  const taskId = randomUUID();
+
+  await db.insert(schema.line).values({
+    id: lineId,
+    key: `delivery-${lineId}`,
+    workspaceId: 'ws_1',
+    teamId: 'team_1',
+    name: 'Delivery',
+  });
+  await insertStations(db, [
+    {
+      id: implementation,
+      key: 'implementation',
+      workspaceId: 'ws_1',
+      lineId,
+      name: 'Implementation',
+      position: 0,
+    },
+    {
+      id: review,
+      key: 'code-review',
+      workspaceId: 'ws_1',
+      lineId,
+      name: 'Code Review',
+      position: 1,
+    },
+  ]);
+  await db.insert(schema.task).values({
+    id: taskId,
+    branch: `feat/test-${taskId}`,
+    openedFrom: 'person',
+    workspaceId: 'ws_1',
+    stationId: implementation,
+    title: 'cli: channels list|add|remove',
+  });
+
+  const run = async (stationId: string, orderedAt: Date): Promise<string> => {
+    const id = randomUUID();
+    await insertRuns(db, {
+      id,
+      workspaceId: 'ws_1',
+      harness: 'dev',
+      ...requestedByTask(taskId, { teamId: 'team_1' }),
+      state: 'completed',
+      ...endingFor('completed'),
+      spec: {
+        command: { executable: 'sh', args: [] },
+        briefing: 'Add the channels commands.',
+        handover: { options: ['done'], noteLimit: 0 },
+        resume: {},
+      },
+      createdAt: orderedAt,
+    });
+    await db.insert(schema.dispatch).values(
+      aDispatch({
+        runId: id,
+        taskId,
+        stationId,
+        teamId: 'team_1',
+        orderedAt,
+      }),
+    );
+    return id;
+  };
+
+  let position = 0;
+  const note = (
+    row: Omit<NoteRow, 'taskId' | 'position' | 'station'>,
+  ): Promise<unknown> =>
+    db.insert(schema.taskNote).values({
+      taskId,
+      position: position++,
+      station: row.stationId === review ? 'Code Review' : 'Implementation',
+      ...row,
+    });
+
+  return { lineId, taskId, implementation, review, run, note };
+};
+
+// The sequence on tidepool's PR #157: a review that passes the work on, a failed check that moves the task back, a person's pull request comment, and a run that relays it back to Implementation.
+const relayedTask = async () => {
+  const { lineId, taskId, implementation, review, run, note } =
+    await taskOnLine();
+  const built = await run(implementation, at(1));
+  await note({
+    stationId: implementation,
+    body: 'Added the channels commands.',
+    at: at(3),
+    voice: 'station',
+    runId: built,
+    kind: 'passed',
+  });
+  const reviewed = await run(review, at(4));
+  await note({
+    stationId: review,
+    body: 'Sound; found nothing.',
+    at: at(6),
+    voice: 'station',
+    runId: reviewed,
+    kind: 'passed',
+  });
+  await note({
+    stationId: review,
+    body: 'Moved to Implementation. Failed: infra-gate.',
+    at: at(7),
+    voice: 'world',
+    source: 'github',
+    kind: 'passed',
+  });
+  const asking = await run(implementation, at(8));
+  await note({
+    stationId: implementation,
+    body: 'The CI failure is outside this change. Re-run the checks.',
+    at: at(9),
+    voice: 'station',
+    runId: asking,
+    kind: 'asked',
+  });
+  await note({
+    stationId: implementation,
+    body: 'Moved to Code Review. The pull request was commented on.',
+    at: at(12),
+    voice: 'world',
+    source: 'github',
+    kind: 'passed',
+  });
+  await note({
+    stationId: review,
+    body: 'cli/src/commands/channels.ts:73 With no channels, say how to add one.',
+    at: at(13),
+    voice: 'world',
+    source: 'github',
+    kind: 'message',
+  });
+  const relaying = await run(review, at(14));
+  await note({
+    stationId: review,
+    body: 'A comment on the pull request (#157) asks for a change at channels.ts:73.',
+    at: at(15),
+    voice: 'station',
+    runId: relaying,
+    kind: 'passed',
+  });
+
+  return {
+    lineId,
+    taskId: TaskId.of(taskId),
+    implementation,
+    review,
+    built,
+    reviewed,
+    asking,
+    relaying,
+  };
+};
+
+const sentBackTask = async () => {
+  const { lineId, taskId, implementation, review, run, note } =
+    await taskOnLine();
+  const built = await run(implementation, at(1));
+  await note({
+    stationId: implementation,
+    body: 'Added the search.',
+    at: at(4),
+    voice: 'station',
+    runId: built,
+    kind: 'passed',
+  });
+  const reviewed = await run(review, at(5));
+  await note({
+    stationId: review,
+    body: 'medium: the new endpoint has no tests.',
+    at: at(9),
+    voice: 'station',
+    runId: reviewed,
+    kind: 'passed',
+  });
+
+  return {
+    lineId,
+    taskId: TaskId.of(taskId),
+    implementation,
+    review,
+    built,
+    reviewed,
+  };
+};
+
+const recordingOver = (
+  lineId: string,
+  implementation: string,
+  review: string,
+) => {
+  const added: Correction[] = [];
+  const service = new RecordCorrections(
+    work,
+    partial<PeoplePort>({}),
+    partial<LinesPort>({
+      line: async () =>
+        partial<MaintainedLine>({
+          id: LineId.of(lineId),
+          stations: [
+            { id: StationId.of(implementation), name: 'Implementation' },
+            { id: StationId.of(review), name: 'Code Review' },
+          ],
+        }),
+    }),
+    partial<CorrectionRepository>({
+      withKey: async () => null,
+      add: async (correction) => {
+        added.push(correction);
+      },
+    }),
+    partial<TaskGroupingRepository>({ ofTask: async () => null }),
+    { generate: () => randomUUID() },
+    { inTransaction: (unit) => unit() },
+    silentLogger,
+  );
+
+  return { service, added };
+};
+
+describe('the history of a task', () => {
+  it('reads the handover note each run passed the task on with', async () => {
+    const { built, reviewed } = await sentBackTask();
+
+    expect(
+      await history.handoverNotes([
+        RunId.of(reviewed),
+        RunId.of(built),
+        RunId.of(randomUUID()),
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          runId: RunId.of(reviewed),
+          voice: 'station',
+          text: 'medium: the new endpoint has no tests.',
+        }),
+        expect.objectContaining({
+          runId: RunId.of(built),
+          text: 'Added the search.',
+        }),
+      ]),
+    );
+    expect(await history.handoverNotes([RunId.of(randomUUID())])).toEqual([]);
+    expect(await history.handoverNotes([])).toEqual([]);
+  });
+
+  it('says what each run was ordered on: a hand-over, or a request such as a pull request comment', async () => {
+    const { implementation, built, reviewed, asking, relaying } =
+      await relayedTask();
+
+    const triggers = await work.triggersOf(
+      [reviewed, asking, relaying].map((each) => RunId.of(each)),
+    );
+
+    expect(triggers.get(reviewed)).toEqual({
+      kind: 'hand-over',
+      runId: RunId.of(built),
+      stationId: StationId.of(implementation),
+    });
+    expect(triggers.get(asking)).toEqual({ kind: 'request' });
+    expect(triggers.get(relaying)).toEqual({ kind: 'request' });
+  });
+
+  it('records no agent review for a run that relays a pull request comment, though Implementation ran before it', async () => {
+    const { lineId, taskId, implementation, review, relaying } =
+      await relayedTask();
+    const { service, added } = recordingOver(lineId, implementation, review);
+
+    await service.passed({
+      taskId,
+      runId: RunId.of(relaying),
+      from: StationId.of(review),
+      to: StationId.of(implementation),
+      at: at(15),
+    });
+
+    expect(added).toEqual([]);
+  });
+
+  it('records an agent review of the run whose hand-over the review sends back', async () => {
+    const { lineId, taskId, implementation, review, built, reviewed } =
+      await sentBackTask();
+    const { service, added } = recordingOver(lineId, implementation, review);
+
+    await service.passed({
+      taskId,
+      runId: RunId.of(reviewed),
+      from: StationId.of(review),
+      to: StationId.of(implementation),
+      at: at(9),
+    });
+
+    expect(
+      added.map((each) => [each.source, each.runId.value, each.text]),
+    ).toEqual([
+      ['agent-review', built, 'medium: the new endpoint has no tests.'],
+    ]);
+  });
+});

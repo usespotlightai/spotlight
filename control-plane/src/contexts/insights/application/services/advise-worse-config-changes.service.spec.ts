@@ -36,6 +36,7 @@ const WORSE: readonly MeasureOutcome[] = CHANGE_MEASURES.map((measure) => ({
   difference: { estimate: 0.5, low: 0.2, high: 0.8 },
   verdict:
     measure === 'sent-back-or-held-rate' ? 'worse' : 'no-clear-difference',
+  uncompared: null,
   currency: measure === 'cost-per-accepted-run' ? 'USD' : null,
   runsBefore: 30,
   runsAfter: 10,
@@ -67,6 +68,7 @@ const outcomeAt = (
         ? {
             at: new Date(Date.UTC(2026, 10, day + 1, 12)),
             window: 'closed',
+            baseline: 'previous-config',
             measures: WORSE,
           }
         : null,

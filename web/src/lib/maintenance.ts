@@ -261,6 +261,7 @@ const SOURCES: Record<Correction['source'], string> = {
   'review-comment': 'Review comment',
   push: 'Push',
   revert: 'Revert',
+  'agent-review': 'Agent review',
 };
 
 export const sourceOf = (correction: Correction): string =>
@@ -294,21 +295,31 @@ export const checkOf = (correction: Correction): string | null =>
 
 export const correctedOn = dayOf;
 
-const rate = (value: number | null): string =>
-  value === null ? 'No runs' : value.toFixed(2);
+type CorrectionRateChange = CorrectionRateChangeResponseDto;
 
-const VERDICTS: Record<CorrectionRateChangeResponseDto['verdict'], string> = {
-  better: 'Fewer corrections',
-  worse: 'More corrections',
-  unchanged: 'No clear difference',
-  insufficient: 'Too few runs to compare',
+const COMPARED: Record<
+  CorrectionRateChange['verdict'],
+  (before: string) => string
+> = {
+  better: (before) => `Fewer corrections than the ${before} before`,
+  worse: (before) => `More corrections than the ${before} before`,
+  unchanged: (before) => `No clear difference from the ${before} before`,
+  insufficient: (before) => `Too few runs to compare with the ${before} before`,
 };
 
+const NOTHING_BEFORE = 'No runs before to compare with';
+
+const comparedWithBefore = ({
+  verdict,
+  before,
+}: CorrectionRateChange): string =>
+  before === null ? NOTHING_BEFORE : COMPARED[verdict](before.toFixed(2));
+
 export const rateChangeOf = (
-  change: CorrectionRateChangeResponseDto,
+  change: CorrectionRateChange,
 ): { value: string; detail: string } => ({
-  value: rate(change.after),
-  detail: `${VERDICTS[change.verdict]}, ${rate(change.before)} before`,
+  value: change.after === null ? 'No runs' : change.after.toFixed(2),
+  detail: comparedWithBefore(change),
 });
 
 export const fixOf = (pattern: Pattern): string | null => {
@@ -316,15 +327,34 @@ export const fixOf = (pattern: Pattern): string | null => {
     return null;
   }
 
-  const { verdict, after, before } = pattern.fix;
+  const since =
+    pattern.fix.after === null
+      ? 'No runs yet'
+      : `${pattern.fix.after.toFixed(2)} per run`;
 
-  return `${VERDICTS[verdict]}: ${rate(after)} per run, ${rate(before)} before`;
+  return `${since}. ${comparedWithBefore(pattern.fix)}.`;
 };
 
-export const historyCheckOf = (pattern: Pattern): string | null =>
-  pattern.source !== 'corrections' || pattern.historyCheck === null
-    ? null
-    : `${pattern.historyCheck.caught} caught, ${pattern.historyCheck.missed} missed, ${pattern.historyCheck.tooWide} too wide`;
+export const historyCheckOf = (pattern: Pattern): string | null => {
+  if (pattern.source !== 'corrections' || pattern.historyCheck === null) {
+    return null;
+  }
+
+  const { caught, missed, tooWide, notCheckable } = pattern.historyCheck;
+
+  if (caught + missed + tooWide === 0) {
+    const counted =
+      notCheckable === 0 ? '' : ` (${notCheckable} not checkable)`;
+
+    return `No correction could be checked${counted}. This does not show that the fix works.`;
+  }
+
+  const checked = `${caught} caught, ${missed} missed, ${tooWide} too wide`;
+
+  return notCheckable === 0
+    ? checked
+    : `${checked}, ${notCheckable} not checkable`;
+};
 
 export const closedOf = (line: LineMaintenance): string =>
   `${line.measures.closed} closed without a merge`;

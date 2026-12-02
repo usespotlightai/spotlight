@@ -7,6 +7,7 @@ import {
   TraceRowSkeleton,
 } from '@/components/features/trace/view/TraceRowSkeleton';
 import { TraceScale } from '@/components/features/trace/view/TraceScale';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { usePaneWidth } from '@/hooks/usePaneWidth';
@@ -36,9 +37,8 @@ export function TraceViewSkeleton() {
   };
 
   return (
-    <div
-      role="status"
-      aria-label="Loading the trace"
+    <LoadingStatus
+      label="Loading the trace"
       className="flex min-h-0 flex-1 flex-col"
     >
       <div className="@container/trace relative min-h-0 min-w-0 flex-1">
@@ -65,6 +65,6 @@ export function TraceViewSkeleton() {
           </ScrollArea>
         </div>
       </div>
-    </div>
+    </LoadingStatus>
   );
 }

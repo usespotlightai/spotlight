@@ -108,10 +108,13 @@ import { ListLinePatternsHandler } from '@maintenance/application/queries/handle
 import { ReadCheckCorrectionsHandler } from '@maintenance/application/queries/handlers/read-check-corrections.handler';
 import { ReadPatternHandler } from '@maintenance/application/queries/handlers/read-pattern.handler';
 import { ReadTaskMaintenanceHandler } from '@maintenance/application/queries/handlers/read-task-maintenance.handler';
+import { SearchTeamPatternsHandler } from '@maintenance/application/queries/handlers/search-team-patterns.handler';
 import { ListLinePatternsQuery } from '@maintenance/application/queries/list-line-patterns.query';
 import { ReadCheckCorrectionsQuery } from '@maintenance/application/queries/read-check-corrections.query';
 import { ReadPatternQuery } from '@maintenance/application/queries/read-pattern.query';
 import { ReadTaskMaintenanceQuery } from '@maintenance/application/queries/read-task-maintenance.query';
+import { SearchTeamPatternsQuery } from '@maintenance/application/queries/search-team-patterns.query';
+import { CatchUpRunDigests } from '@maintenance/application/services/catch-up-run-digests.service';
 import { CheckedRuns } from '@maintenance/application/services/checked-runs.service';
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
 import { DigestRuns } from '@maintenance/application/services/digest-runs.service';
@@ -368,6 +371,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       logger: LoggerPort,
       reports: ErrorReportsPort,
     ) => new DigestRuns(trails, digests, clock, logger, reports, DIGEST_SHAPE),
+  },
+  {
+    provide: CatchUpRunDigests,
+    inject: [DigestRuns, CLOCK, LOGGER],
+    useFactory: (digesting: DigestRuns, clock: ClockPort, logger: LoggerPort) =>
+      new CatchUpRunDigests(digesting, clock, logger),
   },
   {
     provide: PurgeRunDigests,
@@ -659,6 +668,10 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     PatternViews,
     CLOCK,
   ]),
+  ...bindQueryHandler(SearchTeamPatternsQuery, SearchTeamPatternsHandler, [
+    MaintenanceAccess,
+    PATTERNS,
+  ]),
   ...bindQueryHandler(ReadPatternQuery, ReadPatternHandler, [
     TeamPatterns,
     PatternViews,
@@ -676,6 +689,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   {
     provide: PendingJobWorker,
     inject: [
+      CatchUpRunDigests,
       GroupCorrections,
       FollowThrough,
       DetectUsagePatterns,
@@ -683,13 +697,17 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       LOGGER,
     ],
     useFactory: (
+      catchingUp: CatchUpRunDigests,
       grouping: GroupCorrections,
       following: FollowThrough,
       detecting: DetectUsagePatterns,
       purging: PurgeRunDigests,
       logger: LoggerPort,
     ) =>
-      new PendingJobWorker([grouping, following, detecting, purging], logger),
+      new PendingJobWorker(
+        [catchingUp, grouping, following, detecting, purging],
+        logger,
+      ),
   },
   {
     provide: MAINTENANCE_EVENTS,

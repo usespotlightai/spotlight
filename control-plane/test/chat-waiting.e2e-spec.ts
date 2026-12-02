@@ -7,6 +7,7 @@ import { present } from '@shared-kernel/domain/present.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -86,10 +87,12 @@ const proposedBy = (chat: Chat) => {
 };
 
 const waitingOf = async (viewer: string, chat: Chat) => {
-  const page = await reader.startedBy(TEAM, UserId.of(viewer), {
-    before: null,
-    limit: 20,
-  });
+  const page = await reader.startedBy(
+    TEAM,
+    UserId.of(viewer),
+    { before: null, limit: 20 },
+    null,
+  );
 
   return page.items.find((each) => each.id === chat.id.value);
 };
@@ -144,5 +147,39 @@ describe('agent chat summaries tell whether the chat waits for the person (e2e)'
     await chats.add(chat);
 
     expect((await reader.read(TEAM, chat.id))?.waitingForYou).toBe(true);
+  });
+});
+
+describe('searching a person’s chats (e2e)', () => {
+  it('finds the chats whose title holds each word, in any case, and only the person’s own', async () => {
+    const viewer = `user_${randomUUID()}`;
+    const retries = startedBy(viewer);
+    await chats.add(retries);
+    await chats.add(
+      Chat.start({
+        lines: [],
+        workspaceId: WorkspaceId.of(WORKSPACE),
+        teamId: TEAM,
+        startedBy: UserId.of(viewer),
+        harness: HarnessId.of('dev'),
+        body: ChatMessageBody.fromInput('Plan the billing export'),
+        now: START,
+        newId: () => randomUUID(),
+      }),
+    );
+    await chats.add(startedBy(`user_${randomUUID()}`));
+
+    const found = async (search: string, by = viewer) =>
+      (
+        await reader.startedBy(
+          TEAM,
+          UserId.of(by),
+          { before: null, limit: 20 },
+          SearchWords.of(search),
+        )
+      ).items.map((each) => each.id);
+
+    expect(await found('RETRIES fail')).toEqual([retries.id.value]);
+    expect(await found('retries billing')).toEqual([]);
   });
 });

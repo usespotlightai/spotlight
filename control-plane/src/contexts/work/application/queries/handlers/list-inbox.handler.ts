@@ -112,6 +112,7 @@ export class ReadInboxItemHandler implements QueryHandlerPort<
       return (
         found && {
           ...itemDtoOf(found),
+          briefing: found.briefing,
           notes: found.notes.map(NoteMapper.toDto),
           folded: found.folded.map(NoteMapper.foldedToDto),
         }

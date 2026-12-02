@@ -22,6 +22,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
@@ -89,11 +90,19 @@ export class ChatController {
     summary:
       'The chats the caller has started with the team’s agent, latest first',
   })
+  @ApiQuery({
+    name: 'search',
+    required: false,
+    type: String,
+    description:
+      'Only the chats whose title holds each word, in any case. At most 200 characters',
+  })
   @ApiPageQuery()
   @ApiOkResponse({ type: ChatSummaryPageResponseDto })
   @ApiNotFoundResponse({ description: 'No such team for this caller' })
   async list(
     @Param('teamId') teamId: string,
+    @Query('search') search: string | undefined,
     @Query('before') before: string | undefined,
     @Query('limit') limit: string | undefined,
     @CurrentUser() user: AuthenticatedUser,
@@ -101,7 +110,14 @@ export class ChatController {
     const chats = await this.queryBus.execute<
       ListChatsQuery,
       Page<ChatSummaryDto> | null
-    >(new ListChatsQuery(teamId, user.id, pageRequestOf(before, limit)));
+    >(
+      new ListChatsQuery(
+        teamId,
+        user.id,
+        pageRequestOf(before, limit),
+        search ?? null,
+      ),
+    );
 
     if (!chats) {
       throw new NotFoundException();

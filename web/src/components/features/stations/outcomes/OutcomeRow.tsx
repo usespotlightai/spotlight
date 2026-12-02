@@ -19,6 +19,8 @@ import {
   runSpent,
   type StationRunOutcome,
   resolutionLabel,
+  RUN_ON_TASK,
+  TASK_PULL_REQUESTS,
 } from '@/lib/station-insights';
 import { cn } from '@/lib/utils';
 
@@ -52,7 +54,7 @@ export function OutcomeRow({ run, to }: OutcomeRowProps) {
         </p>
       )}
 
-      <NestedCell heading="Run number" numeric={false}>
+      <NestedCell heading={RUN_ON_TASK} numeric={false}>
         {run.runNumber}
       </NestedCell>
       <NestedCell heading="Checks" numeric={false}>
@@ -61,7 +63,7 @@ export function OutcomeRow({ run, to }: OutcomeRowProps) {
       <NestedCell heading="Human action" numeric={false}>
         {formatHumanAction(run.humanAction)}
       </NestedCell>
-      <NestedCell heading="Pull request" numeric={false}>
+      <NestedCell heading={TASK_PULL_REQUESTS} numeric={false}>
         {formatPullRequestState(run.pullRequestState)}
       </NestedCell>
       <NestedCell heading="Duration">{formatRunDuration(run.usage)}</NestedCell>

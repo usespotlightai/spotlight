@@ -84,6 +84,24 @@ const filled = (
   return picks;
 };
 
+const repinsOf = (
+  set: ReplaySet,
+  references: ReadonlyMap<string, AcceptedReference>,
+  unresolved: ReadonlySet<string>,
+): ReadonlySet<string> =>
+  new Set(
+    set.entries
+      .filter((entry) => {
+        const fresh = references.get(entry.runId.value);
+
+        return (
+          unresolved.has(entry.runId.value) ||
+          (fresh !== undefined && entry.reference.isOutdatedBy(fresh))
+        );
+      })
+      .map((entry) => entry.runId.value),
+  );
+
 export const refreshOf = (
   set: ReplaySet,
   recent: readonly Replayable[],
@@ -91,19 +109,20 @@ export const refreshOf = (
   at: Date,
   taskCaused: ReadonlySet<string> = new Set(),
 ): ReplaySetChanges => {
+  const repins = repinsOf(set, references, unresolved);
   const retired = [...set.entries]
     .filter(
       (each) =>
         isTooOld(each.endedAt, at) ||
         taskCaused.has(each.taskId.value) ||
         !references.has(each.runId.value) ||
-        unresolved.has(each.runId.value),
+        repins.has(each.runId.value),
     )
     .sort((one, other) => one.endedAt.getTime() - other.endedAt.getTime());
   const repinned = retired
     .filter(
       (each) =>
-        unresolved.has(each.runId.value) &&
+        repins.has(each.runId.value) &&
         references.has(each.runId.value) &&
         !isTooOld(each.endedAt, at) &&
         !taskCaused.has(each.taskId.value),

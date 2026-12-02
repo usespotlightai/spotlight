@@ -121,6 +121,10 @@ class FakeWork implements WorkPort {
     return null;
   }
 
+  async triggersOf() {
+    return new Map();
+  }
+
   async handoverNotes() {
     return [];
   }

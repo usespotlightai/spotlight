@@ -62,6 +62,7 @@ const journal = (part: Partial<RunJournal> = {}): RunJournal => ({
   egressEnforcement: null,
   activity: null,
   background: [],
+  workingCopyDiff: null,
   ...part,
 });
 

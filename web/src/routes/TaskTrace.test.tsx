@@ -44,9 +44,7 @@ const run = {
   startedAt: AT,
   ms: 60_000,
   category: 'agent',
-  totalCost: null,
-  meteredCost: null,
-  currency: null,
+  spend: null,
   step: null,
   span: null,
   children: [],
@@ -84,7 +82,10 @@ describe('TaskTrace', () => {
     renderPage();
 
     expect(
-      screen.getByRole('heading', { name: /Fix the queue/ }),
+      screen.getByRole('navigation', { name: 'Breadcrumb' }),
+    ).toHaveTextContent(/Fix the queue/);
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Trace' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Implementation')).toBeInTheDocument();
   });

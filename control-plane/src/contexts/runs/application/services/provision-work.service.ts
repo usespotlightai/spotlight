@@ -10,6 +10,10 @@ import type {
 } from '@runners/application/ports/runners.port';
 import type { SandboxesPort } from '@runners/application/ports/sandboxes.port';
 import type {
+  AwaitingProvisionPort,
+  AwaitingQueue,
+} from '@runs/application/ports/awaiting-provision.port';
+import type {
   ReviewWorkCursor,
   ReviewWorkProvisioningPort,
   WaitingReviewWork,
@@ -19,11 +23,12 @@ import type {
   WaitingRun,
 } from '@runs/application/ports/run-waits.port';
 import type { ProvisionFailures } from '@runs/application/services/provision-failures.service';
+import { SettledQueues } from '@runs/application/services/settled-queues';
 import { Sweeps } from '@runs/application/services/sweeps';
-import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
 import {
+  type AwaitingRun,
   type ClaimCursor,
   ClaimOrder,
 } from '@runs/domain/services/claim-order';
@@ -42,6 +47,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { OncePer } from '@shared-kernel/application/services/once-per';
+import { canonicalJson } from '@shared-kernel/domain/canonical-json';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import { ProvisionFailure } from '@shared-kernel/domain/value-objects/provision-failure.vo';
@@ -59,6 +65,8 @@ const MAX_PAGES = 10;
 const NOTED_FOR_MS = 10 * 60_000;
 
 type Provisioned = 'done' | 'try-another';
+
+type Swept = 'whole-queue' | 'part' | 'none';
 
 type OfferedPool = PoolAtWork & PoolOnOffer;
 
@@ -126,10 +134,16 @@ const byWorkspace = <Each extends { readonly workspaceId: WorkspaceId }>(
   return grouped;
 };
 
-const unique = (
-  workspaceIds: readonly WorkspaceId[],
-): readonly WorkspaceId[] => [
-  ...new Map(workspaceIds.map((each) => [each.value, each])).values(),
+const withReviewWork = (
+  queues: readonly AwaitingQueue[],
+  reviewWork: readonly WorkspaceId[],
+): readonly AwaitingQueue[] => [
+  ...new Map(
+    [
+      ...reviewWork.map((workspaceId) => ({ workspaceId, fingerprint: null })),
+      ...queues,
+    ].map((each) => [each.workspaceId.value, each]),
+  ).values(),
 ];
 
 export class ProvisionWork {
@@ -140,8 +154,11 @@ export class ProvisionWork {
 
   readonly #reviewWorkSweeps = new Sweeps<ReviewWorkCursor>(MAX_PAGES);
 
+  readonly #settled = new SettledQueues();
+
   constructor(
     private readonly runs: RunRepository,
+    private readonly awaitingRuns: AwaitingProvisionPort,
     private readonly reviewWork: ReviewWorkProvisioningPort,
     private readonly pools: RunnerPoolsPort,
     private readonly runners: RunnersPort,
@@ -156,13 +173,16 @@ export class ProvisionWork {
   async due(): Promise<void> {
     await this.expired();
 
-    const awaiting = await this.workspacesAwaiting();
-    const waiting = new Set(awaiting.map((each) => each.value));
+    const awaiting = await this.queuesAwaiting();
+    const waiting = new Set(awaiting.map((each) => each.workspaceId.value));
 
     this.#runSweeps.keepOnly(waiting);
     this.#reviewWorkSweeps.keepOnly(waiting);
+    this.#settled.keepOnly(waiting);
 
-    const offers = await this.pools.offersIn(awaiting);
+    const offers = await this.pools.offersIn(
+      awaiting.map((each) => each.workspaceId),
+    );
     const poolsBy = byWorkspace(
       offers.pools.map((each): OfferedPool => ({
         ...each,
@@ -173,42 +193,42 @@ export class ProvisionWork {
 
     // A workspace with no pool to ask still notes why its runs wait, as when only the hosts of a pull pool take them.
     await awaitAll(
-      awaiting.map((workspaceId) =>
+      awaiting.map((queue) =>
         this.inWorkspace(
-          workspaceId,
-          [...(poolsBy.get(workspaceId.value) ?? [])].sort(offerOrder),
-          hostsBy.get(workspaceId.value) ?? [],
+          queue,
+          [...(poolsBy.get(queue.workspaceId.value) ?? [])].sort(offerOrder),
+          hostsBy.get(queue.workspaceId.value) ?? [],
         ),
       ),
     );
   }
 
   // Every workspace can have the platform pool, so the tick visits only the workspaces with work that waits.
-  private async workspacesAwaiting(): Promise<readonly WorkspaceId[]> {
+  private async queuesAwaiting(): Promise<readonly AwaitingQueue[]> {
     const [runs, reviewWork] = await Promise.all([
-      this.runs.workspacesAwaitingProvision(this.clock.now()),
+      this.awaitingRuns.queuesAwaiting(this.clock.now()),
       this.reviewWork.workspacesAwaiting(this.clock.now()),
     ]);
 
-    return unique([...runs, ...reviewWork]);
+    return withReviewWork(runs, reviewWork);
   }
 
   private async inWorkspace(
-    workspaceId: WorkspaceId,
+    queue: AwaitingQueue,
     pools: readonly OfferedPool[],
     hostOffers: readonly HostOfferAtWork[],
   ): Promise<void> {
-    let room = PoolRoom.of(
-      await Promise.all(
-        pools.map(
-          async (offered) =>
-            [
-              offered.pool,
-              await this.pools.roomIn(offered.poolId, this.clock.now()),
-            ] as const,
-        ),
+    const { workspaceId } = queue;
+    const rooms = await Promise.all(
+      pools.map(
+        async (offered) =>
+          [
+            offered.pool,
+            await this.pools.roomIn(offered.poolId, this.clock.now()),
+          ] as const,
       ),
     );
+    let room = PoolRoom.of(rooms);
     const placed: {
       provisionable: Provisionable;
       fitting: readonly OfferedPool[];
@@ -270,32 +290,45 @@ export class ProvisionWork {
       pools.some((offered) => offered.egress) ||
       hostOffers.some((offered) => offered.egress);
 
-    await this.sweep(workspaceId, place, more, {
-      sweeps: this.#runSweeps,
-      notesWaits: true,
-      page: async (from: ClaimCursor | null) => {
-        const queued = await this.runs.awaitingProvision(
-          workspaceId,
-          this.clock.now(),
-          {
-            after: from,
-            max: PAGE,
-            withSecrets: withEgress,
-            avoiding: held.map((each) => WorkingCopyKey.parse(each)),
-          },
-        );
-
-        return {
-          read: queued.waiting.length,
-          found: ClaimOrder.provisionable(
-            queued,
-            this.clock.now(),
-            withEgress,
-          ).map((run) => this.provisionableRun(run)),
-          next: ClaimOrder.cursorAfter(queued.waiting),
-        };
-      },
+    const inputs = canonicalJson({
+      queue: queue.fingerprint,
+      pools,
+      hostOffers: hostOffers.map(canonicalJson).sort(),
+      rooms,
+      held: [...held].sort(),
     });
+    const settled = this.#settled.isSettledWith(workspaceId.value, inputs);
+
+    const runsSwept: Swept = settled
+      ? 'none'
+      : await this.sweep(workspaceId, place, more, {
+          sweeps: this.#runSweeps,
+          notesWaits: true,
+          page: async (from: ClaimCursor | null) => {
+            const queued = await this.awaitingRuns.awaiting(
+              workspaceId,
+              this.clock.now(),
+              {
+                after: from,
+                max: PAGE,
+                withSecrets: withEgress,
+                avoiding: held.map((each) => WorkingCopyKey.parse(each)),
+              },
+            );
+
+            return {
+              read: queued.waiting.length,
+              found: ClaimOrder.provisionable(
+                queued,
+                this.clock.now(),
+                withEgress,
+              ).map((run) => this.provisionableRun(run)),
+              next: ClaimOrder.cursorAfter(queued.waiting),
+            };
+          },
+        });
+    const runsPlaced = placed.length;
+
     await this.sweep(workspaceId, place, more, {
       sweeps: this.#reviewWorkSweeps,
       notesWaits: false,
@@ -336,7 +369,18 @@ export class ProvisionWork {
         rethrown(thrown);
       }),
     );
+
+    if (settled) {
+      return;
+    }
+
     await this.waits.note(waiting, this.clock.now());
+
+    if (runsSwept === 'whole-queue' && runsPlaced === 0) {
+      this.#settled.settle(workspaceId.value, inputs);
+    } else {
+      this.#settled.forget(workspaceId.value);
+    }
   }
 
   // Reads the head page, then one page past it from where the last tick stopped. The platform pool has no run limit, so room alone does not end the reading.
@@ -345,9 +389,9 @@ export class ProvisionWork {
     place: (provisionable: Provisionable) => void,
     more: () => boolean,
     source: Source<Cursor>,
-  ): Promise<void> {
+  ): Promise<Swept> {
     if (!more() && !source.notesWaits) {
-      return;
+      return 'none';
     }
 
     const at = workspaceId.value;
@@ -357,11 +401,11 @@ export class ProvisionWork {
 
     if (head.read < PAGE || head.next === null) {
       source.sweeps.restart(at);
-      return;
+      return 'whole-queue';
     }
 
     if (!more()) {
-      return;
+      return 'part';
     }
 
     const { from, page } = source.sweeps.next(at, head.next);
@@ -372,6 +416,8 @@ export class ProvisionWork {
       full: past.read === PAGE,
       next: past.next,
     });
+
+    return 'part';
   }
 
   private async expired(): Promise<void> {
@@ -400,7 +446,7 @@ export class ProvisionWork {
     }
   }
 
-  // The log is throttled for each piece of work. The wait itself is noted at each tick.
+  // The log is throttled for each piece of work.
   private unplaced(provisionable: Provisionable, reason: WaitReason): void {
     if (!this.#noted.due(provisionable.key, this.clock.now())) {
       return;
@@ -417,7 +463,7 @@ export class ProvisionWork {
     );
   }
 
-  private provisionableRun(queued: Run): Provisionable {
+  private provisionableRun(queued: AwaitingRun): Provisionable {
     return {
       key: `run:${queued.id.value}`,
       ids: {
@@ -448,7 +494,7 @@ export class ProvisionWork {
   }
 
   private async runOn(
-    queued: Run,
+    queued: AwaitingRun,
     pool: OfferedPool,
     last: boolean,
   ): Promise<Provisioned> {

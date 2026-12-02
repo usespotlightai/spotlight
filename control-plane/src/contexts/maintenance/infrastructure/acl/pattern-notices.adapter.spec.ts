@@ -47,7 +47,7 @@ describe('the notice of a surfaced pattern', () => {
         autoResolve: true,
         linkLabel: 'Open the pattern',
         headline:
-          'People keep correcting the agents for the same thing: Agents forget the null check',
+          'The agents keep being corrected for the same thing: Agents forget the null check',
         points: ['3 corrections', '2 tasks'],
       }),
     ]);
