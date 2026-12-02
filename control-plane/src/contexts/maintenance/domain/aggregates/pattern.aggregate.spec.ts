@@ -1850,6 +1850,21 @@ describe('a pattern whose fix changed the station config', () => {
     ).toBe(fixing);
   });
 
+  it('does not resolve by quiet days while it checks the config, and does once a run shows the new one', () => {
+    const quietDay = at(RESOLVED_AFTER_MS / DAY_MS + 1);
+    const fixing = merged();
+
+    expect(fixing.quiet(quietDay)).toBe(fixing);
+    expect(
+      fixing
+        .stationConfigRead(
+          { before: 'fp_old', since: [ran('fp_new', 1)] },
+          at(1),
+        )
+        .quiet(quietDay).state,
+    ).toBe('resolved');
+  });
+
   it('stops checking once a run uses another config, or when no earlier run shows the config', () => {
     for (const read of [
       { before: 'fp_old', since: [ran('fp_old', 0.5), ran('fp_new', 0.2)] },

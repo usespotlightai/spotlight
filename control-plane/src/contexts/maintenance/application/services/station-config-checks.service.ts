@@ -73,6 +73,13 @@ export class StationConfigChecks {
       count: CONFIG_FIX_RUNS,
     });
 
+    if ((before?.agentFingerprint ?? null) === null) {
+      this.logger.info(
+        { patternId: pattern.id.value },
+        'Not checking the config of a merged fix, because no run of the station in the 30 days before the merge shows its config',
+      );
+    }
+
     return {
       before: before?.agentFingerprint ?? null,
       since: since.map((each) => ({

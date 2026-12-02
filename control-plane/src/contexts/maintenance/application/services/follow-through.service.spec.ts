@@ -142,6 +142,7 @@ describe('following maintenance through', () => {
       partial<RoutesPort>({
         progress: async () => ({ state: 'ended', reason: ENDED_BECAUSE }),
       }),
+      partial<StationConfigChecks>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
     );

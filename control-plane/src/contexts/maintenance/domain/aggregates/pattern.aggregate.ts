@@ -1121,12 +1121,14 @@ export class Pattern extends EventRecorder {
     return this.dismissedAt(by, now);
   }
 
+  // A pattern whose config fix is still being checked does not resolve by quiet days: a quiet station is where a fix can fail to apply unseen, so it waits until a run shows the config.
   quiet(now: Date): Pattern {
     const since = this.s.fixingSince;
 
     if (
       this.s.evidence.source !== 'corrections' ||
       this.s.state !== 'fixing' ||
+      this.checksConfigFix ||
       !since ||
       now.getTime() - since.getTime() < RESOLVED_AFTER_MS
     ) {
