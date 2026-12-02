@@ -1,3 +1,4 @@
+import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -67,11 +68,9 @@ export interface WorkPort {
 
   agentRunBefore(taskId: TaskId, at: Date): Promise<CorrectedRun | null>;
 
-  runBefore(
-    taskId: TaskId,
-    runId: RunId,
-    at: Date,
-  ): Promise<CorrectedRun | null>;
+  triggersOf(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, RunTrigger>>;
 
   passedNote(taskId: TaskId, runId: RunId): Promise<PassedNote | null>;
 

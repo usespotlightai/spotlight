@@ -10,7 +10,7 @@ import { Correction } from '@maintenance/domain/aggregates/correction.aggregate'
 import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
-import { reviewsTheWorkOf } from '@maintenance/domain/services/agent-review';
+import { reviewedHandOverOf } from '@maintenance/domain/services/agent-review';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
@@ -266,10 +266,18 @@ export class RecordCorrections {
       return;
     }
 
-    const stations = line.stations.map((each) => each.id);
-    const reviewed = await this.work.runBefore(task.id, pass.runId, pass.at);
+    const trigger = (await this.work.triggersOf([pass.runId])).get(
+      pass.runId.value,
+    );
+    const reviewed =
+      trigger &&
+      reviewedHandOverOf(
+        line.stations.map((each) => each.id),
+        pass,
+        trigger,
+      );
 
-    if (!reviewed || !reviewsTheWorkOf(stations, pass, reviewed.stationId)) {
+    if (!reviewed) {
       return;
     }
 
@@ -279,16 +287,20 @@ export class RecordCorrections {
       return;
     }
 
-    await this.recordedOn(task, reviewed, {
-      source: 'agent-review',
-      key: `agent-review:${pass.runId.value}`,
-      text: note.text,
-      place: null,
-      pair: null,
-      notePosition: note.position,
-      author: null,
-      at: note.at,
-    });
+    await this.recordedOn(
+      task,
+      { runId: reviewed.runId, lineId: line.id, stationId: reviewed.stationId },
+      {
+        source: 'agent-review',
+        key: `agent-review:${pass.runId.value}`,
+        text: note.text,
+        place: null,
+        pair: null,
+        notePosition: note.position,
+        author: null,
+        at: note.at,
+      },
+    );
   }
 
   async decided(taskId: TaskId): Promise<void> {

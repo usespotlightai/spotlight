@@ -13,6 +13,7 @@ import type {
   AgentRun,
   HistoryNote,
   HistoryTask,
+  OrderingNote,
   TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
@@ -23,7 +24,7 @@ import {
   taskPushedHead,
 } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
-import { and, asc, desc, eq, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, lte, sql } from 'drizzle-orm';
 
 const NOTE_COLUMNS = {
   position: taskNote.position,
@@ -196,6 +197,57 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
     );
 
     return row ? noteOf(row) : null;
+  }
+
+  async orderedOn(runIds: readonly RunId[]): Promise<readonly OrderingNote[]> {
+    if (runIds.length === 0) {
+      return [];
+    }
+
+    const ordering = this.context.db
+      .select({
+        kind: taskNote.kind,
+        voice: taskNote.voice,
+        stationId: taskNote.stationId,
+        writtenBy: taskNote.runId,
+      })
+      .from(taskNote)
+      .where(
+        and(
+          eq(taskNote.taskId, dispatch.taskId),
+          lte(taskNote.at, dispatch.orderedAt),
+        ),
+      )
+      .orderBy(desc(taskNote.position))
+      .limit(1)
+      .as('ordering');
+    const rows = await this.context.db
+      .select({
+        runId: dispatch.id,
+        kind: ordering.kind,
+        voice: ordering.voice,
+        stationId: ordering.stationId,
+        writtenBy: ordering.writtenBy,
+      })
+      .from(dispatch)
+      .innerJoinLateral(ordering, sql`true`)
+      .where(
+        and(
+          inArray(
+            dispatch.id,
+            runIds.map((each) => each.value),
+          ),
+          eq(dispatch.kind, 'task'),
+        ),
+      );
+
+    return rows.map((row) => ({
+      runId: RunId.of(row.runId),
+      kind: row.kind,
+      voice: row.voice,
+      stationId: StationId.of(row.stationId),
+      writtenBy: nonEmpty(row.writtenBy) ? RunId.of(row.writtenBy) : null,
+    }));
   }
 
   async pushedHead(taskId: TaskId, repository: string): Promise<string | null> {

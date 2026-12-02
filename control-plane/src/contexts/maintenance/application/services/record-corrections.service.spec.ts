@@ -12,6 +12,7 @@ import {
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
+import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -58,7 +59,7 @@ const recording = (
   over: {
     task?: boolean;
     repositories?: readonly string[];
-    reviewed?: StationId | null;
+    trigger?: RunTrigger;
     passedNote?: string | null;
   } = {},
 ) => {
@@ -80,14 +81,19 @@ const recording = (
         lineId: LINE,
         stationId: StationId.of('station_1'),
       }),
-      runBefore: async (_, runId) => {
-        const reviewed =
-          over.reviewed === undefined ? IMPLEMENTATION : over.reviewed;
-
-        return runId.equals(REVIEWING_RUN) && reviewed
-          ? { runId: RunId.of('run_built'), lineId: LINE, stationId: reviewed }
-          : null;
-      },
+      triggersOf: async (runIds) =>
+        new Map(
+          runIds
+            .filter((each) => each.equals(REVIEWING_RUN))
+            .map((each) => [
+              each.value,
+              over.trigger ?? {
+                kind: 'hand-over',
+                runId: RunId.of('run_built'),
+                stationId: IMPLEMENTATION,
+              },
+            ]),
+        ),
       passedNote: async () =>
         over.passedNote === null
           ? null
@@ -263,7 +269,13 @@ describe('recording what a reviewing agent sent back as a correction', () => {
   });
 
   it('leaves out a pass forward along the line', async () => {
-    const { service, added } = recording({ reviewed: CODE_REVIEW });
+    const { service, added } = recording({
+      trigger: {
+        kind: 'hand-over',
+        runId: RunId.of('run_reviewed'),
+        stationId: CODE_REVIEW,
+      },
+    });
 
     await service.passed({
       ...SENT_BACK,
@@ -274,10 +286,18 @@ describe('recording what a reviewing agent sent back as a correction', () => {
     expect(added).toEqual([]);
   });
 
-  it('leaves out a send-back that relays what a person asked for after an earlier run at the same station', async () => {
-    const { service, added } = recording({ reviewed: CODE_REVIEW });
+  it('leaves out a send-back of a run ordered on a request, such as a pull request comment, that it relays', async () => {
+    const { service, added } = recording({ trigger: { kind: 'request' } });
 
     await service.passed(SENT_BACK);
+
+    expect(added).toEqual([]);
+  });
+
+  it('leaves out a send-back of a run whose start is unknown', async () => {
+    const { service, added } = recording();
+
+    await service.passed({ ...SENT_BACK, runId: RunId.of('run_unknown') });
 
     expect(added).toEqual([]);
   });

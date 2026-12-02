@@ -139,14 +139,25 @@ class FakeWork implements WorkPort {
       : null;
   }
 
-  async runBefore(taskId: TaskId, runId: RunId) {
-    return runId.value === `review-of-${taskId.value}`
-      ? {
-          runId: RunId.of(`run-of-${taskId.value}`),
-          lineId: this.lineId,
-          stationId: this.stationId,
-        }
-      : null;
+  async triggersOf(runIds: readonly RunId[]) {
+    return new Map(
+      runIds.flatMap((runId) => {
+        const taskId = runId.value.replace(/^review-of-/, '');
+
+        return runId.value.startsWith('review-of-')
+          ? [
+              [
+                runId.value,
+                {
+                  kind: 'hand-over' as const,
+                  runId: RunId.of(`run-of-${taskId}`),
+                  stationId: this.stationId,
+                },
+              ] as const,
+            ]
+          : [];
+      }),
+    );
   }
 
   async passedNote(taskId: TaskId, runId: RunId) {

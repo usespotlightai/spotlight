@@ -6,6 +6,7 @@ import type {
   PersonNote,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
+import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -15,6 +16,7 @@ import type { FiledTasksPort } from '@work/application/ports/filed-tasks.port';
 import type {
   AgentRun,
   HistoryNote,
+  OrderingNote,
   TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
 import type { WorkTaskLookupPort } from '@work/application/ports/work-task-lookup.port';
@@ -34,6 +36,11 @@ const correctedRunOf = (run: AgentRun | null): CorrectedRun | null =>
   run
     ? { runId: run.runId, lineId: run.lineId, stationId: run.stationId }
     : null;
+
+const triggerOf = (note: OrderingNote): RunTrigger =>
+  note.kind === 'passed' && note.voice === 'station' && note.writtenBy
+    ? { kind: 'hand-over', runId: note.writtenBy, stationId: note.stationId }
+    : { kind: 'request' };
 
 export class Work implements WorkPort {
   constructor(
@@ -101,16 +108,14 @@ export class Work implements WorkPort {
     return correctedRunOf(await this.history.agentRunBefore(taskId, at));
   }
 
-  async runBefore(
-    taskId: TaskId,
-    runId: RunId,
-    at: Date,
-  ): Promise<CorrectedRun | null> {
-    const run = await this.history.agentRunBefore(taskId, at);
+  async triggersOf(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, RunTrigger>> {
+    const notes = await this.history.orderedOn(runIds);
 
-    return run?.runId.equals(runId)
-      ? correctedRunOf(await this.history.agentRunBefore(taskId, run.orderedAt))
-      : null;
+    return new Map(
+      notes.map((note) => [note.runId.value, triggerOf(note)] as const),
+    );
   }
 
   async passedNote(taskId: TaskId, runId: RunId): Promise<PassedNote | null> {
