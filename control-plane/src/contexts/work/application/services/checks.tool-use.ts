@@ -33,7 +33,7 @@ export class ChecksToolUse implements BuiltInToolUse<TaskToolContext> {
     const read = await Promise.allSettled(
       pullRequests.map(async (pullRequest) => ({
         pullRequest: pullRequest.value,
-        ...(await this.checkRuns.failedOn(workspaceId, pullRequest)),
+        ...(await this.checkRuns.onHead(workspaceId, pullRequest)),
       })),
     );
     const firstRead = firstOf(read);

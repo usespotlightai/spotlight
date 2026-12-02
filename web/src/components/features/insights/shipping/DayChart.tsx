@@ -94,6 +94,7 @@ export function DayChart({
         <div {...cursor.area}>
           <ResponsiveChart height={height}>
             <ComposedChart
+              title={label}
               data={[...points]}
               margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
             >

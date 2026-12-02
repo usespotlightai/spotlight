@@ -19,7 +19,11 @@ type SliceDonutProps = {
 export function SliceDonut({ slices, slot }: SliceDonutProps) {
   return (
     <div aria-hidden data-slot={slot} className="shrink-0">
-      <PieChart width={DONUT_SIZE} height={DONUT_SIZE}>
+      <PieChart
+        width={DONUT_SIZE}
+        height={DONUT_SIZE}
+        accessibilityLayer={false}
+      >
         <Pie
           data={slices.map((slice, at) => ({ ...slice, fill: sliceFill(at) }))}
           dataKey="value"

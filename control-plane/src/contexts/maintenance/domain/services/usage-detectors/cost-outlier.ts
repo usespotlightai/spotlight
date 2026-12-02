@@ -1,4 +1,5 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { moneyOf } from '@maintenance/domain/services/usage-detectors/money';
 import { tokensOf } from '@maintenance/domain/services/usage-detectors/tokens';
 import {
@@ -157,8 +158,8 @@ const findingOf = (input: {
   const accepted = acceptedOf(recent);
   const last = recent[recent.length - 1];
   const which = measured.afterFix
-    ? `the ${recent.length} runs after the fix`
-    : `the last ${recent.length} runs`;
+    ? `the ${counted(recent.length, 'run', 'runs')} after the fix`
+    : `the last ${counted(recent.length, 'run', 'runs')}`;
   const cost: UsageFact =
     accepted === 0
       ? {
@@ -177,7 +178,7 @@ const findingOf = (input: {
     proposal: null,
     summary:
       accepted === 0
-        ? `${station.name} costs ${money(measured.value)} over ${recent.length} runs with none accepted, ${ratio} its baseline of ${money(baseline.amount)} per accepted run`
+        ? `${station.name} costs ${money(measured.value)} over ${counted(recent.length, 'run', 'runs')} with none accepted, ${ratio} its baseline of ${money(baseline.amount)} per accepted run`
         : `${station.name} costs ${money(measured.value)} per accepted run, ${ratio} its baseline of ${money(baseline.amount)}`,
     measure: {
       value: measured.value,
@@ -196,7 +197,7 @@ const findingOf = (input: {
         label: 'Baseline',
         value:
           baseline.runs > 0
-            ? `${money(baseline.amount)} over the ${baseline.runs} runs before`
+            ? `${money(baseline.amount)} over the ${counted(baseline.runs, 'run', 'runs')} before`
             : `${money(baseline.amount)} before the fix`,
       },
       { label: 'Accepted runs', value: `${accepted} of ${recent.length}` },

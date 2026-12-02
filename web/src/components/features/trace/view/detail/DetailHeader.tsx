@@ -6,7 +6,7 @@ import { contentsOf, reported } from '@/lib/detail';
 import { counted, formatShortDuration, shortTimeOf } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import { ERROR_LABELS, REASON_LABELS } from '@/lib/run-network';
-import type { TraceNode } from '@/lib/trace';
+import { rawNameOf, type TraceNode, traceLabelOf } from '@/lib/trace';
 import { cn } from '@/lib/utils';
 
 const tokensOf = (node: TraceNode): string | null => {
@@ -32,6 +32,7 @@ export function DetailHeader({
   const contents = contentsOf(node);
   const model = reported(node, 'gen_ai.request.model', 'llm.model_name');
   const tokens = tokensOf(node);
+  const raw = rawNameOf(node);
 
   return (
     <div className="flex flex-col gap-3">
@@ -42,12 +43,15 @@ export function DetailHeader({
             node.category === 'failed' ? 'text-destructive' : 'text-foreground',
           )}
         >
-          {node.name}
+          {traceLabelOf(node)}
         </h2>
         {action}
       </div>
 
       <dl className="flex flex-col">
+        {raw !== null && (
+          <DetailProperty name="Reported as">{raw}</DetailProperty>
+        )}
         <DetailProperty name="Started">
           {shortTimeOf(node.startedAt)}
         </DetailProperty>

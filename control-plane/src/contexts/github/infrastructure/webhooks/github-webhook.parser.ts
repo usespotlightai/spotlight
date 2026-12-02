@@ -63,13 +63,22 @@ interface Payload {
     readonly id?: unknown;
     readonly conclusion?: unknown;
     readonly head_branch?: unknown;
-    readonly pull_requests?: readonly { readonly html_url?: unknown }[];
+    readonly pull_requests?: readonly CheckSuitePull[];
   };
   readonly sender?: { readonly type?: unknown; readonly login?: unknown };
   readonly repository?: {
+    readonly id?: unknown;
     readonly full_name?: unknown;
+    readonly html_url?: unknown;
     readonly default_branch?: unknown;
   };
+}
+
+// GitHub lists a check suite's pull requests by API url and number only, with
+// no html_url, so the pull request's address is built from the repository's.
+interface CheckSuitePull {
+  readonly number?: unknown;
+  readonly base?: { readonly repo?: { readonly id?: unknown } };
 }
 
 interface DetailsPayload {
@@ -224,6 +233,23 @@ const checkSuiteOf = (payload: Payload): CheckSuite | null => {
     : null;
 };
 
+const checkSuitePullRequestOf = (payload: Payload): string | null => {
+  const repository = payload.repository;
+  const repositoryId = at(repository?.id);
+  const home = text(repository?.html_url)?.replace(/\/+$/, '');
+
+  if (repositoryId === null) {
+    return null;
+  }
+
+  const pulls = payload.check_suite?.pull_requests ?? [];
+  const pull =
+    pulls.find((each) => at(each.base?.repo?.id) === repositoryId) ?? null;
+  const number = at(pull?.number);
+
+  return nonEmpty(home) && number !== null ? `${home}/pull/${number}` : null;
+};
+
 const pullRequestActivity = (
   event: string | undefined,
   payload: Payload,
@@ -249,7 +275,7 @@ const pullRequestActivity = (
     pullRequest:
       text(payload.pull_request?.html_url) ??
       text(payload.issue?.pull_request?.html_url) ??
-      text(payload.check_suite?.pull_requests?.[0]?.html_url),
+      checkSuitePullRequestOf(payload),
     label:
       activity === 'labelled'
         ? (text(payload.label?.name)?.trim() ?? null)
@@ -263,6 +289,13 @@ const pullRequestActivity = (
     sentByBot: sentByBot(payload),
     checkSuite: checkSuiteOf(payload),
     failedChecks: [],
+    closedAt:
+      activity === 'merged' || activity === 'closed-unmerged'
+        ? closedAtOf(activity === 'merged' ? 'merged' : 'closed', {
+            mergedAt: writtenAt(payload.pull_request?.merged_at),
+            closedAt: writtenAt(payload.pull_request?.closed_at),
+          })
+        : null,
   };
 
   return [{ kind: 'pull-request-activity', activity: read }];
@@ -348,6 +381,8 @@ const snapshotOf = (payload: Payload): PullRequestSnapshot | null => {
         closedAt: writtenAt(pull.closed_at),
       }),
       updatedAt: writtenAt(pull.updated_at),
+      gitHubId: at(pull.id),
+      mergeCommit: text(pull.merge_commit_sha),
     };
   } catch {
     return null;
@@ -506,6 +541,7 @@ const pullRequestClosed = (payload: Payload): WebhookEvent[] => {
       gitHubId: at(pull.id),
       merge: merge.outcome === 'merged' ? merge.merge : null,
       closedAt: writtenAt(pull.closed_at),
+      snapshot: snapshotOf(payload),
     },
   ];
 };
@@ -669,8 +705,9 @@ const eventsIn = (
     ...(event === 'pull_request_review_comment' ? reviewComment(payload) : []),
     ...(event === 'issue_comment' ? conversationComment(payload) : []),
     ...(event === 'pull_request_review_thread' ? reviewThread(payload) : []),
-    ...(event === 'pull_request' ? pullRequestSnapshot(payload) : []),
+    // The close goes first, so that it, and not the snapshot after it, announces the close.
     ...(event === 'pull_request' ? pullRequestClosed(payload) : []),
+    ...(event === 'pull_request' ? pullRequestSnapshot(payload) : []),
     ...(event === 'pull_request' ? pullRequestReopened(payload) : []),
     ...(event === 'pull_request' ? pullRequestPushed(payload) : []),
     ...(event === 'pull_request_review' ? pullRequestReviewed(payload) : []),
