@@ -16,8 +16,14 @@ const readSkill = (folder: string, text: string) =>
 
 const HANDING_OVER = 'spotlight-handover';
 const OPENING_PULL_REQUESTS = 'spotlight-pull-request';
+const PROPOSING_TASKS = 'spotlight-propose';
 const USING_TOOLS = 'spotlight-tools';
-const BUILT_IN_SKILL_KEYS = [HANDING_OVER, OPENING_PULL_REQUESTS, USING_TOOLS];
+const BUILT_IN_SKILL_KEYS = [
+  HANDING_OVER,
+  OPENING_PULL_REQUESTS,
+  PROPOSING_TASKS,
+  USING_TOOLS,
+];
 
 describe('BuiltInSkillFiles', () => {
   const builtIn = new BuiltInSkillFiles(BUILT_IN_SKILL_KEYS);
@@ -46,6 +52,17 @@ describe('BuiltInSkillFiles', () => {
 
     expect(instructions).toContain('\n## Opening a pull request');
     expect(instructions).toContain('spotlight tools call pull-request --title');
+  });
+
+  it('asks for the choices that proposals running at the same time share to be written in each of them', () => {
+    const instructions = instructionsOf(PROPOSING_TASKS).replace(/\s+/g, ' ');
+
+    expect(instructions).toContain(
+      'also when they wait for the same earlier task',
+    );
+    expect(instructions).toContain(
+      'Write it in the same words in the description of each',
+    );
   });
 
   it('says to title a pull request the way the repository titles its own', () => {

@@ -53,6 +53,7 @@ const proposing = [
   'When a new proposal takes the place of earlier ones, name each earlier one with `--replaces <number>`. Its number is in the list of proposals so far. The person then sees the earlier one as replaced, and does not have to dismiss it.',
   'Proposals are numbered from 1 in the order you make them, and Spotlight answers each with its number. Propose a plan of steps in the order its steps are built, and refer to each step by its proposal number, in descriptions too. Do not number the titles yourself, as in 1/5: the person sees each proposal with its number.',
   'When a task can only start after earlier ones are merged, as in a plan of steps, name each earlier one with `--blocked-by <number>`, once for each or as one list, as in `--blocked-by 1,2`. When it waits for a task that already exists, find that task with `spotlight tools call open-tasks` and name it with `--blocked-by <task id>`. The task then waits in Backlog and starts by itself when each is completed, so do not ask the person to move it on.',
+  'Tasks of a plan that do not wait for each other can run at the same time, also when they wait for the same earlier task. None of them sees what the others do. Where two of them make the same kind of choice, such as an error message, a flag, a name or the shape of a response, decide it once. Write it in the same words in the description of each, so that their changes agree when they are merged.',
 ].join('\n\n');
 
 const changing = [
