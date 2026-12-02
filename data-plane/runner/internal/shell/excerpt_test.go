@@ -242,3 +242,57 @@ func TestExcerptShortensVeryLongLinesOnARuneBoundary(t *testing.T) {
 		}
 	}
 }
+
+// Each earlier workspace passes and prints its own "0 failed" count before the one that fails.
+func TestExcerptKeepsTheFailureAfterManyCountsOfNoFailure(t *testing.T) {
+	var printed strings.Builder
+	for workspace := 0; workspace < 40; workspace++ {
+		printed.WriteString(filler(1024, vitestPassing(fmt.Sprintf("pkg-%d", workspace))))
+		fmt.Fprintf(&printed, "      Tests  0 failed | %d passed (%d)\n", 20+workspace, 20+workspace)
+	}
+	printed.WriteString(" FAIL  |api| src/orders.test.ts > orders > keeps the currency\n")
+	printed.WriteString("AssertionError: expected 'USD' to be 'EUR'\n")
+	printed.WriteString(filler(12*1024, vitestPassing("web")))
+	printed.WriteString("      Tests  1 failed | 900 passed (901)")
+
+	lines := strings.Split(Excerpt(printed.String()), "\n")
+
+	for _, want := range []string{
+		" FAIL  |api| src/orders.test.ts > orders > keeps the currency",
+		"AssertionError: expected 'USD' to be 'EUR'",
+	} {
+		if !slices.Contains(lines, want) {
+			t.Errorf("the excerpt does not keep %q", want)
+		}
+	}
+}
+
+// Passing tests named after errors come first; the error that failed the run comes later.
+func TestExcerptKeepsTheErrorsNearestTheEndFirst(t *testing.T) {
+	var printed strings.Builder
+	printed.WriteString(filler(3*1024, vitestPassing("api")))
+	for at := 0; at < 40; at++ {
+		printed.WriteString(filler(512, vitestPassing("api")))
+		fmt.Fprintf(&printed, " ✓ src/errors-%d.test.ts > handles ValidationError %d\n", at, at)
+	}
+	printed.WriteString("TypeError: Cannot read properties of undefined (reading 'id')\n")
+	printed.WriteString(filler(10*1024, vitestPassing("web")))
+
+	lines := strings.Split(Excerpt(printed.String()), "\n")
+
+	if want := "TypeError: Cannot read properties of undefined (reading 'id')"; !slices.Contains(lines, want) {
+		t.Errorf("the excerpt does not keep %q", want)
+	}
+}
+
+func TestExcerptKeepsALongFailureLineWhole(t *testing.T) {
+	diff := "AssertionError: expected " + strings.Repeat(`{"id":1,"currency":"USD"},`, 40) + " to deeply equal the order in EUR"
+	printed := filler(8*1024, vitestPassing("api")) + diff + "\n" + filler(30*1024, vitestPassing("web"))
+
+	if len(diff) <= excerptLine {
+		t.Fatalf("the diff takes %d bytes, want more than %d", len(diff), excerptLine)
+	}
+	if lines := strings.Split(Excerpt(printed), "\n"); !slices.Contains(lines, diff) {
+		t.Error("the excerpt does not keep the failure line whole")
+	}
+}

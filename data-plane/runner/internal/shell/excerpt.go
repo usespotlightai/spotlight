@@ -3,6 +3,7 @@ package shell
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -11,6 +12,7 @@ const (
 	excerptHead       = 2 * 1024
 	excerptTail       = 5 * 1024
 	excerptLine       = 512
+	excerptMarkedLine = 2 * 1024
 	excerptGap        = 32
 	excerptBefore     = 2
 	excerptAfter      = 8
@@ -30,7 +32,7 @@ var (
 		regexp.MustCompile(`^\s*●\s`),
 		regexp.MustCompile(`^E\s{2,}\S`),
 		regexp.MustCompile(`^\s*panic:`),
-		regexp.MustCompile(`\b\d+ failed\b`),
+		regexp.MustCompile(`\b[1-9]\d* failed\b`),
 		regexp.MustCompile(`\berror TS\d+\b`),
 	}
 
@@ -43,8 +45,10 @@ var (
 
 // Excerpt keeps at most MaxOutput bytes of what a command printed. When the
 // output is longer, it keeps the start, the end, and the lines near failure
-// markers (failed tests, errors, failed counts) between them. A line
-// "… N lines cut …" shows each place where it removed lines.
+// markers (failed tests, errors, failed counts) between them. It keeps the
+// failed tests in the order they were printed, then the errors nearest the
+// end first. A line "… N lines cut …" shows each place where it removed
+// lines.
 func Excerpt(output string) string {
 	if len(output) <= MaxOutput || strings.Count(output, "\n") < 2 {
 		return Tail(output)
@@ -52,7 +56,11 @@ func Excerpt(output string) string {
 
 	lines := strings.Split(output, "\n")
 	for at, line := range lines {
-		lines[at] = shortened(line)
+		if marks(failedTests, line) || marks(errorLines, line) {
+			lines[at] = shortened(line, excerptMarkedLine)
+		} else {
+			lines[at] = shortened(line, excerptLine)
+		}
 	}
 
 	kept := make([]bool, len(lines))
@@ -77,9 +85,22 @@ func Excerpt(output string) string {
 	}
 
 	budget := MaxOutput - 2*excerptGap
-	for _, markers := range [][]*regexp.Regexp{failedTests, errorLines} {
-		for at := head; at < tail; at++ {
-			if !marks(markers, lines[at]) {
+	inOrder := make([]int, 0, tail-head)
+	for at := head; at < tail; at++ {
+		inOrder = append(inOrder, at)
+	}
+	nearestEndFirst := slices.Clone(inOrder)
+	slices.Reverse(nearestEndFirst)
+	passes := []struct {
+		markers []*regexp.Regexp
+		order   []int
+	}{
+		{failedTests, inOrder},
+		{errorLines, nearestEndFirst},
+	}
+	for _, pass := range passes {
+		for _, at := range pass.order {
+			if !marks(pass.markers, lines[at]) {
 				continue
 			}
 
@@ -138,11 +159,11 @@ func marks(markers []*regexp.Regexp, line string) bool {
 	return false
 }
 
-func shortened(line string) string {
-	if len(line) <= excerptLine {
+func shortened(line string, most int) string {
+	if len(line) <= most {
 		return line
 	}
-	end := excerptLine
+	end := most
 	for end > 0 && !utf8.RuneStart(line[end]) {
 		end--
 	}
