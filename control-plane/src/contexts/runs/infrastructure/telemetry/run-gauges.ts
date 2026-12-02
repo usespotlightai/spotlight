@@ -9,7 +9,7 @@ import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { Leadership } from '@platform/redis/leadership';
 import { ageInSeconds, observeGauges } from '@platform/telemetry/gauges';
 import { OPEN_RUN_STATES } from '@runs/domain/value-objects/run-state';
-import { claimableAt } from '@runs/domain/value-objects/run-waiting';
+import { oldestClaimableByWorkspace } from '@runs/domain/value-objects/run-waiting';
 import { run } from '@runs/infrastructure/persistence/drizzle/schemas/run.schema';
 import {
   CLOCK,
@@ -66,16 +66,7 @@ export class RunGauges implements OnModuleInit, OnModuleDestroy {
         .from(run)
         .where(eq(run.state, 'queued')),
     ]);
-    const oldest = new Map<string, Date>();
-
-    for (const each of queued.filter((one) => claimableAt(one, now))) {
-      const first = oldest.get(each.workspaceId);
-
-      if (!first || each.queuedAt < first) {
-        oldest.set(each.workspaceId, each.queuedAt);
-      }
-    }
-
+    const oldest = oldestClaimableByWorkspace(queued, now);
     const counted = new Map(byState.map((each) => [each.state, each.runs]));
 
     return {
