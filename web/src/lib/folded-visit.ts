@@ -1,5 +1,5 @@
-import { plainPreview } from '@/components/features/inbox/plainPreview';
 import type { FoldedVisit, Note } from '@/lib/inbox';
+import { plainPreview } from '@/lib/plain-preview';
 
 export type PlacedVisits = {
   readonly before: ReadonlyMap<number, readonly FoldedVisit[]>;

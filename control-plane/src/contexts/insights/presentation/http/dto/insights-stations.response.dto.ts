@@ -69,6 +69,13 @@ export class ResolutionDeltasResponseDto {
 
 export class TallyDeltasResponseDto {
   @ApiProperty({
+    example: 42,
+    description:
+      'Runs in the period before; with none there is nothing to compare with, and every change is null',
+  })
+  readonly runsBefore: number;
+
+  @ApiProperty({
     type: DeltaResponseDto,
     nullable: true,
     description: 'Runs against the period before',
@@ -111,6 +118,7 @@ export class TallyDeltasResponseDto {
   readonly median: DeltaResponseDto | null;
 
   constructor(changes: TallyDeltasDto) {
+    this.runsBefore = changes.runsBefore;
     this.runs = deltaResponseOf(changes.runs);
     this.failed = deltaResponseOf(changes.failed);
     this.resolutions = new ResolutionDeltasResponseDto(changes.resolutions);

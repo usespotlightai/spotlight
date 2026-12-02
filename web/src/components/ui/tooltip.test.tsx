@@ -1,7 +1,8 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { Button } from '@/components/ui/button';
 import {
   Tooltip,
   TooltipContent,
@@ -82,5 +83,53 @@ describe('Tooltip', () => {
     await pointer.hover(screen.getByRole('button', { name: 'Delete' }));
     await elapse(0);
     expect(screen.getByText('Delete the host')).toBeInTheDocument();
+  });
+});
+
+const shortcut = vi.fn();
+const escaped = (event: KeyboardEvent) => {
+  if (event.key === 'Escape' && !event.defaultPrevented) {
+    shortcut();
+  }
+};
+
+describe('Tooltip and Escape', () => {
+  afterEach(() => {
+    document.removeEventListener('keydown', escaped);
+    shortcut.mockReset();
+  });
+
+  it('marks the Escape that closes it as handled, so app Escape shortcuts ignore it', async () => {
+    document.addEventListener('keydown', escaped);
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider delay={0}>
+        <Tooltip>
+          <TooltipTrigger iconOnly delay={0} render={<Button />}>
+            <span aria-hidden>+</span>
+            <span className="sr-only">Attach files</span>
+          </TooltipTrigger>
+          <TooltipContent>Attach files</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>,
+    );
+
+    await user.tab();
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-slot=tooltip-content]'),
+      ).toBeInTheDocument(),
+    );
+    await user.keyboard('{Escape}');
+
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-slot=tooltip-content]'),
+      ).not.toBeInTheDocument(),
+    );
+    expect(shortcut).not.toHaveBeenCalled();
+
+    await user.keyboard('{Escape}');
+    expect(shortcut).toHaveBeenCalledTimes(1);
   });
 });

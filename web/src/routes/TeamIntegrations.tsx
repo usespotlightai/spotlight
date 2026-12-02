@@ -6,6 +6,7 @@ import { SettingsPage } from '@/components/features/settings/SettingsPage';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { useConfiguration } from '@/hooks/api/useConfiguration';
 import { useGitHub } from '@/hooks/api/useGitHub';
 import { useIntegrationConnections } from '@/hooks/api/useIntegrationConnections';
@@ -60,11 +61,11 @@ export function TeamIntegrations() {
         </SettingsSection>
       ) : loading(github) || loading(configuration) || loading(connections) ? (
         <SettingsSection>
-          <div role="status" aria-label="Loading the integrations">
+          <LoadingStatus label="Loading the integrations">
             <IconRowSkeleton nameWidth="w-20" aboutWidth="w-44" />
             <IconRowSkeleton nameWidth="w-16" aboutWidth="w-36" />
             <IconRowSkeleton nameWidth="w-24" aboutWidth="w-40" />
-          </div>
+          </LoadingStatus>
         </SettingsSection>
       ) : (
         <SettingsSection listLabel="Integrations">

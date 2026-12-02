@@ -136,9 +136,17 @@ const settlingOf = (pattern: Pattern, settling: UsageSettling): string => {
 const IN_MEMORY_REVIEW =
   'Filed, waiting for the team to review the memory change';
 
+// The fix changed the station config: until the runs take the new config, the pattern is not fixed.
+const CHECKING_CONFIG_FIX =
+  'Fixed in the station config, waiting for runs on the new config';
+
 export const stateOf = (pattern: Pattern): string => {
   if (pattern.state === 'fixing' && pattern.route?.kind === 'memory-change') {
     return IN_MEMORY_REVIEW;
+  }
+
+  if (pattern.state === 'fixing' && pattern.configFix !== null) {
+    return CHECKING_CONFIG_FIX;
   }
 
   return pattern.source === 'usage' && pattern.settling
@@ -186,7 +194,9 @@ const CAUSES: Record<Pattern['type'], string> = {
   memory: 'In what the team remembers',
 };
 
-export const causeOf = (pattern: Pattern): string => CAUSES[pattern.type];
+// A fix that changed the station config shows where the cause was, whatever type the pattern was found as.
+export const causeOf = (pattern: Pattern): string =>
+  pattern.configFix === null ? CAUSES[pattern.type] : CAUSES.station;
 
 const FILE_LABELS: Record<Pattern['filesTo'], string> = {
   task: 'File a task',
@@ -196,8 +206,48 @@ const FILE_LABELS: Record<Pattern['filesTo'], string> = {
   'memory-change': 'Propose retiring the memory',
 };
 
-export const fileLabelOf = (pattern: Pattern): string =>
-  FILE_LABELS[pattern.filesTo];
+export const fileLabelOf = (pattern: Pattern): string => {
+  if (searchEndedOf(pattern) !== null) {
+    return 'Search the station again';
+  }
+
+  return fixRevertedOf(pattern) === null
+    ? FILE_LABELS[pattern.filesTo]
+    : 'File a new task';
+};
+
+// Why the last station search of a waiting pattern ended without a config change, or null. Searching again with nothing changed is likely to end the same way.
+export const searchEndedOf = (pattern: Pattern): string | null =>
+  pattern.state === 'surfaced' && pattern.searchEnd !== null
+    ? `The last search of the station ended without a config change: ${pattern.searchEnd.reason} Change the station config by hand, or dismiss the pattern.`
+    : null;
+
+// Why a waiting pattern came back after its fix merged: the fix changed the station config files, but the runs of the station did not take the new config. Or null.
+export const configFixUnappliedOf = (pattern: Pattern): string | null => {
+  const fix = pattern.configFix;
+
+  return pattern.state === 'surfaced' &&
+    fix !== null &&
+    fix.unappliedAt !== null
+    ? `The fix merged on ${dayOf(fix.mergedAt)} and changed the station config files, but the runs of the station still use the config from before it. The change reaches the runs only when a person applies the Terraform of the line. Apply it and dismiss the pattern, or file the pattern again.`
+    : null;
+};
+
+export type FixRevert = NonNullable<Pattern['fixRevert']>;
+
+// How a person reverted the merged fix of a waiting pattern's task, or null. The fix failed, so the team decides what to do now.
+export const fixRevertedOf = (pattern: Pattern): FixRevert | null =>
+  pattern.state === 'surfaced' ? pattern.fixRevert : null;
+
+// The words after the links of a reverted fix ("The fix in #155 was reverted in #162."): why, and what the team can do. A new task must not make the reverted change again.
+export const fixRevertTailOf = (revert: FixRevert): string =>
+  `${revert.reason === null ? 'The revert does not say why.' : `The reason: ${revert.reason}`} File a new task that removes the cause another way, or dismiss the pattern.`;
+
+// The last search or fix of a waiting pattern failed, or its merged fix did not reach the runs: filing it the same way again is likely to fail the same way, so the team decides first.
+export const failedFixOf = (pattern: Pattern): boolean =>
+  searchEndedOf(pattern) !== null ||
+  fixRevertedOf(pattern) !== null ||
+  configFixUnappliedOf(pattern) !== null;
 
 export const waitsForTeam = (pattern: Pattern): boolean =>
   pattern.state === 'surfaced';
@@ -209,6 +259,7 @@ const SOURCES: Record<Correction['source'], string> = {
   'review-comment': 'Review comment',
   push: 'Push',
   revert: 'Revert',
+  'agent-review': 'Agent review',
 };
 
 export const sourceOf = (correction: Correction): string =>
@@ -242,21 +293,31 @@ export const checkOf = (correction: Correction): string | null =>
 
 export const correctedOn = dayOf;
 
-const rate = (value: number | null): string =>
-  value === null ? 'No runs' : value.toFixed(2);
+type CorrectionRateChange = CorrectionRateChangeResponseDto;
 
-const VERDICTS: Record<CorrectionRateChangeResponseDto['verdict'], string> = {
-  better: 'Fewer corrections',
-  worse: 'More corrections',
-  unchanged: 'No clear difference',
-  insufficient: 'Too few runs to compare',
+const COMPARED: Record<
+  CorrectionRateChange['verdict'],
+  (before: string) => string
+> = {
+  better: (before) => `Fewer corrections than the ${before} before`,
+  worse: (before) => `More corrections than the ${before} before`,
+  unchanged: (before) => `No clear difference from the ${before} before`,
+  insufficient: (before) => `Too few runs to compare with the ${before} before`,
 };
 
+const NOTHING_BEFORE = 'No runs before to compare with';
+
+const comparedWithBefore = ({
+  verdict,
+  before,
+}: CorrectionRateChange): string =>
+  before === null ? NOTHING_BEFORE : COMPARED[verdict](before.toFixed(2));
+
 export const rateChangeOf = (
-  change: CorrectionRateChangeResponseDto,
+  change: CorrectionRateChange,
 ): { value: string; detail: string } => ({
-  value: rate(change.after),
-  detail: `${VERDICTS[change.verdict]}, ${rate(change.before)} before`,
+  value: change.after === null ? 'No runs' : change.after.toFixed(2),
+  detail: comparedWithBefore(change),
 });
 
 export const fixOf = (pattern: Pattern): string | null => {
@@ -264,15 +325,34 @@ export const fixOf = (pattern: Pattern): string | null => {
     return null;
   }
 
-  const { verdict, after, before } = pattern.fix;
+  const since =
+    pattern.fix.after === null
+      ? 'No runs yet'
+      : `${pattern.fix.after.toFixed(2)} per run`;
 
-  return `${VERDICTS[verdict]}: ${rate(after)} per run, ${rate(before)} before`;
+  return `${since}. ${comparedWithBefore(pattern.fix)}.`;
 };
 
-export const historyCheckOf = (pattern: Pattern): string | null =>
-  pattern.source !== 'corrections' || pattern.historyCheck === null
-    ? null
-    : `${pattern.historyCheck.caught} caught, ${pattern.historyCheck.missed} missed, ${pattern.historyCheck.tooWide} too wide`;
+export const historyCheckOf = (pattern: Pattern): string | null => {
+  if (pattern.source !== 'corrections' || pattern.historyCheck === null) {
+    return null;
+  }
+
+  const { caught, missed, tooWide, notCheckable } = pattern.historyCheck;
+
+  if (caught + missed + tooWide === 0) {
+    const counted =
+      notCheckable === 0 ? '' : ` (${notCheckable} not checkable)`;
+
+    return `No correction could be checked${counted}. This does not show that the fix works.`;
+  }
+
+  const checked = `${caught} caught, ${missed} missed, ${tooWide} too wide`;
+
+  return notCheckable === 0
+    ? checked
+    : `${checked}, ${notCheckable} not checkable`;
+};
 
 export const closedOf = (line: LineMaintenance): string =>
   `${line.measures.closed} closed without a merge`;

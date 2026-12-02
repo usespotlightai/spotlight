@@ -104,6 +104,22 @@ describe('NewChatComposer', () => {
     );
   });
 
+  it('asks for repositories while none is chosen, and names the one chosen', async () => {
+    showing();
+
+    const repositories = screen.getByRole('button', { name: 'Repositories' });
+
+    expect(repositories).toHaveTextContent('Choose repositories');
+    expect(repositories).not.toHaveTextContent('No repositories');
+
+    await userEvent.click(repositories);
+    await userEvent.click(
+      await screen.findByRole('menuitemcheckbox', { name: 'acme/api' }),
+    );
+
+    expect(repositories).toHaveTextContent('acme/api');
+  });
+
   it('opens the chat it started', async () => {
     started.mockImplementation((_input, { onSuccess }) =>
       onSuccess({ id: 'chat_1' }),
@@ -248,11 +264,30 @@ describe('NewChatComposer', () => {
     );
   });
 
-  it('locks the message while there is no harness to talk to', () => {
+  it('takes typing while there is no harness to talk to yet, and holds the send', async () => {
     harnesses.mockReturnValue([]);
     showing();
 
-    expect(box()).toHaveAttribute('contenteditable', 'false');
+    expect(box()).toHaveAttribute('contenteditable', 'true');
+
+    await write(box(), 'Plan the retries');
+    await pressEnter(box());
+
+    expect(textOf(box())).toBe('Plan the retries');
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Send' }),
+    ).toHaveAccessibleDescription('No agent is set up for this workspace yet.');
+    expect(started).not.toHaveBeenCalled();
+  });
+
+  it('says why the send waits while the agents load', () => {
+    harnesses.mockReturnValue(undefined);
+    showing();
+
+    expect(
+      screen.getByRole('button', { name: 'Send' }),
+    ).toHaveAccessibleDescription('Loading the agents…');
   });
 
   it('puts a file it was given inline where the cursor is, and an image above the text', async () => {

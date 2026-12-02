@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent, {
   PointerEventsCheckLevel,
 } from '@testing-library/user-event';
@@ -66,7 +66,7 @@ const stubMedia = (dark: boolean) =>
 
 const chooseTheme = async (name: string) => {
   const user = await open();
-  await user.click(screen.getByRole('radio', { name }));
+  await user.click(screen.getByRole('menuitemradio', { name }));
   return user;
 };
 
@@ -83,38 +83,86 @@ afterEach(() => {
 });
 
 describe('WorkspaceMenu', () => {
-  it('lists Theme before Settings', async () => {
+  it('shows a focus ring on the menu button', () => {
+    renderMenu();
+
+    expect(screen.getByRole('button', { name: /Acme Inc\./ })).toHaveClass(
+      'focus-visible:ring-2',
+      'focus-visible:ring-ring',
+    );
+  });
+
+  it('lists Settings before Theme', async () => {
     await open();
 
-    const theme = screen.getByRole('radiogroup', { name: 'Theme' });
+    const theme = screen.getByRole('group', { name: 'Theme' });
     const settings = screen.getByRole('menuitem', { name: 'Settings' });
 
     expect(
-      theme.compareDocumentPosition(settings) &
+      settings.compareDocumentPosition(theme) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it('opens from the keyboard on Settings, and one Escape closes it', async () => {
+    const user = userEvent.setup();
+    renderMenu();
+    const trigger = screen.getByRole('button', { name: /Acme Inc\./ });
+
+    await user.tab();
+    await user.keyboard('{Enter}');
+
+    await waitFor(() =>
+      expect(screen.getByRole('menuitem', { name: 'Settings' })).toHaveFocus(),
+    );
+
+    await user.keyboard('{Escape}');
+
+    await waitFor(() =>
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument(),
+    );
+    expect(trigger).toHaveFocus();
+  });
+
+  it('closes with one Escape while a theme has focus', async () => {
+    const user = userEvent.setup();
+    renderMenu();
+    const trigger = screen.getByRole('button', { name: /Acme Inc\./ });
+
+    await user.tab();
+    await user.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(screen.getByRole('menuitem', { name: 'Settings' })).toHaveFocus(),
+    );
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(screen.getByRole('menuitemradio', { name: 'Light' })).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+
+    await waitFor(() =>
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument(),
+    );
+    expect(trigger).toHaveFocus();
   });
 
   it('marks System as the theme by default', async () => {
     await open();
 
-    expect(screen.getByRole('radio', { name: 'System' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
+    expect(
+      screen.getByRole('menuitemradio', { name: 'System' }),
+    ).toHaveAttribute('aria-checked', 'true');
   });
 
   it('moves the checked mark to the chosen theme', async () => {
     await chooseTheme('Dark');
 
-    expect(screen.getByRole('radio', { name: 'Dark' })).toHaveAttribute(
+    expect(screen.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute(
       'aria-checked',
       'true',
     );
-    expect(screen.getByRole('radio', { name: 'System' })).toHaveAttribute(
-      'aria-checked',
-      'false',
-    );
+    expect(
+      screen.getByRole('menuitemradio', { name: 'System' }),
+    ).toHaveAttribute('aria-checked', 'false');
   });
 
   it('keeps the menu open after a theme is chosen', async () => {
@@ -124,10 +172,10 @@ describe('WorkspaceMenu', () => {
     expect(screen.getByRole('menuitem', { name: 'Settings' })).toBeVisible();
   });
 
-  it('moves between themes with the arrow keys', async () => {
+  it('chooses a theme from the keyboard', async () => {
     const user = await chooseTheme('Light');
 
-    await user.keyboard('{ArrowRight}');
+    await user.keyboard('{ArrowDown}{Enter}');
 
     expect(document.documentElement).toHaveClass('dark');
     expect(localStorage.getItem('theme')).toBe('dark');

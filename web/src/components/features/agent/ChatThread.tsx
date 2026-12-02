@@ -53,6 +53,8 @@ type ChatThreadProps = {
   chat: Chat;
   journals: readonly RunJournal[];
   runs: readonly JournalledRun[];
+  // Said after the turns, such as that the agent's replies could not be loaded.
+  notice?: ReactNode;
   footer: ReactNode;
 };
 
@@ -62,6 +64,7 @@ export function ChatThread({
   chat,
   journals,
   runs,
+  notice,
   footer,
 }: ChatThreadProps) {
   const resting = runs.filter(
@@ -258,6 +261,8 @@ export function ChatThread({
                 </Turn>
               );
             })}
+
+            {notice}
 
             <DecisionTraySpace />
           </div>

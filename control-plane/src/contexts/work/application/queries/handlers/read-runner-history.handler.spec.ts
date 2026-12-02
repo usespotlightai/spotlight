@@ -98,6 +98,7 @@ const journal = (runId: string): RunJournal => ({
   egressEnforcement: null,
   activity: null,
   background: [],
+  workingCopyDiff: null,
 });
 
 const outcomeOf = (

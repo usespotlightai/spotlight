@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 
 import { InitialAvatar } from '@/components/shared/avatar/InitialAvatar';
 import { ShortcutKeys } from '@/components/shared/shortcut/ShortcutKeys';
+import { SIDEBAR_ROW_FOCUS } from '@/components/shell/layout/sidebar-row';
 import { ThemeToggle } from '@/components/shell/layout/ThemeToggle';
 import {
   DropdownMenu,
@@ -25,6 +26,7 @@ import { useActiveCommand } from '@/hooks/useActiveCommand';
 import { useTheme } from '@/hooks/useTheme';
 import { membersPath } from '@/lib/members';
 import { settingsPath } from '@/lib/settings';
+import { cn } from '@/lib/utils';
 import { workspacePath } from '@/lib/workspace';
 
 type WorkspaceMenuProps = {
@@ -49,7 +51,12 @@ export function WorkspaceMenu({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left outline-none transition-colors hover:bg-sidebar-hover data-[popup-open]:bg-sidebar-hover">
+      <DropdownMenuTrigger
+        className={cn(
+          'flex h-8 w-full items-center gap-2 rounded-md px-2 text-left outline-none transition-colors hover:bg-sidebar-hover data-[popup-open]:bg-sidebar-hover',
+          SIDEBAR_ROW_FOCUS,
+        )}
+      >
         <InitialAvatar
           name={name}
           src={avatarUrl}
@@ -69,10 +76,6 @@ export function WorkspaceMenu({
         sideOffset={6}
         className="min-w-56 origin-top"
       >
-        <ThemeToggle theme={theme} onChange={setTheme} />
-
-        <DropdownMenuSeparator />
-
         <DropdownMenuItem
           closeOnClick
           render={<Link to={settingsPath(slug)} />}
@@ -91,6 +94,10 @@ export function WorkspaceMenu({
             }
           />
         )}
+
+        <DropdownMenuSeparator />
+
+        <ThemeToggle theme={theme} onChange={setTheme} />
 
         <DropdownMenuSeparator />
 

@@ -23,7 +23,11 @@ import {
   seededTask,
 } from '@/mocks/world/inbox-places';
 import { pastTaskOf } from '@/mocks/world/past-work';
-import { PATTERN_ID, USAGE_PATTERN_ID } from '@/mocks/world/patterns';
+import {
+  PATTERN_ID,
+  REVERTED_PATTERN_ID,
+  USAGE_PATTERN_ID,
+} from '@/mocks/world/patterns';
 import { PLATFORM_ID } from '@/mocks/world/platform';
 import { notesOfRun, type StoryNote } from '@/mocks/world/run-stories';
 import {
@@ -154,6 +158,8 @@ export const PULL_REQUEST_NOTICE_ID = 'notice_config_pull_request';
 export const PATTERN_NOTICE_ID = 'notice_pattern_from_corrections';
 
 export const USAGE_PATTERN_NOTICE_ID = 'notice_usage_pattern';
+
+const FIX_REVERTED_NOTICE_ID = 'notice_fix_reverted';
 export const ALERT_ID = 'alert_sent_back';
 export const COST_ALERT_REQUEST_ID = 'request_cost_alert';
 export const COST_ALERT_ID = 'alert_cost_per_run';
@@ -375,6 +381,26 @@ const NOTICES: StoredNotice[] = [
     linkLabel: 'Open the pattern',
     externalLink: null,
     askedAt: hoursAgo(1),
+    unread: true,
+    resolved: false,
+  },
+  {
+    kind: 'notice',
+    id: FIX_REVERTED_NOTICE_ID,
+    teamId: PLATFORM_ID,
+    form: 'pattern',
+    headline: 'The fix was reverted in #162',
+    points: [
+      'Raising the default timeout to 30 s for every test hides slow tests instead of fixing them. The two slow tests already have their own timeouts.',
+      'The pattern waits for the team again. File a new task, or dismiss the pattern.',
+    ],
+    link: `insights?tab=patterns&pattern=${REVERTED_PATTERN_ID}`,
+    linkLabel: 'Open the pattern',
+    externalLink: {
+      url: 'https://github.com/acme/api/pull/162',
+      label: 'Open the revert',
+    },
+    askedAt: hoursAgo(3),
     unread: true,
     resolved: false,
   },

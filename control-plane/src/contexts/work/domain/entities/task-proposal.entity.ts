@@ -20,8 +20,12 @@ export type ProposalState = (typeof PROPOSAL_STATES)[number];
 export const proposalBlocks = (state: ProposalState): boolean =>
   state !== 'dismissed' && state !== 'replaced';
 
-const distinctTasks = (ids: readonly TaskId[]): readonly TaskId[] =>
-  ids.filter((each, at) => ids.findIndex((other) => other.equals(each)) === at);
+const distinct = <T extends { equals(other: T): boolean }>(
+  items: readonly T[],
+): readonly T[] =>
+  items.filter(
+    (each, at) => items.findIndex((other) => other.equals(each)) === at,
+  );
 
 const assertEarlier = (
   position: ProposalPosition,
@@ -90,8 +94,8 @@ export class TaskProposal {
       'open',
       null,
       null,
-      input.blockedBy ?? [],
-      distinctTasks(input.blockedByTasks ?? []),
+      distinct(input.blockedBy ?? []),
+      distinct(input.blockedByTasks ?? []),
     );
   }
 
@@ -130,8 +134,8 @@ export class TaskProposal {
       input.state,
       input.taskId,
       input.decidedAt,
-      blockedBy,
-      distinctTasks(input.blockedByTasks ?? []),
+      distinct(blockedBy),
+      distinct(input.blockedByTasks ?? []),
       replacedBy,
     );
   }

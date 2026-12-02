@@ -318,6 +318,33 @@ describe('tallyDeltasOf', () => {
     expect(changes.merged?.direction).toBe('same');
     expect(changes.median).toBeNull();
     expect(changes.cost).toBeNull();
+    expect(changes.runsBefore).toBe(4);
+  });
+
+  it('compares nothing when the period before had no runs, rather than counting each change up from 0', () => {
+    const changes = tallyDeltasOf(tallied(2, 3), tallied(0, 0));
+
+    expect(changes).toEqual({
+      runsBefore: 0,
+      runs: null,
+      failed: null,
+      resolutions: {
+        accepted: null,
+        sentBack: null,
+        movedOn: null,
+        failed: null,
+        other: null,
+      },
+      merged: null,
+      cost: null,
+      median: null,
+    });
+  });
+
+  it('still counts a change up from 0 when the period before had runs', () => {
+    const changes = tallyDeltasOf(tallied(2, 3), tallied(0, 4));
+
+    expect(changes.failed).toMatchObject({ fromZero: true, direction: 'up' });
   });
 });
 

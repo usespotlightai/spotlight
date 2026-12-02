@@ -15,6 +15,7 @@ import {
   ACTOR,
   accessFor,
   CLOCK,
+  FakePulledChanges,
   FakeSuppliers,
   IDS,
   InMemoryChecks,
@@ -23,8 +24,10 @@ import {
   PERSON,
   peopleWho,
   QUIET,
+  refreshingFor,
   snapshotsFor,
   TRANSACTION,
+  withAcceptedChanges,
 } from '@replays/application/services/replays.fake-spec';
 import { SearchReplaysToReuse } from '@replays/application/services/search-replays-to-reuse.service';
 import { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
@@ -130,6 +133,7 @@ let facts: DependencyFacts;
 let asked: { station: string; hooks: readonly unknown[] }[];
 let hookReadings: PlannedHookReading[];
 let liveStartingHooks: LiveStartingHook[];
+let pulled: FakePulledChanges;
 
 const texts = (value: unknown): readonly string[] =>
   Array.isArray(value) ? value.filter((each) => typeof each === 'string') : [];
@@ -222,6 +226,10 @@ const start = async (
   clock: ClockPort = CLOCK,
   changed: PlannedChangesInput = {},
 ): Promise<ReplayCheckStartedOutcome> => {
+  for (const set of memory.sets.values()) {
+    withAcceptedChanges(suppliers.insights, set);
+  }
+
   const outcome = await new StartReplayCheckHandler(
     accessFor(memory, suppliers, mayPlan),
     peopleWho(mayPlan),
@@ -253,6 +261,7 @@ const start = async (
     QUIET,
     factsOf,
     plannedHooksOf,
+    refreshingFor(memory, suppliers, suppliers.insights, pulled),
   ).execute(
     new StartReplayCheckCommand(
       'team_1',
@@ -346,6 +355,7 @@ beforeEach(() => {
   asked = [];
   hookReadings = [];
   liveStartingHooks = [];
+  pulled = new FakePulledChanges();
   suppliers.lines.threshold = threshold(1);
   suppliers.configs.live = async () => ({
     lineKey: 'delivery',
@@ -408,14 +418,7 @@ describe('StartReplayCheckHandler', () => {
     ]);
     expect(check.scoringPinnedToLive).toEqual(['check', 'runners']);
     expect(check.attempt).toBe(1);
-    expect(check.setEntries).toBe(
-      sha256(
-        set.runs
-          .map((each) => each.value)
-          .sort()
-          .join('\n'),
-      ),
-    );
+    expect(check.setEntries).toBe(set.digestOfEntries(sha256));
     expect(check.threshold.maxRegressions).toBe(1);
     expect(replay?.ceiling.amount).toBe(7.5);
     expect(replay?.unpricedRate?.amount).toBe(2.5);
@@ -485,6 +488,35 @@ describe('StartReplayCheckHandler', () => {
     const fourth = idOf(await start());
     expect(checkOf(fourth).attempt).toBe(4);
     expect(await start()).toEqual({ outcome: 'reused', id: fourth });
+  });
+
+  it('re-pins the set before it starts, as a station change test does, once an entry pinned with no change has one', async () => {
+    const set = keptAtStation();
+    const first = idOf(await start());
+    const stacksOfFirst = () =>
+      present(memory.sets.get(set.id.value)).referenceOf(RunId.of('original_0'))
+        ?.stacks;
+
+    pulled.pushed.set('accepted_original_0', ['cs_fix']);
+    expect(await start()).toEqual({ outcome: 'reused', id: first });
+    expect(stacksOfFirst()).toEqual([]);
+
+    memory.replays.set(
+      ownReplayOf(first).value,
+      present(memory.replays.get(ownReplayOf(first).value)).stop(
+        NOW,
+        BY,
+        'search-ended',
+      ),
+    );
+    const second = idOf(await start());
+    const refreshed = present(memory.sets.get(set.id.value));
+
+    expect(stacksOfFirst()).toEqual(['cs_fix']);
+    expect(refreshed.runs).toEqual(expect.arrayContaining([...set.runs]));
+    expect(refreshed.runs).toHaveLength(set.runs.length);
+    expect(checkOf(second).setEntries).toBe(refreshed.digestOfEntries(sha256));
+    expect(checkOf(second).setEntries).not.toBe(checkOf(first).setEntries);
   });
 
   it('never points two checks at a baseline that will not exist: the second waits for the first one’s, and both compare against it', async () => {

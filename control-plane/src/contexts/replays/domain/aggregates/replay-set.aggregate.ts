@@ -189,8 +189,14 @@ export class ReplaySet extends EventRecorder {
   digestOfEntries(sha256: (text: string) => string): SetEntriesDigest {
     return SetEntriesDigest.of(
       sha256(
-        this.runs
-          .map((each) => each.value)
+        this.state.entries
+          .map(({ runId, reference }) =>
+            [
+              runId.value,
+              reference.run.value,
+              ...[...reference.stacks].sort(),
+            ].join(' '),
+          )
           .sort()
           .join('\n'),
       ),

@@ -17,6 +17,8 @@ export const PATTERN_ID = 'pattern_null_check';
 
 export const FIXING_PATTERN_ID = 'pattern_retry_after';
 
+export const REVERTED_PATTERN_ID = 'pattern_test_timeout';
+
 export const USAGE_PATTERN_ID = 'pattern_build_cost';
 
 const UNUSED_SKILL_PATTERN_ID = 'pattern_build_unused_skill';
@@ -28,6 +30,9 @@ export const HAND_OFF_PATTERN_ID = 'pattern_review_bounce';
 export const CHECKS_PATTERN_ID = 'pattern_build_checks';
 
 export const TOOL_CALL_PATTERN_ID = 'pattern_build_tool_call';
+
+// A fix that changed a skill in the code repository, while Terraform applies the station config from another branch: the runs still call bash.
+export const UNAPPLIED_FIX_PATTERN_ID = 'pattern_build_bash_name';
 
 export const RETRY_LOOP_PATTERN_ID = 'pattern_build_retry_loop';
 
@@ -71,6 +76,9 @@ const pattern = (
   lastSeenAt: hoursAgo(5),
   surfacedAt: hoursAgo(5),
   fixingSince: null,
+  searchEnd: null,
+  configFix: null,
+  fixRevert: null,
   dismissedUntil: null,
   route: null,
   filesTo: FILES_TO[over.type],
@@ -103,6 +111,9 @@ const usagePattern = (
   lastSeenAt: hoursAgo(2),
   surfacedAt: hoursAgo(1),
   fixingSince: null,
+  searchEnd: null,
+  configFix: null,
+  fixRevert: null,
   dismissedUntil: null,
   route: null,
   filesTo: 'search',
@@ -165,6 +176,44 @@ const seed = (): Record<string, PatternRecord> => ({
         source: 'message',
         text: 'Same as last time: the retry count is optional.',
         at: hoursAgo(5),
+      }),
+    ],
+  },
+  [REVERTED_PATTERN_ID]: {
+    pattern: pattern({
+      id: REVERTED_PATTERN_ID,
+      key: 'tests-time-out-under-load',
+      summary: 'Integration tests time out under load',
+      type: 'codebase',
+      state: 'surfaced',
+      seen: 4,
+      tasks: 2,
+      surfacedAt: hoursAgo(3),
+      fixRevert: {
+        at: hoursAgo(3),
+        pullRequest: 'https://github.com/acme/api/pull/162',
+        number: 162,
+        fix: 'https://github.com/acme/api/pull/155',
+        fixNumber: 155,
+        reason:
+          'Raising the default timeout to 30 s for every test hides slow tests instead of fixing them. The two slow tests already have their own timeouts.',
+      },
+    }),
+    corrections: [
+      correction({
+        id: 'correction_timeout_1',
+        taskId: 'task_checkout',
+        source: 'review-comment',
+        text: 'This integration test times out at the 5 s default under load.',
+        repository: 'acme/api',
+        at: daysAgo(4),
+      }),
+      correction({
+        id: 'correction_timeout_2',
+        taskId: 'task_rate_limits',
+        source: 'message',
+        text: 'The rate limit test timed out again on CI.',
+        at: daysAgo(2),
       }),
     ],
   },
@@ -381,7 +430,7 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_review_tests',
             beganAt: hoursAgo(15),
-            note: '“No tests for the new endpoint.”',
+            note: '“## Review: send back **No tests for the new endpoint.** Add one for `POST /retries`…”',
           },
           {
             runId: 'run_review_billing',
@@ -494,6 +543,42 @@ const seed = (): Record<string, PatternRecord> => ({
             note: 'Failed on Nov 26, then 11 more steps and $0.41',
           },
         ],
+      },
+    }),
+    corrections: [],
+  },
+  [UNAPPLIED_FIX_PATTERN_ID]: {
+    pattern: usagePattern({
+      id: UNAPPLIED_FIX_PATTERN_ID,
+      key: `usage:failing-tool-call:${BUILD_STATION_ID}:["bash",null,"No such tool available: bash"]`,
+      summary:
+        'Implementation runs fail bash on 6 tasks in 14 days: No such tool available: bash. Tool names are case-sensitive',
+      type: 'codebase',
+      detector: 'failing-tool-call',
+      filesTo: 'task',
+      stationId: BUILD_STATION_ID,
+      state: 'surfaced',
+      rank: 2,
+      seen: 6,
+      tasks: 6,
+      surfacedAt: hoursAgo(3),
+      configFix: { mergedAt: daysAgo(4), unappliedAt: hoursAgo(3) },
+      finding: {
+        proposal:
+          'Fix what makes bash fail in the runs: the tool config, a setup step, or how the repository says to use it',
+        facts: [
+          { label: 'Tool', value: 'bash' },
+          {
+            label: 'Error',
+            value:
+              'No such tool available: bash. Tool names are case-sensitive',
+          },
+          {
+            label: 'Failed calls',
+            value: '8 in 6 runs on 6 tasks in 14 days',
+          },
+        ],
+        examples: [],
       },
     }),
     corrections: [],
@@ -680,11 +765,11 @@ const seed = (): Record<string, PatternRecord> => ({
             value: 'M-41: Leave billing-retries alone while billing is being…',
           },
           {
-            label: 'Accepted when briefed with it',
+            label: 'Accepted with no correction when briefed with it',
             value: '4 of 20 runs (20%)',
           },
           {
-            label: 'Accepted without it',
+            label: 'Accepted with no correction without it',
             value: '28 of 37 runs since it was approved (76%)',
           },
           { label: 'Difference', value: '56 points lower' },
@@ -789,6 +874,7 @@ export const lineMaintenanceOf = (
     .filter((each) => each.lineId === lineId);
 
   const needsStation = lineId === INCIDENTS_ID;
+  const noRunsBefore = lineId === INCIDENTS_ID;
 
   return {
     lineId,
@@ -805,7 +891,9 @@ export const lineMaintenanceOf = (
       unpriced: 0,
       estimated: 0,
     },
-    correctionRate: { before: 0.31, after: 0.18, verdict: 'better' },
+    correctionRate: noRunsBefore
+      ? { before: null, after: 0.02, verdict: 'insufficient' }
+      : { before: 0.31, after: 0.18, verdict: 'better' },
     measures: {
       filed: patterns.filter((each) => each.route !== null).length,
       dismissed: patterns.filter((each) => each.state === 'dismissed').length,

@@ -36,6 +36,10 @@ const maintainedLineOf = (line: LineView): MaintainedLine => {
     needsStation: line.maintenance.needsStation,
     station: target ? { id: StationId.of(target.id), name: target.name } : null,
     stations,
+    source: line.source && {
+      repository: line.source.repository,
+      path: line.source.path,
+    },
   };
 };
 

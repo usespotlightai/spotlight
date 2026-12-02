@@ -18,6 +18,7 @@ import { nonEmpty } from '@/lib/non-empty';
 import { placed } from '@/lib/task';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
 import { pageOf } from '@/mocks/paging';
+import { searchHolds } from '@/mocks/search';
 import { perWorld, world } from '@/mocks/world';
 import { linkBlocks } from '@/mocks/world/blocking';
 import { notesBetween } from '@/mocks/world/folded-visits';
@@ -537,7 +538,15 @@ export const workHandlers: RequestHandler[] = [
   api.get('/editor-connections', () => json({ connected: false })),
 
   api.get('/teams/:teamId/runs', ({ params, request }) =>
-    json(pageOf(teamRunsOf(String(params.teamId)), request, (run) => run.id)),
+    json(
+      pageOf(
+        teamRunsOf(String(params.teamId)).filter((run) =>
+          searchHolds(request, run.taskTitle, run.id),
+        ),
+        request,
+        (run) => run.id,
+      ),
+    ),
   ),
 
   api.get('/teams/:teamId/runs/:runId', ({ params }) => {
@@ -674,6 +683,29 @@ export const workHandlers: RequestHandler[] = [
     return task.runNotStarted
       ? json(task)
       : problem(409, `Task ${task.id} is not waiting for its run to start.`);
+  }),
+
+  api.post('/teams/:teamId/tasks/:taskId/start-over', ({ params }) => {
+    const teamId = String(params.teamId);
+    const task = findTask(teamId, String(params.taskId));
+
+    if (!task) {
+      return notFound();
+    }
+
+    if (!task.startsOver) {
+      return problem(409, `Task ${task.id} has no run to start over.`);
+    }
+
+    replaceTask(teamId, {
+      ...task,
+      startsOver: false,
+      configurationChanged: [],
+      awaitingReview: null,
+      progress: 'in-progress',
+    });
+
+    return json(findTask(teamId, task.id));
   }),
 
   api.post('/teams/:teamId/runs/:runId/stop', ({ params }) => {

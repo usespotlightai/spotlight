@@ -18,7 +18,7 @@ import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
-import { type CreatedTeam, createTeam } from './support/team';
+import { addedTask, type CreatedTeam, createTeam } from './support/team';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -78,21 +78,28 @@ class ShiftedClock implements ClockPort {
 
 const clock = new ShiftedClock();
 
+interface BounceLine {
+  readonly team: CreatedTeam;
+  readonly lineId: string;
+  readonly buildId: string;
+  readonly reviewId: string;
+}
+
 let app: INestApplication;
 let db: DrizzleDatabase;
-let team: CreatedTeam;
+let tasks: DrizzleTaskRepository;
 let detection: DetectUsagePatterns;
-let lineId: string;
-let buildId: string;
-let reviewId: string;
+let line: BounceLine;
 
 const ranAt = async (input: {
+  on?: BounceLine;
   taskId: string;
   stationId: string;
   beganAt: Date;
   passedTo?: string;
   sentBack?: boolean;
 }): Promise<string> => {
+  const { team, lineId } = input.on ?? line;
   const runId = `run_${randomUUID()}`;
   const endedAt = new Date(input.beganAt.getTime() + 10 * 60 * 1000);
   const decidedAt = new Date(endedAt.getTime() + 60 * 1000);
@@ -147,6 +154,7 @@ const bounced = async (
   at: Date,
   reason: string | null,
 ): Promise<void> => {
+  const { team, lineId, buildId, reviewId } = line;
   await ranAt({ taskId, stationId: buildId, beganAt: at, passedTo: reviewId });
   const sentBack = await ranAt({
     taskId,
@@ -179,16 +187,16 @@ const bounced = async (
   }
 };
 
-const handOffPattern = async (): Promise<PatternBody> => {
-  const line = bodyOf<LineBody>(
+const handOffPattern = async (on = line): Promise<PatternBody> => {
+  const read = bodyOf<LineBody>(
     await served(app)
       .get(
-        `/api/teams/${team.teamId.value}/lines/${lineId}/maintenance/patterns`,
+        `/api/teams/${on.team.teamId.value}/lines/${on.lineId}/maintenance/patterns`,
       )
-      .set(TEST_USER_HEADER, team.owner.value)
+      .set(TEST_USER_HEADER, on.team.owner.value)
       .expect(200),
   );
-  const found = line.patterns.find(
+  const found = read.patterns.find(
     (each) => each.detector === 'hand-off-bounce',
   );
 
@@ -205,26 +213,21 @@ const openNotices = () =>
     .from(schema.notice)
     .where(
       and(
-        eq(schema.notice.teamId, team.teamId.value),
+        eq(schema.notice.teamId, line.team.teamId.value),
         eq(schema.notice.form, 'pattern'),
         isNull(schema.notice.resolvedAt),
       ),
     );
 
-beforeAll(async () => {
-  app = await openApp((module) =>
-    module.overrideProvider(CLOCK).useValue(clock),
-  );
-  detection = app.get(DetectUsagePatterns);
-  db = app.get(DRIZZLE);
-  team = await createTeam(
+const bounceLine = async (slug: string): Promise<BounceLine> => {
+  const team = await createTeam(
     db,
-    app.get(DrizzleTaskRepository),
-    `bounce-${randomUUID().slice(0, 8)}`,
+    tasks,
+    `${slug}-${randomUUID().slice(0, 8)}`,
   );
-  lineId = team.line.id.value;
-  buildId = randomUUID();
-  reviewId = randomUUID();
+  const lineId = team.line.id.value;
+  const buildId = randomUUID();
+  const reviewId = randomUUID();
   await db
     .update(schema.station)
     .set({ position: 3 })
@@ -260,6 +263,18 @@ beforeAll(async () => {
       maintenance: { enabled: true, station: 'build', maxOpen: 2, file: 'ask' },
     })
     .where(eq(schema.line.id, lineId));
+
+  return { team, lineId, buildId, reviewId };
+};
+
+beforeAll(async () => {
+  app = await openApp((module) =>
+    module.overrideProvider(CLOCK).useValue(clock),
+  );
+  detection = app.get(DetectUsagePatterns);
+  db = app.get(DRIZZLE);
+  tasks = app.get(DrizzleTaskRepository);
+  line = await bounceLine('bounce');
 });
 
 afterAll(async () => {
@@ -287,7 +302,7 @@ describe('maintenance from hand-off bounces', () => {
     expect(surfaced).toMatchObject({
       source: 'usage',
       detector: 'hand-off-bounce',
-      stationId: buildId,
+      stationId: line.buildId,
       type: 'process',
       state: 'surfaced',
       summary:
@@ -338,9 +353,9 @@ describe('maintenance from hand-off bounces', () => {
     const filed = bodyOf<DetailBody>(
       await served(app)
         .post(
-          `/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}/file`,
+          `/api/teams/${line.team.teamId.value}/maintenance/patterns/${surfaced.id}/file`,
         )
-        .set(TEST_USER_HEADER, team.owner.value)
+        .set(TEST_USER_HEADER, line.team.owner.value)
         .expect(200),
     );
     const fixedAt = Date.parse(filed.pattern.fixingSince ?? '');
@@ -381,5 +396,64 @@ describe('maintenance from hand-off bounces', () => {
       state: 'resolved',
       settling: null,
     });
+  }, 120_000);
+
+  it('surfaces a pair whose next station passes work back itself on 3 tasks, quoting its hand-over notes', async () => {
+    const agents = await bounceLine('agents');
+    const now = clock.now().getTime();
+    const notes = [
+      'The migration test times out, so I pass this back to Implementation.',
+      null,
+      'The branch does not merge into main any more.',
+    ];
+
+    for (const [index, note] of notes.entries()) {
+      const task = await addedTask(tasks, agents.team);
+      const at = now - (5 - index) * DAY_MS;
+      await ranAt({
+        on: agents,
+        taskId: task.id.value,
+        stationId: agents.buildId,
+        beganAt: new Date(at),
+        passedTo: agents.reviewId,
+      });
+      const passedBack = await ranAt({
+        on: agents,
+        taskId: task.id.value,
+        stationId: agents.reviewId,
+        beganAt: new Date(at + HOUR_MS),
+        passedTo: agents.buildId,
+      });
+
+      if (note !== null) {
+        await db.insert(schema.taskNote).values({
+          taskId: task.id.value,
+          position: task.notes.length,
+          stationId: agents.reviewId,
+          body: note,
+          at: new Date(at + HOUR_MS + 10 * 60 * 1000),
+          runId: passedBack,
+          kind: 'passed',
+        });
+      }
+    }
+
+    await detection.sweep();
+
+    const surfaced = await handOffPattern(agents);
+    expect(surfaced).toMatchObject({
+      detector: 'hand-off-bounce',
+      stationId: agents.buildId,
+      state: 'surfaced',
+      summary:
+        'Review sent work from Implementation back on 3 tasks in the last 14 days',
+      seen: 3,
+      tasks: 3,
+    });
+    expect(surfaced.finding?.examples.map((each) => each.note)).toEqual([
+      '“The branch does not merge into main any more.”',
+      '“The migration test times out, so I pass this back to Implementation.”',
+      'Sent back with no reason given',
+    ]);
   }, 120_000);
 });

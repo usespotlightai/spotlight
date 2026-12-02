@@ -355,13 +355,21 @@ describe('Run', () => {
     });
   });
 
-  it('says there is no such run beneath a bar of its own', () => {
+  it('says there is no such run under a heading, with a way back', () => {
     runs.mockReturnValue([run({ id: 'run_2' })]);
 
-    const { container } = renderRun();
+    renderRun();
 
-    expect(container.querySelector('header')).toBeInTheDocument();
-    expect(screen.getByText('This team has no such run.')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Run not found' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('This team has no run at that address.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open the runs' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/\/runs$/),
+    );
   });
 
   it('shows the note of the station', () => {

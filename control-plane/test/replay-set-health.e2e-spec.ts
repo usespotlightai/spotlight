@@ -5,6 +5,7 @@ import {
   type ChangeStackGeneratorPort,
 } from '@change-review/application/ports/change-stack-generator.port';
 import { WorkChangeStacks } from '@change-review/application/services/work-change-stacks.service';
+import { WORKSPACE_CONNECTIONS } from '@github/application/ports/workspace-connections.port';
 import { RunRecord } from '@insights/domain/aggregates/run-record.aggregate';
 import { PersonAction } from '@insights/domain/value-objects/person-action.vo';
 import { RunAgentConfig } from '@insights/domain/value-objects/run-agent-config.vo';
@@ -595,6 +596,9 @@ let originals: Original[];
 let setId: string;
 let calibrationId: string;
 
+// The line's trials check out a repository, which needs a workspace connected to GitHub.
+const connectedToGitHub = { isConnected: async () => true };
+
 beforeAll(async () => {
   app = await openApp((module) =>
     module
@@ -605,7 +609,9 @@ beforeAll(async () => {
       .overrideProvider(CHANGE_STACK_GENERATOR)
       .useValue(generator)
       .overrideProvider(CHANGE_JUDGE_SESSIONS)
-      .useValue(judge),
+      .useValue(judge)
+      .overrideProvider(WORKSPACE_CONNECTIONS)
+      .useValue(connectedToGitHub),
   );
   db = app.get(DRIZZLE);
   team = await createTeam(

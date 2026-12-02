@@ -474,7 +474,7 @@ describe('the progress of a run once a person answered it', () => {
     const [forTask, forTeam, traced] = await Promise.all([
       reader.listForTask(TaskId.of(taskId)).then((runs) => runs?.found ?? []),
       reader
-        .listForTeam(TeamId.of('team_1'), FIRST_PAGE)
+        .listForTeam(TeamId.of('team_1'), FIRST_PAGE, null)
         .then((page) => page.items),
       traces.runsForTask(TaskId.of(taskId)),
     ]);
@@ -519,7 +519,7 @@ describe('the progress of a run once a person answered it', () => {
     const [forTask, forTeam] = await Promise.all([
       reader.listForTask(TaskId.of(taskId)).then((runs) => runs?.found ?? []),
       reader
-        .listForTeam(TeamId.of('team_1'), FIRST_PAGE)
+        .listForTeam(TeamId.of('team_1'), FIRST_PAGE, null)
         .then((page) => page.items),
     ]);
 
@@ -579,7 +579,7 @@ describe('the progress of a run once a person answered it', () => {
       const [forTask, forTeam] = await Promise.all([
         reader.listForTask(TaskId.of(taskId)).then((runs) => runs?.found ?? []),
         reader
-          .listForTeam(TeamId.of('team_1'), FIRST_PAGE)
+          .listForTeam(TeamId.of('team_1'), FIRST_PAGE, null)
           .then((page) => page.items),
       ]);
 

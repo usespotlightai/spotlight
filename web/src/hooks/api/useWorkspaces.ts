@@ -4,6 +4,10 @@ import {
   listMemberWorkspaces,
   type WorkspaceListingResponseDto,
 } from '@/lib/api';
+import {
+  retryWhileUnreachable,
+  unreachableRetryDelay,
+} from '@/lib/server-outage';
 
 export const workspaceKeys = {
   all: ['workspaces'] as const,
@@ -16,6 +20,8 @@ export function useWorkspaces(
   return useQuery({
     queryKey: workspaceKeys.all,
     enabled,
+    retry: retryWhileUnreachable(1),
+    retryDelay: unreachableRetryDelay,
     queryFn: async () => {
       const { data } = await listMemberWorkspaces({ throwOnError: true });
       return data;

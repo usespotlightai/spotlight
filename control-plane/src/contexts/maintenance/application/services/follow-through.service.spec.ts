@@ -1,12 +1,41 @@
+import type {
+  RoutesPort,
+  SearchAsk,
+  SearchProgress,
+} from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
+import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { RESOLVED_AFTER_MS } from '@maintenance/domain/aggregates/pattern.aggregate';
-import { aFixingPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
+import {
+  aConfigFixPattern,
+  aFiledPattern,
+  aFixingPattern,
+  aSearchedPattern,
+} from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
+import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import {
+  CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
+  type StationConfigRead,
+} from '@maintenance/domain/services/config-fix';
+import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import {
+  revertKeyOf,
+  revertTextOf,
+} from '@maintenance/domain/value-objects/correction-revert';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const FIXED_AT = new Date('2026-10-01T10:00:00.000Z');
@@ -27,8 +56,11 @@ describe('following maintenance through', () => {
           saved.push(pattern);
         },
       }),
+      partial<CorrectionRepository>({ ofTask: async () => [] }),
       partial<RecordCorrections>({}),
       partial<WorkPort>({}),
+      partial<RoutesPort>({}),
+      partial<StationConfigChecks>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
     );
@@ -38,5 +70,410 @@ describe('following maintenance through', () => {
     expect(saved.map((each) => [each.id.value, each.state])).toEqual([
       ['pattern_quiet', 'resolved'],
     ]);
+  });
+
+  const ENDED_BECAUSE =
+    'Spotlight did not replay the candidate: the search reached its ceiling first.';
+
+  const followingSearches = (
+    patterns: readonly Pattern[],
+    progress: (ask: SearchAsk) => SearchProgress,
+    saved: Pattern[],
+  ) => {
+    const asked: SearchAsk[] = [];
+    const following = new FollowThrough(
+      partial<PatternRepository>({
+        fixing: async () => [...patterns],
+        fixingBySearch: async (workspaceId) =>
+          patterns.filter((each) => each.workspaceId.equals(workspaceId)),
+        save: async (pattern) => {
+          saved.push(pattern);
+        },
+      }),
+      partial<CorrectionRepository>({ ofTask: async () => [] }),
+      partial<RecordCorrections>({}),
+      partial<WorkPort>({}),
+      partial<RoutesPort>({
+        progress: async (ask) => {
+          asked.push(ask);
+          return progress(ask);
+        },
+      }),
+      partial<StationConfigChecks>({}),
+      { now: () => FIXED_AT, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+    );
+
+    return { following, asked };
+  };
+
+  it('sends a pattern back to the team once the station search it went to settled without a config change', async () => {
+    const ended = aSearchedPattern('pattern_ended', FIXED_AT);
+    const running = aSearchedPattern('pattern_running', FIXED_AT);
+    const saved: Pattern[] = [];
+    const { following, asked } = followingSearches(
+      [ended, running],
+      (ask) =>
+        ask.patternId.equals(ended.id)
+          ? { state: 'ended', reason: ENDED_BECAUSE }
+          : { state: 'searching' },
+      saved,
+    );
+
+    await following.searchSettled(WorkspaceId.of('ws_1'));
+
+    expect(asked.map((each) => each.stationId.value)).toEqual([
+      'station_build',
+      'station_build',
+    ]);
+    expect(saved.map((each) => [each.id.value, each.state])).toEqual([
+      ['pattern_ended', 'surfaced'],
+    ]);
+    expect(saved[0]?.pullEvents()).toContainEqual(
+      expect.objectContaining({
+        kind: 'pattern.search-ended',
+        reason: ENDED_BECAUSE,
+      }),
+    );
+  });
+
+  it('sends the other patterns back when a person changed one while the search settled', async () => {
+    const changed = aSearchedPattern('pattern_changed', FIXED_AT);
+    const ended = aSearchedPattern('pattern_ended', FIXED_AT);
+    const saved: Pattern[] = [];
+    const following = new FollowThrough(
+      partial<PatternRepository>({
+        fixingBySearch: async () => [changed, ended],
+        save: async (pattern) => {
+          if (pattern.id.equals(changed.id)) {
+            throw new PatternVersionConflictError();
+          }
+          saved.push(pattern);
+        },
+      }),
+      partial<CorrectionRepository>({ ofTask: async () => [] }),
+      partial<RecordCorrections>({}),
+      partial<WorkPort>({}),
+      partial<RoutesPort>({
+        progress: async () => ({ state: 'ended', reason: ENDED_BECAUSE }),
+      }),
+      partial<StationConfigChecks>({}),
+      { now: () => FIXED_AT, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+    );
+
+    await following.searchSettled(WorkspaceId.of('ws_1'));
+
+    expect(saved.map((each) => [each.id.value, each.state])).toEqual([
+      ['pattern_ended', 'surfaced'],
+    ]);
+  });
+
+  it('keeps a pattern fixing while its search proposed a config change, or when no search holds it', async () => {
+    const saved: Pattern[] = [];
+
+    for (const state of ['proposed', 'gone'] as const) {
+      const { following } = followingSearches(
+        [aSearchedPattern(`pattern_${state}`, FIXED_AT)],
+        () => ({ state }),
+        saved,
+      );
+
+      await following.searchSettled(WorkspaceId.of('ws_1'));
+    }
+
+    expect(saved).toEqual([]);
+  });
+
+  it('finds on its sweep a pattern whose search ended while nothing heard it, as one stuck since before this release', async () => {
+    const saved: Pattern[] = [];
+    const { following } = followingSearches(
+      [
+        aSearchedPattern('pattern_stuck', FIXED_AT),
+        aFixingPattern('pattern_task', FIXED_AT),
+      ],
+      () => ({ state: 'ended', reason: ENDED_BECAUSE }),
+      saved,
+    );
+
+    await following.processDue();
+
+    expect(saved.map((each) => [each.id.value, each.state])).toEqual([
+      ['pattern_stuck', 'surfaced'],
+    ]);
+  });
+
+  describe('a fix that changed the station config', () => {
+    const PULL_REQUEST = 'https://github.com/acme/api/pull/161';
+
+    const merging = (changesConfig: boolean) => {
+      const filed = aFiledPattern('pattern_config', FIXED_AT);
+      const saved: Pattern[] = [];
+      const asked: string[][] = [];
+      const following = new FollowThrough(
+        partial<PatternRepository>({
+          fixedIn: async () => filed,
+          save: async (pattern) => {
+            saved.push(pattern);
+          },
+        }),
+        partial<CorrectionRepository>({ ofTask: async () => [] }),
+        partial<RecordCorrections>({ decided: async () => {} }),
+        partial<WorkPort>({
+          taskWithPullRequest: async () => TaskId.of('fix_pattern_config'),
+          task: async () => null,
+        }),
+        partial<RoutesPort>({}),
+        partial<StationConfigChecks>({
+          changesConfig: async (_pattern, merged) => {
+            asked.push([...merged]);
+            return changesConfig;
+          },
+        }),
+        { now: () => FIXED_AT, sleep: async () => {} },
+        { inTransaction: (work) => work() },
+      );
+
+      return { following, saved, asked };
+    };
+
+    it('checks the config of a merged fix that changed files of the station config', async () => {
+      const { following, saved, asked } = merging(true);
+
+      await following.closed({
+        workspaceId: WorkspaceId.of('ws_1'),
+        pullRequest: PULL_REQUEST,
+        merged: true,
+      });
+
+      expect(asked).toEqual([[PULL_REQUEST]]);
+      expect(saved.map((each) => [each.state, each.checksConfigFix])).toEqual([
+        ['fixing', true],
+      ]);
+      expect(saved[0]?.configFix).toEqual({
+        mergedAt: FIXED_AT,
+        unappliedAt: null,
+      });
+    });
+
+    it('does not check the config of a merged fix of the code', async () => {
+      const { following, saved } = merging(false);
+
+      await following.closed({
+        workspaceId: WorkspaceId.of('ws_1'),
+        pullRequest: PULL_REQUEST,
+        merged: true,
+      });
+
+      expect(saved.map((each) => [each.state, each.configFix])).toEqual([
+        ['fixing', null],
+      ]);
+    });
+
+    const sweeping = (
+      patterns: readonly Pattern[],
+      read: StationConfigRead,
+      now: Date,
+    ) => {
+      const saved: Pattern[] = [];
+      const reads: Date[] = [];
+      const following = new FollowThrough(
+        partial<PatternRepository>({
+          fixing: async () => [...patterns],
+          save: async (pattern) => {
+            saved.push(pattern);
+          },
+        }),
+        partial<CorrectionRepository>({ ofTask: async () => [] }),
+        partial<RecordCorrections>({}),
+        partial<WorkPort>({}),
+        partial<RoutesPort>({}),
+        partial<StationConfigChecks>({
+          read: async (_pattern, mergedAt) => {
+            reads.push(mergedAt);
+            return read;
+          },
+        }),
+        { now: () => now, sleep: async () => {} },
+        { inTransaction: (work) => work() },
+      );
+
+      return { following, saved, reads };
+    };
+
+    const UP = new Date(FIXED_AT.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS);
+    const ran = (fingerprint: string, beganAt: Date) => ({
+      beganAt,
+      fingerprint,
+    });
+    const SOON = new Date(FIXED_AT.getTime() + 60 * 60 * 1000);
+
+    it('sends the pattern back to the team when the runs since the merge still use the old config', async () => {
+      const { following, saved, reads } = sweeping(
+        [
+          aConfigFixPattern('pattern_config', FIXED_AT),
+          aFixingPattern('pattern_code', FIXED_AT),
+        ],
+        { before: 'fp_old', since: [ran('fp_old', UP), ran('fp_old', SOON)] },
+        UP,
+      );
+
+      await following.processDue();
+
+      expect(reads).toEqual([FIXED_AT]);
+      expect(saved.map((each) => [each.id.value, each.state])).toEqual([
+        ['pattern_config', 'surfaced'],
+      ]);
+      expect(saved[0]?.configFix).toEqual({
+        mergedAt: FIXED_AT,
+        unappliedAt: UP,
+      });
+      expect(saved[0]?.pullEvents()).toContainEqual(
+        expect.objectContaining({ kind: 'pattern.surfaced' }),
+      );
+    });
+
+    it('sends the pattern back rather than resolving it when both are due', async () => {
+      const { following, saved } = sweeping(
+        [aConfigFixPattern('pattern_config', FIXED_AT)],
+        { before: 'fp_old', since: [ran('fp_old', UP)] },
+        LATER,
+      );
+
+      await following.processDue();
+
+      expect(saved.map((each) => each.state)).toEqual(['surfaced']);
+    });
+
+    it('stops checking once a run since the merge uses a new config', async () => {
+      const { following, saved } = sweeping(
+        [aConfigFixPattern('pattern_config', FIXED_AT)],
+        { before: 'fp_old', since: [ran('fp_new', UP), ran('fp_old', SOON)] },
+        UP,
+      );
+
+      await following.processDue();
+
+      expect(saved.map((each) => [each.state, each.configFix])).toEqual([
+        ['fixing', null],
+      ]);
+    });
+
+    it('keeps checking while no run since the time was up shows the config', async () => {
+      const { following, saved } = sweeping(
+        [aConfigFixPattern('pattern_config', FIXED_AT)],
+        { before: 'fp_old', since: [ran('fp_old', SOON)] },
+        new Date(UP.getTime() + 24 * 60 * 60 * 1000),
+      );
+
+      await following.processDue();
+
+      expect(saved).toEqual([]);
+    });
+  });
+
+  const REVERT = 'https://github.com/acme/api/pull/162';
+  const BECAUSE = 'It hides slow tests instead of fixing them.';
+
+  const followingReverts = (
+    fixing: Pattern,
+    corrections: readonly Correction[],
+    saved: Pattern[],
+  ) =>
+    new FollowThrough(
+      partial<PatternRepository>({
+        fixing: async () => [fixing],
+        fixedIn: async (taskId) =>
+          fixing.fixedIn?.equals(taskId) ? fixing : null,
+        save: async (pattern) => {
+          saved.push(pattern);
+        },
+      }),
+      partial<CorrectionRepository>({
+        ofTask: async (taskId) =>
+          corrections.filter((each) => each.taskId.equals(taskId)),
+      }),
+      partial<RecordCorrections>({}),
+      partial<WorkPort>({
+        taskWithPullRequest: async () => fixing.fixedIn,
+      }),
+      partial<RoutesPort>({}),
+      partial<StationConfigChecks>({}),
+      { now: () => FIXED_AT, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+    );
+
+  it('sends a pattern back to the team, with the reason, once a person reverts the merged fix of its task', async () => {
+    const saved: Pattern[] = [];
+    const fixing = aFixingPattern('pattern_reverted', FIXED_AT);
+
+    await followingReverts(fixing, [], saved).reverted({
+      workspaceId: WorkspaceId.of('ws_1'),
+      pullRequest: 'https://github.com/acme/api/pull/155',
+      revertedBy: REVERT,
+      reason: BECAUSE,
+    });
+
+    expect(saved.map((each) => [each.id.value, each.state])).toEqual([
+      ['pattern_reverted', 'surfaced'],
+    ]);
+    expect(saved[0]?.fixRevert).toEqual({
+      at: FIXED_AT,
+      by: PullRequestUrl.of(REVERT),
+      reason: BECAUSE,
+      fix: PullRequestUrl.of('https://github.com/acme/api/pull/155'),
+    });
+    expect(saved[0]?.history).toMatchObject({ merged: 0, closed: 1 });
+  });
+
+  const revertRecorded = (at: Date) =>
+    Correction.noted({
+      id: CorrectionId.of('corr_revert'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      lineId: LineId.of('line_1'),
+      stationId: StationId.of('station_build'),
+      taskId: TaskId.of('fix_pattern_old'),
+      runId: RunId.of('run_1'),
+      source: 'revert',
+      key: revertKeyOf(PullRequestUrl.of(REVERT)),
+      text: revertTextOf({ by: PullRequestUrl.of(REVERT), reason: null }),
+      place: null,
+      pair: null,
+      notePosition: null,
+      author: null,
+      at,
+    });
+
+  it('finds on its sweep a fix reverted before Spotlight followed reverts through, by the revert its corrections recorded', async () => {
+    const saved: Pattern[] = [];
+    const fixing = aFixingPattern('pattern_old', FIXED_AT);
+
+    await followingReverts(
+      fixing,
+      [revertRecorded(FIXED_AT)],
+      saved,
+    ).processDue();
+
+    expect(saved.map((each) => [each.id.value, each.state])).toEqual([
+      ['pattern_old', 'surfaced'],
+    ]);
+    expect(saved[0]?.fixRevert).toMatchObject({
+      by: PullRequestUrl.of(REVERT),
+      reason: null,
+    });
+  });
+
+  it('leaves a relanded fix fixing on its sweep: a revert from before the fix merged last reverted an earlier one', async () => {
+    const saved: Pattern[] = [];
+    const relanded = aFixingPattern('pattern_old', FIXED_AT);
+
+    await followingReverts(
+      relanded,
+      [revertRecorded(new Date(FIXED_AT.getTime() - 60_000))],
+      saved,
+    ).processDue();
+
+    expect(saved).toEqual([]);
   });
 });

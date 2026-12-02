@@ -1,9 +1,30 @@
+import { context, trace } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import {
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+  TracerProvider,
+} from '@opentelemetry/sdk-trace';
 import { logContext } from '@platform/logging/log-context';
 import {
   attributesOf,
   OtelTelemetry,
 } from '@platform/telemetry/otel-telemetry';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
+
+const exporter = new InMemorySpanExporter();
+const provider = new TracerProvider({
+  spanProcessors: [new SimpleSpanProcessor({ exporter })],
+});
+context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+trace.setGlobalTracerProvider(provider);
+
+afterAll(() => provider.shutdown());
+
+const queried = (name: string): Promise<void> =>
+  trace.getTracer('test').startActiveSpan(name, async (span) => {
+    span.end();
+  });
 
 describe('OtelTelemetry', () => {
   it('names span attributes in the spotlight namespace', () => {
@@ -41,5 +62,20 @@ describe('OtelTelemetry', () => {
         throw failure;
       }),
     ).rejects.toBe(failure);
+  });
+
+  it('records no spans for untraced work, and records again after it', async () => {
+    const spans = new OtelTelemetry();
+    exporter.reset();
+
+    await spans.inSpan('claim', {}, async () => {
+      await spans.untraced(() => queried('repeated poll'));
+      await queried('first poll');
+    });
+
+    expect(exporter.getFinishedSpans().map((span) => span.name)).toEqual([
+      'first poll',
+      'claim',
+    ]);
   });
 });

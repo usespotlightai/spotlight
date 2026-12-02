@@ -377,7 +377,7 @@ describe('the progress of a chat whose run waits to start', () => {
       db,
       partial<PersonReaderPort>({ find: async () => null }),
       progress(),
-    ).startedBy(TeamId.of('team_1'), UserId.of(viewer), FIRST_PAGE);
+    ).startedBy(TeamId.of('team_1'), UserId.of(viewer), FIRST_PAGE, null);
 
     return found.progress;
   };

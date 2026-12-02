@@ -95,6 +95,12 @@ export interface NumberedJournalStep {
   readonly step: JournalStep;
 }
 
+export interface CheckoutDiff {
+  readonly path: string;
+  readonly diff: string;
+  readonly changedLines: number;
+}
+
 export interface RunJournal {
   readonly runId: string;
   readonly attempt: number;
@@ -108,6 +114,8 @@ export interface RunJournal {
   readonly egressEnforcement: EgressEnforcement | null;
   readonly activity: AgentActivity | null;
   readonly background: readonly BackgroundTask[];
+  /** What each checkout changed since the run began, as the runner diffed it when the attempt handed over. */
+  readonly workingCopyDiff: readonly CheckoutDiff[] | null;
 }
 
 type TrailCallEnding = 'completed' | 'failed' | 'unfinished' | 'refused';
