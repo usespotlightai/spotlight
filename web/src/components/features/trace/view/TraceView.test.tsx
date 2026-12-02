@@ -1,9 +1,4 @@
-import {
-  render,
-  screen,
-  waitForElementToBeRemoved,
-  within,
-} from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -287,8 +282,10 @@ describe('TraceView', () => {
 
     await user.click(document.body);
 
-    await waitForElementToBeRemoved(() =>
-      screen.queryByText('sh: vitest: command not found'),
+    await waitFor(() =>
+      expect(
+        screen.queryByText('sh: vitest: command not found'),
+      ).not.toBeInTheDocument(),
     );
   });
 
@@ -303,8 +300,10 @@ describe('TraceView', () => {
 
     await user.click(screen.getByRole('button', { name: 'Close the details' }));
 
-    await waitForElementToBeRemoved(() =>
-      screen.queryByText('sh: vitest: command not found'),
+    await waitFor(() =>
+      expect(
+        screen.queryByText('sh: vitest: command not found'),
+      ).not.toBeInTheDocument(),
     );
     expect(
       screen.queryByRole('button', { name: 'Close the details' }),
@@ -322,8 +321,10 @@ describe('TraceView', () => {
 
     await user.keyboard('{Escape}');
 
-    await waitForElementToBeRemoved(() =>
-      screen.queryByText('sh: vitest: command not found'),
+    await waitFor(() =>
+      expect(
+        screen.queryByText('sh: vitest: command not found'),
+      ).not.toBeInTheDocument(),
     );
   });
 
