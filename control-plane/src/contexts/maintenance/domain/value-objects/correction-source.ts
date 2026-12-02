@@ -5,6 +5,7 @@ export const CORRECTION_SOURCES = [
   'review-comment',
   'push',
   'revert',
+  'agent-review',
 ] as const;
 
 export type CorrectionSource = (typeof CORRECTION_SOURCES)[number];

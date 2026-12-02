@@ -46,6 +46,7 @@ const usage = (change: Partial<ChatUsageReceived> = {}): ChatUsageReceived => ({
   changedLines: 0,
   contextTokens: null,
   contextWindow: null,
+  contextOverflowed: false,
   harnessCost: 0.3,
   harnessCurrency: 'USD',
   inputTokens: null,

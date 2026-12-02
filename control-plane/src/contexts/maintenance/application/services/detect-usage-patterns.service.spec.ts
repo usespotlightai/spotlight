@@ -21,10 +21,14 @@ import type { UsageMemoriesPort } from '@maintenance/application/ports/usage-mem
 import type {
   LatestRunsRead,
   RunsAfterRead,
+  RunsBeforeRead,
   UsageRunsPlace,
   UsageRunsPort,
 } from '@maintenance/application/ports/usage-runs.port';
-import type { WorkPort } from '@maintenance/application/ports/work.port';
+import type {
+  HandoverNote,
+  WorkPort,
+} from '@maintenance/application/ports/work.port';
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
@@ -41,6 +45,7 @@ import {
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import { patternClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import type {
   RunIdentity,
@@ -51,6 +56,7 @@ import type { FailedCheck } from '@maintenance/domain/value-objects/failed-check
 import type { FailedToolCall } from '@maintenance/domain/value-objects/failed-tool-call';
 import type { HandOffRun } from '@maintenance/domain/value-objects/hand-off-run';
 import type { LoopedToolCall } from '@maintenance/domain/value-objects/looped-tool-call';
+import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { SetupTime } from '@maintenance/domain/value-objects/setup-time';
 import type {
   MemoryReview,
@@ -89,6 +95,7 @@ const LINE: MaintainedLine = {
   needsStation: false,
   station: BUILD,
   stations: [BUILD, REVIEW],
+  source: null,
 };
 
 let made = 0;
@@ -175,6 +182,7 @@ const detection = (input: {
     readonly read: 'sent-back' | 'task-runs';
   };
   corrections?: readonly Correction[];
+  handoverNotes?: readonly HandoverNote[];
   failed?: Readonly<Record<string, readonly FailedCheck[]>>;
   checksCut?: boolean;
   checkReads?: Pick<FailedChecksRead, 'after' | 'until'>[];
@@ -190,6 +198,7 @@ const detection = (input: {
   reported?: unknown[];
   reads?: [UsageRunsPlace, LatestRunsRead][];
   afterReads?: RunsAfterRead[];
+  beforeReads?: RunsBeforeRead[];
   memories?: readonly UsageMemory[];
   review?: MemoryReview | null;
   latest?: MemoryReview | null;
@@ -204,6 +213,20 @@ const detection = (input: {
       input.reads?.push([place, read]);
       return (input.runs[place.stationId.value] ?? [])
         .filter(KEPT[read.kept])
+        .slice(-read.count);
+    },
+    lastBefore: async (place, read) => {
+      input.beforeReads?.push(read);
+      return [...(input.runs[place.stationId.value] ?? [])]
+        .sort((a, b) => a.beganAt.getTime() - b.beganAt.getTime())
+        .filter(
+          (each) =>
+            KEPT[read.kept](each) &&
+            each.beganAt.getTime() >= read.from.getTime() &&
+            each.beganAt.getTime() < read.before.getTime() &&
+            each.agentFingerprint !== null &&
+            read.setups.includes(each.agentFingerprint),
+        )
         .slice(-read.count);
     },
     firstAfter: async (_place, read) => {
@@ -254,13 +277,26 @@ const detection = (input: {
       input.handOffReads?.push(read);
       readingAt = read.stationId;
       return {
-        runs: (input.handOffs ?? []).filter(
-          (each) =>
+        runs: (input.handOffs ?? []).filter((each) => {
+          const within = (at: Date | null | undefined) =>
+            !!at &&
+            at.getTime() >= read.from.getTime() &&
+            at.getTime() <= read.until.getTime();
+          const passedBack =
+            within(each.passed?.at) &&
+            (input.handOffs ?? []).some(
+              (earlier) =>
+                earlier.taskId.equals(each.taskId) &&
+                each.passed !== null &&
+                earlier.stationId.equals(each.passed.to) &&
+                earlier.beganAt.getTime() < each.beganAt.getTime(),
+            );
+
+          return (
             each.stationId.equals(read.stationId) &&
-            each.sentBackAt !== null &&
-            each.sentBackAt.getTime() >= read.from.getTime() &&
-            each.sentBackAt.getTime() <= read.until.getTime(),
-        ),
+            (within(each.sentBackAt) || passedBack)
+          );
+        }),
         cut: cutAt('sent-back'),
       };
     },
@@ -380,6 +416,37 @@ const detection = (input: {
   const work = partial<WorkPort>({
     taskNames: async (taskIds) =>
       new Map(taskIds.map((each) => [each.value, `Title of ${each.value}`])),
+    handoverNotes: async (runIds) =>
+      (input.handoverNotes ?? []).filter((each) =>
+        runIds.some((runId) => runId.equals(each.runId)),
+      ),
+    triggersOf: async (runIds) => {
+      const all = input.handOffs ?? [];
+
+      return new Map(
+        runIds.map((runId): [string, RunTrigger] => {
+          const run = all.find((each) => each.runId.equals(runId));
+          const earlier = all.filter(
+            (each) =>
+              run !== undefined &&
+              each.taskId.equals(run.taskId) &&
+              each.beganAt.getTime() < run.beganAt.getTime(),
+          );
+          const before = itemAt(earlier, earlier.length - 1);
+
+          return [
+            runId.value,
+            run && before?.passed?.to.equals(run.stationId)
+              ? {
+                  kind: 'hand-over',
+                  runId: before.runId,
+                  stationId: before.stationId,
+                }
+              : { kind: 'request' },
+          ];
+        }),
+      );
+    },
   });
 
   return new DetectUsagePatterns(
@@ -923,9 +990,52 @@ const sentBack = (
     at: run.beganAt,
   });
 
+const handoverNote = (run: HandOffRun, text: string): HandoverNote => ({
+  runId: run.runId,
+  position: 1,
+  text,
+  at: run.beganAt,
+});
+
 const HAND_OFF_KEY = 'usage:hand-off-bounce:station_build:station_review';
 
 describe('detecting hand-off bounces', () => {
+  it('adds a pattern for a pair whose next station passes work back itself, with its hand-over notes as quotes', async () => {
+    const patterns = new Patterns();
+    const at = NOW.getTime() - 3 * DAY_MS;
+    const handOffs = [0, 1, 2].flatMap((index) => [
+      handOffRun(`passed_${index}`, BUILD.id, at + index * HOUR_MS, {
+        passed: { to: REVIEW.id, at: new Date(at + (index + 1) * HOUR_MS) },
+      }),
+      handOffRun(`passed_${index}`, REVIEW.id, at + (index + 2) * HOUR_MS, {
+        passed: { to: BUILD.id, at: new Date(at + (index + 3) * HOUR_MS) },
+      }),
+    ]);
+    const [, passedBack, other] = handOffs;
+
+    await detection({
+      patterns,
+      runs: {},
+      handOffs,
+      handoverNotes: [
+        handoverNote(passedBack, 'The migration test times out.'),
+        handoverNote(other, 'Not passed back by Review.'),
+      ],
+    }).sweep();
+
+    const pattern = patterns.stored.get(HAND_OFF_KEY);
+    expect(pattern?.state).toBe('surfaced');
+    expect(
+      pattern?.evidence.source === 'usage'
+        ? pattern.evidence.finding.examples.map((each) => each.note)
+        : [],
+    ).toEqual([
+      '“The migration test times out.”',
+      'Sent back with no reason given',
+      'Sent back with no reason given',
+    ]);
+  });
+
   it('adds a pattern for a pair of stations that bounces on 3 tasks, with the send-back reasons as quotes', async () => {
     const patterns = new Patterns();
     const handOffs = bouncedOn(3, NOW.getTime() - 3 * DAY_MS);
@@ -941,6 +1051,7 @@ describe('detecting hand-off bounces', () => {
         sentBack(sent, 'The migration is missing.'),
         sentBack(sent, 'Just a message.', 'message'),
       ],
+      handoverNotes: [handoverNote(handOffs[4], 'Looks good to me.')],
     }).sweep();
 
     const pattern = patterns.stored.get(HAND_OFF_KEY);
@@ -1837,6 +1948,135 @@ describe('detecting memories with no effect', () => {
 
       expect(patterns.stored.size).toBe(0);
     }
+  });
+
+  it('counts a run a person corrected before accepting it as not accepted', async () => {
+    const runs = memoryRuns({
+      withIt: 20,
+      acceptedWith: 20,
+      without: 40,
+      acceptedWithout: 30,
+    });
+    const corrected = runs
+      .filter((each) => each.memories.briefed.includes(MEMORY.id))
+      .slice(0, 16)
+      .map((each) =>
+        Correction.noted({
+          id: CorrectionId.of(`corr_${each.runId.value}`),
+          workspaceId: LINE.workspaceId,
+          teamId: LINE.teamId,
+          lineId: LINE.id,
+          stationId: BUILD.id,
+          taskId: each.taskId,
+          runId: each.runId,
+          source: 'message',
+          key: `note:${each.runId.value}`,
+          text: 'Put the section back.',
+          place: null,
+          pair: null,
+          notePosition: 1,
+          author: null,
+          at: each.beganAt,
+        }).classifiedAs(
+          patternClassification({
+            key: 'section-left-out',
+            summary: 'The section is left out.',
+            type: 'station',
+          }),
+        ),
+      );
+    const unseen = new Patterns();
+
+    await detection({
+      patterns: unseen,
+      runs: { station_build: runs },
+      memories: [MEMORY],
+    }).sweep();
+
+    expect(unseen.stored.size).toBe(0);
+
+    const patterns = new Patterns();
+
+    await detection({
+      patterns,
+      runs: { station_build: runs },
+      memories: [MEMORY],
+      corrections: corrected,
+    }).sweep();
+
+    const pattern = patterns.stored.get(MEMORY_KEY);
+
+    expect(
+      pattern?.evidence.source === 'usage'
+        ? pattern.evidence.finding.facts[1]
+        : null,
+    ).toEqual({
+      label: 'Accepted with no correction when briefed with it',
+      value: '4 of 20 runs (20%)',
+    });
+  });
+
+  it('reads the station’s runs from before a memory only once it reached nearly every run since', async () => {
+    const beforeReads: RunsBeforeRead[] = [];
+    const before = Array.from({ length: 30 }, (_, index) =>
+      withMemory(run(0.3, 1030 - index), true, false),
+    );
+    const since = memoryRuns({
+      withIt: 20,
+      acceptedWith: 4,
+      without: 2,
+      acceptedWithout: 2,
+    });
+    const alone = new Patterns();
+
+    await detection({
+      patterns: alone,
+      runs: { station_build: since },
+      memories: [MEMORY],
+      beforeReads,
+    }).sweep();
+
+    expect(alone.stored.size).toBe(0);
+    expect(beforeReads).toEqual([
+      {
+        count: 60,
+        kept: 'any',
+        from: new Date(MEMORY.activeSince.getTime() - 30 * DAY_MS),
+        before: MEMORY.activeSince,
+        setups: ['config_old'],
+      },
+    ]);
+
+    const patterns = new Patterns();
+
+    await detection({
+      patterns,
+      runs: { station_build: [...before, ...since] },
+      memories: [MEMORY],
+    }).sweep();
+
+    const pattern = patterns.stored.get(MEMORY_KEY);
+
+    expect(
+      pattern?.evidence.source === 'usage'
+        ? pattern.evidence.finding.facts[2]
+        : null,
+    ).toEqual({
+      label: 'Accepted with no correction without it',
+      value:
+        '32 of 32 runs (100%): 2 since it was approved, 30 before it on the same agent setup',
+    });
+
+    const unread: RunsBeforeRead[] = [];
+
+    await detection({
+      patterns: new Patterns(),
+      runs: { station_build: memoryRuns(NO_BETTER) },
+      memories: [MEMORY],
+      beforeReads: unread,
+    }).sweep();
+
+    expect(unread).toEqual([]);
   });
 
   it('changes nothing when it sweeps the same runs again', async () => {

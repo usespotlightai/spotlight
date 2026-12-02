@@ -1,0 +1,3 @@
+ALTER TABLE "pattern" DROP CONSTRAINT "pattern_fix_revert_while_surfaced";--> statement-breakpoint
+ALTER TABLE "pattern" ADD COLUMN "fix_reverted_pull_request" text;--> statement-breakpoint
+ALTER TABLE "pattern" ADD CONSTRAINT "pattern_fix_revert_while_surfaced" CHECK (("pattern"."fix_reverted_at" is null) = ("pattern"."fix_reverted_by" is null) and ("pattern"."fix_reverted_at" is not null or ("pattern"."fix_revert_reason" is null and "pattern"."fix_reverted_pull_request" is null)) and ("pattern"."fix_reverted_at" is null or "pattern"."state" = 'surfaced'));

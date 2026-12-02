@@ -19,6 +19,17 @@ export interface SearchRoute {
   readonly hypothesis: string;
 }
 
+export interface SearchAsk {
+  readonly patternId: PatternId;
+  readonly workspaceId: WorkspaceId;
+  readonly stationId: StationId;
+}
+
+// Where the station search that a pattern asked for is. Ended means it ended without a config change; gone means Spotlight holds no search that took the ask.
+export type SearchProgress =
+  | { readonly state: 'searching' | 'proposed' | 'gone' }
+  | { readonly state: 'ended'; readonly reason: string };
+
 type MemoryCitation =
   | { readonly from: 'person'; readonly notes: readonly number[] }
   | { readonly from: 'run'; readonly steps: readonly number[] };
@@ -53,6 +64,7 @@ export type RetirementOutcome =
 
 export interface RoutesPort {
   search(route: SearchRoute): Promise<RouteOutcome>;
+  progress(ask: SearchAsk): Promise<SearchProgress>;
   remember(route: MemoryRoute): Promise<string>;
   retire(route: RetirementRoute): Promise<RetirementOutcome>;
 }

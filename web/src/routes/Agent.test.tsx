@@ -25,7 +25,10 @@ describe('Agent', () => {
     );
 
     expect(
-      screen.getByRole('heading', { name: /Platform\s*Agent/ }),
+      screen.getByRole('navigation', { name: 'Breadcrumb' }),
+    ).toHaveTextContent(/Platform\s*Agent/);
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Agent' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Platform/ })).toHaveAttribute(
       'href',

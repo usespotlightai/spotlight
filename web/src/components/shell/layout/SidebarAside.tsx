@@ -23,7 +23,7 @@ const asideMotion = (state: Record<AsideMotion, boolean>): AsideMotion =>
   ) ?? 'docked';
 
 type SidebarAsideProps = {
-  ref: Ref<HTMLElement>;
+  ref: Ref<HTMLDivElement>;
   id: string;
   collapsed: boolean;
   peeking: boolean;
@@ -61,9 +61,10 @@ export function SidebarAside({
   });
 
   return (
-    <aside
+    <div
       ref={ref}
       id={id}
+      data-slot="sidebar-panel"
       tabIndex={-1}
       inert={hidden || undefined}
       data-collapsed={collapsed || undefined}
@@ -92,6 +93,6 @@ export function SidebarAside({
     >
       {desktop && <SidebarWindowChrome floating={floating} />}
       {children}
-    </aside>
+    </div>
   );
 }

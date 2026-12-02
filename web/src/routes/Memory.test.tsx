@@ -37,7 +37,10 @@ describe('Memory', () => {
     showing();
 
     expect(
-      screen.getByRole('heading', { name: /Platform\s*Memory/ }),
+      screen.getByRole('navigation', { name: 'Breadcrumb' }),
+    ).toHaveTextContent(/Platform\s*Memory/);
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Memory' }),
     ).toBeInTheDocument();
     expect(screen.getByText('The team’s memory')).toBeInTheDocument();
     expect(

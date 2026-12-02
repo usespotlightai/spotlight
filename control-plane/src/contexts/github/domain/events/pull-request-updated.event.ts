@@ -32,6 +32,7 @@ export interface UpdatedPullRequest {
   readonly threads: readonly PullRequestThread[];
   readonly isRevert: boolean;
   readonly revertedBy: PullRequestUrl | null;
+  readonly revertedBecause: string | null;
   readonly version: number;
 }
 

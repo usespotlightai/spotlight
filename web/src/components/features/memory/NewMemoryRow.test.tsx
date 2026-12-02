@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NewMemoryRow } from '@/components/features/memory/NewMemoryRow';
@@ -102,5 +103,47 @@ describe('NewMemoryRow', () => {
     );
 
     expect(onDone).toHaveBeenCalled();
+  });
+});
+
+function Writing() {
+  const [writing, setWriting] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setWriting(true)}>
+        Write a memory
+      </button>
+      <ul>
+        {writing && (
+          <NewMemoryRow
+            teamId="team_1"
+            lines={LINES}
+            onDone={() => setWriting(false)}
+          />
+        )}
+      </ul>
+    </>
+  );
+}
+
+describe('NewMemoryRow focus', () => {
+  it('returns focus to Write a memory when Escape closes the row', async () => {
+    const user = userEvent.setup();
+    render(<Writing />);
+
+    await user.tab();
+    await user.keyboard('{Enter}');
+    expect(
+      screen.getByRole('textbox', { name: 'What the team should remember' }),
+    ).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+
+    expect(
+      screen.queryByRole('textbox', { name: 'What the team should remember' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Write a memory' }),
+    ).toHaveFocus();
   });
 });

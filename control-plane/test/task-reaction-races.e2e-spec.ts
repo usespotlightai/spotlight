@@ -15,6 +15,7 @@ import type { Happened } from '@work/application/contracts/happenings.contract';
 import type { AttachmentStorePort } from '@work/application/ports/attachment-store.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { processedEventsInMemory } from '@work/application/ports/processed-events.fake-spec';
+import { pullRequestChecks } from '@work/application/ports/pull-request-checks.fake-spec';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
 import type { ChannelChats } from '@work/application/services/channel-chats.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
@@ -376,12 +377,12 @@ const performed = async (
         }
 
         await tasks.save(
-          await new RunRouting(placements, dispatch, clock).routed(
-            handoverOf(each.ending),
-            task,
-            line,
-            seen.run,
-          ),
+          await new RunRouting(
+            placements,
+            dispatch,
+            clock,
+            pullRequestChecks(),
+          ).routed(handoverOf(each.ending), task, line, seen.run),
         );
         context.afterCommit(wrote);
 

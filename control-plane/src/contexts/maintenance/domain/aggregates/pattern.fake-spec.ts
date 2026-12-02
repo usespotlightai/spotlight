@@ -32,3 +32,23 @@ export const aFiledPattern = (id: string, at: Date): Pattern =>
 
 export const aFixingPattern = (id: string, at: Date): Pattern =>
   aFiledPattern(id, at).followed([{ merged: true, closed: true }], at);
+
+// A pattern whose fix merged and changed files of the line's station config.
+export const aConfigFixPattern = (id: string, at: Date): Pattern =>
+  aFiledPattern(id, at).followed([{ merged: true, closed: true }], at, true);
+
+export const aSearchedPattern = (id: string, at: Date): Pattern =>
+  Pattern.ofCorrection({
+    id: PatternId.of(id),
+    workspaceId: WorkspaceId.of('ws_1'),
+    teamId: TeamId.of('team_1'),
+    lineId: LineId.of('line_1'),
+    key: `key-of-${id}`,
+    summary: 'Agents polish out of order',
+    type: 'station',
+    member: memberOf(`${id}_1`, 'task_1', at),
+    surfaces: true,
+  })
+    .joined(memberOf(`${id}_2`, 'task_1', at), true)
+    .joined(memberOf(`${id}_3`, 'task_2', at), true)
+    .filed({ kind: 'search' }, at);

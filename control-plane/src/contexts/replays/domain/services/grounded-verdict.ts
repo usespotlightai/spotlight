@@ -3,7 +3,6 @@ import type {
   JudgeEvidence,
 } from '@replays/domain/services/judge-evidence';
 import type { JudgeReason } from '@replays/domain/value-objects/judge-reason.vo';
-import type { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 
 export const MAX_REASONS = 5;
 
@@ -49,7 +48,7 @@ const mostlyGrounded = (
 };
 
 export const groundedVerdict = (
-  criteria: JudgeCriteria,
+  asked: readonly string[],
   verdict: Verdict,
   evidence: JudgeEvidence,
 ): GroundedVerdict => {
@@ -59,7 +58,7 @@ export const groundedVerdict = (
 
   if (
     !readableReasons(verdict.reference.reasons) ||
-    claims.length !== criteria.claims.length ||
+    claims.length !== asked.length ||
     claims.some(
       (each, at) => each.index !== at || !readableReasons(each.reasons),
     )

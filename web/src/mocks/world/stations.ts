@@ -50,6 +50,7 @@ export const station = (
   skills: [],
   tools: [],
   passesTo: [],
+  ends: false,
   ...over,
 });
 

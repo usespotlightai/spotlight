@@ -2,6 +2,7 @@ import { OidcTrustRow } from '@/components/features/oidc-trusts/OidcTrustRow';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { useOidcTrusts } from '@/hooks/api/useOidcTrusts';
 import { failed, loading } from '@/lib/query';
 
@@ -15,13 +16,13 @@ export function OidcTrustsSection({ slug }: OidcTrustsSectionProps) {
   return (
     <SettingsSection title="OIDC trusts" count={trusts.data?.length}>
       {loading(trusts) && (
-        <div role="status" aria-label="Loading the OIDC trusts">
+        <LoadingStatus label="Loading the OIDC trusts">
           <IconRowSkeleton
             nameWidth="w-24"
             aboutWidth="w-72"
             trailingWidth="w-20"
           />
-        </div>
+        </LoadingStatus>
       )}
 
       {failed(trusts) && (

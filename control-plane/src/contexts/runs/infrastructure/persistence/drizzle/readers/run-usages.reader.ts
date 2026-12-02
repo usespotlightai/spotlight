@@ -82,7 +82,7 @@ export const recordedAgentSpendOf = (row: {
 
 type UsageRow = Omit<
   typeof runUsage.$inferSelect,
-  'attempt' | 'tools' | 'recordedAt'
+  'attempt' | 'tools' | 'recordedAt' | 'contextOverflowed'
 >;
 
 const factsOfRow = (row: UsageRow): RunUsageFacts => {

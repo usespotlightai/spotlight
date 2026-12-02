@@ -108,6 +108,21 @@ describe('InputSchema', () => {
     expect(counts.coerce('three')).toBe('three');
   });
 
+  it('takes one number for a list of text as a list of that text, as a command line hands it over', () => {
+    const numbers = InputSchema.of({
+      type: 'array',
+      items: { type: 'string' },
+    });
+    const counts = InputSchema.of({ type: 'array', items: { type: 'number' } });
+
+    expect(numbers.coerce('1')).toEqual(['1']);
+    expect(numbers.coerce(' 12 ')).toEqual([' 12 ']);
+    expect(numbers.coerce('[1, 2]')).toEqual(['1', '2']);
+    expect(numbers.coerce('["1"]')).toEqual(['1']);
+    expect(counts.coerce('3')).toEqual([3]);
+    expect(counts.coerce('[1, 2]')).toEqual([1, 2]);
+  });
+
   it('leaves a value that already fits as it is', () => {
     expect(InputSchema.of({ type: ['string', 'number'] }).coerce('12')).toBe(
       '12',

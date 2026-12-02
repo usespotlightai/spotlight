@@ -3,6 +3,8 @@ import { Blocks, Settings2, SquareMousePointer } from 'lucide-react';
 import type { CustomSettingsPageDto } from '@/lib/api';
 import type { Role } from '@/lib/role';
 
+export const SETTINGS_TITLE = 'Settings';
+
 export const settingsPath = (slug: string): string => `/w/${slug}/settings`;
 
 export const apiAccessPath = (slug: string): string =>

@@ -15,6 +15,7 @@ import type { PullRequestRepository } from '@github/domain/repositories/pull-req
 import { retentionCutoff } from '@github/domain/services/pull-request-retention';
 import { lastMergedOf } from '@github/domain/services/revert-convention';
 import type { GitHubInstallation } from '@github/domain/value-objects/github-installation.vo';
+import type { CheckSuiteReport } from '@github/domain/value-objects/head-check-suites.vo';
 import type { PullRequestReview } from '@github/domain/value-objects/pull-request-review.vo';
 import type { PullRequestThread } from '@github/domain/value-objects/pull-request-thread.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -107,15 +108,31 @@ export class PullRequestSync {
     }
   }
 
+  // The close goes before the snapshot of its delivery, so the close, not the snapshot, announces it.
   async closed(
     from: DeliveryOrigin,
     pullRequest: string,
+    snapshot: PullRequestSnapshot | null,
     closing: PullRequestClosing,
   ): Promise<void> {
     const url = urlOf(pullRequest);
 
     if (url) {
-      await this.changing(from, url, null, (known) => known.closedBy(closing));
+      await this.changing(
+        from,
+        url,
+        null,
+        (known) => known.closedBy(closing),
+        () =>
+          snapshot?.url.equals(url)
+            ? PullRequest.fromCloseWebhook(
+                from.workspaceId,
+                snapshot,
+                closing,
+                this.clock.now(),
+              )
+            : null,
+      );
     }
   }
 
@@ -144,6 +161,20 @@ export class PullRequestSync {
     if (url) {
       await this.changing(from, url, snapshot, (known) =>
         known.recordPush(pushing),
+      );
+    }
+  }
+
+  async checkSuiteCompleted(
+    from: DeliveryOrigin,
+    pullRequest: string,
+    report: CheckSuiteReport,
+  ): Promise<void> {
+    const url = urlOf(pullRequest);
+
+    if (url) {
+      await this.changing(from, url, null, (known) =>
+        known.reportCheckSuite(report),
       );
     }
   }
@@ -188,7 +219,7 @@ export class PullRequestSync {
           return;
         }
 
-        const reverted = target.recordRevert(revert);
+        const reverted = target.recordRevert(revert, event.reason);
 
         if (reverted !== target) {
           await this.pullRequests.save(reverted);
@@ -294,6 +325,7 @@ export class PullRequestSync {
     url: PullRequestUrl,
     snapshot: PullRequestSnapshot | null,
     change: (pullRequest: PullRequest) => PullRequest,
+    arriving: (() => PullRequest | null) | null = null,
   ): Promise<void> {
     const matching = snapshot?.url.equals(url) ? snapshot : null;
     const { workspaceId } = from;
@@ -316,6 +348,15 @@ export class PullRequestSync {
 
           if (changed !== locked) {
             await this.pullRequests.save(changed);
+          }
+          return;
+        }
+
+        if (arriving) {
+          const arrived = arriving();
+
+          if (arrived) {
+            await this.pullRequests.add(arrived);
           }
           return;
         }

@@ -1,17 +1,17 @@
 import type {
   CheckRunsPort,
   FailedCheckDto,
-  FailedChecksDto,
+  HeadChecksDto,
+  HeadStateDto,
 } from '@github/application/ports/check-runs.port';
 import type { RepositoryAccessPort } from '@github/application/ports/repository-access.port';
+import { HeadChecks } from '@github/domain/services/head-checks';
 import { answered, call } from '@github/infrastructure/github/github.rest';
 import { InvalidPullRequestError } from '@shared-kernel/domain/exceptions/invalid-pull-request.error';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { z } from 'zod';
-
-const FAILED = ['failure', 'timed_out', 'startup_failure'];
 
 const ACTIONS = 'github-actions';
 
@@ -41,6 +41,7 @@ const ERROR_ANNOTATION = '##[error]';
 interface CheckRun {
   readonly id: number;
   readonly name: string;
+  readonly status?: string | null;
   readonly conclusion: string | null;
   readonly html_url?: string | null;
   readonly app?: { readonly slug?: string } | null;
@@ -61,10 +62,27 @@ const JOB = z.object({
     .optional(),
 });
 
+const readingOf = (run: CheckRun) => ({
+  status: run.status ?? null,
+  conclusion: run.conclusion,
+});
+
 const failed = (runs: readonly CheckRun[]): readonly CheckRun[] =>
-  runs.filter((run) => FAILED.includes(run.conclusion ?? ''));
+  runs.filter((run) => HeadChecks.failed(readingOf(run)));
 
 const fromActions = (run: CheckRun): boolean => run.app?.slug === ACTIONS;
+
+const stateOf = (commit: string, runs: readonly CheckRun[]): HeadStateDto => ({
+  commit,
+  state: HeadChecks.stateOf(runs.map(readingOf)),
+  checks: runs.map((run) => ({
+    name: run.name,
+    state: HeadChecks.stateOfRun(readingOf(run)),
+    status: run.status ?? 'completed',
+    conclusion: run.conclusion,
+    url: run.html_url ?? null,
+  })),
+});
 
 const withLogs = (
   runs: readonly CheckRun[],
@@ -115,10 +133,35 @@ const tailOf = (log: string): string =>
 export class GitHubCheckRuns implements CheckRunsPort {
   constructor(private readonly access: RepositoryAccessPort) {}
 
-  async failedOn(
+  async onHead(
     workspaceId: WorkspaceId,
     pullRequest: PullRequestUrl,
-  ): Promise<FailedChecksDto> {
+  ): Promise<HeadChecksDto> {
+    const { repository, token, commit, runs } = await this.head(
+      workspaceId,
+      pullRequest,
+    );
+
+    return {
+      ...stateOf(commit, runs),
+      failed: await Promise.all(
+        withLogs(failed(runs)).map(({ run, withLog }) =>
+          this.detailed(repository, run, token, withLog),
+        ),
+      ),
+    };
+  }
+
+  async headState(
+    workspaceId: WorkspaceId,
+    pullRequest: PullRequestUrl,
+  ): Promise<HeadStateDto> {
+    const { commit, runs } = await this.head(workspaceId, pullRequest);
+
+    return stateOf(commit, runs);
+  }
+
+  private async head(workspaceId: WorkspaceId, pullRequest: PullRequestUrl) {
     const repository = pullRequest.repository;
     const number = pullRequest.number;
 
@@ -133,22 +176,13 @@ export class GitHubCheckRuns implements CheckRunsPort {
       await call(`${this.at(repository)}/pulls/${number}`, token),
       `GitHub would not return ${repository.value}#${number}`,
     );
-    const runs = failed(
-      await this.runs(
-        `${this.at(repository)}/commits/${head.sha}/check-runs`,
-        token,
-        `GitHub would not list the checks of ${repository.value}#${number}`,
-      ),
+    const runs = await this.runs(
+      `${this.at(repository)}/commits/${head.sha}/check-runs`,
+      token,
+      `GitHub would not list the checks of ${repository.value}#${number}`,
     );
 
-    return {
-      commit: head.sha,
-      failed: await Promise.all(
-        withLogs(runs).map(({ run, withLog }) =>
-          this.detailed(repository, run, token, withLog),
-        ),
-      ),
-    };
+    return { repository, token, commit: head.sha, runs };
   }
 
   async failedInSuite(
@@ -253,8 +287,12 @@ export class GitHubCheckRuns implements CheckRunsPort {
     const { steps } = answer.data;
 
     return (
-      steps?.find((each) => FAILED.includes(each.conclusion ?? ''))?.name ??
-      null
+      steps?.find((each) =>
+        HeadChecks.failed({
+          status: null,
+          conclusion: each.conclusion ?? null,
+        }),
+      )?.name ?? null
     );
   }
 

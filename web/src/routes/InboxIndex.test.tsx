@@ -55,7 +55,7 @@ describe('InboxIndex', () => {
 
     expect(container.querySelector('header')).toBeInTheDocument();
     expect(
-      screen.getByText('Pick a task to see what it is waiting on.'),
+      screen.getByText('Choose an item in the list to open it.'),
     ).toBeInTheDocument();
   });
 
@@ -68,7 +68,7 @@ describe('InboxIndex', () => {
       renderIndex();
 
       expect(screen.getByText('Inbox empty')).toBeInTheDocument();
-      expect(screen.queryByText(/Pick a task/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Choose an item/)).not.toBeInTheDocument();
     });
 
     it('sends you to the first line to create a task', () => {

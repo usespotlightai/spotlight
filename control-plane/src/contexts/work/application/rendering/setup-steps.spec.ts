@@ -22,6 +22,13 @@ describe('listed', () => {
     expect(lines[1]).toMatch(/^2\. Connect a host\./);
   });
 
+  it('does not promise that runs start before a line has a repository', () => {
+    const host = listed(OWN).split('\n')[1];
+
+    expect(host).not.toContain('as soon as the host reports in');
+    expect(host).toContain('once the line has a repository');
+  });
+
   it('tells a team with platform runners that it has nothing to connect, and how to use its own image', () => {
     const runners = listed(PLATFORM).split('\n')[1];
 

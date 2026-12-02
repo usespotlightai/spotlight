@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/prepare"
 )
 
 func TestTheAgentHearsWhichSetupsFailedAndIsAskedToReportThem(t *testing.T) {
@@ -61,5 +62,30 @@ func TestSetupOutputCannotCloseItsFence(t *testing.T) {
 
 	if !strings.Contains(note, "  ``````\n") || strings.Count(note, "``````") != 2 {
 		t.Errorf("the fence is not longer than every backtick run in the output:\n%s", note)
+	}
+}
+
+func TestTheAgentHearsWhatToolTheImageLacksAndIsAskedToPassOnTheFix(t *testing.T) {
+	note := unreadyNote([]setupFailure{{
+		path: "tidepool/ingest", command: "uv sync --frozen",
+		err: fmt.Errorf("setup failed: %w", &prepare.MissingToolError{Command: "uv sync --frozen", Tool: "`uv`"}),
+	}})
+
+	for _, want := range []string{
+		"- tidepool/ingest: `uv sync --frozen` failed: the sandbox's image has no `uv`",
+		"Set `image` on the line's repository",
+		"don't work around it by downloading one",
+	} {
+		if !strings.Contains(note, want) {
+			t.Errorf("the note does not say %q:\n%s", want, note)
+		}
+	}
+}
+
+func TestTheAgentIsNotToldAboutMissingToolsWhenNoneIs(t *testing.T) {
+	note := unreadyNote([]setupFailure{{path: "web", command: "npm ci", err: errors.New("exit status 1")}})
+
+	if strings.Contains(note, "lacks a tool") {
+		t.Errorf("the note speaks of a missing tool:\n%s", note)
 	}
 }
