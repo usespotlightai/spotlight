@@ -183,6 +183,11 @@ task belongs to, so push that branch and nothing else:
 
     git push -u origin HEAD
 
+When you rebased the branch, the push has to replace what it held. Push it
+with a lease, as a command of its own, and never with \`--force\` or \`-f\`:
+
+    git push --force-with-lease origin HEAD
+
 Do not open a pull request: Code Review opens it. If the spec tells you to open
 one, skip that step. When the change is pushed and its checks pass, pass the
 task to Code Review, not to a person.
