@@ -100,7 +100,15 @@ const ATTEMPTS: RunJournal[] = [
     ...journal,
     attempt: 2,
     firstStep: 1_000_000,
-    steps: journal.steps.slice(2),
+    steps: [
+      ...journal.steps.slice(2),
+      stepOf({
+        kind: 'tool',
+        tool: 'execute',
+        text: 'npm test',
+        detail: `${'x\n'.repeat(2_000)} Tests  177 passed (177)`,
+      }),
+    ],
   },
 ];
 
@@ -264,7 +272,7 @@ describe('RunEvidences', () => {
     expect(evidence?.title).toBe('Retry uploads');
     expect(evidence?.description).toBe('They fail on a flaky network.');
     expect(evidence?.steps.map((each) => each.index)).toEqual([
-      0, 1, 1_000_000,
+      0, 1, 1_000_000, 1_000_001,
     ]);
     expect(evidence?.steps[1]?.input?.length).toBeLessThan(2_100);
     expect(evidence?.steps[1]?.tool).toBe('edit');
@@ -296,5 +304,12 @@ describe('RunEvidences', () => {
 
     expect(evidence?.hunks).toEqual([HUNK]);
     expect(hunksIn).toHaveBeenLastCalledWith(ATTEMPTS, ['api']);
+  });
+
+  it('shows what a command printed, keeping the end of a long output', async () => {
+    const output = (await evidences().of('run_1'))?.steps[3]?.output;
+
+    expect(output).toContain('Tests  177 passed (177)');
+    expect(output?.length).toBeLessThan(2_100);
   });
 });

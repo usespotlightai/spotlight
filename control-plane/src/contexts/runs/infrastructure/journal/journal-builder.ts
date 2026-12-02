@@ -1138,7 +1138,7 @@ export class JournalBuilder {
       ? output.text
       : `${this.#printed.get(output.id) ?? ''}${output.text}`;
     this.#printed.set(output.id, printed);
-    step.detail = unfenced(printed).slice(0, DETAIL_LIMIT);
+    step.detail = headAndTail(unfenced(printed), DETAIL_CUT);
     step.trailDetail = trailOutputIn(unfenced(printed));
   }
 
