@@ -819,6 +819,11 @@ const listable = or(isNull(task.finishedAt), openRequestOn) ?? sql`false`;
 
 const named = alias(inboxRequest, 'named');
 
+const runsOpening = (trail: readonly InboxNote[]): string[] =>
+  conversationsAmong(trail).flatMap((each) =>
+    nonEmpty(each.from.runId) ? [each.from.runId] : [],
+  );
+
 const candidatesOf = (itemId: string): string[] =>
   unique([itemId, ConversationId.tryParse(itemId)?.taskId.value ?? itemId]);
 
@@ -944,10 +949,15 @@ export class DrizzleInboxReader implements InboxReaderPort {
   }
 
   async item(scope: InboxScope, itemId: string): Promise<InboxItemView | null> {
-    const [found, trails] = await Promise.all([
+    const trailed = trailsFor(this.db, this.people, candidatesOf(itemId));
+    const [found, trails, briefings] = await Promise.all([
       this.tasksIn(scope, amongItem(this.db, itemId)),
-      trailsFor(this.db, this.people, candidatesOf(itemId)),
+      trailed,
+      trailed.then((each) =>
+        briefingsFor(this.db, [...each.values()].flatMap(runsOpening)),
+      ),
     ]);
+    const known = { trails, briefings };
     const taskId = taskOfItem(found, itemId);
     const pieces = taskId === null ? undefined : found.get(taskId);
     const named = pieces?.pieces.find((each) => each.part.id === itemId);
@@ -959,16 +969,19 @@ export class DrizzleInboxReader implements InboxReaderPort {
     if (!group) {
       return (
         (await this.unlistedConversation(scope, itemId)) ??
-        (pieces ? this.withNotes(groupOf(pieces), trails) : null)
+        (pieces ? this.withNotes(groupOf(pieces), known) : null)
       );
     }
 
-    return this.withNotes(group, trails);
+    return this.withNotes(group, known);
   }
 
   private async withNotes(
     group: Grouped | null,
-    trails: ReadonlyMap<string, InboxNote[]>,
+    known: {
+      trails: ReadonlyMap<string, InboxNote[]>;
+      briefings: ReadonlyMap<string, string>;
+    },
   ): Promise<InboxItemView | null> {
     if (!group) {
       return null;
@@ -977,22 +990,24 @@ export class DrizzleInboxReader implements InboxReaderPort {
     const conversationId = nonEmpty(group.item.conversationId)
       ? ConversationId.parse(group.item.conversationId)
       : null;
-    const trail = conversationId
-      ? (trails.get(group.item.taskId) ??
-        (await trailsFor(this.db, this.people, [group.item.taskId])).get(
-          group.item.taskId,
-        ) ??
-        [])
-      : [];
+    const preloaded = known.trails.get(group.item.taskId);
+    const trail =
+      conversationId === null
+        ? []
+        : (preloaded ??
+          (await trailsFor(this.db, this.people, [group.item.taskId])).get(
+            group.item.taskId,
+          ) ??
+          []);
     const conversation = conversationsAmong(trail).find(
       (each) => each.from.position === conversationId?.from.value,
     );
     const notes = conversation?.notes ?? [];
     const runId = conversation?.from.runId;
-    const briefings = await briefingsFor(
-      this.db,
-      nonEmpty(runId) ? [runId] : [],
-    );
+    const briefings =
+      preloaded || !nonEmpty(runId)
+        ? known.briefings
+        : await briefingsFor(this.db, [runId]);
 
     return {
       ...group.item,
