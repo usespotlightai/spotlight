@@ -17,10 +17,10 @@ export interface EvidencedHunk {
   readonly lines: readonly string[];
 }
 
-/** Where a run handed its task: to a person, to the station named, or on to the end of its line. */
+/** Where a run handed its task: to a person, to the station named (null where nothing names it now), or on to the end of its line. */
 type EvidencedHandedTo =
   | { readonly kind: 'person' }
-  | { readonly kind: 'station'; readonly name: string }
+  | { readonly kind: 'station'; readonly name: string | null }
   | { readonly kind: 'onward' };
 
 /** The note a run left on its task when it handed it over, and where it handed it. */

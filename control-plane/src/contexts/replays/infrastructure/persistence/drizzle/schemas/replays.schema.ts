@@ -173,6 +173,8 @@ export interface StoredEntryPairing {
         readonly text: string;
         readonly ownHunks: readonly string[];
         readonly theirHunks: readonly string[];
+        readonly ownSteps?: readonly number[];
+        readonly theirSteps?: readonly number[];
       }[];
     }[];
   } | null;

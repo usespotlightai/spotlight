@@ -12,6 +12,7 @@ import { SEARCH_OBJECTIVES } from '@lines/domain/value-objects/search-policy.vo'
 import { ALERT_MEASURES } from '@lines/domain/value-objects/station-alert.vo';
 import { ApiProperty } from '@nestjs/swagger';
 import { EFFORTS } from '@shared-kernel/domain/value-objects/effort.vo';
+import { REFERENCE_QUESTION } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import {
   REPOSITORY_HOSTS,
   type RepositoryHost,
@@ -333,8 +334,7 @@ export class StationResponseDto {
   @ApiProperty({
     type: String,
     nullable: true,
-    example:
-      'Does the candidate’s change do what the accepted change did? Where the accepted run changed no file: does the candidate’s note come to what the accepted run’s note came to, and hand the task to the same place?',
+    example: REFERENCE_QUESTION,
     description:
       'The question the judge asks of every replay of the station, before its claims: of the change, or, where the run people accepted changed no file, of the note it handed the task over with. Null for a backlog or the completed station.',
   })

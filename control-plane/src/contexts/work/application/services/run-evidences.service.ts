@@ -7,6 +7,7 @@ import type { RunJournalReadingsPort } from '@runs/application/ports/run-journal
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunOrdersMapper } from '@work/application/mappers/run-orders.mapper';
+import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type {
   EvidencedHandover,
   EvidencedRun,
@@ -35,7 +36,7 @@ const evidencedHandover = (
     note: clipped(handover.note.value, MAX_TEXT),
     to:
       handover.to.kind === 'station'
-        ? { kind: 'station', name: handover.to.name.value }
+        ? { kind: 'station', name: handover.to.name?.value ?? null }
         : handover.to,
   };
 
@@ -63,6 +64,7 @@ export class RunEvidences implements RunEvidencePort {
     private readonly journals: RunJournalReaderPort,
     private readonly dispatches: DispatchRepository,
     private readonly readings: RunJournalReadingsPort,
+    private readonly lines: LineMapsPort,
   ) {}
 
   async of(runId: string): Promise<EvidencedRun | null> {
@@ -122,16 +124,24 @@ export class RunEvidences implements RunEvidencePort {
         : null;
     }
 
-    const task =
-      subject.kind === 'task' ? await this.tasks.find(subject.taskId) : null;
+    if (subject.kind !== 'task') {
+      return null;
+    }
 
-    return (
-      task && {
-        taskId: task.id.value,
-        title: task.title.value,
-        description: task.description?.value ?? null,
-        handover: evidencedHandover(task.handoverOf(runId)),
-      }
-    );
+    const [task, line] = await Promise.all([
+      this.tasks.find(subject.taskId),
+      this.lines.findByStation(subject.stationId),
+    ]);
+
+    if (!task) {
+      return null;
+    }
+
+    return {
+      taskId: task.id.value,
+      title: task.title.value,
+      description: task.description?.value ?? null,
+      handover: evidencedHandover(task.handoverOf(runId, line)),
+    };
   }
 }

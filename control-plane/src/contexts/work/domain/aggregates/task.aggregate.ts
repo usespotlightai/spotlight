@@ -2724,9 +2724,9 @@ export class Task extends EventRecorder {
     return Trail.of(this.notes);
   }
 
-  /** The note a run of this task left when it handed the task over, and where it handed it. */
-  handoverOf(run: RunId): RunHandover | null {
-    return handedOverBy(this.notes, run);
+  /** The note a run of this task left when it handed the task over, and where on the run's line it handed it. */
+  handoverOf(run: RunId, line: LineMap | null): RunHandover | null {
+    return handedOverBy(this.notes, run, line);
   }
 
   get pendingConversation(): Conversation | null {

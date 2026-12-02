@@ -860,6 +860,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       RUN_JOURNAL_READER,
       DISPATCH_REPOSITORY,
       RUN_JOURNAL_READINGS,
+      LINE_MAPS,
     ],
     useFactory: (
       runs: RunFactsPort,
@@ -867,7 +868,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       journals: RunJournalReaderPort,
       dispatches: DispatchRepository,
       readings: RunJournalReadingsPort,
-    ) => new RunEvidences(runs, tasks, journals, dispatches, readings),
+      lines: LineMapsPort,
+    ) => new RunEvidences(runs, tasks, journals, dispatches, readings, lines),
   },
 
   {

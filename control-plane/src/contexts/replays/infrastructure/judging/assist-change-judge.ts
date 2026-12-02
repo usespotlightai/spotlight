@@ -11,14 +11,12 @@ import type {
   SettledSession,
 } from '@replays/application/ports/session-outcomes';
 import { MAX_REASONS_PER_CRITERION } from '@replays/domain/services/grounded-verdict';
-import type {
-  HandedTo,
-  JudgedReference,
-} from '@replays/domain/services/judge-evidence';
+import type { JudgedReference } from '@replays/domain/services/judge-evidence';
 import type { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import { MAX_GUIDANCE_LENGTH } from '@replays/domain/value-objects/judge-guidance';
 import {
   evidenceFile,
+  handedToOf,
   referenceDescriptionOf,
   resultOf,
   SUBMITTING,
@@ -115,17 +113,6 @@ const comparingOf = (request: ChangeJudgeRequest): string =>
   handsOver(request)
     ? 'you compare what it came to, the candidate, with the run people accepted at this station when the task was done. That run changed no file: what it gave was its note, and where it handed the task with it'
     : 'you compare its change, the candidate, with the change people accepted when the task was done';
-
-const handedToOf = (to: HandedTo): string => {
-  switch (to.kind) {
-    case 'person':
-      return 'a person';
-    case 'station':
-      return to.name;
-    case 'onward':
-      return 'the end of the line';
-  }
-};
 
 const referenceEvidenceOf = (reference: JudgedReference): string =>
   reference.source === 'accepted-handover'

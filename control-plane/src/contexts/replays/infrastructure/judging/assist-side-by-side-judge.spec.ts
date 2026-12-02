@@ -11,7 +11,10 @@ import {
   PAIR_RESULT,
 } from '@replays/infrastructure/judging/assist-side-by-side-judge';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { CHANGE_QUESTION } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
+import {
+  CHANGE_QUESTION,
+  HANDOVER_QUESTION,
+} from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -33,8 +36,18 @@ const REQUEST: SideBySideJudgeRequest = {
   claims: ['It drains.'],
   title: 'Drain the queue',
   description: null,
-  a: { hunks: [hunk('A:api/q.ts#1', '+drainFast()')], hunksLeftOut: 0 },
-  b: { hunks: [hunk('B:api/q.ts#1', '+drain()')], hunksLeftOut: 1 },
+  a: {
+    hunks: [hunk('A:api/q.ts#1', '+drainFast()')],
+    hunksLeftOut: 0,
+    steps: [],
+    stepsLeftOut: 0,
+  },
+  b: {
+    hunks: [hunk('B:api/q.ts#1', '+drain()')],
+    hunksLeftOut: 1,
+    steps: [],
+    stepsLeftOut: 0,
+  },
   reference: {
     source: 'pull-request',
     hunks: [hunk('reference:api/q.ts#1', '+drainInOrder()')],
@@ -117,5 +130,63 @@ describe('judging two changes side by side in an assist session', () => {
     expect(PAIR_RESULT.schema.safeParse({ ...VERDICT, reasons }).success).toBe(
       false,
     );
+  });
+
+  it('asks of two runs that changed no file which came nearer the note people accepted, with their steps and that note as the file', async () => {
+    const sessions = new FakeAssistSessions(
+      submitted({
+        preferred: 'A',
+        reasons: [{ text: 'It hands to Spec.', hunks: [], steps: ['A:4'] }],
+      }),
+    );
+    const stepOf = (text: string) => ({
+      index: 4,
+      kind: 'message',
+      tool: null,
+      text,
+      input: null,
+      output: null,
+    });
+
+    const answer = await new AssistSideBySideJudge(sessions).judgePair({
+      ...REQUEST,
+      a: {
+        hunks: [],
+        hunksLeftOut: 0,
+        steps: [stepOf('Clear to plan: yes.')],
+        stepsLeftOut: 2,
+      },
+      b: {
+        hunks: [],
+        hunksLeftOut: 0,
+        steps: [stepOf('Clear to plan: no.')],
+        stepsLeftOut: 0,
+      },
+      reference: {
+        source: 'accepted-handover',
+        handover: {
+          note: 'The request comes down to retrying uploads.',
+          to: { kind: 'station', name: 'Spec' },
+        },
+      },
+    });
+
+    const order = firstOf(sessions.orders);
+    expect(order?.briefing).toContain(HANDOVER_QUESTION);
+    expect(order?.briefing).not.toContain(CHANGE_QUESTION);
+    expect(order?.briefing).toContain('"steps": ["<step id>"]');
+    expect(order?.briefing).not.toContain('—');
+    expect(JSON.parse(order?.files['evidence.json'] ?? '')).toMatchObject({
+      a: { steps: [{ id: 'A:4', text: 'Clear to plan: yes.' }], left_out: 2 },
+      b: { steps: [{ id: 'B:4' }] },
+      reference: {
+        note: 'The request comes down to retrying uploads.',
+        handed_to: 'Spec',
+      },
+    });
+    expect(answer).toMatchObject({
+      status: 'judged',
+      verdict: { reasons: [{ steps: ['A:4'] }] },
+    });
   });
 });

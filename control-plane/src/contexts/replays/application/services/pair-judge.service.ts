@@ -11,7 +11,10 @@ import {
 import type { SideBySideJudgeSessionsPort } from '@replays/application/ports/side-by-side-judge-sessions.port';
 import type { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
 import { groundedPair } from '@replays/domain/services/grounded-pair';
-import { PairEvidence } from '@replays/domain/services/pair-evidence';
+import {
+  PairEvidence,
+  pairShapeOf,
+} from '@replays/domain/services/pair-evidence';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import type { PairOutcome } from '@replays/domain/value-objects/entry-pairing.vo';
 import type { JudgingFailureCode } from '@replays/domain/value-objects/judging-failure.vo';
@@ -58,10 +61,17 @@ export class PairJudge implements PairJudgePort {
       return unjudged('no-reference');
     }
 
+    const shape = pairShapeOf(run, other, accepted);
+
+    if (!shape.comparable) {
+      return unjudged(shape.failure);
+    }
+
     const shown = order.orders.flatMap((pass) => {
       const evidence = PairEvidence.of({
-        run: run.hunks,
-        other: other.hunks,
+        kind: shape.kind,
+        run,
+        other,
         order: pass,
         title: run.title,
         description: run.description,
@@ -131,6 +141,8 @@ export class PairJudge implements PairJudgePort {
           text: each.text,
           ownHunks: [...each.runHunks],
           theirHunks: [...each.otherHunks],
+          ownSteps: [...each.runSteps],
+          theirSteps: [...each.otherSteps],
         })),
       })),
       model,

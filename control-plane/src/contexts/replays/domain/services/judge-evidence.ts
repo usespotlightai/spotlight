@@ -43,10 +43,13 @@ type ChangeSource = 'pull-request' | 'accepted-run';
  */
 export type ReferenceSource = ChangeSource | 'accepted-handover';
 
-/** Where a run handed its task: to a person, to the station named, or on to the end of its line. */
+/**
+ * Where a run handed its task: to a person, to the station named, or on to the end of its line. The name is null where
+ * the line no longer names the station.
+ */
 export type HandedTo =
   | { readonly kind: 'person' }
-  | { readonly kind: 'station'; readonly name: string }
+  | { readonly kind: 'station'; readonly name: string | null }
   | { readonly kind: 'onward' };
 
 /** The note a run handed its task over with, and where it handed it. */
@@ -62,7 +65,7 @@ export type AcceptedChange =
       readonly handover: JudgedHandover;
     };
 
-export interface ChangeReference {
+interface ChangeReference {
   readonly source: ChangeSource;
   readonly hunks: readonly JudgedHunk[];
   readonly hunksLeftOut: number;

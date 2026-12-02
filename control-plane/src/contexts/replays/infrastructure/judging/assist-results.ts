@@ -9,7 +9,10 @@ import {
   type SessionFailureCode,
   type SessionWaiting,
 } from '@replays/application/ports/session-outcomes';
-import type { ReferenceSource } from '@replays/domain/services/judge-evidence';
+import type {
+  HandedTo,
+  ReferenceSource,
+} from '@replays/domain/services/judge-evidence';
 
 /**
  * What a failed session means for a judging. A session with nowhere to run, because the team has no harness or the
@@ -61,6 +64,18 @@ const REFERENCE_SOURCES: Readonly<Record<ReferenceSource, string>> = {
 
 export const referenceDescriptionOf = (source: ReferenceSource): string =>
   REFERENCE_SOURCES[source];
+
+/** Where the accepted run handed its task, as the judge reads it in the evidence. */
+export const handedToOf = (to: HandedTo): string => {
+  switch (to.kind) {
+    case 'person':
+      return 'a person';
+    case 'station':
+      return to.name ?? 'a station that the line no longer has';
+    case 'onward':
+      return 'the end of the line';
+  }
+};
 
 export const evidenceFile = (evidence: unknown): string =>
   `${JSON.stringify(evidence, null, 2)}\n`;
