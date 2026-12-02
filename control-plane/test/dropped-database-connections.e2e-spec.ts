@@ -109,6 +109,26 @@ describe('a dropped database connection', () => {
     }
   });
 
+  const workspaceCreated = async (): Promise<string> => {
+    const founder = randomUUID();
+    await db
+      .insert(schema.user)
+      .values({ id: founder, name: 'Ada', email: `${founder}@example.com` });
+
+    const created = await served(app)
+      .post('/api/workspaces')
+      .set(TEST_USER_HEADER, founder)
+      .send({
+        name: 'Acme',
+        slug: `acme-${randomUUID().slice(0, 8)}`,
+        teamName: 'Core',
+        survey: { jobFunction: 'engineering' },
+      })
+      .expect(201);
+
+    return bodyOf<{ id: string }>(created).id;
+  };
+
   afterAll(async () => {
     process.off('uncaughtException', crash);
     await app.close();
@@ -132,43 +152,12 @@ describe('a dropped database connection', () => {
   });
 
   it('serves the next request on a new connection, and is ready again', async () => {
-    const founder = randomUUID();
-    await db
-      .insert(schema.user)
-      .values({ id: founder, name: 'Ada', email: `${founder}@example.com` });
-
-    const created = await served(app)
-      .post('/api/workspaces')
-      .set(TEST_USER_HEADER, founder)
-      .send({
-        name: 'Acme',
-        slug: `acme-${randomUUID().slice(0, 8)}`,
-        teamName: 'Core',
-        survey: { jobFunction: 'engineering' },
-      })
-      .expect(201);
-
-    expect(bodyOf<{ id: string }>(created).id).toEqual(expect.any(String));
+    expect(await workspaceCreated()).toEqual(expect.any(String));
     await served(app).get('/api/health/ready').expect(200);
   });
 
   it('delivers the events recorded after the drop: the outbox worker resumes', async () => {
-    const founder = randomUUID();
-    await db
-      .insert(schema.user)
-      .values({ id: founder, name: 'Ada', email: `${founder}@example.com` });
-    const { id } = bodyOf<{ id: string }>(
-      await served(app)
-        .post('/api/workspaces')
-        .set(TEST_USER_HEADER, founder)
-        .send({
-          name: 'Acme',
-          slug: `acme-${randomUUID().slice(0, 8)}`,
-          teamName: 'Core',
-          survey: { jobFunction: 'engineering' },
-        })
-        .expect(201),
-    );
+    const id = await workspaceCreated();
 
     const delivered = await eventually(async () => {
       const rows = await db
