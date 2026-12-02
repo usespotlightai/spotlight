@@ -1287,13 +1287,17 @@ export class Pattern extends EventRecorder {
       );
     }
 
+    this.ensureChecksOwnCorrections(check);
+
+    return this.with({ evidence: { ...evidence, historyCheck: check } });
+  }
+
+  ensureChecksOwnCorrections(check: HistoryCheck): void {
     if (!check.results.every((each) => this.has(each.correctionId))) {
       throw new InvalidPatternError(
         'history check reports only corrections of its pattern',
       );
     }
-
-    return this.with({ evidence: { ...evidence, historyCheck: check } });
   }
 
   private correctionEvidence(reason: string): CorrectionEvidence {

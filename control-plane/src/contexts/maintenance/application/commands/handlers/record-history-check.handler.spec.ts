@@ -19,14 +19,14 @@ const COMMAND = new RecordHistoryCheckCommand('run_1', 'runner_1', 'npm test', [
   },
 ]);
 
-const handlerWith = (conflicts: number) => {
+const handlerWith = (conflicts: number, trial = false) => {
   const read = aFiledPattern('pattern_1', AT);
   const latest = aFiledPattern('pattern_1', AT);
   const saved: Pattern[] = [];
   let refused = 0;
   const handler = new RecordHistoryCheckHandler(
     partial<CheckedRuns>({
-      held: async () => ({ pattern: read, setups: new Map() }),
+      held: async () => ({ pattern: read, setups: new Map(), trial }),
     }),
     partial<PatternRepository>({
       find: async () => latest,
@@ -53,6 +53,32 @@ describe('recording a history check', () => {
     });
     expect(saved).toHaveLength(1);
     expect(saved[0]?.historyCheck?.command).toBe('npm test');
+  });
+
+  it('tallies a replay’s check without recording it on the pattern', async () => {
+    const { handler, saved } = handlerWith(0, true);
+
+    await expect(handler.execute(COMMAND)).resolves.toMatchObject({
+      caught: 1,
+    });
+    expect(saved).toEqual([]);
+  });
+
+  it('refuses a replay’s check about another pattern’s correction', async () => {
+    const { handler } = handlerWith(0, true);
+
+    await expect(
+      handler.execute(
+        new RecordHistoryCheckCommand('run_1', 'runner_1', 'npm test', [
+          {
+            correctionId: 'other_1',
+            outcome: 'caught',
+            paths: [],
+            pathsOmitted: 0,
+          },
+        ]),
+      ),
+    ).rejects.toThrow('history check reports only corrections of its pattern');
   });
 
   it('gives up after a few conflicts in a row', async () => {

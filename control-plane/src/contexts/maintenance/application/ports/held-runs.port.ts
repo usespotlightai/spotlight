@@ -9,6 +9,8 @@ export interface HeldRun {
   readonly runId: RunId;
   readonly teamId: TeamId;
   readonly taskId: TaskId | null;
+  // A replay of a task's run: holds the task but must leave its pattern as it is.
+  readonly trial: boolean;
   readonly setups: ReadonlyMap<string, string>;
 }
 
