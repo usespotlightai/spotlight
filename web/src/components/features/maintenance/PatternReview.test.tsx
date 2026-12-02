@@ -418,9 +418,7 @@ describe('PatternReview', () => {
       screen.queryByRole('button', { name: 'Dismiss' }),
     ).not.toBeInTheDocument();
 
-    await userEvent.click(
-      screen.getByRole('button', { name: 'File a task now' }),
-    );
+    await userEvent.click(screen.getByRole('button', { name: 'File a task' }));
 
     expect(
       await screen.findByRole('dialog', { name: 'File a task' }),
@@ -505,6 +503,28 @@ describe('PatternReview', () => {
 
   it('sends a station pattern to a station search', async () => {
     showing(pattern({ type: 'station' }));
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Search the station' }),
+    );
+
+    expect(decide.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ decision: 'file' }),
+    );
+  });
+
+  it('names a station search the same way when the pattern is still watched', async () => {
+    showing(
+      pattern({
+        type: 'station',
+        state: 'watching',
+        seen: 2,
+        tasks: 2,
+        recentSeen: 2,
+        recentTasks: 2,
+        surfacedAt: null,
+      }),
+    );
 
     await userEvent.click(
       screen.getByRole('button', { name: 'Search the station' }),
