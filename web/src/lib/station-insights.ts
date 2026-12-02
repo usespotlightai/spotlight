@@ -222,11 +222,8 @@ export const recentRuns = (
 export const hasRuns = (groups: readonly FingerprintGroup[]): boolean =>
   groups.some((group) => group.runs.length > 0);
 
-// The number counts the runs of one task at this station, not the runs of
-// the station, so a station that runs once on each task shows 1 on each row.
 export const RUN_ON_TASK = 'Run on task';
 
-// The state is of the task's pull requests, which another station can open.
 export const TASK_PULL_REQUESTS = 'Task’s pull requests';
 
 const OUTCOME_HEADINGS: readonly NestedHeading[] = [
