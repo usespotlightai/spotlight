@@ -38,16 +38,14 @@ export class SearchTeamPatternsHandler implements QueryHandlerPort<
       );
       const search = SearchWords.of(query.search);
 
-      return (await this.patterns.ofTeam(teamId))
-        .filter(
-          (each) =>
-            each.workspaceId.equals(viewer.workspaceId) &&
-            each.isListed &&
-            search.foundIn(each.summary),
+      return (
+        await this.patterns.listedMatching(
+          teamId,
+          viewer.workspaceId,
+          search,
+          MAX_MATCHES,
         )
-        .sort((a, b) => b.lastSeenAt.getTime() - a.lastSeenAt.getTime())
-        .slice(0, MAX_MATCHES)
-        .map(matchOf);
+      ).map(matchOf);
     } catch (error) {
       rethrowAsApplicationError(error);
     }
