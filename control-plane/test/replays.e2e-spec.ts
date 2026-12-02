@@ -125,6 +125,7 @@ interface Original {
   readonly archiveId: string;
   readonly briefedFile: string;
   readonly laterFile: string;
+  readonly startedAt: Date;
 }
 
 interface Claimed {
@@ -230,7 +231,7 @@ const anOriginal = async (): Promise<Original> => {
     completedAt: at,
   });
 
-  return { taskId, runId, archiveId, briefedFile, laterFile };
+  return { taskId, runId, archiveId, briefedFile, laterFile, startedAt: at };
 };
 
 const anEndedStationRun = async (
@@ -610,6 +611,7 @@ describe('a replay claimed by a runner', () => {
       archive: original.archiveId,
       checkouts: [{ path: 'api', commit: COMMIT, repository: 'acme/api' }],
       movesOnAfter: ['ship'],
+      asOf: original.startedAt.toISOString(),
     });
     expect(spec.checkouts).toEqual([
       { remote: 'spotlight:repository', path: 'api', ref: COMMIT },

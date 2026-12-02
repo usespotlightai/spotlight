@@ -17,7 +17,8 @@ export class HeldRuns implements HeldRunsPort {
       ? {
           runId: leased.id,
           teamId: leased.teamId,
-          taskId: leased.taskId,
+          taskId: leased.taskId ?? leased.replayedTaskId,
+          replayedAsOf: leased.trial ? leased.asOf : null,
           setups: run.setups,
         }
       : null;

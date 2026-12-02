@@ -455,6 +455,7 @@ describe('StationTrials', () => {
       { path: 'api', commit: API, repository: 'acme/api' },
     ]);
     expect(trial.movesOnAfter).toEqual([]);
+    expect(trial.asOf).toEqual(NOW);
     expect(trial.fingerprint).toMatch(/^[0-9a-f]{64}$/);
     expect(spec.checkouts).toEqual([
       {
@@ -602,6 +603,7 @@ describe('StationTrials', () => {
       'sentry.get-issue',
     ]);
     expect(again.blockedTools).toEqual(first.blockedTools);
+    expect(again.asOf).toEqual(first.asOf);
   });
 
   it('briefs the memories the original was briefed with, never searching afresh', async () => {

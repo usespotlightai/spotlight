@@ -55,6 +55,7 @@ export interface LeasedRunLookup extends RunContext {
   readonly id: RunId;
   readonly workspaceId: WorkspaceId;
   readonly taskId: TaskId | null;
+  readonly replayedTaskId: TaskId | null;
   readonly asOf: Date | null;
   readonly trial: boolean;
   readonly isolated: boolean;
