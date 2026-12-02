@@ -218,6 +218,7 @@ const tasks = (found: Task | null) =>
     settingUp: vi.fn(async () => []),
     withTurnAnsweredBetween: vi.fn(async () => []),
     awaitingConnection: vi.fn(async () => []),
+    waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
     startingFrom: vi.fn(async () => []),
     linkedTo: vi.fn(async () => []),
     blockersAmong: vi.fn(async () => []),
@@ -408,6 +409,47 @@ describe('ReactToHappenings', () => {
     );
 
     expect(stored.save).toHaveBeenCalledTimes(2);
+  });
+
+  it('reacts once to one occurrence, however many deliveries bring it', async () => {
+    const stored = tasks(taskAt());
+    const reactions = new ReactToHappenings(
+      stored,
+      stored,
+      lines(),
+      dispatch,
+      transaction,
+      clock,
+      ids,
+      members,
+      files,
+      processedEventsInMemory(),
+      logger,
+      channels,
+      NO_RUNS,
+      TEAMMATES,
+      NO_REVIEW_LOCKS,
+      NO_COMMENTS,
+    );
+    const happened = {
+      ...news(COMMENTED, 'Still retries.'),
+      occurrence: 'the one close',
+    };
+
+    await reactions.react(
+      WorkspaceId.of('ws_1'),
+      null,
+      [happened],
+      'delivery_1',
+    );
+    await reactions.react(
+      WorkspaceId.of('ws_1'),
+      null,
+      [{ ...happened, correlationKeys: { ...happened.correlationKeys } }],
+      'github-reconciled-close:evt_1',
+    );
+
+    expect(stored.save).toHaveBeenCalledTimes(1);
   });
 
   it('starts the work at the station it was taken to', async () => {
@@ -1413,6 +1455,7 @@ describe('ReactToHappenings', () => {
       settingUp: vi.fn(async () => []),
       withTurnAnsweredBetween: vi.fn(async () => []),
       awaitingConnection: vi.fn(async () => []),
+      waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
       startingFrom: vi.fn(async () => []),
       linkedTo: vi.fn(async () => []),
       blockersAmong: vi.fn(async () => []),
@@ -1504,6 +1547,7 @@ describe('ReactToHappenings', () => {
       settingUp: vi.fn(async () => []),
       withTurnAnsweredBetween: vi.fn(async () => []),
       awaitingConnection: vi.fn(async () => []),
+      waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
       startingFrom: vi.fn(async () => []),
       linkedTo: vi.fn(async () => []),
       blockersAmong: vi.fn(async () => []),
@@ -1594,6 +1638,7 @@ describe('ReactToHappenings', () => {
       settingUp: vi.fn(async () => []),
       withTurnAnsweredBetween: vi.fn(async () => []),
       awaitingConnection: vi.fn(async () => []),
+      waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
       startingFrom: vi.fn(async () => []),
       linkedTo: vi.fn(async () => []),
       blockersAmong: vi.fn(async () => []),
@@ -1684,6 +1729,7 @@ describe('ReactToHappenings', () => {
       settingUp: vi.fn(async () => []),
       withTurnAnsweredBetween: vi.fn(async () => []),
       awaitingConnection: vi.fn(async () => []),
+      waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
       startingFrom: vi.fn(async () => []),
       linkedTo: vi.fn(async () => []),
       blockersAmong: vi.fn(async () => []),
@@ -1775,6 +1821,7 @@ describe('ReactToHappenings', () => {
       settingUp: vi.fn(async () => []),
       withTurnAnsweredBetween: vi.fn(async () => []),
       awaitingConnection: vi.fn(async () => []),
+      waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
       startingFrom: vi.fn(async () => []),
       linkedTo: vi.fn(async () => []),
       blockersAmong: vi.fn(async () => []),
@@ -1869,6 +1916,7 @@ describe('ReactToHappenings assigning a task it opens', () => {
       settingUp: vi.fn(async () => []),
       withTurnAnsweredBetween: vi.fn(async () => []),
       awaitingConnection: vi.fn(async () => []),
+      waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
       startingFrom: vi.fn(async () => []),
       linkedTo: vi.fn(async () => []),
       blockersAmong: vi.fn(async () => []),

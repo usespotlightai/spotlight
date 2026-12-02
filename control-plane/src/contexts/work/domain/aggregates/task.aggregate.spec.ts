@@ -3474,3 +3474,29 @@ describe('Task, the station of its notes', () => {
     expect(passed.notes[passed.notes.length - 1].stationId).toEqual(HERE);
   });
 });
+
+describe('the pull requests a task waits on', () => {
+  const URL_7 = PullRequestUrl.of('https://github.com/acme/widgets/pull/7');
+  const LATER = new Date(NOW.getTime() + 15 * 60_000);
+  const opened = () =>
+    added().assignRun(RUN, LINE).recordPullRequest(RUN, URL_7, NOW, LINE);
+
+  it('names an open pull request, opened before the time, once no run works the task', () => {
+    const waiting = opened().leaveRun(RUN, NOW);
+
+    expect(waiting.pullRequestsAwaitedSince(LATER)).toEqual([URL_7]);
+    expect(waiting.pullRequestsAwaitedSince(NOW)).toEqual([]);
+  });
+
+  it('names none while a run works the task', () => {
+    expect(opened().pullRequestsAwaitedSince(LATER)).toEqual([]);
+  });
+
+  it('names none once the pull request is closed', () => {
+    const closed = opened()
+      .leaveRun(RUN, NOW)
+      .pullRequestClosed(URL_7, NOW, { line: null, ranksAtHeldMove: [] }, true);
+
+    expect(closed.pullRequestsAwaitedSince(LATER)).toEqual([]);
+  });
+});

@@ -42,6 +42,7 @@ interface Opened {
   readonly merged_at?: string | null;
   readonly closed_at?: string | null;
   readonly mergeable?: boolean | null;
+  readonly merge_commit_sha?: string | null;
   readonly head?: { readonly ref?: string };
   readonly base?: {
     readonly ref?: string;
@@ -147,14 +148,18 @@ export class GitHubPullRequests implements PullRequestPort {
       merged: found.merged === true,
       mergedAt: found.merged_at ?? null,
     });
+    const known = {
+      gitHubId: found.id ?? null,
+      mergeCommit: found.merge_commit_sha ?? null,
+    };
 
     if (state === 'merged') {
-      return { state, closedAt: dateOf(found.merged_at) };
+      return { state, closedAt: dateOf(found.merged_at), ...known };
     }
 
     return state === 'closed'
-      ? { state, closedAt: dateOf(found.closed_at) }
-      : { state, closedAt: null };
+      ? { state, closedAt: dateOf(found.closed_at), ...known }
+      : { state, closedAt: null, ...known };
   }
 
   async mergeabilityOf(at: PullRequestAt): Promise<PullRequestMergeabilityDto> {
