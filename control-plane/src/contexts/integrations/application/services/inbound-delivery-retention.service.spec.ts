@@ -33,7 +33,7 @@ const retentionOf = (deliveries: readonly InboundDelivery[]) => {
     current: vi.fn(),
     addressedTo: vi.fn(async () => deliveries),
     finishedBefore: vi.fn(async () => deliveries),
-    gaveUpSince: vi.fn(async () => []),
+    failedSince: vi.fn(async () => []),
     save: vi.fn(),
     remove: vi.fn(async () => {}),
   } satisfies InboundDeliveryRepository;

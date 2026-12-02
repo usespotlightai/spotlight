@@ -208,7 +208,7 @@ export class DrizzleInboundDeliveries implements InboundDeliveryRepository {
     return rows.map(toDelivery);
   }
 
-  async gaveUpSince(
+  async failedSince(
     since: Date,
     max: number,
   ): Promise<readonly InboundDelivery[]> {
@@ -218,10 +218,10 @@ export class DrizzleInboundDeliveries implements InboundDeliveryRepository {
       .where(
         and(
           eq(inboundDelivery.state, 'failed'),
-          gte(inboundDelivery.receivedAt, since),
+          gte(inboundDelivery.handledAt, since),
         ),
       )
-      .orderBy(asc(inboundDelivery.receivedAt), asc(inboundDelivery.seq))
+      .orderBy(asc(inboundDelivery.handledAt), asc(inboundDelivery.seq))
       .limit(max);
 
     return rows.map(toDelivery);

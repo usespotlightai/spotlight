@@ -23,7 +23,7 @@ export class RedeliverFailedDeliveriesHandler implements CommandHandlerPort<
     command: RedeliverFailedDeliveriesCommand,
   ): Promise<DeliveryRedeliveryDto> {
     try {
-      const failed = await this.deliveries.gaveUpSince(
+      const failed = await this.deliveries.failedSince(
         command.since,
         command.limit + 1,
       );

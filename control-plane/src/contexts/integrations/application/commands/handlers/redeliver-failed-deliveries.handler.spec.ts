@@ -47,11 +47,11 @@ const handler = (
   { conflicting = '' } = {},
 ) => {
   const saved: InboundDelivery[] = [];
-  const gaveUpSince = vi.fn(async (_since: Date, max: number) =>
+  const failedSince = vi.fn(async (_since: Date, max: number) =>
     failed.slice(0, max),
   );
   const deliveries = partial<InboundDeliveryRepository>({
-    gaveUpSince,
+    failedSince,
     save: vi.fn(async (delivery: InboundDelivery) => {
       if (delivery.id.value === conflicting) {
         throw new InboundDeliveryVersionConflictError(delivery.id.value);
@@ -66,12 +66,12 @@ const handler = (
     partial<LoggerPort>({ info: vi.fn() }),
   );
 
-  return { redelivering, saved, gaveUpSince };
+  return { redelivering, saved, failedSince };
 };
 
 describe('RedeliverFailedDeliveriesHandler', () => {
   it('queues the deliveries that Spotlight gave up on since the time again, with all their attempts', async () => {
-    const { redelivering, saved, gaveUpSince } = handler([
+    const { redelivering, saved, failedSince } = handler([
       gaveUp('d_1'),
       gaveUp('d_2'),
     ]);
@@ -79,7 +79,7 @@ describe('RedeliverFailedDeliveriesHandler', () => {
     await expect(
       redelivering.execute(new RedeliverFailedDeliveriesCommand(RECEIVED, 10)),
     ).resolves.toEqual({ queued: 2, truncated: false });
-    expect(gaveUpSince).toHaveBeenCalledWith(RECEIVED, 11);
+    expect(failedSince).toHaveBeenCalledWith(RECEIVED, 11);
     expect(saved.map((each) => [each.id.value, each.progress])).toEqual([
       ['d_1', { kind: 'pending', dueAt: NOW }],
       ['d_2', { kind: 'pending', dueAt: NOW }],

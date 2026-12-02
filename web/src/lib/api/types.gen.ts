@@ -10599,7 +10599,7 @@ export type ConfigurationResponseDto = {
 
 export type RedeliverFailedDeliveriesRequestDto = {
   /**
-   * Send again the deliveries received at or after this time that Spotlight gave up on, as an ISO 8601 time
+   * Send again the deliveries that failed at or after this time, as an ISO 8601 time
    */
   since: string;
   /**

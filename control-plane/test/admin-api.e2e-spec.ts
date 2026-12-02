@@ -228,13 +228,28 @@ describe('admin API (e2e)', () => {
       .expect(404);
   });
 
-  it('queues the webhook deliveries that Spotlight gave up on again', async () => {
-    const receivedAt = new Date(Date.now() - 60 * 60_000);
+  it('queues the webhook deliveries that failed since a time again, whenever they were received', async () => {
+    const receivedAt = new Date(Date.now() - 3 * 60 * 60_000);
+    const failedAt = new Date(Date.now() - 60 * 60_000);
     const id = randomUUID();
 
     await db.insert(schema.inboundDelivery).values({
       integration: 'adminnoprovider',
       id,
+      headers: {},
+      body: {},
+      state: 'failed',
+      attempts: 1,
+      dueAt: receivedAt,
+      failed: 'A stored task has two pull requests in one repository',
+      receivedAt,
+      handledAt: failedAt,
+    });
+    const earlier = randomUUID();
+
+    await db.insert(schema.inboundDelivery).values({
+      integration: 'adminnoprovider',
+      id: earlier,
       headers: {},
       body: {},
       state: 'failed',
@@ -252,7 +267,7 @@ describe('admin API (e2e)', () => {
 
     const answer = await admin()
       .post('/api/admin/inbound-deliveries/redeliver')
-      .send({ since: new Date(receivedAt.getTime() - 1_000).toISOString() });
+      .send({ since: new Date(failedAt.getTime() - 1_000).toISOString() });
 
     expect(answer.status).toBe(200);
     expect(bodyOf<{ queued: number; truncated: boolean }>(answer)).toEqual({
@@ -271,6 +286,13 @@ describe('admin API (e2e)', () => {
     // The delivery worker may already have read it again.
     expect(rows.map((each) => each.state === 'failed')).toEqual([false]);
     expect(rows.map((each) => each.failed)).toEqual([null]);
+
+    const untouched = await db
+      .select({ state: schema.inboundDelivery.state })
+      .from(schema.inboundDelivery)
+      .where(eq(schema.inboundDelivery.id, earlier));
+
+    expect(untouched).toEqual([{ state: 'failed' }]);
   });
 
   it('queues dead letters of the outbox again, and refuses a subscriber no one registered', async () => {

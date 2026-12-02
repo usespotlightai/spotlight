@@ -73,7 +73,7 @@ const working = (
     ),
     addressedTo: vi.fn(async () => []),
     finishedBefore: vi.fn(async () => []),
-    gaveUpSince: vi.fn(async () => []),
+    failedSince: vi.fn(async () => []),
     remove: vi.fn(async () => {}),
     save: vi.fn(async (delivery: InboundDelivery) => {
       const { progress } = delivery;
