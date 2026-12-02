@@ -107,7 +107,7 @@ const reached = (run: UsageRun, memoryId: string): boolean =>
 const acceptedUncorrected = (
   run: UsageRun,
   corrected: CorrectedRuns,
-): boolean => run.accepted && !corrected.has(run.runId);
+): boolean => run.accepted === true && !corrected.has(run.runId);
 
 const shareOf = (
   runs: readonly UsageRun[],

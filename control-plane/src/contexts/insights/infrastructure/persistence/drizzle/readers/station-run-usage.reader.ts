@@ -192,6 +192,8 @@ export class DrizzleStationRunUsage implements StationRunUsagePort {
         count: read.count,
         order: 'newest',
         kept: read.kept,
+        // Earlier runs stand in for a missing comparison group: only labelled runs can.
+        unlabelled: 'left-out',
         where: and(
           gte(runFact.beganAt, read.from),
           lt(runFact.beganAt, read.before),
