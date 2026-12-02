@@ -116,7 +116,8 @@ export class ProcessDueDeliveries implements DeliveryWorkPort {
           'A delivery failed in Spotlight',
         );
 
-        return DeliveryFailure.permanent(because(error));
+        // A failure in Spotlight itself, such as a task that cannot be loaded, may pass or be mended by a deploy, so the delivery is tried again with its other attempts.
+        return DeliveryFailure.transient(because(error));
       });
 
     return failure

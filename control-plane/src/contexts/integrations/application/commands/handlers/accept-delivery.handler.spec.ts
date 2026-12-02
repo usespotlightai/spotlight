@@ -63,6 +63,7 @@ const accepting = (
     current: vi.fn(async () => null),
     addressedTo: vi.fn(async () => []),
     finishedBefore: vi.fn(async () => []),
+    failedSince: vi.fn(async () => []),
     remove: vi.fn(async () => {}),
     save: vi.fn(async () => {}),
   } satisfies InboundDeliveryRepository;

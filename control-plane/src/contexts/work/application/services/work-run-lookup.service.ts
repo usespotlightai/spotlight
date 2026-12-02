@@ -65,6 +65,9 @@ const stationOf = (dispatched: DispatchedRun | null): StationId | null =>
 const taskOf = (dispatched: DispatchedRun | null) =>
   dispatched?.for.kind === 'task' ? dispatched.for.taskId : null;
 
+const replayedTaskOf = (dispatched: DispatchedRun | null) =>
+  dispatched?.for.kind === 'trial' ? dispatched.for.taskId : null;
+
 const asOfTrial = (dispatched: DispatchedRun | null): Date | null => {
   if (dispatched?.for.kind !== 'trial') {
     return null;
@@ -178,6 +181,7 @@ export class WorkRunLookup implements WorkRunLookupPort {
         id: leased.runId,
         workspaceId: leased.workspaceId,
         taskId: taskOf(dispatched),
+        replayedTaskId: replayedTaskOf(dispatched),
         asOf: asOfTrial(dispatched),
         trial: dispatched?.for.kind === 'trial',
         isolated: !leased.policy.actsBeyondItself,

@@ -599,6 +599,10 @@ export class Pattern extends EventRecorder {
       : [];
   }
 
+  membersAsOf(at: Date): readonly PatternMember[] {
+    return this.members.filter((each) => each.at <= at);
+  }
+
   get historyCheck(): HistoryCheck | null {
     return this.s.evidence.source === 'corrections'
       ? this.s.evidence.historyCheck
@@ -1287,13 +1291,31 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    if (!check.results.every((each) => this.has(each.correctionId))) {
+    this.assertOwnCorrections(check);
+
+    return this.with({ evidence: { ...evidence, historyCheck: check } });
+  }
+
+  assertReplayCheck(check: HistoryCheck, asOf: Date): void {
+    this.correctionEvidence(
+      'is checked against its history only when it comes from corrections',
+    );
+    this.assertOwnCorrections(check, this.membersAsOf(asOf));
+  }
+
+  private assertOwnCorrections(
+    check: HistoryCheck,
+    members: readonly PatternMember[] = this.members,
+  ): void {
+    if (
+      !check.results.every((result) =>
+        members.some((each) => each.correctionId.equals(result.correctionId)),
+      )
+    ) {
       throw new InvalidPatternError(
         'history check reports only corrections of its pattern',
       );
     }
-
-    return this.with({ evidence: { ...evidence, historyCheck: check } });
   }
 
   private correctionEvidence(reason: string): CorrectionEvidence {

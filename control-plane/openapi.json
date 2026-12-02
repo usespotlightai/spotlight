@@ -149,6 +149,53 @@
         ]
       }
     },
+    "/admin/event-deliveries/redeliver": {
+      "post": {
+        "description": "Spotlight tries each event delivery 8 times, unless its subscriber sets its own retry. Then the delivery is a dead letter, and Spotlight logs that it gave up. This queues the dead letters of the events recorded at or after since again, of the subscriber named or else of every subscriber, and each gets all its attempts again. Only the dead letters of the kinds their subscriber still hears go again. Use it once the cause is mended, such as after a deploy that fixes a subscriber, with since a little before the first dead letter. One request queues at most limit dead letters; while the answer is truncated, send it again.",
+        "operationId": "redeliverEventDeliveries",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedeliverEventDeliveriesRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedeliverEventDeliveriesResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A body without since as an ISO 8601 time, with a subscriber that is not a name, or with a limit that is not a whole number from 1 to 100000"
+          },
+          "401": {
+            "description": "The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token"
+          },
+          "404": {
+            "description": "No admin token is set, or no subscriber has the name"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send the dead letters of the outbox again",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/teams/{teamId}/lines": {
       "get": {
         "operationId": "listTeamLines",
@@ -24049,6 +24096,53 @@
         ]
       }
     },
+    "/admin/inbound-deliveries/redeliver": {
+      "post": {
+        "description": "Spotlight reads each webhook delivery into happenings, and its lines react to them, such as moving a task to Completed when its pull request merges. Spotlight tries a delivery it could not read again a few times, then gives up and logs \"Gave up reading a delivery\". This queues every delivery that failed at or after since again, and each gets all its attempts again. That includes a delivery Spotlight failed at once without retrying, such as one whose payload it could not read; it fails again at once unless its cause is mended too. Use it once the cause is mended, such as after a deploy that fixes a task Spotlight could not load, with since a little before the first failure. A happening that a line already reacted to is not reacted to again. One request queues at most limit deliveries; while the answer is truncated, send it again.",
+        "operationId": "redeliverInboundDeliveries",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedeliverFailedDeliveriesRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedeliverFailedDeliveriesResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A body without since as an ISO 8601 time, or with a limit that is not a whole number from 1 to 1000"
+          },
+          "401": {
+            "description": "The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token"
+          },
+          "404": {
+            "description": "No admin token is set"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read again the webhook deliveries that Spotlight gave up on",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/v1/resources/teams/{teamId}/hooks": {
       "post": {
         "operationId": "createHook",
@@ -25114,6 +25208,48 @@
         ]
       },
       "RedeliverEventWebhookResponseDto": {
+        "type": "object",
+        "properties": {
+          "queued": {
+            "type": "number",
+            "example": 12,
+            "description": "How many dead letters Spotlight queued again. Each gets all its attempts again"
+          },
+          "truncated": {
+            "type": "boolean",
+            "example": false,
+            "description": "Spotlight stopped at the limit, and more dead letters may wait. Send the same request again to queue them"
+          }
+        },
+        "required": [
+          "queued",
+          "truncated"
+        ]
+      },
+      "RedeliverEventDeliveriesRequestDto": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "string",
+            "example": "2026-11-01T00:00:00Z",
+            "description": "Send again the dead letters of the events recorded at or after this time, as an ISO 8601 time"
+          },
+          "subscriber": {
+            "type": "string",
+            "example": "work.close-task-pull-request",
+            "description": "Only the dead letters of this subscriber, as the log names it. Left out, the dead letters of every subscriber"
+          },
+          "limit": {
+            "type": "number",
+            "example": 1000,
+            "description": "At most this many dead letters, 1000 when left out, up to 100000. While the answer is truncated, send the same request again"
+          }
+        },
+        "required": [
+          "since"
+        ]
+      },
+      "RedeliverEventDeliveriesResponseDto": {
         "type": "object",
         "properties": {
           "queued": {
@@ -50370,6 +50506,43 @@
         },
         "required": [
           "integrations"
+        ]
+      },
+      "RedeliverFailedDeliveriesRequestDto": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "string",
+            "example": "2026-11-01T00:00:00Z",
+            "description": "Send again the deliveries that failed at or after this time, as an ISO 8601 time"
+          },
+          "limit": {
+            "type": "number",
+            "example": 100,
+            "description": "At most this many deliveries, 100 when left out, up to 1000. While the answer is truncated, send the same request again"
+          }
+        },
+        "required": [
+          "since"
+        ]
+      },
+      "RedeliverFailedDeliveriesResponseDto": {
+        "type": "object",
+        "properties": {
+          "queued": {
+            "type": "number",
+            "example": 3,
+            "description": "How many deliveries Spotlight queued again. Each gets all its attempts again"
+          },
+          "truncated": {
+            "type": "boolean",
+            "example": false,
+            "description": "Spotlight stopped at the limit, and more deliveries may wait. Send the same request again to queue them"
+          }
+        },
+        "required": [
+          "queued",
+          "truncated"
         ]
       },
       "HookMatchDto": {
