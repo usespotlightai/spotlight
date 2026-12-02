@@ -28,6 +28,7 @@ import {
   sliceFilter,
   sliceNamer,
   stationNamesOf,
+  outcomeChangesOf,
   tallyTiles,
   viewOf,
 } from '@/lib/insights';
@@ -703,6 +704,28 @@ describe('tallyTiles with no runs before', () => {
     );
 
     expect(runs.delta?.shown).toBe('Up from 0');
+  });
+
+  it('says there were no runs before on every outcome, as the run tiles do', () => {
+    const outcomes = outcomeChangesOf({
+      runsBefore: 0,
+      runs: null,
+      failed: null,
+      resolutions: {
+        accepted: null,
+        sentBack: null,
+        movedOn: null,
+        failed: null,
+        other: null,
+      },
+      merged: null,
+      cost: null,
+      median: null,
+    });
+
+    expect(Object.values(outcomes).map((delta) => delta?.shown)).toEqual(
+      Array.from({ length: 6 }, () => 'No runs before'),
+    );
   });
 });
 

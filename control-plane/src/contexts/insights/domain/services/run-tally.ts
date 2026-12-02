@@ -147,7 +147,6 @@ export interface ResolutionDeltas {
 }
 
 export interface TallyDeltas {
-  /** The runs in the period before; with none, there is nothing to compare with and every delta is null. */
   readonly runsBefore: number;
   readonly runs: Delta | null;
   readonly failed: Delta | null;

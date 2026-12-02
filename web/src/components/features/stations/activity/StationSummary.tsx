@@ -12,7 +12,7 @@ import { useInsightsStations } from '@/hooks/api/useInsightsStations';
 import { useStationInsights } from '@/hooks/api/useStationInsights';
 import {
   type InsightsPeriod,
-  shownDeltaOf,
+  outcomeChangesOf,
   stationReportOf,
   tallyTiles,
   trendOf,
@@ -169,22 +169,7 @@ function PeriodSummary({
                       <OutcomesTile
                         key={OUTCOMES_TITLE}
                         tally={report.tally}
-                        changes={{
-                          accepted: shownDeltaOf(
-                            report.changes.resolutions.accepted,
-                          ),
-                          movedOn: shownDeltaOf(
-                            report.changes.resolutions.movedOn,
-                          ),
-                          sentBack: shownDeltaOf(
-                            report.changes.resolutions.sentBack,
-                          ),
-                          failed: shownDeltaOf(
-                            report.changes.resolutions.failed,
-                          ),
-                          other: shownDeltaOf(report.changes.resolutions.other),
-                          merged: shownDeltaOf(report.changes.merged),
-                        }}
+                        changes={outcomeChangesOf(report.changes)}
                       />,
                     ]
                   : []),

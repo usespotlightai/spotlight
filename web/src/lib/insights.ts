@@ -448,12 +448,27 @@ export const shownDeltaOf = (change: Delta | null): ShownDelta | null =>
 
 const NO_RUNS_BEFORE: ShownDelta = { shown: 'No runs before', tone: 'flat' };
 
-// A tally's change against the period before, or, where that period had no runs, that there is nothing to compare with.
 export const comparedDeltaOf = (
   changes: Pick<TallyDeltasResponseDto, 'runsBefore'>,
   change: Delta | null,
 ): ShownDelta | null =>
   changes.runsBefore === 0 ? NO_RUNS_BEFORE : shownDeltaOf(change);
+
+type OutcomeChanges = Record<
+  keyof TallyDeltasResponseDto['resolutions'] | 'merged',
+  ShownDelta | null
+>;
+
+export const outcomeChangesOf = (
+  changes: TallyDeltasResponseDto,
+): OutcomeChanges => ({
+  accepted: comparedDeltaOf(changes, changes.resolutions.accepted),
+  sentBack: comparedDeltaOf(changes, changes.resolutions.sentBack),
+  movedOn: comparedDeltaOf(changes, changes.resolutions.movedOn),
+  failed: comparedDeltaOf(changes, changes.resolutions.failed),
+  other: comparedDeltaOf(changes, changes.resolutions.other),
+  merged: comparedDeltaOf(changes, changes.merged),
+});
 
 export type TileDrill =
   | { readonly tab: InsightsTab; readonly filter?: InsightsFilter }
@@ -1122,69 +1137,67 @@ export const tallyTiles = (
   changes: TallyDeltasResponseDto,
   trend: readonly TrendPoint[],
   filter: RunFilter = {},
-): TallyTile[] => [
-  {
-    id: 'runs',
-    label: 'Runs',
-    value: formatCount(now.runs),
-    delta: comparedDeltaOf(changes, changes.runs),
-    drill: { tab: 'traces', filter },
-    trend: trend.map((day) => day.runs),
-  },
-  {
-    id: 'failed',
-    label: 'Failed',
-    value: formatCount(now.failed),
-    detail:
-      now.failedRate === null
-        ? undefined
-        : `${formatShare(now.failedRate)} of runs`,
-    delta: comparedDeltaOf(changes, changes.failed),
-    drill: { tab: 'traces', filter: { ...filter, outcome: 'failed' } },
-    trend: trend.map((day) => day.failed),
-  },
-  ...counted(
-    'accepted',
-    'Accepted',
-    now.resolutions.accepted,
-    seen.accepted,
-    comparedDeltaOf(changes, changes.resolutions.accepted),
-    { tab: 'traces', filter: { ...filter, resolution: 'accepted' } },
-  ),
-  ...counted(
-    'sent-back',
-    'Sent back',
-    now.resolutions.sentBack,
-    seen.sentBack,
-    comparedDeltaOf(changes, changes.resolutions.sentBack),
-    { tab: 'traces', filter: { ...filter, resolution: 'sent-back' } },
-  ),
-  ...counted(
-    'merged',
-    'Merged',
-    now.merged,
-    seen.merged,
-    comparedDeltaOf(changes, changes.merged),
-  ),
-  {
-    id: 'cost',
-    label: 'Cost',
-    value: formatSpend(now.cost),
-    delta: comparedDeltaOf(changes, changes.cost),
-    drill: { tab: 'cost' },
-  },
-  {
-    id: 'median',
-    label: 'Median run',
-    value: formatDurationOrNone(now.medianMs),
-    tooltip:
-      now.p90Ms === null
-        ? undefined
-        : `Slowest 10%: ${formatDuration(now.p90Ms)}`,
-    delta: comparedDeltaOf(changes, changes.median),
-    drill: undefined,
-  },
-];
+): TallyTile[] => {
+  const outcomes = outcomeChangesOf(changes);
+
+  return [
+    {
+      id: 'runs',
+      label: 'Runs',
+      value: formatCount(now.runs),
+      delta: comparedDeltaOf(changes, changes.runs),
+      drill: { tab: 'traces', filter },
+      trend: trend.map((day) => day.runs),
+    },
+    {
+      id: 'failed',
+      label: 'Failed',
+      value: formatCount(now.failed),
+      detail:
+        now.failedRate === null
+          ? undefined
+          : `${formatShare(now.failedRate)} of runs`,
+      delta: comparedDeltaOf(changes, changes.failed),
+      drill: { tab: 'traces', filter: { ...filter, outcome: 'failed' } },
+      trend: trend.map((day) => day.failed),
+    },
+    ...counted(
+      'accepted',
+      'Accepted',
+      now.resolutions.accepted,
+      seen.accepted,
+      outcomes.accepted,
+      { tab: 'traces', filter: { ...filter, resolution: 'accepted' } },
+    ),
+    ...counted(
+      'sent-back',
+      'Sent back',
+      now.resolutions.sentBack,
+      seen.sentBack,
+      outcomes.sentBack,
+      { tab: 'traces', filter: { ...filter, resolution: 'sent-back' } },
+    ),
+    ...counted('merged', 'Merged', now.merged, seen.merged, outcomes.merged),
+    {
+      id: 'cost',
+      label: 'Cost',
+      value: formatSpend(now.cost),
+      delta: comparedDeltaOf(changes, changes.cost),
+      drill: { tab: 'cost' },
+    },
+    {
+      id: 'median',
+      label: 'Median run',
+      value: formatDurationOrNone(now.medianMs),
+      tooltip:
+        now.p90Ms === null
+          ? undefined
+          : `Slowest 10%: ${formatDuration(now.p90Ms)}`,
+      delta: comparedDeltaOf(changes, changes.median),
+      drill: undefined,
+    },
+  ];
+};
 
 export const stationReportOf = (
   stations: InsightsStations | undefined,
