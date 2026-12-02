@@ -42,8 +42,26 @@ describe('lifecycle writes', () => {
     ]);
   });
 
-  it('leaves a model with no lifecycle and a view built outside with()', () => {
-    expect(writesIn(PATH, `this.with({ state: 'open' });`)).toEqual([]);
+  it('finds a literal state written by a model with no lifecycle', () => {
+    expect(writesIn(PATH, `this.with({ state: 'open' });`)).toEqual([
+      "writes state: 'open' past its lifecycle",
+    ]);
+  });
+
+  it('finds a literal state built into a new copy by an instance method', () => {
+    expect(
+      writesIn(
+        PATH,
+        `class Door {
+          open() { return new Door({ ...this.props, state: 'open' }); }
+          static create() { return new Door({ state: 'closed' }); }
+          constructor() { this.copy = new Door({ state: 'closed' }); }
+        }`,
+      ),
+    ).toEqual(["writes state: 'open' past its lifecycle"]);
+  });
+
+  it('leaves a view built outside with()', () => {
     expect(
       writesIn(PATH, `${LIFECYCLE} return { kind: 'answered', response };`),
     ).toEqual([]);
