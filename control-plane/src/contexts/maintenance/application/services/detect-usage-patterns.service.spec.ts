@@ -1434,7 +1434,6 @@ const failedCallsOn = (
       runId: RunId.of(`run_${String(made).padStart(4, '0')}`),
       taskId: TaskId.of(task),
       beganAt,
-      failedAt: beganAt,
       tool: 'Bash',
       command: 'npm test',
       errorKind,
@@ -2126,7 +2125,7 @@ const toolFailureOf = (failed: FailedToolCall): ToolFailure => ({
   errorKind: failed.errorKind,
   errorLine: failed.errorLine,
   calls: failed.calls,
-  at: failed.failedAt,
+  at: failed.beganAt,
   output: failed.output,
   stepsAfter: failed.stepsAfter,
   costAfter: failed.costAfter,
@@ -2146,7 +2145,7 @@ const toolLoopOf = (looped: LoopedToolCall): ToolLoop => ({
   occurrences: looped.occurrences,
   longest: looped.longest,
   calls: looped.calls,
-  at: looped.loopedAt,
+  at: looped.beganAt,
   cost: looped.cost,
 });
 
@@ -2163,7 +2162,6 @@ const loopsOn = (
       runId: RunId.of(`run_${String(made).padStart(4, '0')}`),
       taskId: TaskId.of(task),
       beganAt,
-      loopedAt: beganAt,
       tool: 'Bash',
       command,
       input: JSON.stringify({ command }),

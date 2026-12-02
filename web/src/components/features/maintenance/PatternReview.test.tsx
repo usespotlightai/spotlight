@@ -193,7 +193,7 @@ describe('PatternReview', () => {
             {
               runId: 'run_check',
               beganAt: '2026-11-27T09:00:00.000Z',
-              note: 'Failed after hand-over on Nov 27',
+              note: 'Failed after hand-over',
               output:
                 'FAIL test/db.test.ts > migrates an old db\nTestTimeoutError: Test timed out in 5000ms.',
               failedTests: ['test/db.test.ts > migrates an old db'],

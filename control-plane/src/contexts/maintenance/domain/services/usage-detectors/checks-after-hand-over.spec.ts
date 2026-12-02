@@ -160,8 +160,8 @@ describe('the checks after hand-over detector', () => {
     ]);
     expect(tasksFact(finding)).toBe('Task C, Task B, Task A');
     expect(finding.examples.map((each) => each.note)).toEqual([
-      'Failed after hand-over on Nov 28',
-      'Failed after hand-over on Nov 28',
+      'Failed after hand-over',
+      'Failed after hand-over',
     ]);
   });
 
@@ -276,7 +276,7 @@ describe('the checks after hand-over detector', () => {
         'Tests 1 failed | 763 passed (764)',
       ].join('\n'),
     );
-    expect(example.note).toBe('Failed after hand-over on Nov 28');
+    expect(example.note).toBe('Failed after hand-over');
   });
 
   it('proposes fixing the tests when the same tests fail on different tasks', () => {
@@ -319,7 +319,7 @@ describe('the checks after hand-over detector', () => {
     const [example] = finding.examples;
 
     expect(example.note).toBe(
-      'Failed after hand-over on Nov 28. The output Spotlight keeps does not show the failure: it keeps only the end of the output',
+      'Failed after hand-over. The output Spotlight keeps does not show the failure: it keeps only the end of the output',
     );
     expect(example.failedTests).toBeUndefined();
     const quoted = example.output?.split('\n') ?? [];
