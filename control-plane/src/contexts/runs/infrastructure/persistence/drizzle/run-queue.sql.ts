@@ -8,6 +8,13 @@ import { LEASED_RUN_STATES } from '@runs/domain/value-objects/run-state';
 import type { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import { run } from '@runs/infrastructure/persistence/drizzle/schemas/run.schema';
 import { and, eq, gt, inArray, lt, or, type SQL, sql } from 'drizzle-orm';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+
+export const leasedExclusive = (runs: {
+  readonly exclusive: AnyPgColumn;
+  readonly state: AnyPgColumn;
+}): SQL | undefined =>
+  and(eq(runs.exclusive, true), inArray(runs.state, [...LEASED_RUN_STATES]));
 
 export const keyOf = sql`coalesce(${run.workingCopyKey}, '')`;
 
@@ -49,8 +56,7 @@ export const leasedRequestersAmong = async (
     .from(run)
     .where(
       and(
-        eq(run.exclusive, true),
-        inArray(run.state, [...LEASED_RUN_STATES]),
+        leasedExclusive(run),
         inArray(run.requesterId, [
           ...new Set(requesters.map((each) => each.id)),
         ]),

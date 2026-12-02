@@ -1,4 +1,6 @@
 import type { TaskTraceResponseDto, TraceNodeResponseDto } from '@/lib/api';
+import { spentIn, spentOn } from '@/lib/inbox';
+import { hookNameOf, shownStep } from '@/lib/journal-step';
 import { nonEmpty } from '@/lib/non-empty';
 
 export type Trace = TaskTraceResponseDto;
@@ -42,6 +44,69 @@ export const laidOut = (
     left: ((at(node.startedAt) - from) / whole) * 100,
     width: (Math.max(node.ms, 0) / whole) * 100,
   };
+};
+
+// The spans a harness reports, by the last part of their name, as people say them.
+const SPAN_NAMES: ReadonlyMap<string, string> = new Map([
+  ['interaction', 'Prompt'],
+  ['llm_request', 'Model call'],
+  ['tool', 'Tool call'],
+  ['blocked_on_user', 'Permission check'],
+  ['execution', 'Tool execution'],
+]);
+
+const spoken = (name: string): string => {
+  const words = name.replaceAll('_', ' ').trim();
+
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+const stepLabelOf = (step: NonNullable<TraceNode['step']>): string | null => {
+  if (step.kind === 'hook') {
+    return hookNameOf(step.text);
+  }
+
+  return step.kind === 'tool' ? shownStep(step).label : null;
+};
+
+// What a row of the trace is called for people. The harness's own name stays in rawNameOf.
+export const traceLabelOf = (node: TraceNode): string => {
+  const named = node.step ? stepLabelOf(node.step) : null;
+
+  if (nonEmpty(named)) {
+    return named;
+  }
+  if (node.kind === 'span' && !node.step) {
+    return SPAN_NAMES.get(node.name) ?? spoken(node.name);
+  }
+
+  return node.name;
+};
+
+// The name the harness or runner gave the row, where the label differs from it.
+export const rawNameOf = (node: TraceNode): string | null => {
+  const raw =
+    node.span?.name ?? (node.step?.kind === 'hook' ? node.step.text : null);
+
+  return nonEmpty(raw) && raw !== traceLabelOf(node) ? raw : null;
+};
+
+// What a run cost, as its row says it.
+export const runCostOf = (spend: TraceNode['spend']): string | null => {
+  if (spend === null) {
+    return null;
+  }
+  if (!spend.known) {
+    return 'Cost unknown';
+  }
+
+  if (spend.totalCost === null) {
+    return null;
+  }
+
+  return nonEmpty(spend.currency)
+    ? spentIn(spend.totalCost, spend.currency)
+    : spentOn(spend.totalCost);
 };
 
 const RUN = 'run:';

@@ -6,6 +6,7 @@ import { SettingsSection } from '@/components/features/settings/SettingsSection'
 import { TeamSkillRow } from '@/components/features/skills/TeamSkillRow';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { TerraformResourceLink } from '@/components/shared/TerraformResourceLink';
 import { useTeamSkills } from '@/hooks/api/useTeamSkills';
 import { useScrollToHash } from '@/hooks/useScrollToHash';
@@ -34,9 +35,9 @@ export function TeamSkills() {
     >
       {loading(skills) && (
         <SettingsSection>
-          <div role="status" aria-label="Loading the skills">
+          <LoadingStatus label="Loading the skills">
             <IconRowSkeleton nameWidth="w-28" aboutWidth="w-48" />
-          </div>
+          </LoadingStatus>
         </SettingsSection>
       )}
 

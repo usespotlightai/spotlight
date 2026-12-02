@@ -77,6 +77,16 @@ const mentions = (facts: PullRequestActivityFacts): boolean =>
   (facts.activity === 'commented' || facts.activity === 'changes-requested') &&
   (facts.comment?.includes(MENTION) ?? false);
 
+// One close of a pull request, as raised to one target, whichever delivery or reconciled close brings it, so that work reacts to it once.
+export const closeOccurrenceOf = (
+  pullRequest: string,
+  closedAt: Date | null,
+  to: 'its-task' | 'its-review',
+): string | null =>
+  closedAt
+    ? `pull-request-close\n${pullRequest}\n${closedAt.toISOString()}\n${to}`
+    : null;
+
 export const PullRequestHappenings = {
   of(facts: PullRequestActivityFacts): readonly PullRequestHappening[] {
     const { activity } = facts;
