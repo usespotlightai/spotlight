@@ -1,9 +1,6 @@
 import { isUnreachable } from '@/lib/server-outage';
 
-// While Spotlight's server can't be reached, a read tries again a few times
-// at short steps (about 11 s in all, enough for a deploy to come back), and
-// then says it could not be loaded, with Try again. It used to try 6 times
-// over 35–45 s behind a skeleton (QA R6-32). Other failures try once more.
+// About 11 s in all: long enough for a deploy to come back.
 const UNREACHABLE_RETRIES = 4;
 const OTHER_RETRIES = 1;
 
