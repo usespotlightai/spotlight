@@ -9,6 +9,7 @@ import {
   commandIn,
   gitCallOf,
   maskedOf,
+  SED_IN_PLACE,
   segmentsIn,
   unmasked,
   unquoted,
@@ -64,8 +65,6 @@ const CURRENT_FOLDER_IN_TEXT = /(?<![\w./-])(?:\.\/)+/g;
 const PATH_FIELDS = ['file_path', 'filePath', 'path', 'notebook_path'];
 
 const QUERY_FIELDS = ['pattern', 'query', 'regex', 'q'];
-
-const SED_IN_PLACE = /^(?:-[A-Za-z]*i(?:\.|$)|-i.+|--in-place)/;
 
 const PERL_IN_PLACE = /^-[0-9a-hj-ln-zA-HJ-LN-Z]*i/;
 

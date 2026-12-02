@@ -35,6 +35,15 @@ describe('the files a shell command reads', () => {
     ]);
   });
 
+  it('reads no file that rg --files only lists', () => {
+    expect(lookupsOf('rg --files api/src | head')).toEqual({
+      reads: [],
+      searches: [],
+      shownFrom: [REPO],
+    });
+    expect(lookupsOf('rg --type-list').searches).toEqual([]);
+  });
+
   it('reads the lines that sed -n prints, and nothing sed changes', () => {
     expect(lookupsOf('sed -n 1,80p api/src/app.ts').reads).toEqual([
       `${REPO}/api/src/app.ts`,
@@ -52,6 +61,7 @@ describe('the files a shell command reads', () => {
     for (const command of [
       "sed 's/a/b/' api/src/app.ts",
       "sed -i -n '1,5p' api/src/app.ts",
+      "sed -ni '1,5p' api/src/app.ts",
       "sed -n 's/a/b/p' api/src/app.ts",
       "sed -n '1,5w out.txt' api/src/app.ts",
     ]) {

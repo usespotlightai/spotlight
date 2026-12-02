@@ -155,6 +155,8 @@ describe('what counts as a change', () => {
       "perl -0pi -e 's/a/b/' src/app.ts",
       "sed --expression='s/a/b/' -i src/app.ts",
       'sed -i.bak s/a/b/ src/app.ts',
+      "sed -Ei 's/a+/b/' src/app.ts",
+      "sed -niE 's/a/b/p' src/app.ts",
       'npm test &> out.log',
       'git status\nrm -rf src',
       'npm test & rm -rf src',

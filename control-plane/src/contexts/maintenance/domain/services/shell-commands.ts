@@ -43,6 +43,9 @@ const PIPELINES = /&&|\|\||[;\n]|(?<![>&])&(?![&>])/;
 
 const PIPE = /\|&?/;
 
+// A sed flag that edits its files in place: -i, with or without a suffix, alone or among other short flags, or --in-place.
+export const SED_IN_PLACE = /^(?:-[A-Za-z]*i|--in-place)/;
+
 const GIT_OPTIONS_WITH_VALUE: ReadonlySet<string> = new Set([
   '-C',
   '-c',

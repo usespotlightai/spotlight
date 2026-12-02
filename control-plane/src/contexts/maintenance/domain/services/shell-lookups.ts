@@ -5,6 +5,7 @@ import {
   type MaskedCommand,
   maskedOf,
   pipelinesIn,
+  SED_IN_PLACE,
   unmasked,
 } from '@maintenance/domain/services/shell-commands';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
@@ -21,8 +22,6 @@ const REGEX_SYNTAX = /[\\^$*+?()[\]{}|]/;
 
 const SED_PRINT =
   /^(?:(?:\d+|\$|\/[^/]*\/)(?:,(?:\d+|\$|\/[^/]*\/|\+\d+))?p;?)+$/;
-
-const SED_IN_PLACE = /^(?:-[A-Za-z]*i|--in-place)/;
 
 const BARE_REDIRECT = /^(?:\d*|&)(?:>>?|>\||<<<|<<-?|<>?)$/;
 
@@ -61,6 +60,12 @@ const FILTERS: ReadonlySet<string> = new Set([
   'wc',
 ]);
 
+// Programs whose output names files without their content, as a listing does.
+const LISTERS: ReadonlySet<string> = new Set(['find', 'tree']);
+
+// The ripgrep flags that list files or types instead of searching their content.
+const RG_LISTINGS: ReadonlySet<string> = new Set(['--files', '--type-list']);
+
 const FIND_ACTIONS: ReadonlySet<string> = new Set([
   '-delete',
   '-exec',
@@ -94,6 +99,7 @@ const READERS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ],
   ['more', new Set(['-n'])],
   ['nl', new Set(['-b', '-d', '-f', '-h', '-i', '-l', '-n', '-s', '-v', '-w'])],
+  // wc prints no content, but an agent counts a file's lines to decide how to read it, so it opens the file as a read does.
   ['wc', new Set<string>()],
   ['head', new Set(['-n', '-c', '--lines', '--bytes'])],
   [
@@ -463,7 +469,7 @@ const listingOf = (
   args: readonly string[],
   folder: string | null,
 ): Look | null => {
-  if (program === 'find' || program === 'tree') {
+  if (LISTERS.has(program)) {
     return args.some((each) => FIND_ACTIONS.has(each))
       ? null
       : { ...NO_LOOK, shownFrom: here(folder) };
@@ -513,7 +519,9 @@ const lookOf = (
     case 'grep':
       return searchOf('grep', GREP, args, folder);
     case 'rg':
-      return searchOf('rg', RIPGREP, args, folder);
+      return args.some((each) => RG_LISTINGS.has(each))
+        ? { ...NO_LOOK, shownFrom: here(folder) }
+        : searchOf('rg', RIPGREP, args, folder);
     case 'git':
       return gitLookOf(words, folder);
     default:
