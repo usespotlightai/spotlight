@@ -9,7 +9,9 @@ import type {
   HandOffRun,
   SendBackReason,
 } from '@maintenance/domain/value-objects/hand-off-run';
+import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -68,6 +70,55 @@ const bounceOn = (
   runAt(task, next, at + 4 * HOUR_MS),
 ];
 
+const passedBackOn = (task: string, at: number): HandOffRun[] => [
+  runAt(task, BUILD.id, at, {
+    passed: { to: REVIEW.id, at: new Date(at + HOUR_MS) },
+  }),
+  runAt(task, REVIEW.id, at + 2 * HOUR_MS, {
+    passed: { to: BUILD.id, at: new Date(at + 3 * HOUR_MS) },
+  }),
+];
+
+const relayedOn = (task: string, at: number): HandOffRun[] => [
+  runAt(task, BUILD.id, at, {
+    passed: { to: REVIEW.id, at: new Date(at + HOUR_MS) },
+  }),
+  runAt(task, REVIEW.id, at + 2 * HOUR_MS),
+  runAt(task, REVIEW.id, at + 4 * HOUR_MS, {
+    passed: { to: BUILD.id, at: new Date(at + 5 * HOUR_MS) },
+  }),
+];
+
+const orderedOn = (runs: readonly HandOffRun[]): Map<string, RunTrigger> => {
+  const triggers = new Map<string, RunTrigger>();
+  const inOrder = [...runs].sort(
+    (a, b) => a.beganAt.getTime() - b.beganAt.getTime(),
+  );
+
+  for (const [index, run] of inOrder.entries()) {
+    const earlier = inOrder
+      .slice(0, index)
+      .filter((each) => each.taskId.equals(run.taskId));
+    const before = itemAt(earlier, earlier.length - 1);
+
+    triggers.set(
+      run.runId.value,
+      before?.passed?.to.equals(run.stationId)
+        ? {
+            kind: 'hand-over',
+            runId: before.runId,
+            stationId: before.stationId,
+          }
+        : { kind: 'request' },
+    );
+  }
+
+  return triggers;
+};
+
+const bouncesIn = (runs: readonly HandOffRun[]) =>
+  handOffBounces(runs, orderedOn(runs));
+
 const hoursAgo = (hours: number): number => NOW.getTime() - hours * HOUR_MS;
 
 const bouncesOn = (tasks: number, at = hoursAgo(48)): HandOffRun[] =>
@@ -81,7 +132,12 @@ const reasonsOf = (runs: readonly HandOffRun[], text: string) =>
     .map((each): SendBackReason => ({ runId: each.runId, text }));
 
 const readAt = (runs: readonly HandOffRun[]) =>
-  STATIONS.map((each) => ({ kind: 'read' as const, to: each.id, runs }));
+  STATIONS.map((each) => ({
+    kind: 'read' as const,
+    to: each.id,
+    runs,
+    triggers: orderedOn(runs),
+  }));
 
 const found = (
   runs: readonly HandOffRun[],
@@ -99,7 +155,7 @@ describe('a hand-off bounce', () => {
   it('is a hand-off from one station to the next, sent back, with the next run back at the first', () => {
     const runs = bounceOn('task_1', hoursAgo(10));
 
-    expect(handOffBounces(runs)).toEqual([
+    expect(bouncesIn(runs)).toEqual([
       {
         from: BUILD.id,
         to: REVIEW.id,
@@ -108,20 +164,18 @@ describe('a hand-off bounce', () => {
         beganAt: runs[1].beganAt,
         passedAt: runs[0].passed?.at,
         sentBackAt: runs[1].sentBackAt,
+        sentBackBy: 'person',
+        relayed: false,
       },
     ]);
   });
 
   it('is not a send-back that runs the same station again', () => {
-    expect(handOffBounces(bounceOn('task_1', hoursAgo(10), REVIEW.id))).toEqual(
-      [],
-    );
+    expect(bouncesIn(bounceOn('task_1', hoursAgo(10), REVIEW.id))).toEqual([]);
   });
 
   it('is not a send-back that moves the work to a third station', () => {
-    expect(handOffBounces(bounceOn('task_1', hoursAgo(10), DOCS.id))).toEqual(
-      [],
-    );
+    expect(bouncesIn(bounceOn('task_1', hoursAgo(10), DOCS.id))).toEqual([]);
   });
 
   it('is not a send-back with no run after it yet', () => {
@@ -143,7 +197,7 @@ describe('a hand-off bounce', () => {
       runAt('task_1', BUILD.id, at + 5 * HOUR_MS),
     ];
 
-    expect(handOffBounces(runs)).toEqual([]);
+    expect(bouncesIn(runs)).toEqual([]);
   });
 
   it('counts each hand-off of one task that comes back', () => {
@@ -152,7 +206,7 @@ describe('a hand-off bounce', () => {
       ...bounceOn('task_1', hoursAgo(10)),
     ];
 
-    expect(handOffBounces(runs)).toHaveLength(2);
+    expect(bouncesIn(runs)).toHaveLength(2);
   });
 
   it('is a reopen to the first station of work the next station had not decided on', () => {
@@ -167,7 +221,7 @@ describe('a hand-off bounce', () => {
       runAt('task_1', BUILD.id, at + 6 * HOUR_MS),
     ];
 
-    expect(handOffBounces(runs)).toHaveLength(1);
+    expect(bouncesIn(runs)).toHaveLength(1);
   });
 
   it('is not a reopen to the first station after the next station passed the work on', () => {
@@ -182,13 +236,165 @@ describe('a hand-off bounce', () => {
       runAt('task_1', BUILD.id, at + 6 * HOUR_MS),
     ];
 
-    expect(handOffBounces(runs)).toEqual([]);
+    expect(bouncesIn(runs)).toEqual([]);
+  });
+
+  it('is a run of the next station that passes the work back to the first itself', () => {
+    const runs = passedBackOn('task_1', hoursAgo(10));
+
+    expect(bouncesIn(runs)).toEqual([
+      {
+        from: BUILD.id,
+        to: REVIEW.id,
+        taskId: TaskId.of('task_1'),
+        runId: runs[1].runId,
+        beganAt: runs[1].beganAt,
+        passedAt: runs[0].passed?.at,
+        sentBackAt: runs[1].passed?.at,
+        sentBackBy: 'run',
+        relayed: false,
+      },
+    ]);
+  });
+
+  it('is not a pass on to a third station', () => {
+    const at = hoursAgo(10);
+    const runs = [
+      runAt('task_1', BUILD.id, at, {
+        passed: { to: REVIEW.id, at: new Date(at + HOUR_MS) },
+      }),
+      runAt('task_1', REVIEW.id, at + 2 * HOUR_MS, {
+        passed: { to: DOCS.id, at: new Date(at + 3 * HOUR_MS) },
+      }),
+      runAt('task_1', DOCS.id, at + 4 * HOUR_MS, {
+        passed: { to: COMPLETED, at: new Date(at + 5 * HOUR_MS) },
+      }),
+    ];
+
+    expect(bouncesIn(runs)).toEqual([]);
+  });
+
+  it('is not the first station passing work on again after it came back', () => {
+    const at = hoursAgo(10);
+    const runs = [
+      ...passedBackOn('task_1', at),
+      runAt('task_1', BUILD.id, at + 4 * HOUR_MS, {
+        passed: { to: REVIEW.id, at: new Date(at + 5 * HOUR_MS) },
+      }),
+      runAt('task_1', REVIEW.id, at + 6 * HOUR_MS, {
+        passed: { to: COMPLETED, at: new Date(at + 7 * HOUR_MS) },
+      }),
+    ];
+
+    expect(bouncesIn(runs).map((each) => each.runId)).toEqual([runs[1].runId]);
+  });
+
+  it('counts each pass back of one task', () => {
+    const at = hoursAgo(10);
+    const runs = [
+      ...passedBackOn('task_1', at),
+      runAt('task_1', BUILD.id, at + 4 * HOUR_MS, {
+        passed: { to: REVIEW.id, at: new Date(at + 5 * HOUR_MS) },
+      }),
+      runAt('task_1', REVIEW.id, at + 6 * HOUR_MS, {
+        passed: { to: BUILD.id, at: new Date(at + 7 * HOUR_MS) },
+      }),
+    ];
+
+    expect(bouncesIn(runs).map((each) => each.runId)).toEqual([
+      runs[1].runId,
+      runs[3].runId,
+    ]);
+  });
+
+  it('counts a run once when a person also sent it back', () => {
+    const at = hoursAgo(10);
+    const runs = [
+      runAt('task_1', BUILD.id, at, {
+        passed: { to: REVIEW.id, at: new Date(at + HOUR_MS) },
+      }),
+      runAt('task_1', REVIEW.id, at + 2 * HOUR_MS, {
+        passed: { to: BUILD.id, at: new Date(at + 3 * HOUR_MS) },
+        sentBackAt: new Date(at + 3 * HOUR_MS),
+      }),
+      runAt('task_1', BUILD.id, at + 4 * HOUR_MS),
+    ];
+
+    expect(bouncesIn(runs)).toMatchObject([{ sentBackBy: 'person' }]);
+  });
+
+  it('is sent back by a person after the next station passed the work on', () => {
+    const at = hoursAgo(10);
+    const runs = [
+      runAt('task_1', BUILD.id, at, {
+        passed: { to: REVIEW.id, at: new Date(at + HOUR_MS) },
+      }),
+      runAt('task_1', REVIEW.id, at + 2 * HOUR_MS, {
+        passed: { to: COMPLETED, at: new Date(at + 3 * HOUR_MS) },
+        sentBackAt: new Date(at + 5 * HOUR_MS),
+      }),
+      runAt('task_1', BUILD.id, at + 6 * HOUR_MS),
+    ];
+
+    expect(bouncesIn(runs)).toMatchObject([
+      { runId: runs[1].runId, sentBackBy: 'person' },
+    ]);
+  });
+
+  it('is relayed when the run that passes the work back follows a run at its own station', () => {
+    const runs = relayedOn('task_1', hoursAgo(10));
+
+    expect(bouncesIn(runs)).toMatchObject([
+      { runId: runs[2].runId, sentBackBy: 'run', relayed: true },
+    ]);
+  });
+
+  it('is relayed when the run that passes the work back was ordered on a request, whatever ran before it', () => {
+    const runs = passedBackOn('task_1', hoursAgo(10));
+    const [, review] = runs;
+
+    expect(
+      handOffBounces(
+        runs,
+        new Map([[review.runId.value, { kind: 'request' } as const]]),
+      ),
+    ).toMatchObject([{ sentBackBy: 'run', relayed: true }]);
+  });
+
+  it('is not relayed when nothing says what the run that passes the work back was ordered on', () => {
+    expect(
+      handOffBounces(passedBackOn('task_1', hoursAgo(10)), new Map()),
+    ).toMatchObject([{ sentBackBy: 'run', relayed: false }]);
+  });
+
+  it('is not relayed when the run that passes the work back follows the work it reviews', () => {
+    expect(bouncesIn(passedBackOn('task_1', hoursAgo(10)))).toMatchObject([
+      { relayed: false },
+    ]);
+  });
+
+  it('is never relayed when a person sends the run back', () => {
+    const at = hoursAgo(10);
+    const runs = [
+      runAt('task_1', BUILD.id, at, {
+        passed: { to: REVIEW.id, at: new Date(at + HOUR_MS) },
+      }),
+      runAt('task_1', REVIEW.id, at + 2 * HOUR_MS),
+      runAt('task_1', REVIEW.id, at + 3 * HOUR_MS, {
+        sentBackAt: new Date(at + 4 * HOUR_MS),
+      }),
+      runAt('task_1', BUILD.id, at + 5 * HOUR_MS),
+    ];
+
+    expect(bouncesIn(runs)).toMatchObject([
+      { sentBackBy: 'person', relayed: false },
+    ]);
   });
 
   it('reads the runs in start order, whatever order they come in', () => {
     const runs = bounceOn('task_1', hoursAgo(10));
 
-    expect(handOffBounces([...runs].reverse())).toHaveLength(1);
+    expect(bouncesIn([...runs].reverse())).toHaveLength(1);
   });
 });
 
@@ -228,6 +434,63 @@ describe('finding hand-off bounces', () => {
       '“The tests do not pass.”',
       '“The tests do not pass.”',
     ]);
+  });
+
+  it('finds a pair whose next station passes work back on 3 tasks, quoting its hand-over notes', () => {
+    const runs = [0, 1, 2].flatMap((index) =>
+      passedBackOn(`task_${index}`, hoursAgo(48 - index * 5)),
+    );
+    const passedBack = runs.filter((each) => each.stationId.equals(REVIEW.id));
+    const [finding] = found(runs, [
+      { runId: passedBack[0].runId, text: 'The migration test times out.' },
+    ]);
+
+    expect(finding).toMatchObject({
+      key: 'usage:hand-off-bounce:station_build:station_review',
+      summary:
+        'Review sent work from Implementation back on 3 tasks in the last 14 days',
+      runs: 3,
+      tasks: 3,
+    });
+    expect(finding.examples.map((each) => each.note)).toEqual([
+      '“The migration test times out.”',
+      'Sent back with no reason given',
+      'Sent back with no reason given',
+    ]);
+  });
+
+  it('counts work passed back on a person’s request, says how much, and quotes the station’s own findings first', () => {
+    const own = passedBackOn('task_own', hoursAgo(100));
+    const relayed = [
+      ...relayedOn('task_r1', hoursAgo(20)),
+      ...relayedOn('task_r2', hoursAgo(10)),
+    ];
+    const [finding] = found(
+      [...own, ...relayed],
+      [
+        { runId: relayed[2].runId, text: 'The PR comment asks for a change.' },
+        { runId: relayed[5].runId, text: 'The PR comment asks for a test.' },
+      ],
+    );
+
+    expect(finding).toMatchObject({ runs: 3, tasks: 3 });
+    expect(finding.facts).toContainEqual({
+      label: 'Passed back on a person’s request',
+      value: '2 of 3',
+    });
+    expect(finding.examples.map((each) => each.runId)).toEqual([
+      own[1].runId,
+      relayed[5].runId,
+      relayed[2].runId,
+    ]);
+  });
+
+  it('says nothing of a person’s request when no work came back on one', () => {
+    const runs = bouncesOn(3);
+
+    expect(found(runs)[0].facts.map((each) => each.label)).not.toContain(
+      'Passed back on a person’s request',
+    );
   });
 
   it('is the process type the rule gives, with an evidence minimum of 3 tasks', () => {
@@ -342,7 +605,7 @@ describe('finding hand-off bounces', () => {
     const result = handOffBounceFindings({
       stations: STATIONS,
       reads: [
-        { kind: 'read', to: REVIEW.id, runs },
+        { kind: 'read', to: REVIEW.id, runs, triggers: orderedOn(runs) },
         { kind: 'cut', to: DOCS.id },
       ],
       reasons: [],
@@ -359,7 +622,14 @@ describe('finding hand-off bounces', () => {
     expect(
       handOffBounceFindings({
         stations: STATIONS,
-        reads: [{ kind: 'read', to: DOCS.id, runs: bouncesOn(3) }],
+        reads: [
+          {
+            kind: 'read',
+            to: DOCS.id,
+            runs: bouncesOn(3),
+            triggers: orderedOn(bouncesOn(3)),
+          },
+        ],
         reasons: [],
         now: NOW,
       }).findings,
@@ -433,7 +703,7 @@ describe('settling a hand-off bounce', () => {
   const settling = (runs: readonly HandOffRun[], now = NOW) =>
     handOffBounceSettling({
       pair: PAIR,
-      read: { kind: 'read', to: REVIEW.id, runs },
+      read: { kind: 'read', to: REVIEW.id, runs, triggers: orderedOn(runs) },
       reasons: [],
       progress,
       fixingSince,
@@ -523,6 +793,20 @@ describe('settling a hand-off bounce', () => {
     expect(settling(runs)).toEqual({
       kind: 'waiting',
       progress: { runs: 0, tasks: 0, waitingFor: 'window-end' },
+    });
+  });
+
+  it('opens again on 3 tasks passed back after the fix', () => {
+    const runs = [0, 1, 2].flatMap((index) =>
+      passedBackOn(
+        `fix_${index}`,
+        fixingSince.getTime() + (index + 1) * DAY_MS,
+      ),
+    );
+
+    expect(settling(runs)).toMatchObject({
+      kind: 'over',
+      finding: { tasks: 3, runs: 3 },
     });
   });
 

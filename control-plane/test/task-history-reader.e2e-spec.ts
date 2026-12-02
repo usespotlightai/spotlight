@@ -282,16 +282,30 @@ const recordingOver = (
 };
 
 describe('the history of a task', () => {
-  it('reads the note a run passed the task on with', async () => {
-    const { taskId, reviewed } = await sentBackTask();
+  it('reads the handover note each run passed the task on with', async () => {
+    const { built, reviewed } = await sentBackTask();
 
-    expect(await history.passedNote(taskId, RunId.of(reviewed))).toEqual(
-      expect.objectContaining({
-        voice: 'station',
-        text: 'medium: the new endpoint has no tests.',
-      }),
+    expect(
+      await history.handoverNotes([
+        RunId.of(reviewed),
+        RunId.of(built),
+        RunId.of(randomUUID()),
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          runId: RunId.of(reviewed),
+          voice: 'station',
+          text: 'medium: the new endpoint has no tests.',
+        }),
+        expect.objectContaining({
+          runId: RunId.of(built),
+          text: 'Added the search.',
+        }),
+      ]),
     );
-    expect(await history.passedNote(taskId, RunId.of(randomUUID()))).toBe(null);
+    expect(await history.handoverNotes([RunId.of(randomUUID())])).toEqual([]);
+    expect(await history.handoverNotes([])).toEqual([]);
   });
 
   it('says what each run was ordered on: a hand-over, or a request such as a pull request comment', async () => {
