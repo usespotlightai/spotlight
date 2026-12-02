@@ -158,6 +158,8 @@ const shownTaskOf = (task: HistoryTask): TaskResponseDto => ({
   blocks: [],
   related: [],
   blockable: false,
+  startsOver: false,
+  configurationChanged: [],
 });
 
 const seenRunOf = (run: HistoryRun): TaskRunResponseDto => {

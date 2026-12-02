@@ -2,6 +2,7 @@ import { ConnectionRow } from '@/components/features/runs/network/ConnectionRow'
 import { DetailProperty } from '@/components/features/trace/view/detail/DetailProperty';
 import { DetailSection } from '@/components/features/trace/view/detail/DetailSection';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import {
   Tooltip,
@@ -32,13 +33,13 @@ export function RunNetwork({
   if (loading(query)) {
     return (
       <DetailSection title="Egress">
-        <div role="status" aria-label="Loading the egress">
+        <LoadingStatus label="Loading the egress">
           <dl>
             <DetailProperty name={ENFORCEMENT}>
               <SkeletonLine className="w-20" />
             </DetailProperty>
           </dl>
-        </div>
+        </LoadingStatus>
       </DetailSection>
     );
   }

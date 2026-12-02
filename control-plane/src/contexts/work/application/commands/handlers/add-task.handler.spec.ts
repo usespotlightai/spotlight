@@ -131,6 +131,7 @@ const tasks = () =>
     settingUp: vi.fn(async () => []),
     withTurnAnsweredBetween: vi.fn(async () => []),
     awaitingConnection: vi.fn(async () => []),
+    waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
     startingFrom: vi.fn(async () => []),
     linkedTo: vi.fn(async () => []),
     blockersAmong: vi.fn(async () => []),

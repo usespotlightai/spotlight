@@ -28,7 +28,10 @@ const retiring = (
 ): { handler: RetireChatSandbox; sandboxes: SandboxRetirementPort } => {
   const found = chat === null ? null : partial<Chat>(chat);
   const chats = partial<ChatRepository>({ find: vi.fn(async () => found) });
-  const sandboxes: SandboxRetirementPort = { retire: vi.fn(async () => {}) };
+  const sandboxes: SandboxRetirementPort = {
+    retire: vi.fn(async () => {}),
+    replace: vi.fn(async () => {}),
+  };
 
   return { handler: new RetireChatSandbox(chats, sandboxes), sandboxes };
 };

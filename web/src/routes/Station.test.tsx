@@ -707,7 +707,8 @@ describe('Station', () => {
       expect(
         within(sectionTitled('What needs attention'))
           .getAllByRole('img')
-          .map((each) => each.getAttribute('aria-label')),
+          .map((each) => each.getAttribute('aria-label'))
+          .filter((label) => label !== 'More information'),
       ).toEqual([expect.stringMatching(/^Sent back 30%/)]);
     });
 

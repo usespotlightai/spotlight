@@ -6,12 +6,17 @@ import type { IntegrationCursors } from '@integrations/application/services/inte
 import type { LifecycleHookTriggers } from '@integrations/application/services/lifecycle-hook-triggers.service';
 import type { MemberConnections } from '@integrations/application/services/member-connections.service';
 import type { PullRequestConflictReactions } from '@integrations/application/services/pull-request-conflict-reactions.service';
+import type { ReconciledCloseReactions } from '@integrations/application/services/reconciled-close-reactions.service';
 import { IntegrationConnection } from '@integrations/domain/aggregates/integration-connection.aggregate';
 import { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
 import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import { OAuthTokens } from '@integrations/domain/value-objects/oauth-tokens.vo';
 import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
 import { integrationsSubscribers } from '@integrations/presentation/events/integrations.subscribers';
+import {
+  PULL_REQUEST_CLOSED,
+  type PullRequestClosedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/pull-request-closed.integration-event';
 import {
   PULL_REQUEST_CONFLICTED,
   type PullRequestConflictedIntegrationEvent,
@@ -54,6 +59,7 @@ const subscribersWith = (
     partial<InboundDeliveryRetention>({}),
     partial<MemberConnections>({}),
     partial<PullRequestConflictReactions>({}),
+    partial<ReconciledCloseReactions>({}),
   );
 
 const handledBy = async (
@@ -135,6 +141,7 @@ describe('integrationsSubscribers', () => {
       partial<InboundDeliveryRetention>({}),
       partial<MemberConnections>({ disconnect }),
       partial<PullRequestConflictReactions>({}),
+      partial<ReconciledCloseReactions>({}),
     ).find((each) => each.kinds.includes(WORKSPACE_MEMBER_ACCESS_ENDED));
 
     const ended: WorkspaceMemberAccessEndedIntegrationEvent = {
@@ -163,6 +170,7 @@ describe('integrationsSubscribers', () => {
       partial<InboundDeliveryRetention>({}),
       partial<MemberConnections>({}),
       partial<PullRequestConflictReactions>({ conflicted }),
+      partial<ReconciledCloseReactions>({}),
     ).find((each) => each.kinds.includes(PULL_REQUEST_CONFLICTED));
 
     const event: PullRequestConflictedIntegrationEvent = {
@@ -184,6 +192,54 @@ describe('integrationsSubscribers', () => {
         base: 'main',
       },
       'github-conflict:evt_1',
+    );
+  });
+
+  it('reacts to a close that GitHub never reported, and to no close its webhook reported', async () => {
+    const closed = vi.fn(async () => {});
+    const subscriber = integrationsSubscribers(
+      partial<DeleteTeamIntegrations>({}),
+      partial<LifecycleHookTriggers>({}),
+      partial<RefreshIntegrationSpecHandler>({}),
+      partial<InferOutputSchemas>({}),
+      { answer: vi.fn() },
+      partial<IntegrationCursors>({}),
+      partial<InboundDeliveryRetention>({}),
+      partial<MemberConnections>({}),
+      partial<PullRequestConflictReactions>({}),
+      partial<ReconciledCloseReactions>({ closed }),
+    ).find(
+      (each) =>
+        each.name === 'integrations.react-to-a-reconciled-pull-request-close',
+    );
+
+    const event: PullRequestClosedIntegrationEvent = {
+      kind: PULL_REQUEST_CLOSED,
+      workspaceId: 'ws_1',
+      pullRequest: 'https://github.com/acme/api/pull/66',
+      repository: 'acme/api',
+      gitHubId: 66,
+      closedAt: '2026-11-30T22:59:00.000Z',
+      merged: true,
+      mergeCommit: 'a'.repeat(40),
+    };
+
+    await subscriber?.handle(event, anOutboxRecord('evt_1'));
+    const reconciled: PullRequestClosedIntegrationEvent = {
+      ...event,
+      reconciled: true,
+    };
+
+    await subscriber?.handle(reconciled, anOutboxRecord('evt_2'));
+
+    expect(closed).toHaveBeenCalledExactlyOnceWith(
+      WorkspaceId.of('ws_1'),
+      {
+        pullRequest: 'https://github.com/acme/api/pull/66',
+        merged: true,
+        closedAt: new Date('2026-11-30T22:59:00.000Z'),
+      },
+      'github-reconciled-close:evt_2',
     );
   });
 });
