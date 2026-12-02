@@ -359,6 +359,30 @@ describe('Sandboxes', () => {
     expect(stored.has('sandbox_1')).toBe(false);
   });
 
+  it('removes gone sandboxes in batches until none is left', async () => {
+    const gone = Array.from({ length: 501 }, (_, each) =>
+      placed(`sandbox_${each}`).lost(STARTED_AT),
+    );
+    const { stored, sandboxes, service } = serving({ known: gone });
+
+    await service.drainIdle(later(24 * 60 * 60_000));
+
+    expect(stored.size).toBe(0);
+    expect(sandboxes.purgeGoneBefore).toHaveBeenCalledTimes(2);
+  });
+
+  it('removes gone sandboxes before a later step of the sweep fails', async () => {
+    const { stored, sandboxes, service } = serving({
+      known: [placed('sandbox_1').lost(STARTED_AT)],
+    });
+    sandboxes.idleSince.mockRejectedValueOnce(new Error('unreadable row'));
+
+    await expect(service.drainIdle(later(24 * 60 * 60_000))).rejects.toThrow(
+      'unreadable row',
+    );
+    expect(stored.has('sandbox_1')).toBe(false);
+  });
+
   describe('the next run of a key with a live sandbox', () => {
     const idle = () =>
       placed('sandbox_1').releaseRun(RunId.of('run_1'), later(1_000));

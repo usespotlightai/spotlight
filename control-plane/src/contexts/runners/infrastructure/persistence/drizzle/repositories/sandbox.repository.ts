@@ -35,7 +35,7 @@ import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-plac
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, eq, gte, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm';
+import { and, eq, gte, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
 
 type Row = typeof sandbox.$inferSelect;
 
@@ -383,13 +383,30 @@ export class DrizzleSandboxRepository implements SandboxRepository {
     return rows.map(toSandbox);
   }
 
-  async goneBefore(cutoff: Date): Promise<readonly Sandbox[]> {
-    const rows = await this.context.db
-      .select()
+  async purgeGoneBefore(cutoff: Date, max: number): Promise<number> {
+    // Reads only the id and version, so a row that no longer loads as a sandbox is removed too.
+    const expired = await this.context.db
+      .select({ id: sandbox.id, version: sandbox.version })
       .from(sandbox)
-      .where(and(eq(sandbox.state, 'gone'), lte(sandbox.goneAt, cutoff)));
+      .where(and(eq(sandbox.state, 'gone'), lte(sandbox.goneAt, cutoff)))
+      .limit(max);
 
-    return rows.map(toSandbox);
+    if (expired.length === 0) {
+      return 0;
+    }
+
+    const removed = await this.context.db
+      .delete(sandbox)
+      .where(
+        or(
+          ...expired.map((each) =>
+            and(eq(sandbox.id, each.id), eq(sandbox.version, each.version)),
+          ),
+        ),
+      )
+      .returning({ id: sandbox.id });
+
+    return removed.length;
   }
 
   async remove(removed: Sandbox): Promise<void> {
