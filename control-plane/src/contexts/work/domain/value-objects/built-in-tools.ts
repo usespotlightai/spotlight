@@ -77,7 +77,7 @@ export const BUILT_IN_TOOLS: readonly BuiltInTool[] = [
       tool: CHECKS,
       readOnly: true,
       description:
-        'List the failed checks on each pull request of this task, with the failed step and the end of the log of each job from GitHub Actions.',
+        'Read the checks on the head commit of each pull request of this task: its state (passing, pending while any check has not finished, failing once any check failed, cancelled when a check was cancelled or went stale and none failed, as when a newer push superseded it, or none while GitHub reports no check yet), each check with its state (passed, pending, failed or cancelled), status and conclusion, and for each failed one the failed step and the end of the log of its job from GitHub Actions.',
       inputs: [],
     }),
   },
