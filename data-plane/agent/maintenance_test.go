@@ -210,6 +210,26 @@ func TestMaintenanceCheckTellsWhichCorrectionsTheNewRuleCatches(t *testing.T) {
 	}
 }
 
+func TestMaintenanceCheckSaysAResultThatCheckedNothingShowsNothing(t *testing.T) {
+	task := protocol.MaintenanceCorrections{
+		PatternID: "p1",
+		Corrections: []protocol.MaintenanceCorrection{
+			{ID: "c1", Source: "review-comment", Text: pointer("Fixtures time out under load.")},
+		},
+	}
+	results := []protocol.MaintenanceResult{{CorrectionID: "c1", Outcome: protocol.MaintenanceNotCheckable}}
+
+	nothing := checkSummary(task, []string{"npm", "test"}, results, protocol.MaintenanceCheckAnswer{NotCheckable: 1})
+	if !strings.Contains(nothing, "Caught 0, missed 0, too wide 0, not checkable 1.\n"+nothingChecked) {
+		t.Errorf("a check of nothing does not say it shows nothing:\n%s", nothing)
+	}
+
+	caught := checkSummary(task, []string{"npm", "test"}, results, protocol.MaintenanceCheckAnswer{Caught: 1, NotCheckable: 1})
+	if strings.Contains(caught, nothingChecked) {
+		t.Errorf("a check that caught a correction says it shows nothing:\n%s", caught)
+	}
+}
+
 func TestMaintenanceCheckReportsABoundedSampleOfAPushThatChangedManyFiles(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")

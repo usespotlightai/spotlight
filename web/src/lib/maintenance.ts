@@ -269,10 +269,24 @@ export const fixOf = (pattern: Pattern): string | null => {
   return `${VERDICTS[verdict]}: ${rate(after)} per run, ${rate(before)} before`;
 };
 
-export const historyCheckOf = (pattern: Pattern): string | null =>
-  pattern.source !== 'corrections' || pattern.historyCheck === null
-    ? null
-    : `${pattern.historyCheck.caught} caught, ${pattern.historyCheck.missed} missed, ${pattern.historyCheck.tooWide} too wide`;
+// A check that could replay no correction caught nothing and missed nothing: it does not show that the fix works, so it must not read as a pass.
+export const historyCheckOf = (pattern: Pattern): string | null => {
+  if (pattern.source !== 'corrections' || pattern.historyCheck === null) {
+    return null;
+  }
+
+  const { caught, missed, tooWide, notCheckable } = pattern.historyCheck;
+
+  if (caught + missed + tooWide === 0) {
+    return `No correction could be checked (${notCheckable} not checkable). This does not show that the fix works.`;
+  }
+
+  const checked = `${caught} caught, ${missed} missed, ${tooWide} too wide`;
+
+  return notCheckable === 0
+    ? checked
+    : `${checked}, ${notCheckable} not checkable`;
+};
 
 export const closedOf = (line: LineMaintenance): string =>
   `${line.measures.closed} closed without a merge`;

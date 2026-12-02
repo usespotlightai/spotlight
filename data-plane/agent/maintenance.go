@@ -689,6 +689,10 @@ var outcomeWords = map[string]string{
 	protocol.MaintenanceNotCheckable: "Not checkable",
 }
 
+// nothingChecked is what the summary says when the check could replay none of the corrections: the result shows nothing about the change.
+const nothingChecked = "\nThe check could check none of the corrections, so this result shows nothing about your change. " +
+	"Do not report it as passed. Show in another way that your change removes the cause, and say in your hand-over note what you ran and what it showed.\n"
+
 func checkSummary(
 	task protocol.MaintenanceCorrections, command []string, results []protocol.MaintenanceResult, totals protocol.MaintenanceCheckAnswer,
 ) string {
@@ -720,6 +724,9 @@ func checkSummary(
 
 	fmt.Fprintf(&written, "\nCaught %d, missed %d, too wide %d, not checkable %d.\n",
 		totals.Caught, totals.Missed, totals.TooWide, totals.NotCheckable)
+	if totals.Caught+totals.Missed+totals.TooWide == 0 {
+		written.WriteString(nothingChecked)
+	}
 
 	return written.String()
 }

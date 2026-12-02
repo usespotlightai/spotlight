@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { patternOf, viewOf } from '@/lib/insights';
-import { patternIdOfLink, patternPath } from '@/lib/maintenance';
+import {
+  historyCheckOf,
+  patternIdOfLink,
+  patternPath,
+} from '@/lib/maintenance';
+import { FIXING_PATTERN_ID, patternRecords } from '@/mocks/world/patterns';
 
 describe('pattern links', () => {
   it('opens a pattern beside the Patterns tab', () => {
@@ -31,5 +36,49 @@ describe('pattern links', () => {
     );
     expect(patternIdOfLink('insights?tab=cost&pattern=pattern_1')).toBeNull();
     expect(patternIdOfLink('lines/line_1/stations/station_1')).toBeNull();
+  });
+});
+
+describe('the history check of a pattern', () => {
+  const checked = (
+    historyCheck: Partial<{
+      caught: number;
+      missed: number;
+      tooWide: number;
+      notCheckable: number;
+    }>,
+  ) => {
+    const { pattern } = patternRecords()[FIXING_PATTERN_ID];
+
+    if (pattern.source !== 'corrections' || pattern.historyCheck === null) {
+      throw new Error('the fixing pattern has a history check');
+    }
+
+    return historyCheckOf({
+      ...pattern,
+      historyCheck: {
+        ...pattern.historyCheck,
+        caught: 0,
+        missed: 0,
+        tooWide: 0,
+        notCheckable: 0,
+        ...historyCheck,
+      },
+    });
+  };
+
+  it('says a check that could check no correction shows nothing about the fix', () => {
+    expect(checked({ notCheckable: 1 })).toBe(
+      'No correction could be checked (1 not checkable). This does not show that the fix works.',
+    );
+  });
+
+  it('counts the corrections it could not check beside the ones it did', () => {
+    expect(checked({ caught: 3, notCheckable: 1 })).toBe(
+      '3 caught, 0 missed, 0 too wide, 1 not checkable',
+    );
+    expect(checked({ caught: 2, missed: 1 })).toBe(
+      '2 caught, 1 missed, 0 too wide',
+    );
   });
 });

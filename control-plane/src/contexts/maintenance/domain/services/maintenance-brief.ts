@@ -55,6 +55,16 @@ const evidenceOf = (correction: Correction): string => {
     : head;
 };
 
+/** The fixes that hide a mistake instead of removing its cause. Both briefs rule them out, so that a task does not pass with one. */
+const HIDING_FIXES = [
+  'Fix the cause. A change that hides the mistake is not a fix, and the task is not done with one. Do not:',
+  '- raise a limit or a timeout, such as a test timeout, a memory limit or a rate limit;',
+  '- add a retry;',
+  '- skip, remove or loosen a test or a check;',
+  '- catch an error and ignore it.',
+  'A fix of the cause makes the thing that went wrong go right: a slow test or setup becomes fast, a failing call gets what it needs, the agents stop making the mistake. If the cause is outside this repository, or you cannot fix it, make no change and say why in your hand-over note.',
+].join('\n');
+
 interface UsageTask {
   readonly title: string;
   readonly quotes: string;
@@ -105,6 +115,7 @@ export const usageMaintenanceBrief = (
       : []),
     '## What to change',
     task.change.join('\n'),
+    HIDING_FIXES,
     '## Done when',
     task.doneWhen.join('\n'),
   ].join('\n\n');
@@ -126,10 +137,13 @@ export const maintenanceBrief = (
       '1. A check that fails on it: a lint rule, a type, a test or a CI step.',
       '2. A change to the code that removes the cause: a helper, a safer default or a clearer interface.',
       '3. Documentation in the repository, only when neither of the above is possible.',
+      'A check must fail on the mistake itself. A check that only reads a setting, such as a test that asserts a timeout value, does not count.',
     ].join('\n'),
+    HIDING_FIXES,
     '## Done when',
     [
       'Run `spotlight maintenance check -- <command>` with the check you added. It replays the corrected history and reports, for each correction, whether the check caught the mistake.',
       'The change is done when the check catches the corrections it can, flags nothing outside them, and passes on the current code.',
+      'When the check reports caught 0, missed 0 and too wide 0, it could check none of the corrections, and it shows nothing about your change. Do not say that the check passed. Show in another way that your change removes the cause: for example, make the mistake happen on the code before your change, and show that it does not happen after it. In your hand-over note, say what you ran and what it showed.',
     ].join('\n'),
   ].join('\n\n');
