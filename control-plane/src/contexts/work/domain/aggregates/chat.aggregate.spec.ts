@@ -1191,6 +1191,36 @@ describe('Chat', () => {
       ).toBeNull();
     });
 
+    it('stays open on read when the person reopened it after the answer', () => {
+      const reopened = ended(working())
+        .resolve(LEON, LATER)
+        .reopen(LEON, LATEST);
+      const readAt = new Date('2026-09-14T09:15:00.000Z');
+
+      expect(reopened.markRead(LEON, readAt).resolvedAt).toBeNull();
+    });
+
+    it('resolves on read again once the agent answers a message sent after a reopen', () => {
+      const answeredAgain = ended(working())
+        .resolve(LEON, LATER)
+        .reopen(LEON, LATEST)
+        .addMessage({
+          by: LEON,
+          body: ChatMessageBody.of('And what about jitter?'),
+          at: LATEST,
+        })
+        .assignRun(RunId.of('run_2'), new Date('2026-09-14T09:12:00.000Z'))
+        .runEnded(RunId.of('run_2'), {
+          session: SESSION,
+          claimedBy: null,
+          lastWordsAt: null,
+          endedAt: new Date('2026-09-14T09:14:00.000Z'),
+        }).chat;
+      const readAt = new Date('2026-09-14T09:15:00.000Z');
+
+      expect(answeredAgain.markRead(LEON, readAt).resolvedAt).toEqual(readAt);
+    });
+
     it('keeps waiting on read while a proposal waits for its task', () => {
       const read = ended(proposing().accept(SECOND, LEON, LATER)).markRead(
         LEON,

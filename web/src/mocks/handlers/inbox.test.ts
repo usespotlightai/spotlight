@@ -135,17 +135,35 @@ describe('the mock inbox', () => {
     const read = (chatId: string) =>
       markInboxChatRead({ path: { slug: SLUG, chatId }, throwOnError: true });
 
-    await reopenInboxChat({
-      path: { slug: SLUG, chatId: 'chat_quarter' },
-      throwOnError: true,
-    });
-    expect(await chatEntry('chat_quarter')).toMatchObject({ resolved: false });
+    const quarter = inboxStore().entries.find(
+      (each) => each.kind === 'chat' && each.id === 'chat_quarter',
+    );
+    if (quarter?.kind === 'chat') {
+      quarter.resolved = false;
+    }
 
     await read('chat_quarter');
     await read('chat_retries');
 
     expect(await chatEntry('chat_quarter')).toMatchObject({ resolved: true });
     expect(await chatEntry('chat_retries')).toMatchObject({ resolved: false });
+  });
+
+  it('keeps a chat open on read when the person reopened it', async () => {
+    await reopenInboxChat({
+      path: { slug: SLUG, chatId: 'chat_quarter' },
+      throwOnError: true,
+    });
+    await markInboxChatRead({
+      path: { slug: SLUG, chatId: 'chat_quarter' },
+      throwOnError: true,
+    });
+
+    expect(
+      (await inbox()).find(
+        (each) => each.kind === 'chat' && each.id === 'chat_quarter',
+      ),
+    ).toMatchObject({ resolved: false });
   });
 
   it('answers a question, and its pending review is answered', async () => {

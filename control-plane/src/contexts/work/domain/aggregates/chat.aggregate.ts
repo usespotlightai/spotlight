@@ -331,17 +331,31 @@ export class Chat extends EventRecorder {
 
   // The agent answered and the person owes nothing: no run is in progress,
   // the agent took up every message, no proposal waits for a decision or
-  // its task, and the chat waits on no pull request of its own.
+  // its task, the chat waits on no pull request of its own, and the person
+  // did not reopen it after the agent's answer.
   private get answeredWithNothingToDecide(): boolean {
+    const answeredAt = this.lastAcknowledgedAt;
+
     return (
+      answeredAt !== null &&
       this.resolvedAt === null &&
       !this.running &&
       this.nothingWaits &&
       this.setup === null &&
       !this.proposals.some(({ proposal }) => proposal.awaitsTask) &&
       !this.messages.some((message) => message.kind === 'opened') &&
-      this.messages.some((message) => message.acknowledgedAt !== null)
+      (this.reopenedAt === null || this.reopenedAt < answeredAt)
     );
+  }
+
+  private get lastAcknowledgedAt(): Date | null {
+    const acknowledgedAt = this.messages.flatMap((message) =>
+      message.acknowledgedAt ? [message.acknowledgedAt.getTime()] : [],
+    );
+
+    return acknowledgedAt.length === 0
+      ? null
+      : new Date(Math.max(...acknowledgedAt));
   }
 
   get unread(): boolean {

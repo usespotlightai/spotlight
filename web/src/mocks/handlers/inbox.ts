@@ -187,8 +187,13 @@ const notedBySam = (
     suggestsClosing: false,
   });
 
-// As the control plane does: reading an answer that leaves nothing to decide resolves the chat.
+// As the control plane does: reading an answer that leaves nothing to decide
+// resolves the chat, unless the person reopened it after the answer.
 const answeredWithNothingToDecide = (chatId: string): boolean => {
+  if (inboxStore().reopenedChats.includes(chatId)) {
+    return false;
+  }
+
   const found = Object.values(teamChats())
     .flat()
     .find((each) => each.chat.id === chatId)?.chat;
@@ -386,6 +391,9 @@ const conversationHandlers = [
     }
     chat.resolved = true;
     chat.unread = false;
+    inboxStore().reopenedChats = inboxStore().reopenedChats.filter(
+      (each) => each !== chat.id,
+    );
 
     return noContent();
   }),
@@ -397,6 +405,7 @@ const conversationHandlers = [
       return notFound();
     }
     chat.resolved = false;
+    inboxStore().reopenedChats.push(chat.id);
 
     return noContent();
   }),
