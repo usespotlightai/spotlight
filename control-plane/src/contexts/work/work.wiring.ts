@@ -1909,6 +1909,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TRACE_PARENT,
       RUN_EVIDENCE,
       CLOCK,
+      WORKSPACE_CONNECTIONS,
     ],
     useFactory: (
       facts: RunFactsPort,
@@ -1929,6 +1930,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       tracing: TraceParentPort,
       evidence: RunEvidencePort,
       clock: ClockPort,
+      connections: WorkspaceConnectionsPort,
     ) =>
       new StationTrials(
         facts,
@@ -1944,6 +1946,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
           profiles,
           hash,
           bound,
+          connections,
         ),
         integrations,
         memories,
@@ -1966,6 +1969,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       STATION_PROFILES,
       CONTENT_HASH,
       BOUND_SECRETS,
+      WORKSPACE_CONNECTIONS,
     ],
     useFactory: (
       lines: LineMapsPort,
@@ -1977,6 +1981,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       profiles: StationProfilesPort,
       hash: ContentHashPort,
       bound: BoundSecretsPort,
+      connections: WorkspaceConnectionsPort,
     ) =>
       new CandidateLines(
         lines,
@@ -1989,6 +1994,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
           profiles,
           hash,
           bound,
+          connections,
         ),
       ),
   },
