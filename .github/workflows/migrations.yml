@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - control-plane/drizzle/**
+      - control-plane/.squawk.toml
 
 permissions:
   contents: read
@@ -37,6 +38,45 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: npm run migrations:check -- "origin/${BASE_REF}"
+
+  lint:
+    name: new migrations show their risks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: control-plane
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Fetch the base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: git fetch --no-tags --depth=1 origin "${BASE_REF}"
+
+      # Warnings only: a rename or a drop can be the right change, and the
+      # rehearse job finds the migrations that fail on staging's data.
+      - name: Lint the new migrations with Squawk
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          mapfile -t added < <(git diff --name-only --relative --diff-filter=A "origin/${BASE_REF}" HEAD -- 'drizzle/*.sql')
+          if [ "${#added[@]}" -eq 0 ]; then
+            echo "No new migrations."
+            exit 0
+          fi
+
+          npx -y squawk-cli@2.74.0 --reporter json "${added[@]}" > squawk.json || true
+          node -e '
+            const findings = JSON.parse(require("node:fs").readFileSync("squawk.json", "utf8"));
+            for (const { file, line, column, rule_name, message } of findings) {
+              console.log(`::warning file=control-plane/${file},line=${line + 1},col=${column + 1},title=Squawk ${rule_name}::${message}`);
+            }
+            console.log(`${findings.length} finding(s) in ${process.argv[1]} new migration(s).`);
+          ' "${#added[@]}"
 
   rehearse:
     name: migrations run on a copy of staging
