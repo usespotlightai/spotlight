@@ -182,13 +182,14 @@ export const HandoverFor = {
     handover: ResolvedHandover,
     abandoned: readonly PullRequestUrl[],
     checks: readonly PullRequestChecks[],
+    unread: readonly PullRequestUrl[] = [],
   ): ResolvedHandover {
     if (handover.kind !== 'done') {
       return handover;
     }
 
     if (abandoned.length === 0) {
-      return HandoverFor.checked(handover, checks);
+      return HandoverFor.checked(handover, checks, unread);
     }
 
     const named = abandoned.map((each) => each.value).join(', ');
@@ -206,14 +207,36 @@ export const HandoverFor = {
     );
   },
 
-  /** A task does not finish while checks fail on the head of one of its pull requests: a person looks first. */
+  /** A task does not finish while checks fail on the head of one of its pull requests, or could not be read there: a person looks first. */
   checked(
     handover: ResolvedHandover,
     checks: readonly PullRequestChecks[],
+    unread: readonly PullRequestUrl[] = [],
   ): ResolvedHandover {
     const failing = checks.filter((each) => each.failing);
 
-    if (handover.kind !== 'done' || failing.length === 0) {
+    if (handover.kind !== 'done') {
+      return handover;
+    }
+
+    if (failing.length === 0 && unread.length > 0) {
+      const named = unread.map((each) => each.value).join(', ');
+      const where =
+        unread.length === 1
+          ? `the head of its pull request ${named}`
+          : `the heads of its pull requests ${named}`;
+
+      return ResolvedHandover.review(
+        TaskNoteBody.of(
+          `The run handed over the task as done. Spotlight could not read the checks on ${where}, so the task did not finish. Look at the checks on GitHub: if they pass, close the task; otherwise answer it to have the station fix them.`,
+        ),
+        handover.account,
+        handover.attachments,
+        true,
+      );
+    }
+
+    if (failing.length === 0) {
       return handover;
     }
 

@@ -41,9 +41,16 @@ const checkRuns: CheckRunsPort = {
   ),
 };
 
+const logger = {
+  debug: vi.fn(),
+  info: vi.fn(),
+  warn: vi.fn(),
+  error: vi.fn(),
+};
+
 describe('GitHubPullRequestChecks', () => {
-  it('reads the state of the head and names the failed checks, and leaves out a pull request GitHub would not report', async () => {
-    const read = await new GitHubPullRequestChecks(checkRuns).onHeads(
+  it('reads the state of the head and names the failed checks, and leaves out and logs a pull request GitHub would not report', async () => {
+    const read = await new GitHubPullRequestChecks(checkRuns, logger).onHeads(
       WORKSPACE,
       [RED, GONE],
     );
@@ -55,5 +62,13 @@ describe('GitHubPullRequestChecks', () => {
       failed: ['api / test'],
     });
     expect(read[0]?.failing).toBe(true);
+    expect(logger.warn).toHaveBeenCalledWith(
+      {
+        workspaceId: 'ws_1',
+        pullRequest: GONE.value,
+        error: 'GitHub would not return acme/web#9',
+      },
+      'Could not read the checks on the head of a pull request',
+    );
   });
 });

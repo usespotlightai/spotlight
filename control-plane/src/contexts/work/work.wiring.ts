@@ -1396,9 +1396,9 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: PULL_REQUEST_CHECKS,
-    inject: [CHECK_RUNS],
-    useFactory: (checkRuns: CheckRunsPort) =>
-      new GitHubPullRequestChecks(checkRuns),
+    inject: [CHECK_RUNS, LOGGER],
+    useFactory: (checkRuns: CheckRunsPort, logger: LoggerPort) =>
+      new GitHubPullRequestChecks(checkRuns, logger),
   },
 
   {

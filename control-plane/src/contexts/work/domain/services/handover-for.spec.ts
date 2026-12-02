@@ -461,6 +461,33 @@ describe('HandoverFor.finishing, with the checks on the head of each pull reques
     expect(handover.body.value).not.toContain(WEB.value);
   });
 
+  it('puts to a person a done hand-over whose checks could not be read, with a button to close it', () => {
+    const handover = HandoverFor.finishing(
+      DONE,
+      [],
+      [checks(API, 'passing')],
+      [WEB],
+    );
+
+    expect(handover.kind).toBe('review');
+    expect(handover.body.value).toBe(
+      'The run handed over the task as done. Spotlight could not read the checks on the head of its pull request https://github.com/acme/web/pull/9, so the task did not finish. Look at the checks on GitHub: if they pass, close the task; otherwise answer it to have the station fix them.',
+    );
+    expect(ResolvedHandover.suggestsClosing(handover)).toBe(true);
+    expect(handover.account?.value).toBe('Reviewed. Merges cleanly.');
+  });
+
+  it('names failing checks first where others could not be read', () => {
+    expect(
+      HandoverFor.finishing(
+        DONE,
+        [],
+        [checks(API, 'failing', ['api / test'])],
+        [WEB],
+      ).body.value,
+    ).toContain('Checks fail on the head of its pull request');
+  });
+
   it('leaves alone a hand-over that does not finish the task', () => {
     const pass = ResolvedHandover.pass(
       StationId.of('station_2'),

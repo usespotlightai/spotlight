@@ -1,5 +1,6 @@
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { PullRequestChecksPort } from '@work/application/ports/pull-request-checks.port';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
@@ -36,12 +37,24 @@ export class RunRouting {
   private async checksBeforeDone(
     handover: ResolvedHandover,
     task: Task,
-  ): Promise<readonly PullRequestChecks[]> {
+  ): Promise<{
+    read: readonly PullRequestChecks[];
+    unread: readonly PullRequestUrl[];
+  }> {
     const open = task.openPullRequests;
 
-    return handover.kind === 'done' && open.length > 0
-      ? this.checks.onHeads(task.workspaceId, open)
-      : [];
+    if (handover.kind !== 'done' || open.length === 0) {
+      return { read: [], unread: [] };
+    }
+
+    const read = await this.checks.onHeads(task.workspaceId, open);
+
+    return {
+      read,
+      unread: open.filter(
+        (each) => !read.some((checks) => checks.pullRequest.equals(each)),
+      ),
+    };
   }
 
   private newNoteOf(
@@ -75,10 +88,12 @@ export class RunRouting {
     line: LineMap | null,
     run: RunId,
   ): Promise<Task> {
+    const { read, unread } = await this.checksBeforeDone(given, task);
     const handover = HandoverFor.finishing(
       given,
       task.abandonedPullRequests,
-      await this.checksBeforeDone(given, task),
+      read,
+      unread,
     );
     const newNote = this.newNoteOf(handover, line, run);
     const routing = routeAfterRun(handover, line, task);

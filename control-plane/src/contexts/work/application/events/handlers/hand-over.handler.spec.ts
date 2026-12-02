@@ -406,6 +406,21 @@ describe('HandOver', () => {
       );
     });
 
+    it('puts to a person a run that hands it over as done where the checks on the head could not be read', async () => {
+      await handOver(
+        run(false, { next: 'done', note: 'Reviewed.' }),
+        tasks(opened()),
+        null,
+        { onHeads: async () => [] },
+      );
+
+      expect(saved?.finished).toBe(false);
+      expect(saved?.awaitingReview).toBe(true);
+      expect(saved?.notes[0]?.body.value).toContain(
+        'Spotlight could not read the checks on the head of its pull request https://github.com/acme/widgets/pull/61, so the task did not finish.',
+      );
+    });
+
     it('reads no checks for a run that passes the task on', async () => {
       const checks = reading('failing');
 
