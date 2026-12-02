@@ -142,6 +142,37 @@ describe('useTrail', () => {
     );
   });
 
+  it('keeps the whole carried trail when no crumb is on this page', () => {
+    at({
+      pathname: '/w/a/team/t/tasks/x',
+      state: {
+        trail: [
+          { label: 'Inbox', to: '/w/a/inbox' },
+          { label: 'Insights', to: '/w/a/team/t/insights' },
+        ],
+      },
+    });
+
+    expect(screen.getByTestId('trail').textContent).toBe(
+      'Inbox / Insights / Fix the queue',
+    );
+  });
+
+  it('falls back to the page hierarchy when the carried trail starts on this page', () => {
+    at({
+      pathname: '/w/a/team/t/tasks/x',
+      state: {
+        trail: [
+          { label: 'Fix the queue', to: '/w/a/team/t/tasks/x/?tab=runs' },
+        ],
+      },
+    });
+
+    expect(screen.getByTestId('trail').textContent).toBe(
+      'Acme / Default / Fix the queue',
+    );
+  });
+
   it('ignores an empty carried trail', () => {
     at({ pathname: '/w/a/team/t/tasks/x', state: { trail: [] } });
 

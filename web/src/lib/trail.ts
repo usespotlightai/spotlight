@@ -19,10 +19,9 @@ export function useTrail(
   const location = useLocation();
   const carried: unknown = fieldOf(location.state, 'trail');
   const mine = base.slice(-own);
+  const kept = isTrail(carried) ? trimToPage(carried, location.pathname) : [];
   const ancestors =
-    isTrail(carried) && carried.length > 0
-      ? before(carried, location.pathname)
-      : base.slice(0, Math.max(base.length - own, 0));
+    kept.length > 0 ? kept : base.slice(0, Math.max(base.length - own, 0));
 
   const here = `${location.pathname}${location.search}`;
   const forwardMine = mine.map((crumb, index) =>
@@ -37,15 +36,16 @@ export function useTrail(
   };
 }
 
-const pathOf = (to: string): string => to.split(/[?#]/, 1)[0] ?? to;
+const pathOf = (to: string): string =>
+  (to.split(/[?#]/, 1)[0] ?? to).replace(/(?<=.)\/+$/, '');
 
-// A link to another view of the same page (another tab, a selected row) carries the page's own crumbs; cut the trail where it first reached this page, so moving within a page never grows it.
-const before = (
+const trimToPage = (
   carried: readonly BreadcrumbSegment[],
   pathname: string,
 ): BreadcrumbSegment[] => {
+  const page = pathOf(pathname);
   const reached = carried.findIndex(
-    (crumb) => nonEmpty(crumb.to) && pathOf(crumb.to) === pathname,
+    (crumb) => nonEmpty(crumb.to) && pathOf(crumb.to) === page,
   );
 
   return reached === -1 ? [...carried] : carried.slice(0, reached);
