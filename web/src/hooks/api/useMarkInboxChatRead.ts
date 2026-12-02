@@ -11,6 +11,7 @@ import { refreshAfterWrite } from '@/lib/live-writes';
 
 type MarkInboxChatReadInput = {
   slug: string;
+  teamId: string;
   chatId: string;
 };
 
@@ -24,14 +25,15 @@ export function useMarkInboxChatRead(): UseMutationResult<
   return useMutation({
     retry: 1,
 
-    mutationFn: async ({ slug, chatId }: MarkInboxChatReadInput) => {
+    mutationFn: async ({ slug, teamId, chatId }: MarkInboxChatReadInput) => {
       const { response } = await markInboxChatRead({
         path: { slug, chatId },
         throwOnError: true,
       });
       await refreshAfterWrite(queryClient, response, [
         inboxKeys.forWorkspace(slug),
-        chatKeys.all,
+        chatKeys.one(chatId),
+        chatKeys.forTeam(teamId),
       ]);
     },
   });

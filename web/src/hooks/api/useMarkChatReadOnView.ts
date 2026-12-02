@@ -6,6 +6,7 @@ import { nonEmpty } from '@/lib/non-empty';
 
 export function useMarkChatReadOnView(
   slug: string | undefined,
+  teamId: string | undefined,
   chat?: Chat,
 ): void {
   const { mutate } = useMarkInboxChatRead();
@@ -15,7 +16,7 @@ export function useMarkChatReadOnView(
   const answering = chat ? chat.progress !== null : false;
 
   useEffect(() => {
-    if (!nonEmpty(slug) || !nonEmpty(chatId)) {
+    if (!nonEmpty(slug) || !nonEmpty(teamId) || !nonEmpty(chatId)) {
       return;
     }
 
@@ -26,6 +27,6 @@ export function useMarkChatReadOnView(
     }
 
     seen.current = at;
-    mutate({ slug, chatId });
-  }, [slug, chatId, messageCount, answering, mutate]);
+    mutate({ slug, teamId, chatId });
+  }, [slug, teamId, chatId, messageCount, answering, mutate]);
 }

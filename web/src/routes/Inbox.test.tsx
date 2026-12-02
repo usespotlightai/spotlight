@@ -216,6 +216,7 @@ describe('Inbox', () => {
 
       expect(markChatRead).toHaveBeenCalledWith({
         slug: 'acme',
+        teamId: 'team_1',
         chatId: 'chat_1',
       });
     });
