@@ -23,6 +23,7 @@ import {
   noticePath,
   noticePreviewOf,
   previewOf,
+  resolvedCountOf,
   proposingRunsOf,
   reopenable,
   resolvable,
@@ -766,5 +767,22 @@ describe('proposingRunsOf', () => {
         }),
       ),
     ).toEqual(['run_1', 'run_4']);
+  });
+});
+
+describe('resolvedCountOf', () => {
+  it('gives the count when every resolved item is loaded', () => {
+    expect(resolvedCountOf(12, false)).toBe('12');
+    expect(resolvedCountOf(54, false)).toBe('50+');
+  });
+
+  it('says there are more while a page is still to load', () => {
+    expect(resolvedCountOf(12, true)).toBe('12+');
+  });
+
+  it('keeps one capped count as more pages load', () => {
+    expect(resolvedCountOf(50, true)).toBe('50+');
+    expect(resolvedCountOf(54, true)).toBe('50+');
+    expect(resolvedCountOf(100, true)).toBe('50+');
   });
 });

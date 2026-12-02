@@ -541,6 +541,15 @@ export const previewOf = (item: InboxItem): string => {
     : settledPreviewOf(item, shown);
 };
 
+// The resolved list loads a page at a time, so past this many it says
+// "50+" and keeps saying it as more pages load.
+const RESOLVED_COUNT_CAP = 50;
+
+export const resolvedCountOf = (shown: number, more: boolean): string =>
+  shown > RESOLVED_COUNT_CAP || (more && shown >= RESOLVED_COUNT_CAP)
+    ? `${RESOLVED_COUNT_CAP}+`
+    : `${shown}${more ? '+' : ''}`;
+
 export const unreadCountOf = (entries: readonly InboxEntry[]): number =>
   entries.reduce((sum, entry) => sum + entry.unreadCount, 0);
 

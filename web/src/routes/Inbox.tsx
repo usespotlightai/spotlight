@@ -22,7 +22,7 @@ import { useListKeys } from '@/hooks/useListKeys';
 import { usePaneWidth } from '@/hooks/usePaneWidth';
 import { useTimedFlag } from '@/hooks/useTimedFlag';
 import { tabLinksOutside } from '@/lib/app-tabs';
-import { entryKey, inboxPath } from '@/lib/inbox';
+import { entryKey, inboxPath, resolvedCountOf } from '@/lib/inbox';
 import { DISCLOSURE_MS } from '@/lib/motion';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
@@ -52,7 +52,7 @@ const resolvedCount = (
     return <SkeletonLine className="w-2" />;
   }
 
-  return resolved.data && `${shown}${resolved.more.available ? '+' : ''}`;
+  return resolved.data && resolvedCountOf(shown, resolved.more.available);
 };
 
 export function Inbox() {
