@@ -293,7 +293,12 @@ describe('the brief of a maintenance task for a usage pattern', () => {
   });
 
   it('gives the facts, and fences the tool output of two examples as evidence, not instructions', () => {
-    const brief = usageMaintenanceBrief('checks-after-hand-over', CHECKS, null);
+    const brief = usageMaintenanceBrief(
+      'checks-after-hand-over',
+      CHECKS,
+      null,
+      null,
+    );
 
     expect(brief).toContain(
       '- Check: npm test\n- Repository: acme/api\n- Failed after hand-over: 3 runs on 3 tasks in 14 days\n- Tasks: Login redirect, Billing export, Settings page',
@@ -307,7 +312,12 @@ describe('the brief of a maintenance task for a usage pattern', () => {
   });
 
   it('puts adding the check to the agents’ work first, then fixing its cause, and measures done by the check', () => {
-    const brief = usageMaintenanceBrief('checks-after-hand-over', CHECKS, null);
+    const brief = usageMaintenanceBrief(
+      'checks-after-hand-over',
+      CHECKS,
+      null,
+      null,
+    );
     const change = brief.slice(brief.indexOf('## What to change'));
 
     expect(change.indexOf('1. Add the check')).toBeLessThan(
@@ -324,6 +334,7 @@ describe('the brief of a maintenance task for a usage pattern', () => {
       'checks-after-hand-over',
       CHECKS,
       SOURCE,
+      null,
     );
     const config = brief.slice(
       brief.indexOf('## Station config'),
@@ -345,7 +356,12 @@ describe('the brief of a maintenance task for a usage pattern', () => {
   });
 
   it('says that the line does not name its Terraform when it has no source', () => {
-    const brief = usageMaintenanceBrief('checks-after-hand-over', CHECKS, null);
+    const brief = usageMaintenanceBrief(
+      'checks-after-hand-over',
+      CHECKS,
+      null,
+      null,
+    );
 
     expect(brief).toContain(
       'Spotlight takes it from the Terraform of the team. The line does not say which repository and file have it.',
@@ -353,7 +369,12 @@ describe('the brief of a maintenance task for a usage pattern', () => {
   });
 
   it('is not done by a change that takes effect only after something else, and tells the reviewer to put such a change to a person', () => {
-    const brief = usageMaintenanceBrief('checks-after-hand-over', CHECKS, null);
+    const brief = usageMaintenanceBrief(
+      'checks-after-hand-over',
+      CHECKS,
+      null,
+      null,
+    );
     const done = brief.slice(brief.lastIndexOf('## Done when'));
 
     expect(done).toContain(

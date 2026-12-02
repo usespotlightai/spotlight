@@ -374,6 +374,7 @@ describe('the retry loop detector', () => {
       'retry-loop',
       foundOn(onTasks(['task_a', 'task_b', 'task_c'])),
       null,
+      null,
     );
 
     expect(brief).toContain('- Repeated input: {"command":"npm test"}');

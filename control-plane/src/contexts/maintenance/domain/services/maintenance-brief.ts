@@ -145,7 +145,7 @@ export const usageMaintenanceBrief = (
   detector: TaskDetector,
   finding: UsageFinding,
   source: ConfigSource | null,
-  revert: PatternFixRevert | null = null,
+  revert: PatternFixRevert | null,
 ): string => {
   const task = USAGE_TASKS[detector];
 
