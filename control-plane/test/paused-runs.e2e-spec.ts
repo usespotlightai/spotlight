@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { WORKSPACE_CONNECTIONS } from '@github/application/ports/workspace-connections.port';
 import type { INestApplication } from '@nestjs/common';
 import { fieldOf } from '@platform/json/field-of';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -327,9 +328,16 @@ const journalled = (token: string, runId: string, message: string) =>
     })
     .expect(204);
 
+// The line's runs check out a repository, which needs a workspace connected to GitHub.
+const connectedToGitHub = { isConnected: async () => true };
+
 beforeAll(async () => {
   app = await openApp((module) =>
-    module.overrideProvider(WORKING_COPY_ARCHIVE_STORE).useValue(archiveStore),
+    module
+      .overrideProvider(WORKING_COPY_ARCHIVE_STORE)
+      .useValue(archiveStore)
+      .overrideProvider(WORKSPACE_CONNECTIONS)
+      .useValue(connectedToGitHub),
   );
   db = app.get(DRIZZLE);
   team = await createTeam(

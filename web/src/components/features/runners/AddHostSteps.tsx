@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { CreatePoolForm } from '@/components/features/runners/CreatePoolForm';
 import { HostConnection } from '@/components/features/runners/HostConnection';
 import { CopyBlock } from '@/components/shared/CopyBlock';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Skeleton } from '@/components/shared/skeleton/Skeleton';
 import { Step } from '@/components/shared/steps/Step';
 import { Steps } from '@/components/shared/steps/Steps';
@@ -46,9 +47,9 @@ export function AddHostSteps({ slug, workspaceId }: AddHostStepsProps) {
         onOpen={created ? pick(1) : undefined}
       >
         {pools.isPending ? (
-          <div role="status" aria-label="Loading the pools">
+          <LoadingStatus label="Loading the pools">
             <Skeleton className="block h-[3.25rem] w-full max-w-md rounded-md" />
-          </div>
+          </LoadingStatus>
         ) : (
           <CreatePoolForm
             suggestedName={suggested}

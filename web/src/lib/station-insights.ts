@@ -148,6 +148,17 @@ const columnNamed = (label: string): TallyColumn => {
 export const countedColumnsOf = (counted: TallyCounted): TallyColumn[] =>
   TALLY_COLUMNS.filter((column) => !column.counted || counted[column.counted]);
 
+const ACCEPTED_ONLY_WHERE_TASKS_FINISH = '–';
+
+export const cellOf = (
+  column: TallyColumn,
+  tally: StationTally,
+  ends: boolean,
+): string =>
+  column.counted === 'accepted' && !ends && tally.resolutions.accepted === 0
+    ? ACCEPTED_ONLY_WHERE_TASKS_FINISH
+    : column.render(tally);
+
 export const SUMMARY_TITLE = 'Latest runs on this config';
 
 export const summaryTitleOf = (period: ActivityPeriod): string =>
@@ -184,7 +195,7 @@ export type OutcomePart = {
 
 type OutcomeTally = Pick<StationTally, 'resolutions' | 'resolutionShares'>;
 
-export const OUTCOME_NOTE =
+const OUTCOME_NOTE =
   'The deciding action is the first start, park, accept, send back, or hold that ended with the reason The line got it wrong, credited to the run. Accepted: the deciding action is an accept and the run completed or stopped, or the deciding action is none of accept, send back and a hold that ended with the reason The line got it wrong, the task was neither passed to another station nor started, and its pull request merged after the run, the station’s last completed run on the task. Moved on: the run completed, then the task went to another station or a person started it. Sent back: the deciding action is a send back, or a hold that ended with the reason The line got it wrong. Failed: the run failed and its deciding action is not a send back or such a hold. Other: anything else, for example a run that stopped, ran out, was replaced by a later run, was parked and had no merge, or that nobody has acted on yet.';
 
 const OUTCOME_PARTS: readonly Omit<OutcomePart, 'count' | 'share'>[] = [
@@ -194,6 +205,24 @@ const OUTCOME_PARTS: readonly Omit<OutcomePart, 'count' | 'share'>[] = [
   { key: 'failed', label: resolutionLabelOf('failed'), tone: 'failed' },
   { key: 'other', label: resolutionLabelOf('other'), tone: 'quiet' },
 ];
+
+const MID_LINE_NOTE =
+  'This station is before the end of its line. Its runs pass tasks on, and a run is accepted where its task finishes, so the tile shows the share of runs that moved on. Merged counts its tasks whose pull requests merged later.';
+
+type OutcomeLead = {
+  readonly lead: OutcomePart['key'];
+  readonly label: string;
+  readonly note: string;
+};
+
+export const outcomeLeadOf = (ends: boolean): OutcomeLead =>
+  ends
+    ? { lead: 'accepted', label: 'accepted', note: OUTCOME_NOTE }
+    : {
+        lead: 'movedOn',
+        label: 'moved on',
+        note: `${MID_LINE_NOTE} ${OUTCOME_NOTE}`,
+      };
 
 export const outcomePartsOf = ({
   resolutions,
@@ -222,12 +251,26 @@ export const recentRuns = (
 export const hasRuns = (groups: readonly FingerprintGroup[]): boolean =>
   groups.some((group) => group.runs.length > 0);
 
+export const RUN_ON_TASK = 'Run on task';
+
+export const TASK_PULL_REQUESTS = 'Task’s pull requests';
+
 const OUTCOME_HEADINGS: readonly NestedHeading[] = [
   { label: 'Run', indent: 'outer', size: 'minmax(12rem,3fr)' },
-  { label: 'Run number', size: SPREAD },
+  {
+    label: RUN_ON_TASK,
+    tooltip:
+      'Which run of the task at this station this is. 1 is the first run of the task here.',
+    size: SPREAD,
+  },
   { label: 'Checks', size: SPREAD },
   { label: 'Human action', size: SPREAD },
-  { label: 'Pull request', size: SPREAD },
+  {
+    label: TASK_PULL_REQUESTS,
+    tooltip:
+      'What became of the pull requests of the task. They can come from a different station. A dash shows that the task has no pull request.',
+    size: SPREAD,
+  },
   { label: 'Duration', numeric: true, size: SPREAD },
   { label: 'Cost', numeric: true, size: SPREAD },
   { label: 'Ended', numeric: true, size: SPREAD },

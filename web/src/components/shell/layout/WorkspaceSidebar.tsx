@@ -30,7 +30,7 @@ export function WorkspaceSidebar({
 }: WorkspaceSidebarProps) {
   const { data: waiting } = useInbox(slug);
   const unseen = unreadCountOf(waiting ?? []);
-  const unread = unseen > 0 ? `${unseen} unread` : undefined;
+  const unread = unseen > 0 ? `${unseen} new` : undefined;
 
   return (
     <>
@@ -52,12 +52,7 @@ export function WorkspaceSidebar({
               icon={Inbox}
               hint={unread}
               trailing={
-                nonEmpty(unread) ? (
-                  <p className="text-xs">
-                    <span aria-hidden>{unseen}</span>
-                    <span className="sr-only">{unread}</span>
-                  </p>
-                ) : null
+                nonEmpty(unread) ? <p className="text-xs">{unread}</p> : null
               }
             >
               Inbox

@@ -1,3 +1,5 @@
+import { EventEmitter } from 'node:events';
+
 import type { Env } from '@platform/config/env.schema';
 import {
   createPool,
@@ -16,7 +18,7 @@ const env = partial<Env>({
   DATABASE_IDLE_TIMEOUT_MS: 5_678,
 });
 
-const logger = partial<LoggerPort>({ error: vi.fn() });
+const logger = partial<LoggerPort>({ warn: vi.fn() });
 
 const pools: Pool[] = [];
 
@@ -50,16 +52,29 @@ describe('database pools', () => {
     });
   });
 
-  it('logs an idle client error instead of ending the process', () => {
-    const error = new Error('terminated');
-    const pool = createPool(env, logger);
-    pools.push(pool);
+  it.each([
+    ['main', () => createPool(env, logger)],
+    ['read', () => createReadPool(env, createPool(env, logger), logger)],
+  ])(
+    'logs a dropped connection of the %s pool at warn instead of ending the process',
+    (_, open) => {
+      const error = new Error('Connection terminated unexpectedly');
+      const pool = open();
+      pools.push(pool);
+      const client = Object.assign(new EventEmitter(), {
+        host: 'db.internal',
+        database: 'spotlight',
+      });
 
-    pool.emit('error', error);
+      pool.emit('connect', client);
+      client.emit('error', error);
+      pool.emit('error', error, client);
 
-    expect(logger.error).toHaveBeenCalledWith(
-      { err: error },
-      'Database pool error',
-    );
-  });
+      expect(logger.warn).toHaveBeenCalledOnce();
+      expect(logger.warn).toHaveBeenCalledWith(
+        { err: error, host: 'db.internal', database: 'spotlight' },
+        'Database connection dropped',
+      );
+    },
+  );
 });

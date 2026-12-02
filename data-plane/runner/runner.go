@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
+	"strings"
 	"syscall"
 
 	"usespotlight.ai/data-plane/control"
@@ -28,7 +30,8 @@ import (
 	"usespotlight.ai/data-plane/telemetry"
 )
 
-func Main(args []string, version string) int {
+// Main runs one run. agentCommands names each agent command, as in "maintenance check", that this binary has.
+func Main(args []string, version string, agentCommands []string) int {
 	if len(args) > 0 && args[0] == "ssh" {
 		if err := serveSSH(args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, "spotlight runner ssh:", err)
@@ -49,7 +52,7 @@ func Main(args []string, version string) int {
 		return 0
 	}
 
-	if err := run(args, version); err != nil {
+	if err := run(args, version, agentCommands); err != nil {
 		slog.Error("runner stopped", "error", err)
 		telemetry.Report(err, nil)
 		return 1
@@ -70,7 +73,7 @@ func report(candidatesJSON, version string, out io.Writer) error {
 	})
 }
 
-func run(args []string, version string) error {
+func run(args []string, version string, agentCommands []string) error {
 	log := telemetry.NewLogger("runner", os.Stdout)
 	slog.SetDefault(log)
 
@@ -118,7 +121,7 @@ func run(args []string, version string) error {
 		return nil
 	}
 
-	r := runner{cfg: cfg, agentUser: agentUser, log: log, sandbox: new(session.Sandbox)}
+	r := runner{cfg: cfg, agentUser: agentUser, log: log, sandbox: new(session.Sandbox), release: version, agentCommands: agentCommands}
 	if egress != nil {
 		r.transport = egress.Transport(nil)
 
@@ -146,15 +149,18 @@ func run(args []string, version string) error {
 }
 
 type runner struct {
-	cfg        config.Config
-	agentUser  *account.User
-	log        *slog.Logger
-	sandbox    *session.Sandbox
-	transport  http.RoundTripper
-	proxyEnv   map[string]string
-	unready    error
-	supervised bool
-	archives   *control.Sandbox
+	cfg       config.Config
+	agentUser *account.User
+	log       *slog.Logger
+	sandbox   *session.Sandbox
+	transport http.RoundTripper
+	proxyEnv  map[string]string
+	unready   error
+	release   string
+	// agentCommands names each agent command this binary has.
+	agentCommands []string
+	supervised    bool
+	archives      *control.Sandbox
 }
 
 func (r runner) supervise(ctx context.Context, assigned protocol.Assignment, delivered <-chan os.Signal) {
@@ -365,7 +371,7 @@ func (r runner) execute(ctx context.Context, client *control.Client, run protoco
 		Transport:      r.transport,
 		ProxyEnv:       r.proxyEnv,
 		Enforced:       r.enforced(),
-		Unready:        r.unready,
+		Unready:        r.unreadyFor(run),
 		BackgroundWait: r.cfg.BackgroundWait,
 		Sandbox:        sandbox,
 		HarnessFrames:  r.cfg.HarnessFrames,
@@ -379,6 +385,40 @@ func (r runner) execute(ctx context.Context, client *control.Client, run protoco
 	if errors.Is(running.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
 		r.timedOut(ctx, journal, run.ID)
 	}
+}
+
+func (r runner) unreadyFor(run protocol.Run) error {
+	if r.unready != nil {
+		return r.unready
+	}
+
+	return lackingCommands(run, r.release, r.agentCommands)
+}
+
+// lackingCommands refuses a run whose briefing has the agent run a command that this runner's CLI does not have,
+// as when the runner image is older than the control plane.
+func lackingCommands(run protocol.Run, release string, has []string) error {
+	lacking := lackingOf(run.Spec.AgentCommands, has)
+	if len(lacking) == 0 {
+		return nil
+	}
+
+	return fmt.Errorf("this runner's spotlight CLI (release %s) has no `spotlight %s`, which this run needs: "+
+		"the runner image is older than Spotlight. Update or rebuild the runner image, then run it again",
+		release, strings.Join(lacking, "` or `spotlight "))
+}
+
+// lackingOf names each of the needed agent commands, as in "maintenance check", that is not among those this CLI has.
+func lackingOf(needed, has []string) []string {
+	var lacking []string
+	for _, path := range needed {
+		path = strings.Join(strings.Fields(path), " ")
+		if !slices.Contains(has, path) {
+			lacking = append(lacking, path)
+		}
+	}
+
+	return lacking
 }
 
 // Stop the agent's processes before Complete: the host re-keys egress for the next run once the control plane has the completion.

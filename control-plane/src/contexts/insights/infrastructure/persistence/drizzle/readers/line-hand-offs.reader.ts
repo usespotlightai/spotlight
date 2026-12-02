@@ -10,7 +10,18 @@ import { runFact } from '@insights/infrastructure/persistence/drizzle/schemas/in
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import { and, between, eq, inArray, sql } from 'drizzle-orm';
+import {
+  and,
+  between,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  lt,
+  or,
+  sql,
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 const COLUMNS = {
   runId: runFact.runId,
@@ -59,6 +70,7 @@ export class DrizzleLineHandOffs implements LineHandOffsPort {
     place: LineRunsPlace,
     read: SentBackRunsRead,
   ): Promise<LineHandOffRuns> {
+    const earlier = alias(runFact, 'earlier');
     const rows = await this.context.db
       .select(COLUMNS)
       .from(runFact)
@@ -68,12 +80,32 @@ export class DrizzleLineHandOffs implements LineHandOffsPort {
           eq(runFact.teamId, place.teamId),
           eq(runFact.lineId, place.lineId),
           eq(runFact.stationId, read.stationId),
-          eq(runFact.decidingAction, 'sent-back'),
-          between(runFact.decidingActionAt, read.from, read.until),
+          or(
+            and(
+              eq(runFact.decidingAction, 'sent-back'),
+              between(runFact.decidingActionAt, read.from, read.until),
+            ),
+            and(
+              isNotNull(runFact.passedTo),
+              between(runFact.passedAt, read.from, read.until),
+              exists(
+                this.context.db
+                  .select({ one: sql`1` })
+                  .from(earlier)
+                  .where(
+                    and(
+                      eq(earlier.taskId, runFact.taskId),
+                      eq(earlier.stationId, runFact.passedTo),
+                      lt(earlier.beganAt, runFact.beganAt),
+                    ),
+                  ),
+              ),
+            ),
+          ),
         ),
       )
       .orderBy(
-        sql`${runFact.decidingActionAt} asc`,
+        sql`${runFact.beganAt} asc`,
         sql`${runFact.runId} collate "C" asc`,
       )
       .limit(read.cap + 1);

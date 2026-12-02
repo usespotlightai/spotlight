@@ -44,7 +44,7 @@ export const searchHypothesisOf = (
 
   if (evidence.source === 'corrections') {
     return [
-      `People keep correcting the agents at this station for the same thing: ${pattern.summary}`,
+      `The agents at this station keep being corrected for the same thing: ${pattern.summary}`,
       '',
       appliedFromOf(source),
     ].join('\n');

@@ -52,6 +52,7 @@ const STATIONS: StationResponseDto[] = [
     harness: 'claude-code',
     model: 'sonnet',
     effort: 'high',
+    ends: true,
   }),
   station({
     id: 'station_shipped',
@@ -101,6 +102,8 @@ const task = (
   blocks: [],
   related: [],
   blockable: false,
+  startsOver: false,
+  configurationChanged: [],
   createdBy: PRIYA,
   assignee: PRIYA,
   note: null,

@@ -15,6 +15,7 @@ import {
   placeAt,
   placed,
   selected,
+  shownTitleOf,
   storableTabs,
   storedTabs,
   tabIconOf,
@@ -102,6 +103,26 @@ describe('closed', () => {
 });
 
 describe('visited and titled', () => {
+  it('show no title for a page until it names itself', () => {
+    const named = titled(three, 'Runs', 'b', 'Platform');
+    const moved = visited(named, { path: '/w/acme/team/team_1/insights' });
+    const tab = (tabs: AppTabs) => tabs.tabs[1];
+
+    expect(shownTitleOf(tab(named))).toEqual({
+      title: 'Runs',
+      within: 'Platform',
+    });
+    expect(shownTitleOf(tab(moved))).toEqual({ title: null });
+    expect(shownTitleOf(tab(back(moved)))).toEqual({
+      title: 'Runs',
+      within: 'Platform',
+    });
+    expect(shownTitleOf(tab(titled(moved, 'Insights')))).toEqual({
+      title: 'Insights',
+      within: undefined,
+    });
+  });
+
   it('change only the active tab', () => {
     const next = titled(
       visited(three, { path: '/w/acme/team/team_1/insights' }),
@@ -112,6 +133,7 @@ describe('visited and titled', () => {
       id: 'b',
       path: '/w/acme/team/team_1/insights',
       title: 'Insights',
+      titledAt: '/w/acme/team/team_1/insights',
       back: [{ path: '/w/acme/team/team_1/runs' }],
       forward: [],
     });

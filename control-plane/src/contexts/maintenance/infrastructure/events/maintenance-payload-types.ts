@@ -3,6 +3,7 @@ import { PatternReopened } from '@maintenance/domain/events/pattern-reopened.eve
 import { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
 import { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
+import { CorrectedRuns } from '@maintenance/domain/value-objects/corrected-runs.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
@@ -16,6 +17,7 @@ export const MAINTENANCE_PAYLOAD_TYPES = [
   PatternSearchEnded,
   PatternSettled,
   PatternSurfaced,
+  CorrectedRuns,
   CorrectionId,
   CorrectionPair,
   CorrectionPlace,

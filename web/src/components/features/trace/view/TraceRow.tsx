@@ -3,7 +3,12 @@ import { memo } from 'react';
 
 import { TraceBar } from '@/components/features/trace/view/TraceBar';
 import { TraceEgressMark } from '@/components/features/trace/view/TraceEgressMark';
-import type { Trace, TraceNode } from '@/lib/trace';
+import {
+  rawNameOf,
+  type Trace,
+  type TraceNode,
+  traceLabelOf,
+} from '@/lib/trace';
 import { cn } from '@/lib/utils';
 
 export const INDENT = 14;
@@ -29,6 +34,9 @@ export const TraceRow = memo(function TraceRow({
   onPick,
   onToggle,
 }: TraceRowProps) {
+  const label = traceLabelOf(node);
+  const raw = rawNameOf(node);
+
   return (
     <li
       data-node-id={node.id}
@@ -46,7 +54,7 @@ export const TraceRow = memo(function TraceRow({
             type="button"
             onClick={() => onToggle(node.id)}
             aria-expanded={open}
-            aria-label={open ? `Collapse ${node.name}` : `Expand ${node.name}`}
+            aria-label={open ? `Collapse ${label}` : `Expand ${label}`}
             className="relative z-10 flex shrink-0 items-center rounded text-muted-foreground pointer-coarse:before:absolute pointer-coarse:before:-inset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ChevronRight
@@ -63,7 +71,7 @@ export const TraceRow = memo(function TraceRow({
         <button
           type="button"
           onClick={() => onPick(node.id)}
-          title={node.name}
+          title={raw === null ? label : `${label} (${raw})`}
           className={cn(
             'min-w-0 truncate text-left outline-none after:absolute after:inset-0',
             node.category === 'failed'
@@ -71,7 +79,7 @@ export const TraceRow = memo(function TraceRow({
               : 'text-muted-foreground',
           )}
         >
-          {node.name}
+          {label}
         </button>
 
         {node.connection && node.connection.count > 1 && (

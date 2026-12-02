@@ -44,6 +44,8 @@ const snapshotOf = (
   state: 'open',
   closedAt: null,
   updatedAt: null,
+  gitHubId: null,
+  mergeCommit: null,
   ...over,
 });
 
@@ -190,7 +192,11 @@ describe('PullRequest', () => {
 
   it('keeps a merged pull request merged, whatever it receives after', () => {
     const merged = opened().updateFrom(
-      snapshotOf({ state: 'merged', closedAt: MERGED }),
+      snapshotOf({
+        state: 'merged',
+        closedAt: MERGED,
+        mergeCommit: 'c'.repeat(40),
+      }),
     );
     const after = stored(merged).updateFrom(
       snapshotOf({ state: 'closed', closedAt: at(23), title: 'Renamed' }),
@@ -456,6 +462,8 @@ describe('PullRequest', () => {
         draft: true,
         markedDraftAt: at(12),
         updatedAt: at(12),
+        gitHubId: null,
+        mergeCommit: null,
       });
 
       expect(draft.readyForReviewAt).toBeNull();
@@ -653,6 +661,7 @@ describe('PullRequest', () => {
           body: 'Reverts acme/api#7',
           state: 'merged',
           closedAt: MERGED,
+          mergeCommit: 'c'.repeat(40),
         }),
       );
 
@@ -677,6 +686,7 @@ describe('PullRequest', () => {
           body,
           state: 'merged',
           closedAt: MERGED,
+          mergeCommit: 'c'.repeat(40),
         }),
       );
 
@@ -822,29 +832,282 @@ describe('PullRequest', () => {
       writtenAt: at(1),
     };
 
-    it('says it was closed, and how, each time GitHub says so', () => {
+    it('closes when GitHub says so, and says it was closed, and how, once', () => {
       const closing = {
         repository: Repository.of('acme/api'),
         gitHubId: 707,
         merge: { commit: 'c'.repeat(40) },
-        closedAt: at(2),
+        closedAt: at(10),
       };
       const closed = opened().closedBy(closing);
       const said = closed.pullEvents();
 
-      expect(said).toEqual([
+      expect(closed.state).toBe('merged');
+      expect(closed.closedAt).toEqual(at(10));
+      expect(said.map((each) => each.kind)).toEqual([
+        'pull-request.updated',
+        'pull-request.closed',
+      ]);
+      expect(said[said.length - 1]).toEqual(
         new PullRequestClosed(
           WORKSPACE,
           closed.url,
           Repository.of('acme/api'),
           707,
           { commit: 'c'.repeat(40) },
-          at(2),
+          at(10),
+        ),
+      );
+      const known = stored(closed);
+
+      expect(known.closedBy(closing)).toBe(known);
+    });
+
+    it('says nothing more of a close it already announced, whichever way it learned of it', () => {
+      const closing = {
+        repository: Repository.of('acme/api'),
+        gitHubId: 707,
+        merge: { commit: 'c'.repeat(40) },
+        closedAt: at(10),
+      };
+      const reconciled = stored(opened().reconcileClose(closing));
+      const reported = stored(opened().closedBy(closing));
+      const seen = stored(
+        opened().updateFrom(
+          snapshotOf({
+            state: 'merged',
+            closedAt: at(10),
+            updatedAt: at(10),
+            gitHubId: 707,
+            mergeCommit: 'c'.repeat(40),
+          }),
+        ),
+      );
+
+      for (const closed of [reconciled, reported, seen]) {
+        expect(closed.closedBy(closing)).toBe(closed);
+        expect(closed.reconcileClose(closing)).toBe(closed);
+        expect(
+          kinds(
+            closed.updateFrom(
+              snapshotOf({
+                state: 'merged',
+                closedAt: at(10),
+                updatedAt: at(11),
+                title: 'Renamed',
+                mergeCommit: 'c'.repeat(40),
+              }),
+            ),
+          ),
+        ).not.toContain('pull-request.closed');
+      }
+    });
+
+    it('announces a merge that a snapshot shows, as reconciled, when the webhook of the merge never came', () => {
+      const merged = opened().updateFrom(
+        snapshotOf({
+          state: 'merged',
+          closedAt: at(10),
+          updatedAt: at(11),
+          gitHubId: 707,
+          mergeCommit: 'c'.repeat(40),
+        }),
+      );
+      const said = merged.pullEvents();
+
+      expect(merged.state).toBe('merged');
+      expect(
+        said.filter((each) => each.kind === 'pull-request.closed'),
+      ).toEqual([
+        new PullRequestClosed(
+          WORKSPACE,
+          merged.url,
+          Repository.of('acme/api'),
+          707,
+          { commit: 'c'.repeat(40) },
+          at(10),
+          true,
         ),
       ]);
-      expect(kinds(stored(closed).closedBy(closing))).toEqual([
+    });
+
+    it('announces a close without a merge that a snapshot shows', () => {
+      const closed = opened().updateFrom(
+        snapshotOf({ state: 'closed', closedAt: at(10), updatedAt: at(11) }),
+      );
+
+      expect(closed.state).toBe('closed');
+      expect(
+        closed
+          .pullEvents()
+          .filter((each) => each.kind === 'pull-request.closed'),
+      ).toEqual([
+        new PullRequestClosed(
+          WORKSPACE,
+          closed.url,
+          Repository.of('acme/api'),
+          null,
+          null,
+          at(10),
+          true,
+        ),
+      ]);
+    });
+
+    it('stays open on a snapshot of a merge without its commit, as it cannot announce it', () => {
+      const original = opened();
+      const after = original.updateFrom(
+        snapshotOf({
+          state: 'merged',
+          closedAt: at(10),
+          updatedAt: at(11),
+          title: 'Renamed',
+        }),
+      );
+
+      expect(after.state).toBe('open');
+      expect(after.closedAt).toBeNull();
+      expect(after.title).toBe('Renamed');
+      expect(kinds(after)).not.toContain('pull-request.closed');
+    });
+
+    it('announces each close of a pull request that reopened in between', () => {
+      const closing = {
+        repository: Repository.of('acme/api'),
+        gitHubId: 707,
+        merge: null,
+        closedAt: at(10),
+      };
+      const closed = stored(opened().closedBy(closing));
+      const reopened = stored(
+        closed.updateFrom(
+          snapshotOf({ state: 'open', closedAt: null, updatedAt: at(12) }),
+        ),
+      );
+
+      expect(reopened.state).toBe('open');
+      expect(
+        kinds(reopened.closedBy({ ...closing, closedAt: at(13) })),
+      ).toContain('pull-request.closed');
+    });
+
+    it('takes in no pull request it first hears of by a close already past retention', () => {
+      const long = new Date(NOW.getTime() - 181 * DAY);
+
+      expect(
+        PullRequest.fromCloseWebhook(
+          WORKSPACE,
+          snapshotOf({
+            state: 'merged',
+            openedAt: long,
+            closedAt: long,
+            updatedAt: at(1),
+            mergeCommit: 'c'.repeat(40),
+          }),
+          {
+            repository: Repository.of('acme/api'),
+            gitHubId: 707,
+            merge: { commit: 'c'.repeat(40) },
+            closedAt: long,
+          },
+          NOW,
+        ),
+      ).toBeNull();
+    });
+
+    it('announces the close of a pull request that it first hears of by its close', () => {
+      const closing = {
+        repository: Repository.of('acme/api'),
+        gitHubId: 707,
+        merge: { commit: 'c'.repeat(40) },
+        closedAt: at(10),
+      };
+      const arrived = PullRequest.fromCloseWebhook(
+        WORKSPACE,
+        snapshotOf({
+          state: 'merged',
+          closedAt: at(10),
+          updatedAt: at(10),
+          mergeCommit: 'c'.repeat(40),
+        }),
+        closing,
+        NOW,
+      );
+
+      expect(arrived?.state).toBe('merged');
+      expect(
+        arrived
+          ?.pullEvents()
+          .filter((each) => each.kind === 'pull-request.closed'),
+      ).toEqual([
+        new PullRequestClosed(
+          WORKSPACE,
+          URL_7,
+          Repository.of('acme/api'),
+          707,
+          { commit: 'c'.repeat(40) },
+          at(10),
+        ),
+      ]);
+    });
+
+    it('applies a merge whose webhook never came, and says it was found by asking', () => {
+      const closing = {
+        repository: Repository.of('acme/api'),
+        gitHubId: 707,
+        merge: { commit: 'c'.repeat(40) },
+        closedAt: at(2),
+      };
+      const merged = opened().reconcileClose(closing);
+
+      expect(merged.state).toBe('merged');
+      expect(merged.closedAt).toEqual(at(2));
+      const said = merged.pullEvents();
+
+      expect(said.map((each) => each.kind)).toEqual([
+        'pull-request.updated',
         'pull-request.closed',
       ]);
+      expect(said[said.length - 1]).toEqual(
+        new PullRequestClosed(
+          WORKSPACE,
+          merged.url,
+          Repository.of('acme/api'),
+          707,
+          { commit: 'c'.repeat(40) },
+          at(2),
+          true,
+        ),
+      );
+    });
+
+    it('applies a close without a merge whose webhook never came', () => {
+      const closed = opened().reconcileClose({
+        repository: Repository.of('acme/api'),
+        gitHubId: 707,
+        merge: null,
+        closedAt: at(2),
+      });
+
+      expect(closed.state).toBe('closed');
+      expect(kinds(closed)).toContain('pull-request.closed');
+    });
+
+    it('applies no close whose webhook came, so it says so once', () => {
+      const merged = opened({
+        state: 'merged',
+        closedAt: at(2),
+        updatedAt: at(2),
+      });
+
+      expect(
+        merged.reconcileClose({
+          repository: Repository.of('acme/api'),
+          gitHubId: 707,
+          merge: { commit: 'c'.repeat(40) },
+          closedAt: at(2),
+        }),
+      ).toBe(merged);
     });
 
     it('says it was reopened', () => {

@@ -100,6 +100,7 @@ const measuredUsageOf = (usage: MeasuredRunUsage): MeasuredUsagePublished => ({
   changedLines: usage.changedLines,
   contextTokens: usage.contextTokens,
   contextWindow: usage.contextWindow,
+  contextOverflowed: usage.contextOverflowed,
   harnessCost: usage.harnessCost?.amount ?? null,
   harnessCurrency: usage.harnessCost?.currency ?? null,
   spentCosts: usage.spentCosts.map((each) => ({

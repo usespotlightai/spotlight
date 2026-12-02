@@ -7,6 +7,7 @@ import {
   type CalledStep,
   toolUseOf,
 } from '@runs/domain/services/tool-attribution';
+import { lastAttemptsDiff } from '@runs/domain/services/unified-diff';
 import type { Money } from '@runs/domain/value-objects/money.vo';
 import { faulted } from '@runs/domain/value-objects/step-status';
 import { Tokens } from '@runs/domain/value-objects/tokens.vo';
@@ -39,6 +40,9 @@ export interface AttemptReading {
   readonly metered: ModelUsage;
   readonly calls: readonly CalledStep[];
   readonly usageUnreadable: boolean;
+  readonly contextOverflowed: boolean;
+  // Lines the working copy's diff changed when the attempt handed over; null when the runner did not diff it.
+  readonly workingCopyChangedLines: number | null;
 }
 
 const latestSessions = (
@@ -141,6 +145,8 @@ export interface UsageMeasures {
   readonly changedLines: number;
   readonly contextTokens: number | null;
   readonly contextWindow: number | null;
+  // A turn failed because the conversation no longer fit the context window. The context reading is from before the overflow, so it understates how full the context got.
+  readonly contextOverflowed: boolean;
   readonly harnessCost: Money | null;
   readonly spentCosts: readonly Money[];
   readonly unpricedCalls: number;
@@ -165,11 +171,14 @@ const derivedFrom = (
     ms: took.length > 0 ? took.reduce((sum, ms) => sum + ms, 0) : null,
     steps: steps.length,
     errors: steps.filter((step) => faulted(step.status)).length,
-    changedLines: changedLinesOf(
-      steps.flatMap((step) => (step.change ? [step.change] : [])),
-    ),
+    changedLines:
+      lastAttemptsDiff(readings, (each) => each.workingCopyChangedLines) ??
+      changedLinesOf(
+        steps.flatMap((step) => (step.change ? [step.change] : [])),
+      ),
     contextTokens: latest?.used ?? null,
     contextWindow: latest?.size ?? null,
+    contextOverflowed: readings.some((reading) => reading.contextOverflowed),
     harnessCost: harnessCostOf(latest, latestSessions(every)),
     spentCosts: spend.spentCosts,
     unpricedCalls: spend.unpricedCalls,
@@ -193,6 +202,7 @@ export class MeasuredRunUsage implements UsageMeasures {
   readonly changedLines: number;
   readonly contextTokens: number | null;
   readonly contextWindow: number | null;
+  readonly contextOverflowed: boolean;
   readonly harnessCost: Money | null;
   readonly spentCosts: readonly Money[];
   readonly unpricedCalls: number;
@@ -207,6 +217,7 @@ export class MeasuredRunUsage implements UsageMeasures {
     this.changedLines = usage.changedLines;
     this.contextTokens = usage.contextTokens;
     this.contextWindow = usage.contextWindow;
+    this.contextOverflowed = usage.contextOverflowed;
     this.harnessCost = usage.harnessCost;
     this.spentCosts = usage.spentCosts;
     this.unpricedCalls = usage.unpricedCalls;

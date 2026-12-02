@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -14,7 +15,7 @@ import {
   taskNote,
 } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
-import { and, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, type SQL } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleOpenTaskReader implements OpenTaskReaderPort {
@@ -25,7 +26,28 @@ export class DrizzleOpenTaskReader implements OpenTaskReaderPort {
     current: TaskId | null,
     limit: number,
   ): Promise<readonly OpenTaskReading[]> {
-    const rows = await this.db
+    const rows = await this.open(
+      and(
+        eq(workStation.lineId, lineId.value),
+        current ? ne(task.id, current.value) : undefined,
+      ),
+    )
+      .orderBy(desc(task.createdAt), desc(task.id))
+      .limit(limit);
+
+    return this.read(rows);
+  }
+
+  async find(taskId: TaskId): Promise<OpenTaskReading | null> {
+    return (
+      firstOf(
+        await this.read(await this.open(eq(task.id, taskId.value)).limit(1)),
+      ) ?? null
+    );
+  }
+
+  private open(where: SQL | undefined) {
+    return this.db
       .select({
         id: task.id,
         title: task.title,
@@ -36,15 +58,20 @@ export class DrizzleOpenTaskReader implements OpenTaskReaderPort {
       .from(task)
       .innerJoin(workStation, eq(workStation.stationId, task.stationId))
       .where(
-        and(
-          eq(workStation.lineId, lineId.value),
-          ne(workStation.kind, 'completed'),
-          eq(task.isSetup, false),
-          current ? ne(task.id, current.value) : undefined,
-        ),
+        and(where, ne(workStation.kind, 'completed'), eq(task.isSetup, false)),
       )
-      .orderBy(desc(task.createdAt), desc(task.id))
-      .limit(limit);
+      .$dynamic();
+  }
+
+  private async read(
+    rows: readonly {
+      readonly id: string;
+      readonly title: string;
+      readonly stationId: string;
+      readonly createdAt: Date;
+      readonly description: string | null;
+    }[],
+  ): Promise<readonly OpenTaskReading[]> {
     const lastNotes = await this.lastNotes(rows.map((row) => row.id));
 
     return rows.map((row) => ({

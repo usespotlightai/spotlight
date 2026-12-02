@@ -18,29 +18,20 @@ import { usePrefetchTaskJournal } from '@/hooks/api/useTaskJournal';
 import { useTeamRuns } from '@/hooks/api/useTeamRuns';
 import { useCollapsed } from '@/hooks/useCollapsed';
 import { useListKeys } from '@/hooks/useListKeys';
-import { useStoredState } from '@/hooks/useStoredState';
+import { useRunFilter } from '@/hooks/useRunFilter';
 import { inboxItemPath } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
-import {
-  ALL_RUNS,
-  asRunFilter,
-  byAge,
-  inRunFilter,
-  RUN_FILTERS,
-  runPath,
-} from '@/lib/run';
+import { ALL_RUNS, byAge, inRunFilter, RUN_FILTERS, runPath } from '@/lib/run';
 import { cn } from '@/lib/utils';
 
 const STORAGE_KEY = 'spotlight.collapsed-run-ages';
-const FILTER_KEY = 'spotlight.run-filter';
 
 export function TeamRuns({ slug, teamId }: { slug: string; teamId: string }) {
   const prefetch = usePrefetchTaskJournal(slug);
   const runs = useTeamRuns(teamId);
   const ages = useCollapsed(STORAGE_KEY);
-  const [stored, store] = useStoredState(FILTER_KEY, ALL_RUNS);
-  const filter = asRunFilter(stored);
+  const [filter, store] = useRunFilter();
   const waiting = filter !== ALL_RUNS;
   const reading = useReadEveryPage(runs, waiting);
   const rows = useRef<HTMLDivElement>(null);

@@ -107,15 +107,31 @@ export class PullRequestSync {
     }
   }
 
+  // The close goes before the snapshot of its delivery, so the close, not the snapshot, announces it.
   async closed(
     from: DeliveryOrigin,
     pullRequest: string,
+    snapshot: PullRequestSnapshot | null,
     closing: PullRequestClosing,
   ): Promise<void> {
     const url = urlOf(pullRequest);
 
     if (url) {
-      await this.changing(from, url, null, (known) => known.closedBy(closing));
+      await this.changing(
+        from,
+        url,
+        null,
+        (known) => known.closedBy(closing),
+        () =>
+          snapshot?.url.equals(url)
+            ? PullRequest.fromCloseWebhook(
+                from.workspaceId,
+                snapshot,
+                closing,
+                this.clock.now(),
+              )
+            : null,
+      );
     }
   }
 
@@ -294,6 +310,7 @@ export class PullRequestSync {
     url: PullRequestUrl,
     snapshot: PullRequestSnapshot | null,
     change: (pullRequest: PullRequest) => PullRequest,
+    arriving: (() => PullRequest | null) | null = null,
   ): Promise<void> {
     const matching = snapshot?.url.equals(url) ? snapshot : null;
     const { workspaceId } = from;
@@ -316,6 +333,15 @@ export class PullRequestSync {
 
           if (changed !== locked) {
             await this.pullRequests.save(changed);
+          }
+          return;
+        }
+
+        if (arriving) {
+          const arrived = arriving();
+
+          if (arrived) {
+            await this.pullRequests.add(arrived);
           }
           return;
         }

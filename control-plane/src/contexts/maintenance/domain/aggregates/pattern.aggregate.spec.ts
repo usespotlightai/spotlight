@@ -91,6 +91,13 @@ describe('a pattern from corrections', () => {
     expect(kinds(ready)).toEqual(['pattern.surfaced']);
   });
 
+  it('is listed once it stops watching', () => {
+    expect(started().isListed).toBe(false);
+    expect(surfaced().isListed).toBe(true);
+    expect(surfaced().filed(TASK_ROUTE, NOW).isListed).toBe(true);
+    expect(surfaced().dismissed(UserId.of('user_1'), NOW).isListed).toBe(true);
+  });
+
   it('does not count corrections older than its window', () => {
     const old = member('task_1', at(-1 - READY_WITHIN_MS / DAY_MS));
     const pattern = started(old)
@@ -720,6 +727,76 @@ const fieldsOf = (pattern: Pattern) => ({
   dismissal: pattern.dismissal,
   history: pattern.history,
   version: pattern.version,
+});
+
+describe('a pattern that takes in another naming the same mistake', () => {
+  const other = (first = member('task_3'), id = 'pattern_2') =>
+    Pattern.ofCorrection({
+      id: PatternId.of(id),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      lineId: LineId.of('line_1'),
+      key: 'cli-error-messages-inconsistent',
+      summary: 'The CLI says only "not found"',
+      type: 'codebase',
+      member: first,
+      surfaces: true,
+    });
+
+  it('counts the corrections of both, once each, and surfaces when that makes it ready', () => {
+    const shared = member('task_1');
+    const kept = started(shared);
+    const absorbed = other(shared).joined(member('task_2'), true);
+
+    const merged = kept.absorbed(
+      absorbed.joined(member('task_2'), true),
+      NOW,
+      true,
+    );
+
+    expect(merged.tally).toEqual({ seen: 3, tasks: 2 });
+    expect(merged.state).toBe('surfaced');
+    expect(merged.key).toBe('missing-null-check');
+    expect(kinds(merged)).toEqual(['pattern.surfaced']);
+  });
+
+  it('keeps watching when the corrections of both are still too few', () => {
+    const merged = started().absorbed(other(), NOW, true);
+
+    expect(merged.tally).toEqual({ seen: 2, tasks: 2 });
+    expect(merged.state).toBe('watching');
+  });
+
+  it('stays fixing for corrections made before its fix, and reopens for one made after', () => {
+    const fixing = surfaced().filed(TASK_ROUTE, NOW).merged(NOW);
+    fixing.pullEvents();
+
+    const before = fixing.absorbed(other(member('task_3', at(-1))), NOW, true);
+    expect(before.state).toBe('fixing');
+    expect(before.tally.seen).toBe(4);
+
+    const after = fixing.absorbed(other(member('task_3', at(1))), at(2), true);
+    expect(after.state).toBe('surfaced');
+    expect(kinds(after)).toEqual(['pattern.surfaced', 'pattern.reopened']);
+  });
+
+  it('takes in only a pattern still watching, or one waiting for the team without a search', () => {
+    expect(other().absorbable).toBe(true);
+    expect(surfaced().absorbable).toBe(true);
+    expect(surfacedStation().claimedForSearch(NOW).absorbable).toBe(false);
+    expect(surfaced().filed(TASK_ROUTE, NOW).absorbable).toBe(false);
+    expect(() =>
+      other().absorbed(surfaced().filed(TASK_ROUTE, NOW), NOW, true),
+    ).toThrow(InvalidPatternError);
+  });
+
+  it('does not take in itself', () => {
+    const pattern = started();
+
+    expect(() => pattern.absorbed(pattern, NOW, true)).toThrow(
+      InvalidPatternError,
+    );
+  });
 });
 
 describe('a pattern from usage', () => {
@@ -1865,6 +1942,7 @@ describe('a pattern about a memory', () => {
     const held = shown.heldBy({ kind: 'reviewing' }, at(1));
 
     expect(held).toMatchObject({ state: 'watching', surfacedAt: null });
+    expect(held.isListed).toBe(false);
     expect(held.pullEvents()).toMatchObject([
       { kind: 'pattern.settled', state: 'held' },
     ]);

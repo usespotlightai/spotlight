@@ -27,7 +27,7 @@ const ROUTE: SearchRoute = {
   stationId: StationId.of('station_1'),
   requester: UserId.of('user_1'),
   hypothesis:
-    'People keep correcting the agents at this station for the same thing: Agents polish out of order',
+    'The agents at this station keep being corrected for the same thing: Agents polish out of order',
 };
 
 describe('the routes of a pattern', () => {
