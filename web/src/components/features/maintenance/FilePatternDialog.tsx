@@ -1,0 +1,84 @@
+import { PatternTaskForm } from '@/components/features/maintenance/PatternTaskForm';
+import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
+import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { usePatternTaskDraft } from '@/hooks/api/useMaintenance';
+import type { PatternTaskEdit } from '@/lib/maintenance';
+import { failed, loading } from '@/lib/query';
+
+type FilePatternDialogProps = {
+  teamId: string;
+  patternId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onFile: (task: PatternTaskEdit) => Promise<unknown>;
+};
+
+function DraftBody({
+  teamId,
+  patternId,
+  onOpenChange,
+  onFile,
+}: Omit<FilePatternDialogProps, 'open'>) {
+  const draft = usePatternTaskDraft(teamId, patternId, true);
+
+  if (loading(draft)) {
+    return (
+      <div
+        role="status"
+        aria-label="Loading the task"
+        className="flex flex-col gap-3"
+      >
+        <SkeletonLine className="w-40 text-sm leading-9" />
+        <SkeletonLine className="w-full text-base leading-6" />
+        <SkeletonLine className="w-3/4 text-sm leading-6" />
+      </div>
+    );
+  }
+
+  if (failed(draft) || !draft.data) {
+    return (
+      <CouldNotLoad
+        what="The task"
+        retrying={draft.isFetching}
+        onRetry={() => void draft.refetch()}
+      />
+    );
+  }
+
+  return (
+    <PatternTaskForm
+      draft={draft.data}
+      onFile={onFile}
+      onCancel={() => onOpenChange(false)}
+    />
+  );
+}
+
+export function FilePatternDialog({
+  open,
+  onOpenChange,
+  ...body
+}: FilePatternDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>File a task</DialogTitle>
+          <DialogDescription>
+            Read the task before you file it. You can change its station, its
+            title and its description.
+          </DialogDescription>
+        </DialogHeader>
+
+        {open && <DraftBody onOpenChange={onOpenChange} {...body} />}
+      </DialogContent>
+    </Dialog>
+  );
+}

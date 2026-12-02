@@ -1,12 +1,14 @@
 import type {
   CorrectionRateChangeResponseDto,
   CorrectionResponseDto,
+  FilePatternRequestDto,
   GroupingSpendResponseDto,
   LineMaintenanceResponseDto,
   PatternFromCorrectionsDetailResponseDto,
   PatternFromCorrectionsResponseDto,
   PatternFromUsageDetailResponseDto,
   PatternFromUsageResponseDto,
+  PatternTaskDraftResponseDto,
   UsageDetector,
   UsageFindingResponseDto,
 } from '@/lib/api';
@@ -41,6 +43,13 @@ export type UsageExample = UsageFinding['examples'][number];
 type UsageSettling = NonNullable<PatternFromUsageResponseDto['settling']>;
 
 export type PatternDecision = 'file' | 'dismiss';
+
+export type PatternTaskDraft = PatternTaskDraftResponseDto;
+
+export type PatternTaskEdit = FilePatternRequestDto;
+
+export const filesTask = (pattern: Pattern): boolean =>
+  pattern.filesTo === 'task';
 
 export const patternPath = (
   slug: string,

@@ -16,6 +16,7 @@ import {
   type PatternMatchResponseDto,
   readGroupingSpend,
   readPattern,
+  readPatternTaskDraft,
   readTaskMaintenance,
   searchTeamPatterns,
   type TaskMaintenanceResponseDto,
@@ -25,6 +26,8 @@ import type {
   PatternDetail,
   LineMaintenance,
   PatternDecision,
+  PatternTaskDraft,
+  PatternTaskEdit,
 } from '@/lib/maintenance';
 import { nonEmpty } from '@/lib/non-empty';
 import { required } from '@/lib/required';
@@ -37,6 +40,14 @@ const maintenanceKeys = {
     ['maintenance', teamId ?? null, 'line', lineId ?? null] as const,
   pattern: (teamId?: string, patternId?: string) =>
     ['maintenance', teamId ?? null, 'pattern', patternId ?? null] as const,
+  draft: (teamId?: string, patternId?: string) =>
+    [
+      'maintenance',
+      teamId ?? null,
+      'pattern',
+      patternId ?? null,
+      'task-draft',
+    ] as const,
   task: (teamId?: string, taskId?: string) =>
     ['maintenance', teamId ?? null, 'task', taskId ?? null] as const,
   searched: (teamId: string, search: string) =>
@@ -116,6 +127,24 @@ export function usePattern(
   });
 }
 
+export function usePatternTaskDraft(
+  teamId: string,
+  patternId: string,
+  enabled: boolean,
+): UseQueryResult<PatternTaskDraft> {
+  return useQuery({
+    queryKey: maintenanceKeys.draft(teamId, patternId),
+    enabled,
+    queryFn: async () => {
+      const { data } = await readPatternTaskDraft({
+        path: { teamId, patternId },
+        throwOnError: true,
+      });
+      return data;
+    },
+  });
+}
+
 export function useTaskMaintenance(
   teamId?: string,
   taskId?: string,
@@ -139,6 +168,7 @@ type DecidePatternInput = {
   teamId: string;
   patternId: string;
   decision: PatternDecision;
+  task?: PatternTaskEdit;
 };
 
 export function useDecidePattern(): UseMutationResult<
@@ -149,12 +179,23 @@ export function useDecidePattern(): UseMutationResult<
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ teamId, patternId, decision }: DecidePatternInput) => {
-      const decide = decision === 'file' ? filePattern : dismissPattern;
-      const { data } = await decide({
-        path: { teamId, patternId },
-        throwOnError: true,
-      });
+    mutationFn: async ({
+      teamId,
+      patternId,
+      decision,
+      task,
+    }: DecidePatternInput) => {
+      const { data } =
+        decision === 'file'
+          ? await filePattern({
+              path: { teamId, patternId },
+              body: task,
+              throwOnError: true,
+            })
+          : await dismissPattern({
+              path: { teamId, patternId },
+              throwOnError: true,
+            });
       return data;
     },
 

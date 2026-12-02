@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,8 +19,25 @@ const found = {
   error: null,
   refetch: vi.fn(),
 };
+const draft = {
+  data: {
+    title: 'Stop a repeated correction: Agents read optional settings',
+    description: 'People corrected the agents on this line 3 times.',
+    stationId: 'station_build',
+    stations: [
+      { id: 'station_spec', name: 'Spec' },
+      { id: 'station_build', name: 'Implementation' },
+    ],
+  },
+  isPending: false,
+  isFetching: false,
+  errorUpdateCount: 0,
+  error: null,
+  refetch: vi.fn(),
+};
 const decide = {
   mutate: vi.fn(),
+  mutateAsync: vi.fn(async () => undefined),
   isPending: false,
   isError: false,
   error: null,
@@ -29,6 +46,7 @@ const decide = {
 
 vi.mock('@/hooks/api/useMaintenance', () => ({
   usePattern: () => found,
+  usePatternTaskDraft: () => draft,
   useDecidePattern: () => decide,
 }));
 
@@ -153,7 +171,10 @@ const showing = (
   );
 };
 
-beforeEach(() => decide.mutate.mockReset());
+beforeEach(() => {
+  decide.mutate.mockReset();
+  decide.mutateAsync.mockClear();
+});
 
 describe('PatternReview', () => {
   it('shows the corrections behind a pattern', () => {
@@ -398,14 +419,100 @@ describe('PatternReview', () => {
     ).toBeInTheDocument();
   });
 
-  it('files a codebase pattern as a task', async () => {
+  it('shows the task before it files a codebase pattern, and files it as it stands', async () => {
     showing(pattern({}));
 
     await userEvent.click(screen.getByRole('button', { name: 'File a task' }));
 
-    expect(decide.mutate).toHaveBeenCalledWith(
-      expect.objectContaining({ patternId: 'pattern_1', decision: 'file' }),
+    const dialog = await screen.findByRole('dialog', { name: 'File a task' });
+    expect(
+      within(dialog).getByRole('textbox', { name: 'Task title' }),
+    ).toHaveValue('Stop a repeated correction: Agents read optional settings');
+    expect(
+      within(dialog).getByText(
+        'People corrected the agents on this line 3 times.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('button', { name: 'Station: Implementation' }),
+    ).toBeInTheDocument();
+    expect(decide.mutate).not.toHaveBeenCalled();
+
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'File the task' }),
     );
+
+    expect(decide.mutateAsync).toHaveBeenCalledWith({
+      slug: 'acme',
+      teamId: 'team_1',
+      patternId: 'pattern_1',
+      decision: 'file',
+      task: {
+        title: 'Stop a repeated correction: Agents read optional settings',
+        stationId: 'station_build',
+      },
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+  });
+
+  it('files the task with the title and station a person chose', async () => {
+    showing(pattern({}));
+
+    await userEvent.click(screen.getByRole('button', { name: 'File a task' }));
+    const dialog = await screen.findByRole('dialog', { name: 'File a task' });
+    const title = within(dialog).getByRole('textbox', { name: 'Task title' });
+    await userEvent.clear(title);
+    await userEvent.type(title, 'Fix the flaky migration tests');
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Station: Implementation' }),
+    );
+    await userEvent.click(
+      await screen.findByRole('menuitemradio', { name: 'Spec' }),
+    );
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'File the task' }),
+    );
+
+    expect(decide.mutateAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task: {
+          title: 'Fix the flaky migration tests',
+          stationId: 'station_spec',
+        },
+      }),
+    );
+  });
+
+  it('keeps the task open and says why when filing is refused', async () => {
+    decide.mutateAsync.mockRejectedValueOnce(
+      new Error('Each maintenance slot on this line is taken.'),
+    );
+    showing(pattern({}));
+
+    await userEvent.click(screen.getByRole('button', { name: 'File a task' }));
+    const dialog = await screen.findByRole('dialog', { name: 'File a task' });
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'File the task' }),
+    );
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Each maintenance slot on this line is taken.',
+    );
+  });
+
+  it('files nothing when the person cancels the task', async () => {
+    showing(pattern({}));
+
+    await userEvent.click(screen.getByRole('button', { name: 'File a task' }));
+    const dialog = await screen.findByRole('dialog', { name: 'File a task' });
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Cancel' }),
+    );
+
+    expect(decide.mutateAsync).not.toHaveBeenCalled();
+    expect(decide.mutate).not.toHaveBeenCalled();
   });
 
   it('says why a pattern cannot be filed while every maintenance slot is taken', () => {
