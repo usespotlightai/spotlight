@@ -98,6 +98,7 @@ const trialOrderOf = (run: RunId, trial: WorkTrialRun): RunOrderContract => {
           repository: each.repository,
         })),
         movesOnAfter: [...trial.movesOnAfter.words],
+        asOf: trial.asOf?.toISOString() ?? null,
       },
     },
     apiGrant: null,

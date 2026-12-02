@@ -118,6 +118,28 @@ describe('InboundDelivery', () => {
     expect(failed.gaveUp).toBe(true);
   });
 
+  it('is queued again with all its attempts once Spotlight gave up on it', () => {
+    const failed = stored(received(), { attempts: DELIVERING.maxAttempts - 1 })
+      .claimed(NOW)
+      .failedWith(DeliveryFailure.transient('still nope'), NOW);
+    const again = stored(failed, { version: 2 }).redelivered(later(60_000));
+
+    expect(again.progress).toEqual({ kind: 'pending', dueAt: later(60_000) });
+    expect(again.attempts).toBe(0);
+    expect(again.failure).toBeNull();
+    expect(again.gaveUp).toBe(false);
+    expect(again.isClaimableAt(later(60_000))).toBe(true);
+  });
+
+  it('is queued again only once Spotlight gave up on it', () => {
+    expect(() => stored(received()).redelivered(NOW)).toThrow(
+      InvalidInboundDeliveryTransitionError,
+    );
+    expect(() =>
+      stored(stored(received()).claimed(NOW).worked(NOW)).redelivered(NOW),
+    ).toThrow(InvalidInboundDeliveryTransitionError);
+  });
+
   it('cannot be finished by a worker that does not hold it', () => {
     expect(() => stored(received()).worked(NOW)).toThrow(
       InvalidInboundDeliveryTransitionError,

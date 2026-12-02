@@ -55,6 +55,7 @@ const TRIAL = new WorkTrialRun(
   [{ path: 'api', repository: 'acme/api', commit: 'abc' }],
   null,
   MovesOnWords.of(['Ship', 'done']),
+  new Date('2026-11-27T19:39:33.394Z'),
 );
 
 describe('Runs (Replays ACL)', () => {
@@ -86,6 +87,7 @@ describe('Runs (Replays ACL)', () => {
       archive: 'archive_1',
       checkouts: [{ path: 'api', commit: 'abc', repository: 'acme/api' }],
       movesOnAfter: ['ship', 'done'],
+      asOf: '2026-11-27T19:39:33.394Z',
     });
     expect(order.restore).toEqual({ archive: 'archive_1' });
   });

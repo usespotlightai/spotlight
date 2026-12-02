@@ -9,6 +9,7 @@ export interface HeldRun {
   readonly runId: RunId;
   readonly teamId: TeamId;
   readonly taskId: TaskId | null;
+  readonly replayedAsOf: Date | null;
   readonly setups: ReadonlyMap<string, string>;
 }
 

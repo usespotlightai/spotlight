@@ -492,6 +492,31 @@ describe('a pattern from corrections', () => {
     expect(() => pattern.checked(check)).toThrow(InvalidPatternError);
   });
 
+  it('takes a replay’s check of the corrections it had then, in any state, without keeping it', () => {
+    const later = member('task_3', at(2));
+    const pattern = surfaced().joined(later, true);
+    const check = (correctionId: CorrectionId) =>
+      HistoryCheck.of({
+        command: 'npm run lint',
+        at: NOW,
+        results: [
+          { correctionId, outcome: 'caught', paths: [], pathsOmitted: 0 },
+        ],
+      });
+
+    expect(() =>
+      pattern.assertReplayCheck(check(pattern.members[0].correctionId), at(1)),
+    ).not.toThrow();
+    expect(pattern.historyCheck).toBeNull();
+    expect(pattern.membersAsOf(at(1))).toHaveLength(3);
+    expect(() =>
+      pattern.assertReplayCheck(check(later.correctionId), at(1)),
+    ).toThrow(InvalidPatternError);
+    expect(() =>
+      pattern.assertReplayCheck(check(CorrectionId.of('elsewhere')), at(3)),
+    ).toThrow(InvalidPatternError);
+  });
+
   it('only adds a correction made before its fix, and reopens for one made after', () => {
     const fixing = surfaced().filed(TASK_ROUTE, at(5)).merged(at(5));
     const resolved = fixing.quiet(at(5 + RESOLVED_AFTER_MS / DAY_MS));
@@ -1272,6 +1297,26 @@ describe('a pattern from usage', () => {
             },
           ],
         }),
+      ),
+    ).toThrow(InvalidPatternError);
+  });
+
+  it('takes no replay’s check either', () => {
+    expect(() =>
+      found().assertReplayCheck(
+        HistoryCheck.of({
+          command: 'npm run lint',
+          at: NOW,
+          results: [
+            {
+              correctionId: CorrectionId.of('corr_1'),
+              outcome: 'caught',
+              paths: [],
+              pathsOmitted: 0,
+            },
+          ],
+        }),
+        NOW,
       ),
     ).toThrow(InvalidPatternError);
   });
