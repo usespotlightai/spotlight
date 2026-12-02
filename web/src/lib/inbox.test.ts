@@ -773,6 +773,10 @@ describe('proposingRunsOf', () => {
 describe('resolvedCountOf', () => {
   it('gives the count when every resolved item is loaded', () => {
     expect(resolvedCountOf(12, false)).toBe('12');
+    expect(resolvedCountOf(50, false)).toBe('50');
+  });
+
+  it('keeps the capped count once the last page past the cap has loaded', () => {
     expect(resolvedCountOf(54, false)).toBe('50+');
   });
 
