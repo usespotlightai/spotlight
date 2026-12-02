@@ -226,6 +226,15 @@ describe('TeamRuns', () => {
     expect(screen.queryByText('Upgrade the harness')).not.toBeInTheDocument();
   });
 
+  it('keeps the filter a link opened on for the next visit without one', () => {
+    const { unmount } = showing('?filter=waiting-for-you');
+    unmount();
+
+    showing();
+
+    expect(filter('Waiting for you')).toHaveAttribute('aria-current', 'page');
+  });
+
   it('comes back on the filter it was left on', async () => {
     const { unmount } = showing();
 
