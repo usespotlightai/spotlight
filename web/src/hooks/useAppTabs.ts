@@ -27,7 +27,7 @@ import {
   type Panes,
 } from '@/lib/app-tabs';
 import { desktopApp } from '@/lib/desktop';
-import type { ReportTitle } from '@/lib/tab-title';
+import type { ReportTitle, TabTitle } from '@/lib/tab-title';
 import type { Team } from '@/lib/team';
 
 const tabStorage = (): Storage =>
@@ -53,17 +53,19 @@ function useTitleReports(change: Change) {
         return known;
       }
 
-      let titles: { title: string }[] = [];
+      let titles: { title: TabTitle }[] = [];
       const report: ReportTitle = (title) => {
         const entry = { title };
         titles = [...titles, entry];
-        change((current) => titled(current, title, id));
+        change((current) => titled(current, title.name, id, title.within));
 
         return () => {
           titles = titles.filter((each) => each !== entry);
           const top = titles.at(-1);
           if (top) {
-            change((current) => titled(current, top.title, id));
+            change((current) =>
+              titled(current, top.title.name, id, top.title.within),
+            );
           }
         };
       };

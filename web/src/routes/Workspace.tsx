@@ -9,6 +9,7 @@ import { ShortcutSheet } from '@/components/shell/command/ShortcutSheet';
 import { WorkspaceContextMenu } from '@/components/shell/context-menu/WorkspaceContextMenu';
 import { AppSidebar } from '@/components/shell/layout/AppSidebar';
 import { DashboardLayout } from '@/components/shell/layout/DashboardLayout';
+import { PageAnnouncer } from '@/components/shell/layout/PageAnnouncer';
 import { AppTabStrip } from '@/components/shell/tabs/AppTabStrip';
 import { SplitDropZones } from '@/components/shell/tabs/SplitDropZones';
 import { TabDrag } from '@/components/shell/tabs/TabDrag';
@@ -25,10 +26,12 @@ import { useLiveStream } from '@/hooks/useLiveStream';
 import { useNarrowViewport } from '@/hooks/useNarrowViewport';
 import { useSlideFrom } from '@/hooks/useSlideFrom';
 import { useTabLinks } from '@/hooks/useTabLinks';
+import { useWindowTitle } from '@/hooks/useWindowTitle';
 import { useWorkspaceOverlays } from '@/hooks/useWorkspaceOverlays';
-import type { SplitSide } from '@/lib/app-tabs';
+import { activeTabOf, type SplitSide } from '@/lib/app-tabs';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
+import { windowTitleOf } from '@/lib/tab-title';
 import { WORKSPACE_URL_PREFIX } from '@/lib/workspace';
 
 type WorkspaceProps = {
@@ -49,6 +52,8 @@ export function Workspace({ pages }: WorkspaceProps) {
   useDesktopBadge(slug);
   useDesktopCommands(slug, tabs);
   useTabLinks(slug, tabs.openAt);
+  const pageTitle = windowTitleOf(activeTabOf(tabs), workspace.data?.name);
+  useWindowTitle(pageTitle);
   const strip = (
     <AppTabStrip
       tabs={tabs.tabs}
@@ -180,6 +185,8 @@ export function Workspace({ pages }: WorkspaceProps) {
         )}
 
         <ShortcutSheet {...overlays.sheet} />
+
+        <PageAnnouncer title={pageTitle} />
       </TabDrag>
     </WorkspaceContextMenu>
   );

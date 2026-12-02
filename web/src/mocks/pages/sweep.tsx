@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { render, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { INSIGHTS_TABS } from '@/lib/insights';
@@ -121,6 +121,10 @@ export const sweepPages = (pages: readonly string[]): void => {
         await loaded();
 
         expect(emptyStates()).toEqual([]);
+        // Each page names itself and where it is in the window title (QA R6-30).
+        await waitFor(() => expect(document.title).toMatch(/\S · \S/), {
+          timeout: 5000,
+        });
       },
       20_000,
     );

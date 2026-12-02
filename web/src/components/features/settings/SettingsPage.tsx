@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { PageTitle } from '@/components/shared/PageTitle';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { SETTINGS_TITLE } from '@/lib/settings';
 import { useTabTitle } from '@/lib/tab-title';
 
 type SettingsPageProps = {
@@ -15,7 +16,7 @@ export function SettingsPage({
   description,
   children,
 }: SettingsPageProps) {
-  useTabTitle(title);
+  useTabTitle(title, SETTINGS_TITLE);
 
   return (
     <ScrollArea className="min-h-0 flex-1" contentClassName="min-h-full">

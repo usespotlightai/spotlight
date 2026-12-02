@@ -27,13 +27,19 @@ const fitOf = (label: string, parent: boolean) => {
 type BreadcrumbsProps = {
   segments: readonly BreadcrumbSegment[];
   namesTab?: boolean;
+  /** Where the page is, for the window title, when no crumb above says it. */
+  within?: string;
 };
 
 export function Breadcrumbs({
   segments,
   namesTab = true,
+  within,
 }: BreadcrumbsProps): ReactElement[] {
-  useTabTitle(namesTab ? segments.at(-1)?.label : undefined);
+  useTabTitle(
+    namesTab ? segments.at(-1)?.label : undefined,
+    segments.at(-2)?.label ?? within,
+  );
 
   const last = segments.length - 1;
 

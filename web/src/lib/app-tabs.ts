@@ -28,6 +28,9 @@ export type AppTab = {
   readonly id: string;
   readonly path: string;
   readonly title: string | null;
+  // The place the page is in, for the window title. Not stored: the page
+  // reports it again when it shows.
+  readonly within?: string;
   readonly state?: unknown;
   readonly back: readonly Place[];
   readonly forward: readonly Place[];
@@ -82,6 +85,7 @@ export const visited = (
       return {
         id: tab.id,
         title: tab.title,
+        within: tab.within,
         back: tab.back,
         forward: tab.forward,
         ...placeAt(place.path, place.state),
@@ -91,6 +95,7 @@ export const visited = (
     return {
       id: tab.id,
       title: tab.title,
+      within: tab.within,
       ...place,
       back: [...tab.back, placeAt(tab.path, tab.state)].slice(
         -TAB_HISTORY_LIMIT,
@@ -115,6 +120,7 @@ export const back = (
           ? {
               id: tab.id,
               title: tab.title,
+              within: tab.within,
               ...previous,
               back: tab.back.slice(0, -1),
               forward: [placeAt(tab.path, tab.state), ...tab.forward].slice(
@@ -138,6 +144,7 @@ export const forward = (
           ? {
               id: tab.id,
               title: tab.title,
+              within: tab.within,
               ...next,
               back: [...tab.back, placeAt(tab.path, tab.state)].slice(
                 -TAB_HISTORY_LIMIT,
@@ -151,8 +158,13 @@ export const titled = (
   tabs: AppTabs,
   title: string,
   id: string | undefined = tabs.activeId,
+  within?: string,
 ): AppTabs =>
-  changeTab(tabs, id, (tab) => (tab.title === title ? tab : { ...tab, title }));
+  changeTab(tabs, id, (tab) =>
+    tab.title === title && tab.within === within
+      ? tab
+      : { ...tab, title, within },
+  );
 
 export const opened = (tabs: AppTabs, id: string, path: string): AppTabs => ({
   ...tabs,
