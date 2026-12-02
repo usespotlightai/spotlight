@@ -14,6 +14,7 @@ import {
   UNFILLED_SET_REFRESH_EVERY_MS,
 } from '@replays/domain/services/replay-set-refresh';
 import { acceptedOf } from '@replays/domain/value-objects/accepted-reference.fake-spec';
+import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
@@ -230,6 +231,25 @@ describe('refreshOf', () => {
         .entries.find((each) => each.runId.value === 'stackless')?.reference
         .stacks,
     ).toEqual(['cs_own']);
+  });
+
+  it('re-pins an entry pinned with no stacks to a fresh reference naming another accepted run', () => {
+    const set = setOf([entry('run_1', NOW)]);
+    const fresh = AcceptedReference.of({
+      run: RunId.of('accepted_later'),
+      stacks: ['cs_later'],
+    });
+    const changes = refreshOf(
+      set,
+      [],
+      { outcomes: NO_OUTCOMES, references: new Map([['run_1', fresh]]) },
+      NOW,
+    );
+
+    expect(added(changes)).toEqual(['run_1']);
+    expect(
+      set.refresh(changes, NOW, SetUsers.none()).entries[0]?.reference,
+    ).toEqual(fresh);
   });
 
   it('skips runs that cannot be replayed, worked no task or worked elsewhere', () => {

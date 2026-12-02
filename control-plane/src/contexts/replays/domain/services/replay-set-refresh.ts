@@ -13,7 +13,6 @@ import {
   originalOutcomeOf,
 } from '@replays/domain/services/composition';
 import type { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
-import type { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -85,19 +84,23 @@ const filled = (
   return picks;
 };
 
-/** Gives the judge nothing, or was pinned with no stacks and now has some. */
-const needsRepin = (
-  entry: ReplaySetEntry,
+const repinsOf = (
+  set: ReplaySet,
   references: ReadonlyMap<string, AcceptedReference>,
   unresolved: ReadonlySet<string>,
-): boolean => {
-  const fresh = references.get(entry.runId.value);
+): ReadonlySet<string> =>
+  new Set(
+    set.entries
+      .filter((entry) => {
+        const fresh = references.get(entry.runId.value);
 
-  return (
-    unresolved.has(entry.runId.value) ||
-    (fresh !== undefined && entry.reference.isOutdatedBy(fresh))
+        return (
+          unresolved.has(entry.runId.value) ||
+          (fresh !== undefined && entry.reference.isOutdatedBy(fresh))
+        );
+      })
+      .map((entry) => entry.runId.value),
   );
-};
 
 export const refreshOf = (
   set: ReplaySet,
@@ -106,19 +109,20 @@ export const refreshOf = (
   at: Date,
   taskCaused: ReadonlySet<string> = new Set(),
 ): ReplaySetChanges => {
+  const repins = repinsOf(set, references, unresolved);
   const retired = [...set.entries]
     .filter(
       (each) =>
         isTooOld(each.endedAt, at) ||
         taskCaused.has(each.taskId.value) ||
         !references.has(each.runId.value) ||
-        needsRepin(each, references, unresolved),
+        repins.has(each.runId.value),
     )
     .sort((one, other) => one.endedAt.getTime() - other.endedAt.getTime());
   const repinned = retired
     .filter(
       (each) =>
-        needsRepin(each, references, unresolved) &&
+        repins.has(each.runId.value) &&
         references.has(each.runId.value) &&
         !isTooOld(each.endedAt, at) &&
         !taskCaused.has(each.taskId.value),
