@@ -74,7 +74,7 @@ export const seenOf = (pattern: Pattern): string =>
 
 const DETECTORS: Record<UsageDetector, string> = {
   'cost-outlier': 'Cost outlier',
-  'unused-skill': 'Unused skill',
+  'unused-skill': 'Unused skill or tool',
   'context-pressure': 'Context pressure',
   'hand-off-bounce': 'Hand-off bounce',
   'checks-after-hand-over': 'Checks fail after hand-over',

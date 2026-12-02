@@ -160,6 +160,21 @@ describe('PatternReview', () => {
     expect(screen.getByText('Caught by the new check')).toBeInTheDocument();
   });
 
+  it('names the unused skill or tool detector so that it fits a pattern about a tool', () => {
+    showing(
+      usage({
+        key: 'usage:unused-skill:station_build:tool:checks',
+        summary:
+          'Implementation had the tool checks on 60 runs in a row, and none of them called it',
+        detector: 'unused-skill',
+      }),
+    );
+
+    expect(
+      screen.getByText('Unused skill or tool in the runs'),
+    ).toBeInTheDocument();
+  });
+
   it('shows what the runs of a usage pattern show, and its costliest runs', () => {
     showing(usage());
 
