@@ -248,11 +248,18 @@ describe('NewChatComposer', () => {
     );
   });
 
-  it('locks the message while there is no harness to talk to', () => {
+  it('takes typing while there is no harness to talk to yet, and holds the send', async () => {
     harnesses.mockReturnValue([]);
     showing();
 
-    expect(box()).toHaveAttribute('contenteditable', 'false');
+    expect(box()).toHaveAttribute('contenteditable', 'true');
+
+    await write(box(), 'Plan the retries');
+    await pressEnter(box());
+
+    expect(textOf(box())).toBe('Plan the retries');
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    expect(started).not.toHaveBeenCalled();
   });
 
   it('puts a file it was given inline where the cursor is, and an image above the text', async () => {
