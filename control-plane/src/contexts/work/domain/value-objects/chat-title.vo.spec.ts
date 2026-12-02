@@ -1,0 +1,45 @@
+import { InvalidChatMessageError } from '@work/domain/exceptions/invalid-chat-message.error';
+import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
+import { describe, expect, it } from 'vitest';
+
+const LONG =
+  'Plan the next milestone for qa-tidepool: maintenance on the existing code, no new features this time';
+
+describe('ChatTitle', () => {
+  it('keeps a short title whole', () => {
+    expect(ChatTitle.of('  Plan how retries back off.  ').value).toBe(
+      'Plan how retries back off.',
+    );
+  });
+
+  it('cuts a long title after its last whole word, with an ellipsis', () => {
+    const title = ChatTitle.of(LONG).value;
+
+    expect(title).toBe(
+      'Plan the next milestone for qa-tidepool: maintenance on the existing code, no…',
+    );
+    expect(Array.from(title).length).toBeLessThanOrEqual(80);
+  });
+
+  it('cuts a title with no space to break at, with an ellipsis', () => {
+    const title = ChatTitle.of('x'.repeat(120)).value;
+
+    expect(title).toBe(`${'x'.repeat(79)}…`);
+  });
+
+  it('stays the same when read back', () => {
+    const title = ChatTitle.of(LONG);
+
+    expect(ChatTitle.of(title.value).equals(title)).toBe(true);
+  });
+
+  it('takes the first line of what opened the chat', () => {
+    expect(
+      ChatTitle.openedWith('\n\nWhy do retries pile up?\nMore.').value,
+    ).toBe('Why do retries pile up?');
+  });
+
+  it('refuses an empty title', () => {
+    expect(() => ChatTitle.of('   ')).toThrow(InvalidChatMessageError);
+  });
+});
