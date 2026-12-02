@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react';
-import { Fragment, type ReactElement, use } from 'react';
+import { Fragment, type ReactElement, type ReactNode, use } from 'react';
 import { Link } from 'react-router';
 
 import { InitialAvatar } from '@/components/shared/avatar/InitialAvatar';
@@ -24,6 +24,38 @@ const fitOf = (label: string, parent: boolean) => {
 
   return label.length <= SHORT_LABEL ? 'shrink-0' : 'min-w-12 shrink-[10000]';
 };
+
+type CrumbLinkProps = {
+  to: string;
+  label: string;
+  className: string;
+  heading: boolean;
+  children: ReactNode;
+};
+
+/** A linked current crumb (as on an error page) is still the page's H1. */
+function CrumbLink({
+  to,
+  label,
+  className,
+  heading,
+  children,
+}: CrumbLinkProps) {
+  const link = (
+    <Link
+      to={to}
+      title={label}
+      className={cn(
+        className,
+        '-mx-1.5 rounded-md px-1.5 py-0.5 outline-none transition-colors hover:bg-accent',
+      )}
+    >
+      {children}
+    </Link>
+  );
+
+  return heading ? <h1 className={className}>{link}</h1> : link;
+}
 
 type BreadcrumbsProps = {
   segments: readonly BreadcrumbSegment[];
@@ -76,16 +108,14 @@ export function Breadcrumbs({
         )}
 
         {nonEmpty(to) ? (
-          <Link
+          <CrumbLink
             to={to}
-            title={label}
-            className={cn(
-              crumb,
-              '-mx-1.5 rounded-md px-1.5 py-0.5 outline-none transition-colors hover:bg-accent',
-            )}
+            label={label}
+            className={crumb}
+            heading={heading && index === last}
           >
             {content}
-          </Link>
+          </CrumbLink>
         ) : heading && index === last ? (
           <h1 title={label} className={crumb}>
             {content}

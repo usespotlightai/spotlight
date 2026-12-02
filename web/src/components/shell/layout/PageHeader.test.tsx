@@ -70,6 +70,26 @@ describe('PageHeader', () => {
     );
   });
 
+  it('keeps a linked current crumb as the H1', () => {
+    render(
+      <MemoryRouter>
+        <PageHeader
+          title={
+            <Breadcrumbs
+              namesTab={false}
+              segments={[{ label: 'Inbox', to: '/w/acme/inbox' }]}
+            />
+          }
+        />
+      </MemoryRouter>,
+    );
+
+    const heading = screen.getByRole('heading', { level: 1, name: 'Inbox' });
+    expect(heading).toContainElement(
+      screen.getByRole('link', { name: 'Inbox' }),
+    );
+  });
+
   it('keeps every crumb out of the headings where the page names itself', () => {
     render(
       <MemoryRouter>
