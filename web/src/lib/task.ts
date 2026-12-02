@@ -23,6 +23,20 @@ export const taskPath = (
   taskId: string,
 ): string => `${teamPath(slug, teamId)}/tasks/${taskId}`;
 
+export const taskUrl = (
+  origin: string,
+  slug: string | undefined,
+  teamId: string | undefined,
+  taskId: string,
+  currentPath: string,
+): string =>
+  new URL(
+    nonEmpty(slug) && nonEmpty(teamId)
+      ? taskPath(slug, teamId, taskId)
+      : currentPath,
+    origin,
+  ).href;
+
 export const taskTracePath = (
   slug: string,
   teamId: string,

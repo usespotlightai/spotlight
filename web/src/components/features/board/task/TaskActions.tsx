@@ -1,4 +1,4 @@
-import { MoreHorizontal, RotateCcw, Trash } from 'lucide-react';
+import { Link, MoreHorizontal, RotateCcw, Trash } from 'lucide-react';
 import { useState } from 'react';
 
 import { StartOverDialog } from '@/components/features/runs/StartOverDialog';
@@ -16,9 +16,11 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useCommands } from '@/hooks/useCommands';
+import { copyLink } from '@/lib/copy-link';
 
 type StartsOver = {
   teamId: string;
@@ -28,6 +30,7 @@ type StartsOver = {
 
 type TaskActionsProps = {
   title: string;
+  href: string;
   running: boolean;
   startsOver?: StartsOver | null;
   onDelete: () => void;
@@ -35,6 +38,7 @@ type TaskActionsProps = {
 
 export function TaskActions({
   title,
+  href,
   running,
   startsOver = null,
   onDelete,
@@ -54,6 +58,11 @@ export function TaskActions({
         </DropdownMenuTrigger>
 
         <DropdownMenuContent align="start" sideOffset={6} className="min-w-44">
+          <DropdownMenuItem closeOnClick onClick={() => void copyLink(href)}>
+            <Link className="size-3.5" aria-hidden />
+            Copy link
+          </DropdownMenuItem>
+
           {startsOver && (
             <DropdownMenuItem
               closeOnClick
@@ -63,7 +72,14 @@ export function TaskActions({
               Start over
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem closeOnClick onClick={() => setConfirming(true)}>
+
+          <DropdownMenuSeparator />
+
+          <DropdownMenuItem
+            closeOnClick
+            variant="destructive"
+            onClick={() => setConfirming(true)}
+          >
             <Trash className="size-3.5" aria-hidden />
             Delete task
             <ShortcutKeys id="task.delete" plain className="ml-auto pl-4" />
