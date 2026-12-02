@@ -14,12 +14,17 @@ import { reviewedHandOverOf } from '@maintenance/domain/services/agent-review';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
+import {
+  revertKeyOf,
+  revertTextOf,
+} from '@maintenance/domain/value-objects/correction-revert';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -62,6 +67,8 @@ export interface PullRequestRevert {
   readonly pullRequest: string;
   readonly repository: string;
   readonly revertedBy: string;
+  // Why, as the description of the revert says, when it says more than what it reverts.
+  readonly reason: string | null;
   readonly at: Date;
 }
 
@@ -245,10 +252,15 @@ export class RecordCorrections {
       return;
     }
 
+    const said = {
+      by: PullRequestUrl.of(revert.revertedBy),
+      reason: revert.reason,
+    };
+
     await this.recorded(task, {
       source: 'revert',
-      key: `revert:${revert.revertedBy}`,
-      text: `The change was reverted by ${revert.revertedBy}`,
+      key: revertKeyOf(said.by),
+      text: revertTextOf(said),
       place: CorrectionPlace.of({
         repository: Repository.of(revert.repository),
       }),

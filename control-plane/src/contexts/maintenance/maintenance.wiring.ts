@@ -529,6 +529,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: FollowThrough,
     inject: [
       PATTERNS,
+      CORRECTIONS,
       RecordCorrections,
       WORK,
       ROUTES,
@@ -538,6 +539,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     ],
     useFactory: (
       patterns: PatternRepository,
+      corrections: CorrectionRepository,
       recording: RecordCorrections,
       work: WorkPort,
       routes: RoutesPort,
@@ -547,6 +549,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     ) =>
       new FollowThrough(
         patterns,
+        corrections,
         recording,
         work,
         routes,

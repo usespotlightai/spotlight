@@ -30,6 +30,7 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -188,6 +189,14 @@ const patternOf = (row: Row, members: readonly MemberRow[]): Pattern =>
             mergedAt: row.configFixMergedAt,
             unappliedAt: row.configFixUnappliedAt,
           },
+    fixRevert:
+      row.fixRevertedAt !== null && nonEmpty(row.fixRevertedBy)
+        ? {
+            at: row.fixRevertedAt,
+            by: PullRequestUrl.of(row.fixRevertedBy),
+            reason: row.fixRevertReason,
+          }
+        : null,
     dismissal:
       row.dismissedAt && row.dismissedUntil
         ? {
@@ -269,6 +278,9 @@ const columnsOf = (written: Pattern) => {
     searchEndReason: written.searchEnd?.reason ?? null,
     configFixMergedAt: written.configFix?.mergedAt ?? null,
     configFixUnappliedAt: written.configFix?.unappliedAt ?? null,
+    fixRevertedAt: written.fixRevert?.at ?? null,
+    fixRevertedBy: written.fixRevert?.by.value ?? null,
+    fixRevertReason: written.fixRevert?.reason ?? null,
     dismissedBy: written.dismissal?.by?.value ?? null,
     dismissedAt: written.dismissal?.at ?? null,
     dismissedUntil: written.dismissal?.until ?? null,

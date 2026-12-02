@@ -15012,6 +15012,36 @@
           "unappliedAt"
         ]
       },
+      "PatternFixRevertResponseDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "example": "2026-12-02T03:34:50.000Z"
+          },
+          "pullRequest": {
+            "type": "string",
+            "example": "https://github.com/acme/api/pull/162",
+            "description": "The pull request that reverted the fix"
+          },
+          "number": {
+            "type": "number",
+            "nullable": true,
+            "example": 162
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why, as the description of the revert says, when it says more than what it reverts"
+          }
+        },
+        "required": [
+          "at",
+          "pullRequest",
+          "number",
+          "reason"
+        ]
+      },
       "PatternRouteKind": {
         "type": "string",
         "enum": [
@@ -15225,6 +15255,16 @@
               }
             ]
           },
+          "fixRevert": {
+            "nullable": true,
+            "description": "When and how a person reverted the merged fix of the task the pattern was filed to, while the pattern waits for the team",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternFixRevertResponseDto"
+              }
+            ]
+          },
           "dismissedUntil": {
             "type": "string",
             "nullable": true
@@ -15291,6 +15331,7 @@
           "fixingSince",
           "searchEnd",
           "configFix",
+          "fixRevert",
           "dismissedUntil",
           "route",
           "filesTo",
@@ -15699,6 +15740,16 @@
               }
             ]
           },
+          "fixRevert": {
+            "nullable": true,
+            "description": "When and how a person reverted the merged fix of the task the pattern was filed to, while the pattern waits for the team",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternFixRevertResponseDto"
+              }
+            ]
+          },
           "dismissedUntil": {
             "type": "string",
             "nullable": true
@@ -15773,6 +15824,7 @@
           "fixingSince",
           "searchEnd",
           "configFix",
+          "fixRevert",
           "dismissedUntil",
           "route",
           "filesTo",

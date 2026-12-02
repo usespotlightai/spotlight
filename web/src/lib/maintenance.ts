@@ -204,13 +204,18 @@ const FILE_LABELS: Record<Pattern['filesTo'], string> = {
   'memory-change': 'Propose retiring the memory',
 };
 
-export const fileLabelOf = (pattern: Pattern): string =>
-  searchEndedOf(pattern) === null
+export const fileLabelOf = (pattern: Pattern): string => {
+  if (searchEndedOf(pattern) !== null) {
+    return 'Search the station again';
+  }
+
+  return fixRevertedOf(pattern) === null
     ? FILE_LABELS[pattern.filesTo]
-    : 'Search the station again';
+    : 'File a new task';
+};
 
 // Why the last station search of a waiting pattern ended without a config change, or null. Searching again with nothing changed is likely to end the same way.
-const searchEndedOf = (pattern: Pattern): string | null =>
+export const searchEndedOf = (pattern: Pattern): string | null =>
   pattern.state === 'surfaced' && pattern.searchEnd !== null
     ? `The last search of the station ended without a config change: ${pattern.searchEnd.reason} Change the station config by hand, or dismiss the pattern.`
     : null;
@@ -226,9 +231,25 @@ export const configFixUnappliedOf = (pattern: Pattern): string | null => {
     : null;
 };
 
-// Why a waiting pattern is back with no change to the station: its last search ended without one, or its merged fix did not reach the runs. Or null.
-export const backWithoutChangeOf = (pattern: Pattern): string | null =>
-  searchEndedOf(pattern) ?? configFixUnappliedOf(pattern);
+export type FixRevert = NonNullable<Pattern['fixRevert']>;
+
+// How a person reverted the merged fix of a waiting pattern's task, or null. The fix failed, so the team decides what to do now.
+export const fixRevertedOf = (pattern: Pattern): FixRevert | null =>
+  pattern.state === 'surfaced' ? pattern.fixRevert : null;
+
+// The words around the revert of a pattern's fix: "The fix was reverted in #162. The reason: …"
+export const fixRevertWordsOf = (
+  revert: FixRevert,
+): { lead: string; tail: string } => ({
+  lead: 'The fix was reverted in',
+  tail: `${revert.reason === null ? 'The revert does not say why.' : `The reason: ${revert.reason}`} File a new task, or dismiss the pattern.`,
+});
+
+// The last search or fix of a waiting pattern failed, or its merged fix did not reach the runs: filing it the same way again is likely to fail the same way, so the team decides first.
+export const failedFixOf = (pattern: Pattern): boolean =>
+  searchEndedOf(pattern) !== null ||
+  fixRevertedOf(pattern) !== null ||
+  configFixUnappliedOf(pattern) !== null;
 
 export const waitsForTeam = (pattern: Pattern): boolean =>
   pattern.state === 'surfaced';

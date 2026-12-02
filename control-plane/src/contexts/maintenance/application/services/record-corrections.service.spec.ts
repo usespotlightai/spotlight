@@ -16,6 +16,7 @@ import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -143,6 +144,35 @@ describe('recording review feedback as corrections', () => {
     expect(added.map((each) => [each.source, each.key, each.text])).toEqual([
       ['review-comment', 'comment:300', COMMENT.body],
     ]);
+  });
+
+  it('records a revert of the task’s change with the reason the revert gives, so the grouper can judge it', async () => {
+    const { service, added } = recording();
+    const revert = {
+      workspaceId: WORKSPACE,
+      pullRequest: PULL_REQUEST,
+      repository: 'acme/api',
+      revertedBy: 'https://github.com/acme/api/pull/9',
+      at: AT,
+    };
+
+    await service.reverted({
+      ...revert,
+      reason: 'It hides slow tests instead of fixing them.',
+    });
+    await service.reverted({ ...revert, reason: null });
+
+    expect(added.map((each) => [each.source, each.key, each.text])).toEqual([
+      [
+        'revert',
+        'revert:https://github.com/acme/api/pull/9',
+        'The change was reverted by https://github.com/acme/api/pull/9. The reason: It hides slow tests instead of fixing them.',
+      ],
+    ]);
+    expect(added[0]?.revert).toEqual({
+      by: PullRequestUrl.of('https://github.com/acme/api/pull/9'),
+      reason: 'It hides slow tests instead of fixing them.',
+    });
   });
 
   it('records the body of a submitted review', async () => {

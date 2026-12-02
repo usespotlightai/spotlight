@@ -51,6 +51,13 @@ export interface PatternConfigFixDto {
   readonly unappliedAt: string | null;
 }
 
+export interface PatternFixRevertDto {
+  readonly at: string;
+  readonly pullRequest: string;
+  readonly number: number | null;
+  readonly reason: string | null;
+}
+
 // A pattern a search found: enough to name it and open it.
 export interface PatternMatchDto {
   readonly id: string;
@@ -76,6 +83,7 @@ interface PatternBaseDto {
   readonly fixingSince: string | null;
   readonly searchEnd: PatternSearchEndDto | null;
   readonly configFix: PatternConfigFixDto | null;
+  readonly fixRevert: PatternFixRevertDto | null;
   readonly dismissedUntil: string | null;
   readonly route: PatternRouteDto | null;
   readonly filesTo: PatternRouteKind;

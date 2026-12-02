@@ -204,7 +204,7 @@ export class PullRequestSync {
           return;
         }
 
-        const reverted = target.recordRevert(revert);
+        const reverted = target.recordRevert(revert, event.reason);
 
         if (reverted !== target) {
           await this.pullRequests.save(reverted);

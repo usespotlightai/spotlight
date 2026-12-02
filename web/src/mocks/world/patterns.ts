@@ -17,6 +17,8 @@ export const PATTERN_ID = 'pattern_null_check';
 
 export const FIXING_PATTERN_ID = 'pattern_retry_after';
 
+export const REVERTED_PATTERN_ID = 'pattern_test_timeout';
+
 export const USAGE_PATTERN_ID = 'pattern_build_cost';
 
 const UNUSED_SKILL_PATTERN_ID = 'pattern_build_unused_skill';
@@ -76,6 +78,7 @@ const pattern = (
   fixingSince: null,
   searchEnd: null,
   configFix: null,
+  fixRevert: null,
   dismissedUntil: null,
   route: null,
   filesTo: FILES_TO[over.type],
@@ -110,6 +113,7 @@ const usagePattern = (
   fixingSince: null,
   searchEnd: null,
   configFix: null,
+  fixRevert: null,
   dismissedUntil: null,
   route: null,
   filesTo: 'search',
@@ -172,6 +176,42 @@ const seed = (): Record<string, PatternRecord> => ({
         source: 'message',
         text: 'Same as last time: the retry count is optional.',
         at: hoursAgo(5),
+      }),
+    ],
+  },
+  [REVERTED_PATTERN_ID]: {
+    pattern: pattern({
+      id: REVERTED_PATTERN_ID,
+      key: 'tests-time-out-under-load',
+      summary: 'Integration tests time out under load',
+      type: 'codebase',
+      state: 'surfaced',
+      seen: 4,
+      tasks: 2,
+      surfacedAt: hoursAgo(3),
+      fixRevert: {
+        at: hoursAgo(3),
+        pullRequest: 'https://github.com/acme/api/pull/162',
+        number: 162,
+        reason:
+          'Raising the default timeout to 30 s for every test hides slow tests instead of fixing them. The two slow tests already have their own timeouts.',
+      },
+    }),
+    corrections: [
+      correction({
+        id: 'correction_timeout_1',
+        taskId: 'task_checkout',
+        source: 'review-comment',
+        text: 'This integration test times out at the 5 s default under load.',
+        repository: 'acme/api',
+        at: daysAgo(4),
+      }),
+      correction({
+        id: 'correction_timeout_2',
+        taskId: 'task_rate_limits',
+        source: 'message',
+        text: 'The rate limit test timed out again on CI.',
+        at: daysAgo(2),
       }),
     ],
   },

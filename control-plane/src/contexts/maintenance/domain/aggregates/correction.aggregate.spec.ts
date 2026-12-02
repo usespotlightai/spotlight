@@ -1,4 +1,7 @@
-import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
+import {
+  Correction,
+  lastRevertOf,
+} from '@maintenance/domain/aggregates/correction.aggregate';
 import { InvalidCorrectionError } from '@maintenance/domain/exceptions/invalid-correction.error';
 import {
   NOT_A_PATTERN,
@@ -6,7 +9,12 @@ import {
 } from '@maintenance/domain/value-objects/correction-classification.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
+import {
+  revertKeyOf,
+  revertTextOf,
+} from '@maintenance/domain/value-objects/correction-revert';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -41,6 +49,55 @@ const noted = (over: Partial<Parameters<typeof Correction.noted>[0]> = {}) =>
 const REPOSITORY = Repository.of('acme/api');
 
 describe('a correction', () => {
+  it('says which pull request reverted the task’s change, and why, when it records a revert', () => {
+    const by = PullRequestUrl.of('https://github.com/acme/api/pull/162');
+    const reverted = (
+      reason: string | null,
+      text = revertTextOf({ by, reason }),
+    ) =>
+      noted({
+        source: 'revert',
+        key: revertKeyOf(by),
+        text,
+        notePosition: null,
+        author: null,
+      }).revert;
+
+    expect(reverted('It hides slow tests.\n\nSee #135.')).toEqual({
+      by,
+      reason: 'It hides slow tests.\n\nSee #135.',
+    });
+    expect(reverted(null)).toEqual({ by, reason: null });
+    expect(
+      reverted(
+        null,
+        'The change was reverted by https://github.com/acme/api/pull/162',
+      ),
+    ).toEqual({ by, reason: null });
+    expect(noted().revert).toBeNull();
+  });
+
+  it('finds the last revert among the corrections of a task', () => {
+    const revertBy = (number: number, at: Date) =>
+      noted({
+        source: 'revert',
+        key: revertKeyOf(
+          PullRequestUrl.of(`https://github.com/acme/api/pull/${number}`),
+        ),
+        text: null,
+        notePosition: null,
+        author: null,
+        at,
+      });
+    const later = new Date(NOW.getTime() + 60_000);
+
+    expect(
+      lastRevertOf([revertBy(162, later), noted(), revertBy(150, NOW)])?.by
+        .value,
+    ).toBe('https://github.com/acme/api/pull/162');
+    expect(lastRevertOf([noted()])).toBeNull();
+  });
+
   it('says something when it comes from a person’s words', () => {
     expect(() => noted({ text: '   ' })).toThrow(InvalidCorrectionError);
     expect(() =>

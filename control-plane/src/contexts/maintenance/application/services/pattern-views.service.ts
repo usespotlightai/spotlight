@@ -301,6 +301,14 @@ export class PatternViews {
             unappliedAt: iso(pattern.configFix.unappliedAt),
           }
         : null,
+      fixRevert: pattern.fixRevert
+        ? {
+            at: pattern.fixRevert.at.toISOString(),
+            pullRequest: pattern.fixRevert.by.value,
+            number: pattern.fixRevert.by.number,
+            reason: pattern.fixRevert.reason,
+          }
+        : null,
       dismissedUntil: iso(pattern.dismissal?.until ?? null),
       route: route
         ? {

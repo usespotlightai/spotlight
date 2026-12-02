@@ -1,3 +1,4 @@
+import { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
 import { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
@@ -37,6 +38,7 @@ import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -93,6 +95,13 @@ export interface PatternSearchEnd {
 export interface PatternConfigFix {
   readonly mergedAt: Date;
   readonly unappliedAt: Date | null;
+}
+
+// A person reverted the merged fix of the task the pattern was filed to: when, by which pull request, and why when the revert says. Kept while the pattern waits for the team.
+export interface PatternFixRevert {
+  readonly at: Date;
+  readonly by: PullRequestUrl;
+  readonly reason: string | null;
 }
 
 export interface PatternHistory {
@@ -164,6 +173,7 @@ interface PatternFields {
   readonly searchClaimedAt: Date | null;
   readonly searchEnd: PatternSearchEnd | null;
   readonly configFix: PatternConfigFix | null;
+  readonly fixRevert: PatternFixRevert | null;
   readonly dismissal: PatternDismissal | null;
   readonly history: PatternHistory;
   readonly version: number;
@@ -450,6 +460,7 @@ export class Pattern extends EventRecorder {
       searchClaimedAt: null,
       searchEnd: null,
       configFix: null,
+      fixRevert: null,
       dismissal: null,
       history: NO_HISTORY,
       version: 0,
@@ -508,6 +519,16 @@ export class Pattern extends EventRecorder {
     ) {
       throw inconsistent(
         'checks a config fix while it is not fixing by a task, or keeps an unapplied one while it does not wait for the team',
+      );
+    }
+
+    if (
+      fields.fixRevert !== null &&
+      (fields.state !== 'surfaced' ||
+        routeKindOf(fields.type, fields.evidence) !== 'task')
+    ) {
+      throw inconsistent(
+        'keeps how its fix was reverted while it does not wait for the team, or does not go to a task',
       );
     }
 
@@ -617,6 +638,19 @@ export class Pattern extends EventRecorder {
       this.s.state === 'fixing' &&
       this.s.configFix !== null &&
       this.s.configFix.unappliedAt === null
+    );
+  }
+
+  get fixRevert(): PatternFixRevert | null {
+    return this.s.fixRevert;
+  }
+
+  // A line that files patterns itself files this one while it waits for the team, unless a person reverted its last fix: then the team decides.
+  get filesAutomatically(): boolean {
+    return (
+      this.s.type === 'codebase' &&
+      this.s.state === 'surfaced' &&
+      this.s.fixRevert === null
     );
   }
 
@@ -1094,6 +1128,46 @@ export class Pattern extends EventRecorder {
     }
   }
 
+  // A person reverted the merged fix of the task the pattern was filed to, so the fix failed: the pattern waits for the team again, and the filing counts as closed, not merged.
+  fixReverted(
+    revert: { by: PullRequestUrl; reason: string | null },
+    now: Date,
+  ): Pattern {
+    const { state, route, history } = this.s;
+
+    if (
+      route?.kind !== 'task' ||
+      (state !== 'filed' && state !== 'fixing' && state !== 'resolved')
+    ) {
+      return this;
+    }
+
+    const told = revert.reason?.trim();
+    const reason = nonEmpty(told) ? told : null;
+    const counted =
+      state === 'filed' || history.merged === 0
+        ? { ...history, closed: history.closed + 1 }
+        : {
+            ...history,
+            merged: history.merged - 1,
+            closed: history.closed + 1,
+          };
+    const waiting = this.with({ history: counted })
+      .surfaced(now)
+      .with({ fixRevert: { at: now, by: revert.by, reason } });
+    waiting.record(
+      new PatternFixReverted(
+        this.s.id,
+        this.s.workspaceId,
+        this.s.teamId,
+        revert.by,
+        reason,
+        now,
+      ),
+    );
+    return waiting;
+  }
+
   abandoned(now: Date): Pattern {
     if (this.s.state !== 'filed') {
       return this;
@@ -1381,6 +1455,7 @@ export class Pattern extends EventRecorder {
         merged.state === 'surfaced' ? merged.searchClaimedAt : null,
       searchEnd: merged.state === 'surfaced' ? merged.searchEnd : null,
       configFix: configFixKept(merged),
+      fixRevert: merged.state === 'surfaced' ? merged.fixRevert : null,
       evidence: settlingKept(merged),
     });
     next.inheritEvents(this);

@@ -4,6 +4,7 @@ import type { EraseMaintenance } from '@maintenance/application/services/erase-m
 import type { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import type { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import type { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import type { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
 import type { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import type { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
@@ -237,7 +238,24 @@ export const maintenanceSubscribers = (
         pullRequest: event.pullRequest,
         repository: event.repository,
         revertedBy: event.revertedBy,
+        reason: event.revertedBecause,
         at: new Date(event.updatedAt),
+      });
+    },
+  ),
+  subscribing<PullRequestUpdatedIntegrationEvent>(
+    'maintenance.follow-through-on-reverted-pull-request',
+    [PULL_REQUEST_UPDATED],
+    async (event) => {
+      if (!nonEmpty(event.revertedBy)) {
+        return;
+      }
+
+      await following.reverted({
+        workspaceId: WorkspaceId.of(event.workspaceId),
+        pullRequest: event.pullRequest,
+        revertedBy: event.revertedBy,
+        reason: event.revertedBecause,
       });
     },
   ),
@@ -275,6 +293,11 @@ export const maintenanceSubscribers = (
     'maintenance.notify-ended-pattern-search',
     ['pattern.search-ended'],
     (event) => reactions.onSearchEnded(event),
+  ),
+  subscribing<PatternFixReverted>(
+    'maintenance.notify-reverted-pattern-fix',
+    ['pattern.fix-reverted'],
+    (event) => reactions.onFixReverted(event),
   ),
   subscribing<PatternSettled>(
     'maintenance.resolve-settled-pattern-notice',

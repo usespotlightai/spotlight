@@ -61,6 +61,7 @@ export function NoticeCard({ slug, notice }: NoticeCardProps) {
           teamId={patternTeamId}
           patternId={patternId}
           link={{ to: noticeLinkPath(slug, notice), label: notice.linkLabel }}
+          externalLink={notice.externalLink}
         />
       ) : (
         <NoticeLinks slug={slug} notice={notice} />
