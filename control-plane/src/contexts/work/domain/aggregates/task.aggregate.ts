@@ -52,6 +52,7 @@ import { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
 import { TaskRunEnded } from '@work/domain/events/task-run-ended.event';
 import { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
+import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
 import { AssignedToAnotherPersonError } from '@work/domain/exceptions/assigned-to-another-person.error';
 import { DraftAlreadySentError } from '@work/domain/exceptions/draft-already-sent.error';
@@ -1040,6 +1041,49 @@ export class Task extends EventRecorder {
           task: this.moveTo(line, to, rank, newNote, handMove, turnHeads),
           moved: true,
         };
+  }
+
+  get startsOver(): boolean {
+    return (
+      !this.finished &&
+      !this.onHold &&
+      !this.blocked &&
+      (this.currentRunId !== null || this.session !== null)
+    );
+  }
+
+  startOver(line: LineMap, newNote: NewNote): Task {
+    const station = Task.stationOn(line, this.stationId);
+
+    if (!station.harness) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} is at ${station.name.value}, where no agent runs. There is no run to start over.`,
+      );
+    }
+
+    this.assertNotOnHold('start its run over');
+
+    if (!this.startsOver) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} has no run to start over. It is finished, blocked, or its next run starts fresh already.`,
+      );
+    }
+
+    const started = this.with({
+      currentRunId: null,
+      session: null,
+      claimedBy: null,
+      runNotStarted: null,
+      ...this.appendNote(newNote, 'passed'),
+      revision: this.revision.next(),
+    })
+      .acknowledgeNotesAt(newNote.at)
+      .detachRun(this.currentRunId);
+
+    // The task's open sandbox would take its next run, in the image it was opened with.
+    started.record(new TaskStartedOver(this.id, this.workspaceId));
+
+    return started;
   }
 
   assignedOnOpening(candidates: OpeningCandidates, members: TeamMembers): Task {

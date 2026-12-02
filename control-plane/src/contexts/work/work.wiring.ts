@@ -68,6 +68,7 @@ import { publicUrlOf } from '@platform/config/env';
 import type { Env } from '@platform/config/env.schema';
 import { bindCommandHandler } from '@platform/cqrs/bind-command-handler';
 import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
+import { EventProjections } from '@platform/events/event-projections';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import { IntegrationEventMappers } from '@platform/events/integration-event-mappers';
 import { PayloadTypes } from '@platform/events/payload-types';
@@ -234,6 +235,7 @@ import { SendChatMessageHandler } from '@work/application/commands/handlers/send
 import { SendMessageHandler } from '@work/application/commands/handlers/send-message.handler';
 import { SendTaskMessageHandler } from '@work/application/commands/handlers/send-task-message.handler';
 import { StartChatHandler } from '@work/application/commands/handlers/start-chat.handler';
+import { StartTaskOverHandler } from '@work/application/commands/handlers/start-task-over.handler';
 import { StartTaskRunHandler } from '@work/application/commands/handlers/start-task-run.handler';
 import { StopChatHandler } from '@work/application/commands/handlers/stop-chat.handler';
 import { StopRunHandler } from '@work/application/commands/handlers/stop-run.handler';
@@ -252,6 +254,7 @@ import { ResolveNoticeCommand } from '@work/application/commands/resolve-notice.
 import { ResumeLineCommand } from '@work/application/commands/resume-line.command';
 import { SendMessageCommand } from '@work/application/commands/send-message.command';
 import { SendTaskMessageCommand } from '@work/application/commands/send-task-message.command';
+import { StartTaskOverCommand } from '@work/application/commands/start-task-over.command';
 import { StartTaskRunCommand } from '@work/application/commands/start-task-run.command';
 import { StopRunCommand } from '@work/application/commands/stop-run.command';
 import { UseToolCommand } from '@work/application/commands/use-tool.command';
@@ -740,6 +743,7 @@ import { S3Readiness } from '@work/infrastructure/storage/s3-readiness';
 import { HashedTraceParent } from '@work/infrastructure/tracing/hashed-trace-parent';
 import { TaskDraftCollab } from '@work/presentation/collab/task-draft.collab';
 import { workStationSubscribers } from '@work/presentation/events/work-stations.subscribers';
+import { workProjections } from '@work/presentation/events/work.projections';
 import { workSubscribers } from '@work/presentation/events/work.subscribers';
 import { AttachmentController } from '@work/presentation/http/controllers/attachment.controller';
 import { ChatController } from '@work/presentation/http/controllers/chat.controller';
@@ -2138,6 +2142,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       IntegrationEventMappers,
       ChangeNotices,
       EventSubscribers,
+      EventProjections,
       ID_GENERATOR,
       CLOCK,
       CreateTaskFromProposal,
@@ -2177,6 +2182,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       mappers: IntegrationEventMappers,
       changeNotices: ChangeNotices,
       subscribers: EventSubscribers,
+      projections: EventProjections,
       ids: IdGeneratorPort,
       clock: ClockPort,
       acceptances: CreateTaskFromProposal,
@@ -2214,6 +2220,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       types.register('work', WORK_PAYLOAD_TYPES);
       mappers.register(WORK_EVENT_MAPPERS);
       changeNotices.register(WORK_CHANGE_NOTICES);
+      const taskSandbox = new RetireTaskSandbox(tasks, retirement);
+      projections.register(workProjections(taskSandbox));
       subscribers.register([
         ...workSubscribers({
           handOver: new HandOver(tasks, lines, routing, journals, readings),
@@ -2280,7 +2288,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
           ),
           deletedTaskProposals: new DeleteTaskProposals(proposalSets),
           taskDraft: new DeleteTaskDraft(draftStates),
-          taskSandbox: new RetireTaskSandbox(tasks, retirement),
+          taskSandbox,
           chatSandbox: new RetireChatSandbox(chats, retirement),
           toolUsedHooks,
           notices,
@@ -2906,6 +2914,14 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     LineLoader,
     DispatchTask,
     TRANSACTION,
+  ]),
+
+  ...bindCommandHandler(StartTaskOverCommand, StartTaskOverHandler, [
+    TASK_REPOSITORY,
+    LineLoader,
+    DispatchTask,
+    TRANSACTION,
+    CLOCK,
   ]),
 
   ...bindCommandHandler(StopRunCommand, StopRunHandler, [

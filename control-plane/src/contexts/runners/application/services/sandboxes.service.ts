@@ -280,6 +280,19 @@ export class Sandboxes
     }
   }
 
+  async replace(workspaceId: string, key: string): Promise<void> {
+    const open = await this.sandboxes.openFor(
+      WorkspaceId.of(workspaceId),
+      SandboxKey.of(key),
+    );
+
+    if (open) {
+      await reviseSandbox(this.sandboxes, open, (sandbox) =>
+        sandbox.replacedForRun(),
+      );
+    }
+  }
+
   async open(
     workspaceId: string,
     key: string,
