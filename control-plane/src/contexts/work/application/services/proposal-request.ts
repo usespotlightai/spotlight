@@ -15,7 +15,7 @@ import { TaskDescription } from '@work/domain/value-objects/task-description.vo'
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import type { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 
-const PROPOSAL_NUMBER = /^\d+$/;
+const PROPOSAL_NUMBER = /^#?\d+$/;
 
 export interface ProposalRequest {
   readonly named: { readonly line: string; readonly station: string };
@@ -30,28 +30,38 @@ export interface ProposalRequest {
 
 export interface ProposalAnswer {
   readonly number: number;
+  readonly blockedBy: readonly number[];
+  readonly replaced: readonly number[];
   readonly blockedByTasks: readonly TaskId[];
   readonly next: string;
 }
 
 const proposalNumber = (tool: Tool, name: string, each: string): number => {
-  const number = Number(each);
+  const number = Number(each.replace(/^#/, ''));
 
   if (!Number.isInteger(number) || number < 1) {
     throw new InvalidToolInputError(
       tool.value,
-      `${name} takes proposal numbers, not "${each}"`,
+      `${name} takes proposal numbers, not "${each}". Write --${name} 2 for one, and --${name} 2,3 or --${name} 2 --${name} 3 for more`,
     );
   }
 
   return number;
 };
 
+// Each value of a list on the command line, where one may hold several apart by commas, as in 2,3.
+const listed = (inputs: ToolInputs, name: string): readonly string[] =>
+  inputs
+    .texts(name)
+    .flatMap((each) => each.split(','))
+    .map((each) => each.trim())
+    .filter((each) => each !== '');
+
 export const ProposalRequests = {
   of(tool: Tool, inputs: ToolInputs): ProposalRequest {
     const description = inputs.text('description')?.trim();
     const base = inputs.text('base')?.trim();
-    const blockers = inputs.texts('blocked-by').map((each) => each.trim());
+    const blockers = listed(inputs, 'blocked-by');
 
     return {
       named: {
@@ -64,9 +74,9 @@ export const ProposalRequests = {
         : null,
       base: nonEmpty(base) ? Branch.of(base) : null,
       attach: inputs.texts('attach').map((each) => Attached.idIn(each)),
-      replaces: inputs
-        .texts('replaces')
-        .map((each) => proposalNumber(tool, 'replaces', each.trim())),
+      replaces: listed(inputs, 'replaces').map((each) =>
+        proposalNumber(tool, 'replaces', each),
+      ),
       blockedBy: blockers
         .filter((each) => PROPOSAL_NUMBER.test(each))
         .map((each) => proposalNumber(tool, 'blocked-by', each)),
@@ -97,7 +107,7 @@ export const ProposalRequests = {
     if (missing) {
       throw new InvalidToolInputError(
         tool.value,
-        `blocked-by names no task ${missing.value}. Take its id from open-tasks`,
+        `blocked-by names no task ${missing.value}. Name an earlier proposal by its number, as in --blocked-by 2, or an open task by the id open-tasks gives it`,
       );
     }
 
@@ -112,16 +122,16 @@ export const ProposalRequests = {
     return {
       proposed: request.title.value,
       number: answered.number,
-      ...(request.replaces.length > 0 && { replaced: request.replaces }),
-      ...(request.blockedBy.length + answered.blockedByTasks.length > 0 && {
+      ...(answered.replaced.length > 0 && { replaced: answered.replaced }),
+      ...(answered.blockedBy.length + answered.blockedByTasks.length > 0 && {
         blockedBy: [
-          ...request.blockedBy,
+          ...answered.blockedBy,
           ...answered.blockedByTasks.map((each) => each.value),
         ],
       }),
       line: request.named.line,
       station: request.named.station,
-      next: answered.next,
+      next: `This is proposal ${answered.number}. Name it by that number wherever you refer to it, as in --blocked-by ${answered.number}, and not by a numbering of your own. ${answered.next}`,
     };
   },
 };

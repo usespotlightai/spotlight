@@ -51,7 +51,10 @@ describe('Insights', () => {
     showing('/w/acme/team/team_1/insights?tab=stations&stationId=station_impl');
 
     expect(
-      screen.getByRole('heading', { name: /Platform\s*Insights\s*Stations/ }),
+      screen.getByRole('navigation', { name: 'Breadcrumb' }),
+    ).toHaveTextContent(/Platform\s*Insights\s*Stations/);
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Stations' }),
     ).toBeInTheDocument();
     expect(screen.queryByText('Implementation')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Insights' })).toHaveAttribute(
@@ -70,7 +73,10 @@ describe('Insights', () => {
     );
 
     expect(
-      screen.getByRole('heading', { name: /Platform\s*Insights\s*Overview/ }),
+      screen.getByRole('navigation', { name: 'Breadcrumb' }),
+    ).toHaveTextContent(/Platform\s*Insights\s*Overview/);
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Overview' }),
     ).toBeInTheDocument();
     expect(screen.getByText('The team’s insights')).toBeInTheDocument();
     expect(
@@ -82,7 +88,10 @@ describe('Insights', () => {
     showing('/w/acme/team/team_1/insights?tab=patterns');
 
     expect(
-      screen.getByRole('heading', { name: /Platform\s*Insights\s*Patterns/ }),
+      screen.getByRole('navigation', { name: 'Breadcrumb' }),
+    ).toHaveTextContent(/Platform\s*Insights\s*Patterns/);
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Patterns' }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Time range' }),

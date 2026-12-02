@@ -76,10 +76,6 @@ export function WorkspaceMenu({
         sideOffset={6}
         className="min-w-56 origin-top"
       >
-        <ThemeToggle theme={theme} onChange={setTheme} />
-
-        <DropdownMenuSeparator />
-
         <DropdownMenuItem
           closeOnClick
           render={<Link to={settingsPath(slug)} />}
@@ -98,6 +94,10 @@ export function WorkspaceMenu({
             }
           />
         )}
+
+        <DropdownMenuSeparator />
+
+        <ThemeToggle theme={theme} onChange={setTheme} />
 
         <DropdownMenuSeparator />
 

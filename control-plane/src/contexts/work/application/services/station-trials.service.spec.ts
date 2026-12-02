@@ -268,6 +268,7 @@ const DECLARED: readonly ToolDeclaration[] = [
 ];
 let trials: Dispatch[] = [];
 let awaitingAsked: string[] = [];
+let connected = true;
 let requestedAgain: {
   place: BriefedContext;
   briefed: readonly NamedMemory[];
@@ -335,6 +336,7 @@ const trialsOf = () =>
           }));
         },
       },
+      { isConnected: async () => connected },
     ),
     new TeamIntegrations({
       provided: async (_team, tools) =>
@@ -420,6 +422,7 @@ const reasonOf = (ordering: TrialOrdering) =>
 describe('StationTrials', () => {
   beforeEach(() => {
     awaitingAsked = [];
+    connected = true;
     facts = factsOf();
     candidate = LINE;
     trials = [];
@@ -541,6 +544,19 @@ describe('StationTrials', () => {
 
     expect(trial.order.refusal).toBeNull();
     expect(awaitingAsked).toEqual([]);
+  });
+
+  it('refuses a trial that checks out repositories in a workspace that has not connected GitHub, saying how to connect it', async () => {
+    connected = false;
+
+    const trial = ordered(await trialsOf().order(request()));
+
+    expect(trial.order.refusal).toEqual([
+      {
+        description:
+          'Spotlight can’t check out acme/api, because this workspace hasn’t connected GitHub. Choose **Connect GitHub** on the team’s Integrations settings and install the GitHub App on the repository.',
+      },
+    ]);
   });
 
   it('enables the integration tools of the station and of its original’s marks that change nothing, and briefs the agent on them', async () => {

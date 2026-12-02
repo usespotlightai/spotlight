@@ -7,6 +7,7 @@ import {
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { digestedRunsOf } from '@maintenance/domain/services/digested-runs';
 import {
+  counted,
   cut,
   listed,
   medianOf,
@@ -225,7 +226,7 @@ const costFactOf = (runs: readonly MeasuredRun[]): UsageFact[] => {
   return [
     {
       label: 'Cost before the first change',
-      value: `${moneyOf(median, currency)} per run, median over ${costs.length} runs`,
+      value: `${moneyOf(median, currency)} per run, median over ${counted(costs.length, 'run', 'runs')}`,
     },
   ];
 };
@@ -270,7 +271,7 @@ const exampleNoteOf = (
     ? ` and ${moneyOf(run.early.cost.amount, run.early.cost.currency)}`
     : '';
 
-  return `Read ${listed(more > 0 ? [...shown, `${more} more`] : shown)} in ${run.early.calls} calls${cost} before its first change`;
+  return `Read ${listed(more > 0 ? [...shown, `${more} more`] : shown)} in ${counted(run.early.calls, 'call', 'calls')}${cost} before its first change`;
 };
 
 const findingOf = (input: {
@@ -286,8 +287,8 @@ const findingOf = (input: {
   const share = Math.round(percentOf(top.runs, runs.length));
   const repeating = runs.filter((each) => readsIn(each, found).length > 0);
   const which = input.afterFix
-    ? `the ${runs.length} runs after the memory`
-    : `the last ${runs.length} runs`;
+    ? `the ${counted(runs.length, 'run', 'runs')} after the memory`
+    : `the last ${counted(runs.length, 'run', 'runs')}`;
   const shown = found.slice(0, SHOWN_READS);
   const more = found.length - shown.length;
   const examples = [...repeating]

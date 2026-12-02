@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -234,5 +235,11 @@ func TestHostInARunPrintsItsHelp(t *testing.T) {
 	code, out, _ := ran("host")
 	if code != 0 || !strings.Contains(out, "spotlight host init") {
 		t.Fatalf("exit %d, printed\n%s", code, out)
+	}
+}
+
+func TestHandsTheRunnerTheAgentCommandsThisBinaryHas(t *testing.T) {
+	if !slices.Contains(agentCommandPaths(), "maintenance check") {
+		t.Errorf("agent commands %q lack maintenance check", agentCommandPaths())
 	}
 }

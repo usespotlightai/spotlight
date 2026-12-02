@@ -381,7 +381,7 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_review_tests',
             beganAt: hoursAgo(15),
-            note: '“No tests for the new endpoint.”',
+            note: '“## Review: send back **No tests for the new endpoint.** Add one for `POST /retries`…”',
           },
           {
             runId: 'run_review_billing',
@@ -789,6 +789,7 @@ export const lineMaintenanceOf = (
     .filter((each) => each.lineId === lineId);
 
   const needsStation = lineId === INCIDENTS_ID;
+  const noRunsBefore = lineId === INCIDENTS_ID;
 
   return {
     lineId,
@@ -805,7 +806,9 @@ export const lineMaintenanceOf = (
       unpriced: 0,
       estimated: 0,
     },
-    correctionRate: { before: 0.31, after: 0.18, verdict: 'better' },
+    correctionRate: noRunsBefore
+      ? { before: null, after: 0.02, verdict: 'insufficient' }
+      : { before: 0.31, after: 0.18, verdict: 'better' },
     measures: {
       filed: patterns.filter((each) => each.route !== null).length,
       dismissed: patterns.filter((each) => each.state === 'dismissed').length,

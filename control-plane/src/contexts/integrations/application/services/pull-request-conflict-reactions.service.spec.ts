@@ -27,7 +27,7 @@ const reactionsWith = (failure: DeliveryFailure | null) => {
     react,
     logger,
     service: new PullRequestConflictReactions(
-      { conflicted: () => [RAISED] },
+      { conflicted: () => [RAISED], reconciledClose: () => [] },
       { react },
       logger,
     ),

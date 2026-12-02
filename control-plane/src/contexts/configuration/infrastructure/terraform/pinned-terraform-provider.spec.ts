@@ -8,14 +8,14 @@ import { describe, expect, it } from 'vitest';
 const PIN = readFileSync(join(__dirname, 'provider.tf'), 'utf8');
 
 describe('PinnedTerraformProvider', () => {
-  it('requires the release that provider.tf pins, which Dependabot keeps current', () => {
+  it('requires the release that provider.tf pins, no older than rc.13, the first that plans the judges the export writes', () => {
     const provider = new PinnedTerraformProvider();
 
     expect(provider.source).toBe('usespotlightai/spotlight');
     expect(PIN).toContain(`version = "${provider.version}"`);
     expect(
       Release.of(`v${provider.version}`).isOlderThan(
-        Release.of('v0.1.0-rc.11'),
+        Release.of('v0.1.0-rc.13'),
       ),
     ).toBe(false);
   });

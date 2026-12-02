@@ -32,6 +32,7 @@ export interface RunUsageReceived {
   readonly changedLines: number;
   readonly contextTokens: number | null;
   readonly contextWindow: number | null;
+  readonly contextOverflowed: boolean;
   readonly harnessCost: number | null;
   readonly harnessCurrency: string | null;
   readonly inputTokens: number | null;
@@ -72,6 +73,7 @@ export class RecordRunUsageSummary {
       changedLines: event.changedLines,
       contextTokens: event.contextTokens,
       contextWindow: event.contextWindow,
+      contextOverflowed: event.contextOverflowed,
       harnessCost: event.harnessCost,
       harnessCurrency: event.harnessCurrency,
       metered: MeteredSpend.of(event.metered),

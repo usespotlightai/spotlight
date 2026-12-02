@@ -250,6 +250,7 @@ const reports: ErrorReportsPort = {
 
 const telemetry: TelemetryPort = {
   inSpan: (_name, _ids, work) => work(),
+  untraced: (work) => work(),
   count: (_metric, attributes) => {
     bumped(
       seen.outcomes,

@@ -12,6 +12,9 @@ const chatError =
   vi.fn<() => { statusCode: number; message?: string } | null>();
 const refetch = vi.fn();
 const journal = vi.fn<(...args: unknown[]) => unknown>();
+const journalFailures = vi.fn(() => 0);
+const journalSomeLost = vi.fn(() => false);
+const journalRefetch = vi.fn();
 
 vi.mock('@/hooks/api/useChats', () => ({
   chatKeys: {
@@ -35,7 +38,10 @@ vi.mock('@/hooks/api/useChatJournal', () => ({
   useChatJournal: () => ({
     data: journal(),
     isPending: journal() === undefined,
-    errorUpdateCount: 0,
+    isFetching: false,
+    errorUpdateCount: journalFailures(),
+    someLost: journalSomeLost(),
+    refetch: journalRefetch,
     demand: { runs: [], want: () => {} },
   }),
 }));
@@ -140,6 +146,48 @@ describe('AgentChat', () => {
     refetch.mockReset();
     markRead.mockReset();
     journal.mockReturnValue([]);
+    journalFailures.mockReturnValue(0);
+    journalSomeLost.mockReturnValue(false);
+    journalRefetch.mockReset();
+  });
+
+  it('says when some of the agent’s replies could not be loaded, and tries them again', async () => {
+    journalSomeLost.mockReturnValue(true);
+
+    renderChat();
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Some of the agent’s replies could not be loaded.',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(journalRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  describe('when the agent’s replies could not be loaded (QA R6-31)', () => {
+    beforeEach(() => {
+      journal.mockReturnValue(undefined);
+      journalFailures.mockReturnValue(1);
+    });
+
+    it('says so, and keeps the messages that did load', () => {
+      renderChat();
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'The agent’s replies could not be loaded.',
+      );
+      expect(screen.getByText('Help me plan the retries.')).toBeInTheDocument();
+      expect(
+        screen.getByRole('textbox', { name: 'Message the agent' }),
+      ).toBeInTheDocument();
+    });
+
+    it('tries again on request', async () => {
+      renderChat();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+      expect(journalRefetch).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('while it loads', () => {
@@ -224,6 +272,12 @@ describe('AgentChat', () => {
       screen.getByText('This team has no chat at that address.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Chat not found' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Open the agent' }),
+    ).toHaveAttribute('href', expect.stringMatching(/\/agent$/));
   });
 
   it('shows the messages sent to the agent', () => {

@@ -4,6 +4,7 @@ import { RestoreMemoryButton } from '@/components/features/memory/RestoreMemoryB
 import { RetireReply } from '@/components/features/memory/RetireReply';
 import { SaveCancelButtons } from '@/components/features/memory/SaveCancelButtons';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { Button } from '@/components/ui/button';
 import { useTeamMemory } from '@/hooks/api/useTeamMemory';
@@ -41,14 +42,13 @@ export function MemoryDetails({
 
   if (loading(query)) {
     return (
-      <div
-        role="status"
-        aria-label="Loading the memory"
+      <LoadingStatus
+        label="Loading the memory"
         className="flex flex-col text-sm leading-5"
       >
         <SkeletonLine className="w-2/3" />
         <SkeletonLine className="w-1/3" />
-      </div>
+      </LoadingStatus>
     );
   }
 
