@@ -8,6 +8,7 @@ import { searchHolds } from '@/mocks/search';
 import { world } from '@/mocks/world';
 import { UPKEEP_ID } from '@/mocks/world/memory-upkeeps';
 import {
+  groupingSpendOf,
   patternRecords,
   lineMaintenanceOf,
   patternDetailOf,
@@ -76,6 +77,10 @@ export const maintenanceHandlers: RequestHandler[] = [
     json(
       lineMaintenanceOf(String(params.lineId), Object.values(patternRecords())),
     ),
+  ),
+
+  api.get('/teams/:teamId/maintenance/grouping-spend', () =>
+    json(groupingSpendOf()),
   ),
 
   api.get('/teams/:teamId/maintenance/patterns', ({ params, request }) => {

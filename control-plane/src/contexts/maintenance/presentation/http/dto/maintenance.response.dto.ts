@@ -2,6 +2,7 @@ import type {
   CheckCorrectionDto,
   CheckCorrectionsDto,
   CorrectionDto,
+  GroupingSpendDto,
   HistoryCheckDto,
   LineMaintenanceDto,
   PatternDetailDto,
@@ -809,7 +810,7 @@ export class GroupingSpendResponseDto {
   })
   readonly estimated: number;
 
-  constructor(spend: LineMaintenanceDto['spend']) {
+  constructor(spend: GroupingSpendDto) {
     this.month = spend.month;
     this.spentUsd = spend.spentUsd;
     this.capUsd = spend.capUsd;
@@ -896,9 +897,6 @@ export class LineMaintenanceResponseDto {
   })
   readonly needsStation: boolean;
 
-  @ApiProperty({ type: GroupingSpendResponseDto })
-  readonly spend: GroupingSpendResponseDto;
-
   @ApiProperty({
     type: CorrectionRateChangeResponseDto,
     description:
@@ -920,7 +918,6 @@ export class LineMaintenanceResponseDto {
     this.open = line.open;
     this.station = line.station;
     this.needsStation = line.needsStation;
-    this.spend = new GroupingSpendResponseDto(line.spend);
     this.measures = new MaintenanceMeasuresResponseDto(line.measures);
     this.correctionRate = new CorrectionRateChangeResponseDto(
       line.correctionRate,

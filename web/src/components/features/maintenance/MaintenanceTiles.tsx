@@ -1,12 +1,9 @@
 import { InsightsTile } from '@/components/features/insights/InsightsTile';
 import { InsightsTiles } from '@/components/features/insights/InsightsTiles';
 import {
-  capOf,
   closedOf,
   type LineMaintenance,
   rateChangeOf,
-  spendOf,
-  unpricedOf,
 } from '@/lib/maintenance';
 
 export function MaintenanceTiles({ line }: { line: LineMaintenance }) {
@@ -31,12 +28,6 @@ export function MaintenanceTiles({ line }: { line: LineMaintenance }) {
         value={`${measures.caught} caught`}
         detail={`of ${measures.checked} corrections checked`}
         tooltip="A new check runs against past corrections. It catches a correction if it fails before the fix and passes after it."
-      />
-      <InsightsTile
-        label="Grouping spend"
-        value={spendOf(line)}
-        detail={capOf(line)}
-        tooltip={`Spotlight groups corrections with a model. Grouping stops for the month at the cap.${unpricedOf(line) ?? ''}`}
       />
     </InsightsTiles>
   );

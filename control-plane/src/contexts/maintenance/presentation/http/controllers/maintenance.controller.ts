@@ -4,18 +4,21 @@ import {
   type FiledTaskEdit,
 } from '@maintenance/application/commands/file-pattern.command';
 import type {
+  GroupingSpendDto,
   LineMaintenanceDto,
   PatternDetailDto,
   PatternMatchDto,
   PatternTaskDraftDto,
 } from '@maintenance/application/dto/maintenance.dto';
 import { ListLinePatternsQuery } from '@maintenance/application/queries/list-line-patterns.query';
+import { ReadGroupingSpendQuery } from '@maintenance/application/queries/read-grouping-spend.query';
 import { ReadPatternTaskDraftQuery } from '@maintenance/application/queries/read-pattern-task-draft.query';
 import { ReadPatternQuery } from '@maintenance/application/queries/read-pattern.query';
 import { ReadTaskMaintenanceQuery } from '@maintenance/application/queries/read-task-maintenance.query';
 import { SearchTeamPatternsQuery } from '@maintenance/application/queries/search-team-patterns.query';
 import { FilePatternRequestDto } from '@maintenance/presentation/http/dto/file-pattern.request.dto';
 import {
+  GroupingSpendResponseDto,
   PATTERN_DETAIL_SCHEMA,
   type PatternDetailResponseDto,
   PatternFromCorrectionsDetailResponseDto,
@@ -115,6 +118,24 @@ export class MaintenanceController {
     return new LineMaintenanceResponseDto(
       await this.queryBus.execute<ListLinePatternsQuery, LineMaintenanceDto>(
         new ListLinePatternsQuery(teamId, lineId, user.id),
+      ),
+    );
+  }
+
+  @Get('maintenance/grouping-spend')
+  @ApiOperation({
+    operationId: 'readGroupingSpend',
+    summary:
+      'What grouping corrections cost the team this month, against the monthly cap of the team. All lines of the team share it',
+  })
+  @ApiOkResponse({ type: GroupingSpendResponseDto })
+  async groupingSpend(
+    @Param('teamId') teamId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<GroupingSpendResponseDto> {
+    return new GroupingSpendResponseDto(
+      await this.queryBus.execute<ReadGroupingSpendQuery, GroupingSpendDto>(
+        new ReadGroupingSpendQuery(teamId, user.id),
       ),
     );
   }
