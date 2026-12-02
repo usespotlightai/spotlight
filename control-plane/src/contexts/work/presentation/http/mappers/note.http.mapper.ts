@@ -5,6 +5,7 @@ import {
   InboxAuthorResponseDto,
   InboxConnectionResponseDto,
   InboxFailureResponseDto,
+  NoteMoveResponseDto,
   NoteResumptionResponseDto,
   NoteResponseDto,
 } from '@work/presentation/http/dto/inbox.response.dto';
@@ -41,6 +42,7 @@ export const NoteHttpMapper = {
       note.failure ? new InboxFailureResponseDto(note.failure) : null,
       note.connection ? new InboxConnectionResponseDto(note.connection) : null,
       note.resumption ? new NoteResumptionResponseDto(note.resumption) : null,
+      note.move ? new NoteMoveResponseDto(note.move) : null,
       note.suggestsClosing,
     ),
 
