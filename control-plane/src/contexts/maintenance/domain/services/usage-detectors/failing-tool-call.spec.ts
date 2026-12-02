@@ -325,6 +325,26 @@ describe('the failing tool call detector', () => {
     expect(finding.examples[0]?.note).toMatch(/^Failed on Nov 20, /);
   });
 
+  it('leaves the tags a harness wraps its error in out of the summary and the facts', () => {
+    const finding = foundOn(
+      onTasks(['task_a', 'task_b', 'task_c'], {
+        tool: 'bash',
+        command: null,
+        errorKind: 'No such tool available',
+        errorLine:
+          '<tool_use_error>Error: No such tool available: bash.</tool_use_error>',
+        output: null,
+      }),
+    );
+
+    expect(finding.summary).toBe(
+      'Implementation runs fail bash on 3 tasks in 14 days: Error: No such tool available: bash.',
+    );
+    expect(factOf(finding, 'Error')).toBe(
+      'Error: No such tool available: bash.',
+    );
+  });
+
   it('shows how many run attempts could not be read and counted as not failing', () => {
     const [finding] = measured(
       failingToolCallFindings({
