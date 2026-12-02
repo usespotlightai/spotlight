@@ -348,6 +348,11 @@ const folderAfter = (
 
 const filesIn = (folder: string | null, paths: readonly string[]): string[] =>
   paths.flatMap((each) => {
+    // A lone - names the standard input, not a file.
+    if (each === '-') {
+      return [];
+    }
+
     const path = resolvedIn(folder, each);
 
     return path !== null && IN_WORKSPACE.test(path) ? [path] : [];

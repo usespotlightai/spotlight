@@ -39,7 +39,8 @@ const QUOTED = /'[^']*'|"(?:\\.|[^"\\])*"/g;
 
 const MASKED = /\uE000(\d+)\uE001/g;
 
-const PIPELINES = /&&|\|\||[;\n]|(?<![>&])&(?![&>])/;
+// A lone & ends a pipeline, but not in &&, >&, &>, or the |& pipe.
+const PIPELINES = /&&|\|\||[;\n]|(?<![>&|])&(?![&>])/;
 
 const PIPE = /\|&?/;
 

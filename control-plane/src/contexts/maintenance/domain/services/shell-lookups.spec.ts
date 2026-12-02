@@ -35,6 +35,13 @@ describe('the files a shell command reads', () => {
     ]);
   });
 
+  it('reads no file for a lone -, which names the standard input', () => {
+    expect(lookupsOf('cat -').reads).toEqual([]);
+    expect(lookupsOf('head -n 5 - api/src/app.ts').reads).toEqual([
+      `${REPO}/api/src/app.ts`,
+    ]);
+  });
+
   it('reads no file that rg --files only lists', () => {
     expect(lookupsOf('rg --files api/src | head')).toEqual({
       reads: [],
@@ -104,6 +111,10 @@ describe('the files a shell command reads', () => {
 
   it('reads with only the first command of a pipe, and nothing from a heredoc or a redirect', () => {
     expect(lookupsOf('cat api/src/app.ts | head -20').reads).toEqual([
+      `${REPO}/api/src/app.ts`,
+    ]);
+    expect(lookupsOf('grep foo api/src |& cat secret.md').reads).toEqual([]);
+    expect(lookupsOf('cat api/src/app.ts 2>&1 | head').reads).toEqual([
       `${REPO}/api/src/app.ts`,
     ]);
     expect(lookupsOf('git diff | tail -n 20 notes.md').reads).toEqual([]);

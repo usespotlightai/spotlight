@@ -527,6 +527,21 @@ describe('the early reads of a run attempt', () => {
     );
   });
 
+  it('reads from no folder after a failed call that changes folder, and from the same folder after one that does not', () => {
+    const early = earlyReadsOf(
+      attempt([
+        shell('cd /workspace/repo', 1),
+        call({ ...shell('cd missing && cat x.md', 2), failed: true }),
+        shell('cat src/a.ts', 3),
+        shell('cd /workspace/repo', 4),
+        call({ ...shell('cat src/missing.ts', 5), failed: true }),
+        shell('cat src/b.ts', 6),
+      ]),
+    );
+
+    expect(early.reads.map((each) => each.target)).toEqual(['repo/src/b.ts']);
+  });
+
   it('counts a shell command that reads and writes as the first change, and none of its reads', () => {
     const early = earlyReadsOf(
       attempt([

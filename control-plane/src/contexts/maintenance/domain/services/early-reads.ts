@@ -473,7 +473,8 @@ export const lookupsAlong = (calls: readonly TrailCall[]): LookedUpCall[] => {
     }
 
     const walked = shellLookupsOf(command, folder);
-    folder = walked.folder;
+    // A failed call may have stopped before or after its cd, so the folder it leaves the shell in is not known.
+    folder = call.failed && walked.folder !== folder ? null : walked.folder;
 
     return shellLookupsAt(call, walked.lookups);
   });
