@@ -24,7 +24,8 @@ export interface CheckRunReading {
  * cancelled or stale, and failed on any other end, such as failure, timed_out, startup_failure or
  * action_required. The commit is failing once any check failed, pending while any has not ended,
  * cancelled when a check was cancelled and none failed, passing once all passed, and none while GitHub
- * reports no check at all.
+ * reports no check at all. A reading without a status, as a job's step is read, is judged by its conclusion
+ * alone, and a check with no conclusion yet is pending, whatever its status.
  */
 export const HeadChecks = {
   stateOfRun({ status, conclusion }: CheckRunReading): CheckRunState {

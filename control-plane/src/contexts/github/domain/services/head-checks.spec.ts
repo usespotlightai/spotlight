@@ -11,6 +11,18 @@ describe('HeadChecks', () => {
     ).toBe('pending');
   });
 
+  it('judges a reading without a status, as a job step is read, by its conclusion alone', () => {
+    expect(HeadChecks.stateOfRun({ status: null, conclusion: 'failure' })).toBe(
+      'failed',
+    );
+    expect(HeadChecks.stateOfRun({ status: null, conclusion: 'success' })).toBe(
+      'passed',
+    );
+    expect(HeadChecks.stateOfRun({ status: null, conclusion: null })).toBe(
+      'pending',
+    );
+  });
+
   it('takes success, neutral and skipped as passed', () => {
     for (const conclusion of ['success', 'neutral', 'skipped']) {
       expect(HeadChecks.stateOfRun({ status: 'completed', conclusion })).toBe(
