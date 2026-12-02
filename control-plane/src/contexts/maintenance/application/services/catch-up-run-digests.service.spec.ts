@@ -28,13 +28,11 @@ const caughtUp = (pages: readonly DigestedPage[], failing = false) => {
       }
 
       asked.push(input);
-      const page = pages[asked.length - 1];
-
-      if (!page) {
+      if (asked.length > pages.length) {
         throw new Error('no page asked for');
       }
 
-      return page;
+      return pages[asked.length - 1];
     },
   });
 
