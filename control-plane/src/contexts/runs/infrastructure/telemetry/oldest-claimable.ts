@@ -1,8 +1,6 @@
 import { claimableAt } from '@runs/domain/value-objects/run-waiting';
 
-type WaitingFacts = Parameters<typeof claimableAt>[0];
-
-interface QueuedRun extends WaitingFacts {
+interface QueuedRun extends Parameters<typeof claimableAt>[0] {
   readonly workspaceId: string;
   readonly queuedAt: Date;
 }
