@@ -60,6 +60,7 @@ export class StationTrials implements StationTrialsPort {
           ? StationFingerprint.of(ordering.fingerprint)
           : null,
         MovesOnWords.of(ordering.movesOnAfter),
+        ordering.asOf,
       ),
     };
   }

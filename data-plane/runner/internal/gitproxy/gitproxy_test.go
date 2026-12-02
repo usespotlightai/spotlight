@@ -1,9 +1,14 @@
 package gitproxy_test
 
 import (
+	"bytes"
+	"compress/gzip"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -232,5 +237,122 @@ func TestAFrozenRemoteRefusesFetchesAndPushes(t *testing.T) {
 	}
 	if seen.path != "" {
 		t.Errorf("a frozen fetch reached the control plane at %q", seen.path)
+	}
+}
+
+func TestALocallyServedRemoteTakesFetchesAndPushesWithoutTheControlPlane(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	seen := &forwarded{}
+	control := upstream(t, seen)
+	defer control.Close()
+
+	served, err := gitproxy.Serve(control.URL, "runner-token", "run_1", "", true, nil)
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	defer func() { _ = served.Close() }()
+
+	run := func(dir string, args ...string) string {
+		t.Helper()
+		command := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		command.Env = append(os.Environ(), "GIT_AUTHOR_NAME=A", "GIT_AUTHOR_EMAIL=a@example.com",
+			"GIT_COMMITTER_NAME=A", "GIT_COMMITTER_EMAIL=a@example.com")
+		output, err := command.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, output)
+		}
+		return strings.TrimSpace(string(output))
+	}
+
+	work := t.TempDir()
+	run(work, "init", "--quiet", "--initial-branch=main")
+	run(work, "commit", "--quiet", "--allow-empty", "--message", "start")
+	bare := filepath.Join(t.TempDir(), "api.git")
+	run(work, "clone", "--quiet", "--bare", work, bare)
+
+	served.ServeLocally("api", bare)
+	served.Freeze()
+
+	clone := filepath.Join(t.TempDir(), "api")
+	run(filepath.Dir(clone), "clone", "--quiet", served.Remote+"/api", clone)
+	run(clone, "commit", "--quiet", "--allow-empty", "--message", "replayed")
+	run(clone, "push", "--quiet", "origin", "HEAD:refs/heads/task")
+
+	if got, want := run(bare, "rev-parse", "refs/heads/task"), run(clone, "rev-parse", "HEAD"); got != want {
+		t.Errorf("the local remote's task branch is %s, want the pushed %s", got, want)
+	}
+	if seen.path != "" {
+		t.Errorf("the control plane was asked for %q", seen.path)
+	}
+
+	other, err := http.Get(served.Remote + "/web/info/refs?service=git-upload-pack")
+	if err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	_ = other.Body.Close()
+	if other.StatusCode != http.StatusForbidden {
+		t.Errorf("a repository it does not serve locally answered %d after the freeze, want 403", other.StatusCode)
+	}
+}
+
+func TestALocallyServedRemoteReadsAGzippedRequest(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	served, err := gitproxy.Serve("http://127.0.0.1:1", "runner-token", "run_1", "", true, nil)
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	defer func() { _ = served.Close() }()
+
+	bare := filepath.Join(t.TempDir(), "api.git")
+	if output, err := exec.Command("git", "init", "--quiet", "--bare", bare).CombinedOutput(); err != nil {
+		t.Fatalf("init: %v\n%s", err, output)
+	}
+	served.ServeLocally("api", bare)
+
+	post := func(body []byte) int {
+		t.Helper()
+		request, _ := http.NewRequest(http.MethodPost, served.Remote+"/api/git-receive-pack", bytes.NewReader(body))
+		request.Header.Set("Content-Encoding", "gzip")
+		answered, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatalf("post: %v", err)
+		}
+		_ = answered.Body.Close()
+		return answered.StatusCode
+	}
+
+	var zipped bytes.Buffer
+	writer := gzip.NewWriter(&zipped)
+	_, _ = writer.Write([]byte("0000"))
+	_ = writer.Close()
+
+	if got := post(zipped.Bytes()); got != http.StatusOK {
+		t.Errorf("a gzipped push answered %d, want 200", got)
+	}
+	if got := post([]byte("0000")); got != http.StatusBadRequest {
+		t.Errorf("a body that is not gzip answered %d, want 400", got)
+	}
+}
+
+func TestALocallyServedRemoteAnswersOnlyGitServices(t *testing.T) {
+	served, err := gitproxy.Serve("http://127.0.0.1:1", "runner-token", "run_1", "", true, nil)
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	defer func() { _ = served.Close() }()
+	served.ServeLocally("api", t.TempDir())
+	served.Freeze()
+
+	answered, err := http.Get(served.Remote + "/api/info/refs?service=git-upload-archive")
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	_ = answered.Body.Close()
+	if answered.StatusCode != http.StatusForbidden {
+		t.Errorf("another service answered %d, want 403", answered.StatusCode)
 	}
 }

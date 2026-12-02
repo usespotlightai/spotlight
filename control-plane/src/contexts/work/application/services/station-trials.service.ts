@@ -179,7 +179,7 @@ export class StationTrials implements StationTrialsPort {
       );
     }
 
-    return RunOrdersMapper.toTrialOrdering(known.order);
+    return RunOrdersMapper.toTrialOrdering(known.order, known.subject.asOf);
   }
 
   private async ordered(
@@ -333,6 +333,7 @@ export class StationTrials implements StationTrialsPort {
       blockedTools: toolsBlockedInATrial(declared).map(
         (each) => each.tool.value,
       ),
+      asOf: original.trial.startedAt,
     };
 
     await this.recorded(

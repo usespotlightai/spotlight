@@ -232,6 +232,33 @@ export class EventDelivery {
     return { queued, truncated };
   }
 
+  // Queues the dead letters of every subscriber that this instance registers again, as redeliver does for one, at most limit of them in all. While the result is truncated, a next call queues more.
+  async redeliverEvery(
+    since: Date,
+    limit = REDELIVERY_LIMIT,
+  ): Promise<Redelivery> {
+    const names = DELIVERY_LANES.flatMap((lane) =>
+      this.subscribers.lane(lane),
+    ).map((each) => each.name);
+    let queued = 0;
+
+    for (const name of names) {
+      if (queued >= limit) {
+        return { queued, truncated: true };
+      }
+
+      const redelivery = await this.redeliver(name, since, limit - queued);
+
+      queued += redelivery.queued;
+
+      if (redelivery.truncated) {
+        return { queued, truncated: true };
+      }
+    }
+
+    return { queued, truncated: false };
+  }
+
   // Locks the dead letters and queues them again. A row that retention deleted in the meantime is not written, so it is not counted.
   private requeue(
     subscriber: string,

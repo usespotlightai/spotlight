@@ -19,12 +19,15 @@ export class ReadCheckCorrectionsHandler implements QueryHandlerPort<
     query: ReadCheckCorrectionsQuery,
   ): Promise<CheckCorrectionsDto> {
     try {
-      const { pattern, setups } = await this.runs.held(
+      const { pattern, setups, replayedAsOf } = await this.runs.held(
         query.runId,
         query.runnerId,
       );
+      const members = replayedAsOf
+        ? pattern.membersAsOf(replayedAsOf)
+        : pattern.members;
       const corrections = await this.corrections.find(
-        pattern.members.map((each) => each.correctionId),
+        members.map((each) => each.correctionId),
       );
 
       return {
