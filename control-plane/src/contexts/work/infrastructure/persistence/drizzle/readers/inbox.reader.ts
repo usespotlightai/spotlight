@@ -944,8 +944,8 @@ export class DrizzleInboxReader implements InboxReaderPort {
   }
 
   async item(scope: InboxScope, itemId: string): Promise<InboxItemView | null> {
-    const [{ found, briefings }, trails] = await Promise.all([
-      this.tasksAmong(scope, amongItem(this.db, itemId), true),
+    const [found, trails] = await Promise.all([
+      this.tasksIn(scope, amongItem(this.db, itemId)),
       trailsFor(this.db, this.people, candidatesOf(itemId)),
     ]);
     const taskId = taskOfItem(found, itemId);
@@ -959,17 +959,16 @@ export class DrizzleInboxReader implements InboxReaderPort {
     if (!group) {
       return (
         (await this.unlistedConversation(scope, itemId)) ??
-        (pieces ? this.withNotes(groupOf(pieces), trails, briefings) : null)
+        (pieces ? this.withNotes(groupOf(pieces), trails) : null)
       );
     }
 
-    return this.withNotes(group, trails, briefings);
+    return this.withNotes(group, trails);
   }
 
   private async withNotes(
     group: Grouped | null,
     trails: ReadonlyMap<string, InboxNote[]>,
-    briefings: ReadonlyMap<string, string>,
   ): Promise<InboxItemView | null> {
     if (!group) {
       return null;
@@ -989,10 +988,15 @@ export class DrizzleInboxReader implements InboxReaderPort {
       (each) => each.from.position === conversationId?.from.value,
     );
     const notes = conversation?.notes ?? [];
+    const runId = conversation?.from.runId;
+    const briefings = await briefingsFor(
+      this.db,
+      nonEmpty(runId) ? [runId] : [],
+    );
 
     return {
       ...group.item,
-      briefing: briefingOf(conversation?.from.runId, briefings),
+      briefing: briefingOf(runId, briefings),
       notes,
       folded: notes.length > 0 ? foldedAround(trail, notes) : [],
     };
@@ -1181,22 +1185,9 @@ export class DrizzleInboxReader implements InboxReaderPort {
     scope: InboxScope,
     among: TasksAmong,
   ): Promise<Map<string, TaskPieces>> {
-    return (await this.tasksAmong(scope, among, false)).found;
-  }
-
-  // As tasksIn, with the briefings of the runs that opened the conversations,
-  // which only an opened item shows.
-  private async tasksAmong(
-    scope: InboxScope,
-    among: TasksAmong,
-    briefed: boolean,
-  ): Promise<{
-    found: Map<string, TaskPieces>;
-    briefings: ReadonlyMap<string, string>;
-  }> {
-    const [{ pieces: conversations, briefings }, requests] = await Promise.all([
+    const [conversations, requests] = await Promise.all([
       tasksWhere(this.db, this.progress, scope, among.tasks).then((rows) =>
-        this.conversationPieces(rows, briefed),
+        this.conversationPieces(rows),
       ),
       requestsWhere(
         this.db,
@@ -1212,7 +1203,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
       ...requests.map((each) => each.item.taskId),
     ]);
 
-    const found = new Map(
+    return new Map(
       taskIds.map((taskId) => {
         const own = conversations.get(taskId);
 
@@ -1229,17 +1220,11 @@ export class DrizzleInboxReader implements InboxReaderPort {
         ] as const;
       }),
     );
-
-    return { found, briefings };
   }
 
   private async conversationPieces(
     rows: readonly TaskRow[],
-    briefed: boolean,
-  ): Promise<{
-    pieces: Map<string, TaskPieces>;
-    briefings: ReadonlyMap<string, string>;
-  }> {
+  ): Promise<Map<string, TaskPieces>> {
     const taskIds = rows.map((row) => row.taskId);
     const [marks, newest, closingKeys] = await Promise.all([
       marksFor(this.db, taskIds),
@@ -1270,9 +1255,8 @@ export class DrizzleInboxReader implements InboxReaderPort {
           ] as const,
       ),
     );
-    const conversations = [...held.values()].flat();
     const [context, closingNotes] = await Promise.all([
-      this.contextFor(rows, briefed ? conversations : []),
+      this.contextFor(rows),
       notesAt(
         this.db,
         this.people,
@@ -1286,7 +1270,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
       ),
     ]);
 
-    const pieces = new Map(
+    return new Map(
       rows.map((row) => {
         const listed = held.get(row.taskId) ?? [];
         const latest = latestOf(all.get(row.taskId) ?? []);
@@ -1325,8 +1309,6 @@ export class DrizzleInboxReader implements InboxReaderPort {
         ] as const;
       }),
     );
-
-    return { pieces, briefings: context.briefings };
   }
 
   // A link to a conversation that is no longer part of the viewer's inbox
