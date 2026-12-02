@@ -2,11 +2,6 @@ import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 
 import { cn } from "@/lib/utils"
 
-/**
- * Escape closes the tooltip and also reaches the dialog or menu around it, so
- * one Escape closes both. The tooltip marks the key as handled, so the app's
- * own Escape shortcuts still ignore it.
- */
 function Tooltip({ onOpenChange, ...props }: TooltipPrimitive.Root.Props) {
   return (
     <TooltipPrimitive.Root
