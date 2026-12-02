@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { WORKSPACE_CONNECTIONS } from '@github/application/ports/workspace-connections.port';
 import { LINES, type LinesPort } from '@lines/application/ports/lines.port';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -476,13 +477,18 @@ const finishing = (next: string) => ({
   archived: true,
 });
 
+// The line's runs and trials check out a repository, which needs a workspace connected to GitHub.
+const connectedToGitHub = { isConnected: async () => true };
+
 beforeAll(async () => {
   app = await openApp((module) =>
     module
       .overrideProvider(WORKING_COPY_ARCHIVE_STORE)
       .useValue(archiveStore)
       .overrideProvider(ATTACHMENT_STORE)
-      .useValue(attachmentStore),
+      .useValue(attachmentStore)
+      .overrideProvider(WORKSPACE_CONNECTIONS)
+      .useValue(connectedToGitHub),
   );
   db = app.get(DRIZZLE);
   team = await createTeam(
