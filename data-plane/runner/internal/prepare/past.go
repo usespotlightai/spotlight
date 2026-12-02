@@ -53,7 +53,9 @@ func (o Options) copyPast(ctx context.Context, tree repository, checkout protoco
 
 	past := repository{ctx: ctx, tree: bare, path: checkout.Path, out: out}
 	if checkout.Ref != "" && !past.has(checkout.Ref+"^{commit}") && !(restored && tree.has(checkout.Ref+"^{commit}")) {
-		_ = past.git("fetch", "--quiet", checkout.Remote, checkout.Ref)
+		if err := past.git("fetch", "--quiet", checkout.Remote, checkout.Ref); err != nil {
+			return fmt.Errorf("the remote of %s does not have %s, the commit the replay starts from: %w", checkout.Path, checkout.Ref, err)
+		}
 	}
 	if restored {
 		if err := past.git("fetch", "--quiet", "--no-tags", tree.tree, "+refs/remotes/origin/*:"+kept+"*"); err != nil {
@@ -159,6 +161,7 @@ func rewind(past repository, at time.Time) (string, error) {
 		if len(fields) == 0 {
 			continue
 		}
+		// A lightweight tag has no date of its own, so its commit's stands in.
 		made := int64(-1)
 		if len(fields) > 1 {
 			made, _ = strconv.ParseInt(fields[1], 10, 64)

@@ -1,9 +1,11 @@
 package gitproxy
 
 import (
+	"bytes"
 	"compress/gzip"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
@@ -23,49 +25,77 @@ func (s *Serving) ServeLocally(path, bare string) {
 
 type localRepositories = sync.Map
 
-func localRequest(local *localRepositories, r *http.Request, prefix string) (bare, service string, advertises, ok bool) {
+type localService int
+
+const (
+	uploading localService = iota
+	receiving
+)
+
+func (s localService) name() string {
+	if s == receiving {
+		return receivePack
+	}
+	return uploadPack
+}
+
+// localRequest finds the copy a request is for. Only paths and services the runner registered come back, so
+// nothing the request says reaches git's command line.
+func localRequest(local *localRepositories, r *http.Request, prefix string) (bare string, service localService, advertises, ok bool) {
 	relative := strings.TrimPrefix(r.URL.Path, prefix)
 
 	switch {
 	case strings.HasSuffix(relative, "/info/refs"):
-		relative = strings.TrimSuffix(relative, "/info/refs")
-		service, advertises = r.URL.Query().Get("service"), true
+		relative, advertises = strings.TrimSuffix(relative, "/info/refs"), true
+		switch r.URL.Query().Get("service") {
+		case uploadPack:
+			service = uploading
+		case receivePack:
+			service = receiving
+		default:
+			return "", 0, false, false
+		}
 	case strings.HasSuffix(relative, "/"+uploadPack):
-		relative, service = strings.TrimSuffix(relative, "/"+uploadPack), uploadPack
+		relative, service = strings.TrimSuffix(relative, "/"+uploadPack), uploading
 	case strings.HasSuffix(relative, "/"+receivePack):
-		relative, service = strings.TrimSuffix(relative, "/"+receivePack), receivePack
+		relative, service = strings.TrimSuffix(relative, "/"+receivePack), receiving
 	default:
-		return "", "", false, false
+		return "", 0, false, false
 	}
 
 	found, ok := local.Load(strings.TrimSuffix(relative, ".git"))
 	if !ok {
-		return "", "", false, false
+		return "", 0, false, false
 	}
-	return found.(string), service, advertises, true
+	bare, ok = found.(string)
+	return bare, service, advertises, ok
 }
 
-func serveLocally(w http.ResponseWriter, r *http.Request, bare, service string, advertises bool) {
-	if service != uploadPack && service != receivePack {
-		http.Error(w, "this remote answers only git's smart HTTP protocol", http.StatusForbidden)
-		return
-	}
+func serveLocally(w http.ResponseWriter, r *http.Request, bare string, service localService, advertises bool) {
 	if advertises != (r.Method == http.MethodGet) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	args := []string{strings.TrimPrefix(service, "git-"), "--stateless-rpc"}
-	if advertises {
-		args = append(args, "--advertise-refs")
+	var command *exec.Cmd
+	switch {
+	case service == uploading && advertises:
+		command = exec.CommandContext(r.Context(), "git", "upload-pack", "--stateless-rpc", "--advertise-refs", bare)
+	case service == uploading:
+		command = exec.CommandContext(r.Context(), "git", "upload-pack", "--stateless-rpc", bare)
+	case advertises:
+		command = exec.CommandContext(r.Context(), "git", "receive-pack", "--stateless-rpc", "--advertise-refs", bare)
+	default:
+		command = exec.CommandContext(r.Context(), "git", "receive-pack", "--stateless-rpc", bare)
 	}
-	command := exec.CommandContext(r.Context(), "git", append(args, bare)...)
 	// Protocol v0 keeps the advertisement to the one form below.
 	command.Env = append(os.Environ(), "GIT_PROTOCOL=", "GIT_TERMINAL_PROMPT=0")
-	command.Stderr = io.Discard
+	var stderr bytes.Buffer
+	command.Stderr = &stderr
 
+	name := service.name()
 	if advertises {
-		w.Header().Set("Content-Type", "application/x-"+service+"-advertisement")
+		w.Header().Set("Content-Type", "application/x-"+name+"-advertisement")
 	} else {
 		body := io.Reader(r.Body)
 		if r.Header.Get("Content-Encoding") == "gzip" {
@@ -78,7 +108,7 @@ func serveLocally(w http.ResponseWriter, r *http.Request, bare, service string, 
 			body = unzipped
 		}
 		command.Stdin = body
-		w.Header().Set("Content-Type", "application/x-"+service+"-result")
+		w.Header().Set("Content-Type", "application/x-"+name+"-result")
 	}
 	w.Header().Set("Cache-Control", "no-cache")
 
@@ -94,9 +124,19 @@ func serveLocally(w http.ResponseWriter, r *http.Request, bare, service string, 
 
 	w.WriteHeader(http.StatusOK)
 	if advertises {
-		announced := fmt.Sprintf("# service=%s\n", service)
+		announced := fmt.Sprintf("# service=%s\n", name)
 		_, _ = fmt.Fprintf(w, "%04x%s0000", len(announced)+4, announced)
 	}
 	_, _ = io.Copy(flushing{w}, out)
-	_ = command.Wait()
+	if err := command.Wait(); err != nil && r.Context().Err() == nil {
+		slog.Warn("git failed on a replay's local remote", "service", name, "error", err, "stderr", tail(stderr.String()))
+	}
+}
+
+func tail(text string) string {
+	const most = 2000
+	if len(text) > most {
+		return text[len(text)-most:]
+	}
+	return text
 }

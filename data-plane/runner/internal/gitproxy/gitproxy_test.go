@@ -337,3 +337,22 @@ func TestALocallyServedRemoteReadsAGzippedRequest(t *testing.T) {
 		t.Errorf("a body that is not gzip answered %d, want 400", got)
 	}
 }
+
+func TestALocallyServedRemoteAnswersOnlyGitServices(t *testing.T) {
+	served, err := gitproxy.Serve("http://127.0.0.1:1", "runner-token", "run_1", "", true, nil)
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	defer func() { _ = served.Close() }()
+	served.ServeLocally("api", t.TempDir())
+	served.Freeze()
+
+	answered, err := http.Get(served.Remote + "/api/info/refs?service=git-upload-archive")
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	_ = answered.Body.Close()
+	if answered.StatusCode != http.StatusForbidden {
+		t.Errorf("another service answered %d, want 403", answered.StatusCode)
+	}
+}

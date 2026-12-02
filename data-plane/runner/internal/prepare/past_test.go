@@ -200,3 +200,14 @@ func TestAReplayWithoutItsStartTakesItFromTheCommitItStartsFrom(t *testing.T) {
 		t.Errorf("origin/main is at %s, want the commit the replay starts from, %s", got, start)
 	}
 }
+
+func TestAReplayWhoseStartCommitTheRemoteLacksSaysSo(t *testing.T) {
+	f := setUp(t)
+
+	replayed, options := f.throughProxy(t, time.Now())
+	replayed.Ref = strings.Repeat("ab", 20)
+	_, err := prepared(context.Background(), []protocol.Checkout{replayed}, options)
+	if err == nil || !strings.Contains(err.Error(), "the commit the replay starts from") {
+		t.Errorf("prepared with %v, want it to name the missing start commit", err)
+	}
+}
