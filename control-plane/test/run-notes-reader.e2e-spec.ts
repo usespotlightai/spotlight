@@ -9,6 +9,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { FIRST_PAGE } from '@work/application/dto/page.dto';
 import { DrizzleRunJournalReader } from '@work/infrastructure/persistence/drizzle/readers/run-journal.reader';
 import { DrizzleRunReader } from '@work/infrastructure/persistence/drizzle/readers/run.reader';
@@ -266,14 +267,31 @@ describe('the notes of a run', () => {
       move: { to: triage, by: 'person', who: 'user_1', why: null },
     });
 
-    const [moved] =
-      (await reader.taskNotesBetween(TaskId.of(taskId), 0, 0))?.found ?? [];
+    const facts = runFactsOver(db);
+    const naming = new DrizzleRunReader(
+      db,
+      partial<PersonReaderPort>({
+        findMany: async () =>
+          new Map([
+            [
+              'user_1',
+              { id: UserId.of('user_1'), name: 'Leon Liang', image: null },
+            ],
+          ]),
+      }),
+      facts,
+      facts,
+    );
 
-    expect(moved?.move).toEqual({
-      station: 'Triage',
-      by: 'person',
-      person: { id: 'user_1', name: '', image: null },
-    });
+    const notes = await naming.taskNotesBetween(TaskId.of(taskId), 0, 0);
+
+    expect(notes?.found.map((each) => each.move)).toEqual([
+      {
+        station: 'Triage',
+        by: 'person',
+        person: { id: 'user_1', name: 'Leon Liang', image: null },
+      },
+    ]);
   });
 
   it('names the newest run of the task at the station', async () => {
