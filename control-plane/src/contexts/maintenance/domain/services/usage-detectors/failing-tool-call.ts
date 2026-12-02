@@ -13,6 +13,7 @@ import {
   windowOf,
 } from '@maintenance/domain/services/usage-detectors/digest-detection';
 import {
+  counted,
   cut,
   DAY_FORMAT,
   medianOf,
@@ -98,7 +99,7 @@ const costFactOf = (failures: readonly FailedToolCall[]): UsageFact[] => {
     : [
         {
           label: 'Cost after the first failure',
-          value: `${moneyOf(known.cost.amount, known.cost.currency)} over ${known.runs} runs`,
+          value: `${moneyOf(known.cost.amount, known.cost.currency)} over ${counted(known.runs, 'run', 'runs')}`,
         },
       ];
 };
@@ -108,7 +109,7 @@ const noteOf = (failure: FailedToolCall): string => {
     ? ` and ${moneyOf(failure.costAfter.amount, failure.costAfter.currency)}`
     : '';
 
-  return `Failed on ${DAY_FORMAT.format(failure.failedAt)}, then ${failure.stepsAfter} more steps${cost}`;
+  return `Failed on ${DAY_FORMAT.format(failure.failedAt)}, then ${counted(failure.stepsAfter, 'more step', 'more steps')}${cost}`;
 };
 
 const examplesOf = (failures: readonly FailedToolCall[]): UsageExample[] =>
@@ -142,7 +143,7 @@ const findingOf = ({
     detector: DETECTOR,
     stationId: station.id,
     subject: subjectOf(first),
-    summary: `${station.name} runs fail ${called} on ${tasks} tasks ${which}: ${shownError}`,
+    summary: `${station.name} runs fail ${called} on ${counted(tasks, 'task', 'tasks')} ${which}: ${shownError}`,
     proposal: `Fix what makes ${called} fail in the runs: the tool config, a setup step, or how the repository says to use it`,
     measure: {
       value: tasks,
@@ -163,7 +164,7 @@ const findingOf = ({
       { label: 'Error', value: shownError },
       {
         label: 'Failed calls',
-        value: `${calls} in ${failures.length} runs on ${tasks} tasks ${which}`,
+        value: `${calls} in ${counted(failures.length, 'run', 'runs')} on ${counted(tasks, 'task', 'tasks')} ${which}`,
       },
       {
         label: 'Steps after the first failure',

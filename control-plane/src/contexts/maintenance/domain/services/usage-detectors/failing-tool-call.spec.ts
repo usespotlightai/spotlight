@@ -289,6 +289,20 @@ describe('the failing tool call detector', () => {
     ]);
   });
 
+  it('says one step after the failure, and a cost over one run, in the singular', () => {
+    const finding = foundOn([
+      ...onTasks(['task_a', 'task_b'], { costAfter: null }),
+      failed('task_c', 1, { stepsAfter: 1 }),
+    ]);
+
+    expect(finding.examples[0]?.note).toBe(
+      'Failed on Nov 29, then 1 more step and $0.10',
+    );
+    expect(factOf(finding, 'Cost after the first failure')).toBe(
+      '$0.10 over 1 run',
+    );
+  });
+
   it('adds up a cost only in one currency, over the runs that know it', () => {
     const finding = foundOn([
       ...onTasks(['task_a', 'task_b']),

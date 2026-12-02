@@ -1,5 +1,6 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
+  counted,
   cut,
   DAY_FORMAT,
 } from '@maintenance/domain/services/usage-detectors/finding-text';
@@ -143,7 +144,7 @@ const findingOf = (input: {
     detector: DETECTOR,
     stationId: station.id,
     subject: checkSubjectOf(first),
-    summary: `${station.name} hands over work that fails ${cut(first.command, MAX_SHOWN_COMMAND)}${where}, on ${tasks} tasks ${which}`,
+    summary: `${station.name} hands over work that fails ${cut(first.command, MAX_SHOWN_COMMAND)}${where}, on ${counted(tasks, 'task', 'tasks')} ${which}`,
     proposal: `Make the agents pass ${cut(first.command, MAX_SHOWN_COMMAND)} before they hand over their work`,
     measure: {
       value: tasks,
@@ -163,7 +164,7 @@ const findingOf = (input: {
         : [{ label: 'Repository', value: first.repository }]),
       {
         label: 'Failed after hand-over',
-        value: `${failures.length} runs on ${tasks} tasks ${which}`,
+        value: `${counted(failures.length, 'run', 'runs')} on ${counted(tasks, 'task', 'tasks')} ${which}`,
       },
     ],
     examples: examplesOf(failures),
