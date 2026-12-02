@@ -680,11 +680,11 @@ const seed = (): Record<string, PatternRecord> => ({
             value: 'M-41: Leave billing-retries alone while billing is being…',
           },
           {
-            label: 'Accepted when briefed with it',
+            label: 'Accepted with no correction when briefed with it',
             value: '4 of 20 runs (20%)',
           },
           {
-            label: 'Accepted without it',
+            label: 'Accepted with no correction without it',
             value: '28 of 37 runs since it was approved (76%)',
           },
           { label: 'Difference', value: '56 points lower' },

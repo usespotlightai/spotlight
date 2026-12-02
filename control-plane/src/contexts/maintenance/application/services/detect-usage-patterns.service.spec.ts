@@ -21,6 +21,7 @@ import type { UsageMemoriesPort } from '@maintenance/application/ports/usage-mem
 import type {
   LatestRunsRead,
   RunsAfterRead,
+  RunsBeforeRead,
   UsageRunsPlace,
   UsageRunsPort,
 } from '@maintenance/application/ports/usage-runs.port';
@@ -190,6 +191,7 @@ const detection = (input: {
   reported?: unknown[];
   reads?: [UsageRunsPlace, LatestRunsRead][];
   afterReads?: RunsAfterRead[];
+  beforeReads?: RunsBeforeRead[];
   memories?: readonly UsageMemory[];
   review?: MemoryReview | null;
   latest?: MemoryReview | null;
@@ -204,6 +206,20 @@ const detection = (input: {
       input.reads?.push([place, read]);
       return (input.runs[place.stationId.value] ?? [])
         .filter(KEPT[read.kept])
+        .slice(-read.count);
+    },
+    lastBefore: async (place, read) => {
+      input.beforeReads?.push(read);
+      return [...(input.runs[place.stationId.value] ?? [])]
+        .sort((a, b) => a.beganAt.getTime() - b.beganAt.getTime())
+        .filter(
+          (each) =>
+            KEPT[read.kept](each) &&
+            each.beganAt.getTime() >= read.from.getTime() &&
+            each.beganAt.getTime() < read.before.getTime() &&
+            each.agentFingerprint !== null &&
+            read.setups.includes(each.agentFingerprint),
+        )
         .slice(-read.count);
     },
     firstAfter: async (_place, read) => {
@@ -1837,6 +1853,129 @@ describe('detecting memories with no effect', () => {
 
       expect(patterns.stored.size).toBe(0);
     }
+  });
+
+  it('counts a run a person corrected before accepting it as not accepted', async () => {
+    const runs = memoryRuns({
+      withIt: 20,
+      acceptedWith: 20,
+      without: 40,
+      acceptedWithout: 30,
+    });
+    const corrected = runs
+      .filter((each) => each.memories.briefed.includes(MEMORY.id))
+      .slice(0, 16)
+      .map((each) =>
+        Correction.noted({
+          id: CorrectionId.of(`corr_${each.runId.value}`),
+          workspaceId: LINE.workspaceId,
+          teamId: LINE.teamId,
+          lineId: LINE.id,
+          stationId: BUILD.id,
+          taskId: each.taskId,
+          runId: each.runId,
+          source: 'message',
+          key: `note:${each.runId.value}`,
+          text: 'Put the section back.',
+          place: null,
+          pair: null,
+          notePosition: 1,
+          author: null,
+          at: each.beganAt,
+        }),
+      );
+    const unseen = new Patterns();
+
+    await detection({
+      patterns: unseen,
+      runs: { station_build: runs },
+      memories: [MEMORY],
+    }).sweep();
+
+    expect(unseen.stored.size).toBe(0);
+
+    const patterns = new Patterns();
+
+    await detection({
+      patterns,
+      runs: { station_build: runs },
+      memories: [MEMORY],
+      corrections: corrected,
+    }).sweep();
+
+    const pattern = patterns.stored.get(MEMORY_KEY);
+
+    expect(
+      pattern?.evidence.source === 'usage'
+        ? pattern.evidence.finding.facts[1]
+        : null,
+    ).toEqual({
+      label: 'Accepted with no correction when briefed with it',
+      value: '4 of 20 runs (20%)',
+    });
+  });
+
+  it('reads the station’s runs from before a memory only once it reached nearly every run since', async () => {
+    const beforeReads: RunsBeforeRead[] = [];
+    const before = Array.from({ length: 30 }, (_, index) =>
+      withMemory(run(0.3, 1030 - index), true, false),
+    );
+    const since = memoryRuns({
+      withIt: 20,
+      acceptedWith: 4,
+      without: 2,
+      acceptedWithout: 2,
+    });
+    const alone = new Patterns();
+
+    await detection({
+      patterns: alone,
+      runs: { station_build: since },
+      memories: [MEMORY],
+      beforeReads,
+    }).sweep();
+
+    expect(alone.stored.size).toBe(0);
+    expect(beforeReads).toEqual([
+      {
+        count: 60,
+        kept: 'any',
+        from: new Date(MEMORY.activeSince.getTime() - 30 * DAY_MS),
+        before: MEMORY.activeSince,
+        setups: ['config_old'],
+      },
+    ]);
+
+    const patterns = new Patterns();
+
+    await detection({
+      patterns,
+      runs: { station_build: [...before, ...since] },
+      memories: [MEMORY],
+    }).sweep();
+
+    const pattern = patterns.stored.get(MEMORY_KEY);
+
+    expect(
+      pattern?.evidence.source === 'usage'
+        ? pattern.evidence.finding.facts[2]
+        : null,
+    ).toEqual({
+      label: 'Accepted with no correction without it',
+      value:
+        '32 of 32 runs (100%): 2 since it was approved, 30 before it on the same agent setup',
+    });
+
+    const unread: RunsBeforeRead[] = [];
+
+    await detection({
+      patterns: new Patterns(),
+      runs: { station_build: memoryRuns(NO_BETTER) },
+      memories: [MEMORY],
+      beforeReads: unread,
+    }).sweep();
+
+    expect(unread).toEqual([]);
   });
 
   it('changes nothing when it sweeps the same runs again', async () => {

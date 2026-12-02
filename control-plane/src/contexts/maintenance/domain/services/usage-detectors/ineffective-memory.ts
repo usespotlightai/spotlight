@@ -6,7 +6,11 @@ import {
   inStartOrder,
   tasksOf,
 } from '@maintenance/domain/services/usage-detectors/usage-detection';
-import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
+import type { CorrectedRuns } from '@maintenance/domain/value-objects/corrected-runs.vo';
+import {
+  DAY_MS,
+  USAGE_DETECTOR_RULES,
+} from '@maintenance/domain/value-objects/usage-detector';
 import {
   MAX_FINDING_EXAMPLES,
   UsageFinding,
@@ -24,7 +28,15 @@ export const INEFFECTIVE_MEMORY_WINDOW_RUNS = 60;
 
 export const MIN_EFFECT = 0.1;
 
+export const INEFFECTIVE_MEMORY_BEFORE_RUNS = 60;
+
+export const INEFFECTIVE_MEMORY_BEFORE_DAYS = 30;
+
 const MIN_NOT_ACCEPTED_WITHOUT = 3;
+
+const MIN_ACCEPTED_WITHOUT = 3;
+
+const ONE_SIDED_ALPHA = 0.025;
 
 const Z_95 = 1.959963984540054;
 
@@ -84,10 +96,63 @@ const briefedWith = (run: UsageRun, memoryId: string): boolean =>
 const readDuringRun = (run: UsageRun, memoryId: string): boolean =>
   run.memories.duringRun.includes(memoryId);
 
-const shareOf = (runs: readonly UsageRun[]): Share => ({
-  accepted: runs.filter((each) => each.accepted).length,
+const reached = (run: UsageRun, memoryId: string): boolean =>
+  briefedWith(run, memoryId) || readDuringRun(run, memoryId);
+
+// A run counts as accepted only when a person accepted it without first
+// correcting it. A send-back answered within the same run, a message asking
+// for changes, a push over the agent's work or a revert all leave the run's
+// label at accepted, yet the run cost the person a correction round: for a
+// memory that misleads every run it briefs, that round is the whole effect.
+const acceptedUncorrected = (
+  run: UsageRun,
+  corrected: CorrectedRuns,
+): boolean => run.accepted && !corrected.has(run.runId);
+
+const shareOf = (
+  runs: readonly UsageRun[],
+  corrected: CorrectedRuns,
+): Share => ({
+  accepted: runs.filter((each) => acceptedUncorrected(each, corrected)).length,
   runs: runs.length,
 });
+
+const logFactorialOf = (count: number): number => {
+  let sum = 0;
+
+  for (let factor = 2; factor <= count; factor++) {
+    sum += Math.log(factor);
+  }
+
+  return sum;
+};
+
+const logChoose = (count: number, chosen: number): number =>
+  logFactorialOf(count) -
+  logFactorialOf(chosen) -
+  logFactorialOf(count - chosen);
+
+// Fisher's exact test, one-sided: the chance that, were the memory without
+// effect, the runs with it would end accepted as seldom as they did or less.
+export const exactLowerTail = (withIt: Share, without: Share): number => {
+  const runs = withIt.runs + without.runs;
+  const accepted = withIt.accepted + without.accepted;
+  let tail = 0;
+
+  for (
+    let given = Math.max(0, accepted - without.runs);
+    given <= withIt.accepted;
+    given++
+  ) {
+    tail += Math.exp(
+      logChoose(withIt.runs, given) +
+        logChoose(without.runs, accepted - given) -
+        logChoose(runs, accepted),
+    );
+  }
+
+  return Math.min(1, tail);
+};
 
 export const memoriesBriefingRuns = (runs: readonly UsageRun[]): string[] => {
   const counts = new Map<string, number>();
@@ -104,40 +169,146 @@ export const memoriesBriefingRuns = (runs: readonly UsageRun[]): string[] => {
     .sort();
 };
 
-interface Comparison {
-  readonly window: readonly UsageRun[];
-  readonly withIt: readonly UsageRun[];
-  readonly without: readonly UsageRun[];
-  readonly interval: Interval;
-}
-
-const comparisonOf = (
+const briefedIn = (
   memory: UsageMemory,
   window: readonly UsageRun[],
-): Comparison | null => {
-  const withIt = window.filter((each) => briefedWith(each, memory.id));
-  const without = window.filter(
+): UsageRun[] => window.filter((each) => briefedWith(each, memory.id));
+
+const judgeable = (withIt: readonly UsageRun[]): boolean =>
+  withIt.length >= EVIDENCE.runs && tasksOf(withIt) >= EVIDENCE.tasks;
+
+const withoutSince = (
+  memory: UsageMemory,
+  window: readonly UsageRun[],
+): UsageRun[] =>
+  window.filter(
     (each) =>
-      !briefedWith(each, memory.id) &&
-      !readDuringRun(each, memory.id) &&
+      !reached(each, memory.id) &&
       each.beganAt.getTime() >= memory.activeSince.getTime(),
   );
-  const withoutShare = shareOf(without);
+
+export interface RunsBefore {
+  readonly before: Date;
+  readonly from: Date;
+  readonly setups: readonly string[];
+}
+
+const runsBeforeAt = (
+  memory: UsageMemory,
+  window: readonly UsageRun[],
+): RunsBefore | null => {
+  const withIt = briefedIn(memory, window);
 
   if (
-    withIt.length < EVIDENCE.runs ||
-    tasksOf(withIt) < EVIDENCE.tasks ||
-    withoutShare.runs - withoutShare.accepted < MIN_NOT_ACCEPTED_WITHOUT
+    !memory.active ||
+    !judgeable(withIt) ||
+    withoutSince(memory, window).length >= EVIDENCE.runs
   ) {
     return null;
   }
 
   return {
-    window,
-    withIt,
-    without,
-    interval: differenceInterval(shareOf(withIt), withoutShare),
+    before: memory.activeSince,
+    from: new Date(
+      memory.activeSince.getTime() - INEFFECTIVE_MEMORY_BEFORE_DAYS * DAY_MS,
+    ),
+    setups: [
+      ...new Set(withIt.flatMap((each) => each.agentFingerprint ?? [])),
+    ].sort(),
   };
+};
+
+// The runs from before the memory to compare with, when it reached too many
+// runs since it was approved to leave 10 without it; null when the runs since
+// it was approved can be judged on their own.
+export const runsBeforeOf = (
+  memory: UsageMemory,
+  runs: readonly UsageRun[],
+): RunsBefore | null => runsBeforeAt(memory, lastWindowOf(runs));
+
+// A memory that reaches (nearly) every run at its station leaves too few runs
+// without it since it was approved to compare with, so it is compared with
+// the station's runs from before it was approved instead. That comparison is
+// over time, so it is confounded by whatever else changed since: the kind of
+// task, the repository, the people reviewing. Only runs on the very agent
+// setup the briefed runs ran on count (the setup's fingerprint leaves the
+// memories out), from the 30 days before the memory was approved, so the
+// memory is the one change to the agent itself; the finding says the
+// comparison is over time.
+const withoutBefore = (
+  memory: UsageMemory,
+  wanted: RunsBefore,
+  before: readonly UsageRun[],
+): UsageRun[] =>
+  inStartOrder(before)
+    .filter(
+      (each) =>
+        each.beganAt.getTime() < wanted.before.getTime() &&
+        each.beganAt.getTime() >= wanted.from.getTime() &&
+        each.agentFingerprint !== null &&
+        wanted.setups.includes(each.agentFingerprint) &&
+        !reached(each, memory.id),
+    )
+    .slice(-INEFFECTIVE_MEMORY_BEFORE_RUNS);
+
+interface Comparison {
+  readonly window: readonly UsageRun[];
+  readonly withIt: readonly UsageRun[];
+  readonly since: readonly UsageRun[];
+  readonly before: readonly UsageRun[];
+  readonly corrected: CorrectedRuns;
+  readonly interval: Interval;
+}
+
+// It does not help: at best it adds under 10 points, while the runs without
+// it failed often enough that it had room to help.
+const helpsTooLittle = (without: Share, interval: Interval): boolean =>
+  without.runs - without.accepted >= MIN_NOT_ACCEPTED_WITHOUT &&
+  interval.upper < MIN_EFFECT;
+
+// It makes runs worse: even at best they end accepted less often with it, on
+// as many runs without it as with it, which were accepted often enough to
+// show it, and the exact test agrees, since the interval alone is too
+// generous on few runs.
+const makesWorse = (
+  withIt: Share,
+  without: Share,
+  interval: Interval,
+): boolean =>
+  without.runs >= EVIDENCE.runs &&
+  without.accepted >= MIN_ACCEPTED_WITHOUT &&
+  interval.upper < 0 &&
+  exactLowerTail(withIt, without) < ONE_SIDED_ALPHA;
+
+const comparisonOf = (input: {
+  memory: UsageMemory;
+  window: readonly UsageRun[];
+  before: readonly UsageRun[];
+  corrected: CorrectedRuns;
+}): Comparison | null => {
+  const { memory, window, corrected } = input;
+  const withIt = briefedIn(memory, window);
+
+  if (!judgeable(withIt)) {
+    return null;
+  }
+
+  const since = withoutSince(memory, window);
+  const wanted = runsBeforeAt(memory, window);
+  const before = wanted ? withoutBefore(memory, wanted, input.before) : [];
+
+  if (since.length + before.length === 0) {
+    return null;
+  }
+
+  const withShare = shareOf(withIt, corrected);
+  const withoutShare = shareOf([...before, ...since], corrected);
+  const interval = differenceInterval(withShare, withoutShare);
+
+  return helpsTooLittle(withoutShare, interval) ||
+    makesWorse(withShare, withoutShare, interval)
+    ? { window, withIt, since, before, corrected, interval }
+    : null;
 };
 
 const firstLineOf = (body: string): string => {
@@ -157,6 +328,18 @@ const percentOf = (share: Share): number =>
 
 const acceptedOf = (share: Share, since: string): string =>
   `${share.accepted} of ${share.runs} runs${since} (${percentOf(share)}%)`;
+
+const runsOf = (count: number): string =>
+  `${count} ${count === 1 ? 'run' : 'runs'}`;
+
+const acceptedWithoutOf = (comparison: Comparison): string => {
+  const { since, before, corrected } = comparison;
+  const share = shareOf([...before, ...since], corrected);
+
+  return before.length === 0
+    ? acceptedOf(share, ' since it was approved')
+    : `${acceptedOf(share, '')}: ${since.length} since it was approved, ${before.length} before it on the same agent setup`;
+};
 
 const pointsOf = (points: number): string => {
   if (points === 0) {
@@ -178,8 +361,15 @@ export const bestCaseOf = (upper: number): string => {
   return `${(Math.abs(tenths) / 10).toFixed(1)} points ${tenths > 0 ? 'higher' : 'lower'}`;
 };
 
-const exampleNoteOf = (run: UsageRun): string =>
-  `${run.accepted ? 'Accepted' : 'Not accepted'}, briefed with it`;
+const exampleNoteOf = (run: UsageRun, corrected: CorrectedRuns): string => {
+  if (!run.accepted) {
+    return 'Not accepted, briefed with it';
+  }
+
+  return acceptedUncorrected(run, corrected)
+    ? 'Accepted, briefed with it'
+    : 'Accepted after a correction, briefed with it';
+};
 
 const findingOf = (input: {
   station: UsageStation;
@@ -187,19 +377,21 @@ const findingOf = (input: {
   comparison: Comparison;
 }): UsageFinding => {
   const { station, memory, comparison } = input;
-  const { window, withIt, without, interval } = comparison;
-  const withShare = shareOf(withIt);
-  const withoutShare = shareOf(without);
+  const { window, withIt, since, before, corrected, interval } = comparison;
+  const withShare = shareOf(withIt, corrected);
+  const withoutShare = shareOf([...before, ...since], corrected);
+  const uncorrected = (run: UsageRun) => acceptedUncorrected(run, corrected);
   const counted = (count: number) =>
     `In ${count} of the last ${window.length} runs`;
   const examples = [...withIt]
     .sort(
       (a, b) =>
-        Number(a.accepted) - Number(b.accepted) ||
+        Number(uncorrected(a)) - Number(uncorrected(b)) ||
         b.beganAt.getTime() - a.beganAt.getTime() ||
         b.runId.value.localeCompare(a.runId.value),
     )
     .slice(0, MAX_FINDING_EXAMPLES);
+  const [from] = inStartOrder([...before.slice(0, 1), window[0]]);
 
   return UsageFinding.found({
     detector: 'ineffective-memory',
@@ -215,7 +407,7 @@ const findingOf = (input: {
     },
     runs: withIt.length,
     tasks: tasksOf(withIt),
-    from: window[0].beganAt,
+    from: from.beganAt,
     to: window[window.length - 1].beganAt,
     agentFingerprint: null,
     facts: [
@@ -224,12 +416,12 @@ const findingOf = (input: {
         value: `${memory.handle}: ${firstLineOf(memory.body)}`,
       },
       {
-        label: 'Accepted when briefed with it',
+        label: 'Accepted with no correction when briefed with it',
         value: acceptedOf(withShare, ''),
       },
       {
-        label: 'Accepted without it',
-        value: acceptedOf(withoutShare, ' since it was approved'),
+        label: 'Accepted with no correction without it',
+        value: acceptedWithoutOf(comparison),
       },
       {
         label: 'Difference',
@@ -239,6 +431,14 @@ const findingOf = (input: {
         label: 'At best',
         value: `${bestCaseOf(interval.upper)}, with 95% confidence`,
       },
+      ...(before.length === 0
+        ? []
+        : [
+            {
+              label: 'Compared over time',
+              value: `${runsOf(before.length)} without it began before it was approved, so other changes since then may account for part of the difference`,
+            },
+          ]),
       {
         label: REACH_FACTS.briefed,
         value: counted(
@@ -256,7 +456,7 @@ const findingOf = (input: {
       runId: each.runId,
       taskId: each.taskId,
       beganAt: each.beganAt,
-      note: exampleNoteOf(each),
+      note: exampleNoteOf(each, corrected),
       output: null,
       steps: [],
     })),
@@ -268,14 +468,21 @@ export const ineffectiveMemoryFinding = (input: {
   station: UsageStation;
   memory: UsageMemory;
   runs: readonly UsageRun[];
+  before: readonly UsageRun[];
+  corrected: CorrectedRuns;
 }): UsageFinding | null => {
   if (!input.memory.active) {
     return null;
   }
 
-  const comparison = comparisonOf(input.memory, lastWindowOf(input.runs));
+  const comparison = comparisonOf({
+    memory: input.memory,
+    window: lastWindowOf(input.runs),
+    before: input.before,
+    corrected: input.corrected,
+  });
 
-  return comparison && comparison.interval.upper < MIN_EFFECT
+  return comparison
     ? findingOf({ station: input.station, memory: input.memory, comparison })
     : null;
 };

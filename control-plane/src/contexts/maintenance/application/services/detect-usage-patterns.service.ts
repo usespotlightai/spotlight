@@ -51,11 +51,13 @@ import {
   handOffSettleWindow,
 } from '@maintenance/domain/services/usage-detectors/hand-off-bounce';
 import {
+  INEFFECTIVE_MEMORY_BEFORE_RUNS,
   INEFFECTIVE_MEMORY_WINDOW_RUNS,
   ineffectiveMemoryFinding,
   ineffectiveMemorySettling,
   memoriesBriefingRuns,
   memoryHoldOf,
+  runsBeforeOf,
 } from '@maintenance/domain/services/usage-detectors/ineffective-memory';
 import {
   earlyReadsReadOf,
@@ -82,6 +84,7 @@ import {
   wastedOrderFindings,
   wastedOrderSettling,
 } from '@maintenance/domain/services/usage-detectors/wasted-order';
+import { CorrectedRuns } from '@maintenance/domain/value-objects/corrected-runs.vo';
 import type { UsageDigestRead } from '@maintenance/domain/value-objects/digest-read';
 import type { EarlyReadsRead } from '@maintenance/domain/value-objects/early-reads-run';
 import type { SendBackReason } from '@maintenance/domain/value-objects/hand-off-run';
@@ -1058,11 +1061,9 @@ export class DetectUsagePatterns implements PendingJobsPort {
         await this.reported(() => this.memorySettled(line, pattern, memories));
       }
 
-      const findings = [...memories.values()].flatMap((memory) => {
-        const finding = ineffectiveMemoryFinding({ station, memory, runs });
-
-        return finding ? [finding] : [];
-      });
+      const findings = await this.memoryFindings(line, station, runs, [
+        ...memories.values(),
+      ]);
       const subjectsByKey = new Map([
         ...atStation.map((each) => [each.key, subjectOf(each)] as const),
         ...findings.map((each) => [each.key, each.subject] as const),
@@ -1081,6 +1082,67 @@ export class DetectUsagePatterns implements PendingJobsPort {
         },
       });
     }
+  }
+
+  private async memoryFindings(
+    line: MaintainedLine,
+    station: UsageStation,
+    runs: readonly UsageRun[],
+    memories: readonly UsageMemory[],
+  ): Promise<UsageFinding[]> {
+    if (!memories.some((each) => each.active)) {
+      return [];
+    }
+
+    const corrected = await this.correctedRunsOf(runs);
+    const findings: UsageFinding[] = [];
+
+    for (const memory of memories) {
+      const wanted = runsBeforeOf(memory, runs);
+      const before =
+        wanted && wanted.setups.length > 0
+          ? await this.runs.lastBefore(
+              {
+                workspaceId: line.workspaceId,
+                teamId: line.teamId,
+                stationId: station.id,
+              },
+              {
+                count: INEFFECTIVE_MEMORY_BEFORE_RUNS,
+                kept: 'any',
+                ...wanted,
+              },
+            )
+          : [];
+      const finding = ineffectiveMemoryFinding({
+        station,
+        memory,
+        runs,
+        before,
+        corrected:
+          before.length === 0
+            ? corrected
+            : corrected.with(await this.correctedRunsOf(before)),
+      });
+
+      if (finding) {
+        findings.push(finding);
+      }
+    }
+
+    return findings;
+  }
+
+  private async correctedRunsOf(
+    runs: readonly UsageRun[],
+  ): Promise<CorrectedRuns> {
+    const taskIds = [
+      ...new Map(runs.map((each) => [each.taskId.value, each.taskId])).values(),
+    ];
+
+    return taskIds.length === 0
+      ? CorrectedRuns.NONE
+      : CorrectedRuns.of(await this.corrections.ofTasks(taskIds));
   }
 
   private async memorySettled(

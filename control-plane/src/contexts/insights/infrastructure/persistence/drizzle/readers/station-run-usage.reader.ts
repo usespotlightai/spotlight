@@ -1,6 +1,7 @@
 import type {
   LatestRunsRead,
   RunsAfterRead,
+  RunsBeforeRead,
   StationRunsKept,
   StationRunsPlace,
   StationRunUsage,
@@ -20,7 +21,19 @@ import { runFact } from '@insights/infrastructure/persistence/drizzle/schemas/in
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { itemAt } from '@shared-kernel/domain/item-at';
-import { and, eq, gt, isNotNull, lt, ne, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  lt,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 const PAGE_ROWS = 200;
 
@@ -145,6 +158,27 @@ export class DrizzleStationRunUsage implements StationRunUsagePort {
         order: 'newest',
         kept: read.kept,
         where: undefined,
+      })
+    ).reverse();
+  }
+
+  async lastBefore(
+    place: StationRunsPlace,
+    read: RunsBeforeRead,
+  ): Promise<readonly StationRunUsage[]> {
+    return (
+      await this.paged({
+        place,
+        count: read.count,
+        order: 'newest',
+        kept: read.kept,
+        where: and(
+          gte(runFact.beganAt, read.from),
+          lt(runFact.beganAt, read.before),
+          read.setups.length === 0
+            ? sql`false`
+            : inArray(runFact.agentFingerprint, [...read.setups]),
+        ),
       })
     ).reverse();
   }

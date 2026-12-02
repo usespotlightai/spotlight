@@ -1,5 +1,8 @@
 import { InvalidCorrectionError } from '@maintenance/domain/exceptions/invalid-correction.error';
-import type { CorrectionClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
+import {
+  type CorrectionClassification,
+  NOT_A_PATTERN,
+} from '@maintenance/domain/value-objects/correction-classification.vo';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import type { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import type { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
@@ -180,6 +183,18 @@ export class Correction {
 
   get classified(): boolean {
     return this.s.classification !== null;
+  }
+
+  // Whether the run it corrects needed a person to step in. Every source but
+  // a message does: a send-back, a hold, a review comment, a push over the
+  // agent's work, a revert. A message does too, unless its classification
+  // found it corrects no mistake: it answers a question, asks for something
+  // new, or thanks the agent. A message not yet classified still counts.
+  get faultsItsRun(): boolean {
+    return (
+      this.s.source !== 'message' ||
+      this.s.classification?.verdict !== NOT_A_PATTERN.verdict
+    );
   }
 
   as(source: 'sent-back' | 'held'): Correction {

@@ -1,6 +1,9 @@
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { InvalidCorrectionError } from '@maintenance/domain/exceptions/invalid-correction.error';
-import { NOT_A_PATTERN } from '@maintenance/domain/value-objects/correction-classification.vo';
+import {
+  NOT_A_PATTERN,
+  patternClassification,
+} from '@maintenance/domain/value-objects/correction-classification.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -103,5 +106,30 @@ describe('a correction', () => {
     expect(() => classified.classifiedAs(NOT_A_PATTERN)).toThrow(
       InvalidCorrectionError,
     );
+  });
+
+  it('faults its run unless it is a message found to correct no mistake', () => {
+    const pattern = patternClassification({
+      key: 'missing-api-section',
+      summary: 'Glossary entries leave out the API section.',
+      type: 'station',
+    });
+
+    expect(noted().faultsItsRun).toBe(true);
+    expect(noted().classifiedAs(pattern).faultsItsRun).toBe(true);
+    expect(noted().classifiedAs(NOT_A_PATTERN).faultsItsRun).toBe(false);
+
+    for (const source of ['sent-back', 'held', 'review-comment'] as const) {
+      expect(noted({ source }).classifiedAs(NOT_A_PATTERN).faultsItsRun).toBe(
+        true,
+      );
+    }
+
+    expect(
+      noted({
+        source: 'revert',
+        text: 'The change was reverted by maya',
+      }).classifiedAs(NOT_A_PATTERN).faultsItsRun,
+    ).toBe(true);
   });
 });
