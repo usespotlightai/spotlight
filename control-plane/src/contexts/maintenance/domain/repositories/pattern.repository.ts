@@ -2,6 +2,7 @@ import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { PatternSource } from '@maintenance/domain/value-objects/pattern-source';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -23,5 +24,13 @@ export interface PatternRepository {
   add(pattern: Pattern): Promise<void>;
   save(pattern: Pattern): Promise<void>;
   ofTeam(teamId: TeamId): Promise<Pattern[]>;
+  // The listed patterns of a team in a workspace whose summary holds each word
+  // of the search, the latest seen first, at most `limit`.
+  listedMatching(
+    teamId: TeamId,
+    workspaceId: WorkspaceId,
+    search: SearchWords,
+    limit: number,
+  ): Promise<Pattern[]>;
   ofWorkspace(workspaceId: WorkspaceId): Promise<Pattern[]>;
 }

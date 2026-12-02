@@ -2826,6 +2826,15 @@
             "schema": {
               "type": "number"
             }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Only the runs whose task title holds each word, in any case, or whose id begins with it. At most 200 characters",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4104,6 +4113,15 @@
             "schema": {
               "type": "number"
             }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Only the chats whose title holds each word, in any case. At most 200 characters",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -5023,6 +5041,55 @@
         ]
       }
     },
+    "/teams/{teamId}/maintenance/patterns": {
+      "get": {
+        "operationId": "searchTeamPatterns",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": true,
+            "in": "query",
+            "description": "The words, in any case. At most 200 characters",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PatternMatchResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such team, line, task or pattern for this caller"
+          }
+        },
+        "summary": "The patterns of the team whose summary holds each word of the search, the latest seen first. At most 10",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
     "/teams/{teamId}/maintenance/patterns/{patternId}": {
       "get": {
         "operationId": "readPattern",
@@ -5515,6 +5582,24 @@
             }
           },
           {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "At most this many, the latest first, up to 200. All of them by default",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Only the memories whose text holds each word, in any case. At most 200 characters",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "path",
             "required": false,
             "in": "query",
@@ -5581,6 +5666,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "A limit that is not a whole number above 0"
           },
           "401": {
             "description": "No valid session"
@@ -15804,6 +15892,36 @@
           "correctionRate",
           "measures",
           "patterns"
+        ]
+      },
+      "PatternMatchResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "pattern_1"
+          },
+          "lineId": {
+            "type": "string",
+            "example": "line_1"
+          },
+          "summary": {
+            "type": "string",
+            "example": "Agents forget the null check on optional settings"
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternState"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "lineId",
+          "summary",
+          "state"
         ]
       },
       "TaskMaintenanceResponseDto": {

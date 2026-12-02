@@ -21,6 +21,7 @@ import {
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { holdsEachWord } from '@platform/persistence/drizzle/word-search';
 import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
@@ -29,12 +30,13 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, eq, inArray, or, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, or, type SQL, sql } from 'drizzle-orm';
 
 type Row = typeof pattern.$inferSelect;
 type MemberRow = typeof patternMember.$inferSelect;
@@ -347,6 +349,36 @@ export class DrizzlePatternRepository implements PatternRepository {
 
   ofTeam(teamId: TeamId): Promise<Pattern[]> {
     return this.where(eq(pattern.teamId, teamId.value));
+  }
+
+  async listedMatching(
+    teamId: TeamId,
+    workspaceId: WorkspaceId,
+    search: SearchWords,
+    limit: number,
+  ): Promise<Pattern[]> {
+    // Pattern.lastSeenAt: the latest correction, or the end of the usage finding.
+    const lastSeenAt = sql`coalesce(
+      (select max(${patternMember.at}) from ${patternMember}
+        where ${patternMember.patternId} = ${pattern.id}),
+      (${pattern.finding} ->> 'to')::timestamptz
+    )`;
+    const rows = await this.context.db
+      .select()
+      .from(pattern)
+      .where(
+        and(
+          eq(pattern.teamId, teamId.value),
+          eq(pattern.workspaceId, workspaceId.value),
+          // Pattern.isListed
+          ne(pattern.state, 'watching'),
+          holdsEachWord(search, [pattern.summary]),
+        ),
+      )
+      .orderBy(desc(lastSeenAt), pattern.id)
+      .limit(limit);
+
+    return this.withMembers(rows);
   }
 
   ofWorkspace(workspaceId: WorkspaceId): Promise<Pattern[]> {

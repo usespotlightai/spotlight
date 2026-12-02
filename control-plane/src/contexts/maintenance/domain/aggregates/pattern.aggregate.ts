@@ -581,6 +581,12 @@ export class Pattern extends EventRecorder {
     return this.s.route?.kind === 'task' ? this.s.route.taskId : null;
   }
 
+  // Whether the team's pages list it: every pattern except one that watches. A memory
+  // pattern that a review holds goes back to watching, and leaves the list.
+  get isListed(): boolean {
+    return this.s.state !== 'watching';
+  }
+
   get holdsSlot(): boolean {
     return this.s.state === 'filed' && this.s.route?.kind === 'task';
   }

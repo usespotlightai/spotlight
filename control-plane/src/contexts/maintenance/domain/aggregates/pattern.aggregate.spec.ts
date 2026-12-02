@@ -90,6 +90,13 @@ describe('a pattern from corrections', () => {
     expect(kinds(ready)).toEqual(['pattern.surfaced']);
   });
 
+  it('is listed once it stops watching', () => {
+    expect(started().isListed).toBe(false);
+    expect(surfaced().isListed).toBe(true);
+    expect(surfaced().filed(TASK_ROUTE, NOW).isListed).toBe(true);
+    expect(surfaced().dismissed(UserId.of('user_1'), NOW).isListed).toBe(true);
+  });
+
   it('does not count corrections older than its window', () => {
     const old = member('task_1', at(-1 - READY_WITHIN_MS / DAY_MS));
     const pattern = started(old)
@@ -1736,6 +1743,7 @@ describe('a pattern about a memory', () => {
     const held = shown.heldBy({ kind: 'reviewing' }, at(1));
 
     expect(held).toMatchObject({ state: 'watching', surfacedAt: null });
+    expect(held.isListed).toBe(false);
     expect(held.pullEvents()).toMatchObject([
       { kind: 'pattern.settled', state: 'held' },
     ]);

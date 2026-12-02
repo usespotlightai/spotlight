@@ -65,10 +65,11 @@ export const searchedCompletedTasksQuery = (
 ): SearchedTasksQuery =>
   queryOptions({
     queryKey: taskKeys.searchedCompleted(teamId, search),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const { data } = await listTasks({
         path: { teamId },
         query: { state: 'completed-station', search, limit: SEARCHED_AT_MOST },
+        signal,
         throwOnError: true,
       });
       return data.items;
