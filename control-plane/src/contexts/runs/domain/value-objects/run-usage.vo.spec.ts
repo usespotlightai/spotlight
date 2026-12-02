@@ -23,6 +23,7 @@ const attempt = (over: Partial<AttemptReading> = {}): AttemptReading => ({
   calls: [],
   usageUnreadable: false,
   contextOverflowed: false,
+  workingCopyChangedLines: null,
   ...over,
 });
 
@@ -115,6 +116,21 @@ describe('RunUsage.across', () => {
     );
 
     expect(usage.changedLines).toBe(3);
+  });
+
+  it('counts the lines of the last attempt’s working copy diff over the changes of tools, and only that attempt’s', () => {
+    const edited = {
+      status: 'completed',
+      change: { path: 'a.ts', before: 'a\n', after: 'b\n' },
+    };
+    const diffed = attempt({ steps: [edited], workingCopyChangedLines: 40 });
+
+    expect(
+      measured([attempt({ steps: [edited] }), diffed], []).changedLines,
+    ).toBe(40);
+    expect(
+      measured([diffed, attempt({ steps: [edited] })], []).changedLines,
+    ).toBe(2);
   });
 
   it('says a run did nothing where its journal had nothing', () => {

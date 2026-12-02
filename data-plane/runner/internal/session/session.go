@@ -533,6 +533,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		escalated: &escalated,
 		handOver: func(ctx context.Context) {
 			checkBranches(ctx, space.Dir, run.Spec.Checkouts, journal)
+			opts.journalDiff(ctx, run, space.Dir, journal, log)
 			opts.generateStacks(ctx, run, space.Dir, bases, log)
 		},
 		heartbeat: opts.heartbeat(),

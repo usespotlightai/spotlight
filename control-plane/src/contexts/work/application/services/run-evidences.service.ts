@@ -27,11 +27,19 @@ interface TaskOfRun {
 
 const MAX_TOOL_IO_CHARS = 2_000;
 
+const OUTPUT_HEAD_CHARS = 500;
+
 const clipped = (text: string, max: number): string =>
   text.length > max ? `${text.slice(0, max)} …` : text;
 
 const clippedOrNone = (text: string | null): string | null =>
   text === null ? null : clipped(text, MAX_TOOL_IO_CHARS);
+
+// Commands print their outcome last, so a long output keeps its end.
+const keepingEnd = (text: string | null): string | null =>
+  text === null || text.length <= MAX_TOOL_IO_CHARS
+    ? text
+    : `${text.slice(0, OUTPUT_HEAD_CHARS)}\n…\n${text.slice(OUTPUT_HEAD_CHARS - MAX_TOOL_IO_CHARS)}`;
 
 const evidenced = (step: JournalStep, index: number): EvidencedStep => ({
   index,
@@ -39,7 +47,10 @@ const evidenced = (step: JournalStep, index: number): EvidencedStep => ({
   tool: step.tool,
   text: clipped(step.text, MAX_TEXT),
   input: clippedOrNone(step.input),
-  output: clippedOrNone(step.output),
+  // What a command printed arrives as the tool step's detail, not its output.
+  output: keepingEnd(
+    step.output ?? (step.kind === 'tool' ? step.detail : null),
+  ),
 });
 
 export class RunEvidences implements RunEvidencePort {
@@ -55,12 +66,8 @@ export class RunEvidences implements RunEvidencePort {
     const run = await this.found(RunId.of(runId));
     const dispatch = run ? await this.dispatches.find(run.runId) : null;
     const task = dispatch ? await this.taskOf(dispatch) : null;
-    const numbered = run
-      ? this.readings.stepsThrough(
-          await this.journals.attemptsOfRun(run.runId),
-          null,
-        )
-      : null;
+    const attempts = run ? await this.journals.attemptsOfRun(run.runId) : [];
+    const numbered = run ? this.readings.stepsThrough(attempts, null) : null;
 
     if (!run || !dispatch || !task || !numbered) {
       return null;
@@ -70,10 +77,7 @@ export class RunEvidences implements RunEvidencePort {
       runId: run.runId.value,
       ...task,
       steps: numbered.map(({ step, index }) => evidenced(step, index)),
-      hunks: this.readings.hunksIn(
-        numbered.map((each) => each.step),
-        run.checkouts,
-      ),
+      hunks: this.readings.hunksIn(attempts, run.checkouts),
       blockedTools:
         dispatch.subject.kind === 'trial' && dispatch.order
           ? RunOrdersMapper.blockedToolsOf(dispatch.order)

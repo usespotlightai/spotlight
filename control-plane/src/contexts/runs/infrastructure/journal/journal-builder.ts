@@ -1,4 +1,5 @@
 import type {
+  CheckoutDiff,
   EgressEnforcement,
   JournalStep,
   RunMarks,
@@ -34,6 +35,7 @@ import {
   STEP_STARTED,
   TOOL_METERED,
   TOOL_REFUSED,
+  WORKING_COPY_DIFF,
 } from '@runs/domain/value-objects/journal-entry-type';
 import { Money } from '@runs/domain/value-objects/money.vo';
 import type { SpentReading } from '@runs/domain/value-objects/run-usage.vo';
@@ -84,6 +86,7 @@ import {
   decoded,
   type Journalled,
 } from '@runs/infrastructure/journal/journalled';
+import { workingCopyDiffOf } from '@runs/infrastructure/journal/working-copy-diff';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { ModelUsage } from '@shared-kernel/domain/value-objects/model-usage.vo';
@@ -402,6 +405,7 @@ export class JournalBuilder {
   #textId: string | null = null;
   #spent: SpentReading | null = null;
   #egressEnforcement: EgressEnforcement | null = null;
+  #workingCopyDiff: readonly CheckoutDiff[] | null = null;
   readonly #spentBySession = new Map<string, SpentReading>();
   readonly #spending: TrailSpend[] = [];
   #tokens = Tokens.UNREPORTED;
@@ -457,6 +461,9 @@ export class JournalBuilder {
     switch (event.type) {
       case 'working-copy.ready':
         this.#ready = event.at;
+        break;
+      case WORKING_COPY_DIFF:
+        this.#workingCopyDiff = workingCopyDiffOf(event.data);
         break;
       case STEP_STARTED:
         this.stepStarted(event);
@@ -983,6 +990,10 @@ export class JournalBuilder {
     return this.#egressEnforcement;
   }
 
+  workingCopyDiff(): readonly CheckoutDiff[] | null {
+    return this.#workingCopyDiff;
+  }
+
   activity(): AgentActivity | null {
     return agentActivityOf({
       stopped: this.#agentStopped !== null,
@@ -1126,7 +1137,7 @@ export class JournalBuilder {
       ? output.text
       : `${this.#printed.get(output.id) ?? ''}${output.text}`;
     this.#printed.set(output.id, printed);
-    step.detail = unfenced(printed).slice(0, DETAIL_LIMIT);
+    step.detail = headAndTail(unfenced(printed), DETAIL_CUT);
     step.trailDetail = trailOutputIn(unfenced(printed));
   }
 
