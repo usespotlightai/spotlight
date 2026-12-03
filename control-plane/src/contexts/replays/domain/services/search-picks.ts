@@ -8,6 +8,7 @@ import {
 import { exceedsRegressionLimit } from '@replays/domain/services/search-regressions';
 import type { SearchScores } from '@replays/domain/services/search-scores';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
@@ -28,6 +29,9 @@ export interface PickConstraints {
   }[];
   readonly pullRequestOpen: boolean;
   readonly stationGone: boolean;
+  // Strict calibration: too few control tasks to bound the loss declines instead of passing unbounded.
+  readonly requiresPower: boolean;
+  readonly proofs: readonly CandidateProof[];
 }
 
 export const NO_CONSTRAINTS: PickConstraints = {
@@ -35,6 +39,29 @@ export const NO_CONSTRAINTS: PickConstraints = {
   hiding: [],
   pullRequestOpen: false,
   stationGone: false,
+  requiresPower: false,
+  proofs: [],
+};
+
+export const proofOf = (
+  constraints: PickConstraints,
+  candidateId: CandidateId,
+): CandidateProof | null =>
+  constraints.proofs.find((each) => each.candidateId.equals(candidateId)) ??
+  null;
+
+// Gate (b), for every objective.
+export const controlDeclineOf = (
+  proof: CandidateProof | null,
+  requiresPower: boolean,
+): SearchPickDecline | null => {
+  if (proof?.control.verdict === 'broken') {
+    return 'catastrophic-loss';
+  }
+
+  return proof?.control.verdict === 'underpowered' && requiresPower
+    ? 'control-underpowered'
+    : null;
 };
 
 const declineOf = (
@@ -42,7 +69,7 @@ const declineOf = (
   seed: Scored,
   objective: SearchObjective,
   threshold: ReplayThreshold | null,
-  hiding: PickConstraints['hiding'],
+  constraints: PickConstraints,
 ): SearchPickDecline | null => {
   if (objective === 'success' && candidate.heldOutSignificance !== 'better') {
     return 'no-held-out-gain';
@@ -57,6 +84,15 @@ const declineOf = (
   ) {
     return 'not-cheaper';
   }
+
+  const control = controlDeclineOf(
+    proofOf(constraints, candidate.candidateId),
+    constraints.requiresPower,
+  );
+
+  if (control) {
+    return control;
+  }
   if (exceedsRegressionLimit(candidate.regressions, threshold)) {
     return 'over-regression-limit';
   }
@@ -64,8 +100,9 @@ const declineOf = (
     return 'likely-overfit';
   }
   const findings =
-    hiding.find((each) => each.candidateId.equals(candidate.candidateId))
-      ?.findings ?? [];
+    constraints.hiding.find((each) =>
+      each.candidateId.equals(candidate.candidateId),
+    )?.findings ?? [];
 
   if (leftToAPerson(findings, candidate.observability)) {
     return 'needs-a-person';
@@ -79,6 +116,7 @@ const UNMEASURED: readonly SearchPickDecline[] = [
   'no-held-out-gain',
   'not-cheaper',
   'likely-overfit',
+  'control-underpowered',
 ];
 
 // A candidate counts by its held-out comparison once held out, else by its searched one.
@@ -123,8 +161,7 @@ export const autoPickOf = (
 
   const passing = ranked.filter(
     (each) =>
-      declineOf(each, scores.seed, objective, threshold, constraints.hiding) ===
-      null,
+      declineOf(each, scores.seed, objective, threshold, constraints) === null,
   );
   const fresh = passing.find(
     (each) =>
@@ -144,7 +181,7 @@ export const autoPickOf = (
     ? { outcome: 'declined', reason: 'rejected-before' }
     : declinedFor(
         scores,
-        declineOf(top, scores.seed, objective, threshold, constraints.hiding) ??
+        declineOf(top, scores.seed, objective, threshold, constraints) ??
           'no-candidate',
       );
 };

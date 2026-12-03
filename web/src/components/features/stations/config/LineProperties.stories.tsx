@@ -27,6 +27,7 @@ const LINE: LineResponseDto = {
     onAlert: true,
     cooldown: '3d',
     requestsPerDay: 3,
+    catastropheMargin: 0.25,
   },
 };
 

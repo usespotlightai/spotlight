@@ -24,6 +24,10 @@ import {
   STATION,
 } from '@replays/domain/replays.fake-spec';
 import {
+  catastropheBoundOf,
+  controlSizingOf,
+} from '@replays/domain/services/catastrophe-bound';
+import {
   DEFAULT_MIN_GAIN,
   MIN_PAIRED_TASKS,
 } from '@replays/domain/services/gain-estimate';
@@ -41,6 +45,8 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
+
+const TWO_A_SIDE = { candidate: 2, seed: 2 };
 
 let world: ReplayedWorld;
 
@@ -187,6 +193,40 @@ describe('replayedCandidatesView', () => {
       compared: null,
       needed: null,
     });
+
+    const terse = world.search.proposals.find(
+      (each) => each.name.value === 'terse',
+    );
+    const control = catastropheBoundOf(
+      [],
+      controlSizingOf(0.2, 0.25, TWO_A_SIDE),
+    );
+
+    expect(
+      candidateNamed('terse', {
+        searches: [
+          judged({
+            outcome: 'declined',
+            reason: 'control-underpowered',
+            proofs: terse
+              ? [{ candidateId: terse.candidateId, pattern: null, control }]
+              : [],
+          }),
+        ],
+      }).search?.proof,
+    ).toEqual({
+      pattern: null,
+      control: {
+        tasks: 0,
+        needed: 12,
+        margin: 0.25,
+        discordance: 0.2,
+        loss: null,
+        bound: null,
+        verdict: 'underpowered',
+      },
+    });
+    expect(candidateNamed('terse').search?.proof).toBeNull();
   });
 
   it('shows what the hiding checks kept on a candidate, and that it needs a person', () => {

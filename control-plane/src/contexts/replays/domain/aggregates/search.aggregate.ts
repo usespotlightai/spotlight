@@ -1460,6 +1460,16 @@ export class Search extends EventRecorder {
     ) {
       throw new InvalidSearchError('picks only a candidate it proposed');
     }
+    if (
+      pick.proofs?.some(
+        (proof) =>
+          !this.proposals.some((each) =>
+            each.candidateId.equals(proof.candidateId),
+          ),
+      )
+    ) {
+      throw new InvalidSearchError('proves only candidates it proposed');
+    }
 
     const recorded = this.with({ stage: { ...stage, pick } });
 
@@ -1480,7 +1490,10 @@ export class Search extends EventRecorder {
     }
 
     const withdrawn = this.with({
-      stage: { ...stage, pick: { outcome: 'declined', reason } },
+      stage: {
+        ...stage,
+        pick: { outcome: 'declined', reason, proofs: stage.pick.proofs },
+      },
     });
 
     withdrawn.record(new SearchPickDeclined(this.id, this.workspaceId, reason));

@@ -13,6 +13,7 @@ import type { LineSearchBudgetRepository } from '@replays/domain/repositories/li
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
+import { spentGateTasksOf } from '@replays/domain/services/pattern-gate';
 import { monthStartOf } from '@replays/domain/services/search-schedule';
 import { unsearchableChanges } from '@replays/domain/services/searchable-changes';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
@@ -161,7 +162,15 @@ export class StartSearch {
         searchId: beginning.id,
         entries: set.entries,
         hash: (text) => this.hash.sha256(text),
-        excluding: schedule.searchedTasks,
+        excluding: [
+          ...schedule.searchedTasks,
+          ...(beginning.aim
+            ? spentGateTasksOf(
+                await this.searches.ofStation(set.station.stationId),
+                beginning.aim,
+              )
+            : []),
+        ],
       });
 
       await this.schedules.save(

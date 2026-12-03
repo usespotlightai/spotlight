@@ -49,6 +49,7 @@ const SEARCH = {
   startedAt: daysAgo(5),
   stopReason: 'iterations-spent' as const,
   verdict: null,
+  proof: null,
   seed: {
     successRate: 0.55,
     interval: null,

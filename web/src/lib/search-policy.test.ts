@@ -16,6 +16,7 @@ const POLICY: SearchPolicy = {
   onAlert: true,
   cooldown: '3d',
   requestsPerDay: 3,
+  catastropheMargin: 0.25,
   agent: null,
   iterations: null,
   repeats: null,

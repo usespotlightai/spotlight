@@ -45,6 +45,7 @@ export interface SearchPolicyView {
   readonly repeats: number | null;
   readonly objective: SearchObjectiveView | null;
   readonly requestsPerDay: number;
+  readonly catastropheMargin: number;
 }
 
 export interface StationAlertView {

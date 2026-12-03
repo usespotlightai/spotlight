@@ -130,6 +130,7 @@ const tests = () => {
     refreshingFor(memory, suppliers),
     new CheckSearchReadiness(
       memory.setRepository,
+      memory.searchRepository,
       healths,
       suppliers.dispatch,
       calibrationsFor(memory, suppliers),

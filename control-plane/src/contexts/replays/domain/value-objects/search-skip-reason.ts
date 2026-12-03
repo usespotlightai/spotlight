@@ -13,6 +13,7 @@ export const SEARCH_SKIP_REASONS = [
   'monthly-ceiling',
   'pull-request-open',
   'cooldown',
+  'control-underpowered',
 ] as const;
 
 export type SearchSkipReason = (typeof SEARCH_SKIP_REASONS)[number];

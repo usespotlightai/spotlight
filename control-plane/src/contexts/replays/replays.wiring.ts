@@ -1758,6 +1758,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     provide: CheckSearchReadiness,
     inject: [
       DrizzleReplaySetRepository,
+      DrizzleSearchRepository,
       SetHealths,
       SearchRunDispatch,
       ReplayCalibrations,
@@ -1767,6 +1768,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     ],
     useFactory: (
       sets: DrizzleReplaySetRepository,
+      searches: DrizzleSearchRepository,
       healths: SetHealths,
       searchRuns: SearchRunDispatch,
       calibrations: ReplayCalibrations,
@@ -1776,6 +1778,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     ) =>
       new CheckSearchReadiness(
         sets,
+        searches,
         healths,
         searchRuns,
         calibrations,
@@ -1822,6 +1825,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SetHealths,
       SignalledReplays,
       REPLAYS_LINES,
+      ReplayCalibrations,
+      DrizzleReplaySetRepository,
       ID_GENERATOR,
       CLOCK,
       TRANSACTION,
@@ -1835,6 +1840,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       healths: SetHealths,
       signalled: SignalledReplays,
       lines: ReplaysLinesPort,
+      calibrations: ReplayCalibrations,
+      sets: DrizzleReplaySetRepository,
       ids: IdGeneratorPort,
       clock: ClockPort,
       transaction: TransactionPort,
@@ -1848,6 +1855,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         healths,
         signalled,
         lines,
+        calibrations,
+        sets,
         ids,
         clock,
         transaction,

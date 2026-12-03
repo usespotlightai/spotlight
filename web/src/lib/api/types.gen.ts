@@ -195,6 +195,10 @@ export type StationSearchResponseDto = {
    */
   requestsPerDay: number;
   /**
+   * The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))
+   */
+  catastropheMargin: number;
+  /**
    * The agent that proposes candidates. Null when Spotlight picks one.
    */
   agent: StationSearchAgentResponseDto | null;
@@ -384,6 +388,10 @@ export type LineSearchResponseDto = {
    * The most requested tests of station changes that one station takes in one UTC day
    */
   requestsPerDay: number;
+  /**
+   * The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))
+   */
+  catastropheMargin: number;
 };
 
 export type LineResponseDto = {
@@ -9904,7 +9912,7 @@ export type ReplayedSearchVerdictResponseDto = {
   /**
    * Why the search proposed no change; null unless declined
    */
-  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | 'pattern-not-dropped' | 'success-regressed' | 'needs-a-person' | null;
+  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | 'pattern-not-dropped' | 'success-regressed' | 'needs-a-person' | 'pattern-not-proven' | 'catastrophic-loss' | 'control-underpowered' | null;
   /**
    * The most tasks a candidate was compared with the live config on; null unless inconclusive
    */
@@ -9913,6 +9921,79 @@ export type ReplayedSearchVerdictResponseDto = {
    * The tasks a comparison needs; null unless inconclusive
    */
   needed: number | null;
+};
+
+export type ReplayedPatternGateResponseDto = {
+  /**
+   * Held-out pattern tasks where the live config showed the pattern in a replay and the candidate in none
+   */
+  wins: number;
+  /**
+   * Held-out pattern tasks where the candidate showed the pattern in a replay and the live config in none
+   */
+  losses: number;
+  /**
+   * The other held-out pattern tasks both replayed
+   */
+  ties: number;
+  /**
+   * The exact one-sided sign test p-value of the wins among the non-tied tasks
+   */
+  pValue: number;
+  /**
+   * The candidates the search held out and tested, which the family alpha 0.05 is divided by (Bonferroni)
+   */
+  candidates: number;
+  /**
+   * The alpha the p-value is held to
+   */
+  alpha: number;
+  passes: boolean;
+  /**
+   * How much smaller a share of the candidate’s runs of the searched pattern tasks showed the pattern than the live config’s
+   */
+  searchedDrop: number | null;
+  /**
+   * The same share on the held-out pattern tasks
+   */
+  heldOutDrop: number | null;
+  /**
+   * The held-out drop is less than half the searched drop: the candidate may fit the tasks its proposer saw
+   */
+  fitted: boolean;
+};
+
+export type ReplayedControlBoundResponseDto = {
+  /**
+   * The control tasks, outside the pattern’s, both the candidate and the live config were scored on
+   */
+  tasks: number;
+  /**
+   * The control tasks the bound needs, sized from the station’s A/A discordance and the margin
+   */
+  needed: number;
+  margin: number;
+  discordance: number;
+  /**
+   * The mean loss in task success against the live config; negative when the candidate did better
+   */
+  loss: number | null;
+  /**
+   * The one-sided 95% upper bound on that loss
+   */
+  bound: number | null;
+  /**
+   * held when the bound is below the margin on enough tasks; broken when it is not, or the loss itself reaches the margin; underpowered when too few tasks were compared
+   */
+  verdict: 'held' | 'broken' | 'underpowered';
+};
+
+export type ReplayedProofResponseDto = {
+  /**
+   * Gate (a), for a search asked to fix a pattern; else null
+   */
+  pattern: ReplayedPatternGateResponseDto | null;
+  control: ReplayedControlBoundResponseDto;
 };
 
 export type ReplayedSeedResponseDto = {
@@ -9954,6 +10035,10 @@ export type ReplayedSearchResponseDto = {
    * How the search judged its candidates; null until it has
    */
   verdict: ReplayedSearchVerdictResponseDto | null;
+  /**
+   * What the strict gate measured for this candidate when the search picked; null until then
+   */
+  proof: ReplayedProofResponseDto | null;
   /**
    * The live config the search started from, scored on the same searched runs as its candidates, in the candidate’s currency
    */

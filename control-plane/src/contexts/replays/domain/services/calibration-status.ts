@@ -155,3 +155,18 @@ export const calibrationFrom = (
         : StationCalibration.measured({ ...config, ...measure }),
     null,
   );
+
+// The live config's own A/A discordance, once its reading pairs enough tasks.
+export const measuredDiscordanceOf = (
+  status: CalibrationStatus | null,
+  standard: CalibrationStandard,
+): number | null => {
+  const measured =
+    status && 'calibration' in status && status.kind !== 'stale'
+      ? status.calibration.figures
+      : null;
+
+  return measured && isEnoughToCalibrate(measured, standard)
+    ? measured.discordance
+    : null;
+};

@@ -199,6 +199,7 @@ const STATIONS = (): Readonly<
                 startedAt: hoursAgo(100),
                 stopReason: 'iterations-spent',
                 verdict: null,
+                proof: null,
                 seed: {
                   successRate: 0.4,
                   interval: {
@@ -323,6 +324,7 @@ const STATIONS = (): Readonly<
                 startedAt: hoursAgo(100),
                 stopReason: 'iterations-spent',
                 verdict: null,
+                proof: null,
                 seed: {
                   successRate: 0.4,
                   interval: {
@@ -429,6 +431,7 @@ const STATIONS = (): Readonly<
                 startedAt: hoursAgo(100),
                 stopReason: 'iterations-spent',
                 verdict: null,
+                proof: null,
                 seed: {
                   successRate: 0.4,
                   interval: {
@@ -535,6 +538,7 @@ const STATIONS = (): Readonly<
                 startedAt: hoursAgo(100),
                 stopReason: 'iterations-spent',
                 verdict: null,
+                proof: null,
                 seed: {
                   successRate: 0.4,
                   interval: {
@@ -695,6 +699,7 @@ const STATIONS = (): Readonly<
                 startedAt: hoursAgo(3),
                 stopReason: null,
                 verdict: null,
+                proof: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -802,6 +807,7 @@ const STATIONS = (): Readonly<
                 startedAt: hoursAgo(3),
                 stopReason: null,
                 verdict: null,
+                proof: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -972,6 +978,7 @@ const STATIONS = (): Readonly<
                 startedAt: hoursAgo(80),
                 stopReason: 'iterations-spent',
                 verdict: null,
+                proof: null,
                 seed: {
                   successRate: 0.8,
                   interval: {
@@ -1078,6 +1085,7 @@ const STATIONS = (): Readonly<
                 startedAt: hoursAgo(80),
                 stopReason: 'iterations-spent',
                 verdict: null,
+                proof: null,
                 seed: {
                   successRate: 0.8,
                   interval: {
@@ -1191,6 +1199,7 @@ const STATIONS = (): Readonly<
                 startedAt: hoursAgo(80),
                 stopReason: 'iterations-spent',
                 verdict: null,
+                proof: null,
                 seed: {
                   successRate: 0.8,
                   interval: {
@@ -1374,6 +1383,7 @@ const STATIONS = (): Readonly<
                 startedAt: hoursAgo(60),
                 stopReason: 'iterations-spent',
                 verdict: null,
+                proof: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -1476,6 +1486,7 @@ const STATIONS = (): Readonly<
                 startedAt: hoursAgo(60),
                 stopReason: 'iterations-spent',
                 verdict: null,
+                proof: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -1578,6 +1589,7 @@ const STATIONS = (): Readonly<
                 startedAt: hoursAgo(60),
                 stopReason: 'iterations-spent',
                 verdict: null,
+                proof: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -1737,6 +1749,7 @@ const STATIONS = (): Readonly<
                 startedAt: hoursAgo(50),
                 stopReason: 'iterations-spent',
                 verdict: null,
+                proof: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -1843,6 +1856,7 @@ const STATIONS = (): Readonly<
                 startedAt: hoursAgo(50),
                 stopReason: 'iterations-spent',
                 verdict: null,
+                proof: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -2022,6 +2036,7 @@ const STATIONS = (): Readonly<
                 startedAt: hoursAgo(40),
                 stopReason: 'iterations-spent',
                 verdict: null,
+                proof: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -2135,6 +2150,7 @@ const STATIONS = (): Readonly<
                 startedAt: hoursAgo(40),
                 stopReason: 'iterations-spent',
                 verdict: null,
+                proof: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -2241,6 +2257,7 @@ const STATIONS = (): Readonly<
                 startedAt: hoursAgo(40),
                 stopReason: 'iterations-spent',
                 verdict: null,
+                proof: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -2416,6 +2433,7 @@ const STATIONS = (): Readonly<
                 startedAt: hoursAgo(30),
                 stopReason: 'iterations-spent',
                 verdict: null,
+                proof: null,
                 seed: {
                   successRate: 0.8,
                   interval: {
@@ -2522,6 +2540,7 @@ const STATIONS = (): Readonly<
                 startedAt: hoursAgo(30),
                 stopReason: 'iterations-spent',
                 verdict: null,
+                proof: null,
                 seed: {
                   successRate: 0.8,
                   interval: {
