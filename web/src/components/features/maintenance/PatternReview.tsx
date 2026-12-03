@@ -1,4 +1,5 @@
 import { SearchX } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { AddressedWarning } from '@/components/features/maintenance/AddressedWarning';
 import { CorrectionList } from '@/components/features/maintenance/CorrectionList';
@@ -18,6 +19,7 @@ type PatternReviewProps = {
   teamId: string;
   patternId: string;
   titled?: boolean;
+  fallback?: ReactNode;
 };
 
 export function PatternReview({
@@ -25,6 +27,7 @@ export function PatternReview({
   teamId,
   patternId,
   titled = false,
+  fallback,
 }: PatternReviewProps) {
   const found = usePattern(teamId, patternId);
   const decide = useDecidePattern();
@@ -36,23 +39,28 @@ export function PatternReview({
 
   if (failed(found) && !notFound(found.error)) {
     return (
-      <CouldNotLoad
-        what="The pattern"
-        retrying={found.isFetching}
-        onRetry={() => void found.refetch()}
-      />
+      <>
+        <CouldNotLoad
+          what="The pattern"
+          retrying={found.isFetching}
+          onRetry={() => void found.refetch()}
+        />
+        {fallback}
+      </>
     );
   }
 
   if (!detail) {
     return (
-      <EmptyState
-        icon={SearchX}
-        title="This pattern is gone"
-        className="mx-auto mt-16"
-      >
-        The team or the line it was seen on no longer exists.
-      </EmptyState>
+      fallback ?? (
+        <EmptyState
+          icon={SearchX}
+          title="This pattern is gone"
+          className="mx-auto mt-16"
+        >
+          The team or the line it was seen on no longer exists.
+        </EmptyState>
+      )
     );
   }
 

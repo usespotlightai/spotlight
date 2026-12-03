@@ -20,6 +20,12 @@ export function NoticeCard({ slug, notice }: NoticeCardProps) {
     patternId !== null && notice.teamId !== null
       ? { patternId, teamId: notice.teamId }
       : null;
+  const noticeDetails = (
+    <>
+      <NoticePoints points={notice.points} />
+      <NoticeLinks slug={slug} notice={notice} />
+    </>
+  );
 
   return (
     <article
@@ -40,15 +46,13 @@ export function NoticeCard({ slug, notice }: NoticeCardProps) {
       </header>
 
       {review === null ? (
-        <>
-          <NoticePoints points={notice.points} />
-          <NoticeLinks slug={slug} notice={notice} />
-        </>
+        noticeDetails
       ) : (
         <PatternReview
           slug={slug}
           teamId={review.teamId}
           patternId={review.patternId}
+          fallback={noticeDetails}
         />
       )}
     </article>

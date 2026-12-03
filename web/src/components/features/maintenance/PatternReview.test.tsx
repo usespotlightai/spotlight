@@ -21,7 +21,7 @@ const found = {
   isPending: false,
   isFetching: false,
   errorUpdateCount: 0,
-  error: null,
+  error: null as Error | null,
   refetch: vi.fn(),
 };
 const draft = {
@@ -185,6 +185,8 @@ const showing = (
 };
 
 beforeEach(() => {
+  found.errorUpdateCount = 0;
+  found.error = null;
   draft.data.addressed = null;
   decide.mutate.mockReset();
   decide.mutateAsync.mockClear();
@@ -829,6 +831,48 @@ describe('PatternReview', () => {
     ).toHaveTextContent(
       'The fix was reverted in #162. The revert does not say why. File a new task that removes the cause another way, or dismiss the pattern.',
     );
+  });
+
+  it('shows the state of a pattern that no longer waits for the team', () => {
+    showing(pattern({ state: 'dismissed' }));
+
+    const state = screen
+      .getAllByRole('term')
+      .find((term) => term.textContent === 'State');
+
+    expect(state?.nextElementSibling).toHaveTextContent('Dismissed');
+  });
+
+  const withFallback = () =>
+    render(
+      <MemoryRouter>
+        <PatternReview
+          slug="acme"
+          teamId="team_1"
+          patternId="pattern_1"
+          fallback={<p>What the notice said</p>}
+        />
+      </MemoryRouter>,
+    );
+
+  it('shows the fallback it is given in place of a pattern that is gone', () => {
+    found.data = undefined;
+    withFallback();
+
+    expect(screen.getByText('What the notice said')).toBeInTheDocument();
+    expect(screen.queryByText('This pattern is gone')).toBeNull();
+  });
+
+  it('shows the fallback it is given below the error when the pattern could not load', () => {
+    found.data = undefined;
+    found.errorUpdateCount = 1;
+    found.error = new Error('Network down');
+    withFallback();
+
+    expect(screen.getByText('What the notice said')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /try again/i }),
+    ).toBeInTheDocument();
   });
 
   it('links a filed pattern to its maintenance task and offers no choice', () => {

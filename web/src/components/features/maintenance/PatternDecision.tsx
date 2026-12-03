@@ -39,7 +39,6 @@ export function PatternDecision({
     return null;
   }
 
-  // Filing is the one primary action, unless the last search or fix of the pattern failed.
   const filesFirst = !failedFixOf(pattern);
 
   const fileTask = async (task: PatternTaskEdit) => {
