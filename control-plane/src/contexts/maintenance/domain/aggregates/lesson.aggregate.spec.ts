@@ -126,6 +126,43 @@ describe('a lesson', () => {
     expect(regressed).toMatchObject({ verdict: 'hurt', confidence: 'medium' });
   });
 
+  it('lets a medium canary pass outrank a pick but not a strict canary, and takes a confidence from a canary only', () => {
+    const likely = evidenceOf({
+      source: 'canary',
+      ref: 'canary_1',
+      finding: 'helped',
+      confidence: 'medium',
+      at: later(1),
+    });
+    const lesson = aLesson({
+      evidence: [
+        evidenceOf({
+          source: 'pick',
+          proposerVisible: false,
+          finding: 'helped',
+        }),
+        likely,
+      ],
+    });
+
+    expect(lesson).toMatchObject({ verdict: 'helped', confidence: 'medium' });
+    expect(
+      lesson.withEvidence(
+        evidenceOf({
+          source: 'canary',
+          ref: 'canary_0',
+          finding: 'hurt',
+          at: LEARNED_AT,
+        }),
+      ),
+    ).toMatchObject({ verdict: 'hurt', confidence: 'high' });
+    expect(() =>
+      aLesson().withEvidence(
+        evidenceOf({ ref: 'search_2', confidence: 'high' }),
+      ),
+    ).toThrow(InvalidLessonError);
+  });
+
   it('never shows proposers the gate’s results or its pick', () => {
     expect(() =>
       aLesson({ evidence: [evidenceOf({ source: 'gate' })] }),

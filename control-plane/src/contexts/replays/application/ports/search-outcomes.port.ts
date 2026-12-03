@@ -51,6 +51,8 @@ export interface SearchOutcome {
     readonly id: string;
     readonly candidateId: string;
     readonly result: 'passed' | 'worse' | 'inconclusive' | 'other';
+    // How sure the canary's own verdict is; medium for a pass or an unclear end within a volume-sized margin.
+    readonly confidence: 'high' | 'medium';
     readonly at: Date;
   } | null;
 }

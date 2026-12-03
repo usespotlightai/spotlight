@@ -539,6 +539,7 @@ export interface LessonEvidenceColumn {
   readonly proposerVisible: boolean;
   readonly finding: (typeof LESSON_VERDICTS)[number] | null;
   readonly note: string;
+  readonly confidence?: (typeof LESSON_CONFIDENCES)[number];
 }
 
 // What a pattern's station search taught. Verdict, confidence and the lesson's text are derived from its evidence and kept only to read it in SQL.

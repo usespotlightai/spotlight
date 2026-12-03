@@ -205,6 +205,8 @@ const CANARY_FINDINGS = {
 
 const CANARY_NOTES = {
   passed: 'Its canary on live tasks did no worse than the live config.',
+  likely:
+    'Its canary on live tasks likely cut the pattern, within a margin sized to the station’s volume.',
   worse: 'Its canary on live tasks did worse than the live config.',
   inconclusive:
     'Its canary on live tasks ended before the pattern clearly went down: too few runs to tell a partial fix from none.',
@@ -229,7 +231,11 @@ const canaryRecords = (outcome: SearchOutcome): LessonRecord[] => {
         at: canary.at,
         proposerVisible: true,
         finding: CANARY_FINDINGS[canary.result],
-        note: CANARY_NOTES[canary.result],
+        note:
+          canary.result === 'passed' && canary.confidence === 'medium'
+            ? CANARY_NOTES.likely
+            : CANARY_NOTES[canary.result],
+        confidence: canary.confidence,
       },
     },
   ];

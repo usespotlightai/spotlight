@@ -59,6 +59,8 @@ export interface LessonEvidence {
   // What it says about the change; null for a note, such as why a person closed the pull request.
   readonly finding: LessonVerdict | null;
   readonly note: string;
+  // A canary's own confidence in its verdict; high when it does not say, as before canaries could pass at medium.
+  readonly confidence?: LessonConfidence;
 }
 
 const RANK: Readonly<Record<LessonConfidence, number>> = {
@@ -75,11 +77,11 @@ const weightOf = (evidence: LessonEvidence): LessonConfidence | null => {
   if (evidence.finding === null) {
     return null;
   }
-  if (evidence.finding === 'inconclusive') {
-    return 'low';
+  if (evidence.source === 'canary') {
+    return evidence.confidence ?? 'high';
   }
 
-  return evidence.source === 'canary' ? 'high' : 'medium';
+  return evidence.finding === 'inconclusive' ? 'low' : 'medium';
 };
 
 export interface LessonReading {
