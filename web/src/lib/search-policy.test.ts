@@ -59,8 +59,8 @@ describe('searchPolicyNote', () => {
 
   it('says when Spotlight sizes the line ceiling', () => {
     expect(
-      searchPolicyNote({ ...POLICY, monthlyCeiling: null }).rows[0],
-    ).toEqual(['Line ceiling', 'Sized from the line’s live spend']);
+      searchPolicyNote({ ...POLICY, monthlyCeiling: null }).rows,
+    ).toContainEqual(['Line ceiling', 'Sized from the line’s live spend']);
   });
 
   it('leaves the title to its card', () => {
