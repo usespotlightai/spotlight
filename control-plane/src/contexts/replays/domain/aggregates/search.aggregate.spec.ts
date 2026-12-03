@@ -45,10 +45,7 @@ import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
-import {
-  ATTEMPTS_PER_PROPOSAL,
-  SearchIteration,
-} from '@replays/domain/value-objects/search-iteration.vo';
+import { ATTEMPTS_PER_PROPOSAL } from '@replays/domain/value-objects/search-iteration.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -1316,42 +1313,6 @@ describe('Search', () => {
       expect(broke.iterations[2]?.result).toBe('ceiling-reached');
       expect(broke.iterations[2]?.endedSearch).toBe(true);
     });
-
-    it('rejects a stored iteration that both proposes and looks into tasks, or has a cause for a task it never looked into', () => {
-      const search = stalledAgain();
-      const recorded = search.recordCause(
-        run(3),
-        causeInput(search, 0, 'config'),
-        later(4),
-      );
-      const reflection = recorded.iterations[2];
-      const state = {
-        number: 3,
-        runId: run(3),
-        state: 'running' as const,
-        proposals: [],
-        attempts: 0,
-        agentSpent: null,
-        incumbent: reflection.incumbent,
-        result: null,
-        reflectedOn: reflection.reflectedOn,
-        causes: reflection.causes,
-      };
-
-      expect(
-        SearchIteration.rehydrate({ ...state, kind: 'reflect' }).causes,
-      ).toHaveLength(1);
-      expect(() =>
-        SearchIteration.rehydrate({ ...state, kind: 'propose' }),
-      ).toThrow(InconsistentStateError);
-      expect(() =>
-        SearchIteration.rehydrate({
-          ...state,
-          kind: 'reflect',
-          reflectedOn: [],
-        }),
-      ).toThrow(InconsistentStateError);
-    });
   });
 
   const holdingOutFinished = (): Search => {
@@ -1864,7 +1825,7 @@ describe('Search', () => {
     });
   });
 
-  it('rejects a stored search whose iterations skip a number, or that held out before it stopped searching', () => {
+  it('rejects a stored search whose iterations skip a number', () => {
     const runIds = searchRunIds();
     const search = iterated(searching(aSearch(), runIds), 1, ['one'], runIds);
     const state = {
@@ -1877,15 +1838,10 @@ describe('Search', () => {
       split: search.split,
       calibrates: false,
       seed: search.seed,
-      requests: [],
-      dropped: [],
+      stage: search.stage,
       asks: [],
-      state: 'searching' as const,
-      stopReason: null,
       trigger: 'schedule' as const,
-      pick: null,
       startedAt: NOW,
-      endedAt: null,
       version: 1,
     };
 
@@ -1893,80 +1849,11 @@ describe('Search', () => {
       Search.rehydrate({
         ...state,
         iterations: search.iterations.slice(1),
-        heldOut: [],
-      }),
-    ).toThrow(InconsistentStateError);
-    expect(() =>
-      Search.rehydrate({
-        ...state,
-        iterations: search.iterations,
-        heldOut: [
-          {
-            candidateId: CandidateId.of('candidate_one'),
-            replay: search.seed.replay,
-          },
-        ],
       }),
     ).toThrow(InconsistentStateError);
     expect(
-      Search.rehydrate({ ...state, iterations: search.iterations, heldOut: [] })
-        .iterations,
+      Search.rehydrate({ ...state, iterations: search.iterations }).iterations,
     ).toHaveLength(2);
-  });
-
-  it('rejects a stored search whose end and state disagree', () => {
-    const search = searching();
-
-    expect(() =>
-      Search.rehydrate({
-        id: search.id,
-        station: search.station,
-        setId: search.setId,
-        agent: search.agent,
-        budget: search.budget,
-        objective: search.objective,
-        split: search.split,
-        calibrates: false,
-        seed: search.seed,
-        iterations: search.iterations,
-        requests: [],
-        dropped: [],
-        asks: [],
-        heldOut: [],
-        state: 'finished',
-        stopReason: 'stalled',
-        trigger: 'schedule' as const,
-        pick: null,
-        startedAt: NOW,
-        endedAt: null,
-        version: 1,
-      }),
-    ).toThrow(InconsistentStateError);
-    expect(() =>
-      Search.rehydrate({
-        id: search.id,
-        station: search.station,
-        setId: search.setId,
-        agent: search.agent,
-        budget: search.budget,
-        objective: search.objective,
-        split: search.split,
-        calibrates: false,
-        seed: search.seed,
-        iterations: search.iterations,
-        requests: [],
-        dropped: [],
-        asks: [],
-        heldOut: [],
-        state: 'searching',
-        stopReason: 'stalled',
-        trigger: 'schedule' as const,
-        pick: null,
-        startedAt: NOW,
-        endedAt: null,
-        version: 1,
-      }),
-    ).toThrow(InconsistentStateError);
   });
 });
 
@@ -2192,7 +2079,7 @@ describe('a search that a person asked for', () => {
     expect(() => starting('schedule')).toThrow(InvalidSearchError);
   });
 
-  it('rejects a stored search that keeps requests after it stopped searching, or dropped them while it searches', () => {
+  it('rejects a stored search that a person asked for but that holds no candidate they asked for', () => {
     const search = searching(aSearch({ budget: aBudget({ iterations: 3 }) }));
     const state = {
       id: search.id,
@@ -2206,41 +2093,16 @@ describe('a search that a person asked for', () => {
       seed: search.seed,
       iterations: search.iterations,
       asks: [],
-      heldOut: [],
-      stopReason: null,
       trigger: 'schedule' as const,
-      pick: null,
       startedAt: NOW,
-      endedAt: null,
       version: 1,
     };
 
+    expect(Search.rehydrate({ ...state, stage: search.stage }).trigger).toBe(
+      'schedule',
+    );
     expect(() =>
-      Search.rehydrate({
-        ...state,
-        requests: [asked('asked')],
-        dropped: [],
-        state: 'finished',
-        stopReason: 'stalled',
-        endedAt: NOW,
-      }),
-    ).toThrow(InconsistentStateError);
-    expect(() =>
-      Search.rehydrate({
-        ...state,
-        requests: [],
-        dropped: [asked('asked')],
-        state: 'searching',
-      }),
-    ).toThrow(InconsistentStateError);
-    expect(() =>
-      Search.rehydrate({
-        ...state,
-        requests: [],
-        dropped: [],
-        state: 'searching',
-        trigger: 'request',
-      }),
+      Search.rehydrate({ ...state, stage: search.stage, trigger: 'request' }),
     ).toThrow(InconsistentStateError);
   });
 
@@ -2426,15 +2288,9 @@ describe('a search asked to fix a problem without a change of its own', () => {
       calibrates: false,
       seed: search.seed,
       iterations: search.iterations,
-      requests: [],
-      dropped: [],
-      heldOut: [],
-      state: 'searching' as const,
-      stopReason: null,
+      stage: search.stage,
       trigger: 'request' as const,
-      pick: null,
       startedAt: NOW,
-      endedAt: null,
       version: 1,
     };
 
