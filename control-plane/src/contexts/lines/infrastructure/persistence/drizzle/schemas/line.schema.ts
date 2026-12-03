@@ -33,6 +33,8 @@ export interface MaintenanceRow {
   readonly station: string | null;
   readonly maxOpen: number;
   readonly file: string;
+  // Missing on a line stored before it was kept.
+  readonly search?: string;
 }
 
 export interface ReplayCheckRow {

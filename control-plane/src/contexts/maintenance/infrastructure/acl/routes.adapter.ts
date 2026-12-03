@@ -33,7 +33,7 @@ export class Routes implements RoutesPort {
       teamId: route.teamId.value,
       lineId: route.lineId.value,
       stationId: route.stationId.value,
-      requester: route.requester.value,
+      requester: route.requester?.value ?? null,
       name: candidateNameOf(route),
       hypothesis: route.hypothesis,
     });

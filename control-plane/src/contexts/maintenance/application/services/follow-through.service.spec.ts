@@ -789,6 +789,7 @@ describe('following maintenance through', () => {
     repositories: [],
     enabled: true,
     files,
+    searches: false,
     maxOpen: 2,
     needsStation: false,
     station: null,

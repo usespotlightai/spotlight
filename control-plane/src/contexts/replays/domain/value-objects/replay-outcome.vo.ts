@@ -139,6 +139,12 @@ export class ReplayOutcome {
     });
   }
 
+  withoutUnrun(): ReplayOutcome {
+    return ReplayOutcome.of({
+      ...this.state,
+      entries: this.state.entries.filter((each) => each.ending !== 'not-run'),
+    });
+  }
   get id(): ReplayId {
     return this.state.id;
   }

@@ -137,6 +137,7 @@ export type LineDefinitionMaintenance = {
   readonly station?: string;
   readonly maxOpen: number;
   readonly file: string;
+  readonly search: string;
 };
 
 export type LineDefinitionSource = {

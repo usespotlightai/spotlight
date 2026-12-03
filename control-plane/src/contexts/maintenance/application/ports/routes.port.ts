@@ -15,7 +15,8 @@ export interface SearchRoute {
   readonly teamId: TeamId;
   readonly lineId: LineId;
   readonly stationId: StationId;
-  readonly requester: UserId;
+  // Null when Spotlight asks by itself, for a line that searches by itself.
+  readonly requester: UserId | null;
   readonly hypothesis: string;
 }
 

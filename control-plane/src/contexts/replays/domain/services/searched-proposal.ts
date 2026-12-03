@@ -103,27 +103,52 @@ export const searchedProposalOf = (input: {
       : []),
   ]);
 
-export type SearchedRequest =
-  | (Extract<SearchedProposal, { ok: true }> & {
-      readonly kind: 'proposal' | 'ask';
+type Searched = Extract<SearchedProposal, { ok: true }>;
+
+export type SearchedRequest<Requester> =
+  | (Searched & { readonly kind: 'proposal'; readonly requester: Requester })
+  | (Searched & {
+      readonly kind: 'ask';
+      readonly requester: Requester | null;
     })
   | Extract<SearchedProposal, { ok: false }>;
 
-// A search request that changes nothing is an ask for the search agent, not a candidate.
-export const searchedRequestOf = (input: {
+const PROPOSED_BY_SPOTLIGHT = ConfigurationProblem.of({
+  path: '',
+  at: FieldPath.of(['station']),
+  reason:
+    'changes the config, and only a person proposes a change: Spotlight only asks a search to fix a pattern',
+});
+
+// A search request that changes nothing is an ask for the search agent, not a candidate. Spotlight (no requester) only asks.
+export const searchedRequestOf = <Requester>(input: {
   readonly mode: StationChangeTestMode;
   readonly name: string;
   readonly hypothesis: string;
   readonly seed: SearchSeedConfig;
   readonly proposed: ProposedBlock;
-}): SearchedRequest => {
+  readonly requester: Requester | null;
+}): SearchedRequest<Requester> => {
   const asks =
     input.mode === 'search' &&
     input.proposed.ok &&
     changesNothing(input.proposed, input.seed);
-  const searched = asks ? searchedOf(input, []) : searchedProposalOf(input);
 
-  return searched.ok
-    ? { ...searched, kind: asks ? 'ask' : 'proposal' }
-    : searched;
+  if (asks) {
+    const searched = searchedOf(input, []);
+
+    return searched.ok
+      ? { ...searched, kind: 'ask', requester: input.requester }
+      : searched;
+  }
+
+  const searched = searchedProposalOf(input);
+
+  if (!searched.ok) {
+    return searched;
+  }
+
+  return input.requester === null
+    ? { ok: false, problems: [PROPOSED_BY_SPOTLIGHT] }
+    : { ...searched, kind: 'proposal', requester: input.requester };
 };

@@ -37254,6 +37254,23 @@
           "reason"
         ]
       },
+      "PatternSearchRefusalResponseDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "example": "2026-12-03T09:12:40.120Z"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Search is off for the station in the Terraform of the line."
+          }
+        },
+        "required": [
+          "at",
+          "reason"
+        ]
+      },
       "ConfigFixPartKind": {
         "type": "string",
         "enum": [
@@ -37714,6 +37731,16 @@
               }
             ]
           },
+          "searchRefusal": {
+            "nullable": true,
+            "description": "When and why the station refused the search Spotlight asked for by itself, on a line that searches by itself, while the pattern waits for the team. Spotlight asks again later",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternSearchRefusalResponseDto"
+              }
+            ]
+          },
           "configFix": {
             "nullable": true,
             "description": "A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team",
@@ -37824,6 +37851,7 @@
           "surfacedAt",
           "fixingSince",
           "searchEnd",
+          "searchRefusal",
           "configFix",
           "fixRevert",
           "fixProofs",
@@ -38252,6 +38280,16 @@
               }
             ]
           },
+          "searchRefusal": {
+            "nullable": true,
+            "description": "When and why the station refused the search Spotlight asked for by itself, on a line that searches by itself, while the pattern waits for the team. Spotlight asks again later",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternSearchRefusalResponseDto"
+              }
+            ]
+          },
           "configFix": {
             "nullable": true,
             "description": "A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team",
@@ -38352,6 +38390,7 @@
           "surfacedAt",
           "fixingSince",
           "searchEnd",
+          "searchRefusal",
           "configFix",
           "fixRevert",
           "fixProofs",
@@ -38462,6 +38501,10 @@
             "type": "boolean",
             "description": "Whether codebase patterns are filed as tasks without asking"
           },
+          "searches": {
+            "type": "boolean",
+            "description": "Whether station patterns go to a station search without asking, under Spotlight as the asker"
+          },
           "maxOpen": {
             "type": "number",
             "example": 2
@@ -38517,6 +38560,7 @@
           "lineId",
           "enabled",
           "automatic",
+          "searches",
           "maxOpen",
           "open",
           "station",

@@ -32,6 +32,7 @@ import {
   asc,
   count,
   eq,
+  gt,
   gte,
   inArray,
   isNotNull,
@@ -309,13 +310,27 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
     }
   }
 
-  async unattributed(limit: number): Promise<Correction[]> {
+  async unattributed(
+    limit: number,
+    after: Pick<Correction, 'at' | 'id'> | null,
+  ): Promise<Correction[]> {
     const rows = await this.context.db
       .select()
       .from(correction)
       .innerJoin(
         unattributedCorrection,
         eq(unattributedCorrection.correctionId, correction.id),
+      )
+      .where(
+        after
+          ? or(
+              gt(correction.at, after.at),
+              and(
+                eq(correction.at, after.at),
+                gt(correction.id, after.id.value),
+              ),
+            )
+          : undefined,
       )
       .orderBy(asc(correction.at), asc(correction.id))
       .limit(limit);

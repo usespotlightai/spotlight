@@ -5,7 +5,8 @@ export interface StationSearchRequest {
   readonly teamId: string;
   readonly lineId: string;
   readonly stationId: string;
-  readonly requester: string;
+  // Null when Spotlight asks by itself, for a pattern it found.
+  readonly requester: string | null;
   readonly name: string;
   readonly hypothesis: string;
 }

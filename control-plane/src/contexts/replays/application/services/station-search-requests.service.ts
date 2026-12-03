@@ -35,7 +35,8 @@ export class StationSearchRequests implements StationSearchRequestsPort {
       teamId: TeamId.of(request.teamId),
       lineId: LineId.of(request.lineId),
       stationId: StationId.of(request.stationId),
-      requester: UserId.of(request.requester),
+      requester:
+        request.requester === null ? null : UserId.of(request.requester),
       mode: 'search',
       name: request.name,
       hypothesis: request.hypothesis,

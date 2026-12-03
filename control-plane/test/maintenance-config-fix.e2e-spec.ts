@@ -312,7 +312,7 @@ const surfacedAtStation = async (): Promise<{
     finding: UsageFinding.of({
       detector: 'failing-tool-call',
       stationId: StationId.of(stationId),
-      subject: `["bash",null,"No such tool available: bash ${stationId}"]`,
+      subject: `["bash",null,"bash exited with status 1 ${stationId}"]`,
       proposal:
         'Fix what makes bash fail in the runs: the tool config, a setup step, or how the repository says to use it',
       summary: `Implementation runs fail bash on 3 tasks in 14 days (${stationId})`,
@@ -405,6 +405,7 @@ beforeAll(async () => {
     repositories: [REPOSITORY],
     enabled: true,
     files: false,
+    searches: false,
     maxOpen: 5,
     needsStation: false,
     station: null,

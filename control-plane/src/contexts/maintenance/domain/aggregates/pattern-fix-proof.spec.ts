@@ -104,6 +104,7 @@ describe('the verdict on a filed fix', () => {
       fixingSince: judged.fixingSince,
       searchClaimedAt: judged.searchClaimedAt,
       searchEnd: judged.searchEnd,
+      searchRefusal: judged.searchRefusal,
       configFix: judged.configFix,
       fixProofs: judged.fixProofs,
       fixRevert: judged.fixRevert,
