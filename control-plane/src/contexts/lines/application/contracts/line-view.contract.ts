@@ -46,6 +46,8 @@ export interface SearchPolicyView {
   readonly objective: SearchObjectiveView | null;
   readonly requestsPerDay: number;
   readonly catastropheMargin: number;
+  readonly gateTasks: number;
+  readonly gateWaitDays: number;
 }
 
 export interface StationAlertView {

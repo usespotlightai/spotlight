@@ -44,6 +44,8 @@ export const LINE_DEFINITION_STATION_DEFAULTS = {
 export const LINE_DEFINITION_SEARCH_DEFAULTS = {
   requestsPerDay: LineSearchPolicy.DEFAULT.requestsPerDay,
   catastropheMargin: LineSearchPolicy.DEFAULT.catastropheMargin,
+  gateTasks: LineSearchPolicy.DEFAULT.gateTasks,
+  gateWaitDays: LineSearchPolicy.DEFAULT.gateWaitDays,
 } as const;
 
 /** The search settings a station has when its search block leaves them out: what it inherits from the line's search block, or from the defaults when the line has none. */
@@ -132,6 +134,8 @@ export type LineDefinitionSearch = {
   readonly cooldown?: string;
   readonly requestsPerDay?: number;
   readonly catastropheMargin?: number;
+  readonly gateTasks?: number;
+  readonly gateWaitDays?: number;
 };
 
 type LineDefinitionCanary = {

@@ -180,7 +180,11 @@ export class SearchBudget {
 
   // What replaying these runs of a candidate costs, priced by a run of the live config.
   comparisonCost(perRun: Money, runs: number): Money {
-    return perRun.scaled(HEADROOM.parts * this.repeats * runs, HEADROOM.of);
+    return this.repeatedCost(perRun, runs, this.repeats);
+  }
+
+  repeatedCost(perRun: Money, runs: number, repeats: number): Money {
+    return perRun.scaled(HEADROOM.parts * repeats * runs, HEADROOM.of);
   }
 
   runsFundedBy(ceiling: Money, perRun: Money): number {

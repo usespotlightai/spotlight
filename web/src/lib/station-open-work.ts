@@ -42,6 +42,7 @@ const SEARCH_STEPS: Record<RunningSearch['state'], string> = {
   seeding: 'replaying the live config',
   searching: 'replaying candidates',
   'holding-out': 'checking the best candidate on held-out tasks',
+  waiting: 'waiting for new failing runs to prove its candidate on',
   finished: 'finished',
   stopped: 'stopped',
 };

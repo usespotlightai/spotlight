@@ -18,7 +18,7 @@ export class StartProposedCanaries {
     const search =
       pullRequest && (await this.searches.find(pullRequest.searchId));
 
-    if (!pullRequest || !search?.aim?.provesOnCanary) {
+    if (!pullRequest || !search?.goesToCanary) {
       return;
     }
 

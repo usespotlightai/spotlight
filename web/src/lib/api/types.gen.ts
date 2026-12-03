@@ -199,6 +199,14 @@ export type StationSearchResponseDto = {
    */
   catastropheMargin: number;
   /**
+   * The new tasks a pattern must show on, after its search froze the evidence, before the search gates its fix on them (gate (a))
+   */
+  gateTasks: number;
+  /**
+   * The most days a pattern search waits for its gate tasks before it ends inconclusive
+   */
+  gateWaitDays: number;
+  /**
    * The agent that proposes candidates. Null when Spotlight picks one.
    */
   agent: StationSearchAgentResponseDto | null;
@@ -392,6 +400,14 @@ export type LineSearchResponseDto = {
    * The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))
    */
   catastropheMargin: number;
+  /**
+   * The new tasks a pattern must show on, after its search froze the evidence, before the search gates its fix on them (gate (a))
+   */
+  gateTasks: number;
+  /**
+   * The most days a pattern search waits for its gate tasks before it ends inconclusive
+   */
+  gateWaitDays: number;
 };
 
 export type LineResponseDto = {
@@ -10053,7 +10069,7 @@ export type ReplayedSeedResponseDto = {
 
 export type ReplayedSearchResponseDto = {
   searchId: string;
-  state: 'seeding' | 'searching' | 'holding-out' | 'finished' | 'stopped';
+  state: 'seeding' | 'searching' | 'holding-out' | 'waiting' | 'finished' | 'stopped';
   /**
    * What the search looks for, which decides whether this candidate is on its frontier
    */
@@ -10377,7 +10393,7 @@ export type RunningSearchResponseDto = {
   searchId: string;
   lineId: string;
   stationId: string;
-  state: 'seeding' | 'searching' | 'holding-out';
+  state: 'seeding' | 'searching' | 'holding-out' | 'waiting';
   /**
    * What started it: a schedule, an alert, or a person’s request
    */
@@ -10388,6 +10404,10 @@ export type RunningSearchResponseDto = {
    * How far all its replays got so far
    */
   progress: ReplayProgressResponseDto;
+  /**
+   * Set while a pattern search waits, holding no slot and spending nothing, for new tasks the pattern shows on to prove its candidates on
+   */
+  waitingFor: string | null;
 };
 
 export type RunningSearchesResponseDto = {
@@ -10503,7 +10523,7 @@ export type StationRunningSearchResponseDto = {
    * What started it: its schedule, an alert, or a request, such as a person asking to test a change
    */
   trigger: 'schedule' | 'alert' | 'request';
-  state: 'seeding' | 'searching' | 'holding-out' | 'finished' | 'stopped';
+  state: 'seeding' | 'searching' | 'holding-out' | 'waiting' | 'finished' | 'stopped';
   startedAt: string;
   /**
    * The candidates people or agents asked it to replay, by name

@@ -26815,6 +26815,16 @@
             "example": 0.25,
             "description": "The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))"
           },
+          "gateTasks": {
+            "type": "number",
+            "example": 6,
+            "description": "The new tasks a pattern must show on, after its search froze the evidence, before the search gates its fix on them (gate (a))"
+          },
+          "gateWaitDays": {
+            "type": "number",
+            "example": 21,
+            "description": "The most days a pattern search waits for its gate tasks before it ends inconclusive"
+          },
           "agent": {
             "nullable": true,
             "description": "The agent that proposes candidates. Null when Spotlight picks one.",
@@ -26859,6 +26869,8 @@
           "cooldown",
           "requestsPerDay",
           "catastropheMargin",
+          "gateTasks",
+          "gateWaitDays",
           "agent",
           "iterations",
           "repeats",
@@ -27195,6 +27207,16 @@
             "type": "number",
             "example": 0.25,
             "description": "The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))"
+          },
+          "gateTasks": {
+            "type": "number",
+            "example": 6,
+            "description": "The new tasks a pattern must show on, after its search froze the evidence, before the search gates its fix on them (gate (a))"
+          },
+          "gateWaitDays": {
+            "type": "number",
+            "example": 21,
+            "description": "The most days a pattern search waits for its gate tasks before it ends inconclusive"
           }
         },
         "required": [
@@ -27206,7 +27228,9 @@
           "onAlert",
           "cooldown",
           "requestsPerDay",
-          "catastropheMargin"
+          "catastropheMargin",
+          "gateTasks",
+          "gateWaitDays"
         ]
       },
       "LineResponseDto": {
@@ -50244,6 +50268,7 @@
               "seeding",
               "searching",
               "holding-out",
+              "waiting",
               "finished",
               "stopped"
             ]
@@ -51013,7 +51038,8 @@
             "enum": [
               "seeding",
               "searching",
-              "holding-out"
+              "holding-out",
+              "waiting"
             ]
           },
           "trigger": {
@@ -51044,6 +51070,12 @@
                 "$ref": "#/components/schemas/ReplayProgressResponseDto"
               }
             ]
+          },
+          "waitingFor": {
+            "type": "string",
+            "nullable": true,
+            "example": "Waiting for 4 more failing runs: its candidates are proven on 6 tasks the pattern shows on after they were found, which no proposer saw. It waits until 2026-12-24, and spends nothing meanwhile.",
+            "description": "Set while a pattern search waits, holding no slot and spending nothing, for new tasks the pattern shows on to prove its candidates on"
           }
         },
         "required": [
@@ -51054,7 +51086,8 @@
           "trigger",
           "objective",
           "startedAt",
-          "progress"
+          "progress",
+          "waitingFor"
         ]
       },
       "RunningSearchesResponseDto": {
@@ -51291,6 +51324,7 @@
               "seeding",
               "searching",
               "holding-out",
+              "waiting",
               "finished",
               "stopped"
             ]

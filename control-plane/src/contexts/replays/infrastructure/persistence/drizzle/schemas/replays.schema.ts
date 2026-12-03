@@ -130,7 +130,11 @@ export interface StoredCandidateProof {
 }
 
 export type StoredSearchPick = (
-  | { readonly outcome: 'picked'; readonly candidateId: string }
+  | {
+      readonly outcome: 'picked';
+      readonly candidateId: string;
+      readonly forCanary?: boolean;
+    }
   | {
       readonly outcome: 'declined';
       readonly reason: SearchPickDecline;
@@ -299,6 +303,7 @@ export interface StoredPatternAim {
   // Absent on aims kept before a search could propose for a canary.
   readonly proof?: 'replay' | 'canary';
   readonly removesSkills?: boolean;
+  readonly recent?: { readonly tasks: number; readonly days: number } | null;
   readonly reproduction: {
     readonly tasks: number;
     readonly shown: number;
@@ -306,6 +311,22 @@ export interface StoredPatternAim {
     readonly otherShown: number;
     readonly otherScored: number;
   } | null;
+}
+
+export interface StoredSearchGate {
+  readonly needed: number;
+  readonly waitDays: number;
+  readonly from: string | null;
+  readonly tasks: readonly {
+    readonly taskId: string;
+    readonly runId: string;
+    readonly at: string;
+  }[];
+  readonly seed: StoredSearchReplay | null;
+  readonly replays: readonly StoredHeldOutReplay[];
+  readonly closed?: boolean;
+  readonly keep?: readonly string[];
+  readonly earlier?: StoredSearchGate | null;
 }
 
 export interface StoredReflectedTask {
@@ -666,6 +687,7 @@ export const replaySearch = pgTable(
     agentRuns: boolean('agent_runs').notNull(),
     objective: replaySearchObjective('objective').notNull(),
     aim: jsonb('aim').$type<StoredPatternAim>(),
+    gate: jsonb('gate').$type<StoredSearchGate>(),
     split: jsonb('split').$type<StoredSplit>().notNull(),
     calibrates: boolean('calibrates').notNull(),
     seedCandidateId: text('seed_candidate_id').notNull(),

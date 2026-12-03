@@ -237,6 +237,28 @@ describe('SearchResultWording', () => {
     );
   });
 
+  it('says what a pattern search waits for, and why it ended inconclusive when too few new tasks came', () => {
+    expect(
+      SearchResultWording.waitingForGateTasks(
+        4,
+        6,
+        new Date('2026-12-24T09:00:00.000Z'),
+      ),
+    ).toBe(
+      'Waiting for 4 more failing runs: its candidates are proven on 6 tasks the pattern shows on after they were found, which no proposer saw. It waits until 2026-12-24, and spends nothing meanwhile.',
+    );
+    expect(
+      SearchResultWording.endedWithoutChange({
+        kind: 'inconclusive',
+        compared: 2,
+        stopReason: 'iterations-spent',
+        gateShort: { needed: 6, found: 2, days: 21 },
+      }),
+    ).toBe(
+      'Inconclusive: the search waited 21 days for 6 tasks the pattern showed on after its candidates were found, to prove them on tasks no proposer saw, and only 2 came. It is not known whether a candidate fixes the pattern.',
+    );
+  });
+
   it('names a flagged candidate and leaves it to a person when the pick needed one', () => {
     const flagged = [
       {

@@ -10,7 +10,9 @@ export type SearchPolicyField =
   | 'repeats'
   | 'objective'
   | 'requestsPerDay'
-  | 'catastropheMargin';
+  | 'catastropheMargin'
+  | 'gateTasks'
+  | 'gateWaitDays';
 
 const TERRAFORM_NAMES: Readonly<Record<SearchPolicyField, string>> = {
   monthlyCeiling: 'monthly_ceiling',
@@ -23,6 +25,8 @@ const TERRAFORM_NAMES: Readonly<Record<SearchPolicyField, string>> = {
   objective: 'objective',
   requestsPerDay: 'requests_per_day',
   catastropheMargin: 'catastrophe_margin',
+  gateTasks: 'gate_tasks',
+  gateWaitDays: 'gate_wait_days',
 };
 
 export class InvalidSearchPolicyError extends DomainError {

@@ -97,6 +97,7 @@ export class Routes implements RoutesPort {
           runId: each.runId.value,
           taskId: each.taskId.value,
         })),
+        recent: route.evidence.recent && { ...route.evidence.recent },
       },
     });
 
@@ -124,6 +125,8 @@ export class Routes implements RoutesPort {
           state: 'proposed',
           pullRequest: pullRequestOf(progress.pullRequest),
         };
+      case 'waiting':
+        return { state: 'waiting', reason: progress.reason };
       case 'searching':
       case 'gone':
         return { state: progress.state };

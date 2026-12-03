@@ -15,7 +15,10 @@ import {
   type CeilingShortfall,
   comparableShortfall,
 } from '@replays/domain/services/comparable-sample';
-import { spentGateTasksOf } from '@replays/domain/services/pattern-gate';
+import {
+  gatedTasksOf,
+  spentGateTasksOf,
+} from '@replays/domain/services/pattern-gate';
 import { objectiveFor } from '@replays/domain/services/search-objective';
 import {
   type SetSkipReason,
@@ -224,7 +227,7 @@ export class CheckSearchReadiness {
       searchId: id,
       entries: aim ? aim.splitOf(set.entries) : set.entries,
       hash: (text) => this.hash.sha256(text),
-      excluding: [...schedule.searchedTasks, ...spent],
+      excluding: [...schedule.searchedTasks, ...gatedTasksOf(aim), ...spent],
     });
   }
 

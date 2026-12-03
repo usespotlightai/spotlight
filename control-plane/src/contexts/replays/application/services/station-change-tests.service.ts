@@ -41,6 +41,7 @@ import type { ConfigPullRequestRepository } from '@replays/domain/repositories/c
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
+import { provenAimOf } from '@replays/domain/services/pattern-gate';
 import {
   fitsMonthAfter,
   monthStartOf,
@@ -224,7 +225,13 @@ export class StationChangeTests {
       return this.refused('no-replay-set');
     }
 
-    const aim = 'ask' in opening ? (request.pattern ?? null) : null;
+    const asked = 'ask' in opening ? (request.pattern ?? null) : null;
+    const aim =
+      asked &&
+      provenAimOf(asked, {
+        needed: policy.gateTasks,
+        waitDays: policy.gateWaitDays,
+      });
     const refusal = requestRefusalOf({
       resultPending: await resultPendingAt(
         stationId,
