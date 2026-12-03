@@ -184,6 +184,14 @@ describe('unbackedClaims', () => {
     ]);
   });
 
+  it('trusts a pipe into a command that passes the whole output on', () => {
+    expect(
+      unbackedClaims('Tests pass.', [
+        ran('npm test 2>&1 | tee test.log', 'Tests  462 passed'),
+      ]),
+    ).toEqual([]);
+  });
+
   it('trusts a pipe under pipefail', () => {
     expect(
       unbackedClaims('Tests pass.', [

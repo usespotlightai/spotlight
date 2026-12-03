@@ -110,6 +110,9 @@ const TYPECHECK_BINARIES = new Set(['tsc', 'vue-tsc', 'mypy', 'pyright']);
 
 const MASKING = new Set(['true', ':']);
 
+// These pass the whole output on, so its failures still show.
+const PASS_THROUGH = new Set(['tee', 'cat']);
+
 const MAX_COMMAND = 80;
 
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
@@ -275,7 +278,7 @@ const ranChecksIn = (step: RanStep, claim: ClaimedCheck): RanCheck[] => {
     const hiddenBy: HiddenStatus | null =
       next === undefined
         ? null
-        : statement.link === 'pipe' && !pipefail
+        : statement.link === 'pipe' && !pipefail && !PASS_THROUGH.has(next)
           ? { by: 'pipe', command: next }
           : statement.link === 'or' && MASKING.has(next)
             ? { by: 'or', command: `|| ${next}` }
