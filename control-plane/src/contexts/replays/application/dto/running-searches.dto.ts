@@ -10,4 +10,6 @@ export interface RunningSearchDto {
   readonly objective: SearchObjective;
   readonly startedAt: string;
   readonly progress: ReplayProgressDto;
+  // A pattern search that waits for new tasks to prove its candidates on: what it waits for.
+  readonly waitingFor: string | null;
 }

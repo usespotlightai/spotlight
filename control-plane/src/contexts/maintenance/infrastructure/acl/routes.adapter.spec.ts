@@ -154,6 +154,7 @@ describe('the routes of a pattern', () => {
         removesSkills: false,
         tasks: [TaskId.of('task_1')],
         runs: [{ runId: RunId.of('run_1'), taskId: TaskId.of('task_1') }],
+        recent: { tasks: 3, days: 14 },
       },
     });
 
@@ -167,6 +168,7 @@ describe('the routes of a pattern', () => {
         removesSkills: false,
         tasks: ['task_1'],
         runs: [{ runId: 'run_1', taskId: 'task_1' }],
+        recent: { tasks: 3, days: 14 },
       },
     ]);
   });

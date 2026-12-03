@@ -368,6 +368,7 @@ export class FollowThrough implements PendingJobsPort {
         );
       case 'proposed':
         return this.pullRequestFollowed(pattern, progress.pullRequest);
+      case 'waiting':
       case 'searching':
       case 'gone':
         return pattern;

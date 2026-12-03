@@ -34,6 +34,7 @@ import type {
   ControlSizing,
 } from '@replays/domain/value-objects/candidate-proof';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import { DEFAULT_CATASTROPHE_MARGIN } from '@replays/domain/value-objects/search-policy.vo';
 import type { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -126,21 +127,28 @@ export class PickSearchCandidates {
         proofs,
         measured,
       );
-      const pick = search.aim?.provesOnCanary
-        ? canaryPickOf(scores, standard.threshold, constraints)
-        : gated
-          ? patternPickOf(
-              scores,
-              gated.screens,
-              standard.threshold,
-              constraints,
-            )
-          : autoPickOf(
-              scores,
-              search.objective,
-              standard.threshold,
-              constraints,
-            );
+      // Too few new tasks came to gate on: nothing proves the fix or refutes it.
+      const pick: SearchPick = search.gateShort
+        ? {
+            outcome: 'declined',
+            reason: 'inconclusive',
+            compared: search.gate?.tasks.length ?? 0,
+          }
+        : search.aim?.provesOnCanary
+          ? canaryPickOf(scores, standard.threshold, constraints)
+          : gated
+            ? patternPickOf(
+                scores,
+                gated.screens,
+                standard.threshold,
+                constraints,
+              )
+            : autoPickOf(
+                scores,
+                search.objective,
+                standard.threshold,
+                constraints,
+              );
 
       await this.searches.save(search.picked({ ...pick, proofs }));
     });

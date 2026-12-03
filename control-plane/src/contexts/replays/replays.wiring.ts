@@ -184,6 +184,7 @@ import { ChangeJudge } from '@replays/application/services/change-judge.service'
 import { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
 import { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
 import { CloseStaleConfigPullRequests } from '@replays/application/services/close-stale-config-pull-requests.service';
+import { CollectGateTasks } from '@replays/application/services/collect-gate-tasks.service';
 import { DeleteChangeJudgings } from '@replays/application/services/delete-change-judgings.service';
 import { DeleteConfigPullRequests } from '@replays/application/services/delete-config-pull-requests.service';
 import { DeleteLineSearchBudgets } from '@replays/application/services/delete-line-search-budgets.service';
@@ -1506,6 +1507,45 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       ),
   },
   {
+    provide: CollectGateTasks,
+    inject: [
+      DrizzleSearchRepository,
+      DrizzleReplaySetRepository,
+      REPLAYS_TRIALABLE_RUNS,
+      AcceptedChanges,
+      PATTERN_SIGNALS,
+      RefreshReplaySets,
+      ID_GENERATOR,
+      CLOCK,
+      TRANSACTION,
+      LOGGER,
+    ],
+    useFactory: (
+      searches: DrizzleSearchRepository,
+      sets: DrizzleReplaySetRepository,
+      trialableRuns: ReplaysTrialableRunsPort,
+      accepted: AcceptedChanges,
+      signals: PatternSignalsPort,
+      refreshing: RefreshReplaySets,
+      ids: IdGeneratorPort,
+      clock: ClockPort,
+      transaction: TransactionPort,
+      logger: LoggerPort,
+    ) =>
+      new CollectGateTasks(
+        searches,
+        sets,
+        trialableRuns,
+        accepted,
+        signals,
+        refreshing,
+        ids,
+        clock,
+        transaction,
+        logger,
+      ),
+  },
+  {
     provide: KeepReplaySets,
     inject: [
       DrizzleReplaySetRepository,
@@ -1927,6 +1967,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       WorkSideBySideJudgings,
       PurgeOrphanedReplayRunDecisions,
       ReadCanaries,
+      CollectGateTasks,
       LOGGER,
     ],
     useFactory: (
@@ -1943,6 +1984,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       pairs: WorkSideBySideJudgings,
       orphans: PurgeOrphanedReplayRunDecisions,
       canaries: ReadCanaries,
+      gates: CollectGateTasks,
       logger: LoggerPort,
     ) =>
       new PendingJobWorker(
@@ -1960,6 +2002,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
           pairs,
           orphans,
           canaries,
+          gates,
         ],
         logger,
       ),

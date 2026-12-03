@@ -32,6 +32,8 @@ export interface LineSearchSummary {
   readonly cooldown: string;
   readonly requestsPerDay: number;
   readonly catastropheMargin: number;
+  readonly gateTasks: number;
+  readonly gateWaitDays: number;
 }
 
 export interface SearchPolicySummary extends LineSearchSummary {

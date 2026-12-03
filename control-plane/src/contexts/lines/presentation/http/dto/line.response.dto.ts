@@ -154,6 +154,20 @@ export class LineSearchResponseDto {
   })
   readonly catastropheMargin: number;
 
+  @ApiProperty({
+    example: 6,
+    description:
+      'The new tasks a pattern must show on, after its search froze the evidence, before the search gates its fix on them (gate (a))',
+  })
+  readonly gateTasks: number;
+
+  @ApiProperty({
+    example: 21,
+    description:
+      'The most days a pattern search waits for its gate tasks before it ends inconclusive',
+  })
+  readonly gateWaitDays: number;
+
   constructor(policy: LineSearchSummary) {
     this.enabled = policy.enabled;
     this.monthlyCeiling = policy.monthlyCeiling;
@@ -164,6 +178,8 @@ export class LineSearchResponseDto {
     this.cooldown = policy.cooldown;
     this.requestsPerDay = policy.requestsPerDay;
     this.catastropheMargin = policy.catastropheMargin;
+    this.gateTasks = policy.gateTasks;
+    this.gateWaitDays = policy.gateWaitDays;
   }
 }
 

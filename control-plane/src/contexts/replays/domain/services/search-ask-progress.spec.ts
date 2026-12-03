@@ -4,11 +4,14 @@ import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
+import { SearchGate } from '@replays/domain/value-objects/search-gate.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
 import type { SearchStopReason } from '@replays/domain/value-objects/search-stop-reason';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -40,6 +43,9 @@ interface Shape {
   readonly asks?: readonly string[];
   readonly answered?: boolean;
   readonly briefed?: boolean;
+  readonly gate?: SearchGate | null;
+  readonly waiting?: boolean;
+  readonly gateShort?: boolean;
 }
 
 const askNamed = (name: string) =>
@@ -68,6 +74,9 @@ const aSearch = (shape: Shape): Search => {
     asks: (shape.asks ?? []).map(askNamed),
     agentProposedFor: () => shape.answered ?? false,
     briefed: () => shape.briefed ?? true,
+    gate: shape.gate ?? null,
+    isWaiting: shape.waiting ?? false,
+    gateShort: shape.gateShort ?? false,
   });
 };
 
@@ -81,6 +90,55 @@ describe('the progress of a candidate asked of a station search', () => {
     });
     expect(progressOf([aSearch({ awaitsPick: true })])).toEqual({
       state: 'searching',
+    });
+  });
+
+  it('waits, and says for how many more tasks and until when, while the search waits for new tasks to gate on', () => {
+    const frozen = new Date('2026-12-01T00:00:00.000Z');
+    const gate = SearchGate.of({ needed: 6, waitDays: 21 })
+      .frozenAt(frozen)
+      .found([
+        { taskId: TaskId.of('task_1'), runId: RunId.of('run_1'), at: frozen },
+        { taskId: TaskId.of('task_2'), runId: RunId.of('run_2'), at: frozen },
+      ]);
+
+    expect(
+      progressOf([aSearch({ isActive: true, waiting: true, gate })]),
+    ).toEqual({
+      state: 'waiting',
+      missing: 4,
+      needed: 6,
+      until: new Date('2026-12-22T00:00:00.000Z'),
+    });
+  });
+
+  it('ended inconclusive, saying why, when too few new tasks came within the wait', () => {
+    const gate = SearchGate.of({ needed: 6, waitDays: 21 })
+      .frozenAt(new Date('2026-12-01T00:00:00.000Z'))
+      .found([
+        {
+          taskId: TaskId.of('task_1'),
+          runId: RunId.of('run_1'),
+          at: new Date('2026-12-02T00:00:00.000Z'),
+        },
+      ]);
+
+    expect(
+      progressOf([
+        aSearch({
+          pick: { outcome: 'declined', reason: 'inconclusive', compared: 1 },
+          stopReason: 'iterations-spent',
+          gate,
+          gateShort: true,
+        }),
+      ]),
+    ).toMatchObject({
+      state: 'ended',
+      end: {
+        kind: 'inconclusive',
+        compared: 1,
+        gateShort: { needed: 6, found: 1, days: 21 },
+      },
     });
   });
 

@@ -1,6 +1,7 @@
 import {
   gateTallyOf,
   patternGateOf,
+  provenAimOf,
   signalDropOf,
   spentGateTasksOf,
 } from '@replays/domain/services/pattern-gate';
@@ -117,6 +118,46 @@ describe('gate (a) on a pattern', () => {
   });
 });
 
+describe('gate (a) on prospective tasks', () => {
+  const gateTasks = ['n1', 'n2', 'n3', 'n4', 'n5', 'n6'];
+  const isGateTask = (taskId: TaskId) => gateTasks.includes(taskId.value);
+
+  it('tallies the new tasks against the seed’s replays of them, not the pattern’s own tasks', () => {
+    const gateSeed = gateTasks.flatMap((each) => runs(each, true, false));
+    const candidate = gateTasks.flatMap((each) => runs(each, false, false));
+    const gate = patternGateOf({
+      aim: AIM,
+      seed: runs('a', true, true),
+      searched: runs('a', false, false),
+      heldOut: [...candidate, ...runs('a', true, true)],
+      candidates: 1,
+      gate: { tasks: { isPatternTask: isGateTask }, seed: gateSeed },
+    });
+
+    expect(gate).toMatchObject({ wins: 6, losses: 0, ties: 0, passes: true });
+    expect(gate.searchedDrop).toBe(1);
+    expect(gate.heldOutDrop).toBe(0.5);
+    expect(gate.fitted).toBe(false);
+  });
+
+  it('cannot pass on five new tasks at two candidates', () => {
+    const five = gateTasks.slice(0, 5);
+    const gate = patternGateOf({
+      aim: AIM,
+      seed: [],
+      searched: [],
+      heldOut: five.flatMap((each) => runs(each, false, false)),
+      candidates: 2,
+      gate: {
+        tasks: { isPatternTask: isGateTask },
+        seed: five.flatMap((each) => runs(each, true, true)),
+      },
+    });
+
+    expect(gate).toMatchObject({ wins: 5, passes: false });
+  });
+});
+
 describe('the tasks spent on gating a pattern', () => {
   const searchOf = (
     code: string,
@@ -126,6 +167,7 @@ describe('the tasks spent on gating a pattern', () => {
     aim: aimAt(code),
     heldOut: gated ? ['held'] : [],
     split: { heldOut: heldOut.map((each) => ({ taskId: TaskId.of(each) })) },
+    gate: null,
   });
 
   it('are the pattern tasks earlier searches for it held out and gated on, each once', () => {
@@ -140,6 +182,7 @@ describe('the tasks spent on gating a pattern', () => {
             aim: null,
             heldOut: ['held'],
             split: searchOf(AIM.code, ['e']).split,
+            gate: null,
           },
         ],
         AIM,
@@ -147,7 +190,50 @@ describe('the tasks spent on gating a pattern', () => {
     ).toEqual(['a', 'b']);
   });
 
+  it('include the new tasks an earlier gate for the pattern replayed, not those it only waited for', () => {
+    const gated = (hasReplayed: boolean, ...tasks: string[]) => ({
+      ...searchOf(AIM.code, [], false),
+      gate: {
+        hasReplayed,
+        tasks: tasks.map((each) => ({ taskId: TaskId.of(each) })),
+      },
+    });
+
+    expect(
+      spentGateTasksOf(
+        [gated(true, 'n1', 'n2'), gated(false, 'n3'), gated(true, 'n1')],
+        AIM,
+      ).map((each) => each.value),
+    ).toEqual(['n1', 'n2']);
+  });
+
   it('are none for a search that aims at no pattern', () => {
     expect(spentGateTasksOf([searchOf(AIM.code, ['a'])], null)).toEqual([]);
+  });
+});
+
+describe('how a pattern search proves its fix', () => {
+  const at = (tasks: number, days: number) =>
+    PatternAim.of({
+      code: AIM.code,
+      shows: AIM.shows,
+      gate: 'yes',
+      tasks: TASKS.map((each) => TaskId.of(each)),
+      runs: [],
+      recent: { tasks, days },
+    });
+  const gate = { needed: 6, waitDays: 21 };
+
+  it('waits for new tasks when the pattern came often enough to show on enough of them within the wait', () => {
+    expect(provenAimOf(at(6, 14), gate).proof).toBe('replay');
+    expect(provenAimOf(AIM, gate).proof).toBe('replay');
+  });
+
+  it('goes to a canary when it came too rarely to show on enough new tasks in time', () => {
+    const rare = provenAimOf(at(3, 14), gate);
+
+    expect(rare.proof).toBe('canary');
+    expect(rare.tasks).toEqual(at(3, 14).tasks);
+    expect(rare.recent).toEqual({ tasks: 3, days: 14 });
   });
 });

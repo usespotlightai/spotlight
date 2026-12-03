@@ -417,6 +417,8 @@ describe('compileLine', () => {
         cooldown: '1d',
         requestsPerDay: 5,
         catastropheMargin: 0.2,
+        gateTasks: 8,
+        gateWaitDays: 28,
       },
     });
 
@@ -430,6 +432,8 @@ describe('compileLine', () => {
       cooldown: '1d',
       requestsPerDay: 5,
       catastropheMargin: 0.2,
+      gateTasks: 8,
+      gateWaitDays: 28,
     });
 
     const unset = compileLine(DELIVERY);

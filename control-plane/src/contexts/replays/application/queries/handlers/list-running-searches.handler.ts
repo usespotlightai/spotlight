@@ -1,5 +1,6 @@
 import type { RunningSearchDto } from '@replays/application/dto/running-searches.dto';
 import type { ListRunningSearchesQuery } from '@replays/application/queries/list-running-searches.query';
+import { SearchResultWording } from '@replays/application/rendering/search-result-notice';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
@@ -8,6 +9,15 @@ import type { SearchRepository } from '@replays/domain/repositories/search.repos
 import { progressOf } from '@replays/domain/services/replay-progress';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
+
+const waitingFor = (search: Search): string | null => {
+  const { gate } = search;
+  const until = gate?.until ?? null;
+
+  return search.isWaiting && gate && until
+    ? SearchResultWording.waitingForGateTasks(gate.missing, gate.needed, until)
+    : null;
+};
 
 export class ListRunningSearchesHandler implements QueryHandlerPort<
   ListRunningSearchesQuery,
@@ -22,9 +32,12 @@ export class ListRunningSearchesHandler implements QueryHandlerPort<
   async execute(query: ListRunningSearchesQuery): Promise<RunningSearchDto[]> {
     try {
       const access = await this.access.forTeam(query.teamId, query.principal);
-      const running = (await this.searches.activeOfTeam(access.teamId)).filter(
-        (each) => access.sees(each.station),
-      );
+      const running = [
+        ...(await this.searches.activeOfTeam(access.teamId)),
+        ...(await this.searches.waiting()).filter((each) =>
+          each.teamId.equals(access.teamId),
+        ),
+      ].filter((each) => access.sees(each.station));
       const listed: RunningSearchDto[] = [];
 
       for (const search of running) {
@@ -49,6 +62,7 @@ export class ListRunningSearchesHandler implements QueryHandlerPort<
       objective: search.objective,
       startedAt: search.startedAt.toISOString(),
       progress: progressOf(replays),
+      waitingFor: waitingFor(search),
     };
   }
 }

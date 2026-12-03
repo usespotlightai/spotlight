@@ -10,6 +10,7 @@ import type { PatternGate } from '@replays/domain/value-objects/candidate-proof'
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 // The ended runs of a search's replays, scored on the per-run signal of the pattern it aims at; a run that left nothing to tell is left out.
 export class SignalledReplays {
@@ -114,8 +115,9 @@ export class SignalledReplays {
 
   /**
    * For a pattern search's pick: how far each candidate's searched replay cut
-   * the pattern (the screen), and gate (a) on its held-out replay. Null when
-   * the runs could not be scored now.
+   * the pattern (the screen), and gate (a) on its replay of the new gate tasks
+   * when the search gated on them, else on its held-out replay. Null when the
+   * runs could not be scored now.
    */
   async gatesOf(
     search: Search,
@@ -138,17 +140,27 @@ export class SignalledReplays {
         outcomes.find((each) => each.id.equals(replayId)) ?? null,
       );
     const seed = await signalledOf(search.seed.replay.replayId);
+    const { gate } = search;
+    const gateSeed = gate?.seed ? await signalledOf(gate.seed.replayId) : [];
 
-    if (seed === null) {
+    if (seed === null || gateSeed === null) {
       return null;
     }
 
+    const gating = gate?.hasReplayed
+      ? {
+          tasks: { isPatternTask: (task: TaskId) => gate.isGateTask(task) },
+          seed: gateSeed,
+        }
+      : null;
+    const gatedReplays = gating ? (gate?.replays ?? []) : search.heldOut;
+
     for (const proposal of search.proposals) {
-      const heldOut = search.heldOut.find((each) =>
+      const gated = gatedReplays.find((each) =>
         each.candidateId.equals(proposal.candidateId),
       );
       const searched = await signalledOf(proposal.replay.replayId);
-      const held = heldOut ? await signalledOf(heldOut.replay.replayId) : [];
+      const held = gated ? await signalledOf(gated.replay.replayId) : [];
 
       if (searched === null || held === null) {
         return null;
@@ -165,7 +177,8 @@ export class SignalledReplays {
           seed,
           searched,
           heldOut: held,
-          candidates: search.heldOut.length,
+          candidates: gatedReplays.length,
+          gate: gating,
         }),
       );
     }

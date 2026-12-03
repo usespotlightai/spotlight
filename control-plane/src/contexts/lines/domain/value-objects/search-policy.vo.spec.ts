@@ -33,6 +33,8 @@ describe('LineSearchPolicy', () => {
       cooldown: '3d',
       requestsPerDay: 3,
       catastropheMargin: 0.25,
+      gateTasks: 6,
+      gateWaitDays: 21,
     });
   });
 
@@ -50,6 +52,27 @@ describe('LineSearchPolicy', () => {
         'Search catastrophe_margin must be above 0 and at most 1.',
       );
     }
+  });
+
+  it('waits for 6 new gate tasks for at most 21 days by default, and takes up to 30 tasks and 90 days', () => {
+    expect(
+      LineSearchPolicy.DEFAULT.resolvedFor({ kind: 'work', search: null }),
+    ).toMatchObject({ gateTasks: 6, gateWaitDays: 21 });
+    expect(
+      LineSearchPolicy.of({ gateTasks: 30, gateWaitDays: 90 }).toPrimitives(),
+    ).toMatchObject({ gateTasks: 30, gateWaitDays: 90 });
+    expect(fieldOf(() => LineSearchPolicy.of({ gateTasks: 0 }))).toBe(
+      'gateTasks',
+    );
+    expect(fieldOf(() => LineSearchPolicy.of({ gateTasks: 31 }))).toBe(
+      'gateTasks',
+    );
+    expect(fieldOf(() => LineSearchPolicy.of({ gateWaitDays: 91 }))).toBe(
+      'gateWaitDays',
+    );
+    expect(() => LineSearchPolicy.of({ gateWaitDays: 1.5 })).toThrow(
+      'Search gate_wait_days must be a whole number from 1 to 90.',
+    );
   });
 
   it('takes from 1 to 20 requested tests a day', () => {

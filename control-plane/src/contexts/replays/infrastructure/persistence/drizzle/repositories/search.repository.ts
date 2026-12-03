@@ -23,6 +23,7 @@ import { isReplayEndState } from '@replays/domain/value-objects/replay-state';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
+import { SearchGate } from '@replays/domain/value-objects/search-gate.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchIteration } from '@replays/domain/value-objects/search-iteration.vo';
 import { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
@@ -42,6 +43,7 @@ import {
   type StoredReflectedTask,
   type StoredSearchReplay,
   type StoredPatternAim,
+  type StoredSearchGate,
   type StoredSearchAsk,
   type StoredSearchRequest,
   type StoredSplitEntry,
@@ -240,6 +242,7 @@ const aimOf = (stored: StoredPatternAim | null): PatternAim | null =>
     reproduction: stored.reproduction && { ...stored.reproduction },
     proof: stored.proof ?? 'replay',
     removesSkills: stored.removesSkills ?? false,
+    recent: stored.recent ?? null,
   });
 
 const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
@@ -255,6 +258,45 @@ const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
     reproduction: aim.reproduction && { ...aim.reproduction },
     proof: aim.proof,
     removesSkills: aim.removesSkills,
+    recent: aim.recent,
+  };
+
+const gateOf = (
+  stored: StoredSearchGate | null,
+  currency: string,
+): SearchGate | null =>
+  stored &&
+  SearchGate.rehydrate({
+    needed: stored.needed,
+    waitDays: stored.waitDays,
+    from: stored.from === null ? null : new Date(stored.from),
+    tasks: stored.tasks.map((each) => ({
+      taskId: TaskId.of(each.taskId),
+      runId: RunId.of(each.runId),
+      at: new Date(each.at),
+    })),
+    seed: stored.seed && searchReplayOf(stored.seed, currency),
+    replays: stored.replays.map((each) => ({
+      candidateId: CandidateId.of(each.candidateId),
+      replay: searchReplayOf(each.replay, currency),
+    })),
+  });
+
+const storedGate = (gate: SearchGate | null): StoredSearchGate | null =>
+  gate && {
+    needed: gate.needed,
+    waitDays: gate.waitDays,
+    from: gate.from?.toISOString() ?? null,
+    tasks: gate.tasks.map((each) => ({
+      taskId: each.taskId.value,
+      runId: each.runId.value,
+      at: each.at.toISOString(),
+    })),
+    seed: gate.seed && storedReplay(gate.seed),
+    replays: gate.replays.map((each) => ({
+      candidateId: each.candidateId.value,
+      replay: storedReplay(each.replay),
+    })),
   };
 
 const toSearch = (
@@ -288,6 +330,7 @@ const toSearch = (
     }),
     objective: row.objective,
     aim: aimOf(row.aim),
+    gate: gateOf(row.gate, row.ceilingCurrency),
     split: HeldOutSplit.rehydrate({
       searched: splitEntriesOf(row.split.searched),
       heldOut: splitEntriesOf(row.split.heldOut),
@@ -431,6 +474,10 @@ export class DrizzleSearchRepository implements SearchRepository {
     return this.withIterations(eq(replaySearch.stationId, stationId.value));
   }
 
+  waiting(): Promise<readonly Search[]> {
+    return this.withIterations(eq(replaySearch.state, 'waiting'));
+  }
+
   ofTeam(teamId: TeamId): Promise<readonly Search[]> {
     return this.withIterations(eq(replaySearch.teamId, teamId.value));
   }
@@ -515,6 +562,7 @@ export class DrizzleSearchRepository implements SearchRepository {
       agentRuns: aggregate.budget.agentRuns,
       objective: aggregate.objective,
       aim: storedAim(aggregate.aim),
+      gate: storedGate(aggregate.gate),
       split: {
         searched: storedSplitEntries(aggregate.split.searched),
         heldOut: storedSplitEntries(aggregate.split.heldOut),
@@ -525,7 +573,7 @@ export class DrizzleSearchRepository implements SearchRepository {
       seedReplay: storedReplay(aggregate.seed.replay),
       awaitsReplays: aggregate.unendedReplays.length > 0,
       awaitsAgentSpend: aggregate.awaitingAgentSpend.length > 0,
-      active: aggregate.isActive,
+      active: aggregate.holdsStation,
       requests: aggregate.requests.map(storedRequest),
       droppedRequests: aggregate.dropped.map(storedRequest),
       asks: aggregate.asks.map(storedAsk),

@@ -98,6 +98,7 @@ import { RunEnd } from '@replays/domain/value-objects/run-end.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
+import { SearchGate } from '@replays/domain/value-objects/search-gate.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchIteration } from '@replays/domain/value-objects/search-iteration.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
@@ -160,6 +161,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   PlannedRef,
   HeldOutSplit,
   PatternAim,
+  SearchGate,
   Hypothesis,
   SearchAgent,
   SearchBudget,

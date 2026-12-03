@@ -10076,6 +10076,7 @@
               "seeding",
               "searching",
               "holding-out",
+              "waiting",
               "finished",
               "stopped"
             ]
@@ -10845,7 +10846,8 @@
             "enum": [
               "seeding",
               "searching",
-              "holding-out"
+              "holding-out",
+              "waiting"
             ]
           },
           "trigger": {
@@ -10876,6 +10878,12 @@
                 "$ref": "#/components/schemas/ReplayProgressResponseDto"
               }
             ]
+          },
+          "waitingFor": {
+            "type": "string",
+            "nullable": true,
+            "example": "Waiting for 4 more failing runs: its candidates are proven on 6 tasks the pattern shows on after they were found, which no proposer saw. It waits until 2026-12-24, and spends nothing meanwhile.",
+            "description": "Set while a pattern search waits, holding no slot and spending nothing, for new tasks the pattern shows on to prove its candidates on"
           }
         },
         "required": [
@@ -10886,7 +10894,8 @@
           "trigger",
           "objective",
           "startedAt",
-          "progress"
+          "progress",
+          "waitingFor"
         ]
       },
       "RunningSearchesResponseDto": {
@@ -11123,6 +11132,7 @@
               "seeding",
               "searching",
               "holding-out",
+              "waiting",
               "finished",
               "stopped"
             ]

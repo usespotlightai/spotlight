@@ -873,6 +873,11 @@ const searchFiling = (input: {
           return { state: 'ended', reason: 'nothing better', waitsFor: 'team' };
         case 'proposed':
           return { state: 'proposed', pullRequest: { state: 'open' } };
+        case 'waiting':
+          return {
+            state: 'waiting',
+            reason: 'Waiting for 4 more failing runs',
+          };
         case 'gone':
         case 'searching':
         case undefined:
@@ -1055,6 +1060,21 @@ describe('filing station patterns to searches by itself', () => {
     });
     await proposed.service.fillSlots(CHECKS_LINE.id);
     expect(proposed.asked.map((each) => each.patternId)).toEqual([next.id]);
+  });
+
+  it('frees a search slot while a pattern’s search waits for new tasks to prove its candidates on', async () => {
+    const waiting = searched(
+      toolPattern('Skill', 'Unknown skill: release-notes'),
+    );
+    const next = missingBash();
+    const { service, asked } = searchFiling({
+      patterns: [waiting, next],
+      progress: 'waiting',
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(asked.map((each) => each.patternId)).toEqual([next.id]);
   });
 
   it('holds a search slot for a pattern another filling is filing to a search, so that two fillings at once do not pass the line’s most open searches', async () => {

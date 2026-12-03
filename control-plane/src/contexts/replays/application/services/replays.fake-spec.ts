@@ -569,15 +569,15 @@ export class InMemoryReplays {
       ) ?? null,
     activeAtStation: async (stationId) =>
       [...this.searches.values()].find(
-        (each) => each.isActive && each.station.stationId.equals(stationId),
+        (each) => each.holdsStation && each.station.stationId.equals(stationId),
       ) ?? null,
     activeOfLine: async (lineId) =>
       [...this.searches.values()].filter(
-        (each) => each.isActive && each.station.lineId.equals(lineId),
+        (each) => each.holdsStation && each.station.lineId.equals(lineId),
       ),
     activeOfTeam: async (teamId) =>
       [...this.searches.values()].filter(
-        (each) => each.isActive && each.station.teamId.equals(teamId),
+        (each) => each.holdsStation && each.station.teamId.equals(teamId),
       ),
     newestAtStation: async (stationId) =>
       [...this.searches.values()]
@@ -587,7 +587,7 @@ export class InMemoryReplays {
         )[0] ?? null,
     activeOfSet: async (setId) =>
       [...this.searches.values()].find(
-        (each) => each.isActive && each.setId.equals(setId),
+        (each) => each.holdsStation && each.setId.equals(setId),
       ) ?? null,
     ofStation: async (stationId) =>
       [...this.searches.values()].filter((each) =>
@@ -595,10 +595,12 @@ export class InMemoryReplays {
       ),
     ofTeam: async (teamId) =>
       [...this.searches.values()].filter((each) => each.teamId.equals(teamId)),
+    waiting: async () =>
+      [...this.searches.values()].filter((each) => each.isWaiting),
     advancing: async () =>
       [...this.searches.values()].filter(
         (each) =>
-          each.isActive ||
+          each.holdsStation ||
           each.iterations.some((iteration) => iteration.agentSpent === null) ||
           each.unendedReplays.length > 0,
       ),

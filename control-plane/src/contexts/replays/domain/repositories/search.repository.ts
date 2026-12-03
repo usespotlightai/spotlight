@@ -29,6 +29,9 @@ export interface SearchRepository {
 
   ofStation(stationId: StationId): Promise<readonly Search[]>;
 
+  // Searches that wait for their gate tasks, which hold no station.
+  waiting(): Promise<readonly Search[]>;
+
   ofTeam(teamId: TeamId): Promise<readonly Search[]>;
 
   advancing(): Promise<readonly Search[]>;

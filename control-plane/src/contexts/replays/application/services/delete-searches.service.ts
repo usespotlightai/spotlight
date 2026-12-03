@@ -37,24 +37,25 @@ export class DeleteSearches {
     setId: ReplaySetId,
     ending: (search: Search, at: Date) => Search,
   ): Promise<void> {
-    const seen = await this.searches.activeOfSet(setId);
+    const active = await this.searches.activeOfSet(setId);
+    const waiting = (await this.searches.waiting()).filter((each) =>
+      each.setId.equals(setId),
+    );
 
-    if (!seen) {
-      return;
+    for (const seen of [...(active ? [active] : []), ...waiting]) {
+      await this.transaction.inTransaction(async () => {
+        const search = await this.searches.locked(seen.id);
+
+        if (!search) {
+          return;
+        }
+
+        const ended = ending(search, this.clock.now());
+
+        if (ended !== search) {
+          await this.searches.save(ended);
+        }
+      });
     }
-
-    await this.transaction.inTransaction(async () => {
-      const search = await this.searches.locked(seen.id);
-
-      if (!search) {
-        return;
-      }
-
-      const ended = ending(search, this.clock.now());
-
-      if (ended !== search) {
-        await this.searches.save(ended);
-      }
-    });
   }
 }

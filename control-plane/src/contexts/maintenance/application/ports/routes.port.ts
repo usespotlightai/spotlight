@@ -73,6 +73,8 @@ export type SearchPullRequest = (
 // Where the station search that a pattern asked for is. Ended means it ended without a config change; gone means Spotlight holds no search that took the ask.
 export type SearchProgress =
   | { readonly state: 'searching' | 'gone' }
+  // It found candidates and waits for new tasks to prove them on; the pattern's slot is free meanwhile.
+  | { readonly state: 'waiting'; readonly reason: string }
   | { readonly state: 'proposed'; readonly pullRequest: SearchPullRequest }
   | {
       readonly state: 'ended';

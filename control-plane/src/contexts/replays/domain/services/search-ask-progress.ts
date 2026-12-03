@@ -28,13 +28,47 @@ export type SearchEndWithoutChange =
       readonly kind: 'inconclusive';
       readonly compared: number;
       readonly stopReason: SearchStopReason | null;
+      // Too few new tasks came to gate on within the wait.
+      readonly gateShort?: GateShortfall | null;
     }
   | { readonly kind: 'unbriefed'; readonly stopReason: SearchStopReason | null }
   | { readonly kind: 'unanswered' };
 
 // Where the newest search that took the asked candidate is: still searching or picking, proposed a config change (the candidate it picked), or ended without one. Gone when no search took the candidate.
+// A pattern search that waits for new tasks to gate its candidates on.
+interface GateWait {
+  readonly missing: number;
+  readonly needed: number;
+  readonly until: Date;
+}
+
+// Why a gate on new tasks ended without them.
+export interface GateShortfall {
+  readonly needed: number;
+  readonly found: number;
+  readonly days: number;
+}
+
+export const gateShortfallOf = (search: Search): GateShortfall | null =>
+  search.gateShort && search.gate
+    ? {
+        needed: search.gate.needed,
+        found: search.gate.tasks.length,
+        days: search.gate.waitDays,
+      }
+    : null;
+
+const gateShortOf = (
+  search: Search,
+): { readonly gateShort?: GateShortfall } => {
+  const short = gateShortfallOf(search);
+
+  return short ? { gateShort: short } : {};
+};
+
 export type SearchAskProgress =
   | { readonly state: 'searching' | 'gone' }
+  | ({ readonly state: 'waiting' } & GateWait)
   | {
       readonly state: 'proposed';
       readonly searchId: SearchId;
@@ -57,6 +91,17 @@ export const waitsForOf = (end: SearchEndWithoutChange): SearchEndWaitsFor => {
 };
 
 const progressOf = (search: Search, name: string): SearchAskProgress => {
+  const { gate } = search;
+  const until = gate?.until ?? null;
+
+  if (search.isWaiting && gate && until) {
+    return {
+      state: 'waiting',
+      missing: gate.missing,
+      needed: gate.needed,
+      until,
+    };
+  }
   if (search.isActive || search.awaitsPick) {
     return { state: 'searching' };
   }
@@ -93,7 +138,12 @@ const progressOf = (search: Search, name: string): SearchAskProgress => {
   if (replayed && pick.reason === 'inconclusive') {
     return {
       state: 'ended',
-      end: { kind: 'inconclusive', compared: pick.compared ?? 0, stopReason },
+      end: {
+        kind: 'inconclusive',
+        compared: pick.compared ?? 0,
+        stopReason,
+        ...gateShortOf(search),
+      },
     };
   }
 

@@ -30,6 +30,7 @@ import type { SearchRepository } from '@replays/domain/repositories/search.repos
 import { leftToAPerson } from '@replays/domain/services/hiding-checks';
 import { replayChecksOf } from '@replays/domain/services/replay-checks';
 import { totalsOf } from '@replays/domain/services/replay-results';
+import { gateShortfallOf } from '@replays/domain/services/search-ask-progress';
 import { comparedOn } from '@replays/domain/services/search-picks';
 import { proofFor } from '@replays/domain/services/search-proofs';
 import {
@@ -381,6 +382,7 @@ export class NoticeSearchResults {
         search.pick.reason === 'inconclusive'
           ? (search.pick.compared ?? 0)
           : null,
+      gateShort: gateShortfallOf(search),
       live: {
         replayed: search.seed.replay.end,
         calibrates: search.calibrates,

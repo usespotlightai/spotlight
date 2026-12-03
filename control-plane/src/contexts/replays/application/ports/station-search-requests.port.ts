@@ -24,6 +24,8 @@ export interface SearchedPattern {
   readonly proof?: 'replay' | 'canary';
   // Its fix removes the skills it names, as for a skill never used.
   readonly removesSkills?: boolean;
+  // How often it came lately: the tasks it was found on, over how many days.
+  readonly recent?: { readonly tasks: number; readonly days: number } | null;
 }
 
 export type StationSearchRequestOutcome =
@@ -72,6 +74,8 @@ export type StationSearchPullRequest = (
 // Where the newest search that took the asked candidate is: still searching or picking, proposed a config change and where its pull request is, or ended without one, and why. Gone when no search holds the candidate.
 export type StationSearchProgress =
   | { readonly state: 'searching' | 'gone' }
+  // It found candidates and waits, holding nothing, for new tasks the pattern shows on to prove them on.
+  | { readonly state: 'waiting'; readonly reason: string }
   | {
       readonly state: 'proposed';
       readonly pullRequest: StationSearchPullRequest;

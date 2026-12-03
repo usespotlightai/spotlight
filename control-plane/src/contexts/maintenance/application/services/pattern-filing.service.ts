@@ -502,7 +502,7 @@ export class PatternFiling {
         stationId: pattern.searchedStation,
         requester: by,
         hypothesis: searchHypothesisOf(pattern, source),
-        evidence: searchEvidenceOf(pattern),
+        evidence: searchEvidenceOf(pattern, this.clock.now()),
       })
       .catch(async (error: unknown) => {
         await this.released(claim);
