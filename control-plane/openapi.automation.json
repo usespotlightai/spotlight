@@ -2281,6 +2281,419 @@
           "replays"
         ]
       }
+    },
+    "/teams/{teamId}/canaries": {
+      "get": {
+        "operationId": "listCanaries",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanariesResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team, canary or config pull request for this caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the team’s canaries, running and recent: each runs a config pull request’s config on a share of its station’s live tasks before it merges, and compares it with live",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
+    "/teams/{teamId}/canaries/{canaryId}": {
+      "get": {
+        "operationId": "readCanary",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "canaryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanaryResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team, canary or config pull request for this caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read a canary, with its arms, guards and decision so far",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
+    "/teams/{teamId}/config-pull-requests/{pullRequestId}/canary": {
+      "post": {
+        "operationId": "startCanary",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pullRequestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanaryResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A caller who may read the team but not plan",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team, canary or config pull request for this caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The pull request is not open, the line’s canary is off, the live config changed since the pull request opened, the station runs another canary, or the line does not take the config",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Approve the config of an open config pull request to run on a share of its station’s live tasks, under the line’s canary settings; answers the canary it already runs, if any",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
+    "/teams/{teamId}/canaries/{canaryId}/stop": {
+      "post": {
+        "operationId": "stopCanary",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "canaryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The canary stopped"
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A caller who may read the team but not plan",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team, canary or config pull request for this caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The canary has already ended",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stop a running canary: its station runs only its live config again, and its pull request stays open",
+        "tags": [
+          "replays"
+        ]
+      }
     }
   },
   "info": {
@@ -9566,10 +9979,11 @@
             "enum": [
               "stale",
               "by-person",
+              "canary-failed",
               null
             ],
             "example": null,
-            "description": "Why it closes or closed: stale when the live config of the station changed after it opened, by-person when it was closed on GitHub; null unless it is closing or closed"
+            "description": "Why it closes or closed: stale when the live config of the station changed after it opened, by-person when it was closed on GitHub, canary-failed when its config ran worse than live on the station’s own tasks; null unless it is closing or closed"
           },
           "closeFailure": {
             "nullable": true,
@@ -10420,6 +10834,264 @@
           "minSuccess",
           "maxDiscordance",
           "minTasks"
+        ]
+      },
+      "CanaryArmResponseDto": {
+        "type": "object",
+        "properties": {
+          "runs": {
+            "type": "number",
+            "description": "Task runs ordered on the arm"
+          },
+          "settled": {
+            "type": "number",
+            "description": "Of those, the ones whose outcome is known"
+          },
+          "costed": {
+            "type": "number",
+            "description": "Of those, the ones whose cost is known"
+          },
+          "spent": {
+            "type": "number",
+            "description": "What its costed runs cost, in the currency"
+          }
+        },
+        "required": [
+          "runs",
+          "settled",
+          "costed",
+          "spent"
+        ]
+      },
+      "CanaryCountResponseDto": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "of": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "of"
+        ]
+      },
+      "CanaryGuardResponseDto": {
+        "type": "object",
+        "properties": {
+          "guard": {
+            "type": "string",
+            "enum": [
+              "sent-back-or-held",
+              "check-failed",
+              "pattern"
+            ]
+          },
+          "live": {
+            "$ref": "#/components/schemas/CanaryCountResponseDto"
+          },
+          "variant": {
+            "$ref": "#/components/schemas/CanaryCountResponseDto"
+          },
+          "difference": {
+            "type": "number",
+            "description": "The new config’s rate minus live’s: below 0 is better"
+          },
+          "lower": {
+            "type": "number",
+            "description": "The always-valid bounds on the difference; the canary passes once every guard’s upper bound is under the margin, and fails once a lower bound is over it"
+          },
+          "upper": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "guard",
+          "live",
+          "variant",
+          "difference",
+          "lower",
+          "upper"
+        ]
+      },
+      "CanaryResponseDto": {
+        "type": "object",
+        "properties": {
+          "canaryId": {
+            "type": "string"
+          },
+          "lineId": {
+            "type": "string"
+          },
+          "stationId": {
+            "type": "string"
+          },
+          "pullRequestId": {
+            "type": "string",
+            "description": "The config pull request whose config it runs"
+          },
+          "searchId": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "passed",
+              "failed",
+              "inconclusive",
+              "stopped"
+            ]
+          },
+          "share": {
+            "type": "number",
+            "description": "The share of the station’s tasks it runs on"
+          },
+          "margin": {
+            "type": "number",
+            "description": "How much worse than live a guard’s rate may be, fixed when it started"
+          },
+          "alpha": {
+            "type": "number"
+          },
+          "onPass": {
+            "type": "string",
+            "enum": [
+              "suggest",
+              "merge"
+            ]
+          },
+          "ceiling": {
+            "type": "number",
+            "description": "The most the new config may spend over what live would have on the same runs"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": "string",
+            "example": "review:octocat"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "endsAt": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "ending": {
+            "type": "string",
+            "enum": [
+              "no-worse",
+              "worse",
+              "costlier",
+              "window-ended",
+              "stopped-by-person",
+              "pull-request-merged",
+              "pull-request-closed",
+              "live-changed",
+              "canary-off",
+              null
+            ],
+            "nullable": true
+          },
+          "readAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "live": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CanaryArmResponseDto"
+              }
+            ]
+          },
+          "variant": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CanaryArmResponseDto"
+              }
+            ]
+          },
+          "extraCost": {
+            "type": "number",
+            "nullable": true
+          },
+          "guards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CanaryGuardResponseDto"
+            }
+          },
+          "patternFrom": {
+            "type": "string",
+            "enum": [
+              "signal",
+              "corrections",
+              null
+            ],
+            "nullable": true,
+            "description": "Where the pattern guard comes from: the pattern’s per-run signal, or corrections of the run; null while it has no pattern guard"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "continue",
+              "pass",
+              "fail",
+              null
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "canaryId",
+          "lineId",
+          "stationId",
+          "pullRequestId",
+          "searchId",
+          "state",
+          "share",
+          "margin",
+          "alpha",
+          "onPass",
+          "ceiling",
+          "currency",
+          "approvedBy",
+          "startedAt",
+          "endsAt",
+          "endedAt",
+          "ending",
+          "readAt",
+          "live",
+          "variant",
+          "extraCost",
+          "guards",
+          "patternFrom",
+          "decision"
+        ]
+      },
+      "CanariesResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CanaryResponseDto"
+            }
+          }
+        },
+        "required": [
+          "items"
         ]
       }
     }

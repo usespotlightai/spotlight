@@ -9,6 +9,10 @@ import { Module } from '@nestjs/common';
 import { contextBindings } from '@platform/bindings/context-bindings';
 import { STATION_SEARCH_REQUESTS } from '@replays/application/ports/station-search-requests.port';
 import {
+  CANARY_CONTROLLERS,
+  CANARY_PROVIDERS,
+} from '@replays/replays.canary.wiring';
+import {
   REPLAYS_CONTROLLERS,
   REPLAYS_PROVIDERS,
 } from '@replays/replays.wiring';
@@ -30,8 +34,8 @@ const BINDINGS = contextBindings([STATION_CONFIG_PULL_REQUESTS]);
     ConfigurationModule,
     SecretsModule,
   ],
-  controllers: [...REPLAYS_CONTROLLERS],
-  providers: [...REPLAYS_PROVIDERS, ...BINDINGS.exposed],
+  controllers: [...REPLAYS_CONTROLLERS, ...CANARY_CONTROLLERS],
+  providers: [...REPLAYS_PROVIDERS, ...CANARY_PROVIDERS, ...BINDINGS.exposed],
   exports: [STATION_SEARCH_REQUESTS, ...BINDINGS.exposedTokens],
 })
 export class ReplaysModule {}

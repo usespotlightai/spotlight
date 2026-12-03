@@ -1,0 +1,210 @@
+import {
+  CANARY_LEAST_SETTLED,
+  type CanaryRun,
+  type CanaryTerms,
+  canaryReadingOf,
+  halfWidthOf,
+} from '@replays/domain/services/canary-reading';
+import { firstOf } from '@shared-kernel/domain/item-at';
+import { describe, expect, it } from 'vitest';
+
+const SHARE = 0.3;
+
+const TERMS: CanaryTerms = { margin: 0.05, alpha: 0.05, ceiling: 10 };
+
+// A seeded generator, so each run of the test sees the same draws.
+const drawsFrom = (seed: number) => {
+  let state = seed >>> 0;
+
+  return (): number => {
+    state = (state * 1_664_525 + 1_013_904_223) >>> 0;
+    return state / 0x1_0000_0000;
+  };
+};
+
+const runsOf = (
+  count: number,
+  rates: { live: number; variant: number },
+  seed = 7,
+  over: Partial<CanaryRun> = {},
+): CanaryRun[] => {
+  const draw = drawsFrom(seed);
+
+  return Array.from({ length: count }, (_, at) => {
+    const arm = draw() < SHARE ? 'variant' : 'live';
+    const rate = rates[arm];
+
+    return {
+      runId: `run_${at}`,
+      arm,
+      settled: true,
+      sentBackOrHeld: draw() < rate,
+      checkFailed: draw() < rate,
+      pattern: null,
+      cost: 1,
+      ...over,
+    };
+  });
+};
+
+describe('the canary reading', () => {
+  it('decides nothing before each arm has its least settled runs', () => {
+    const runs = runsOf(40, { live: 0, variant: 0.9 });
+
+    expect(canaryReadingOf(runs, TERMS, null).decision).toEqual({
+      kind: 'continue',
+    });
+    expect(
+      canaryReadingOf(
+        runsOf(200, { live: 0.1, variant: 0.1 }, 7, { settled: false }),
+        TERMS,
+        null,
+      ),
+    ).toMatchObject({
+      decision: { kind: 'continue' },
+      live: { settled: 0 },
+      guards: [],
+    });
+  });
+
+  it('fails a variant clearly worse than live by more than the margin, early', () => {
+    const reading = canaryReadingOf(
+      runsOf(150, { live: 0.05, variant: 0.6 }),
+      TERMS,
+      null,
+    );
+
+    expect(reading.variant.settled).toBeGreaterThanOrEqual(
+      CANARY_LEAST_SETTLED,
+    );
+    expect(reading.decision).toEqual({
+      kind: 'fail',
+      on: 'sent-back-or-held',
+    });
+    expect(reading.guards[0]?.lower).toBeGreaterThan(TERMS.margin);
+  });
+
+  it('passes a variant no worse than live once the bounds are inside the margin, and not before', () => {
+    const early = canaryReadingOf(
+      runsOf(200, { live: 0.05, variant: 0.05 }),
+      TERMS,
+      null,
+    );
+    const late = canaryReadingOf(
+      runsOf(3_000, { live: 0.05, variant: 0.03 }),
+      TERMS,
+      null,
+    );
+
+    expect(early.decision).toEqual({ kind: 'continue' });
+    expect(late.decision).toEqual({ kind: 'pass' });
+    expect(late.guards.map((each) => each.guard)).toEqual([
+      'sent-back-or-held',
+      'check-failed',
+    ]);
+  });
+
+  it('does not pass a few runs that saw no failure on a wide margin', () => {
+    const quiet = canaryReadingOf(
+      runsOf(60, { live: 0, variant: 0 }),
+      { ...TERMS, margin: 0.25 },
+      null,
+    );
+
+    expect(quiet.decision).toEqual({ kind: 'continue' });
+  });
+
+  it('centres on the arms’ rates however unevenly their runs settled', () => {
+    const runs = runsOf(2_000, { live: 0.1, variant: 0.1 }).map((each, at) =>
+      each.arm === 'variant' && at % 2 === 0
+        ? { ...each, settled: false }
+        : each,
+    );
+    const guard = firstOf(canaryReadingOf(runs, TERMS, null).guards);
+
+    expect(guard).toBeDefined();
+    expect(guard?.difference).toBeCloseTo(
+      ((guard?.lower ?? 0) + (guard?.upper ?? 0)) / 2,
+    );
+    expect(Math.abs(guard?.difference ?? 1)).toBeLessThan(0.04);
+  });
+
+  it('reads the pattern as a guard only when the pattern is read, and waits for it', () => {
+    const unread = runsOf(3_000, { live: 0.05, variant: 0.03 });
+    const read = unread.map((each, at) => ({
+      ...each,
+      pattern: at % 50 === 0,
+    }));
+
+    expect(canaryReadingOf(unread, TERMS, 'signal')).toMatchObject({
+      patternFrom: null,
+      decision: { kind: 'continue' },
+    });
+    expect(canaryReadingOf(read, TERMS, 'corrections')).toMatchObject({
+      patternFrom: 'corrections',
+      decision: { kind: 'pass' },
+    });
+  });
+
+  it('fails a variant whose extra spend over live passes the ceiling, settled or not', () => {
+    const runs = runsOf(100, { live: 0, variant: 0 }).map((each) =>
+      each.arm === 'variant' ? { ...each, cost: 2, settled: false } : each,
+    );
+    const reading = canaryReadingOf(runs, TERMS, null);
+
+    expect(reading.extraCost).toBeCloseTo(reading.variant.costed);
+    expect(reading.decision).toEqual({ kind: 'fail', on: 'cost' });
+  });
+
+  it('errs at most about alpha over many canaries of equal arms, however often each is read', () => {
+    let wronglyFailed = 0;
+    const canaries = 200;
+
+    for (let seed = 1; seed <= canaries; seed += 1) {
+      const runs = runsOf(600, { live: 0.1, variant: 0.1 }, seed * 7_919);
+
+      for (let read = 40; read <= runs.length; read += 20) {
+        const { guards } = canaryReadingOf(
+          runs.slice(0, read),
+          { ...TERMS, margin: 0 },
+          null,
+        );
+
+        if (guards.some((each) => each.lower > 0)) {
+          wronglyFailed += 1;
+          break;
+        }
+      }
+    }
+
+    expect(wronglyFailed / canaries).toBeLessThanOrEqual(0.05);
+  });
+
+  it('rarely passes a variant worse than live by more than the margin, however often it is read', () => {
+    let wronglyPassed = 0;
+    const canaries = 200;
+
+    for (let seed = 1; seed <= canaries; seed += 1) {
+      const runs = runsOf(1_500, { live: 0.05, variant: 0.12 }, seed * 104_729);
+
+      for (let read = 40; read <= runs.length; read += 40) {
+        if (
+          canaryReadingOf(runs.slice(0, read), TERMS, null).decision.kind ===
+          'pass'
+        ) {
+          wronglyPassed += 1;
+          break;
+        }
+      }
+    }
+
+    expect(wronglyPassed / canaries).toBeLessThanOrEqual(0.05);
+  });
+
+  it('narrows its confidence sequence as runs come in', () => {
+    expect(halfWidthOf(0.25, 100, 0.05)).toBeGreaterThan(
+      halfWidthOf(0.25, 1_000, 0.05),
+    );
+    expect(halfWidthOf(0.25, 0, 0.05)).toBe(Number.POSITIVE_INFINITY);
+  });
+});

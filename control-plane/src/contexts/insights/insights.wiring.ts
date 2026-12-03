@@ -32,6 +32,7 @@ import {
   type PeoplePort,
 } from '@insights/application/ports/people.port';
 import { RUN_ACCEPTANCE } from '@insights/application/ports/run-acceptance.port';
+import { SETTLED_RUNS } from '@insights/application/ports/settled-runs.port';
 import { STATION_CONFIG_PULL_REQUESTS } from '@insights/application/ports/station-config-pull-requests.port';
 import {
   STATION_FACTS,
@@ -99,6 +100,7 @@ import { RecordTeamRunSpend } from '@insights/application/services/record-team-r
 import { RemeasureConfigChangeOutcomes } from '@insights/application/services/remeasure-config-change-outcomes.service';
 import { RunAcceptance } from '@insights/application/services/run-acceptance.service';
 import { RunOutcomes } from '@insights/application/services/run-outcomes.service';
+import { SettledRuns } from '@insights/application/services/settled-runs.service';
 import { TeamPullRequests } from '@insights/application/services/team-pull-requests.service';
 import { TeamScopes } from '@insights/application/services/team-scopes.service';
 import { WatchStations } from '@insights/application/services/watch-stations.service';
@@ -395,6 +397,12 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
     provide: RUN_ACCEPTANCE,
     inject: [STATION_FACTS],
     useFactory: (facts: StationFactsPort) => new RunAcceptance(facts),
+  },
+  {
+    provide: SETTLED_RUNS,
+    inject: [STATION_FACTS, CLOCK],
+    useFactory: (facts: StationFactsPort, clock: ClockPort) =>
+      new SettledRuns(facts, clock),
   },
   {
     provide: PurgeExpiredTombstones,

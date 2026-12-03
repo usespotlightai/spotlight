@@ -100,10 +100,13 @@ export interface PullRequestOnHost extends OpenedPullRequest {
   readonly checkedAt: Date;
 }
 
+// Why Spotlight closes it: the live config moved on, or its canary did worse than live.
+type SpotlightCloses = Exclude<ConfigPullRequestCloseReason, 'by-person'>;
+
 export type ClosedAs =
   | { readonly closedBecause: 'by-person'; readonly closeFailure: null }
   | {
-      readonly closedBecause: 'stale';
+      readonly closedBecause: SpotlightCloses;
       readonly closeFailure: ConfigPullRequestReason | null;
     };
 
@@ -112,7 +115,10 @@ export type ConfigPullRequestStage = StateOf<
   {
     opening: ConfigPullRequestSource & { readonly dueAt: Date };
     opened: PullRequestOnHost;
-    closing: PullRequestOnHost & { readonly dueAt: Date };
+    closing: PullRequestOnHost & {
+      readonly dueAt: Date;
+      readonly closingBecause: SpotlightCloses;
+    };
     merged: PullRequestOnHost & {
       // When it merged, when the station first took the config it proposed, and how it was undone.
       readonly mergedAt: Date;
@@ -330,7 +336,7 @@ export class ConfigPullRequest extends EventRecorder {
     const { stage } = this.state;
 
     if (stage.kind === 'closing') {
-      return 'stale';
+      return stage.closingBecause;
     }
 
     return stage.kind === 'closed' ? stage.closedBecause : null;
@@ -483,6 +489,28 @@ export class ConfigPullRequest extends EventRecorder {
             ...onHostOf(stage),
             kind: this.next('closeAsStale'),
             dueAt: at,
+            closingBecause: 'stale',
+          },
+          retries: 0,
+          updatedAt: at,
+        })
+      : this;
+  }
+
+  // Its config ran worse than live on the station's own tasks, so Spotlight closes it.
+  closeAfterCanary(at: Date): ConfigPullRequest {
+    const { stage } = this.state;
+
+    return isStageAt(
+      stage,
+      CONFIG_PULL_REQUEST_LIFECYCLE.transitions.closeAfterCanary.from,
+    )
+      ? this.with({
+          stage: {
+            ...onHostOf(stage),
+            kind: this.next('closeAfterCanary'),
+            dueAt: at,
+            closingBecause: 'canary-failed',
           },
           retries: 0,
           updatedAt: at,
@@ -647,7 +675,7 @@ export class ConfigPullRequest extends EventRecorder {
 
     const closedAs: ClosedAs =
       from.kind === 'closing'
-        ? { closedBecause: 'stale', closeFailure }
+        ? { closedBecause: from.closingBecause, closeFailure }
         : { closedBecause: 'by-person', closeFailure: null };
     const closed = this.with({
       stage: { ...onHost, ...closedAs, kind: this.next(event) },

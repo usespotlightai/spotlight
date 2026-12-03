@@ -17,6 +17,9 @@ const CLAIM_MS = 10 * 60_000;
 export const STALE_COMMENT =
   "Spotlight closed this pull request. The station's live config changed after this pull request opened.";
 
+export const CANARY_FAILED_COMMENT =
+  "Spotlight closed this pull request. Its config did worse, or cost more, than the station's live config on the station's own tasks: see the canary on the station in Spotlight.";
+
 const because = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
@@ -97,7 +100,13 @@ export class CloseStaleConfigPullRequests implements PendingJobsPort {
     await this.configs.closed(due.workspaceId, at);
     await this.settled(due, (current) => current.closed(this.clock.now()));
     await this.configs
-      .commented(due.workspaceId, at, STALE_COMMENT)
+      .commented(
+        due.workspaceId,
+        at,
+        due.closedBecause === 'canary-failed'
+          ? CANARY_FAILED_COMMENT
+          : STALE_COMMENT,
+      )
       .catch((error: unknown) =>
         this.logger.warn(
           { err: error, pullRequestId: due.id.value },

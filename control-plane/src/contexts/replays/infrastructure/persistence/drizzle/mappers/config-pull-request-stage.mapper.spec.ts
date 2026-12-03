@@ -84,7 +84,35 @@ describe('configPullRequestStageOf', () => {
         closedBecause: 'stale',
         dueAt: AT,
       }),
-    ).toEqual({ kind: 'closing', ...ON_HOST, dueAt: AT });
+    ).toEqual({
+      kind: 'closing',
+      ...ON_HOST,
+      dueAt: AT,
+      closingBecause: 'stale',
+    });
+    expect(
+      configPullRequestStageOf({
+        ...opened,
+        state: 'closing',
+        closedBecause: 'canary-failed',
+        dueAt: AT,
+      }),
+    ).toMatchObject({ kind: 'closing', closingBecause: 'canary-failed' });
+    expect(
+      configPullRequestStageOf({
+        ...opened,
+        state: 'closed',
+        closedBecause: 'canary-failed',
+      }),
+    ).toMatchObject({ kind: 'closed', closedBecause: 'canary-failed' });
+    expect(() =>
+      configPullRequestStageOf({
+        ...opened,
+        state: 'closing',
+        closedBecause: 'by-person',
+        dueAt: AT,
+      }),
+    ).toThrow(InconsistentStateError);
     expect(
       configPullRequestStageOf({ ...opened, state: 'merged', mergedAt: AT }),
     ).toEqual({

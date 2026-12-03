@@ -1,0 +1,247 @@
+import {
+  SETTLED_RUNS,
+  type SettledRunsPort,
+} from '@insights/application/ports/settled-runs.port';
+import { LINES, type LinesPort } from '@lines/application/ports/lines.port';
+import {
+  STATION_VARIANTS,
+  type StationVariantsPort,
+} from '@lines/application/ports/station-variants.port';
+import type { Provider, Type } from '@nestjs/common';
+import { bindCommandHandler } from '@platform/cqrs/bind-command-handler';
+import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
+import { EventSubscribers } from '@platform/events/event-subscribers';
+import { StartCanaryHandler } from '@replays/application/commands/handlers/start-canary.handler';
+import { StopCanaryHandler } from '@replays/application/commands/handlers/stop-canary.handler';
+import { StartCanaryCommand } from '@replays/application/commands/start-canary.command';
+import { StopCanaryCommand } from '@replays/application/commands/stop-canary.command';
+import {
+  CANARY_NOTICES,
+  type CanaryNoticesPort,
+} from '@replays/application/ports/canary-notices.port';
+import {
+  CANARY_RUNS,
+  type CanaryRunsPort,
+} from '@replays/application/ports/canary-runs.port';
+import {
+  CANARY_STATIONS,
+  type CanaryStationsPort,
+} from '@replays/application/ports/canary-stations.port';
+import {
+  CONFIG_REPOSITORY,
+  type ConfigRepositoryPort,
+} from '@replays/application/ports/config-repository.port';
+import {
+  LINES as REPLAYS_LINES,
+  type LinesPort as ReplaysLinesPort,
+} from '@replays/application/ports/lines.port';
+import {
+  RUN_SETTLEMENTS,
+  type RunSettlementsPort,
+} from '@replays/application/ports/run-settlements.port';
+import { ListCanariesHandler } from '@replays/application/queries/handlers/list-canaries.handler';
+import { ReadCanaryHandler } from '@replays/application/queries/handlers/read-canary.handler';
+import { ListCanariesQuery } from '@replays/application/queries/list-canaries.query';
+import { ReadCanaryQuery } from '@replays/application/queries/read-canary.query';
+import { ConcludeCanaries } from '@replays/application/services/conclude-canaries.service';
+import { ReadCanaries } from '@replays/application/services/read-canaries.service';
+import { ReplaysAccess } from '@replays/application/services/replays-access.service';
+import { StartCanary } from '@replays/application/services/start-canary.service';
+import { StationConfigs } from '@replays/application/services/station-configs.service';
+import { CanaryNotices } from '@replays/infrastructure/acl/canary-notices.adapter';
+import { WorkCanaryRuns } from '@replays/infrastructure/acl/canary-runs.adapter';
+import { LinesCanaryStations } from '@replays/infrastructure/acl/canary-stations.adapter';
+import { InsightsRunSettlements } from '@replays/infrastructure/acl/run-settlements.adapter';
+import { DrizzleCanaryRepository } from '@replays/infrastructure/persistence/drizzle/repositories/canary.repository';
+import { DrizzleCandidateRepository } from '@replays/infrastructure/persistence/drizzle/repositories/candidate.repository';
+import { DrizzleConfigPullRequestRepository } from '@replays/infrastructure/persistence/drizzle/repositories/config-pull-request.repository';
+import { canarySubscribers } from '@replays/presentation/events/canary.subscribers';
+import { CanariesController } from '@replays/presentation/http/controllers/canaries.controller';
+import {
+  CLOCK,
+  type ClockPort,
+} from '@shared-kernel/application/ports/clock.port';
+import {
+  ID_GENERATOR,
+  type IdGeneratorPort,
+} from '@shared-kernel/application/ports/id-generator.port';
+import {
+  LOGGER,
+  type LoggerPort,
+} from '@shared-kernel/application/ports/logger.port';
+import {
+  TRANSACTION,
+  type TransactionPort,
+} from '@shared-kernel/application/ports/transaction.port';
+import {
+  NOTICES,
+  type NoticesPort,
+} from '@work/application/ports/notices.port';
+import {
+  VARIANT_RUNS,
+  type VariantRunsPort,
+} from '@work/application/ports/variant-runs.port';
+
+const CANARY_EVENTS = Symbol('REPLAYS_CANARY_EVENTS');
+
+export const CANARY_CONTROLLERS: readonly Type[] = [CanariesController];
+
+export const CANARY_PROVIDERS: readonly Provider[] = [
+  DrizzleCanaryRepository,
+  {
+    provide: CANARY_STATIONS,
+    inject: [LINES, STATION_VARIANTS],
+    useFactory: (lines: LinesPort, variants: StationVariantsPort) =>
+      new LinesCanaryStations(lines, variants),
+  },
+  {
+    provide: CANARY_RUNS,
+    inject: [VARIANT_RUNS],
+    useFactory: (runs: VariantRunsPort) => new WorkCanaryRuns(runs),
+  },
+  {
+    provide: RUN_SETTLEMENTS,
+    inject: [SETTLED_RUNS],
+    useFactory: (settled: SettledRunsPort) =>
+      new InsightsRunSettlements(settled),
+  },
+  {
+    provide: CANARY_NOTICES,
+    inject: [NOTICES],
+    useFactory: (notices: NoticesPort) => new CanaryNotices(notices),
+  },
+  {
+    provide: StartCanary,
+    inject: [
+      DrizzleCanaryRepository,
+      DrizzleConfigPullRequestRepository,
+      DrizzleCandidateRepository,
+      StationConfigs,
+      REPLAYS_LINES,
+      CANARY_STATIONS,
+      ID_GENERATOR,
+      CLOCK,
+      LOGGER,
+    ],
+    useFactory: (
+      canaries: DrizzleCanaryRepository,
+      pullRequests: DrizzleConfigPullRequestRepository,
+      candidates: DrizzleCandidateRepository,
+      configs: StationConfigs,
+      lines: ReplaysLinesPort,
+      stations: CanaryStationsPort,
+      ids: IdGeneratorPort,
+      clock: ClockPort,
+      logger: LoggerPort,
+    ) =>
+      new StartCanary(
+        canaries,
+        pullRequests,
+        candidates,
+        configs,
+        lines,
+        stations,
+        ids,
+        clock,
+        logger,
+      ),
+  },
+  {
+    provide: ReadCanaries,
+    inject: [
+      DrizzleCanaryRepository,
+      DrizzleConfigPullRequestRepository,
+      CANARY_STATIONS,
+      StationConfigs,
+      CANARY_RUNS,
+      RUN_SETTLEMENTS,
+      CLOCK,
+      LOGGER,
+    ],
+    useFactory: (
+      canaries: DrizzleCanaryRepository,
+      pullRequests: DrizzleConfigPullRequestRepository,
+      stations: CanaryStationsPort,
+      configs: StationConfigs,
+      runs: CanaryRunsPort,
+      settlements: RunSettlementsPort,
+      clock: ClockPort,
+      logger: LoggerPort,
+    ) =>
+      new ReadCanaries(
+        canaries,
+        pullRequests,
+        stations,
+        configs,
+        runs,
+        settlements,
+        clock,
+        logger,
+      ),
+  },
+  {
+    provide: ConcludeCanaries,
+    inject: [
+      DrizzleCanaryRepository,
+      DrizzleConfigPullRequestRepository,
+      CANARY_STATIONS,
+      CONFIG_REPOSITORY,
+      CANARY_NOTICES,
+      StartCanary,
+      TRANSACTION,
+      CLOCK,
+      LOGGER,
+    ],
+    useFactory: (
+      canaries: DrizzleCanaryRepository,
+      pullRequests: DrizzleConfigPullRequestRepository,
+      stations: CanaryStationsPort,
+      configs: ConfigRepositoryPort,
+      notices: CanaryNoticesPort,
+      starting: StartCanary,
+      transaction: TransactionPort,
+      clock: ClockPort,
+      logger: LoggerPort,
+    ) =>
+      new ConcludeCanaries(
+        canaries,
+        pullRequests,
+        stations,
+        configs,
+        notices,
+        starting,
+        transaction,
+        clock,
+        logger,
+      ),
+  },
+  {
+    provide: CANARY_EVENTS,
+    inject: [EventSubscribers, ConcludeCanaries],
+    useFactory: (
+      subscribers: EventSubscribers,
+      concluding: ConcludeCanaries,
+    ) => {
+      subscribers.register(canarySubscribers(concluding));
+      return true;
+    },
+  },
+  ...bindCommandHandler(StartCanaryCommand, StartCanaryHandler, [
+    ReplaysAccess,
+    DrizzleConfigPullRequestRepository,
+    StartCanary,
+  ]),
+  ...bindCommandHandler(StopCanaryCommand, StopCanaryHandler, [
+    ReplaysAccess,
+    DrizzleCanaryRepository,
+    CLOCK,
+  ]),
+  ...bindQueryHandler(ListCanariesQuery, ListCanariesHandler, [
+    ReplaysAccess,
+    DrizzleCanaryRepository,
+  ]),
+  ...bindQueryHandler(ReadCanaryQuery, ReadCanaryHandler, [
+    ReplaysAccess,
+    DrizzleCanaryRepository,
+  ]),
+];
