@@ -55,10 +55,6 @@ export type PatternTaskEdit = FilePatternRequestDto;
 export const filesTask = (pattern: Pattern): boolean =>
   pattern.filesTo === 'task';
 
-// A person can say they fixed a pattern about a station config, or about code its agents write, by changing the station config by hand.
-export const fixesInConfig = (pattern: Pattern): boolean =>
-  pattern.filesTo === 'task' || pattern.filesTo === 'search';
-
 // The station config changed since the pattern surfaced: the person may say that change fixed it.
 export const configChangeOf = (detail: PatternDetail): string | null =>
   detail.configChangedAt === null

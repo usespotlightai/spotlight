@@ -5303,6 +5303,10 @@ export type PatternFromCorrectionsResponseDto = {
    */
   filesTo: PatternFilingKind;
   /**
+   * Whether a person can mark it fixed by a change they made to the station config
+   */
+  fixesInConfig: boolean;
+  /**
    * People or reviewing agents corrected the agents for the same thing
    */
   source: 'corrections';
@@ -5508,6 +5512,10 @@ export type PatternFromUsageResponseDto = {
    * Where filing it sends the fix
    */
   filesTo: PatternFilingKind;
+  /**
+   * Whether a person can mark it fixed by a change they made to the station config
+   */
+  fixesInConfig: boolean;
   /**
    * A detector found it in the runs
    */

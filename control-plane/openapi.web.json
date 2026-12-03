@@ -15797,6 +15797,10 @@
               }
             ]
           },
+          "fixesInConfig": {
+            "type": "boolean",
+            "description": "Whether a person can mark it fixed by a change they made to the station config"
+          },
           "source": {
             "type": "string",
             "enum": [
@@ -15865,6 +15869,7 @@
           "dismissedUntil",
           "route",
           "filesTo",
+          "fixesInConfig",
           "source",
           "historyCheck",
           "fix",
@@ -16346,6 +16351,10 @@
               }
             ]
           },
+          "fixesInConfig": {
+            "type": "boolean",
+            "description": "Whether a person can mark it fixed by a change they made to the station config"
+          },
           "source": {
             "type": "string",
             "enum": [
@@ -16404,6 +16413,7 @@
           "dismissedUntil",
           "route",
           "filesTo",
+          "fixesInConfig",
           "source",
           "detector",
           "stationId",

@@ -413,6 +413,7 @@ export class PatternViews {
           }
         : null,
       filesTo: pattern.filesTo,
+      fixesInConfig: pattern.fixesInConfig,
     };
   }
 
