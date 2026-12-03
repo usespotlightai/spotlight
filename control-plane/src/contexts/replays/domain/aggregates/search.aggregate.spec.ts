@@ -6,10 +6,12 @@ import { SearchIterationRequested } from '@replays/domain/events/search-iteratio
 import { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
 import { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
 import { SearchStarted } from '@replays/domain/events/search-started.event';
+import { SearchStopRequested } from '@replays/domain/events/search-stop-requested.event';
 import { InvalidFailureCauseError } from '@replays/domain/exceptions/invalid-failure-cause.error';
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
 import { ReplaySetStationGoneError } from '@replays/domain/exceptions/replay-set-station-gone.error';
 import { SearchCandidateNameTakenError } from '@replays/domain/exceptions/search-candidate-name-taken.error';
+import { SearchEndedError } from '@replays/domain/exceptions/search-ended.error';
 import { SearchIterationClosedError } from '@replays/domain/exceptions/search-iteration-closed.error';
 import { SearchNotReflectingError } from '@replays/domain/exceptions/search-not-reflecting.error';
 import { SearchProposalsExhaustedError } from '@replays/domain/exceptions/search-proposals-exhausted.error';
@@ -1723,6 +1725,34 @@ describe('Search', () => {
           [ReplayId.of('replay_one')],
         ),
       ]);
+    });
+
+    it('stops when someone asks, whoever started it, saying who, and refuses once it ended', () => {
+      const search = proposing(searching(), 1, ['one']);
+
+      search.pullEvents();
+
+      const stopped = search.stop(later(5), BY);
+      const [ended, requested] = stopped.pullEvents();
+
+      expect(stopped.current).toBe('stopped');
+      expect(stopped.stopReason).toBe('requested');
+      expect(ended).toEqual(
+        new SearchEnded(
+          SEARCH_ID,
+          stopped.workspaceId,
+          'stopped',
+          'requested',
+          run(1),
+          [ReplayId.of('replay_one')],
+        ),
+      );
+      expect(instanceOf(SearchStopRequested, requested).change).toMatchObject({
+        resource: 'replay-search',
+        action: 'updated',
+        by: BY,
+      });
+      expect(() => stopped.stop(later(6), BY)).toThrow(SearchEndedError);
     });
 
     it('stops its seed replay when turned off while seeding', () => {

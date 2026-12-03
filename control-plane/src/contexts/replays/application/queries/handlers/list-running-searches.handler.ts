@@ -1,0 +1,54 @@
+import type { RunningSearchDto } from '@replays/application/dto/running-searches.dto';
+import type { ListRunningSearchesQuery } from '@replays/application/queries/list-running-searches.query';
+import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
+import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
+import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
+import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import { progressOf } from '@replays/domain/services/replay-progress';
+import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
+import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
+
+export class ListRunningSearchesHandler implements QueryHandlerPort<
+  ListRunningSearchesQuery,
+  RunningSearchDto[]
+> {
+  constructor(
+    private readonly access: ReplaysAccess,
+    private readonly searches: SearchRepository,
+    private readonly replays: ReplayRepository,
+  ) {}
+
+  async execute(query: ListRunningSearchesQuery): Promise<RunningSearchDto[]> {
+    try {
+      const access = await this.access.forTeam(query.teamId, query.principal);
+      const running = (await this.searches.activeOfTeam(access.teamId)).filter(
+        (each) => access.sees(each.station),
+      );
+      const listed: RunningSearchDto[] = [];
+
+      for (const search of running) {
+        listed.push(
+          this.viewOf(search, await this.replays.findMany(search.replayIds)),
+        );
+      }
+
+      return listed;
+    } catch (error) {
+      rethrowAsApplicationError(error);
+    }
+  }
+
+  private viewOf(search: Search, replays: readonly Replay[]): RunningSearchDto {
+    return {
+      searchId: search.id.value,
+      lineId: search.station.lineId.value,
+      stationId: search.station.stationId.value,
+      state: search.current,
+      trigger: search.trigger,
+      objective: search.objective,
+      startedAt: search.startedAt.toISOString(),
+      progress: progressOf(replays),
+    };
+  }
+}

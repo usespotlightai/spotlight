@@ -9054,6 +9054,21 @@ export type RunUsageResponseDto = {
   ms: number | null;
 };
 
+export type ReplayProgressResponseDto = {
+  /**
+   * Replay runs planned, repeats included
+   */
+  runsPlanned: number;
+  /**
+   * Planned runs that ended, ran or not, including skipped ones
+   */
+  runsEnded: number;
+  /**
+   * Runs on a runner now
+   */
+  runsInFlight: number;
+};
+
 export type SkippedHookResponseDto = {
   hook: string;
   because: string;
@@ -9078,10 +9093,14 @@ export type ReplayCheckSideResponseDto = {
   tasksScored: number;
   spent: MoneyResponseDto | null;
   /**
-   * Why this side’s replay stopped: superseded by a later check of the same pull request, insufficient credits for the judge model, the search that ran it ended, or the live config moved on so it went stale
+   * Why this side’s replay stopped: superseded by a later check of the same pull request, insufficient credits for the judge model, the search that ran it ended, the live config moved on so it went stale, its check failed, or someone asked to stop it (requested)
    */
-  stoppedBecause: 'superseded' | 'insufficient-credits' | 'search-ended' | 'stale' | 'check-failed' | null;
+  stoppedBecause: 'superseded' | 'insufficient-credits' | 'search-ended' | 'stale' | 'check-failed' | 'requested' | null;
   usage: RunUsageResponseDto | null;
+  /**
+   * How far this side’s own replay got; null when it has none of its own
+   */
+  progress: ReplayProgressResponseDto | null;
   /**
    * Hooks before run start that this side’s replay runs skipped, since a replay runs only hooks whose steps call read-only tools
    */
@@ -9959,6 +9978,31 @@ export type ReplayedCandidatesResponseDto = {
    * Stations with a candidate replayed in the period, newest first
    */
   stations: Array<ReplayedStationResponseDto>;
+};
+
+export type RunningSearchResponseDto = {
+  searchId: string;
+  lineId: string;
+  stationId: string;
+  state: 'seeding' | 'searching' | 'holding-out';
+  /**
+   * What started it: a schedule, an alert, or a person’s request
+   */
+  trigger: 'schedule' | 'alert' | 'request';
+  objective: 'success' | 'cost';
+  startedAt: string;
+  /**
+   * How far all its replays got so far
+   */
+  progress: ReplayProgressResponseDto;
+};
+
+export type RunningSearchesResponseDto = {
+  items: Array<RunningSearchResponseDto>;
+  /**
+   * How many replay runs Spotlight runs at once for the workspace, shared by every replay and search (2)
+   */
+  replayRunsAtOnce: number;
 };
 
 export type DiffHunkResponseDto = {
@@ -22439,6 +22483,60 @@ export type ReadReplayCheckResponses = {
 
 export type ReadReplayCheckResponse = ReadReplayCheckResponses[keyof ReadReplayCheckResponses];
 
+export type StopReplayCheckData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    checkId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/replay-checks/{checkId}/stop';
+};
+
+export type StopReplayCheckErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * A caller who may read the team but not plan
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team, station or check for this caller
+   */
+  404: ProblemResponseDto;
+  /**
+   * The check has already ended, waits only for judging or for a baseline other running checks share, or runs only on a search’s replays
+   */
+  409: ProblemResponseDto;
+};
+
+export type StopReplayCheckError = StopReplayCheckErrors[keyof StopReplayCheckErrors];
+
+export type StopReplayCheckResponses = {
+  /**
+   * The check after the stop, as a read returns it
+   */
+  200: ReplayCheckResponseDto;
+};
+
+export type StopReplayCheckResponse = StopReplayCheckResponses[keyof StopReplayCheckResponses];
+
 export type ProposeSearchCandidateData = {
   body: ProposeSearchCandidateRequestDto;
   path: {
@@ -22589,6 +22687,102 @@ export type ReadReplayedCandidatesResponses = {
 };
 
 export type ReadReplayedCandidatesResponse = ReadReplayedCandidatesResponses[keyof ReadReplayedCandidatesResponses];
+
+export type ListRunningSearchesData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/searches';
+};
+
+export type ListRunningSearchesErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such team or search for this caller
+   */
+  404: ProblemResponseDto;
+};
+
+export type ListRunningSearchesError = ListRunningSearchesErrors[keyof ListRunningSearchesErrors];
+
+export type ListRunningSearchesResponses = {
+  200: RunningSearchesResponseDto;
+};
+
+export type ListRunningSearchesResponse = ListRunningSearchesResponses[keyof ListRunningSearchesResponses];
+
+export type StopSearchData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    searchId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/searches/{searchId}/stop';
+};
+
+export type StopSearchErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * A caller who may read the team but not plan
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team or search for this caller
+   */
+  404: ProblemResponseDto;
+  /**
+   * The search has already ended
+   */
+  409: ProblemResponseDto;
+};
+
+export type StopSearchError = StopSearchErrors[keyof StopSearchErrors];
+
+export type StopSearchResponses = {
+  /**
+   * The search stopped; it reads as stopped, with stop reason requested
+   */
+  204: void;
+};
+
+export type StopSearchResponse = StopSearchResponses[keyof StopSearchResponses];
 
 export type ListRunChangeStacksData = {
   body?: never;

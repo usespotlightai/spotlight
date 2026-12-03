@@ -65,7 +65,7 @@ import { lineChangedOf } from './support/stations';
 openSearchFlow();
 
 describe('a search for a better station config', () => {
-  it('is started only by Spotlight, and no route starts, reads, lists, picks or stops a search, or reads its set, replays, candidates or runs', async () => {
+  it('is started only by Spotlight, and no route starts, reads or picks a search, or reads its set, replays, candidates or runs', async () => {
     const setId = await createSet(tenTasks);
 
     await owner()
@@ -96,7 +96,6 @@ describe('a search for a better station config', () => {
       `${stationPath()}/searches`,
       `${stationPath()}/replay-set`,
       `${stationPath()}/improvement`,
-      `${teamPath()}/searches`,
       `${teamPath()}/searches/${id}`,
       `${teamPath()}/replay-sets`,
       `${teamPath()}/replay-sets/${setId}/replays`,
@@ -122,7 +121,6 @@ describe('a search for a better station config', () => {
     await owner()
       .post(`${teamPath()}/searches/${id}/candidates/${randomUUID()}/pick`)
       .expect(404);
-    await owner().post(`${teamPath()}/searches/${id}/stop`).expect(404);
     await owner()
       .post(`${teamPath()}/replay-sets/${setId}/replays`, {
         candidate: 'live',
@@ -162,6 +160,60 @@ describe('a search for a better station config', () => {
       async () => (await replayRow(seedReplayId))?.state === 'stopped',
       WITHIN,
     );
+  }, 120_000);
+
+  it('is listed while it runs and stopped by a person who may plan, though Spotlight started it: its replays stop, and the audit names who', async () => {
+    await createSet(tenTasks);
+    const { id, seedReplayId } = await startSearch({
+      iterations: 3,
+      ceiling: 20,
+    });
+    const running = bodyOf<{
+      readonly items: {
+        readonly searchId: string;
+        readonly state: string;
+        readonly trigger: string;
+        readonly progress: { readonly runsPlanned: number };
+      }[];
+      readonly replayRunsAtOnce: number;
+    }>(await owner().get(`${teamPath()}/searches`).expect(200));
+
+    expect(running.items).toEqual([
+      expect.objectContaining({ searchId: id, state: 'seeding' }),
+    ]);
+    expect(running.items[0]?.progress.runsPlanned).toBeGreaterThan(0);
+    expect(running.replayRunsAtOnce).toBe(2);
+
+    await owner()
+      .post(`${teamPath()}/searches/${randomUUID()}/stop`)
+      .expect(404);
+    await owner().post(`${teamPath()}/searches/${id}/stop`).expect(204);
+
+    expect(await searchRow(id)).toMatchObject({
+      state: 'stopped',
+      stopReason: 'requested',
+    });
+    await eventually(
+      async () => (await replayRow(seedReplayId))?.state === 'stopped',
+      WITHIN,
+    );
+    expect(
+      (await auditOf(id)).map((each) => [
+        each.resource,
+        each.action,
+        each.actor,
+        each.userId,
+      ]),
+    ).toEqual([
+      ['replay-search', 'created', 'spotlight', null],
+      ['replay-search', 'updated', 'person', team.owner.value],
+    ]);
+    await owner().post(`${teamPath()}/searches/${id}/stop`).expect(409);
+    expect(
+      bodyOf<{ readonly items: unknown[] }>(
+        await owner().get(`${teamPath()}/searches`).expect(200),
+      ).items,
+    ).toEqual([]);
   }, 120_000);
 
   it('replays the live config first, then runs its agent, takes its candidates only on the searched tasks, shows it no held-out task, holds out its frontier, finishes, and tells nobody when it opens no pull request', async () => {

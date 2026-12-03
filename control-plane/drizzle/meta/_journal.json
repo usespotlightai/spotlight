@@ -456,6 +456,13 @@
       "when": 1796259294516,
       "tag": "20261203005454_pattern_fix_proofs",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796263479827,
+      "tag": "20261203020439_stop_searches_and_checks",
+      "breakpoints": true
     }
   ]
 }

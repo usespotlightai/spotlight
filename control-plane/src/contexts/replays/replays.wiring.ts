@@ -62,9 +62,13 @@ import { PendingJobWorker } from '@platform/workers/pending-job.worker';
 import { ProposeSearchCandidateHandler } from '@replays/application/commands/handlers/propose-search-candidate.handler';
 import { RecordFailureCauseHandler } from '@replays/application/commands/handlers/record-failure-cause.handler';
 import { StartReplayCheckHandler } from '@replays/application/commands/handlers/start-replay-check.handler';
+import { StopReplayCheckHandler } from '@replays/application/commands/handlers/stop-replay-check.handler';
+import { StopSearchHandler } from '@replays/application/commands/handlers/stop-search.handler';
 import { ProposeSearchCandidateCommand } from '@replays/application/commands/propose-search-candidate.command';
 import { RecordFailureCauseCommand } from '@replays/application/commands/record-failure-cause.command';
 import { StartReplayCheckCommand } from '@replays/application/commands/start-replay-check.command';
+import { StopReplayCheckCommand } from '@replays/application/commands/stop-replay-check.command';
+import { StopSearchCommand } from '@replays/application/commands/stop-search.command';
 import { REPLAYS_EVENT_MAPPERS } from '@replays/application/integration-events/replays.event-mappers';
 import {
   CHANGE_JUDGE_SESSIONS,
@@ -145,9 +149,11 @@ import {
   TRIALABLE_RUNS as REPLAYS_TRIALABLE_RUNS,
   type TrialableRunsPort as ReplaysTrialableRunsPort,
 } from '@replays/application/ports/trialable-runs.port';
+import { ListRunningSearchesHandler } from '@replays/application/queries/handlers/list-running-searches.handler';
 import { ReadReplayCheckHandler } from '@replays/application/queries/handlers/read-replay-check.handler';
 import { ReadReplayedCandidatesHandler } from '@replays/application/queries/handlers/read-replayed-candidates.handler';
 import { ReadSearchViewHandler } from '@replays/application/queries/handlers/read-search-view.handler';
+import { ListRunningSearchesQuery } from '@replays/application/queries/list-running-searches.query';
 import { ReadReplayCheckQuery } from '@replays/application/queries/read-replay-check.query';
 import { ReadReplayedCandidatesQuery } from '@replays/application/queries/read-replayed-candidates.query';
 import { ReadSearchViewQuery } from '@replays/application/queries/read-search-view.query';
@@ -271,6 +277,7 @@ import { ReplayedCandidatesController } from '@replays/presentation/http/control
 import { RunnerFailureCausesController } from '@replays/presentation/http/controllers/runner-failure-causes.controller';
 import { RunnerSearchCandidatesController } from '@replays/presentation/http/controllers/runner-search-candidates.controller';
 import { RunnerSearchViewController } from '@replays/presentation/http/controllers/runner-search-view.controller';
+import { SearchesController } from '@replays/presentation/http/controllers/searches.controller';
 import {
   HARNESS_COMMANDS,
   type HarnessCommandsPort,
@@ -374,6 +381,7 @@ export const REPLAYS_CONTROLLERS: readonly Type[] = [
   RunnerFailureCausesController,
   RunnerSearchViewController,
   ReplayedCandidatesController,
+  SearchesController,
 ];
 
 export const REPLAYS_PROVIDERS: readonly Provider[] = [
@@ -925,6 +933,25 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     DEPENDENCY_FACTS,
     PLANNED_HOOKS,
     RefreshReplaySets,
+  ]),
+  ...bindCommandHandler(StopReplayCheckCommand, StopReplayCheckHandler, [
+    ReplaysAccess,
+    DrizzleReplayCheckRepository,
+    DrizzleReplayRepository,
+    CheckEvaluations,
+    CLOCK,
+    TRANSACTION,
+  ]),
+  ...bindQueryHandler(ListRunningSearchesQuery, ListRunningSearchesHandler, [
+    ReplaysAccess,
+    DrizzleSearchRepository,
+    DrizzleReplayRepository,
+  ]),
+  ...bindCommandHandler(StopSearchCommand, StopSearchHandler, [
+    ReplaysAccess,
+    DrizzleSearchRepository,
+    CLOCK,
+    TRANSACTION,
   ]),
   ...bindQueryHandler(ReadReplayCheckQuery, ReadReplayCheckHandler, [
     ReplaysAccess,
