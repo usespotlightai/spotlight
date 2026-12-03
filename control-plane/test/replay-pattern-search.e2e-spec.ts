@@ -12,7 +12,9 @@ import {
   type StationSearchRequestsPort,
 } from '@replays/application/ports/station-search-requests.port';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
+import { CanaryBaselines } from '@replays/application/services/canary-baselines.service';
 import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
+import type { StationBaseline } from '@replays/domain/services/canary-horizon';
 import { canary as canaryTable } from '@replays/infrastructure/persistence/drizzle/schemas/canary.schema';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { and, eq } from 'drizzle-orm';
@@ -80,8 +82,21 @@ const signals: PatternSignalsPort = {
   },
 };
 
+// A station busy enough for a canary to decide in its window.
+const BUSY: StationBaseline = {
+  runsPerDay: 400,
+  runs: 5_600,
+  sentBackOrHeld: { count: 280, of: 5_600 },
+  checkFailed: { count: 280, of: 5_600 },
+  pattern: null,
+};
+
 openSearchFlow((module) =>
-  module.overrideProvider(PATTERN_SIGNALS).useValue(signals),
+  module
+    .overrideProvider(PATTERN_SIGNALS)
+    .useValue(signals)
+    .overrideProvider(CanaryBaselines)
+    .useValue({ of: async () => BUSY }),
 );
 
 const briefingOf = (spec: unknown): string =>

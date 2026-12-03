@@ -10588,6 +10588,9 @@ export type CanaryResponseDto = {
    */
   ceiling: number;
   currency: string;
+  /**
+   * person:<user id>, review:<GitHub login>, or spotlight when Spotlight started it for a change no replay can prove
+   */
   approvedBy: string;
   startedAt: string;
   endsAt: string;
