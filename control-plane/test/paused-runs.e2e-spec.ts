@@ -65,6 +65,7 @@ const BACKLOG = randomUUID();
 const BUILD = randomUUID();
 const SHIP = randomUUID();
 const DEPLOY = randomUUID();
+const REVIEW = randomUUID();
 const SHA256 = 'a'.repeat(64);
 
 const archiveStore: WorkingCopyArchiveStorePort = {
@@ -398,15 +399,29 @@ beforeAll(async () => {
       finishes: true,
     },
     {
+      id: REVIEW,
+      workspaceId: team.workspaceId.value,
+      lineId: DELIVERY,
+      key: 'code-review',
+      name: 'Code Review',
+      position: 4,
+      kind: 'work',
+      harness: 'dev',
+      finishes: true,
+    },
+    {
       id: randomUUID(),
       workspaceId: team.workspaceId.value,
       lineId: DELIVERY,
       key: 'completed',
       name: 'Completed',
-      position: 4,
+      position: 5,
       kind: 'completed',
     },
   ]);
+  await db
+    .insert(schema.stationTool)
+    .values({ stationId: REVIEW, tool: 'pull-request', position: 0 });
   await db.insert(schema.stationRoute).values({
     stationId: BUILD,
     toStationId: SHIP,
@@ -872,6 +887,34 @@ describe('a message in a run chat', () => {
     });
 
     await claimed(next);
+  });
+
+  it('puts to a person a task handed over as done at a station that opens pull requests, where it has none (DOP-20)', async () => {
+    const { taskId, runId } = await aTaskWithLeasedRun(REVIEW);
+    const token = await claimed(runId);
+    await runner(token)
+      .post(`/api/runs/${runId}/completion`, {
+        exitCode: 0,
+        outcome: 'ended',
+        handover: { next: 'done', note: 'The change is sound.' },
+        sessionId: 'session_1',
+      })
+      .expect(204);
+
+    const item = await inboxItemOf(taskId);
+    const task = await taskRow(taskId);
+    expect(item).toBeDefined();
+    expect(task?.finishedAt).toBeNull();
+    expect(task?.stationId).toBe(REVIEW);
+    const notes = await db
+      .select({ body: schema.taskNote.body })
+      .from(schema.taskNote)
+      .where(eq(schema.taskNote.taskId, taskId));
+    expect(notes.map((each) => each.body)).toContainEqual(
+      expect.stringContaining(
+        'handed over the task as done without opening a pull request',
+      ),
+    );
   });
 
   it('answers a conflict once the task has moved on from the run’s station', async () => {

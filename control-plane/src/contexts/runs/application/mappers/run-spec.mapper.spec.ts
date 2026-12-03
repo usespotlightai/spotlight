@@ -127,6 +127,21 @@ describe('RunSpecMapper wire', () => {
     expect(RunSpecPersistence.fromRow(turn).value).toEqual(turn);
   });
 
+  it('keeps that a done hand-over waits on a pull request, and leaves it out where it does not', () => {
+    const owing = parts({
+      handover: { options: ['done'], noteLimit: 0, owesPullRequest: true },
+    });
+
+    expect(RunSpecPersistence.fromRow(owing).value).toEqual(owing);
+    expect(
+      RunSpecPersistence.fromRow(
+        parts({
+          handover: { options: ['done'], noteLimit: 0, owesPullRequest: false },
+        }),
+      ).value.handover,
+    ).toEqual({ options: ['done'], noteLimit: 0 });
+  });
+
   it('rejects what is not a spec as a stored run that no longer reads', () => {
     for (const raw of [
       null,

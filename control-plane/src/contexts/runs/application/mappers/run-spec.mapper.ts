@@ -349,6 +349,10 @@ const handoverOf = (raw: unknown) => {
     ),
     ...(resumeOptions ? { resumeOptions } : {}),
     noteLimit: numberAt(input.noteLimit, 'how long a note may be'),
+    ...(input.owesPullRequest !== undefined &&
+    booleanAt(input.owesPullRequest, 'whether done waits on a pull request')
+      ? { owesPullRequest: true }
+      : {}),
   };
 };
 

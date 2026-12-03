@@ -42,6 +42,7 @@ import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { HandoverFor } from '@work/domain/services/handover-for';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
+import { Handover } from '@work/domain/value-objects/handover.vo';
 import {
   lineMapOf,
   routesOf,
@@ -74,6 +75,7 @@ const at = (
   harness?: HarnessId,
   ends = false,
   passesTo: readonly string[] = [],
+  tools: readonly Tool[] = [],
 ) =>
   stationOf({
     id: StationId.of(id),
@@ -85,9 +87,10 @@ const at = (
     routes: routesOf({ ends, stations: passesTo.map(StationId.of) }),
     kind:
       position === 0 ? 'backlog' : name === 'Completed' ? 'completed' : 'work',
+    tools,
   });
 
-const line = () =>
+const line = (triageTools: readonly Tool[] = []) =>
   lineMapOf({
     id: LineId.of('line_1'),
     workspaceId: WorkspaceId.of('ws_1'),
@@ -96,7 +99,15 @@ const line = () =>
     name: LineName.of('Default'),
     stations: [
       at('station_0', 'Backlog', 0),
-      at('station_1', 'Triage', 1, HarnessId.of('dev'), true, ['station_2']),
+      at(
+        'station_1',
+        'Triage',
+        1,
+        HarnessId.of('dev'),
+        true,
+        ['station_2'],
+        triageTools,
+      ),
       at('station_2', 'Spec', 2, HarnessId.of('dev')),
       at('station_4', 'Build', 3, HarnessId.of('dev')),
       at('station_3', 'Completed', 4),
@@ -437,6 +448,45 @@ describe('HandOver', () => {
       );
 
       expect(checks.onHeads).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('at a station that opens pull requests', () => {
+    const OPENING = line([Tool.of('pull-request')]);
+    const routed = (given: Task) =>
+      new RunRouting(tasks(given), dispatch, clock, pullRequestChecks()).routed(
+        HandoverFor.resolve(
+          Handover.of({ next: 'done', note: 'The change is sound.' }),
+          OPENING,
+          given.stationId,
+        ),
+        given,
+        OPENING,
+        RunId.of('run_1'),
+      );
+
+    it('puts to a person a run that hands it over as done without opening a pull request', async () => {
+      const after = await routed(task());
+
+      expect(after.finished).toBe(false);
+      expect(after.awaitingReview).toBe(true);
+      expect(after.currentRunId).toBeNull();
+      expect(after.notes[0]?.body.value).toBe(
+        'The run handed over the task as done without opening a pull request, so the task did not finish. Answer the task to have Triage open one, or close it if nothing needs to land.',
+      );
+    });
+
+    it('finishes the task once it has a pull request', async () => {
+      const after = await routed(
+        task().recordPullRequest(
+          RunId.of('run_1'),
+          PullRequestUrl.of('https://github.com/acme/widgets/pull/7'),
+          NOW,
+          OPENING,
+        ),
+      );
+
+      expect(after.finished).toBe(true);
     });
   });
 

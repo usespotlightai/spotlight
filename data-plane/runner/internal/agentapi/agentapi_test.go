@@ -601,3 +601,72 @@ func TestRejectsAToolRequestNamingNoTool(t *testing.T) {
 		t.Fatalf("recorded a handover %+v", handover)
 	}
 }
+
+func owingAPullRequest(t *testing.T, opens func() error) *agentapi.Server {
+	t.Helper()
+
+	server, err := agentapi.Serve([]string{"done", "review"}, 0, nil)
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+	server.Tools([]string{"pull-request"}, func(context.Context, string, json.RawMessage) (json.RawMessage, error) {
+		if err := opens(); err != nil {
+			return nil, err
+		}
+		return json.RawMessage(`{"url":"https://github.com/acme/widgets/pull/7"}`), nil
+	})
+	server.OwePullRequest()
+
+	return server
+}
+
+func TestRefusesDoneUntilTheRunCallsThePullRequestTool(t *testing.T) {
+	server := owingAPullRequest(t, func() error { return nil })
+
+	status, body := post(t, server, server.Token(), `{"next":"done","note":"Sound."}`)
+	if status != http.StatusUnprocessableEntity || !strings.Contains(body, "spotlight tools call pull-request") {
+		t.Fatalf("status %d: %s", status, body)
+	}
+	if handover := server.TakeHandover(); handover != nil {
+		t.Fatalf("expected no handover, got %+v", handover)
+	}
+
+	if status, body := postTo(t, server, protocol.AgentAPIToolsPath+"pull-request", server.Token(), `{"title":"x"}`); status != http.StatusOK {
+		t.Fatalf("tool status %d: %s", status, body)
+	}
+
+	if status, body := post(t, server, server.Token(), `{"next":"done","note":"Sound."}`); status != http.StatusNoContent {
+		t.Fatalf("status %d: %s", status, body)
+	}
+}
+
+func TestStillRefusesDoneWhenThePullRequestToolFailed(t *testing.T) {
+	server := owingAPullRequest(t, func() error { return errors.New("a hook stopped the pull request") })
+
+	postTo(t, server, protocol.AgentAPIToolsPath+"pull-request", server.Token(), `{"title":"x"}`)
+
+	if status, body := post(t, server, server.Token(), `{"next":"done"}`); status != http.StatusUnprocessableEntity {
+		t.Fatalf("status %d: %s", status, body)
+	}
+}
+
+func TestOwingAPullRequestStillTakesReview(t *testing.T) {
+	server := owingAPullRequest(t, func() error { return nil })
+
+	if status, body := post(t, server, server.Token(), `{"next":"review","suggest":"done","note":"Nothing to change."}`); status != http.StatusNoContent {
+		t.Fatalf("status %d: %s", status, body)
+	}
+}
+
+func TestTakesDoneFromARunThatOwesNoPullRequest(t *testing.T) {
+	server, err := agentapi.Serve([]string{"done"}, 0, nil)
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+
+	if status, body := post(t, server, server.Token(), `{"next":"done"}`); status != http.StatusNoContent {
+		t.Fatalf("status %d: %s", status, body)
+	}
+}

@@ -7,6 +7,7 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { unbackedNotice } from '@work/domain/services/claimed-checks';
 import { HandoverFor } from '@work/domain/services/handover-for';
@@ -546,5 +547,56 @@ describe('HandoverFor.finishing, with the checks on the head of each pull reques
     expect(
       HandoverFor.finishing(DONE, [WEB], [checks(API, 'failing')]).body.value,
     ).toContain('was closed without merging');
+  });
+});
+
+describe('HandoverFor.unopened', () => {
+  const PR = PullRequestUrl.of('https://github.com/acme/api/pull/61');
+  const DONE = ResolvedHandover.done(
+    TaskNoteBody.of('The change is sound.'),
+    TaskNoteBody.of('The change is sound.'),
+  );
+  const review = (tools: readonly Tool[]) =>
+    stationOf({
+      id: StationId.of('station_review'),
+      key: StationKey.of('code-review'),
+      name: StationName.of('Code Review'),
+      position: 4,
+      tools,
+    });
+  const opening = review([Tool.of('pull-request')]);
+  const at = (
+    station: ReturnType<typeof review> | null,
+    pullRequests: readonly PullRequestUrl[] = [],
+    drivenByAPerson = false,
+  ) => ({ station, pullRequests, drivenByAPerson });
+
+  it('puts to a person a done hand-over from a station that opens pull requests, where the task has none', () => {
+    const handover = HandoverFor.unopened(DONE, at(opening));
+
+    expect(handover.kind).toBe('review');
+    expect(ResolvedHandover.suggestsClosing(handover)).toBe(true);
+    expect(handover.account?.value).toBe('The change is sound.');
+    expect(handover.body.value).toBe(
+      'The run handed over the task as done without opening a pull request, so the task did not finish. Answer the task to have Code Review open one, or close it if nothing needs to land.',
+    );
+  });
+
+  it('lets the task finish where it has a pull request, or the station opens none', () => {
+    expect(HandoverFor.unopened(DONE, at(opening, [PR]))).toBe(DONE);
+    expect(HandoverFor.unopened(DONE, at(review([Tool.of('checks')])))).toBe(
+      DONE,
+    );
+    expect(HandoverFor.unopened(DONE, at(null))).toBe(DONE);
+  });
+
+  it('lets a person who drives the run finish the task without one', () => {
+    expect(HandoverFor.unopened(DONE, at(opening, [], true))).toBe(DONE);
+  });
+
+  it('leaves a hand-over that is not done as it is', () => {
+    const asked = ResolvedHandover.review(TaskNoteBody.of('Which bucket?'));
+
+    expect(HandoverFor.unopened(asked, at(opening))).toBe(asked);
   });
 });

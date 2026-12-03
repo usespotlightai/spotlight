@@ -51,6 +51,7 @@ interface RunHandover {
   readonly options: readonly string[];
   readonly resumeOptions?: readonly string[];
   readonly noteLimit: number;
+  readonly owesPullRequest?: boolean;
 }
 
 export interface RunResume {
@@ -259,6 +260,7 @@ const copied = (parts: RunSpecParts): RunSpecParts => ({
       ? { resumeOptions: [...parts.handover.resumeOptions] }
       : {}),
     noteLimit: parts.handover.noteLimit,
+    ...(parts.handover.owesPullRequest ? { owesPullRequest: true } : {}),
   },
   resume: {
     ...(parts.resume.sessionId !== undefined

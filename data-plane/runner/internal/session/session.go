@@ -318,6 +318,10 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		return opts.Journal.UseTool(ctx, run.ID, name, input)
 	})
 	channel.Manifest(run.Spec.Manifest)
+	if run.Spec.Handover.OwesPullRequest && slices.Contains(toolNames(run.Spec.Manifest), protocol.PullRequestTool) &&
+		!replays(run) && !searches(run) && !assists(run) {
+		channel.OwePullRequest()
+	}
 
 	if !replays(run) && !searches(run) && !assists(run) {
 		channel.Attachments(attaching(opts.Journal, opts.Transport, run.ID))
