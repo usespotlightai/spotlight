@@ -87,6 +87,15 @@ const validated = (fields: LessonFields): LessonFields => {
   ) {
     throw new InvalidLessonError('never shows proposers the gate’s results');
   }
+  if (
+    fields.evidence.some(
+      (each) => each.confidence !== undefined && each.source !== 'canary',
+    )
+  ) {
+    throw new InvalidLessonError(
+      'takes a confidence from a canary only; other evidence’s follows from its source',
+    );
+  }
   if (fields.supersededBy?.equals(fields.id)) {
     throw new InvalidLessonError('is never superseded by itself');
   }

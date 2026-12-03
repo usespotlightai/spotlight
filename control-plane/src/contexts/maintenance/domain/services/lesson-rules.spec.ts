@@ -6,6 +6,7 @@ import {
   recurrenceEvidence,
   revertNamesEffect,
 } from '@maintenance/domain/services/lesson-rules';
+import { readingOf } from '@maintenance/domain/value-objects/lesson-evidence';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { SearchOutcome } from '@maintenance/domain/value-objects/search-outcome';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -171,28 +172,47 @@ describe('the update rules of the lessons store', () => {
     );
   });
 
-  it('records a canary as helped, hurt or inconclusive, and nothing for a canary that ended for another reason', () => {
-    const canary = (result: 'passed' | 'worse' | 'inconclusive' | 'other') =>
-      recordsOf({
-        candidates: [{ change: changeOf('cand_pick'), stage: 'picked' }],
-        canary: {
-          id: 'canary_1',
-          candidateId: 'cand_pick',
-          result,
-          at: MERGED,
-        },
-      }).slice(1);
+  it('reads a canary at its own confidence: a strict pass helped/high, a likely pass helped/medium, an unclear end inconclusive/medium, harm hurt/high, and nothing for another end', () => {
+    const canary = (
+      result: 'passed' | 'worse' | 'inconclusive' | 'other',
+      confidence: 'high' | 'medium',
+    ) => {
+      const evidence = lessonRecordsOf(
+        outcome({
+          candidates: [{ change: changeOf('cand_pick'), stage: 'picked' }],
+          canary: {
+            id: 'canary_1',
+            candidateId: 'cand_pick',
+            result,
+            confidence,
+            at: MERGED,
+          },
+        }),
+      )
+        .slice(1)
+        .map((each) => each.evidence);
+      const { verdict, confidence: read } = readingOf(evidence);
 
-    expect(canary('passed')).toEqual([
-      expect.objectContaining({ source: 'canary', finding: 'helped' }),
-    ]);
-    expect(canary('worse')).toEqual([
-      expect.objectContaining({ source: 'canary', finding: 'hurt' }),
-    ]);
-    expect(canary('inconclusive')).toEqual([
-      expect.objectContaining({ source: 'canary', finding: 'inconclusive' }),
-    ]);
-    expect(canary('other')).toEqual([]);
+      return evidence.length === 0 ? null : { verdict, confidence: read };
+    };
+
+    expect(canary('passed', 'high')).toEqual({
+      verdict: 'helped',
+      confidence: 'high',
+    });
+    expect(canary('passed', 'medium')).toEqual({
+      verdict: 'helped',
+      confidence: 'medium',
+    });
+    expect(canary('inconclusive', 'medium')).toEqual({
+      verdict: 'inconclusive',
+      confidence: 'medium',
+    });
+    expect(canary('worse', 'high')).toEqual({
+      verdict: 'hurt',
+      confidence: 'high',
+    });
+    expect(canary('other', 'high')).toBeNull();
   });
 
   it('reads a before/after verdict as live evidence, and a recurrence as no effect', () => {
