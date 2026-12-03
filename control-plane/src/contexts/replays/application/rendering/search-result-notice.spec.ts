@@ -15,6 +15,7 @@ const PICKED: PickedResult = {
   costPerRun: 0.4,
   liveCostPerRun: 0.8,
   currency: 'USD',
+  flags: [],
 };
 
 const REQUESTED: RequestedResult = {
@@ -47,6 +48,7 @@ const SUMMARY: SearchSummary = {
     spent: { spent: 2, share: 2.5 },
   },
   checks: { ran: 10, skipped: [] },
+  flagged: [],
 };
 
 describe('SearchResultWording', () => {
@@ -185,5 +187,47 @@ describe('SearchResultWording', () => {
     ).toBe(
       'No candidate did better than the live config on the held-out tasks.',
     );
+  });
+
+  it('names a flagged candidate and leaves it to a person when the pick needed one', () => {
+    const flagged = [
+      {
+        name: 'quiet-errors',
+        flags: [
+          'It removes the tool `bash`, which the pattern it was asked to fix names.',
+        ],
+      },
+    ];
+
+    expect(
+      SearchResultWording.declined('Build', 'needs-a-person', [], {
+        ...SUMMARY,
+        flagged,
+      }).points.slice(0, 2),
+    ).toEqual([
+      'The best candidate may hide the failure instead of fixing it, so Spotlight leaves it to a person.',
+      'Candidate quiet-errors: It removes the tool `bash`, which the pattern it was asked to fix names.',
+    ]);
+    expect(SearchResultWording.needsAPerson('Build', flagged)).toEqual({
+      headline:
+        'A candidate for the Build station needs a person before it becomes a config change',
+      points: [
+        'Candidate quiet-errors: It removes the tool `bash`, which the pattern it was asked to fix names.',
+        expect.stringContaining(
+          'make the change to the station config yourself',
+        ),
+      ],
+    });
+  });
+
+  it('adds what the checks found to an opened config pull request', () => {
+    expect(
+      SearchResultWording.opened({ ...PICKED, flags: ['It raises a limit.'] })
+        .points,
+    ).toEqual([
+      'Candidate shorter-prompt changes prompt.',
+      'Held-out gain: +12 points',
+      'It raises a limit.',
+    ]);
   });
 });

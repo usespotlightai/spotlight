@@ -13,6 +13,7 @@ describe('EntryMeasures', () => {
       EntryMeasures.of({
         ms: 60_000,
         steps: 10,
+        errors: null,
         changedLines: 4,
         tokens: { input: 100, output: 50, cacheRead: null, cacheWrite: null },
         harnessCost: null,
@@ -31,6 +32,7 @@ describe('EntryMeasures', () => {
       EntryMeasures.of({
         ms: 60_000,
         steps: 10,
+        errors: null,
         changedLines: 4,
         tokens: {
           input: tokens,
@@ -62,6 +64,7 @@ describe('EntryMeasures', () => {
       EntryMeasures.of({
         ms: 60_000,
         steps: 10,
+        errors: null,
         changedLines: 4,
         tokens: { input: 1, output: 1, cacheRead: null, cacheWrite: null },
         harnessCost: null,

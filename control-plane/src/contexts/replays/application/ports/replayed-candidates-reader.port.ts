@@ -10,6 +10,7 @@ import type {
   ConfigPullRequestState,
 } from '@replays/domain/value-objects/config-pull-request-state';
 import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
+import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import type { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
@@ -63,6 +64,7 @@ export interface ReplayedSearchRow extends ScoredSearch {
 
 export interface ReplayedCandidateRow extends HealthCandidate {
   readonly hypothesis: Hypothesis | null;
+  readonly hiding: readonly KeptFinding[];
   readonly changes: readonly StationChange[];
 }
 

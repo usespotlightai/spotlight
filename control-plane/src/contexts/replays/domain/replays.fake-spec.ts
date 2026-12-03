@@ -20,6 +20,7 @@ import {
   PairVerdict,
 } from '@replays/domain/value-objects/entry-pairing.vo';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
+import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { MeteredUse } from '@replays/domain/value-objects/metered-use.vo';
@@ -119,6 +120,7 @@ export const candidateOf = (
   judge: JudgeCriteria | null = null,
   check: string | null = null,
   fingerprint = FINGERPRINT,
+  hiding: readonly KeptFinding[] = [],
 ): Candidate => {
   const made = {
     id: CandidateId.of(id),
@@ -177,6 +179,7 @@ export const candidateOf = (
           hypothesis: Hypothesis.of(
             'A shorter prompt keeps the agent on task.',
           ),
+          hiding,
         },
       });
 };
@@ -323,6 +326,7 @@ export const measuresOf = (
   return EntryMeasures.of({
     ms,
     steps,
+    errors: null,
     changedLines,
     harnessCost,
     metered,
@@ -340,6 +344,7 @@ export const premeteredMeasuresOf = (cost: number | null): EntryMeasures => {
   return EntryMeasures.of({
     ms: measures.ms,
     steps: measures.steps,
+    errors: measures.errors,
     changedLines: measures.changedLines,
     harnessCost: measures.harnessCost,
     metered: measures.metered,
@@ -514,6 +519,7 @@ export const failedBeforeTheAgent = (replay: Replay): Replay => {
         EntryMeasures.of({
           ms: 1_000,
           steps: 0,
+          errors: null,
           changedLines: 0,
           harnessCost: null,
           metered: MeteredUse.NONE,

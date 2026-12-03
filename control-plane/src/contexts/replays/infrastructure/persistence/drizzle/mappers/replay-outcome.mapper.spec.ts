@@ -47,11 +47,32 @@ describe('outcomeFrom', () => {
 
     expect(read.entries[0]?.measures).toEqual({
       steps: 10,
+      errors: null,
       ms: 60_000,
       harnessCost: Money.of(0.5, 'USD'),
       meteredCalls: 0,
       meteredCost: null,
       tokens: 150,
     });
+  });
+
+  it('reads an outcome stored before errors were counted as not knowing them', () => {
+    const stored = storedOutcome(measured.outcome());
+    const before = {
+      ...stored,
+      entries: stored.entries.map(({ measures, ...each }) => ({
+        ...each,
+        measures: measures && {
+          steps: measures.steps,
+          ms: measures.ms,
+          harnessCost: measures.harnessCost,
+          meteredCalls: measures.meteredCalls,
+          meteredCost: measures.meteredCost,
+          tokens: measures.tokens,
+        },
+      })),
+    };
+
+    expect(outcomeFrom(rowOf(before)).entries[0]?.measures?.errors).toBeNull();
   });
 });
