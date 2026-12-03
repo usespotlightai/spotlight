@@ -10568,6 +10568,14 @@ export type StationRunningReplaysResponseDto = {
   checks: Array<RunningReplayCheckResponseDto>;
 };
 
+export type CanaryPullRequestResponseDto = {
+  /**
+   * The pull request on the code host
+   */
+  url: string;
+  number: number;
+};
+
 export type CanaryArmResponseDto = {
   /**
    * Task runs ordered on the arm
@@ -10619,6 +10627,10 @@ export type CanaryResponseDto = {
    * The config pull request whose config it runs
    */
   pullRequestId: string;
+  /**
+   * Where that pull request is on the code host; null until Spotlight has opened it
+   */
+  pullRequest: CanaryPullRequestResponseDto | null;
   searchId: string;
   state: 'running' | 'passed' | 'failed' | 'inconclusive' | 'stopped';
   /**

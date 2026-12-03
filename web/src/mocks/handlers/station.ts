@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'msw';
 
-import { api, json, notFound } from '@/mocks/http';
+import { api, json, noContent, notFound, problem } from '@/mocks/http';
+import { canariesOf, stopCanary } from '@/mocks/world/canaries';
 import { replayedCandidates } from '@/mocks/world/station-candidates';
 import { stationOf, stationRunOutcomes } from '@/mocks/world/station-insights';
 import { stationRunningReplaysOf } from '@/mocks/world/station-running-replays';
@@ -34,6 +35,16 @@ export const stationHandlers: RequestHandler[] = [
         )
       : notFound();
   }),
+
+  api.get('/teams/:teamId/canaries', ({ params }) =>
+    json({ items: canariesOf(param(params, 'teamId')) }),
+  ),
+
+  api.post('/teams/:teamId/canaries/:canaryId/stop', ({ params }) =>
+    stopCanary(param(params, 'teamId'), param(params, 'canaryId'))
+      ? noContent()
+      : problem(409, 'The canary has already ended.'),
+  ),
 
   api.get(`${STATION}/running-replays`, ({ params }) => {
     const { teamId, lineId, stationId } = placeOf(params);

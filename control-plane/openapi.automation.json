@@ -11222,6 +11222,22 @@
           "checks"
         ]
       },
+      "CanaryPullRequestResponseDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The pull request on the code host"
+          },
+          "number": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "url",
+          "number"
+        ]
+      },
       "CanaryArmResponseDto": {
         "type": "object",
         "properties": {
@@ -11322,6 +11338,16 @@
           "pullRequestId": {
             "type": "string",
             "description": "The config pull request whose config it runs"
+          },
+          "pullRequest": {
+            "nullable": true,
+            "description": "Where that pull request is on the code host; null until Spotlight has opened it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CanaryPullRequestResponseDto"
+              }
+            ]
           },
           "searchId": {
             "type": "string"
@@ -11487,6 +11513,7 @@
           "lineId",
           "stationId",
           "pullRequestId",
+          "pullRequest",
           "searchId",
           "state",
           "aim",
