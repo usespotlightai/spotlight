@@ -89,6 +89,7 @@ const measuresFrom = (stored: unknown): EntryOutcome['measures'] => {
 
   return {
     steps: optionalCountFrom(stored.steps),
+    errors: optionalCountFrom(stored.errors ?? null),
     ms: optionalCountFrom(stored.ms),
     harnessCost: moneyFrom(stored.harnessCost),
     meteredCalls: countFrom(stored.meteredCalls),
@@ -137,6 +138,7 @@ const storedEntry = (entry: EntryOutcome): StoredOutcomeEntry => ({
   })),
   measures: entry.measures && {
     steps: entry.measures.steps,
+    errors: entry.measures.errors,
     ms: entry.measures.ms,
     harnessCost: entry.measures.harnessCost && {
       amount: entry.measures.harnessCost.amount,
