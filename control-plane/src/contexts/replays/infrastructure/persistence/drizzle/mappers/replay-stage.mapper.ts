@@ -10,42 +10,43 @@ interface StoredReplayStage {
   readonly stoppedBecause: ReplayStopCause | null;
 }
 
-const inconsistent = (): InconsistentStateError =>
-  new InconsistentStateError(
-    'replay',
-    'breaks a rule of how a replay starts or ends',
-  );
+const inconsistent = (problem: string): InconsistentStateError =>
+  new InconsistentStateError('replay', problem);
 
 export const replayStageOf = (stored: StoredReplayStage): ReplayStage => {
   const { state, endedAt, stoppedAt, stoppedBecause } = stored;
 
-  if ((stoppedAt === null) !== (stoppedBecause === null)) {
-    throw inconsistent();
+  if (stoppedAt === null && stoppedBecause !== null) {
+    throw inconsistent('says why it was stopped but not when');
   }
 
   const stop =
-    stoppedAt !== null && stoppedBecause !== null
-      ? { at: stoppedAt, because: stoppedBecause }
-      : null;
+    stoppedAt === null ? null : { at: stoppedAt, because: stoppedBecause };
 
   switch (state) {
     case 'queued':
     case 'running':
-      if (endedAt !== null || stop !== null) {
-        throw inconsistent();
+      if (endedAt !== null) {
+        throw inconsistent(`ended while it is ${state}`);
+      }
+      if (stop !== null) {
+        throw inconsistent(`was stopped while it is ${state}`);
       }
 
       return { kind: state };
     case 'stopped':
-      if (endedAt === null || stop === null) {
-        throw inconsistent();
+      if (endedAt === null) {
+        throw inconsistent('is stopped without saying when it ended');
+      }
+      if (stop === null) {
+        throw inconsistent('is stopped without saying when it was stopped');
       }
 
       return { kind: state, endedAt, stop };
     case 'finished':
     case 'ceiling-reached':
       if (endedAt === null) {
-        throw inconsistent();
+        throw inconsistent(`is ${state} without saying when it ended`);
       }
 
       return { kind: state, endedAt, stop };

@@ -79,7 +79,7 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 interface ReplayStop {
   readonly at: Date;
-  readonly because: ReplayStopCause;
+  readonly because: ReplayStopCause | null;
 }
 
 interface ReplayEnd {

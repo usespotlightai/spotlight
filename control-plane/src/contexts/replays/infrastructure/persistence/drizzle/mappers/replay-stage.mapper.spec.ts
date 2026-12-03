@@ -51,27 +51,55 @@ describe('replayStageOf', () => {
     });
   });
 
-  it('refuses a replay that ended while dispatching, ended without saying when, or was stopped without saying when or why', () => {
-    const refuses = (stored: Parameters<typeof replayStageOf>[0]) =>
+  it('loads a replay stopped before Spotlight kept why it stops replays', () => {
+    expect(
+      replayStageOf({
+        ...queued,
+        state: 'stopped',
+        endedAt: AT,
+        stoppedAt: AT,
+      }),
+    ).toEqual({
+      kind: 'stopped',
+      endedAt: AT,
+      stop: { at: AT, because: null },
+    });
+  });
+
+  it('refuses a replay that ended while dispatching, ended without saying when, or was stopped without saying when', () => {
+    const refuses = (
+      stored: Parameters<typeof replayStageOf>[0],
+      problem: string,
+    ) =>
       expect(() => replayStageOf(stored)).toThrow(
-        new InconsistentStateError(
-          'replay',
-          'breaks a rule of how a replay starts or ends',
-        ),
+        new InconsistentStateError('replay', problem),
       );
 
-    refuses({ ...queued, endedAt: AT });
-    refuses({ ...queued, state: 'finished' });
-    refuses({ ...queued, stoppedAt: AT });
-    refuses({ ...queued, state: 'running', endedAt: AT, stoppedAt: AT });
-    refuses({ ...queued, state: 'stopped', stoppedAt: AT });
-    refuses({ ...queued, state: 'stopped', endedAt: AT });
-    refuses({ ...queued, state: 'finished', endedAt: AT, stoppedAt: AT });
-    refuses({
-      ...queued,
-      state: 'stopped',
-      endedAt: AT,
-      stoppedBecause: 'insufficient-credits',
-    });
+    refuses({ ...queued, endedAt: AT }, 'ended while it is queued');
+    refuses(
+      { ...queued, state: 'running', stoppedAt: AT },
+      'was stopped while it is running',
+    );
+    refuses(
+      { ...queued, state: 'finished' },
+      'is finished without saying when it ended',
+    );
+    refuses(
+      { ...queued, state: 'stopped', stoppedAt: AT },
+      'is stopped without saying when it ended',
+    );
+    refuses(
+      { ...queued, state: 'stopped', endedAt: AT },
+      'is stopped without saying when it was stopped',
+    );
+    refuses(
+      {
+        ...queued,
+        state: 'stopped',
+        endedAt: AT,
+        stoppedBecause: 'insufficient-credits',
+      },
+      'says why it was stopped but not when',
+    );
   });
 });
