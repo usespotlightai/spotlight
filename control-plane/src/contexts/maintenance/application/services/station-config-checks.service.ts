@@ -6,19 +6,22 @@ import type {
   StationRun,
   StationRunsPort,
 } from '@maintenance/application/ports/station-runs.port';
+import type { UsageRunsPlace } from '@maintenance/application/ports/usage-runs.port';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   CONFIG_BEFORE_FIX_WITHIN_MS,
+  CONFIG_CHANGE_RUNS,
   CONFIG_FIX_RUNS,
   type ConfigChange,
   configChangeOf,
+  handFixAppliedAt,
   stationConfigFilesOf,
   type StationConfigOfRun,
   type StationConfigRead,
 } from '@maintenance/domain/services/config-fix';
 import type { RunConfig } from '@maintenance/domain/value-objects/run-config';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const configOfRun = (
@@ -117,17 +120,55 @@ export class StationConfigChecks {
         count: 1,
       }),
     );
-    const after = await this.runs.between(place, {
-      after: since,
-      until: now,
-      count: CONFIG_FIX_RUNS,
-    });
+    const { runs, full } = await this.runsSince(place, since, now);
 
-    return configChangeOf(
-      before ?? null,
-      after,
-      after.length >= CONFIG_FIX_RUNS,
+    return configChangeOf(before ?? null, runs, full);
+  }
+
+  // When a hand fix to the pattern's station config was applied, or null when the runs cannot tell.
+  async handFixAppliedAt(pattern: Pattern, now: Date): Promise<Date | null> {
+    const sinceLastSeen = await this.changedSince(
+      pattern,
+      pattern.lastSeenAt,
+      now,
     );
+
+    return handFixAppliedAt(
+      sinceLastSeen,
+      sinceLastSeen.kind === 'unchanged'
+        ? await this.changedSince(pattern, pattern.firstSeenAt(now), now)
+        : sinceLastSeen,
+      now,
+    );
+  }
+
+  // The runs of the station since `since`, newest first, page by page up to CONFIG_CHANGE_RUNS; full when there may be earlier ones.
+  private async runsSince(
+    place: UsageRunsPlace,
+    since: Date,
+    now: Date,
+  ): Promise<{ runs: readonly StationRun[]; full: boolean }> {
+    const runs: StationRun[] = [];
+    let until = now;
+
+    while (runs.length < CONFIG_CHANGE_RUNS) {
+      const page = await this.runs.between(place, {
+        after: since,
+        until,
+        count: CONFIG_FIX_RUNS,
+      });
+      runs.push(...page);
+
+      const oldest = itemAt(page, page.length - 1);
+
+      if (page.length < CONFIG_FIX_RUNS || !oldest) {
+        return { runs, full: false };
+      }
+
+      until = new Date(oldest.beganAt.getTime() - 1);
+    }
+
+    return { runs, full: true };
   }
 
   async read(

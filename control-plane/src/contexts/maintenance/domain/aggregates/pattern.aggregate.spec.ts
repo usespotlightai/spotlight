@@ -2583,6 +2583,37 @@ describe('a pattern a person fixed in the station config by hand', () => {
     );
   });
 
+  it('is first seen at its earliest correction in the window, and its finding starts it', () => {
+    const old = member('task_1', at(-1 - READY_WITHIN_MS / DAY_MS));
+    const pattern = started(old)
+      .joined(member('task_1', at(-3)), true)
+      .joined(member('task_2', at(-2)), true);
+
+    expect(pattern.firstSeenAt(NOW)).toEqual(at(-3));
+    expect(pattern.lastSeenAt).toEqual(at(-2));
+    expect(started(old).firstSeenAt(NOW)).toEqual(old.at);
+  });
+
+  it('dates again only a hand fix dated when it was marked, and only earlier', () => {
+    const marked = ended().fixedInConfig(BY, at(3), at(3));
+    const dated = ended().fixedInConfig(BY, at(2), at(3));
+
+    expect(marked.checksHandFixFromMarking).toBe(true);
+    expect(dated.checksHandFixFromMarking).toBe(false);
+    expect(marked.handFixRedated(at(2)).configFix?.mergedAt).toEqual(at(2));
+    expect(marked.handFixRedated(at(2)).checksHandFixFromMarking).toBe(false);
+    expect(marked.handFixRedated(at(4))).toBe(marked);
+    expect(marked.handFixRedated(null).configFix).toBeNull();
+    expect(marked.handFixRedated(null).state).toBe('fixing');
+    expect(dated.handFixRedated(at(1))).toBe(dated);
+    expect(
+      surfaced()
+        .filed(TASK_ROUTE, NOW)
+        .merged(NOW, ['a.md'])
+        .handFixRedated(null).configFix,
+    ).not.toBeNull();
+  });
+
   it('lets a watched pattern be fixed at once, and a code pattern too', () => {
     const watched = started(member('task_1'), true, 'station');
 

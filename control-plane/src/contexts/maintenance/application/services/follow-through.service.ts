@@ -168,7 +168,10 @@ export class FollowThrough implements PendingJobsPort {
       // The config of a fix is read before the pattern counts as resolved, so that a fix that did not reach the runs does not resolve it.
       const next = (
         await this.configRead(
-          await this.fixRevertedEarlier(await this.searchEnded(pattern)),
+          await this.handFixDated(
+            await this.fixRevertedEarlier(await this.searchEnded(pattern)),
+            now,
+          ),
           now,
         )
       ).quiet(now);
@@ -256,6 +259,15 @@ export class FollowThrough implements PendingJobsPort {
           givingUp,
         )
       : [];
+  }
+
+  // A hand fix dated when the person marked it, as before R8-26b, is dated by the runs where they show the change, so the check does not compare the runs with the config the fix already made.
+  private async handFixDated(pattern: Pattern, now: Date): Promise<Pattern> {
+    return pattern.checksHandFixFromMarking
+      ? pattern.handFixRedated(
+          await this.configs.handFixAppliedAt(pattern, now),
+        )
+      : pattern;
   }
 
   private async configRead(pattern: Pattern, now: Date): Promise<Pattern> {

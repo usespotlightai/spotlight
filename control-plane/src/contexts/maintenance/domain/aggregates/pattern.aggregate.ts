@@ -775,6 +775,53 @@ export class Pattern extends EventRecorder {
       : evidence.finding.to;
   }
 
+  // The first sign of the pattern in the evidence that makes it surface now: the corrections of its window, or its finding.
+  firstSeenAt(now: Date): Date {
+    const { evidence } = this.s;
+
+    if (evidence.source === 'usage') {
+      return evidence.finding.from;
+    }
+
+    const recent = evidence.members.filter(
+      (each) => now.getTime() - each.at.getTime() <= READY_WITHIN_MS,
+    );
+
+    return new Date(
+      Math.min(
+        ...(recent.length > 0 ? recent : evidence.members).map((each) =>
+          each.at.getTime(),
+        ),
+      ),
+    );
+  }
+
+  // A hand fix dated when the person marked it, whose config Spotlight still checks: the runs may date the change earlier.
+  get checksHandFixFromMarking(): boolean {
+    return (
+      this.s.route?.kind === 'config' &&
+      this.checksConfigFix &&
+      this.s.configFix?.mergedAt.getTime() === this.s.fixingSince?.getTime()
+    );
+  }
+
+  // The runs date a hand fix earlier than when the person marked it, or cannot date it (null): the check then compares from that change, or is not made.
+  handFixRedated(appliedAt: Date | null): Pattern {
+    const fix = this.s.configFix;
+
+    if (
+      !this.checksHandFixFromMarking ||
+      !fix ||
+      (appliedAt !== null && appliedAt.getTime() >= fix.mergedAt.getTime())
+    ) {
+      return this;
+    }
+
+    return this.with({
+      configFix: appliedAt ? { ...fix, mergedAt: appliedAt } : null,
+    });
+  }
+
   get filesTo(): PatternFilingKind {
     return routeKindOf(this.s.type, this.s.evidence);
   }

@@ -198,18 +198,20 @@ export class PatternViews {
     };
   }
 
-  // The station's config changed since the pattern surfaced, so the person may say that change fixed it.
+  // The station's config changed since the pattern was last seen, so the person may say that change fixed it.
   private async configChangedAt(
     pattern: Pattern,
     now: Date,
   ): Promise<Date | null> {
-    const since = pattern.surfacedAt;
-
-    if (pattern.state !== 'surfaced' || !pattern.fixesInConfig || !since) {
+    if (pattern.state !== 'surfaced' || !pattern.fixesInConfig) {
       return null;
     }
 
-    const change = await this.configs.changedSince(pattern, since, now);
+    const change = await this.configs.changedSince(
+      pattern,
+      pattern.lastSeenAt,
+      now,
+    );
 
     return change.kind === 'changed' ? change.at : null;
   }

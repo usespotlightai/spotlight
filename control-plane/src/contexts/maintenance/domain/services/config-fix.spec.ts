@@ -3,6 +3,7 @@ import {
   configFixOutcomeOf,
   configFixFeedsOf,
   configChangeOf,
+  handFixAppliedAt,
   stationConfigFilesOf,
 } from '@maintenance/domain/services/config-fix';
 import type { RunConfig } from '@maintenance/domain/value-objects/run-config';
@@ -437,5 +438,27 @@ describe('whether the runs of a station show another config since a moment', () 
       kind: 'changed',
       at: new Date(run(30, 'new').beganAt.getTime() - 1),
     });
+  });
+});
+
+describe('when a hand fix to the station config was applied', () => {
+  const NOW = new Date('2026-12-03T06:20:48.804Z');
+  const AT = new Date('2026-12-03T05:01:41.774Z');
+  const changed = { kind: 'changed', at: AT } as const;
+  const unchanged = { kind: 'unchanged' } as const;
+  const unknown = { kind: 'unknown' } as const;
+
+  it('is the change since the pattern was last seen', () => {
+    expect(handFixAppliedAt(changed, unknown, NOW)).toEqual(AT);
+  });
+
+  it('is now when the station kept one config all the while it was seen', () => {
+    expect(handFixAppliedAt(unchanged, unchanged, NOW)).toEqual(NOW);
+  });
+
+  it('is not known when the config changed while it was still seen, or the runs cannot tell', () => {
+    expect(handFixAppliedAt(unchanged, changed, NOW)).toBeNull();
+    expect(handFixAppliedAt(unchanged, unknown, NOW)).toBeNull();
+    expect(handFixAppliedAt(unknown, unchanged, NOW)).toBeNull();
   });
 });

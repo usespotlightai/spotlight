@@ -898,7 +898,7 @@ const CONFIG_CHANGED_AT = {
   format: 'date-time',
   nullable: true,
   description:
-    "When the config of the pattern's station first changed since the pattern surfaced, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change",
+    "When the config of the pattern's station first changed since the pattern was last seen, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change",
 };
 
 const FILING_BLOCK = {
