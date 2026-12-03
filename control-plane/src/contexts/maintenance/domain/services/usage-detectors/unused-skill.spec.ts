@@ -42,6 +42,8 @@ const run = (hoursAgo: number, change: Partial<UsageRun> = {}): UsageRun => {
     agentFingerprint: 'config_old',
     skills: [SKILL, 'grafana'],
     skillsRead: ['grafana'],
+    tools: [],
+    toolsUsed: [],
     memories: { briefed: [], duringRun: [] },
     ...change,
   };
@@ -345,5 +347,122 @@ describe('an unused skill finding', () => {
     expect(() =>
       UsageFinding.of({ ...unused(), detector: 'cost-outlier' }),
     ).toThrow(InvalidPatternError);
+  });
+});
+
+describe('the unused skill detector on a tool', () => {
+  const TOOL = 'checks';
+
+  const uncalled = (count: number, change: Partial<UsageRun> = {}) =>
+    unread(count, {
+      skillsRead: [SKILL, 'grafana'],
+      tools: [TOOL, 'pull-request'],
+      toolsUsed: ['pull-request'],
+      ...change,
+    });
+
+  const toolFinding = (runs: readonly UsageRun[]) =>
+    found(runs).filter((each) => each.about?.kind === 'tool');
+
+  it('finds a tool that 30 or more runs in a row up to the newest had and none of them called', () => {
+    const [finding] = toolFinding(uncalled(34));
+
+    expect(found(uncalled(34))).toHaveLength(1);
+    expect(finding.key).toBe('usage:unused-skill:station_build:tool:checks');
+    expect(finding.about).toEqual({ kind: 'tool', name: TOOL });
+    expect(finding.summary).toBe(
+      'Implementation had the tool checks on 34 runs in a row, and it ran in none of them (a call that was denied does not count)',
+    );
+    expect(finding.measure).toEqual({
+      value: 34,
+      threshold: 30,
+      unit: 'runs with the tool where it never ran',
+      currency: null,
+    });
+    expect(finding.facts).toEqual([
+      { label: 'Tool', value: TOOL },
+      { label: 'Runs with the tool', value: '34' },
+      { label: 'Runs where it ran', value: '0 of 34' },
+    ]);
+    expect(finding.examples[0]?.note).toBe('Accepted, did not run checks');
+  });
+
+  it('finds nothing for a tool that one run in the window called', () => {
+    const runs = uncalled(40);
+    const once = runs.map((each, index) =>
+      index === 20 ? { ...each, toolsUsed: [TOOL] } : each,
+    );
+
+    expect(toolFinding(once)).toEqual([]);
+    expect(
+      toolFinding([
+        ...uncalled(29),
+        run(0, { tools: [TOOL], toolsUsed: [TOOL] }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('skips a run whose tool uses are not known, without counting it', () => {
+    const runs = [...uncalled(29), ...uncalled(5, { toolsUsed: null })];
+
+    expect(toolFinding(runs)).toEqual([]);
+    expect(
+      toolFinding([...runs, ...uncalled(1)]).map((each) => each.runs),
+    ).toEqual([30]);
+  });
+
+  it('keeps a skill and a tool of the same name apart', () => {
+    const runs = unread(30, {
+      skills: ['review'],
+      skillsRead: [],
+      tools: ['review'],
+      toolsUsed: [],
+    });
+
+    expect(found(runs).map((each) => each.key)).toEqual([
+      'usage:unused-skill:station_build:review',
+      'usage:unused-skill:station_build:tool:review',
+    ]);
+    expect(found(runs).map((each) => each.about)).toEqual([
+      { kind: 'skill', name: 'review' },
+      { kind: 'tool', name: 'review' },
+    ]);
+  });
+
+  it('is removed once the newest run no longer has the tool', () => {
+    const [finding] = toolFinding(uncalled(30));
+
+    expect(
+      unusedSkillRemoved({ finding, newest: run(0, { tools: [TOOL] }) }),
+    ).toBe(false);
+    expect(unusedSkillRemoved({ finding, newest: run(0, { tools: [] }) })).toBe(
+      true,
+    );
+  });
+
+  it('resolves once a run on a new config no longer has the tool or calls it, and opens again on 30 that still do not', () => {
+    const [finding] = toolFinding(uncalled(34));
+    const scope = { onAnyConfig: false, otherThan: 'config_old' };
+    const settled = (afterFix: readonly UsageRun[]) =>
+      unusedSkillSettling({ station: STATION, afterFix, finding, scope });
+    const onNewConfig = (count: number, change: Partial<UsageRun> = {}) =>
+      uncalled(count, { agentFingerprint: 'config_new', ...change });
+
+    expect(settled(onNewConfig(1, { tools: ['pull-request'] }))).toEqual({
+      kind: 'under',
+    });
+    expect(
+      settled([...onNewConfig(3), ...onNewConfig(1, { toolsUsed: [TOOL] })]),
+    ).toEqual({ kind: 'under' });
+    expect(settled(onNewConfig(29))).toEqual({
+      kind: 'waiting',
+      progress: { runs: 29, tasks: null, waitingFor: 'runs-on-new-config' },
+    });
+
+    const again = settled(onNewConfig(30));
+
+    expect(again.kind === 'over' && again.finding.summary).toBe(
+      'Implementation still had the tool checks on 30 runs in a row after the fix, and it ran in none of them (a call that was denied does not count)',
+    );
   });
 });

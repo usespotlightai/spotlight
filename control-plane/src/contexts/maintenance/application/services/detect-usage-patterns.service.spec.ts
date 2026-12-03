@@ -119,6 +119,8 @@ const run = (
     agentFingerprint,
     skills: [],
     skillsRead: [],
+    tools: [],
+    toolsUsed: [],
     memories: { briefed: [], duringRun: [] },
   };
 };
