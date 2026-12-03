@@ -72,6 +72,13 @@ export interface ChangeVerdictColumn {
   readonly at: string;
 }
 
+export interface CanaryVerdictColumn {
+  readonly pullRequest: string;
+  readonly kind: 'helped' | 'hurt';
+  readonly confidence: 'high';
+  readonly at: string;
+}
+
 export interface FixProofColumn {
   readonly pullRequest: string;
   readonly head: string;
@@ -214,6 +221,9 @@ export const pattern = pgTable(
     // When and why the last station search of the pattern ended without a config change, while the pattern waits for the team.
     searchEndedAt: timestamptz('search_ended_at'),
     searchEndReason: text('search_end_reason'),
+    searchEndForCanary: boolean('search_end_for_canary')
+      .notNull()
+      .default(false),
     // When and why the station refused the search Spotlight asked for by itself, while the pattern waits for the team.
     searchRefusedAt: timestamptz('search_refused_at'),
     searchRefusalReason: text('search_refusal_reason'),
@@ -234,6 +244,7 @@ export const pattern = pgTable(
     searchFixPullRequest: text('search_fix_pull_request'),
     searchFixMergedAt: timestamptz('search_fix_merged_at'),
     searchFixVerdict: jsonb('search_fix_verdict').$type<ChangeVerdictColumn>(),
+    canaryVerdict: jsonb('canary_verdict').$type<CanaryVerdictColumn>(),
     dismissedBy: text('dismissed_by'),
     dismissedAt: timestamptz('dismissed_at'),
     dismissedUntil: timestamptz('dismissed_until'),
@@ -272,7 +283,7 @@ export const pattern = pgTable(
     ),
     check(
       'pattern_search_end_while_surfaced',
-      sql`(${table.searchEndedAt} is null) = (${table.searchEndReason} is null) and (${table.searchEndedAt} is null or ${table.state} = 'surfaced')`,
+      sql`(${table.searchEndedAt} is null) = (${table.searchEndReason} is null) and (${table.searchEndedAt} is null or ${table.state} = 'surfaced') and (not ${table.searchEndForCanary} or ${table.searchEndedAt} is not null)`,
     ),
     check(
       'pattern_search_refusal_while_surfaced',

@@ -15254,11 +15254,20 @@
           "reason": {
             "type": "string",
             "example": "Spotlight did not replay the candidate: the search reached its ceiling first."
+          },
+          "waitsFor": {
+            "type": "string",
+            "enum": [
+              "team",
+              "canary"
+            ],
+            "description": "Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks."
           }
         },
         "required": [
           "at",
-          "reason"
+          "reason",
+          "waitsFor"
         ]
       },
       "PatternSearchRefusalResponseDto": {
@@ -15797,6 +15806,13 @@
               }
             ]
           },
+          "stationIds": {
+            "description": "The stations it is about: the station of its runs, or the stations its corrections were made at, most corrections first",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "fixesInConfig": {
             "type": "boolean",
             "description": "Whether a person can mark it fixed by a change they made to the station config"
@@ -15869,6 +15885,7 @@
           "dismissedUntil",
           "route",
           "filesTo",
+          "stationIds",
           "fixesInConfig",
           "source",
           "historyCheck",
@@ -16351,6 +16368,13 @@
               }
             ]
           },
+          "stationIds": {
+            "description": "The stations it is about: the station of its runs, or the stations its corrections were made at, most corrections first",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "fixesInConfig": {
             "type": "boolean",
             "description": "Whether a person can mark it fixed by a change they made to the station config"
@@ -16413,6 +16437,7 @@
           "dismissedUntil",
           "route",
           "filesTo",
+          "stationIds",
           "fixesInConfig",
           "source",
           "detector",

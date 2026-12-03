@@ -19,3 +19,9 @@ export const claimsPass = (
 ): boolean =>
   claimResults.length > 0 &&
   passesAt(claimShareOf(claimResults), passThreshold);
+
+/** The results of the claims that apply; a claim that does not apply neither passes nor fails. */
+export const applicableResultsOf = (
+  claimResults: readonly boolean[],
+  inapplicable: readonly number[],
+): boolean[] => claimResults.filter((_, at) => !inapplicable.includes(at));

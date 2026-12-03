@@ -1,0 +1,1 @@
+ALTER TABLE "pattern" ADD COLUMN "canary_verdict" jsonb;

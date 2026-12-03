@@ -1,10 +1,16 @@
+import { useState } from 'react';
+
 import { ATTENTION_TITLE } from '@/components/features/stations/activity/attention';
 import { StationFailureReasons } from '@/components/features/stations/activity/StationFailureReasons';
+import { StationOpenWork } from '@/components/features/stations/activity/StationOpenWork';
 import { WorthImproving } from '@/components/features/stations/activity/WorthImproving';
 import { ImproveStationLink } from '@/components/features/stations/ImproveStationLink';
 import { TabSection } from '@/components/features/stations/TabSection';
+import { useLineMaintenance } from '@/hooks/api/useMaintenance';
+import { useStationRunningReplays } from '@/hooks/api/useStationRunningReplays';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
 import { signalPrompt, worthImprovingNote } from '@/lib/insights';
+import { failed } from '@/lib/query';
 import { rangeOf } from '@/lib/range';
 import type { ReplayedStation } from '@/lib/replay';
 import {
@@ -12,6 +18,7 @@ import {
   comparedPeriodOf,
   LIVE_CONFIG,
 } from '@/lib/station';
+import { notKnownHealthy } from '@/lib/station-open-work';
 
 type StationAttentionProps = {
   line: LineResponseDto;
@@ -27,6 +34,9 @@ export function StationAttention({
   period,
 }: StationAttentionProps) {
   const compared = comparedPeriodOf(period);
+  const [retrying, setRetrying] = useState(false);
+  const maintenance = useLineMaintenance(at.teamId, line.id);
+  const running = useStationRunningReplays(at.teamId, line.id, station.id);
   const targetStation = {
     lineId: line.id,
     lineKey: line.key,
@@ -42,10 +52,27 @@ export function StationAttention({
       description={worthImprovingNote(compared)}
       scope={period === LIVE_CONFIG ? rangeOf(compared).label : undefined}
     >
+      <StationOpenWork
+        slug={at.slug}
+        teamId={at.teamId}
+        stationId={station.id}
+        maintenance={maintenance.data}
+        running={running.data}
+        failed={failed(maintenance) || failed(running)}
+        retrying={retrying}
+        onRetry={() => {
+          setRetrying(true);
+          void Promise.allSettled([
+            maintenance.refetch(),
+            running.refetch(),
+          ]).finally(() => setRetrying(false));
+        }}
+      />
       <WorthImproving
         teamId={at.teamId}
         stationId={station.id}
         period={compared}
+        othersOpen={notKnownHealthy(maintenance.data, running.data, station.id)}
         action={
           <ImproveStationLink
             slug={at.slug}

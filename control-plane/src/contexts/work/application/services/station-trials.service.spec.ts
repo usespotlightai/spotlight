@@ -384,6 +384,7 @@ const trialsOf = () =>
         steps: [],
         blockedTools: [],
         handover: null,
+        stationRound: null,
         hunks: [
           {
             id: 'h1',

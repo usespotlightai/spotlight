@@ -192,6 +192,8 @@ describe('StationSearchSchedule', () => {
     );
 
     expect(rejected.liveChanged(LIVE_FINGERPRINT)).toBe(rejected);
+    // A reverted config still live until its revert applies keeps its rejection.
+    expect(rejected.liveChanged(FINGERPRINT)).toBe(rejected);
     expect(rejected.liveChanged(OTHER)).toMatchObject({
       rejected: [],
       rejectedAgainst: null,

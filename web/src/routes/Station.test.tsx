@@ -1,10 +1,12 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { failedAny } from '@/lib/insights';
+import { DELIVERY_ID } from '@/mocks/world';
 import { stationsOf } from '@/mocks/world/insights';
+import { lineMaintenanceOf, patternRecords } from '@/mocks/world/patterns';
 import { PLATFORM_ID } from '@/mocks/world/platform';
 import { REFERENCE_QUESTION } from '@/mocks/world/stations';
 import { Station } from '@/routes/Station';
@@ -224,6 +226,60 @@ vi.mock('@/hooks/api/useInsightsOverview', () => ({
   }),
 }));
 
+const maintenance = vi.fn<(...args: unknown[]) => unknown>();
+const running = vi.fn<(...args: unknown[]) => unknown>();
+const runningFailing = vi.fn<() => boolean>();
+const runningFetching = vi.fn<() => boolean>();
+const refetchRunning = vi.fn<() => Promise<unknown>>();
+
+vi.mock('@/hooks/api/useMaintenance', () => ({
+  useLineMaintenance: () => ({
+    data: maintenance(),
+    isPending: maintenance() === undefined,
+    errorUpdateCount: 0,
+    isFetching: false,
+    refetch: vi.fn(),
+  }),
+}));
+
+vi.mock('@/hooks/api/useStationRunningReplays', () => ({
+  useStationRunningReplays: () => ({
+    data: running(),
+    isPending: running() === undefined,
+    errorUpdateCount: runningFailing() ? 1 : 0,
+    isFetching: runningFetching(),
+    refetch: refetchRunning,
+  }),
+}));
+
+const NOTHING_RUNNING = { search: null, checks: [] };
+
+const COST_OUTLIER = {
+  ...lineMaintenanceOf(DELIVERY_ID, []),
+  patterns: [
+    {
+      ...Object.values(patternRecords())[0].pattern,
+      id: 'pattern_cost',
+      summary: 'Spec costs $0.25 per accepted run, 49.3× its baseline',
+      state: 'surfaced',
+      stationIds: ['station_2'],
+    },
+  ],
+};
+
+const CHANGE_TEST = {
+  search: {
+    searchId: 'search_1',
+    trigger: 'request',
+    state: 'seeding',
+    startedAt: '2026-12-03T00:15:00.000Z',
+    requested: ['back-to-haiku-low'],
+    spent: { amount: 3.44, currency: 'USD' },
+    ceiling: { amount: 10, currency: 'USD' },
+  },
+  checks: [],
+};
+
 const TALLY = {
   runs: 42,
   failed: 1,
@@ -345,6 +401,11 @@ beforeEach(() => {
   outcomesError.mockReturnValue(null);
   refetchOutcomes.mockClear();
   worthImproving.mockReturnValue([]);
+  maintenance.mockReturnValue(lineMaintenanceOf(DELIVERY_ID, []));
+  running.mockReturnValue(NOTHING_RUNNING);
+  runningFailing.mockReturnValue(false);
+  runningFetching.mockReturnValue(false);
+  refetchRunning.mockResolvedValue(undefined);
   localStorage.clear();
 });
 
@@ -826,6 +887,155 @@ describe('Station', () => {
 
       expect(sectionTitled('What needs attention')).toHaveTextContent(
         'All signals are healthy',
+      );
+    });
+
+    it('shows an open pattern about the station, linked, and does not call it healthy', () => {
+      maintenance.mockReturnValue(COST_OUTLIER);
+
+      renderAt('station_2');
+
+      const open = within(
+        screen.getByRole('list', { name: 'Open at this station' }),
+      );
+
+      expect(
+        open.getByRole('link', { name: /49\.3× its baseline/ }),
+      ).toHaveAttribute(
+        'href',
+        `${INSIGHTS}?tab=patterns&pattern=pattern_cost`,
+      );
+      expect(open.getByText('Waiting for the team')).toBeInTheDocument();
+      expect(sectionTitled('What needs attention')).not.toHaveTextContent(
+        'All signals are healthy',
+      );
+      expect(sectionTitled('What needs attention')).toHaveTextContent(
+        'No signal got worse',
+      );
+    });
+
+    it('shows a change test running at the station', () => {
+      running.mockReturnValue(CHANGE_TEST);
+
+      renderAt('station_2');
+
+      const open = within(
+        screen.getByRole('list', { name: 'Open at this station' }),
+      );
+
+      expect(open.getByText('Testing back-to-haiku-low')).toBeInTheDocument();
+      expect(
+        open.getByText(/replaying the live config, \$3\.44 of \$10\.00 spent$/),
+      ).toBeInTheDocument();
+      expect(sectionTitled('What needs attention')).not.toHaveTextContent(
+        'All signals are healthy',
+      );
+    });
+
+    it('leaves out patterns about other stations and ones that are closed', () => {
+      maintenance.mockReturnValue({
+        ...COST_OUTLIER,
+        patterns: [
+          { ...COST_OUTLIER.patterns[0], stationIds: ['station_1'] },
+          {
+            ...COST_OUTLIER.patterns[0],
+            id: 'pattern_done',
+            state: 'resolved',
+          },
+        ],
+      });
+
+      renderAt('station_2');
+
+      expect(
+        screen.queryByRole('list', { name: 'Open at this station' }),
+      ).not.toBeInTheDocument();
+      expect(sectionTitled('What needs attention')).toHaveTextContent(
+        'All signals are healthy',
+      );
+    });
+
+    it('does not call the station healthy when its tests could not be loaded', () => {
+      running.mockReturnValue(undefined);
+      runningFailing.mockReturnValue(true);
+
+      renderAt('station_2');
+
+      const attention = sectionTitled('What needs attention');
+
+      expect(attention).toHaveTextContent(
+        'The station’s patterns and tests could not be loaded.',
+      );
+      expect(attention).not.toHaveTextContent('All signals are healthy');
+    });
+
+    it('keeps Try again ready while the tests poll in the background', () => {
+      running.mockReturnValue(undefined);
+      runningFailing.mockReturnValue(true);
+      runningFetching.mockReturnValue(true);
+
+      renderAt('station_2');
+
+      expect(
+        within(sectionTitled('What needs attention')).getByRole('button', {
+          name: 'Try again',
+        }),
+      ).toBeEnabled();
+    });
+
+    it('waits on Try again until the patterns and tests are fetched again', async () => {
+      const user = userEvent.setup();
+      let fetched = (): void => undefined;
+      refetchRunning.mockReturnValue(
+        new Promise((resolve) => {
+          fetched = () => resolve(undefined);
+        }),
+      );
+      running.mockReturnValue(undefined);
+      runningFailing.mockReturnValue(true);
+
+      renderAt('station_2');
+
+      const again = within(sectionTitled('What needs attention')).getByRole(
+        'button',
+        { name: 'Try again' },
+      );
+      await user.click(again);
+
+      expect(refetchRunning).toHaveBeenCalled();
+      expect(again).toBeDisabled();
+
+      fetched();
+
+      await waitFor(() => expect(again).toBeEnabled());
+    });
+
+    it('does not call the station healthy while its patterns and tests load', () => {
+      maintenance.mockReturnValue(undefined);
+      running.mockReturnValue(undefined);
+
+      renderAt('station_2');
+
+      const attention = sectionTitled('What needs attention');
+
+      expect(attention).toHaveTextContent('No signal got worse');
+      expect(attention).not.toHaveTextContent('All signals are healthy');
+    });
+
+    it('keeps the open patterns it loaded when the tests could not be loaded', () => {
+      maintenance.mockReturnValue(COST_OUTLIER);
+      running.mockReturnValue(undefined);
+      runningFailing.mockReturnValue(true);
+
+      renderAt('station_2');
+
+      expect(
+        within(
+          screen.getByRole('list', { name: 'Open at this station' }),
+        ).getByRole('link', { name: /49\.3× its baseline/ }),
+      ).toBeInTheDocument();
+      expect(sectionTitled('What needs attention')).toHaveTextContent(
+        'The station’s patterns and tests could not be loaded.',
       );
     });
 

@@ -35,6 +35,35 @@ describe('JudgeVerdict', () => {
     ]);
   });
 
+  it('leaves the claims that do not apply out of the share, and passes on the reference alone where none applies', () => {
+    const of = (
+      reference: boolean,
+      claimResults: boolean[],
+      inapplicable: number[],
+      passThreshold = 1,
+    ) =>
+      JudgeVerdict.of({
+        reference,
+        claimResults,
+        claims: claimResults.map((_, at) => `Claim ${at}.`),
+        passThreshold,
+        model: 'judge/model',
+        reasons: [],
+        guidance: null,
+        inapplicable,
+      });
+
+    expect(of(true, [true, false, true], [1]).passes).toBe(true);
+    expect(of(true, [true, false, true], [1]).value).toBe(1);
+    expect(of(true, [true, false, false], [1], 0.5).passes).toBe(true);
+    expect(of(true, [true, false, false], [1], 0.6).passes).toBe(false);
+    expect(of(true, [false, false], [0, 1]).passes).toBe(true);
+    expect(of(false, [false, false], [0, 1]).passes).toBe(false);
+    expect(of(true, [true, false], [1, 1]).inapplicable).toEqual([1]);
+    expect(of(true, [true, true], [1]).claimResults).toEqual([true, false]);
+    expect(() => of(true, [true], [1])).toThrow(InvalidReplayError);
+  });
+
   it('scores the share met of the reference question and the claims together', () => {
     expect(verdict(true, [true, false, true]).value).toBe(0.75);
     expect(verdict(false).value).toBe(0);

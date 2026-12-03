@@ -362,6 +362,7 @@ export class PatternViews {
         ? {
             at: pattern.searchEnd.at.toISOString(),
             reason: pattern.searchEnd.reason,
+            waitsFor: pattern.searchEnd.waitsFor,
           }
         : null,
       searchRefusal: pattern.searchRefusal
@@ -413,6 +414,7 @@ export class PatternViews {
           }
         : null,
       filesTo: pattern.filesTo,
+      stationIds: pattern.stations.map((each) => each.value),
       fixesInConfig: pattern.fixesInConfig,
     };
   }

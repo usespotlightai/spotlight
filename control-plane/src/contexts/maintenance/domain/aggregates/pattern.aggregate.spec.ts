@@ -96,6 +96,22 @@ describe('a pattern from corrections', () => {
     expect(kinds(ready)).toEqual(['pattern.surfaced']);
   });
 
+  it('is about the stations its corrections were made at, most corrections first', () => {
+    const at = (task: string, station: string) => ({
+      ...member(task),
+      stationId: StationId.of(station),
+    });
+    const pattern = started(at('task_1', 'station_review'))
+      .joined(at('task_2', 'station_build'), true)
+      .joined(at('task_3', 'station_build'), true);
+
+    expect(pattern.stations.map((each) => each.value)).toEqual([
+      'station_build',
+      'station_review',
+    ]);
+    expect(pattern.searchedStation.value).toBe('station_build');
+  });
+
   it('is listed once it stops watching', () => {
     expect(started().isListed).toBe(false);
     expect(surfaced().isListed).toBe(true);
@@ -273,6 +289,7 @@ describe('a pattern from corrections', () => {
       at: at(1),
       reason:
         'No candidate did better than the live config on the searched tasks.',
+      waitsFor: 'team',
     });
     expect(ended.claimedForSearch(at(1)).searchEnd).not.toBeNull();
     expect(ended.claimedForSearch(at(1)).searchClaimedAt).toEqual(at(1));
@@ -282,8 +299,25 @@ describe('a pattern from corrections', () => {
     expect(ended.dismissed(UserId.of('user_1'), at(2)).searchEnd).toBeNull();
   });
 
+  it('records that it waits for a canary when replay cannot prove a fix for it', () => {
+    const fixing = surfacedStation().filed({ kind: 'search' }, NOW);
+
+    expect(
+      fixing.searchEnded('A replay cannot prove a fix.', at(1), 'canary')
+        .searchEnd,
+    ).toEqual({
+      at: at(1),
+      reason: 'A replay cannot prove a fix.',
+      waitsFor: 'canary',
+    });
+  });
+
   it('keeps how its search ended only while it waits for the team', () => {
-    const end = { at: NOW, reason: 'The replay of the live config failed.' };
+    const end = {
+      at: NOW,
+      reason: 'The replay of the live config failed.',
+      waitsFor: 'team' as const,
+    };
     const waiting = surfacedStation();
 
     expectTypeOf<
@@ -334,6 +368,7 @@ describe('a pattern from corrections', () => {
       at: at(1),
       reason:
         'Its corrections are about work done at Code Review, not at Build, where it was searched.',
+      waitsFor: 'team',
     });
     expect(moved.pullEvents()).toContainEqual(
       expect.objectContaining({
@@ -956,6 +991,7 @@ const fieldsOf = (pattern: Pattern) => ({
   evidence: pattern.evidence,
   stage: pattern.stage,
   searchFix: pattern.searchFix,
+  canaryVerdict: pattern.canaryVerdict,
   history: pattern.history,
   version: pattern.version,
 });
@@ -1041,6 +1077,7 @@ describe('a pattern from usage', () => {
       stationId: STATION,
     });
     expect(pattern.key).toBe('usage:cost-outlier:station_build');
+    expect(pattern.stations).toEqual([STATION]);
     expect(pattern.type).toBe('station');
     expect(pattern.members).toEqual([]);
     expect(pattern.tally).toEqual({ seen: 10, tasks: 4 });
@@ -2978,6 +3015,78 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     const resolved = searchMerged().settledBy({ kind: 'under' }, at(1));
 
     expect(resolved.fixReverted(UNDONE, at(2)).state).toBe('surfaced');
+  });
+
+  it('suggests reverting a change the pattern came back more often after, and only that', () => {
+    const worse = {
+      kind: 'worse',
+      confidence: 'medium',
+      before: { count: 1, runs: 100 },
+      after: { count: 9, runs: 100 },
+      pValue: 0.01,
+      at: at(31),
+    } as const;
+
+    expect(merged().changeJudged(worse).pullEvents()).toContainEqual(
+      expect.objectContaining({
+        kind: 'pattern.change-worse',
+        pullRequest: CONFIG_CHANGE,
+        before: '1 in 100 runs',
+        after: '9 in 100 runs',
+      }),
+    );
+    expect(
+      merged()
+        .changeJudged({ ...worse, kind: 'helped' })
+        .pullEvents()
+        .some((each) => each.kind === 'pattern.change-worse'),
+    ).toBe(false);
+  });
+
+  it('records the newest canary of its search’s pull request as helped or hurt at high confidence, until it goes to another search', () => {
+    const passed = searching().canaryConcluded({
+      pullRequest: CONFIG_CHANGE,
+      passed: true,
+      at: at(5),
+    });
+
+    expect(passed.canaryVerdict).toEqual({
+      pullRequest: CONFIG_CHANGE,
+      kind: 'helped',
+      confidence: 'high',
+      at: at(5),
+    });
+    expect(
+      passed.canaryConcluded({
+        pullRequest: CONFIG_CHANGE,
+        passed: false,
+        at: at(4),
+      }),
+    ).toBe(passed);
+    expect(
+      passed.canaryConcluded({
+        pullRequest: CONFIG_CHANGE,
+        passed: false,
+        at: at(6),
+      }).canaryVerdict,
+    ).toMatchObject({ kind: 'hurt', at: at(6) });
+    expect(
+      searching().canaryConcluded({
+        pullRequest: CONFIG_CHANGE,
+        passed: false,
+        at: at(6),
+      }).canaryVerdict?.kind,
+    ).toBe('hurt');
+    expect(Pattern.rehydrate(fieldsOf(passed)).canaryVerdict).toEqual(
+      passed.canaryVerdict,
+    );
+    expect(
+      surfacedStation().canaryConcluded({
+        pullRequest: CONFIG_CHANGE,
+        passed: true,
+        at: at(5),
+      }).canaryVerdict,
+    ).toBeNull();
   });
 
   it('keeps one before/after verdict on its change, across a reopen and a hand fix, until it goes to another search', () => {

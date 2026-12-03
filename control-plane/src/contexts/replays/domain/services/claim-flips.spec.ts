@@ -35,6 +35,23 @@ describe('claimFlipsOf', () => {
     ]);
   });
 
+  it('counts a claim found not to apply only one of the times as flipped', () => {
+    const inapplicable = JudgeVerdict.of({
+      claimResults: [true, false],
+      claims: CLAIMS,
+      passThreshold: 1,
+      model: 'judge/model',
+      reference: true,
+      reasons: [],
+      guidance: null,
+      inapplicable: [1],
+    });
+
+    expect(
+      claimFlipsOf([twice(verdictOf([true, false]), inapplicable)]),
+    ).toEqual([{ claim: 'It says where each one is.', flipped: 1 }]);
+  });
+
   it('skips runs judged once, and runs judged twice against other claims', () => {
     expect(
       claimFlipsOf([

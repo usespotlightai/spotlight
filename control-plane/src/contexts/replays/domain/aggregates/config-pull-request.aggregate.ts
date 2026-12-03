@@ -625,6 +625,8 @@ export class ConfigPullRequest extends EventRecorder {
         station.stationId,
         revert.by,
         revert.at,
+        stage.basedOn,
+        stage.proposing,
       ),
     );
 

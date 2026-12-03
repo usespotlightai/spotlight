@@ -22504,6 +22504,111 @@
         ]
       }
     },
+    "/teams/{teamId}/lines/{lineId}/stations/{stationId}/running-replays": {
+      "get": {
+        "operationId": "readStationRunningReplays",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lineId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationRunningReplaysResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team or station for this caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What Spotlight is replaying for a station now: its search or change test while it runs, and its replay checks whose replay is queued or running",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
     "/teams/{teamId}/canaries": {
       "get": {
         "operationId": "listCanaries",
@@ -37881,11 +37986,20 @@
           "reason": {
             "type": "string",
             "example": "Spotlight did not replay the candidate: the search reached its ceiling first."
+          },
+          "waitsFor": {
+            "type": "string",
+            "enum": [
+              "team",
+              "canary"
+            ],
+            "description": "Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks."
           }
         },
         "required": [
           "at",
-          "reason"
+          "reason",
+          "waitsFor"
         ]
       },
       "PatternSearchRefusalResponseDto": {
@@ -38424,6 +38538,13 @@
               }
             ]
           },
+          "stationIds": {
+            "description": "The stations it is about: the station of its runs, or the stations its corrections were made at, most corrections first",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "fixesInConfig": {
             "type": "boolean",
             "description": "Whether a person can mark it fixed by a change they made to the station config"
@@ -38496,6 +38617,7 @@
           "dismissedUntil",
           "route",
           "filesTo",
+          "stationIds",
           "fixesInConfig",
           "source",
           "historyCheck",
@@ -38978,6 +39100,13 @@
               }
             ]
           },
+          "stationIds": {
+            "description": "The stations it is about: the station of its runs, or the stations its corrections were made at, most corrections first",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "fixesInConfig": {
             "type": "boolean",
             "description": "Whether a person can mark it fixed by a change they made to the station config"
@@ -39040,6 +39169,7 @@
           "dismissedUntil",
           "route",
           "filesTo",
+          "stationIds",
           "fixesInConfig",
           "source",
           "detector",
@@ -49356,6 +49486,8 @@
               "pull-request-open",
               "rejected-before",
               "inconclusive",
+              "pattern-not-dropped",
+              "success-regressed",
               "needs-a-person",
               null
             ],
@@ -49446,7 +49578,8 @@
             "type": "string",
             "enum": [
               "success",
-              "cost"
+              "cost",
+              "pattern"
             ],
             "description": "What the search looks for, which decides whether this candidate is on its frontier"
           },
@@ -49466,6 +49599,7 @@
               "seed-failed",
               "seed-unjudged",
               "replay-uncalibrated",
+              "not-replay-provable",
               "requested",
               null
             ],
@@ -50209,7 +50343,8 @@
             "type": "string",
             "enum": [
               "success",
-              "cost"
+              "cost",
+              "pattern"
             ]
           },
           "startedAt": {
@@ -50447,6 +50582,116 @@
           "minSuccess",
           "maxDiscordance",
           "minTasks"
+        ]
+      },
+      "StationRunningSearchResponseDto": {
+        "type": "object",
+        "properties": {
+          "searchId": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "schedule",
+              "alert",
+              "request"
+            ],
+            "description": "What started it: its schedule, an alert, or a request, such as a person asking to test a change"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "seeding",
+              "searching",
+              "holding-out",
+              "finished",
+              "stopped"
+            ]
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "requested": {
+            "description": "The candidates people or agents asked it to replay, by name",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "spent": {
+            "$ref": "#/components/schemas/MoneyResponseDto"
+          },
+          "ceiling": {
+            "description": "The most it may spend",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "searchId",
+          "trigger",
+          "state",
+          "startedAt",
+          "requested",
+          "spent",
+          "ceiling"
+        ]
+      },
+      "RunningReplayCheckResponseDto": {
+        "type": "object",
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "pullRequest": {
+            "type": "number",
+            "nullable": true,
+            "description": "The pull request that plans the change"
+          },
+          "commit": {
+            "type": "string",
+            "nullable": true,
+            "description": "The commit that plans the change"
+          },
+          "startedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "checkId",
+          "pullRequest",
+          "commit",
+          "startedAt"
+        ]
+      },
+      "StationRunningReplaysResponseDto": {
+        "type": "object",
+        "properties": {
+          "search": {
+            "nullable": true,
+            "description": "The station’s search while it runs; none when none runs",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StationRunningSearchResponseDto"
+              }
+            ]
+          },
+          "checks": {
+            "description": "The station’s replay checks whose replay is queued or running, the newest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunningReplayCheckResponseDto"
+            }
+          }
+        },
+        "required": [
+          "search",
+          "checks"
         ]
       },
       "CanaryArmResponseDto": {

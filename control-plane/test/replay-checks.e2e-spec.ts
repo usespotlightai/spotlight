@@ -644,6 +644,19 @@ describe('a replay check', () => {
     });
     expect(check).not.toHaveProperty('replayUrl');
     expect(check.tasks).toHaveLength(3);
+    expect(
+      bodyOf<{ checks: unknown[] }>(
+        await bearing(readToken)
+          .get(
+            `${teamPath()}/lines/${DELIVERY}/stations/${BUILD}/running-replays`,
+          )
+          .expect(200),
+      ).checks,
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ checkId: check.id, pullRequest: 42 }),
+      ]),
+    );
 
     const candidate = firstOf(
       await db

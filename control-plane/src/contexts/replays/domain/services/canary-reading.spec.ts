@@ -129,7 +129,7 @@ describe('the canary reading', () => {
     expect(Math.abs(guard?.difference ?? 1)).toBeLessThan(0.04);
   });
 
-  it('reads the pattern as a guard only when the pattern is read, and waits for it', () => {
+  it('reads the pattern as a guard only where its runs could be read, and degrades to the other guards where none could', () => {
     const unread = runsOf(3_000, { live: 0.05, variant: 0.03 });
     const read = unread.map((each, at) => ({
       ...each,
@@ -138,11 +138,22 @@ describe('the canary reading', () => {
 
     expect(canaryReadingOf(unread, TERMS, 'signal')).toMatchObject({
       patternFrom: null,
-      decision: { kind: 'continue' },
+      decision: { kind: 'pass' },
     });
     expect(canaryReadingOf(read, TERMS, 'corrections')).toMatchObject({
       patternFrom: 'corrections',
       decision: { kind: 'pass' },
+    });
+  });
+
+  it('passes without the pattern guard when one arm has no run it could read, but never without another guard', () => {
+    const runs = runsOf(3_000, { live: 0.05, variant: 0.03 }).map((each) => ({
+      ...each,
+      pattern: each.arm === 'live' ? false : null,
+    }));
+
+    expect(canaryReadingOf(runs, TERMS, 'signal').decision).toEqual({
+      kind: 'pass',
     });
   });
 

@@ -141,6 +141,8 @@ const changeOf = (
 const WATCHED: Readonly<Record<SearchObjective, readonly ObservedMeasure[]>> = {
   success: ['tool-errors', 'steps'],
   cost: ['failed-step-share'],
+  // A pattern fix cuts its own failing calls; one that cuts far more without succeeding more often cannot pass on the pattern alone (design §3 step 2).
+  pattern: ['tool-errors', 'steps'],
 };
 
 /** A candidate whose replays show far fewer tool errors or steps than the seed's on the same tasks, while it succeeds no more often, may hide the failures rather than fix them. */

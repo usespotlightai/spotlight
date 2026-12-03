@@ -51,6 +51,7 @@ export const CHANGE_VERDICT = new JsonSchema(
     claims: z.array(
       z.object({
         index: z.number().int(),
+        applies: z.boolean(),
         met: z.boolean(),
         reasons: REASONS,
       }),
@@ -92,7 +93,7 @@ const referenceAnswerOf = (request: ChangeJudgeRequest): string =>
 const answerOf = (request: ChangeJudgeRequest): string =>
   `Answer "reference" with "met": true only when ${referenceAnswerOf(request)}, and one to ${MAX_REASONS_PER_CRITERION} "reasons" for that answer. ${
     hasClaims(request)
-      ? `Answer "claims" with one entry for every claim, in order: its "index" as numbered above, "met": true only when the steps and hunks show the claim is true, and one to ${MAX_REASONS_PER_CRITERION} "reasons" for that claim alone.`
+      ? `Answer "claims" with one entry for every claim, in order: its "index" as numbered above, "applies"${request.stationRound ? ' (see the rules)' : ': true'}, "met": true only when the steps and hunks show the claim is true, and one to ${MAX_REASONS_PER_CRITERION} "reasons" for that claim alone.`
       : 'Answer "claims" with an empty list.'
   }`;
 
@@ -100,9 +101,31 @@ const shapeOf = (
   request: ChangeJudgeRequest,
 ): string => `The answer has this shape:
 
-{"reference": {"met": true, "reasons": [{"text": "...", "steps": [<step index>], "hunks": ["<hunk id>"]}]}, "claims": [${hasClaims(request) ? '{"index": 0, "met": true, "reasons": [...]}' : ''}]${request.guidanceRequested ? ', "guidance": "..."' : ''}}`;
+{"reference": {"met": true, "reasons": [{"text": "...", "steps": [<step index>], "hunks": ["<hunk id>"]}]}, "claims": [${hasClaims(request) ? '{"index": 0, "applies": true, "met": true, "reasons": [...]}' : ''}]${request.guidanceRequested ? ', "guidance": "..."' : ''}}`;
 
-const GUIDANCE_RULE = `5. Answer "guidance" with one sentence of at most ${MAX_GUIDANCE_LENGTH} characters saying what the agent should do differently to do this task well, in terms of the task and the behaviour the steps and hunks show. It is read by someone changing how the agent works, who never sees the reference or the claims: never quote, paraphrase or name a claim, never refer to a claim by its number, and never name a check, a command, or a value the change is expected to produce. Answer "guidance" with an empty string when the candidate answers the reference question with yes and meets every claim.`;
+const GUIDANCE_RULE = `Answer "guidance" with one sentence of at most ${MAX_GUIDANCE_LENGTH} characters saying what the agent should do differently to do this task well, in terms of the task and the behaviour the steps and hunks show. It is read by someone changing how the agent works, who never sees the reference or the claims: never quote, paraphrase or name a claim, never refer to a claim by its number, and never name a check, a command, or a value the change is expected to produce. Answer "guidance" with an empty string when the candidate answers the reference question with yes and meets every claim that applies.`;
+
+const roundEvidenceOf = (request: ChangeJudgeRequest): string =>
+  request.stationRound
+    ? `\n- "round": this run is round ${request.stationRound.round} of the task at this station. The task came back here after the station had handed it over; "asked" holds what was said on the task since then, oldest first, such as a review to answer, a conflict to resolve or a person's request.`
+    : '';
+
+const roundRuleOf = (request: ChangeJudgeRequest): string | null =>
+  request.stationRound
+    ? `This run is a later round of the task: earlier rounds at this station did the rest of the work, and people accepted them. Judge the claims on this round's work: what "round.asked" asked of it, the change it made for that, the tests it ran and the note it left. A claim about what the change adds, its scope, its tests or its note holds when this round's work meets it for that ask; never count against the run that its note covers only this round, that it left alone what an earlier round already did, or that it made changes the asks called for beyond the task's description. Changes the branch took in from its base by a rebase or merge are not the run's own. The reference question is still about the change as a whole.`
+    : null;
+
+const APPLIES_RULE = `Answer "applies": false only for a claim that this round of the task gives nothing to hold or fail on, and say why in its reasons, citing the steps where the run read the asks: such as a claim about new tests where the round only resolved a conflict, or one about work the asks did not call for. Decide it from the task, the round's asks and the accepted change, never from what the candidate did or failed to do: a claim the candidate fails is "applies": true and "met": false. Answer "applies": true for every other claim; at most one claim can not apply.`;
+
+const moreRulesOf = (request: ChangeJudgeRequest): string =>
+  [
+    hasClaims(request) && request.stationRound ? APPLIES_RULE : null,
+    roundRuleOf(request),
+    request.guidanceRequested ? GUIDANCE_RULE : null,
+  ]
+    .filter((each) => each !== null)
+    .map((each, at) => `\n${at + 5}. ${each}`)
+    .join('');
 
 const blockedToolsOf = (request: ChangeJudgeRequest): string =>
   request.blockedTools.length > 0
@@ -132,7 +155,7 @@ ${answerOf(request)}
 
 The evidence is in .spotlight/assist/${EVIDENCE_FILE}, one JSON document:
 
-- "task": the title and description of the task the agent was given.
+- "task": the title and description of the task the agent was given.${roundEvidenceOf(request)}
 - "steps": the messages, thoughts, plans and actions of the agent, in order, each with its "index", and the input and output of each tool call.
 - "hunks": parts of the candidate's change, each named by its "id".
 - "left_out": how many of the earliest steps and the last hunks were left out for length.
@@ -147,7 +170,7 @@ Rules:
 1. Judge what the steps and hunks show. An answer they do not show to be true is false, unless it depends only on a blocked effect that the steps show the agent attempted.
 2. Write one to ${MAX_REASONS_PER_CRITERION} reasons for the reference answer${hasClaims(request) ? ' and for each claim' : ''}. Each reason is one or two plain sentences and cites the steps it rests on in "steps", by their "index", and the candidate's hunks in "hunks", by their "id". Cite at least one step or hunk in every reason, nothing that is not in the evidence, and never a hunk of the reference.
 3. Say what you saw, not what a good engineer would have done.
-4. What you find in the repository or its tests may tell you whether a hunk does what it claims, but every reason still cites the steps and hunks it rests on.${request.guidanceRequested ? `\n${GUIDANCE_RULE}` : ''}
+4. What you find in the repository or its tests may tell you whether a hunk does what it claims, but every reason still cites the steps and hunks it rests on.${moreRulesOf(request)}
 
 ${shapeOf(request)}
 
@@ -163,6 +186,12 @@ const hunksOf = (hunks: ChangeJudgeRequest['hunks']) =>
 
 const evidenceOf = (request: ChangeJudgeRequest): unknown => ({
   task: { title: request.title, description: request.description },
+  ...(request.stationRound && {
+    round: {
+      number: request.stationRound.round,
+      asked: request.stationRound.asks,
+    },
+  }),
   steps: request.steps.map((each) => ({
     index: each.index,
     kind: each.kind,

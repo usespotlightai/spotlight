@@ -109,6 +109,10 @@ import {
   type PairJudgePort,
 } from '@replays/application/ports/pair-judge.port';
 import {
+  PATTERN_SIGNALS,
+  type PatternSignalsPort,
+} from '@replays/application/ports/pattern-signals.port';
+import {
   PEOPLE,
   type PeoplePort,
 } from '@replays/application/ports/people.port';
@@ -158,11 +162,13 @@ import { ReadReplayCheckHandler } from '@replays/application/queries/handlers/re
 import { ReadReplayedCandidatesHandler } from '@replays/application/queries/handlers/read-replayed-candidates.handler';
 import { ReadSearchViewHandler } from '@replays/application/queries/handlers/read-search-view.handler';
 import { ReadStationCalibrationHandler } from '@replays/application/queries/handlers/read-station-calibration.handler';
+import { ReadStationRunningReplaysHandler } from '@replays/application/queries/handlers/read-station-running-replays.handler';
 import { ListRunningSearchesQuery } from '@replays/application/queries/list-running-searches.query';
 import { ReadReplayCheckQuery } from '@replays/application/queries/read-replay-check.query';
 import { ReadReplayedCandidatesQuery } from '@replays/application/queries/read-replayed-candidates.query';
 import { ReadSearchViewQuery } from '@replays/application/queries/read-search-view.query';
 import { ReadStationCalibrationQuery } from '@replays/application/queries/read-station-calibration.query';
+import { ReadStationRunningReplaysQuery } from '@replays/application/queries/read-station-running-replays.query';
 import { SearchVisibilities } from '@replays/application/queries/search-visibilities';
 import { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
@@ -225,6 +231,7 @@ import { SearchSchedules } from '@replays/application/services/search-schedules.
 import { SetHealths } from '@replays/application/services/set-healths.service';
 import { SetStations } from '@replays/application/services/set-stations.service';
 import { SetUsage } from '@replays/application/services/set-usage.service';
+import { SignalledReplays } from '@replays/application/services/signalled-replays.service';
 import { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
 import { StartOracleReplay } from '@replays/application/services/start-oracle-replay.service';
 import { StartSearchReplays } from '@replays/application/services/start-search-replays.service';
@@ -269,6 +276,7 @@ import { AssistSideBySideJudge } from '@replays/infrastructure/judging/assist-si
 import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
 import { DrizzleReplayedCandidatesReader } from '@replays/infrastructure/persistence/drizzle/readers/replayed-candidates.reader';
 import { DrizzleStationConfigPullRequests } from '@replays/infrastructure/persistence/drizzle/readers/station-config-pull-requests.reader';
+import { DrizzleCanaryRepository } from '@replays/infrastructure/persistence/drizzle/repositories/canary.repository';
 import { DrizzleCandidateRepository } from '@replays/infrastructure/persistence/drizzle/repositories/candidate.repository';
 import { DrizzleChangeJudgingRepository } from '@replays/infrastructure/persistence/drizzle/repositories/change-judging.repository';
 import { DrizzleConfigPullRequestRepository } from '@replays/infrastructure/persistence/drizzle/repositories/config-pull-request.repository';
@@ -289,6 +297,7 @@ import { RunnerSearchCandidatesController } from '@replays/presentation/http/con
 import { RunnerSearchViewController } from '@replays/presentation/http/controllers/runner-search-view.controller';
 import { SearchesController } from '@replays/presentation/http/controllers/searches.controller';
 import { StationCalibrationsController } from '@replays/presentation/http/controllers/station-calibrations.controller';
+import { StationRunningReplaysController } from '@replays/presentation/http/controllers/station-running-replays.controller';
 import {
   HARNESS_COMMANDS,
   type HarnessCommandsPort,
@@ -394,6 +403,7 @@ export const REPLAYS_CONTROLLERS: readonly Type[] = [
   ReplayedCandidatesController,
   SearchesController,
   StationCalibrationsController,
+  StationRunningReplaysController,
 ];
 
 export const REPLAYS_PROVIDERS: readonly Provider[] = [
@@ -1028,6 +1038,11 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     DrizzleReplayCheckRepository,
     CheckEvaluations,
   ]),
+  ...bindQueryHandler(
+    ReadStationRunningReplaysQuery,
+    ReadStationRunningReplaysHandler,
+    [ReplaysAccess, DrizzleSearchRepository, DrizzleReplayCheckRepository],
+  ),
   {
     provide: DeleteReplayChecks,
     inject: [DrizzleReplayCheckRepository, TRANSACTION],
@@ -1230,12 +1245,19 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       ),
   },
   {
+    provide: SignalledReplays,
+    inject: [PATTERN_SIGNALS, LOGGER],
+    useFactory: (signals: PatternSignalsPort, logger: LoggerPort) =>
+      new SignalledReplays(signals, logger),
+  },
+  {
     provide: RecordSearchProgress,
     inject: [
       DrizzleSearchRepository,
       DrizzleReplayRepository,
       SetHealths,
       ReplayCalibrations,
+      SignalledReplays,
       ID_GENERATOR,
       CLOCK,
       TRANSACTION,
@@ -1245,6 +1267,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       replays: DrizzleReplayRepository,
       healths: SetHealths,
       calibrations: ReplayCalibrations,
+      signalled: SignalledReplays,
       ids: IdGeneratorPort,
       clock: ClockPort,
       transaction: TransactionPort,
@@ -1254,6 +1277,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         replays,
         healths,
         calibrations,
+        signalled,
         ids,
         clock,
         transaction,
@@ -1305,6 +1329,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       TRANSACTION,
       SetHealths,
       DrizzleCandidateRepository,
+      SignalledReplays,
     ],
     useFactory: (
       searches: DrizzleSearchRepository,
@@ -1314,6 +1339,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
       healths: SetHealths,
       candidates: DrizzleCandidateRepository,
+      signalled: SignalledReplays,
     ) =>
       new HoldOutSearch(
         searches,
@@ -1323,6 +1349,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         transaction,
         healths,
         candidates,
+        signalled,
       ),
   },
   {
@@ -1605,6 +1632,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       StationChangeTests,
       DrizzleSearchRepository,
       DrizzleConfigPullRequestRepository,
+      DrizzleCanaryRepository,
       CLOCK,
       TRANSACTION,
     ],
@@ -1612,6 +1640,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       tests: StationChangeTests,
       searches: DrizzleSearchRepository,
       pullRequests: DrizzleConfigPullRequestRepository,
+      canaries: DrizzleCanaryRepository,
       clock: ClockPort,
       transaction: TransactionPort,
     ) =>
@@ -1619,6 +1648,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         tests,
         searches,
         pullRequests,
+        canaries,
         clock,
         transaction,
       ),
@@ -1737,13 +1767,15 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       StationConfigs,
       TRANSACTION,
       CLOCK,
+      LOGGER,
     ],
     useFactory: (
       schedules: DrizzleStationSearchScheduleRepository,
       configs: StationConfigs,
       transaction: TransactionPort,
       clock: ClockPort,
-    ) => new SearchSchedules(schedules, configs, transaction, clock),
+      logger: LoggerPort,
+    ) => new SearchSchedules(schedules, configs, transaction, clock, logger),
   },
   {
     provide: TurnOffSearches,
@@ -1764,6 +1796,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleCandidateRepository,
       DrizzleStationSearchScheduleRepository,
       SetHealths,
+      SignalledReplays,
       REPLAYS_LINES,
       ID_GENERATOR,
       CLOCK,
@@ -1776,6 +1809,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       candidates: DrizzleCandidateRepository,
       schedules: DrizzleStationSearchScheduleRepository,
       healths: SetHealths,
+      signalled: SignalledReplays,
       lines: ReplaysLinesPort,
       ids: IdGeneratorPort,
       clock: ClockPort,
@@ -1788,6 +1822,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         candidates,
         schedules,
         healths,
+        signalled,
         lines,
         ids,
         clock,

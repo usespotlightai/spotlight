@@ -112,6 +112,7 @@ const columnsOf = (written: Pattern) => {
     searchClaimedAt: written.searchClaimedAt,
     searchEndedAt: written.searchEnd?.at ?? null,
     searchEndReason: written.searchEnd?.reason ?? null,
+    searchEndForCanary: written.searchEnd?.waitsFor === 'canary',
     searchRefusedAt: written.searchRefusal?.at ?? null,
     searchRefusalReason: written.searchRefusal?.reason ?? null,
     configFixMergedAt: written.configFix?.mergedAt ?? null,
@@ -134,6 +135,11 @@ const columnsOf = (written: Pattern) => {
           at: written.searchFix.verdict.at.toISOString(),
         }
       : null,
+    canaryVerdict: written.canaryVerdict && {
+      ...written.canaryVerdict,
+      pullRequest: written.canaryVerdict.pullRequest.value,
+      at: written.canaryVerdict.at.toISOString(),
+    },
     fixProofs: written.fixProofs.map((each) => ({
       pullRequest: each.pullRequest,
       head: each.head,

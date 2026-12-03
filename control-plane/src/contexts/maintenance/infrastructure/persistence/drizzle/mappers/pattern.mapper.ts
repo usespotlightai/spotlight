@@ -183,7 +183,13 @@ const fixProofsOf = (row: Row): readonly PatternFixProof[] => {
 const stageOf = (row: Row): PatternStage => {
   const searchEnd =
     row.searchEndedAt !== null && nonEmpty(row.searchEndReason)
-      ? { at: row.searchEndedAt, reason: row.searchEndReason }
+      ? {
+          at: row.searchEndedAt,
+          reason: row.searchEndReason,
+          waitsFor: row.searchEndForCanary
+            ? ('canary' as const)
+            : ('team' as const),
+        }
       : null;
   const searchRefusal =
     row.searchRefusedAt !== null && nonEmpty(row.searchRefusalReason)
@@ -419,6 +425,11 @@ export const toPattern = (row: Row, members: readonly MemberRow[]): Pattern =>
             },
           }
         : null,
+    canaryVerdict: row.canaryVerdict && {
+      ...row.canaryVerdict,
+      pullRequest: PullRequestUrl.of(row.canaryVerdict.pullRequest),
+      at: new Date(row.canaryVerdict.at),
+    },
     history: {
       filed: row.filedCount,
       merged: row.mergedCount,

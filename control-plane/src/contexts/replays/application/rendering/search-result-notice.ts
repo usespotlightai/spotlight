@@ -58,6 +58,8 @@ const RESULT_OF: Readonly<
 > = {
   success: gainOf,
   cost: costOf,
+  pattern: (picked) =>
+    `${gainOf(picked)}. It showed the pattern on fewer of its tasks than the live config`,
 };
 
 const DECLINES: Readonly<Record<SearchPickDecline, string>> = {
@@ -76,6 +78,10 @@ const DECLINES: Readonly<Record<SearchPickDecline, string>> = {
     'A person closed a config pull request with the same config before.',
   inconclusive:
     'No candidate was compared with the live config on enough tasks to tell.',
+  'pattern-not-dropped':
+    'No candidate showed the pattern on clearly fewer of its tasks than the live config.',
+  'success-regressed':
+    'The candidate that showed the pattern less often succeeded clearly less often than the live config.',
   'needs-a-person':
     'The best candidate may hide the failure instead of fixing it, so Spotlight leaves it to a person.',
 };
@@ -99,6 +105,8 @@ const STOPS: Readonly<Record<SearchCutShort, string>> = {
   requested: 'Someone stopped the search before it ended.',
   'station-gone': 'The station is no longer on the line.',
   'seed-failed': 'The replay of the live config failed.',
+  'not-replay-provable':
+    'The replays of the live config did not show the pattern on its own tasks in at least half of them, so a replay cannot prove a fix for it.',
   'seed-unjudged':
     'No replay of the live config could be judged, so no change could be scored against it. The judge compares each replay with the change people accepted for its task, and none of the replayed tasks had one Spotlight could read.',
   'replay-uncalibrated':
@@ -444,9 +452,14 @@ export const SearchResultWording = {
       return `Spotlight could not open ${named}: ${end.failure}`;
     }
 
-    return end === 'stale'
-      ? `The config of the station changed while ${named} was open, so Spotlight closed it.`
-      : `A person closed ${named} without merging it.`;
+    switch (end) {
+      case 'stale':
+        return `The config of the station changed while ${named} was open, so Spotlight closed it.`;
+      case 'canary-failed':
+        return `The canary of ${named} did worse than the live config on the station's own tasks, so Spotlight closed it.`;
+      case 'by-person':
+        return `A person closed ${named} without merging it.`;
+    }
   },
 
   stalled(stationName: string | null, fixes: readonly string[]): NoticeWords {

@@ -20,6 +20,7 @@ import type {
   PatternConfigFixDto,
   ConfigFixPartDto,
   PatternSearchEndDto,
+  PatternSearchEndedDto,
   PatternTaskDraftDto,
   RateChangeDto,
   UsageFindingDto,
@@ -91,9 +92,17 @@ class PatternSearchEndResponseDto {
   })
   readonly reason: string;
 
-  constructor(end: PatternSearchEndDto) {
+  @ApiProperty({
+    enum: ['team', 'canary'],
+    description:
+      'Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks.',
+  })
+  readonly waitsFor: 'team' | 'canary';
+
+  constructor(end: PatternSearchEndedDto) {
     this.at = end.at;
     this.reason = end.reason;
+    this.waitsFor = end.waitsFor;
   }
 }
 
@@ -559,6 +568,13 @@ class PatternBaseResponseDto {
   readonly filesTo: PatternDto['filesTo'];
 
   @ApiProperty({
+    type: [String],
+    description:
+      'The stations it is about: the station of its runs, or the stations its corrections were made at, most corrections first',
+  })
+  readonly stationIds: string[];
+
+  @ApiProperty({
     description:
       'Whether a person can mark it fixed by a change they made to the station config',
   })
@@ -599,6 +615,7 @@ class PatternBaseResponseDto {
       ? new PatternRouteResponseDto(pattern.route)
       : null;
     this.filesTo = pattern.filesTo;
+    this.stationIds = [...pattern.stationIds];
     this.fixesInConfig = pattern.fixesInConfig;
   }
 }

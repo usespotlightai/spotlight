@@ -28,7 +28,10 @@ export const claimFlipsOf = (
     }
 
     first.claims.forEach((claim, at) => {
-      if (first.claimResults[at] !== second.claimResults[at]) {
+      if (
+        first.claimResults[at] !== second.claimResults[at] ||
+        first.inapplicable.includes(at) !== second.inapplicable.includes(at)
+      ) {
         flips.set(claim, (flips.get(claim) ?? 0) + 1);
       }
     });

@@ -89,6 +89,7 @@ const pattern = (
   dismissedUntil: null,
   route: null,
   filesTo: FILES_TO[over.type ?? 'codebase'],
+  stationIds: ['station_build'],
   fixesInConfig: false,
   threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
@@ -126,6 +127,7 @@ const usage = (
   dismissedUntil: null,
   route: null,
   filesTo: 'search',
+  stationIds: ['station_build'],
   fixesInConfig: true,
   settling: null,
   finding: {
@@ -860,6 +862,7 @@ describe('PatternReview', () => {
     at: '2026-11-30T01:24:54.668Z',
     reason:
       'Spotlight did not replay the candidate: the search reached its ceiling first.',
+    waitsFor: 'team' as const,
   };
 
   it('says why the last search ended and what to do instead', () => {

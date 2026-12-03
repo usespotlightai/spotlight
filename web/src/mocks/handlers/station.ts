@@ -3,6 +3,7 @@ import type { RequestHandler } from 'msw';
 import { api, json, notFound } from '@/mocks/http';
 import { replayedCandidates } from '@/mocks/world/station-candidates';
 import { stationOf, stationRunOutcomes } from '@/mocks/world/station-insights';
+import { stationRunningReplaysOf } from '@/mocks/world/station-running-replays';
 
 const STATION = '/teams/:teamId/lines/:lineId/stations/:stationId';
 
@@ -36,6 +37,14 @@ export const stationHandlers: RequestHandler[] = [
 
   // No canary has run in the mock world.
   api.get('/teams/:teamId/canaries', () => json({ items: [] })),
+
+  api.get(`${STATION}/running-replays`, ({ params }) => {
+    const { teamId, lineId, stationId } = placeOf(params);
+
+    return stationOf(teamId, lineId, stationId)
+      ? json(stationRunningReplaysOf(stationId))
+      : notFound();
+  }),
 
   api.get('/teams/:teamId/replayed-candidates', ({ params, request }) => {
     const period = new URL(request.url).searchParams.get('period') ?? '30d';

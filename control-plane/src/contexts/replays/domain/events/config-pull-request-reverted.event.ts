@@ -1,4 +1,5 @@
 import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -16,5 +17,7 @@ export class ConfigPullRequestReverted implements DomainEvent {
     readonly stationId: StationId,
     readonly by: PullRequestUrl | null,
     readonly at: Date,
+    readonly basedOn: StationFingerprint,
+    readonly proposing: StationFingerprint,
   ) {}
 }

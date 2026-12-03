@@ -3,6 +3,7 @@ import type {
   SetSkipReason,
 } from '@replays/domain/services/search-schedule';
 import type { StationChangeTestMode } from '@replays/domain/services/station-change-test';
+import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -20,6 +21,8 @@ export interface StationChangeTestRequest {
   readonly name: string;
   readonly hypothesis: string;
   readonly fields: unknown;
+  // Spotlight asks for a search that compares on this pattern: it starts its own search, never joins one.
+  readonly pattern?: PatternAim | null;
 }
 
 export type StationChangeRefusal =

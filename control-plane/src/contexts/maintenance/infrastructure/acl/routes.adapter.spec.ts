@@ -15,7 +15,9 @@ import type {
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -30,6 +32,7 @@ const ROUTE: SearchRoute = {
   requester: UserId.of('user_1'),
   hypothesis:
     'The agents at this station keep being corrected for the same thing: Agents polish out of order',
+  evidence: null,
 };
 
 describe('the routes of a pattern', () => {
@@ -55,10 +58,18 @@ describe('the routes of a pattern', () => {
   it('reads the config pull request of the change a search proposed, with its links as pull request links (B2)', async () => {
     const at = new Date('2026-12-01T10:00:00.000Z');
     const answers: StationSearchProgress[] = [
-      { state: 'proposed', pullRequest: { state: 'open', url: null } },
       {
         state: 'proposed',
-        pullRequest: { state: 'closed', url: null, reason: 'Closed.' },
+        pullRequest: { state: 'open', url: null, canary: null },
+      },
+      {
+        state: 'proposed',
+        pullRequest: {
+          state: 'closed',
+          url: 'https://github.com/acme/config/pull/6',
+          reason: 'Closed.',
+          canary: { passed: false, patternFrom: 'corrections', at },
+        },
       },
       {
         state: 'proposed',
@@ -69,6 +80,7 @@ describe('the routes of a pattern', () => {
           path: 'delivery.tf',
           mergedAt: at,
           revert: { at, by: null, reason: null },
+          canary: null,
         },
       },
     ];
@@ -92,7 +104,18 @@ describe('the routes of a pattern', () => {
     });
     expect(await progress()).toEqual({
       state: 'proposed',
-      pullRequest: { state: 'closed', reason: 'Closed.' },
+      pullRequest: {
+        state: 'closed',
+        reason: 'Closed.',
+        canary: {
+          pullRequest: PullRequestUrl.of(
+            'https://github.com/acme/config/pull/6',
+          ),
+          passed: false,
+          patternSignalRead: false,
+          at,
+        },
+      },
     });
     expect(await progress()).toEqual({
       state: 'proposed',
@@ -107,6 +130,43 @@ describe('the routes of a pattern', () => {
     });
   });
 
+  it('passes the pattern signal and where it was found as plain values, or none', async () => {
+    const asked: StationSearchRequest[] = [];
+    const routes = new Routes(
+      partial<StationSearchRequestsPort>({
+        request: async (request) => {
+          asked.push(request);
+          return { outcome: 'started' };
+        },
+      }),
+      partial<ProposedMemoriesPort>({}),
+      partial<RetirementProposalsPort>({}),
+    );
+
+    await routes.search(ROUTE);
+    await routes.search({
+      ...ROUTE,
+      evidence: {
+        code: '{"mode":"context-pressure","share":0.6}',
+        shows: 'The run uses 60% or more of its context window',
+        gate: 'yes',
+        tasks: [TaskId.of('task_1')],
+        runs: [{ runId: RunId.of('run_1'), taskId: TaskId.of('task_1') }],
+      },
+    });
+
+    expect(asked.map((each) => each.pattern)).toEqual([
+      null,
+      {
+        code: '{"mode":"context-pressure","share":0.6}',
+        shows: 'The run uses 60% or more of its context window',
+        gate: 'yes',
+        tasks: ['task_1'],
+        runs: [{ runId: 'run_1', taskId: 'task_1' }],
+      },
+    ]);
+  });
+
   it('asks where the search of a pattern is under the same candidate name it asked for', async () => {
     const asked: StationSearchAsk[] = [];
     const routes = new Routes(
@@ -116,6 +176,7 @@ describe('the routes of a pattern', () => {
           return {
             state: 'ended',
             reason: 'The station is no longer on the line.',
+            waitsFor: 'team',
           };
         },
       }),
@@ -132,6 +193,7 @@ describe('the routes of a pattern', () => {
     ).toEqual({
       state: 'ended',
       reason: 'The station is no longer on the line.',
+      waitsFor: 'team',
     });
     expect(asked).toEqual([
       {

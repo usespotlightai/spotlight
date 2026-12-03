@@ -1,3 +1,5 @@
+import type { SearchEndWaitsFor } from '@maintenance/domain/aggregates/pattern.aggregate';
+import type { SearchEvidence } from '@maintenance/domain/services/search-evidence';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -19,6 +21,8 @@ export interface SearchRoute {
   // Null when Spotlight asks by itself, for a line that searches by itself.
   readonly requester: UserId | null;
   readonly hypothesis: string;
+  // The pattern's per-run signal and where it was found, when a replay can show it; the search then compares on it.
+  readonly evidence: SearchEvidence | null;
 }
 
 export interface SearchAsk {
@@ -41,8 +45,17 @@ interface SearchChangeRevert {
   readonly reason: string | null;
 }
 
-// The config pull request of the change a search proposed: open (or not opened yet), merged into a file of the config's repository, or closed without a merge, and why.
-export type SearchPullRequest =
+// How the newest canary of the pull request ended, once it passed or failed on the station's live tasks.
+interface SearchCanary {
+  readonly pullRequest: PullRequestUrl;
+  readonly passed: boolean;
+  // A pass read on the pattern's own signal: corrections come late, so runs not yet corrected say little.
+  readonly patternSignalRead: boolean;
+  readonly at: Date;
+}
+
+// The config pull request of the change a search proposed: open (or not opened yet), merged into a file of the config's repository, or closed without a merge, and why; and its canary, once one passed or failed.
+export type SearchPullRequest = (
   | { readonly state: 'open' }
   | {
       readonly state: 'merged';
@@ -52,13 +65,18 @@ export type SearchPullRequest =
       readonly mergedAt: Date;
       readonly revert: SearchChangeRevert | null;
     }
-  | { readonly state: 'closed'; readonly reason: string };
+  | { readonly state: 'closed'; readonly reason: string }
+) & { readonly canary?: SearchCanary };
 
 // Where the station search that a pattern asked for is. Ended means it ended without a config change; gone means Spotlight holds no search that took the ask.
 export type SearchProgress =
   | { readonly state: 'searching' | 'gone' }
   | { readonly state: 'proposed'; readonly pullRequest: SearchPullRequest }
-  | { readonly state: 'ended'; readonly reason: string };
+  | {
+      readonly state: 'ended';
+      readonly reason: string;
+      readonly waitsFor: SearchEndWaitsFor;
+    };
 
 type MemoryCitation =
   | { readonly from: 'person'; readonly notes: readonly number[] }

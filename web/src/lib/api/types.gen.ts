@@ -5068,6 +5068,10 @@ export type PatternState = 'watching' | 'surfaced' | 'filed' | 'fixing' | 'resol
 export type PatternSearchEndResponseDto = {
   at: string;
   reason: string;
+  /**
+   * Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks.
+   */
+  waitsFor: 'team' | 'canary';
 };
 
 export type PatternSearchRefusalResponseDto = {
@@ -5303,6 +5307,10 @@ export type PatternFromCorrectionsResponseDto = {
    */
   filesTo: PatternFilingKind;
   /**
+   * The stations it is about: the station of its runs, or the stations its corrections were made at, most corrections first
+   */
+  stationIds: Array<string>;
+  /**
    * Whether a person can mark it fixed by a change they made to the station config
    */
   fixesInConfig: boolean;
@@ -5512,6 +5520,10 @@ export type PatternFromUsageResponseDto = {
    * Where filing it sends the fix
    */
   filesTo: PatternFilingKind;
+  /**
+   * The stations it is about: the station of its runs, or the stations its corrections were made at, most corrections first
+   */
+  stationIds: Array<string>;
   /**
    * Whether a person can mark it fixed by a change they made to the station config
    */
@@ -9789,7 +9801,7 @@ export type ReplayedSearchVerdictResponseDto = {
   /**
    * Why the search proposed no change; null unless declined
    */
-  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | 'needs-a-person' | null;
+  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | 'pattern-not-dropped' | 'success-regressed' | 'needs-a-person' | null;
   /**
    * The most tasks a candidate was compared with the live config on; null unless inconclusive
    */
@@ -9829,12 +9841,12 @@ export type ReplayedSearchResponseDto = {
   /**
    * What the search looks for, which decides whether this candidate is on its frontier
    */
-  objective: 'success' | 'cost';
+  objective: 'success' | 'cost' | 'pattern';
   startedAt: string;
   /**
    * Why the search stopped searching; null while it searches
    */
-  stopReason: 'iterations-spent' | 'ceiling-reached' | 'stalled' | 'turned-off' | 'station-gone' | 'seed-failed' | 'seed-unjudged' | 'replay-uncalibrated' | 'requested' | null;
+  stopReason: 'iterations-spent' | 'ceiling-reached' | 'stalled' | 'turned-off' | 'station-gone' | 'seed-failed' | 'seed-unjudged' | 'replay-uncalibrated' | 'not-replay-provable' | 'requested' | null;
   /**
    * How the search judged its candidates; null until it has
    */
@@ -10150,7 +10162,7 @@ export type RunningSearchResponseDto = {
    * What started it: a schedule, an alert, or a person’s request
    */
   trigger: 'schedule' | 'alert' | 'request';
-  objective: 'success' | 'cost';
+  objective: 'success' | 'cost' | 'pattern';
   startedAt: string;
   /**
    * How far all its replays got so far
@@ -10263,6 +10275,49 @@ export type StationCalibrationResponseDto = {
   minSuccess: number;
   maxDiscordance: number;
   minTasks: number;
+};
+
+export type StationRunningSearchResponseDto = {
+  searchId: string;
+  /**
+   * What started it: its schedule, an alert, or a request, such as a person asking to test a change
+   */
+  trigger: 'schedule' | 'alert' | 'request';
+  state: 'seeding' | 'searching' | 'holding-out' | 'finished' | 'stopped';
+  startedAt: string;
+  /**
+   * The candidates people or agents asked it to replay, by name
+   */
+  requested: Array<string>;
+  spent: MoneyResponseDto;
+  /**
+   * The most it may spend
+   */
+  ceiling: MoneyResponseDto;
+};
+
+export type RunningReplayCheckResponseDto = {
+  checkId: string;
+  /**
+   * The pull request that plans the change
+   */
+  pullRequest: number | null;
+  /**
+   * The commit that plans the change
+   */
+  commit: string | null;
+  startedAt: string;
+};
+
+export type StationRunningReplaysResponseDto = {
+  /**
+   * The station’s search while it runs; none when none runs
+   */
+  search: StationRunningSearchResponseDto | null;
+  /**
+   * The station’s replay checks whose replay is queued or running, the newest first
+   */
+  checks: Array<RunningReplayCheckResponseDto>;
 };
 
 export type CanaryArmResponseDto = {
@@ -23275,6 +23330,50 @@ export type StartStationCalibrationResponses = {
 };
 
 export type StartStationCalibrationResponse = StartStationCalibrationResponses[keyof StartStationCalibrationResponses];
+
+export type ReadStationRunningReplaysData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    lineId: string;
+    stationId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/lines/{lineId}/stations/{stationId}/running-replays';
+};
+
+export type ReadStationRunningReplaysErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such team or station for this caller
+   */
+  404: ProblemResponseDto;
+};
+
+export type ReadStationRunningReplaysError = ReadStationRunningReplaysErrors[keyof ReadStationRunningReplaysErrors];
+
+export type ReadStationRunningReplaysResponses = {
+  200: StationRunningReplaysResponseDto;
+};
+
+export type ReadStationRunningReplaysResponse = ReadStationRunningReplaysResponses[keyof ReadStationRunningReplaysResponses];
 
 export type ListCanariesData = {
   body?: never;

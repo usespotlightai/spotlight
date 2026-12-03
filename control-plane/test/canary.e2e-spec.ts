@@ -9,6 +9,10 @@ import {
   type CanarySettings,
 } from '@lines/domain/value-objects/canary-policy.vo';
 import {
+  CANARY_PATTERNS,
+  type CanaryPatternsPort,
+} from '@replays/application/ports/canary-patterns.port';
+import {
   CANARY_RUNS,
   type CanaryRunsPort,
 } from '@replays/application/ports/canary-runs.port';
@@ -32,6 +36,7 @@ import { CANARY_LEAST_SETTLED } from '@replays/domain/services/canary-reading';
 import { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
 import { DrizzleCanaryRepository } from '@replays/infrastructure/persistence/drizzle/repositories/canary.repository';
 import { DrizzleConfigPullRequestRepository } from '@replays/infrastructure/persistence/drizzle/repositories/config-pull-request.repository';
+import { DrizzleSearchRepository } from '@replays/infrastructure/persistence/drizzle/repositories/search.repository';
 import {
   REVIEW_SUBMITTED,
   type ReviewSubmittedIntegrationEvent,
@@ -260,6 +265,8 @@ const readerSettling = (
       },
     },
     settlements,
+    app.get(DrizzleSearchRepository),
+    app.get<CanaryPatternsPort>(CANARY_PATTERNS),
     app.get<ClockPort>(CLOCK),
     app.get<LoggerPort>(LOGGER),
   );

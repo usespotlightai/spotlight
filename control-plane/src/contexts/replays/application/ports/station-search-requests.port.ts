@@ -9,6 +9,17 @@ export interface StationSearchRequest {
   readonly requester: string | null;
   readonly name: string;
   readonly hypothesis: string;
+  // The pattern the search is asked to fix, when a replay can see it in one run; the search then compares on it.
+  readonly pattern?: SearchedPattern | null;
+}
+
+export interface SearchedPattern {
+  // The per-run signal as maintenance registered it; replays keep it and hand it back to score runs.
+  readonly code: string;
+  readonly shows: string;
+  readonly gate: 'yes' | 'conditional';
+  readonly tasks: readonly string[];
+  readonly runs: readonly { readonly runId: string; readonly taskId: string }[];
 }
 
 export type StationSearchRequestOutcome =
@@ -29,8 +40,16 @@ interface StationSearchRevert {
   readonly reason: string | null;
 }
 
+// How the newest canary of the pull request ended, once it passed or failed.
+interface StationSearchCanary {
+  readonly passed: boolean;
+  // How it read the pattern the search was asked for: on its per-run signal, on corrections of the runs, or not at all.
+  readonly patternFrom: 'signal' | 'corrections' | null;
+  readonly at: Date;
+}
+
 // The config pull request of a search's pick: still open (or not opened yet), merged into the config's file in its repository, or closed without a merge, and why.
-export type StationSearchPullRequest =
+export type StationSearchPullRequest = (
   | { readonly state: 'open'; readonly url: string | null }
   | {
       readonly state: 'merged';
@@ -44,7 +63,8 @@ export type StationSearchPullRequest =
       readonly state: 'closed';
       readonly url: string | null;
       readonly reason: string;
-    };
+    }
+) & { readonly canary: StationSearchCanary | null };
 
 // Where the newest search that took the asked candidate is: still searching or picking, proposed a config change and where its pull request is, or ended without one, and why. Gone when no search holds the candidate.
 export type StationSearchProgress =
@@ -53,7 +73,12 @@ export type StationSearchProgress =
       readonly state: 'proposed';
       readonly pullRequest: StationSearchPullRequest;
     }
-  | { readonly state: 'ended'; readonly reason: string };
+  // An ended search sends the pattern back to the team, or, when replay cannot prove a fix for it, on to a canary on live tasks.
+  | {
+      readonly state: 'ended';
+      readonly reason: string;
+      readonly waitsFor: 'team' | 'canary';
+    };
 
 // Candidates asked for by name at a station whose asker no longer waits for them.
 export interface StationSearchWithdrawal {

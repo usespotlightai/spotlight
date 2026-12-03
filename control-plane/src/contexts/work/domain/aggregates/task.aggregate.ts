@@ -112,6 +112,10 @@ import { Placement } from '@work/domain/services/placement';
 import { type Outcome, ReactionFor } from '@work/domain/services/reaction-for';
 import { SendBack } from '@work/domain/services/send-back';
 import { openSetupList } from '@work/domain/services/setup-list';
+import {
+  type StationRound,
+  stationRoundOf,
+} from '@work/domain/services/station-round';
 import { takesUpRun } from '@work/domain/services/taking-up';
 import { anyUnread } from '@work/domain/services/unread';
 import type { ActionKind } from '@work/domain/value-objects/action-kind';
@@ -2796,6 +2800,14 @@ export class Task extends EventRecorder {
   /** The note a run of this task left when it handed the task over, and where on the run's line it handed it. */
   handoverOf(run: RunId, line: LineMap | null): RunHandover | null {
     return handedOverBy(this.notes, run, line);
+  }
+
+  roundAt(
+    stationId: StationId,
+    orderedAt: Date,
+    line: LineMap | null,
+  ): StationRound | null {
+    return stationRoundOf(this.notes, stationId, orderedAt, line);
   }
 
   get pendingConversation(): Conversation | null {

@@ -438,6 +438,8 @@ describe('ConfigPullRequest', () => {
           STATION.stationId,
           null,
           later(12),
+          BASED_ON,
+          PROPOSED,
         ),
       ]);
       expect(undone.liveSeen(PROPOSED, later(13))).toBe(undone);
@@ -456,6 +458,8 @@ describe('ConfigPullRequest', () => {
           STATION.stationId,
           REVERT,
           later(12),
+          BASED_ON,
+          PROPOSED,
         ),
       ]);
       expect(reverted.reverted({ ...revert, at: later(13) })).toBe(reverted);

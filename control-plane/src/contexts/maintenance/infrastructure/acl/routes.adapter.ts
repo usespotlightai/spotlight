@@ -11,6 +11,7 @@ import type {
   SearchWithdrawal,
 } from '@maintenance/application/ports/routes.port';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import { searchAskNameOf } from '@maintenance/infrastructure/acl/search-ask-name';
 import type { ProposedMemoriesPort } from '@memory/application/ports/proposed-memories.port';
 import type { RetirementProposalsPort } from '@memory/application/ports/retirement-proposals.port';
 import type {
@@ -21,14 +22,23 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 
 const candidateNameOf = (route: { readonly patternId: PatternId }): string =>
-  `pattern-${route.patternId.value}`
-    .toLowerCase()
-    .replace(/[^a-z0-9-]/g, '-')
-    .slice(0, 63);
+  searchAskNameOf(route.patternId);
 
-const pullRequestOf = (
+const canaryOf = (
   pullRequest: StationSearchPullRequest,
-): SearchPullRequest => {
+): Pick<SearchPullRequest, 'canary'> =>
+  pullRequest.canary && nonEmpty(pullRequest.url)
+    ? {
+        canary: {
+          pullRequest: PullRequestUrl.of(pullRequest.url),
+          passed: pullRequest.canary.passed,
+          patternSignalRead: pullRequest.canary.patternFrom === 'signal',
+          at: pullRequest.canary.at,
+        },
+      }
+    : {};
+
+const stateOf = (pullRequest: StationSearchPullRequest): SearchPullRequest => {
   switch (pullRequest.state) {
     case 'open':
       return { state: 'open' };
@@ -53,6 +63,13 @@ const pullRequestOf = (
   }
 };
 
+const pullRequestOf = (
+  pullRequest: StationSearchPullRequest,
+): SearchPullRequest => ({
+  ...stateOf(pullRequest),
+  ...canaryOf(pullRequest),
+});
+
 export class Routes implements RoutesPort {
   constructor(
     private readonly searches: StationSearchRequestsPort,
@@ -69,6 +86,16 @@ export class Routes implements RoutesPort {
       requester: route.requester?.value ?? null,
       name: candidateNameOf(route),
       hypothesis: route.hypothesis,
+      pattern: route.evidence && {
+        code: route.evidence.code,
+        shows: route.evidence.shows,
+        gate: route.evidence.gate,
+        tasks: route.evidence.tasks.map((each) => each.value),
+        runs: route.evidence.runs.map((each) => ({
+          runId: each.runId.value,
+          taskId: each.taskId.value,
+        })),
+      },
     });
 
     return outcome.outcome === 'refused'
@@ -85,7 +112,11 @@ export class Routes implements RoutesPort {
 
     switch (progress.state) {
       case 'ended':
-        return { state: 'ended', reason: progress.reason };
+        return {
+          state: 'ended',
+          reason: progress.reason,
+          waitsFor: progress.waitsFor,
+        };
       case 'proposed':
         return {
           state: 'proposed',

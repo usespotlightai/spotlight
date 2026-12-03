@@ -2,6 +2,7 @@ import type {
   LinesPort,
   StationView,
 } from '@replays/application/ports/lines.port';
+import { reproductionText } from '@replays/application/rendering/pattern-reproduction';
 import { ReflectionBriefing } from '@replays/application/rendering/reflection-briefing';
 import { SearchBriefing } from '@replays/application/rendering/search-briefing';
 import type {
@@ -194,6 +195,18 @@ export class DispatchSearchIteration {
       asks: search.asks
         .filter((each) => each.from <= iteration.number)
         .map((each) => each.hypothesis.value),
+      pattern: search.aim && {
+        shows: search.aim.shows,
+        reproduction: reproductionText(search.aim),
+        runs: search.aim.runs
+          .filter(
+            (run) =>
+              !search.split.heldOut.some((each) =>
+                each.taskId.equals(run.taskId),
+              ),
+          )
+          .map((each) => each.runId.value),
+      },
     });
   }
 

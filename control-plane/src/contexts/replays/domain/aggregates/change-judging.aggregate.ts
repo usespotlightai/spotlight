@@ -260,6 +260,7 @@ export class ChangeJudging
     const verdict = JudgeVerdict.of({
       reference: judgment.reference,
       claimResults: judgment.claimResults,
+      inapplicable: judgment.inapplicable,
       claims: criteria.claims,
       passThreshold: criteria.passThreshold,
       model: judgment.model,

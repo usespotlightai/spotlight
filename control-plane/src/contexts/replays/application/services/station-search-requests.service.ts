@@ -1,4 +1,5 @@
 import type {
+  SearchedPattern,
   StationSearchAsk,
   StationSearchProgress,
   StationSearchPullRequest,
@@ -7,26 +8,39 @@ import type {
   StationSearchRequestsPort,
   StationSearchWithdrawal,
 } from '@replays/application/ports/station-search-requests.port';
+import { notReplayProvable } from '@replays/application/rendering/pattern-reproduction';
 import { SearchResultWording } from '@replays/application/rendering/search-result-notice';
 import type { StationChangeTests } from '@replays/application/services/station-change-tests.service';
 import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
-import { searchAskProgressOf } from '@replays/domain/services/search-ask-progress';
+import {
+  type SearchEndWithoutChange,
+  searchAskProgressOf,
+} from '@replays/domain/services/search-ask-progress';
+import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
+  ? Omit<T, K>
+  : never;
+
 // A pick whose pull request Spotlight has not opened yet reads as open.
 const pullRequestOf = (
   pullRequest: ConfigPullRequest | null,
-): StationSearchPullRequest => {
+): DistributiveOmit<StationSearchPullRequest, 'canary'> => {
   const url = pullRequest?.url?.value ?? null;
 
   if (!pullRequest) {
@@ -80,14 +94,75 @@ const pullRequestOf = (
   }
 };
 
+const aimOf = (pattern: SearchedPattern): PatternAim =>
+  PatternAim.of({
+    code: pattern.code,
+    shows: pattern.shows,
+    gate: pattern.gate,
+    tasks: pattern.tasks.map((each) => TaskId.of(each)),
+    runs: pattern.runs.map((each) => ({
+      runId: RunId.of(each.runId),
+      taskId: TaskId.of(each.taskId),
+    })),
+  });
+
+// Only a rate failure waits for a canary; a seed that left nothing to score leaves the pattern to the team.
+const endedOf = (end: SearchEndWithoutChange): StationSearchProgress =>
+  end.kind === 'stopped' &&
+  end.reason === 'not-replay-provable' &&
+  end.aim !== null
+    ? {
+        state: 'ended',
+        reason: notReplayProvable(end.aim),
+        waitsFor: end.aim.failureKind === 'rate' ? 'canary' : 'team',
+      }
+    : {
+        state: 'ended',
+        reason: SearchResultWording.endedWithoutChange(end),
+        waitsFor: 'team',
+      };
+
 export class StationSearchRequests implements StationSearchRequestsPort {
   constructor(
     private readonly tests: StationChangeTests,
     private readonly searches: SearchRepository,
     private readonly pullRequests: ConfigPullRequestRepository,
+    private readonly canaries: CanaryRepository,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
+
+  // The pull request, and its newest canary that passed or failed.
+  private async withCanary(
+    pullRequest: ConfigPullRequest | null,
+  ): Promise<StationSearchPullRequest> {
+    // The canary that ended last on the quality guards; a cost failure says nothing about the pattern.
+    const concluded = pullRequest
+      ? firstOf(
+          (await this.canaries.ofPullRequest(pullRequest.id))
+            .filter(
+              (each) =>
+                each.end?.because === 'no-worse' ||
+                each.end?.because === 'worse',
+            )
+            .sort(
+              (one, other) =>
+                (other.end?.at.getTime() ?? 0) - (one.end?.at.getTime() ?? 0),
+            ),
+        )
+      : undefined;
+
+    return {
+      ...pullRequestOf(pullRequest),
+      canary: concluded?.end
+        ? {
+            passed: concluded.current === 'passed',
+            patternFrom: concluded.reading?.patternFrom ?? null,
+            at: concluded.end.at,
+          }
+        : null,
+    };
+  }
 
   async request(
     request: StationSearchRequest,
@@ -103,6 +178,7 @@ export class StationSearchRequests implements StationSearchRequestsPort {
       name: request.name,
       hypothesis: request.hypothesis,
       fields: {},
+      pattern: request.pattern ? aimOf(request.pattern) : null,
     });
 
     switch (outcome.outcome) {
@@ -130,14 +206,11 @@ export class StationSearchRequests implements StationSearchRequestsPort {
 
     switch (progress.state) {
       case 'ended':
-        return {
-          state: 'ended',
-          reason: SearchResultWording.endedWithoutChange(progress.end),
-        };
+        return endedOf(progress.end);
       case 'proposed':
         return {
           state: 'proposed',
-          pullRequest: pullRequestOf(
+          pullRequest: await this.withCanary(
             await this.pullRequests.forCandidate(
               progress.searchId,
               progress.candidateId,

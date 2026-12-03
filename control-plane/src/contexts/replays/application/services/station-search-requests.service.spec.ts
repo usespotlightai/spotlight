@@ -4,12 +4,14 @@ import { StationSearchRequests } from '@replays/application/services/station-sea
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { BY, later, NOW, STATION } from '@replays/domain/replays.fake-spec';
+import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPick } from '@replays/domain/value-objects/search-pick';
@@ -21,6 +23,7 @@ import type { TransactionPort } from '@shared-kernel/application/ports/transacti
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -50,6 +53,7 @@ interface Shape {
   readonly asked?: readonly string[];
   readonly dropped?: boolean;
   readonly asking?: { readonly briefed: boolean };
+  readonly aim?: PatternAim | null;
 }
 
 const aSearch = (shape: Shape): Search => {
@@ -77,6 +81,7 @@ const aSearch = (shape: Shape): Search => {
           }),
         ]
       : [],
+    aim: shape.aim ?? null,
     briefed: () => shape.asking?.briefed ?? false,
     agentProposedFor: () => false,
   });
@@ -92,6 +97,7 @@ const progressOf = (
     partial<ConfigPullRequestRepository>({
       forCandidate: async () => pullRequest,
     }),
+    partial<CanaryRepository>({ ofPullRequest: async () => [] }),
     partial<ClockPort>({}),
     partial<TransactionPort>({}),
   ).progress(ASK);
@@ -152,6 +158,7 @@ describe('where a station search request is', () => {
           pullRequest: {
             state: 'open',
             url: each?.url?.value ?? null,
+            canary: null,
           },
         });
       }
@@ -174,6 +181,7 @@ describe('where a station search request is', () => {
           path: 'teams/core/delivery.tf',
           mergedAt: later(9),
           revert: null,
+          canary: null,
         },
       });
       expect(await progressOf(picked, merged.reverted(revert))).toMatchObject({
@@ -200,12 +208,24 @@ describe('where a station search request is', () => {
           state: 'closed',
           url: URL,
           reason: `A person closed the config pull request ${URL} without merging it.`,
+          canary: null,
         },
       });
       expect(await progressOf(picked, stale)).toMatchObject({
         pullRequest: {
           state: 'closed',
           reason: `The config of the station changed while the config pull request ${URL} was open, so Spotlight closed it.`,
+        },
+      });
+      expect(
+        await progressOf(
+          picked,
+          opened().closeAfterCanary(later(9)).closed(later(10)),
+        ),
+      ).toMatchObject({
+        pullRequest: {
+          state: 'closed',
+          reason: `The canary of the config pull request ${URL} did worse than the live config on the station's own tasks, so Spotlight closed it.`,
         },
       });
       expect(await progressOf(picked, pullRequest(false))).toMatchObject({
@@ -233,6 +253,7 @@ describe('where a station search request is', () => {
       state: 'ended',
       reason:
         'Spotlight did not replay the candidate: the search reached its ceiling first.',
+      waitsFor: 'team',
     });
   });
 
@@ -248,11 +269,58 @@ describe('where a station search request is', () => {
       state: 'ended',
       reason:
         'No candidate did better than the live config on the held-out tasks.',
+      waitsFor: 'team',
     });
     expect(await progressOf([aSearch({ stopReason: 'seed-failed' })])).toEqual({
       state: 'ended',
       reason: 'The replay of the live config failed.',
+      waitsFor: 'team',
     });
+  });
+
+  it('sends a pattern on to a canary, with what the seed’s replays showed, when replay cannot prove a fix for it', async () => {
+    const aim = PatternAim.of({
+      code: 'code',
+      shows: 'The run calls bash, and the call fails',
+      gate: 'yes',
+      tasks: [TaskId.of('task_1'), TaskId.of('task_2')],
+      runs: [],
+    }).reproducedAs({
+      tasks: 2,
+      shown: 1,
+      scored: 4,
+      otherShown: 2,
+      otherScored: 40,
+    });
+
+    expect(
+      await progressOf([aSearch({ stopReason: 'not-replay-provable', aim })]),
+    ).toEqual({
+      state: 'ended',
+      reason:
+        'A replay cannot prove a fix for this pattern. The live config’s replays showed the pattern in 1 of 4 replays of 2 of its tasks, and in 2 of 40 replays of the other tasks. It hits runs at random rather than recurring on its own tasks, so it waits for a canary on live tasks.',
+      waitsFor: 'canary',
+    });
+  });
+
+  it('leaves a pattern to the team when no seed replay of its tasks could be scored', async () => {
+    const aim = PatternAim.of({
+      code: 'code',
+      shows: 'The run calls bash, and the call fails',
+      gate: 'yes',
+      tasks: [TaskId.of('task_1')],
+      runs: [],
+    }).reproducedAs({
+      tasks: 0,
+      shown: 0,
+      scored: 0,
+      otherShown: 0,
+      otherScored: 12,
+    });
+
+    expect(
+      await progressOf([aSearch({ stopReason: 'not-replay-provable', aim })]),
+    ).toMatchObject({ state: 'ended', waitsFor: 'team' });
   });
 
   it('says an ask ended without a change because the agent proposed nothing for it, or never took it up', async () => {
@@ -267,6 +335,7 @@ describe('where a station search request is', () => {
       state: 'ended',
       reason:
         'The search agent proposed no change to the config after it was asked, so Spotlight replayed nothing for it.',
+      waitsFor: 'team',
     });
     expect(
       await progressOf([aSearch({ ...declined, asking: { briefed: false } })]),
@@ -274,6 +343,7 @@ describe('where a station search request is', () => {
       state: 'ended',
       reason:
         'The search agent never took it up: the search reached its ceiling first.',
+      waitsFor: 'team',
     });
   });
 
@@ -316,6 +386,7 @@ describe('withdrawing station search requests', () => {
         },
       }),
       partial<ConfigPullRequestRepository>({}),
+      partial<CanaryRepository>({}),
       {
         now: () => new Date('2026-12-03T05:00:00.000Z'),
         sleep: async () => {},
