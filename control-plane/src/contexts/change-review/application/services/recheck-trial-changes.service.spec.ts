@@ -1,10 +1,13 @@
 import { RecheckTrialChanges } from '@change-review/application/services/recheck-trial-changes.service';
-import { StackCheck } from '@change-review/domain/aggregates/stack-check.aggregate';
+import {
+  StackCheck,
+  type StackCheckStage,
+} from '@change-review/domain/aggregates/stack-check.aggregate';
 import type { StackCheckRepository } from '@change-review/domain/repositories/stack-check.repository';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
 import { RepositoryStack } from '@change-review/domain/value-objects/repository-stack.vo';
-import { RunnerClaim } from '@change-review/domain/value-objects/runner-claim.vo';
+import { RunnerAssignment } from '@change-review/domain/value-objects/runner-assignment.vo';
 import { StackCheckId } from '@change-review/domain/value-objects/stack-check-id.vo';
 import type { StackCheckStatus } from '@change-review/domain/value-objects/stack-check.vo';
 import {
@@ -23,6 +26,41 @@ const NOW = new Date('2026-10-03T10:00:00Z');
 
 const RUN = RunId.of('replay-1');
 
+const HISTORY = { attempts: 0, provisioning: Provisioning.none() };
+
+const stageOf = (
+  status: Exclude<StackCheckStatus, 'redrafting'>,
+): StackCheckStage => {
+  switch (status) {
+    case 'waiting':
+      return { kind: status, assignment: RunnerAssignment.none() };
+    case 'checked':
+      return {
+        kind: status,
+        outcome: {
+          status,
+          skip: null,
+          whole: { step: WHOLE_STEP, passed: true, output: '', durationMs: 1 },
+          layers: [],
+          checkedAt: NOW,
+        },
+        history: HISTORY,
+      };
+    case 'skipped':
+      return {
+        kind: status,
+        outcome: {
+          status,
+          skip: queueTimeout(),
+          whole: null,
+          layers: [],
+          checkedAt: NOW,
+        },
+        history: HISTORY,
+      };
+  }
+};
+
 const checkOf = (
   id: string,
   status: Exclude<StackCheckStatus, 'redrafting'>,
@@ -37,26 +75,10 @@ const checkOf = (
     workspaceId: WorkspaceId.of('ws-1'),
     request: CheckRequest.of('npm test', null),
     stack: RepositoryStack.of({ repository: null, startedAt: NOW }),
-    status,
+    stage: stageOf(status),
     entries: [],
     redraftCount: 0,
-    outcome:
-      status === 'waiting'
-        ? null
-        : {
-            status: status === 'checked' ? 'checked' : 'skipped',
-            skip: status === 'checked' ? null : queueTimeout(),
-            whole:
-              status === 'checked'
-                ? { step: WHOLE_STEP, passed: true, output: '', durationMs: 1 }
-                : null,
-            layers: [],
-            checkedAt: NOW,
-          },
-    claim: RunnerClaim.none(),
     waitingSince: NOW,
-    reservation: null,
-    provisioning: Provisioning.none(),
     version: 0,
   });
 

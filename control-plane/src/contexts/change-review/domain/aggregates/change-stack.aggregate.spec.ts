@@ -28,7 +28,6 @@ import {
 } from '@change-review/domain/value-objects/stack-ids';
 import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
 import { StackProblem } from '@change-review/domain/value-objects/stack-problem.vo';
-import { StackProgress } from '@change-review/domain/value-objects/stack-progress.vo';
 import { optionalItems } from '@change-review/testing/optional-items.fake-spec';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { ModelUsage } from '@shared-kernel/domain/value-objects/model-usage.vo';
@@ -887,6 +886,14 @@ describe('ChangeStack read back from what was stored', () => {
       LATER,
     );
 
+  const readyStage = () => {
+    const { stage } = ready();
+    if (stage.kind !== 'ready') {
+      throw new Error('expected a ready stack');
+    }
+    return stage;
+  };
+
   const stored = (over: Partial<Parameters<typeof ChangeStack.rehydrate>[0]>) =>
     ChangeStack.rehydrate({
       id: ChangeStackId.of('stack-1'),
@@ -900,14 +907,12 @@ describe('ChangeStack read back from what was stored', () => {
       base: null,
       diff: DIFF,
       facts: StackFacts.of({ hunks: [], links: [], imports: [] }),
-      cohorts: ready().cohorts,
-      progress: ready().progress,
+      stage: readyStage(),
+      startedAt: ready().startedAt,
       job: ready().job,
       usage: ModelUsage.none(),
       request: ready().request,
-      redrafting: false,
       previous: null,
-      removed: [],
       problems: [],
       version: 1,
       ...over,
@@ -920,9 +925,12 @@ describe('ChangeStack read back from what was stored', () => {
   it('is refused when stored revised against no previous stack', () => {
     expect(() =>
       stored({
-        removed: [
-          { previous: LayerId.of('c1.l1'), cohort: 'Old', title: 'Gone' },
-        ],
+        stage: {
+          ...readyStage(),
+          removed: [
+            { previous: LayerId.of('c1.l1'), cohort: 'Old', title: 'Gone' },
+          ],
+        },
       }),
     ).toThrow(InconsistentStateError);
   });
@@ -949,10 +957,12 @@ describe('ChangeStack read back from what was stored', () => {
     }
     const withoutUI = [{ ...cohort, layers: cohort.layers.slice(0, 2) }];
 
-    expect(() => stored({ cohorts: withoutUI })).toThrow(
-      InconsistentStateError,
-    );
-    expect(() => stored({ cohorts: withoutUI })).toThrow('leaves h3 out');
+    expect(() =>
+      stored({ stage: { ...readyStage(), cohorts: withoutUI } }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      stored({ stage: { ...readyStage(), cohorts: withoutUI } }),
+    ).toThrow('leaves h3 out');
 
     const twice = [
       {
@@ -961,33 +971,15 @@ describe('ChangeStack read back from what was stored', () => {
       },
     ];
 
-    expect(() => stored({ cohorts: twice })).toThrow('assigns h1 2 times');
+    expect(() =>
+      stored({ stage: { ...readyStage(), cohorts: twice } }),
+    ).toThrow('assigns h1 2 times');
   });
 
-  it('rejects a stack that is ready with nothing assigned, or failed without saying why', () => {
-    expect(() => stored({ cohorts: [] })).toThrow(
+  it('rejects a stack that is ready with nothing assigned', () => {
+    expect(() => stored({ stage: { ...readyStage(), cohorts: [] } })).toThrow(
       'is ready, yet assigns nothing',
     );
-
-    expect(() =>
-      stored({
-        cohorts: [],
-        progress: StackProgress.rehydrate({
-          state: 'failed',
-          failure: null,
-          startedAt: NOW,
-          completedAt: LATER,
-        }),
-      }),
-    ).toThrow('has a failure that does not match its state');
-  });
-
-  it('rejects a stack that is still generating, yet has cohorts', () => {
-    expect(() =>
-      stored({
-        progress: StackProgress.generating(NOW),
-      }),
-    ).toThrow('is still generating, yet already has cohorts');
   });
 
   describe('questions', () => {

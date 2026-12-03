@@ -9,11 +9,6 @@ import { NoStackOwnerError } from '@change-review/domain/exceptions/no-stack-own
 import { NoStackWithoutCheckoutsError } from '@change-review/domain/exceptions/no-stack-without-checkouts.error';
 import { UnknownQuestionError } from '@change-review/domain/exceptions/unknown-question.error';
 import {
-  CHANGE_STACK_REDRAFT_LIFECYCLE,
-  type ChangeStackRedraftEvent,
-  type ChangeStackRedraftState,
-} from '@change-review/domain/lifecycles/change-stack-redraft.lifecycle';
-import {
   CHANGE_STACK_LIFECYCLE,
   type ChangeStackState,
 } from '@change-review/domain/lifecycles/change-stack.lifecycle';
@@ -58,10 +53,9 @@ import type {
 } from '@change-review/domain/value-objects/stack-ids';
 import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
 import type { StackProblem } from '@change-review/domain/value-objects/stack-problem.vo';
-import {
-  type ProducedStackFailure,
-  type StackFailure,
-  StackProgress,
+import type {
+  ProducedStackFailure,
+  StackFailure,
 } from '@change-review/domain/value-objects/stack-progress.vo';
 import {
   type StackVisibility,
@@ -70,6 +64,7 @@ import {
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { HasPendingJob } from '@shared-kernel/domain/has-pending-job';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import {
   type ModelCall,
   ModelUsage,
@@ -128,22 +123,30 @@ const pushedOutsideTask = (
   owner: { readonly taskId: TaskId | null },
 ): boolean => origin.kind === 'push' && !owner.taskId;
 
-const assertComplete = (
-  progress: StackProgress,
-  diff: Diff,
-  cohorts: readonly StackCohort[],
-): void => {
+export type ChangeStackStage = StateOf<
+  ChangeStackState,
+  {
+    generating: object;
+    ready: {
+      completedAt: Date;
+      redrafting: boolean;
+      cohorts: readonly StackCohort[];
+      removed: readonly RemovedLayer[];
+    };
+    failed: { completedAt: Date; failure: StackFailure };
+  }
+>;
+
+const assertComplete = (stage: ChangeStackStage, diff: Diff): void => {
   const wrong = (problem: string): never => {
     throw new InconsistentStateError('change stack', problem);
   };
 
-  if (progress.state === 'generating' && cohorts.length > 0) {
-    wrong('is still generating, yet already has cohorts');
-  }
-
-  if (progress.state !== 'ready') {
+  if (stage.kind !== 'ready') {
     return;
   }
+
+  const { cohorts } = stage;
 
   if (cohorts.length === 0) {
     wrong('is ready, yet assigns nothing');
@@ -195,14 +198,12 @@ export class ChangeStack
     readonly base: CommitSha | null,
     readonly diff: Diff,
     readonly facts: StackFacts,
-    readonly cohorts: readonly StackCohort[],
-    readonly progress: StackProgress,
+    readonly stage: ChangeStackStage,
+    readonly startedAt: Date,
     readonly job: PendingJob,
     readonly request: CheckRequest | null,
-    readonly redrafting: boolean,
     readonly usage: ModelUsage,
     readonly previous: ChangeStackId | null,
-    readonly removed: readonly RemovedLayer[],
     readonly problems: readonly StackProblem[],
     readonly version: number,
   ) {
@@ -267,14 +268,12 @@ export class ChangeStack
         : null,
       input.diff,
       input.facts,
-      [],
-      StackProgress.generating(input.now),
+      { kind: 'generating' },
+      input.now,
       PendingJob.fresh(),
       input.request,
-      false,
       ModelUsage.none(),
       previous?.id ?? null,
-      [],
       [],
       0,
     );
@@ -292,23 +291,24 @@ export class ChangeStack
     base: CommitSha | null;
     diff: Diff;
     facts: StackFacts;
-    cohorts: readonly StackCohort[];
-    progress: StackProgress;
+    stage: ChangeStackStage;
+    startedAt: Date;
     job: PendingJob;
     request: CheckRequest | null;
-    redrafting: boolean;
     usage: ModelUsage;
     previous: ChangeStackId | null;
-    removed: readonly RemovedLayer[];
     problems: readonly StackProblem[];
     version: number;
   }): ChangeStack {
-    assertComplete(input.progress, input.diff, input.cohorts);
+    assertComplete(input.stage, input.diff);
     assertOneOwner('change stack', input);
     if (pushedOutsideTask(input.origin, input)) {
       throw new InconsistentStateError('change stack', PUSHED_OUTSIDE_TASK);
     }
-    assertRevisedOnlyWithPrevious(input);
+    assertRevisedOnlyWithPrevious({
+      previous: input.previous,
+      ...ChangeStack.layoutOf(input.stage),
+    });
 
     return new ChangeStack(
       input.id,
@@ -322,14 +322,12 @@ export class ChangeStack
       input.base,
       input.diff,
       input.facts,
-      input.cohorts,
-      input.progress,
+      input.stage,
+      input.startedAt,
       input.job,
       input.request,
-      input.redrafting,
       input.usage,
       input.previous,
-      input.removed,
       input.problems,
       input.version,
     );
@@ -344,19 +342,27 @@ export class ChangeStack
   }
 
   get state(): ChangeStackState {
-    return this.progress.state;
+    return this.stage.kind;
+  }
+
+  get cohorts(): readonly StackCohort[] {
+    return ChangeStack.layoutOf(this.stage).cohorts;
+  }
+
+  get removed(): readonly RemovedLayer[] {
+    return ChangeStack.layoutOf(this.stage).removed;
   }
 
   get failure(): StackFailure | null {
-    return this.progress.failure;
-  }
-
-  get startedAt(): Date {
-    return this.progress.startedAt;
+    return this.stage.kind === 'failed' ? this.stage.failure : null;
   }
 
   get completedAt(): Date | null {
-    return this.progress.completedAt;
+    return this.stage.kind === 'generating' ? null : this.stage.completedAt;
+  }
+
+  get redrafting(): boolean {
+    return this.stage.kind === 'ready' && this.stage.redrafting;
   }
 
   get needsModel(): boolean {
@@ -421,10 +427,11 @@ export class ChangeStack
   }
 
   requestRedraft(): ChangeStack {
-    return this.state === 'ready' &&
-      CHANGE_STACK_REDRAFT_LIFECYCLE.can('request', this.redraft)
+    const { stage } = this;
+
+    return stage.kind === 'ready' && !stage.redrafting
       ? this.with({
-          redrafting: this.redraftingAfter('request'),
+          stage: { ...stage, redrafting: true },
           job: PendingJob.fresh(),
         })
       : this;
@@ -553,7 +560,11 @@ export class ChangeStack
     now: Date,
     options: Drafting = {},
   ): ChangeStack {
-    CHANGE_STACK_REDRAFT_LIFECYCLE.next('finish', this.redraft);
+    const { stage } = this;
+
+    if (stage.kind !== 'ready' || !stage.redrafting) {
+      throw InvalidChangeStackError.because('is not being redrafted');
+    }
 
     const previous = this.previousStack(options.previous);
     const ready = StackProposal.accepted({
@@ -565,11 +576,14 @@ export class ChangeStack
     });
 
     const redrafted = this.with({
-      cohorts: ready,
-      removed: previous ? PreviousStack.removedFrom(previous, ready) : [],
-      progress: this.progress.ready('redraft', now),
+      stage: {
+        kind: CHANGE_STACK_LIFECYCLE.next('redraft', stage.kind),
+        completedAt: now,
+        redrafting: false,
+        cohorts: ready,
+        removed: previous ? PreviousStack.removedFrom(previous, ready) : [],
+      },
       job: PendingJob.fresh(),
-      redrafting: this.redraftingAfter('finish'),
       problems: [],
     });
 
@@ -579,12 +593,14 @@ export class ChangeStack
   }
 
   stopRedrafting(): ChangeStack {
-    if (!CHANGE_STACK_REDRAFT_LIFECYCLE.can('stop', this.redraft)) {
+    const { stage } = this;
+
+    if (stage.kind !== 'ready' || !stage.redrafting) {
       return this;
     }
 
     const ended = this.with({
-      redrafting: this.redraftingAfter('stop'),
+      stage: { ...stage, redrafting: false },
       job: PendingJob.fresh(),
       problems: [],
     });
@@ -608,9 +624,13 @@ export class ChangeStack
     });
 
     const completed = this.with({
-      cohorts: ready,
-      removed: previous ? PreviousStack.removedFrom(previous, ready) : [],
-      progress: this.progress.ready('propose', now),
+      stage: {
+        kind: CHANGE_STACK_LIFECYCLE.next('propose', this.state),
+        completedAt: now,
+        redrafting: false,
+        cohorts: ready,
+        removed: previous ? PreviousStack.removedFrom(previous, ready) : [],
+      },
       job: PendingJob.fresh(),
       problems: [],
     });
@@ -700,7 +720,11 @@ export class ChangeStack
 
   private fail(failure: ProducedStackFailure, now: Date): ChangeStack {
     const failed = this.with({
-      progress: this.progress.failed(failure, now),
+      stage: {
+        kind: CHANGE_STACK_LIFECYCLE.next('fail', this.state),
+        completedAt: now,
+        failure,
+      },
       job: PendingJob.fresh(),
       problems: [],
     });
@@ -710,27 +734,23 @@ export class ChangeStack
     return failed;
   }
 
+  private static layoutOf(stage: ChangeStackStage): {
+    readonly cohorts: readonly StackCohort[];
+    readonly removed: readonly RemovedLayer[];
+  } {
+    return stage.kind === 'ready'
+      ? { cohorts: stage.cohorts, removed: stage.removed }
+      : { cohorts: [], removed: [] };
+  }
+
   private assertProposable(): void {
     CHANGE_STACK_LIFECYCLE.next('propose', this.state);
   }
 
-  private get redraft(): ChangeStackRedraftState {
-    return this.redrafting ? 'redrafting' : 'idle';
-  }
-
-  private redraftingAfter(event: ChangeStackRedraftEvent): boolean {
-    return (
-      CHANGE_STACK_REDRAFT_LIFECYCLE.next(event, this.redraft) === 'redrafting'
-    );
-  }
-
   private with(change: {
-    cohorts?: readonly StackCohort[];
-    progress?: StackProgress;
+    stage?: ChangeStackStage;
     job?: PendingJob;
-    redrafting?: boolean;
     usage?: ModelUsage;
-    removed?: readonly RemovedLayer[];
     problems?: readonly StackProblem[];
   }): ChangeStack {
     const next = new ChangeStack(
@@ -745,14 +765,12 @@ export class ChangeStack
       this.base,
       this.diff,
       this.facts,
-      change.cohorts ?? this.cohorts,
-      change.progress ?? this.progress,
+      change.stage ?? this.stage,
+      this.startedAt,
       change.job ?? this.job,
       this.request,
-      change.redrafting ?? this.redrafting,
       change.usage ?? this.usage,
       this.previous,
-      change.removed ?? this.removed,
       change.problems ?? this.problems,
       this.version,
     );

@@ -318,12 +318,8 @@ describe('DeliverReviews', () => {
       verdict: 'comment',
       body: 'Again',
       comments: review.comments,
-      state: 'submitted',
-      githubId: null,
-      verdictOnGitHub: null,
+      stage: { kind: 'submitted' },
       submittedAt: NOW,
-      postedAt: null,
-      failure: null,
       version: 0,
     });
     const delivered = delivering({

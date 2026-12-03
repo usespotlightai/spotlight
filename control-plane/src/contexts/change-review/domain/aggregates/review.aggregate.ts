@@ -19,6 +19,7 @@ import type { ReviewCommentId } from '@change-review/domain/value-objects/review
 import type { ReviewId } from '@change-review/domain/value-objects/review-id.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -43,6 +44,20 @@ export const isListedReview = (state: ReviewState): boolean =>
 const hasContent = (verdict: ReviewVerdict, body: string, comments: number) =>
   verdict === 'approve' || body.length > 0 || comments > 0;
 
+export type ReviewStage = StateOf<
+  ReviewState,
+  {
+    submitted: object;
+    posted: {
+      githubId: number;
+      verdictOnGitHub: ReviewVerdict;
+      postedAt: Date;
+    };
+    failed: { failure: DeliveryFailure };
+    discarded: object;
+  }
+>;
+
 export interface SubmittedReview {
   readonly review: Review;
   readonly claimed: readonly ReviewComment[];
@@ -58,12 +73,8 @@ export class Review extends EventRecorder {
     readonly verdict: ReviewVerdict,
     readonly body: string,
     readonly comments: readonly ReviewCommentId[],
-    readonly state: ReviewState,
-    readonly githubId: number | null,
-    readonly verdictOnGitHub: ReviewVerdict | null,
+    readonly stage: ReviewStage,
     readonly submittedAt: Date,
-    readonly postedAt: Date | null,
-    readonly failure: DeliveryFailure | null,
     readonly version: number,
   ) {
     super();
@@ -126,12 +137,8 @@ export class Review extends EventRecorder {
       verdict,
       body,
       drafts.map((draft) => draft.id),
-      'submitted',
-      null,
-      null,
+      { kind: 'submitted' },
       input.now,
-      null,
-      null,
       0,
     );
 
@@ -159,12 +166,8 @@ export class Review extends EventRecorder {
     verdict: ReviewVerdict;
     body: string;
     comments: readonly ReviewCommentId[];
-    state: ReviewState;
-    githubId: number | null;
-    verdictOnGitHub: ReviewVerdict | null;
+    stage: ReviewStage;
     submittedAt: Date;
-    postedAt: Date | null;
-    failure: DeliveryFailure | null;
     version: number;
   }): Review {
     if (!input.author.inSpotlight) {
@@ -174,26 +177,13 @@ export class Review extends EventRecorder {
       );
     }
 
-    if ((input.state === 'posted') !== (input.githubId !== null)) {
-      throw new InconsistentStateError(
-        'review',
-        'is posted without a number on GitHub, or numbered without being posted',
-      );
-    }
     if (
-      (input.state === 'posted') !== (input.verdictOnGitHub !== null) ||
-      (input.verdictOnGitHub !== null &&
-        !Review.takesOnGitHub(input.verdict, input.verdictOnGitHub))
+      input.stage.kind === 'posted' &&
+      !Review.takesOnGitHub(input.verdict, input.stage.verdictOnGitHub)
     ) {
       throw new InconsistentStateError(
         'review',
         'is posted without the verdict GitHub took, or GitHub took a verdict it cannot take',
-      );
-    }
-    if ((input.state === 'failed') !== (input.failure !== null)) {
-      throw new InconsistentStateError(
-        'review',
-        'failed to reach GitHub without a reason, or has a reason while it did not fail',
       );
     }
 
@@ -206,14 +196,30 @@ export class Review extends EventRecorder {
       input.verdict,
       input.body,
       input.comments,
-      input.state,
-      input.githubId,
-      input.verdictOnGitHub,
+      input.stage,
       input.submittedAt,
-      input.postedAt,
-      input.failure,
       input.version,
     );
+  }
+
+  get state(): ReviewState {
+    return this.stage.kind;
+  }
+
+  get githubId(): number | null {
+    return this.stage.kind === 'posted' ? this.stage.githubId : null;
+  }
+
+  get verdictOnGitHub(): ReviewVerdict | null {
+    return this.stage.kind === 'posted' ? this.stage.verdictOnGitHub : null;
+  }
+
+  get postedAt(): Date | null {
+    return this.stage.kind === 'posted' ? this.stage.postedAt : null;
+  }
+
+  get failure(): DeliveryFailure | null {
+    return this.stage.kind === 'failed' ? this.stage.failure : null;
   }
 
   postingPlan(comments: readonly (ReviewComment | null)[]): ReviewPostingPlan {
@@ -241,7 +247,7 @@ export class Review extends EventRecorder {
     onLinesOnGitHub: readonly (OnGitHub | null)[];
     now: Date;
   }): Review {
-    const state = REVIEW_LIFECYCLE.next(
+    const kind = REVIEW_LIFECYCLE.next(
       'post',
       this.state,
       () => new InvalidReviewError('is already posted to GitHub'),
@@ -254,8 +260,11 @@ export class Review extends EventRecorder {
     }
 
     const plan = this.postingPlan(input.comments);
-    const posted = this.with(state, input.githubId, input.now, null, {
+    const posted = this.with({
+      kind,
+      githubId: input.githubId,
       verdictOnGitHub: input.verdictOnGitHub,
+      postedAt: input.now,
     });
 
     posted.record(new ReviewPosted(this.id, this.workspaceId, this.taskId));
@@ -276,7 +285,7 @@ export class Review extends EventRecorder {
   }
 
   discard(comments: readonly (ReviewComment | null)[]): Review {
-    const state = REVIEW_LIFECYCLE.next(
+    const kind = REVIEW_LIFECYCLE.next(
       'discard',
       this.state,
       () => new InvalidReviewError('cannot be discarded after it is posted'),
@@ -286,7 +295,7 @@ export class Review extends EventRecorder {
       throw new InvalidReviewError('can only be discarded when it is empty');
     }
 
-    const discarded = this.with(state, null, null, null);
+    const discarded = this.with({ kind });
 
     discarded.returnCommentsToDraft();
 
@@ -298,12 +307,10 @@ export class Review extends EventRecorder {
       return this;
     }
 
-    const failed = this.with(
-      REVIEW_LIFECYCLE.next('fail', this.state),
-      null,
-      null,
+    const failed = this.with({
+      kind: REVIEW_LIFECYCLE.next('fail', this.state),
       failure,
-    );
+    });
 
     failed.returnCommentsToDraft();
 
@@ -316,15 +323,7 @@ export class Review extends EventRecorder {
     }
   }
 
-  private with(
-    state: ReviewState,
-    githubId: number | null,
-    postedAt: Date | null,
-    failure: DeliveryFailure | null,
-    onGitHub: { verdictOnGitHub: ReviewVerdict | null } = {
-      verdictOnGitHub: null,
-    },
-  ): Review {
+  private with(stage: ReviewStage): Review {
     const next = new Review(
       this.id,
       this.workspaceId,
@@ -334,12 +333,8 @@ export class Review extends EventRecorder {
       this.verdict,
       this.body,
       this.comments,
-      state,
-      githubId,
-      onGitHub.verdictOnGitHub,
+      stage,
       this.submittedAt,
-      postedAt,
-      failure,
       this.version,
     );
 

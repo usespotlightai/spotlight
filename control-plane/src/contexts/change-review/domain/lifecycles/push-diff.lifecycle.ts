@@ -25,5 +25,3 @@ export const PUSH_DIFF_LIFECYCLE = lifecycle(
   ({ event, from }) =>
     new PushDiffStateConflictError(`cannot ${event} while ${from}`),
 );
-
-export type PushDiffEvent = keyof typeof PUSH_DIFF_LIFECYCLE.transitions;

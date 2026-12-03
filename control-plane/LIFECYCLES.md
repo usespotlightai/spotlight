@@ -17,44 +17,18 @@ stateDiagram-v2
   failed --> [*]
 ```
 
-## change-review: change stack redraft
-
-`CHANGE_STACK_REDRAFT_LIFECYCLE` in `src/contexts/change-review/domain/lifecycles/change-stack-redraft.lifecycle.ts`. Terminal: none.
-
-```mermaid
-stateDiagram-v2
-  [*] --> idle
-  idle --> redrafting: request
-  redrafting --> idle: finish
-  redrafting --> idle: stop
-```
-
 ## change-review: change stack
 
-`CHANGE_STACK_LIFECYCLE` in `src/contexts/change-review/domain/lifecycles/change-stack.lifecycle.ts`. Terminal: `ready`.
+`CHANGE_STACK_LIFECYCLE` in `src/contexts/change-review/domain/lifecycles/change-stack.lifecycle.ts`. Terminal: `ready`, `failed`.
 
 ```mermaid
 stateDiagram-v2
   [*] --> generating
   generating --> ready: propose
   generating --> failed: fail
-  generating --> ready: redraft
   ready --> ready: redraft
-  failed --> ready: redraft
   ready --> [*]
-```
-
-## change-review: decision set
-
-`DECISION_SET_LIFECYCLE` in `src/contexts/change-review/domain/lifecycles/decision-set.lifecycle.ts`. Terminal: `merged`.
-
-```mermaid
-stateDiagram-v2
-  [*] --> proposed
-  proposed --> proposed: record
-  proposed --> merged: merge
-  merged --> merged: merge
-  merged --> [*]
+  failed --> [*]
 ```
 
 ## change-review: push diff
