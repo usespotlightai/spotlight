@@ -28,7 +28,7 @@ export class CancelSearch {
   }
 
   async leftOver(search: Search, replays: readonly Replay[]): Promise<void> {
-    if (search.isActive) {
+    if (search.runsReplays) {
       return;
     }
 

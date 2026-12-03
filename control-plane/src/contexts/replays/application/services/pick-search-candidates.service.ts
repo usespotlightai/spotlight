@@ -18,8 +18,10 @@ import type { ReplaySetRepository } from '@replays/domain/repositories/replay-se
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
+import { provenAimOf } from '@replays/domain/services/pattern-gate';
 import {
   canaryPickOf,
+  keptForGateOf,
   patternPickOf,
 } from '@replays/domain/services/pattern-picks';
 import {
@@ -34,16 +36,31 @@ import type {
   ControlSizing,
 } from '@replays/domain/value-objects/candidate-proof';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import {
+  DEFAULT_GATE_TASKS,
+  DEFAULT_GATE_WAIT_DAYS,
+} from '@replays/domain/value-objects/search-gate.vo';
+import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import { DEFAULT_CATASTROPHE_MARGIN } from '@replays/domain/value-objects/search-policy.vo';
 import type { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 
-export class PickSearchCandidates {
+// Declines from before an undecided gate (a) was told apart are few, and only need a look now and then.
+const RECONSIDER_EVERY_MS = 60 * 60 * 1000;
+
+export class PickSearchCandidates implements PendingJobsPort {
+  readonly name = 'PickSearchCandidates';
+
+  #reconsideredAt: Date | null = null;
+
   constructor(
     private readonly searches: SearchRepository,
     private readonly replays: ReplayRepository,
@@ -58,16 +75,62 @@ export class PickSearchCandidates {
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
+    private readonly logger: LoggerPort,
   ) {}
 
   async searchEnded(event: SearchEnded): Promise<void> {
-    if (event.state !== 'finished') {
+    if (event.state === 'finished') {
+      await this.pickFor(event.searchId, false);
+    }
+  }
+
+  gateSettled(searchId: SearchId): Promise<void> {
+    return this.pickFor(searchId, false);
+  }
+
+  // Declines made before an undecided gate (a) was told from a failed one: those with candidates to keep reopen their gate.
+  async processDue(): Promise<void> {
+    const now = this.clock.now();
+
+    if (
+      this.#reconsideredAt &&
+      now.getTime() - this.#reconsideredAt.getTime() < RECONSIDER_EVERY_MS
+    ) {
       return;
     }
 
-    const seen = await this.searches.find(event.searchId);
+    this.#reconsideredAt = now;
+    await this.reconsiderNow();
+  }
 
-    if (!seen?.awaitsPick) {
+  async reconsiderNow(): Promise<void> {
+    for (const search of await this.searches.unprovenDeclines()) {
+      try {
+        await this.pickFor(search.id, true);
+      } catch (error) {
+        this.logger.warn(
+          { err: error, searchId: search.id.value },
+          'A search that declined its candidates as not proven could not be looked at again. Spotlight tries again later.',
+        );
+      }
+    }
+  }
+
+  // reconsidering: a finished pattern search that declined its candidates as not proven, before gate (a) told an undecided gate from a failed one.
+  private async pickFor(
+    searchId: SearchId,
+    reconsidering: boolean,
+  ): Promise<void> {
+    const picks = (search: Search | null): search is Search =>
+      search !== null &&
+      (reconsidering
+        ? search.gate === null &&
+          search.pick?.outcome === 'declined' &&
+          search.pick.reason === 'pattern-not-proven'
+        : search.awaitsPick);
+    const seen = await this.searches.find(searchId);
+
+    if (!picks(seen)) {
       return;
     }
 
@@ -107,11 +170,12 @@ export class PickSearchCandidates {
     }
 
     const { sizing, measured } = await this.sizingOf(seen);
+    const gateTerms = await this.gateTermsOf(seen);
 
     await this.transaction.inTransaction(async () => {
-      const search = await this.searches.locked(event.searchId);
+      const search = await this.searches.locked(searchId);
 
-      if (!search?.awaitsPick) {
+      if (!picks(search)) {
         return;
       }
 
@@ -156,8 +220,64 @@ export class PickSearchCandidates {
                 constraints,
               );
 
-      await this.searches.save(search.picked({ ...pick, proofs }));
+      const kept =
+        gated &&
+        search.aim !== null &&
+        !search.gateShort &&
+        search.gate?.isReopened !== true &&
+        pick.outcome === 'declined' &&
+        pick.reason === 'inconclusive'
+          ? keptForGateOf(
+              scores,
+              gated.screens,
+              standard.threshold,
+              constraints,
+            )
+          : [];
+      const best = firstOf(kept);
+
+      // Gate (a) could not be decided: the candidates wait for new tasks to gate them on, or, for a pattern too rare to wait for, the best goes to a canary.
+      const waits =
+        search.aim !== null &&
+        !provenAimOf(search.aim, gateTerms).provesOnCanary;
+
+      if (best && waits) {
+        await this.searches.save(
+          search.gateReopened(gateTerms, kept, this.clock.now()),
+        );
+        return;
+      }
+      if (reconsidering) {
+        return;
+      }
+
+      const forCanary =
+        best && !constraints.pullRequestOpen
+          ? ({
+              outcome: 'picked',
+              candidateId: best,
+              forCanary: true,
+            } as const)
+          : null;
+
+      await this.searches.save(
+        search.picked({ ...(forCanary ?? pick), proofs }),
+      );
     });
+  }
+
+  // Gate (a) on new tasks: how many it waits for, and for how long, as the line sets them.
+  private async gateTermsOf(
+    search: Search,
+  ): Promise<{ readonly needed: number; readonly waitDays: number }> {
+    const { lineId, stationId } = search.station;
+    const policy = (await this.lines.stationSettings(lineId, stationId))
+      ?.search;
+
+    return {
+      needed: policy?.gateTasks ?? DEFAULT_GATE_TASKS,
+      waitDays: policy?.gateWaitDays ?? DEFAULT_GATE_WAIT_DAYS,
+    };
   }
 
   // Sized when the search picks: the A/A reading of the live config, the line's margin and the search's repeats.

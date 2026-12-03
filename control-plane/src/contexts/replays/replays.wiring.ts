@@ -1880,6 +1880,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       ID_GENERATOR,
       CLOCK,
       TRANSACTION,
+      LOGGER,
     ],
     useFactory: (
       searches: DrizzleSearchRepository,
@@ -1895,6 +1896,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       ids: IdGeneratorPort,
       clock: ClockPort,
       transaction: TransactionPort,
+      logger: LoggerPort,
     ) =>
       new PickSearchCandidates(
         searches,
@@ -1910,6 +1912,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         ids,
         clock,
         transaction,
+        logger,
       ),
   },
   {
@@ -1968,6 +1971,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       PurgeOrphanedReplayRunDecisions,
       ReadCanaries,
       CollectGateTasks,
+      PickSearchCandidates,
       LOGGER,
     ],
     useFactory: (
@@ -1985,6 +1989,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       orphans: PurgeOrphanedReplayRunDecisions,
       canaries: ReadCanaries,
       gates: CollectGateTasks,
+      picking: PickSearchCandidates,
       logger: LoggerPort,
     ) =>
       new PendingJobWorker(
@@ -2003,6 +2008,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
           orphans,
           canaries,
           gates,
+          picking,
         ],
         logger,
       ),

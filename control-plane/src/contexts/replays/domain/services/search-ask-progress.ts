@@ -94,7 +94,7 @@ const progressOf = (search: Search, name: string): SearchAskProgress => {
   const { gate } = search;
   const until = gate?.until ?? null;
 
-  if (search.isWaiting && gate && until) {
+  if (search.waitsForGateTasks && gate && until) {
     return {
       state: 'waiting',
       missing: gate.missing,

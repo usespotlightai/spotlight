@@ -15,6 +15,7 @@ import { AdvanceSearches } from '@replays/application/services/advance-searches.
 import { CanaryBaselines } from '@replays/application/services/canary-baselines.service';
 import { CollectGateTasks } from '@replays/application/services/collect-gate-tasks.service';
 import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
+import { PickSearchCandidates } from '@replays/application/services/pick-search-candidates.service';
 import type { StationBaseline } from '@replays/domain/services/canary-horizon';
 import { canary as canaryTable } from '@replays/infrastructure/persistence/drizzle/schemas/canary.schema';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -239,6 +240,8 @@ describe('a station search asked to fix a pattern', () => {
   }, 180_000);
 
   it('asks for another search of a pattern a day after a person stopped its search, since a stop is no verdict (DOP-11)', async () => {
+    await createSet(await twentyTasks());
+
     const name = `pattern-${randomUUID()}`;
     // Three of the set's tasks, so the others give its held-out split.
     const started = await startedFor(name, [], tenTasks.slice(0, 3));
@@ -558,6 +561,134 @@ describe('a station search asked to fix a pattern', () => {
 
     expect(shown?.search?.proof?.pattern.wins).toBe(6);
   }, 300_000);
+
+  it('keeps a candidate its gate tasks could not decide, waits again for new failing tasks, and picks it on them, also for a search that declined it before (DOP-13)', async () => {
+    // The pull request of the pick before is open; a person closes it.
+    await eventually(async () => {
+      await app.get(OpenConfigPullRequests).processDue();
+
+      return (
+        await db
+          .select({ state: schema.configPullRequest.state })
+          .from(schema.configPullRequest)
+          .where(eq(schema.configPullRequest.stationId, BUILD))
+      ).every((each) => each.state !== 'opening');
+    }, WITHIN);
+    await db
+      .update(schema.configPullRequest)
+      .set({ state: 'closed', open: false, closedBecause: 'by-person' })
+      .where(
+        and(
+          eq(schema.configPullRequest.stationId, BUILD),
+          eq(schema.configPullRequest.open, true),
+        ),
+      );
+
+    const twenty = await twentyTasks();
+
+    await createSet(twenty);
+
+    const patternTasks = twenty.slice(0, 10);
+    const name = `pattern-${randomUUID()}`;
+    const started = await startedFor(
+      name,
+      patternTasks.map((each) => each.taskId),
+      patternTasks,
+    );
+
+    await drained(() => ({ score: 3, cost: 0.1 }));
+
+    const agent = await leasedSearchRun(started.id, 1);
+    const block = await liveBlock();
+
+    await proposing(agent, {
+      name: 'call-bash',
+      hypothesis: 'Telling the agent the tool is Bash stops the failing call.',
+      station: { ...block, prompt: 'Build it. The shell tool is Bash.' },
+    }).expect(201);
+    await endedSearchRun(agent);
+    await eventually(async () => {
+      await app.get(AdvanceSearches).processDue();
+      await drained(() => ({ score: 3, cost: 0.1 }));
+      await judged();
+      return (await searchState(started.id)) === 'waiting';
+    }, WITHIN);
+
+    // Six new failing tasks, but the live config's replays show the pattern on only three: three wins and three ties cannot pass.
+    const newTasks = async (count: number, seedShows: number) => {
+      const made: Original[] = [];
+
+      for (let at = 0; at < count; at += 1) {
+        const each = await anOriginal();
+
+        made.push(each);
+        showing.live.add(each.runId);
+        if (at < seedShows) {
+          showing.tasks.add(each.taskId);
+        }
+      }
+
+      return made;
+    };
+    await newTasks(6, 3);
+    await app.get(CollectGateTasks).lookNow();
+
+    const reopened = await eventually(async () => {
+      await app.get(AdvanceSearches).processDue();
+      await drained(() => ({ score: 3, cost: 0.1 }));
+      await judged();
+      const row = await searchRow(started.id);
+
+      return (row?.gate?.keep?.length ?? 0) > 0 ? row : null;
+    }, WITHIN);
+
+    expect(reopened.state).toBe('finished');
+    expect(reopened.pick).toBeNull();
+    expect(
+      await requests().progress({
+        workspaceId: team.workspaceId.value,
+        stationId: BUILD,
+        name,
+      }),
+    ).toMatchObject({
+      state: 'waiting',
+      reason: expect.stringContaining(
+        'Waiting for 6 more failing runs',
+      ) as unknown,
+    });
+
+    await newTasks(6, 6);
+    await app.get(CollectGateTasks).lookNow();
+    await eventually(async () => {
+      await drained(() => ({ score: 3, cost: 0.1 }));
+      await judged();
+      return (await searchOf(started.id)).pick ?? null;
+    }, WITHIN);
+
+    expect((await searchOf(started.id)).pick).toMatchObject({
+      outcome: 'picked',
+      name: 'call-bash',
+    });
+    expect(
+      firstOf((await searchRow(started.id))?.pick?.proofs ?? [])?.pattern,
+    ).toMatchObject({ wins: 6, passes: true });
+
+    // A search that declined its candidate as not proven before this rule: its pick is taken back and its gate reopened.
+    await db
+      .update(schema.replaySearch)
+      .set({
+        gate: null,
+        pick: { outcome: 'declined', reason: 'pattern-not-proven' },
+      })
+      .where(eq(schema.replaySearch.id, started.id));
+    await app.get(PickSearchCandidates).reconsiderNow();
+
+    expect(await searchRow(started.id)).toMatchObject({
+      state: 'finished',
+      pick: null,
+      gate: { keep: [expect.any(String) as unknown] },
+    });
+  }, 400_000);
 
   it('proposes one change for a pattern no replay can show, replaying only the other tasks, and starts its canary once the pull request opens', async () => {
     // The pick before opens its pull request; a person closes it, since a station has one open at a time.

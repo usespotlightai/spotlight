@@ -32,6 +32,7 @@ import { ReplayStopped } from '@replays/domain/events/replay-stopped.event';
 import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import { SearchDeleted } from '@replays/domain/events/search-deleted.event';
 import { SearchEnded } from '@replays/domain/events/search-ended.event';
+import { SearchGateSettled } from '@replays/domain/events/search-gate-settled.event';
 import { SearchHoldingOutRequested } from '@replays/domain/events/search-holding-out-requested.event';
 import { SearchIterationRequested } from '@replays/domain/events/search-iteration-requested.event';
 import { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
@@ -206,6 +207,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   SearchDeleted,
   SearchEnded,
   SearchHoldingOutRequested,
+  SearchGateSettled,
   SearchIterationRequested,
   SearchStarted,
   SearchStopRequested,

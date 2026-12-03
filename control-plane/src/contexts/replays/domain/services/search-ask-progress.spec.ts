@@ -75,7 +75,7 @@ const aSearch = (shape: Shape): Search => {
     agentProposedFor: () => shape.answered ?? false,
     briefed: () => shape.briefed ?? true,
     gate: shape.gate ?? null,
-    isWaiting: shape.waiting ?? false,
+    waitsForGateTasks: shape.waiting ?? false,
     gateShort: shape.gateShort ?? false,
   });
 };

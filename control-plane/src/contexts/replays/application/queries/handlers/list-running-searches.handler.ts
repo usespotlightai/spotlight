@@ -14,7 +14,7 @@ const waitingFor = (search: Search): string | null => {
   const { gate } = search;
   const until = gate?.until ?? null;
 
-  return search.isWaiting && gate && until
+  return search.waitsForGateTasks && gate && until
     ? SearchResultWording.waitingForGateTasks(gate.missing, gate.needed, until)
     : null;
 };

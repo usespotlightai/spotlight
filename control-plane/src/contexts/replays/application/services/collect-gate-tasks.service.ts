@@ -83,13 +83,13 @@ export class CollectGateTasks implements PendingJobsPort {
 
     if (found.length > 0) {
       await this.changed(seen.id, (search) =>
-        search.isWaiting ? search.gateTasksFound(found) : search,
+        search.waitsForGateTasks ? search.gateTasksFound(found) : search,
       );
     }
 
     const fresh = await this.searches.find(seen.id);
 
-    if (fresh?.isWaiting && fresh.gate?.hasEnough) {
+    if (fresh?.waitsForGateTasks && fresh.gate?.hasEnough) {
       await this.gated(fresh);
     }
   }
@@ -165,7 +165,7 @@ export class CollectGateTasks implements PendingJobsPort {
     await this.transaction.inTransaction(async () => {
       const locked = await this.searches.locked(search.id);
       const set = await this.sets.locked(search.setId);
-      const waiting = locked?.isWaiting ? locked.gate : null;
+      const waiting = locked?.waitsForGateTasks ? locked.gate : null;
 
       if (
         !locked ||

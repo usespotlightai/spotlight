@@ -254,6 +254,7 @@ const picking = () =>
     IDS,
     clock,
     TRANSACTION,
+    QUIET,
   );
 
 const pick = (candidateId = TERSE.value) =>

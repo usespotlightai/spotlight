@@ -74,7 +74,10 @@ import {
   exists,
   gte,
   inArray,
+  isNotNull,
+  isNull,
   or,
+  sql,
   type SQL,
 } from 'drizzle-orm';
 
@@ -280,6 +283,8 @@ const gateOf = (
       candidateId: CandidateId.of(each.candidateId),
       replay: searchReplayOf(each.replay, currency),
     })),
+    closed: stored.closed ?? false,
+    keep: (stored.keep ?? []).map((each) => CandidateId.of(each)),
   });
 
 const storedGate = (gate: SearchGate | null): StoredSearchGate | null =>
@@ -297,6 +302,8 @@ const storedGate = (gate: SearchGate | null): StoredSearchGate | null =>
       candidateId: each.candidateId.value,
       replay: storedReplay(each.replay),
     })),
+    closed: gate.isClosed,
+    keep: gate.keep.map((each) => each.value),
   };
 
 const toSearch = (
@@ -474,8 +481,30 @@ export class DrizzleSearchRepository implements SearchRepository {
     return this.withIterations(eq(replaySearch.stationId, stationId.value));
   }
 
-  waiting(): Promise<readonly Search[]> {
-    return this.withIterations(eq(replaySearch.state, 'waiting'));
+  async waiting(): Promise<readonly Search[]> {
+    return (
+      await this.withIterations(
+        or(
+          eq(replaySearch.state, 'waiting'),
+          and(
+            eq(replaySearch.state, 'finished'),
+            isNull(replaySearch.pick),
+            isNotNull(replaySearch.gate),
+          ),
+        ),
+      )
+    ).filter((each) => each.waitsForGateTasks);
+  }
+
+  unprovenDeclines(): Promise<readonly Search[]> {
+    return this.withIterations(
+      and(
+        eq(replaySearch.state, 'finished'),
+        eq(replaySearch.objective, 'pattern'),
+        isNull(replaySearch.gate),
+        sql`${replaySearch.pick}->>'reason' = 'pattern-not-proven'`,
+      ),
+    );
   }
 
   ofTeam(teamId: TeamId): Promise<readonly Search[]> {

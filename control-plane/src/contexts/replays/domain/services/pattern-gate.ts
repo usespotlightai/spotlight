@@ -189,3 +189,12 @@ export const provenAimOf = (
   (aim.tasksExpectedIn(gate.waitDays) ?? Number.POSITIVE_INFINITY) < gate.needed
     ? aim.forCanary()
     : aim;
+
+// Whether its tasks could decide gate (a): even a win on every task that was not a tie would not pass, so a failed test says nothing yet.
+export const gateDecides = (
+  gate: SignTally & { readonly candidates: number },
+): boolean =>
+  signTestOf(
+    { wins: gate.wins + gate.losses, losses: 0, ties: gate.ties },
+    gate.candidates,
+  ).passes;

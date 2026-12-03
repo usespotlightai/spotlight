@@ -2744,6 +2744,106 @@ describe('a pattern search that gates on new tasks', () => {
     expect(gating.held.amount).toBe(0);
   });
 
+  it('reopens its gate once after it finished, when its tasks could not decide gate (a), and picks once the kept candidate replayed on new tasks (DOP-13)', () => {
+    const tasks = [1, 2, 3].map(gateTask);
+    const runIds = searchRunIds();
+    const ended = ['gate_seed', 'gate_one'].reduce(
+      (built, id) =>
+        built.recordReplayEndState(
+          ReplayId.of(id),
+          'finished',
+          charged(1),
+          later(2 * DAY),
+          runIds,
+          true,
+        ),
+      (() => {
+        const ids = ['gate_seed', 'gate_one'];
+
+        return waiting()
+          .gateTasksFound(tasks)
+          .gatedOn(tasks, () => ReplayId.of(ids.shift() ?? 'none'), later(DAY));
+      })(),
+    );
+    const keep = [CandidateId.of('candidate_one')];
+
+    expect(ended.awaitsPick).toBe(true);
+    expect(() =>
+      ended
+        .picked({ outcome: 'declined', reason: 'catastrophic-loss' })
+        .gateReopened({ needed: 3, waitDays: 21 }, keep, later(3 * DAY)),
+    ).toThrow(InvalidSearchError);
+
+    const reopened = ended.gateReopened(
+      { needed: 3, waitDays: 21 },
+      keep,
+      later(3 * DAY),
+    );
+
+    expect(reopened.current).toBe('finished');
+    expect(reopened.awaitsPick).toBe(false);
+    expect(reopened.waitsForGateTasks).toBe(true);
+    expect(reopened.holdsStation).toBe(false);
+    expect(reopened.gate?.isReopened).toBe(true);
+
+    const fresh = [4, 5, 6].map(gateTask);
+    const ids = ['again_seed', 'again_one'];
+    const replaying = reopened
+      .gateTasksFound(fresh)
+      .gatedOn(fresh, () => ReplayId.of(ids.shift() ?? 'none'), later(4 * DAY));
+
+    expect(replaying.runsReplays).toBe(true);
+    expect(replaying.unendedReplays.map((each) => each.value)).toEqual([
+      'again_seed',
+      'again_one',
+    ]);
+    expect(replaying.awaitsPick).toBe(false);
+
+    replaying.pullEvents();
+    const settled = ['again_seed', 'again_one'].reduce(
+      (built, id) =>
+        built.recordReplayEndState(
+          ReplayId.of(id),
+          'finished',
+          charged(1),
+          later(5 * DAY),
+          runIds,
+          true,
+        ),
+      replaying,
+    );
+
+    expect(settled.awaitsPick).toBe(true);
+    expect(settled.pullEvents().map((each) => each.kind)).toContain(
+      'search.gate-settled',
+    );
+    expect(() =>
+      settled.gateReopened({ needed: 3, waitDays: 21 }, keep, later(6 * DAY)),
+    ).toThrow(InvalidSearchError);
+  });
+
+  it('picks, short of tasks, once a reopened gate’s wait runs out', () => {
+    const ended = waiting()
+      .gateTasksFound([1, 2].map(gateTask))
+      .gateTimedOut(later(30 * DAY));
+    const reopened = ended
+      .picked({ outcome: 'declined', reason: 'inconclusive', compared: 2 })
+      .gateReopened(
+        { needed: 3, waitDays: 21 },
+        [CandidateId.of('candidate_one')],
+        later(31 * DAY),
+      );
+
+    reopened.pullEvents();
+    const closed = reopened.gateTimedOut(later(60 * DAY));
+
+    expect(closed.awaitsPick).toBe(true);
+    expect(closed.gateShort).toBe(true);
+    expect(closed.pullEvents().map((each) => each.kind)).toEqual([
+      'search.gate-settled',
+    ]);
+  });
+
   it('can be stopped while it waits', () => {
     const stopped = waiting().stop(later(DAY), BY);
 

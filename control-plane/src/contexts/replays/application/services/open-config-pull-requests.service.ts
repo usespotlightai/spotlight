@@ -372,9 +372,8 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         observability: picked?.observability ?? null,
       },
       proof: proofFor(search.pick?.proofs, candidate.id),
-      forCanary: search.aim?.provesOnCanary
-        ? { shows: search.aim.shows }
-        : null,
+      forCanary:
+        search.goesToCanary && search.aim ? { shows: search.aim.shows } : null,
     };
   }
 

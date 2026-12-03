@@ -2,6 +2,7 @@ import type { ReplayedStation } from '@replays/domain/aggregates/replay-set.aggr
 import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import { SearchDeleted } from '@replays/domain/events/search-deleted.event';
 import { SearchEnded } from '@replays/domain/events/search-ended.event';
+import { SearchGateSettled } from '@replays/domain/events/search-gate-settled.event';
 import { SearchHoldingOutRequested } from '@replays/domain/events/search-holding-out-requested.event';
 import { SearchIterationRequested } from '@replays/domain/events/search-iteration-requested.event';
 import { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
@@ -486,6 +487,11 @@ export class Search extends EventRecorder {
     return this.isActive && !this.isWaiting;
   }
 
+  // It still runs replays: while it searches, or a finished search's reopened gate.
+  get runsReplays(): boolean {
+    return this.isActive || this.state.gate?.isPending === true;
+  }
+
   // What a waiting search keeps of the line's month for its gate replays.
   get held(): Money {
     return this.isWaiting
@@ -745,7 +751,11 @@ export class Search extends EventRecorder {
   get awaitsPick(): boolean {
     const { stage } = this.state;
 
-    return stage.kind === 'finished' && stage.pick === null;
+    return (
+      stage.kind === 'finished' &&
+      stage.pick === null &&
+      this.state.gate?.isPending !== true
+    );
   }
 
   get pickedCandidate(): CandidateId | null {
@@ -1417,11 +1427,17 @@ export class Search extends EventRecorder {
     }
 
     if (this.state.gate?.holds(replayId)) {
-      return this.with({
+      const gated = this.with({
         gate: this.state.gate.replayChanged(replayId, (replay) =>
           replay.endedAs(end, charge),
         ),
-      }).heldOutAt(at);
+      });
+      const settles =
+        this.state.stage.kind === 'finished' &&
+        this.state.gate.isPending &&
+        gated.state.gate?.isPending === false;
+
+      return settles ? gated.gateSettled() : gated.heldOutAt(at);
     }
 
     if (this.heldOut.some((each) => each.replay.is(replayId))) {
@@ -1582,11 +1598,23 @@ export class Search extends EventRecorder {
       .heldOutAt(at);
   }
 
+  // It waits for new tasks to gate its candidates on: before it finished, or after, when its own tasks could not decide gate (a).
+  get waitsForGateTasks(): boolean {
+    const { stage, gate } = this.state;
+
+    return (
+      stage.kind === 'waiting' ||
+      (stage.kind === 'finished' &&
+        stage.pick === null &&
+        gate?.collects === true)
+    );
+  }
+
   // New live tasks the pattern showed on since the evidence pack was frozen.
   gateTasksFound(tasks: readonly GateTask[]): Search {
     const { gate } = this.state;
 
-    if (!this.isWaiting || !gate) {
+    if (!this.waitsForGateTasks || !gate) {
       throw new InvalidSearchError(
         'records gate tasks only while it waits for them',
       );
@@ -1597,7 +1625,7 @@ export class Search extends EventRecorder {
     return found === gate ? this : this.with({ gate: found });
   }
 
-  // tasks: the gate tasks the replay set holds now, with its run of each. The best candidates the money left holds out on them, and always the best one.
+  // tasks: the gate tasks the replay set holds now, with its run of each. The best candidates the money left holds out on them, and always the best one; a reopened gate replays the candidates it kept, on money of its own.
   gatedOn(
     tasks: readonly GateTask[],
     replayIds: () => ReplayId,
@@ -1605,7 +1633,7 @@ export class Search extends EventRecorder {
   ): Search {
     const { stage, gate, budget } = this.state;
 
-    if (stage.kind !== 'waiting' || !gate?.collects) {
+    if (!this.waitsForGateTasks || !gate) {
       throw new InvalidSearchError(
         'replays its gate tasks only while it waits for them',
       );
@@ -1631,33 +1659,47 @@ export class Search extends EventRecorder {
       cost.amount > 0
         ? Math.floor(left.amount / cost.amount) - 1
         : this.heldOut.length;
-    const gated = this.heldOut.slice(
-      0,
-      Math.max(1, Math.min(fits, this.heldOut.length)),
-    );
+    const gated = gate.isReopened
+      ? gate.keep.map((candidateId) => ({ candidateId }))
+      : this.heldOut.slice(0, Math.max(1, Math.min(fits, this.heldOut.length)));
     const share = left.scaled(1, gated.length + 1);
-    const ceiling = cost.isWithin(share) ? cost : share;
+    const ceiling = gate.isReopened || cost.isWithin(share) ? cost : share;
     const seed = SearchReplay.planned(replayIds(), ceiling);
     const replays = gated.map((each) => ({
       candidateId: each.candidateId,
       replay: SearchReplay.planned(replayIds(), ceiling),
     }));
-
-    return this.with({
+    const replaying = this.with({
       gate: gate.replaying(replayed, seed, replays),
-      stage: { ...stage, kind: SEARCH_LIFECYCLE.next('gate', stage.kind) },
-    })
-      .planning([seed.replayId, ...replays.map((each) => each.replay.replayId)])
-      .heldOutAt(at);
+      ...(stage.kind === 'waiting'
+        ? {
+            stage: {
+              ...stage,
+              kind: SEARCH_LIFECYCLE.next('gate', stage.kind),
+            },
+          }
+        : {}),
+    }).planning([
+      seed.replayId,
+      ...replays.map((each) => each.replay.replayId),
+    ]);
+
+    return stage.kind === 'waiting' ? replaying.heldOutAt(at) : replaying;
   }
 
-  // Too few gate tasks came within the wait: the search ends, and its pick says it could not prove the fix.
+  // Too few gate tasks came within the wait: the search ends, or a finished one picks, saying it could not prove the fix.
   gateTimedOut(at: Date): Search {
     const { stage, gate } = this.state;
 
-    return stage.kind === 'waiting' && gate?.timedOut(at)
-      ? this.endedAs('finish', stage.stopReason, at)
-      : this;
+    if (!gate?.timedOut(at) || !this.waitsForGateTasks) {
+      return this;
+    }
+
+    const closed = this.with({ gate: gate.close() });
+
+    return stage.kind === 'waiting'
+      ? closed.endedAs('finish', stage.stopReason, at)
+      : closed.gateSettled();
   }
 
   // Ended without its gate tasks: too few came within the wait.
@@ -1665,8 +1707,64 @@ export class Search extends EventRecorder {
     const { gate } = this.state;
 
     return (
-      this.state.stage.kind === 'finished' && gate !== null && gate.collects
+      this.state.stage.kind === 'finished' &&
+      gate !== null &&
+      gate.isClosed &&
+      !gate.hasReplayed
     );
+  }
+
+  /**
+   * A finished search whose own tasks could not decide gate (a) for candidates
+   * that passed everything else keeps them, and waits for new tasks to gate
+   * them on, once. A decline of them it made before this rule is taken back.
+   */
+  gateReopened(
+    terms: { readonly needed: number; readonly waitDays: number },
+    keep: readonly CandidateId[],
+    at: Date,
+  ): Search {
+    const { stage, aim, gate } = this.state;
+
+    if (
+      stage.kind !== 'finished' ||
+      aim === null ||
+      aim.provesOnCanary ||
+      gate?.isReopened === true ||
+      gate?.isPending === true ||
+      (stage.pick !== null &&
+        (stage.pick.outcome !== 'declined' ||
+          (stage.pick.reason !== 'pattern-not-proven' &&
+            stage.pick.reason !== 'inconclusive'))) ||
+      !keep.every((candidate) =>
+        this.proposals.some((each) => each.candidateId.equals(candidate)),
+      )
+    ) {
+      throw new InvalidSearchError(
+        'reopens gate (a) once, for candidates it proposed, when its own tasks could not decide it',
+      );
+    }
+
+    return this.with({
+      stage: { ...stage, pick: null },
+      gate: SearchGate.reopened({ ...terms, keep, at }),
+    });
+  }
+
+  // Proposed for a canary: by its aim, or because gate (a) could not be decided and the pattern comes too rarely to wait for.
+  get goesToCanary(): boolean {
+    const { pick } = this;
+
+    return (
+      this.state.aim?.provesOnCanary === true ||
+      (pick?.outcome === 'picked' && pick.forCanary === true)
+    );
+  }
+
+  private gateSettled(): Search {
+    this.record(new SearchGateSettled(this.id, this.workspaceId));
+
+    return this;
   }
 
   turnOff(at: Date): Search {

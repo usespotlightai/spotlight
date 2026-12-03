@@ -1,5 +1,6 @@
 import {
   gateTallyOf,
+  gateDecides,
   patternGateOf,
   provenAimOf,
   signalDropOf,
@@ -235,5 +236,22 @@ describe('how a pattern search proves its fix', () => {
     expect(rare.proof).toBe('canary');
     expect(rare.tasks).toEqual(at(3, 14).tasks);
     expect(rare.recent).toEqual({ tasks: 3, days: 14 });
+  });
+});
+
+describe('whether gate (a) could decide', () => {
+  it('could when a win on every task that was not a tie would pass at the search’s share of alpha', () => {
+    expect(gateDecides({ wins: 1, losses: 0, ties: 1, candidates: 1 })).toBe(
+      false,
+    );
+    expect(gateDecides({ wins: 2, losses: 3, ties: 0, candidates: 1 })).toBe(
+      true,
+    );
+    expect(gateDecides({ wins: 5, losses: 0, ties: 1, candidates: 2 })).toBe(
+      false,
+    );
+    expect(gateDecides({ wins: 6, losses: 0, ties: 0, candidates: 2 })).toBe(
+      true,
+    );
   });
 });

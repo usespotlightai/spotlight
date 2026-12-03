@@ -130,7 +130,11 @@ export interface StoredCandidateProof {
 }
 
 export type StoredSearchPick = (
-  | { readonly outcome: 'picked'; readonly candidateId: string }
+  | {
+      readonly outcome: 'picked';
+      readonly candidateId: string;
+      readonly forCanary?: boolean;
+    }
   | {
       readonly outcome: 'declined';
       readonly reason: SearchPickDecline;
@@ -320,6 +324,8 @@ export interface StoredSearchGate {
   }[];
   readonly seed: StoredSearchReplay | null;
   readonly replays: readonly StoredHeldOutReplay[];
+  readonly closed?: boolean;
+  readonly keep?: readonly string[];
 }
 
 export interface StoredReflectedTask {

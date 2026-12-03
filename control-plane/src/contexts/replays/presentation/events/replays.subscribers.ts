@@ -65,6 +65,7 @@ import type { ReplayStopped } from '@replays/domain/events/replay-stopped.event'
 import type { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import type { SearchDeleted } from '@replays/domain/events/search-deleted.event';
 import type { SearchEnded } from '@replays/domain/events/search-ended.event';
+import type { SearchGateSettled } from '@replays/domain/events/search-gate-settled.event';
 import type { SearchHoldingOutRequested } from '@replays/domain/events/search-holding-out-requested.event';
 import type { SearchIterationRequested } from '@replays/domain/events/search-iteration-requested.event';
 import type { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
@@ -538,6 +539,11 @@ export const replaysSubscribers = (
     'replays.pick-candidate-of-finished-search',
     ['search.ended'],
     (event) => reactions.picking.searchEnded(event),
+  ),
+  subscribing<SearchGateSettled>(
+    'replays.pick-candidate-of-settled-gate',
+    ['search.gate-settled'],
+    (event) => reactions.picking.gateSettled(event.searchId),
   ),
   subscribing<SearchCandidatePicked>(
     'replays.open-config-pull-request-of-picked-candidate',

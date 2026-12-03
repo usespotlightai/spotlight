@@ -34,6 +34,10 @@ interface GateState {
   readonly tasks: readonly GateTask[];
   readonly seed: SearchReplay | null;
   readonly replays: readonly GateReplay[];
+  // Ended short of tasks when its wait ran out.
+  readonly closed?: boolean;
+  // Opened after the search finished, for these candidates, since its own tasks could not decide gate (a).
+  readonly keep?: readonly CandidateId[];
 }
 
 const counted = (value: number, least: number): boolean =>
@@ -62,6 +66,24 @@ export class SearchGate {
       tasks: [],
       seed: null,
       replays: [],
+    });
+  }
+
+  // For a search that finished with candidates its held-out tasks could not decide: it waits for new tasks to gate them on.
+  static reopened(input: {
+    needed: number;
+    waitDays: number;
+    keep: readonly CandidateId[];
+    at: Date;
+  }): SearchGate {
+    if (input.keep.length === 0) {
+      throw new InvalidSearchError('reopens its gate for some candidate');
+    }
+
+    return new SearchGate({
+      ...SearchGate.of(input).state,
+      from: input.at,
+      keep: [...input.keep],
     });
   }
 
@@ -124,13 +146,38 @@ export class SearchGate {
     return seed ? [seed, ...this.state.replays.map((each) => each.replay)] : [];
   }
 
+  get isReopened(): boolean {
+    return (this.state.keep?.length ?? 0) > 0;
+  }
+
+  get keep(): readonly CandidateId[] {
+    return this.state.keep ?? [];
+  }
+
+  get isClosed(): boolean {
+    return this.state.closed === true;
+  }
+
+  // It still waits for tasks, or replays them.
+  get isPending(): boolean {
+    return this.collects || (this.hasReplayed && !this.replaysEnded);
+  }
+
+  close(): SearchGate {
+    return this.with({ closed: true });
+  }
+
   get isFrozen(): boolean {
     return this.state.from !== null;
   }
 
   // Frozen and not yet replaying: it collects tasks.
   get collects(): boolean {
-    return this.state.from !== null && this.state.seed === null;
+    return (
+      this.state.from !== null &&
+      this.state.seed === null &&
+      this.state.closed !== true
+    );
   }
 
   get hasReplayed(): boolean {

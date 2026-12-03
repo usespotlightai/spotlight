@@ -596,7 +596,14 @@ export class InMemoryReplays {
     ofTeam: async (teamId) =>
       [...this.searches.values()].filter((each) => each.teamId.equals(teamId)),
     waiting: async () =>
-      [...this.searches.values()].filter((each) => each.isWaiting),
+      [...this.searches.values()].filter((each) => each.waitsForGateTasks),
+    unprovenDeclines: async () =>
+      [...this.searches.values()].filter(
+        (each) =>
+          each.gate === null &&
+          each.pick?.outcome === 'declined' &&
+          each.pick.reason === 'pattern-not-proven',
+      ),
     advancing: async () =>
       [...this.searches.values()].filter(
         (each) =>
