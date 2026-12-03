@@ -138,6 +138,7 @@ import { ReadPatternTaskDraftQuery } from '@maintenance/application/queries/read
 import { ReadPatternQuery } from '@maintenance/application/queries/read-pattern.query';
 import { ReadTaskMaintenanceQuery } from '@maintenance/application/queries/read-task-maintenance.query';
 import { SearchTeamPatternsQuery } from '@maintenance/application/queries/search-team-patterns.query';
+import { AttributeCorrections } from '@maintenance/application/services/attribute-corrections.service';
 import { CatchUpRunDigests } from '@maintenance/application/services/catch-up-run-digests.service';
 import { CheckedRuns } from '@maintenance/application/services/checked-runs.service';
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
@@ -271,6 +272,10 @@ import {
   type TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
 import {
+  TASK_RUN_OUTPUTS,
+  type TaskRunOutputsPort,
+} from '@work/application/ports/task-run-outputs.port';
+import {
   TASK_RUN_TRAILS,
   type TaskRunTrailsPort,
 } from '@work/application/ports/task-run-trails.port';
@@ -294,12 +299,13 @@ export const MAINTENANCE_CONTROLLERS: readonly Type[] = [
 export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   {
     provide: WORK,
-    inject: [TASK_HISTORY, WORK_TASK_LOOKUP, FILED_TASKS],
+    inject: [TASK_HISTORY, WORK_TASK_LOOKUP, FILED_TASKS, TASK_RUN_OUTPUTS],
     useFactory: (
       history: TaskHistoryPort,
       lookup: WorkTaskLookupPort,
       filed: FiledTasksPort,
-    ) => new Work(history, lookup, filed),
+      outputs: TaskRunOutputsPort,
+    ) => new Work(history, lookup, filed, outputs),
   },
   {
     provide: HELD_RUNS,
@@ -593,6 +599,28 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       new StationConfigChecks(lines, changes, runs, configs, applies, logger),
   },
   {
+    provide: AttributeCorrections,
+    inject: [CORRECTIONS, PATTERNS, WORK, LINES, CLOCK, TRANSACTION, LOGGER],
+    useFactory: (
+      corrections: CorrectionRepository,
+      patterns: PatternRepository,
+      work: WorkPort,
+      lines: LinesPort,
+      clock: ClockPort,
+      transaction: TransactionPort,
+      logger: LoggerPort,
+    ) =>
+      new AttributeCorrections(
+        corrections,
+        patterns,
+        work,
+        lines,
+        clock,
+        transaction,
+        logger,
+      ),
+  },
+  {
     provide: FollowThrough,
     inject: [
       PATTERNS,
@@ -681,15 +709,36 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: PatternReactions,
-    inject: [PATTERN_NOTICES, PatternFiling, WORK, LINES, FIX_CHECKS, LOGGER],
+    inject: [
+      PATTERN_NOTICES,
+      PatternFiling,
+      WORK,
+      LINES,
+      FIX_CHECKS,
+      PATTERNS,
+      ROUTES,
+      LOGGER,
+    ],
     useFactory: (
       notices: PatternNoticesPort,
       filing: PatternFiling,
       work: WorkPort,
       lines: LinesPort,
       checks: FixChecksPort,
+      patterns: PatternRepository,
+      routes: RoutesPort,
       logger: LoggerPort,
-    ) => new PatternReactions(notices, filing, work, lines, checks, logger),
+    ) =>
+      new PatternReactions(
+        notices,
+        filing,
+        work,
+        lines,
+        checks,
+        patterns,
+        routes,
+        logger,
+      ),
   },
   {
     provide: FixProofs,
@@ -805,6 +854,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: PendingJobWorker,
     inject: [
       CatchUpRunDigests,
+      AttributeCorrections,
       GroupCorrections,
       FollowThrough,
       DetectUsagePatterns,
@@ -813,6 +863,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     ],
     useFactory: (
       catchingUp: CatchUpRunDigests,
+      attributing: AttributeCorrections,
       grouping: GroupCorrections,
       following: FollowThrough,
       detecting: DetectUsagePatterns,
@@ -820,7 +871,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       logger: LoggerPort,
     ) =>
       new PendingJobWorker(
-        [catchingUp, grouping, following, detecting, purging],
+        [catchingUp, attributing, grouping, following, detecting, purging],
         logger,
       ),
   },

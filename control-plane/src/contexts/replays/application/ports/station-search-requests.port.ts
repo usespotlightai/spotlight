@@ -26,7 +26,16 @@ export type StationSearchProgress =
   | { readonly state: 'searching' | 'proposed' | 'gone' }
   | { readonly state: 'ended'; readonly reason: string };
 
+// Candidates asked for by name at a station whose asker no longer waits for them.
+export interface StationSearchWithdrawal {
+  readonly workspaceId: string;
+  readonly stationId: string;
+  readonly names: readonly string[];
+}
+
 export interface StationSearchRequestsPort {
   request(request: StationSearchRequest): Promise<StationSearchRequestOutcome>;
   progress(ask: StationSearchAsk): Promise<StationSearchProgress>;
+  // Stops the active search at the station when it searches only for these candidates.
+  withdraw(withdrawal: StationSearchWithdrawal): Promise<void>;
 }

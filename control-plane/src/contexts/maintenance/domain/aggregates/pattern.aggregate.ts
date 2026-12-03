@@ -1399,6 +1399,62 @@ export class Pattern extends EventRecorder {
     return withdrawn;
   }
 
+  // Whether it waits for a station search at this station: one it went to, or one it is being filed to.
+  waitsForSearchAt(stationId: StationId): boolean {
+    const searching =
+      (this.s.state === 'fixing' && this.s.route?.kind === 'search') ||
+      (this.s.state === 'surfaced' && this.s.searchClaimedAt !== null);
+
+    return searching && this.searchedStation.equals(stationId);
+  }
+
+  // Being filed, or a filed task or config fix follows its station: its members stay where they are until then.
+  get keepsMembers(): boolean {
+    return (
+      this.s.searchClaimedAt !== null ||
+      this.s.state === 'filed' ||
+      (this.s.state === 'fixing' && this.s.route?.kind !== 'search')
+    );
+  }
+
+  // Some of its corrections turned out to be about the work of another station. A search at the station it was searched at no longer fixes it: it waits for the team again, which can ask for a search where the mistakes were made.
+  reattributed(
+    stations: ReadonlyMap<string, StationId>,
+    stationName: (stationId: StationId) => string,
+    now: Date,
+  ): Pattern {
+    const { evidence } = this.s;
+
+    if (evidence.source !== 'corrections' || this.keepsMembers) {
+      return this;
+    }
+
+    const members = evidence.members.map((each) => {
+      const stationId = stations.get(each.correctionId.value);
+
+      return stationId && !stationId.equals(each.stationId)
+        ? { ...each, stationId }
+        : each;
+    });
+
+    if (members.every((each, at) => each === evidence.members[at])) {
+      return this;
+    }
+
+    const moved = { evidence: { ...evidence, members } };
+    const searched = this.searchedStation;
+    const searchedNow = this.with(moved).searchedStation;
+
+    return this.s.state === 'fixing' &&
+      this.s.route?.kind === 'search' &&
+      !searchedNow.equals(searched)
+      ? this.searchEnded(
+          `Its corrections are about work done at ${stationName(searchedNow)}, not at ${stationName(searched)}, where it was searched.`,
+          now,
+        ).with(moved)
+      : this.with(moved);
+  }
+
   forgot(taskId: TaskId): Pattern {
     const { evidence } = this.s;
 

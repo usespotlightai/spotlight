@@ -7,12 +7,14 @@ import type {
   SearchAsk,
   SearchProgress,
   SearchRoute,
+  SearchWithdrawal,
 } from '@maintenance/application/ports/routes.port';
+import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { ProposedMemoriesPort } from '@memory/application/ports/proposed-memories.port';
 import type { RetirementProposalsPort } from '@memory/application/ports/retirement-proposals.port';
 import type { StationSearchRequestsPort } from '@replays/application/ports/station-search-requests.port';
 
-const candidateNameOf = (route: SearchRoute | SearchAsk): string =>
+const candidateNameOf = (route: { readonly patternId: PatternId }): string =>
   `pattern-${route.patternId.value}`
     .toLowerCase()
     .replace(/[^a-z0-9-]/g, '-')
@@ -51,6 +53,16 @@ export class Routes implements RoutesPort {
     return progress.state === 'ended'
       ? { state: 'ended', reason: progress.reason }
       : { state: progress.state };
+  }
+
+  withdraw(withdrawal: SearchWithdrawal): Promise<void> {
+    return this.searches.withdraw({
+      workspaceId: withdrawal.workspaceId.value,
+      stationId: withdrawal.stationId.value,
+      names: withdrawal.patternIds.map((patternId) =>
+        candidateNameOf({ patternId }),
+      ),
+    });
   }
 
   remember(route: MemoryRoute): Promise<string> {

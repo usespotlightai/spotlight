@@ -9,6 +9,7 @@ import type {
 } from '@maintenance/application/ports/people.port';
 import type {
   PersonNote,
+  ProducingRun,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
 import {
@@ -77,6 +78,45 @@ const IMPLEMENTATION = StationId.of('implementation');
 const CODE_REVIEW = StationId.of('code-review');
 const REVIEWING_RUN = RunId.of('run_review');
 
+const run = (
+  id: string,
+  stationId: StationId,
+  minutesBefore: number,
+  commits: { started: string; ended: string; changed?: readonly string[] },
+): ProducingRun => ({
+  runId: RunId.of(id),
+  lineId: LINE,
+  stationId,
+  orderedAt: new Date(AT.getTime() - minutesBefore * 60_000),
+  heads: [{ folder: 'api', started: commits.started, ended: commits.ended }],
+  changed: commits.changed ?? [],
+});
+
+const SPEC_RUN = run('run_spec', StationId.of('spec'), 50, {
+  started: 'aaa0000',
+  ended: 'aaa1111',
+  changed: ['api/SPEC.md'],
+});
+
+const BUILD_RUN = run('run_build', IMPLEMENTATION, 40, {
+  started: 'aaa1111',
+  ended: 'abc1234',
+  changed: ['api/src/a.ts', 'api/CHANGELOG.md'],
+});
+
+const REVIEW_RUN = run('run_review', CODE_REVIEW, 30, {
+  started: 'abc1234',
+  ended: 'abc1234',
+});
+
+const LATER_BUILD_RUN = run('run_build_again', IMPLEMENTATION, 20, {
+  started: 'abc1234',
+  ended: 'bcd2345',
+  changed: ['api/src/b.ts'],
+});
+
+const RUNS = [SPEC_RUN, BUILD_RUN, REVIEW_RUN, LATER_BUILD_RUN];
+
 const recording = (
   over: {
     task?: boolean;
@@ -86,6 +126,7 @@ const recording = (
     trigger?: RunTrigger;
     handoverNote?: string | null;
     note?: PersonNote | null;
+    runs?: readonly ProducingRun[];
   } = {},
 ) => {
   const added: Correction[] = [];
@@ -104,6 +145,7 @@ const recording = (
       }),
       pushedHead: async () => (over.pushedHead ?? (() => null))(),
       message: async () => over.note ?? null,
+      producingRuns: async () => [...(over.runs ?? [])],
       agentRunBefore: async () => ({
         runId: RunId.of('run_1'),
         lineId: LINE,
@@ -235,6 +277,41 @@ describe('recording review feedback as corrections', () => {
     await service.reviewed(REVIEW);
 
     expect(added).toHaveLength(1);
+  });
+
+  it('gives a review comment to the run that last changed its file up to the commit reviewed, not the run it was said during (R8-22)', async () => {
+    const { service, added } = recording({ runs: RUNS });
+
+    await service.commented(COMMENT);
+    await service.commented({
+      ...COMMENT,
+      commentId: 301,
+      path: 'SPEC.md',
+      lines: null,
+    });
+
+    expect(
+      added.map((each) => [each.key, each.runId.value, each.stationId.value]),
+    ).toEqual([
+      ['comment:300', 'run_build', 'implementation'],
+      ['comment:301', 'run_spec', 'spec'],
+    ]);
+  });
+
+  it('gives a review of the whole pull request to the last run that committed to it (R8-22)', async () => {
+    const { service, added } = recording({ runs: RUNS });
+
+    await service.reviewed({ ...REVIEW, reviewedHead: null });
+
+    expect(added.map((each) => each.runId.value)).toEqual(['run_build_again']);
+  });
+
+  it('keeps review feedback with the run it was said during when no run committed (R8-22)', async () => {
+    const { service, added } = recording({ runs: [REVIEW_RUN] });
+
+    await service.commented(COMMENT);
+
+    expect(added.map((each) => each.runId.value)).toEqual(['run_1']);
   });
 
   it('says why it left out a comment from outside the repository', async () => {

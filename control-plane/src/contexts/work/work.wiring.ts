@@ -434,7 +434,10 @@ import {
   TASK_DRAFT_STATES,
   type TaskDraftStatesPort,
 } from '@work/application/ports/task-draft-states.port';
-import { TASK_HISTORY } from '@work/application/ports/task-history.port';
+import {
+  TASK_HISTORY,
+  type TaskHistoryPort,
+} from '@work/application/ports/task-history.port';
 import {
   TASK_LINKS,
   type TaskLinksPort,
@@ -456,6 +459,7 @@ import {
 import { TASK_PROPOSAL_READER } from '@work/application/ports/task-proposal-reader.port';
 import { TASK_PULL_REQUEST_SUMMARIES } from '@work/application/ports/task-pull-request-summaries.port';
 import { TASK_READER } from '@work/application/ports/task-reader.port';
+import { TASK_RUN_OUTPUTS } from '@work/application/ports/task-run-outputs.port';
 import { TASK_RUN_TRAILS } from '@work/application/ports/task-run-trails.port';
 import {
   TASK_VIEWS,
@@ -664,6 +668,7 @@ import { StationTrials } from '@work/application/services/station-trials.service
 import { TakeTurn } from '@work/application/services/take-turn.service';
 import { TaskNotesFromHooks } from '@work/application/services/task-notes-from-hooks.service';
 import { TaskProposalDecisions } from '@work/application/services/task-proposal-decisions';
+import { TaskRunOutputs } from '@work/application/services/task-run-outputs.service';
 import { TaskRunProposer } from '@work/application/services/task-run-proposer';
 import { TaskRunStartGate } from '@work/application/services/task-run-start-gate.service';
 import { TaskViews } from '@work/application/services/task-views.service';
@@ -2125,6 +2130,17 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   { provide: STATION_HISTORY, useExisting: StationRunHistories },
+
+  {
+    provide: TASK_RUN_OUTPUTS,
+    inject: [TASK_HISTORY, RUN_FACTS, RUN_JOURNAL_READER, RUN_JOURNAL_READINGS],
+    useFactory: (
+      history: TaskHistoryPort,
+      facts: RunFactsPort,
+      journals: RunJournalReaderPort,
+      readings: RunJournalReadingsPort,
+    ) => new TaskRunOutputs(history, facts, journals, readings),
+  },
 
   {
     provide: TouchedFiles,

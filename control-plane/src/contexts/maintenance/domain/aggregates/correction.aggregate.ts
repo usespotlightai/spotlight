@@ -299,6 +299,20 @@ export class Correction {
     });
   }
 
+  // The run whose work it is about, found after it was recorded.
+  attributedTo(run: {
+    readonly runId: RunId;
+    readonly stationId: StationId;
+  }): Correction {
+    return this.s.runId.equals(run.runId)
+      ? this
+      : new Correction({
+          ...this.s,
+          runId: run.runId,
+          stationId: run.stationId,
+        });
+  }
+
   classifiedAs(classification: CorrectionClassification): Correction {
     if (this.s.classification) {
       throw new InvalidCorrectionError('is classified only once');

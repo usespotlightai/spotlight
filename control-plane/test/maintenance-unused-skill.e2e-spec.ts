@@ -99,6 +99,7 @@ const routes: RoutesPort = {
   remember: async () => randomUUID(),
   retire: async () => ({ outcome: 'proposed', upkeepId: 'upkeep_1' }),
   progress: async () => searchProgress,
+  withdraw: async () => undefined,
 };
 
 let app: INestApplication;

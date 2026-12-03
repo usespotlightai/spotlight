@@ -38,6 +38,7 @@ import {
   lt,
   lte,
   min,
+  type SQL,
   sql,
 } from 'drizzle-orm';
 
@@ -60,6 +61,20 @@ type NoteRow = {
   readonly body: string;
   readonly at: Date;
 };
+
+const agentRunOf = (row: {
+  readonly runId: string;
+  readonly orderedAt: Date;
+  readonly stationId: string;
+  readonly lineId: string;
+  readonly teamId: string;
+}): AgentRun => ({
+  runId: RunId.of(row.runId),
+  teamId: TeamId.of(row.teamId),
+  lineId: LineId.of(row.lineId),
+  stationId: StationId.of(row.stationId),
+  orderedAt: row.orderedAt,
+});
 
 const noteOf = (row: NoteRow): HistoryNote => ({
   position: row.position,
@@ -169,37 +184,43 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
 
   async agentRunBefore(taskId: TaskId, at: Date): Promise<AgentRun | null> {
     const row = firstOf(
-      await this.context.db
-        .select({
-          runId: dispatch.id,
-          orderedAt: dispatch.orderedAt,
-          stationId: workStation.stationId,
-          lineId: workStation.lineId,
-          teamId: workStation.teamId,
-        })
-        .from(dispatch)
-        .innerJoin(workStation, eq(workStation.stationId, dispatch.stationId))
-        .where(
-          and(
-            eq(dispatch.taskId, taskId.value),
-            eq(dispatch.kind, 'task'),
-            eq(dispatch.enqueued, true),
-            lt(dispatch.orderedAt, at),
-          ),
-        )
+      await this.agentRunRows(taskId, lt(dispatch.orderedAt, at))
         .orderBy(desc(dispatch.orderedAt))
         .limit(1),
     );
 
-    return row
-      ? {
-          runId: RunId.of(row.runId),
-          teamId: TeamId.of(row.teamId),
-          lineId: LineId.of(row.lineId),
-          stationId: StationId.of(row.stationId),
-          orderedAt: row.orderedAt,
-        }
-      : null;
+    return row ? agentRunOf(row) : null;
+  }
+
+  async agentRuns(taskId: TaskId): Promise<AgentRun[]> {
+    const rows = await this.agentRunRows(taskId).orderBy(
+      asc(dispatch.orderedAt),
+      asc(dispatch.id),
+    );
+
+    return rows.map(agentRunOf);
+  }
+
+  private agentRunRows(taskId: TaskId, narrowedTo?: SQL) {
+    return this.context.db
+      .select({
+        runId: dispatch.id,
+        orderedAt: dispatch.orderedAt,
+        stationId: workStation.stationId,
+        lineId: workStation.lineId,
+        teamId: workStation.teamId,
+      })
+      .from(dispatch)
+      .innerJoin(workStation, eq(workStation.stationId, dispatch.stationId))
+      .where(
+        and(
+          eq(dispatch.taskId, taskId.value),
+          eq(dispatch.kind, 'task'),
+          eq(dispatch.enqueued, true),
+          narrowedTo,
+        ),
+      )
+      .$dynamic();
   }
 
   async handoverNotes(

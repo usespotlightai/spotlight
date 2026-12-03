@@ -1174,6 +1174,18 @@ export class Search extends EventRecorder {
     return stopped;
   }
 
+  // The candidates and asks of these names are no longer wanted. A search started only for them stops; one that searches for more goes on.
+  withdrawn(names: readonly string[], at: Date, by: ChangeActor): Search {
+    const asked = [...this.requested, ...this.state.asks];
+
+    return this.isActive &&
+      this.state.trigger === 'request' &&
+      asked.length > 0 &&
+      asked.every((each) => names.includes(each.name.value))
+      ? this.stop(at, by)
+      : this;
+  }
+
   picked(pick: SearchPick): Search {
     if (this.state.state !== 'finished' || this.state.pick !== null) {
       throw new InvalidSearchError(

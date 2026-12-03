@@ -18,6 +18,7 @@ import {
   type CorrectedTask,
   type FiledMaintenanceTask,
   type PersonNote,
+  type ProducingRun,
   WORK,
   type WorkPort,
 } from '@maintenance/application/ports/work.port';
@@ -121,6 +122,10 @@ class FakeWork implements WorkPort {
           stationId: this.stationId,
         }
       : null;
+  }
+
+  async producingRuns(): Promise<ProducingRun[]> {
+    return [];
   }
 
   async runBefore() {

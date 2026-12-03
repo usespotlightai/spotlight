@@ -1,6 +1,7 @@
 import type { FixChecksPort } from '@maintenance/application/ports/fix-checks.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { PatternNoticesPort } from '@maintenance/application/ports/pattern-notices.port';
+import type { RoutesPort } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import type { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
@@ -10,6 +11,7 @@ import type { PatternSearchEnded } from '@maintenance/domain/events/pattern-sear
 import type { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
 import type { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
 import type { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
+import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import {
   conclusionOf,
   FIX_PROOF_CHECK,
@@ -39,6 +41,8 @@ export class PatternReactions {
     private readonly work: WorkPort,
     private readonly lines: LinesPort,
     private readonly checks: FixChecksPort,
+    private readonly patterns: PatternRepository,
+    private readonly routes: RoutesPort,
     private readonly logger: LoggerPort,
   ) {}
 
@@ -70,6 +74,22 @@ export class PatternReactions {
       stationName: station?.name ?? null,
       reason: event.reason,
       at: event.at,
+    });
+  }
+
+  // A pattern no longer waits for the search at the station: the search stops once no station pattern of the workspace waits for it.
+  async onSearchLeft(event: PatternSearchEnded): Promise<void> {
+    const patterns = await this.patterns.ofWorkspace(event.workspaceId);
+
+    await this.routes.withdraw({
+      workspaceId: event.workspaceId,
+      stationId: event.stationId,
+      patternIds: patterns
+        .filter(
+          (each) =>
+            each.type === 'station' && !each.waitsForSearchAt(event.stationId),
+        )
+        .map((each) => each.id),
     });
   }
 

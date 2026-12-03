@@ -25,6 +25,13 @@ export interface SearchAsk {
   readonly stationId: StationId;
 }
 
+// Patterns that no longer wait for the searches they asked for at a station.
+export interface SearchWithdrawal {
+  readonly workspaceId: WorkspaceId;
+  readonly stationId: StationId;
+  readonly patternIds: readonly PatternId[];
+}
+
 // Where the station search that a pattern asked for is. Ended means it ended without a config change; gone means Spotlight holds no search that took the ask.
 export type SearchProgress =
   | { readonly state: 'searching' | 'proposed' | 'gone' }
@@ -65,6 +72,7 @@ export type RetirementOutcome =
 export interface RoutesPort {
   search(route: SearchRoute): Promise<RouteOutcome>;
   progress(ask: SearchAsk): Promise<SearchProgress>;
+  withdraw(withdrawal: SearchWithdrawal): Promise<void>;
   remember(route: MemoryRoute): Promise<string>;
   retire(route: RetirementRoute): Promise<RetirementOutcome>;
 }
