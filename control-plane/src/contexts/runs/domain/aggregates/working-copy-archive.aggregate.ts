@@ -54,7 +54,7 @@ export interface ArchiveFacts {
   readonly pinned: boolean;
 }
 
-export type WorkingCopyArchiveStage = StateOf<
+type WorkingCopyArchiveStage = StateOf<
   WorkingCopyArchiveStatus,
   {
     granted: object;
@@ -63,7 +63,7 @@ export type WorkingCopyArchiveStage = StateOf<
   }
 >;
 
-export type StoredArchiveStage = Exclude<
+type StoredArchiveStage = Exclude<
   WorkingCopyArchiveStage,
   { kind: 'removed' }
 >;
