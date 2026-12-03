@@ -186,6 +186,9 @@ const handoverOf = (value: JsonValue | undefined): RunSpecShape['handover'] => {
       textsAt(each, 'spec handover resume options'),
     ),
     noteLimit: numberAt(handover.noteLimit, 'spec handover note limit'),
+    ...present('owesPullRequest', handover.owesPullRequest, (each) =>
+      flagAt(each, 'spec handover owes a pull request'),
+    ),
   };
 };
 

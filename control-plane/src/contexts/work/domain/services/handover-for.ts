@@ -13,6 +13,7 @@ import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import type { PullRequestChecks } from '@work/domain/value-objects/pull-request-checks.vo';
 import { ResolvedHandover } from '@work/domain/value-objects/resolved-handover.vo';
 import type { RunResult } from '@work/domain/value-objects/run-result.vo';
+import type { Station } from '@work/domain/value-objects/station.vo';
 import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 
@@ -181,6 +182,36 @@ export const HandoverFor = {
     }
 
     return ResolvedHandover.review(TaskNoteBody.of(UNROUTED));
+  },
+
+  /** A station that opens pull requests does not finish a task that has none: its run forgot to open it. A person driving the run decides for themselves. */
+  unopened(
+    handover: ResolvedHandover,
+    at: {
+      readonly station: Station | null;
+      readonly pullRequests: readonly PullRequestUrl[];
+      readonly drivenByAPerson: boolean;
+    },
+  ): ResolvedHandover {
+    const { station } = at;
+
+    if (
+      handover.kind !== 'done' ||
+      !station?.opensPullRequests ||
+      at.pullRequests.length > 0 ||
+      at.drivenByAPerson
+    ) {
+      return handover;
+    }
+
+    return ResolvedHandover.review(
+      TaskNoteBody.of(
+        `The run handed over the task as done without opening a pull request, so the task did not finish. Answer the task to have ${station.name.value} open one, or close it if nothing needs to land.`,
+      ),
+      handover.account,
+      handover.attachments,
+      true,
+    );
   },
 
   finishing(

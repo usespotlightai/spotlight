@@ -96,6 +96,8 @@ type Server struct {
 	handover   *protocol.Handover
 	handedOver chan struct{}
 	once       sync.Once
+	owesPR     bool
+	openedPR   bool
 }
 
 func Serve(options []string, noteLimit int, reply ReviewCommentReplier) (*Server, error) {
@@ -191,6 +193,14 @@ func (s *Server) Maintenance(corrections MaintenanceCorrector, record Maintenanc
 
 func (s *Server) RefuseHandover(because error) {
 	s.refusal = because
+}
+
+// OwePullRequest refuses a done handover until the run has called the pull-request tool.
+func (s *Server) OwePullRequest() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.owesPR = true
 }
 
 func (s *Server) Attachments(attach Attacher) {
@@ -355,6 +365,12 @@ func (s *Server) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 
+	if strings.EqualFold(next, protocol.HandoverDone) && s.withoutPullRequest() {
+		fail(writer, http.StatusUnprocessableEntity, unopenedPullRequest)
+
+		return
+	}
+
 	if written := noteLength(handover.Note); s.noteLimit > 0 && written > s.noteLimit {
 		fail(writer, http.StatusUnprocessableEntity, fmt.Sprintf(
 			"your note is %d characters and the limit is %d: say it shorter and hand over again",
@@ -430,6 +446,12 @@ func (s *Server) tool(writer http.ResponseWriter, request *http.Request, name st
 	if err != nil {
 		fail(writer, http.StatusBadGateway, err.Error())
 		return
+	}
+
+	if name == protocol.PullRequestTool {
+		s.mu.Lock()
+		s.openedPR = true
+		s.mu.Unlock()
 	}
 
 	writer.Header().Set("Content-Type", "application/json")
@@ -871,6 +893,17 @@ func (s *Server) answered(writer http.ResponseWriter, call func() (json.RawMessa
 	writer.Header().Set("Content-Type", "application/json")
 	writer.WriteHeader(http.StatusOK)
 	_, _ = writer.Write(answer)
+}
+
+const unopenedPullRequest = "the task has no pull request, and this station opens it. " +
+	"Open it with `spotlight tools call pull-request --title \"…\" --body \"…\"`, then hand over as done again. " +
+	"If nothing needs to land, hand over with --next review --suggest done instead"
+
+func (s *Server) withoutPullRequest() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.owesPR && !s.openedPR
 }
 
 func (s *Server) option(next string) (string, bool) {

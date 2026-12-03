@@ -59,6 +59,8 @@ type HandoverSpec struct {
 	Options       []string `json:"options,omitempty"`
 	ResumeOptions []string `json:"resumeOptions,omitempty"`
 	NoteLimit     int      `json:"noteLimit,omitempty"`
+	// OwesPullRequest refuses a done handover until the run calls the pull-request tool.
+	OwesPullRequest bool `json:"owesPullRequest,omitempty"`
 }
 
 type Spec struct {

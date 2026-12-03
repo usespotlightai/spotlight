@@ -515,6 +515,8 @@ type runOptions struct {
 	returned      *error
 	controlPlane  string
 	workingCopy   *session.HostWorkingCopy
+	manifest      []protocol.ToolManifest
+	owesPR        bool
 }
 
 func run(t *testing.T, executable string, over ...func(*runOptions)) *journal {
@@ -567,7 +569,7 @@ func run(t *testing.T, executable string, over ...func(*runOptions)) *journal {
 		Spec: protocol.Spec{
 			Command:       protocol.Command{Executable: executable, Protocol: settings.protocol, Env: settings.env},
 			Briefing:      settings.briefing,
-			Handover:      protocol.HandoverSpec{Options: settings.handover, ResumeOptions: settings.resumeOptions},
+			Handover:      protocol.HandoverSpec{Options: settings.handover, ResumeOptions: settings.resumeOptions, OwesPullRequest: settings.owesPR},
 			Resume:        settings.resume,
 			Attachments:   settings.attachments,
 			Skills:        settings.skills,
@@ -580,6 +582,7 @@ func run(t *testing.T, executable string, over ...func(*runOptions)) *journal {
 			Assist:        settings.assist,
 			Checkouts:     settings.checkouts,
 			SandboxEnv:    settings.sandboxEnv,
+			Manifest:      settings.manifest,
 		},
 	}, session.Options{
 		Workspace:      settings.root,

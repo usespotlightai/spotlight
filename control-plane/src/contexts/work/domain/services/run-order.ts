@@ -14,6 +14,7 @@ import {
   type TaskCheckout,
 } from '@work/domain/services/task-checkouts';
 import type { BoundSecret } from '@work/domain/value-objects/bound-secret';
+import { opensPullRequests } from '@work/domain/value-objects/built-in-tools';
 import type { DeniedCatalogItem } from '@work/domain/value-objects/denied-catalog-item.vo';
 import { GitHubNotConnected } from '@work/domain/value-objects/github-not-connected.vo';
 import type { HandoverOption } from '@work/domain/value-objects/handover-option.vo';
@@ -39,6 +40,8 @@ export interface RunOrder {
   readonly options: readonly HandoverOption[];
   readonly resumeOptions: readonly HandoverOption[];
   readonly noteLimit: number;
+  /** Refuse a done hand-over until the run opens the task's pull request. */
+  readonly owesPullRequest: boolean;
   readonly resume: Resume;
   readonly checkouts: readonly TaskCheckout[];
   readonly enabled: EnabledForRun;
@@ -52,6 +55,7 @@ export interface OrderedHandover {
   readonly options: readonly HandoverOption[];
   readonly resumeOptions: readonly HandoverOption[];
   readonly noteLimit: number;
+  readonly owesPullRequest: boolean;
 }
 
 export interface OrderedAt {
@@ -59,6 +63,7 @@ export interface OrderedAt {
   readonly resume: Resume;
   readonly checkouts: readonly TaskCheckout[];
   readonly needsCheckout?: boolean;
+  readonly withoutPullRequest?: boolean;
 }
 
 export type RunLaunch = Pick<
@@ -165,6 +170,9 @@ export const orderAt = ({
     options: line.optionsFrom(station.id),
     resumeOptions: line.resumeOptionsAt(station.id),
     noteLimit: 0,
+    owesPullRequest:
+      (at.withoutPullRequest ?? false) &&
+      opensPullRequests(launch.enabled.stationTools),
     resume: at.resume,
     checkouts: at.checkouts,
     diffs: station.diffs,
@@ -178,12 +186,16 @@ export const orderAt = ({
 
 // A person's turn hands over to no station. Its agent may only resume the line: at this station, at a station it passes to, or done.
 export const handoverOf = (
-  order: Pick<RunOrder, 'options' | 'resumeOptions' | 'noteLimit'>,
+  order: Pick<
+    RunOrder,
+    'options' | 'resumeOptions' | 'noteLimit' | 'owesPullRequest'
+  >,
   drivenByAPerson: boolean,
 ): OrderedHandover => ({
   options: drivenByAPerson ? [] : order.options,
   resumeOptions: drivenByAPerson ? order.resumeOptions : [],
   noteLimit: order.noteLimit,
+  owesPullRequest: !drivenByAPerson && order.owesPullRequest,
 });
 
 export const taskOrderedAt = (task: Task, line: LineMap): OrderedAt => ({
@@ -191,4 +203,5 @@ export const taskOrderedAt = (task: Task, line: LineMap): OrderedAt => ({
   resume: task.resume(),
   checkouts: checkoutsOf(task, line),
   needsCheckout: true,
+  withoutPullRequest: task.pullRequests.length === 0,
 });

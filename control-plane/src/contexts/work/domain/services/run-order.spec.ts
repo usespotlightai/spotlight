@@ -5,10 +5,12 @@ import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
 import { ProfileKey } from '@shared-kernel/domain/value-objects/profile-key.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
+import { SkillKey } from '@shared-kernel/domain/value-objects/skill-key.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { handoverOf, orderAt } from '@work/domain/services/run-order';
 import type { TaskCheckout } from '@work/domain/services/task-checkouts';
@@ -240,6 +242,7 @@ describe('handoverOf', () => {
     options: LINE.optionsFrom(TRIAGE),
     resumeOptions: LINE.resumeOptionsAt(TRIAGE),
     noteLimit: 0,
+    owesPullRequest: true,
   };
   const words = (options: readonly { readonly word: string }[]) =>
     options.map((each) => each.word);
@@ -249,6 +252,7 @@ describe('handoverOf', () => {
 
     expect(handover.options).toEqual(ORDER.options);
     expect(handover.resumeOptions).toEqual([]);
+    expect(handover.owesPullRequest).toBe(true);
   });
 
   it('offers a person’s turn no handover, only where the line resumes', () => {
@@ -256,5 +260,53 @@ describe('handoverOf', () => {
 
     expect(handover.options).toEqual([]);
     expect(words(handover.resumeOptions)).toEqual(['triage', 'done']);
+    expect(handover.owesPullRequest).toBe(false);
+  });
+});
+
+describe('orderAt, for a station that opens pull requests', () => {
+  const PULL_REQUEST = Tool.of('pull-request');
+  const SHIPPING = SkillKey.of('shipping');
+  const reviewing = (input: { tools?: Tool[]; skills?: SkillKey[] }) =>
+    lineMapOf({
+      ...LINE_PARTS,
+      stations: [
+        LINE_PARTS.stations[0],
+        stationOf({
+          id: TRIAGE,
+          key: StationKey.of('code-review'),
+          name: StationName.of('Code Review'),
+          position: 1,
+          harness: HarnessId.of('dev'),
+          ...input,
+        }),
+        LINE_PARTS.stations[2],
+      ],
+    });
+  const owes = (line: LineMap, withoutPullRequest?: boolean) =>
+    orderAt({
+      at: {
+        stationId: TRIAGE,
+        resume: Resume.of({}),
+        checkouts: [],
+        withoutPullRequest,
+      },
+      line,
+      harnesses: HarnessCatalogue.of([HarnessId.of('dev')]),
+      ready: [{ key: SHIPPING, tools: [PULL_REQUEST] }],
+      profiles: [],
+      boundSecrets: [],
+      connectedToGitHub: true,
+    })?.owesPullRequest;
+
+  it('owes the task a pull request while it has none, from the station’s tools or a skill’s', () => {
+    expect(owes(reviewing({ tools: [PULL_REQUEST] }), true)).toBe(true);
+    expect(owes(reviewing({ skills: [SHIPPING] }), true)).toBe(true);
+  });
+
+  it('owes none once the task has one, or where the station has no pull-request tool', () => {
+    expect(owes(reviewing({ tools: [PULL_REQUEST] }), false)).toBe(false);
+    expect(owes(reviewing({ tools: [PULL_REQUEST] }))).toBe(false);
+    expect(owes(reviewing({ tools: [Tool.of('checks')] }), true)).toBe(false);
   });
 });
