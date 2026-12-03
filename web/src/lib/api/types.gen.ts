@@ -9787,7 +9787,7 @@ export type ReplayedSearchVerdictResponseDto = {
   /**
    * Why the search proposed no change; null unless declined
    */
-  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | null;
+  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | 'needs-a-person' | null;
   /**
    * The most tasks a candidate was compared with the live config on; null unless inconclusive
    */
@@ -9885,6 +9885,69 @@ export type CandidatePullRequestResponseDto = {
    * Why it failed; null unless it failed
    */
   reason: ConfigPullRequestReasonResponseDto | null;
+};
+
+export type HidingFindingResponseDto = {
+  /**
+   * What the change does that can hide a failure instead of fixing it. A change that tells the agent to swallow errors, report less or skip checks is refused and never becomes a candidate
+   */
+  kind: 'raised-limit' | 'removed-pattern-tool';
+  /**
+   * needs-a-person keeps the candidate from being picked by itself
+   */
+  verdict: 'needs-a-person';
+  /**
+   * The station field it is in
+   */
+  field: 'prompt' | 'tools' | 'skills';
+  /**
+   * The sentence it was found in, or the tool or skill removed
+   */
+  quote: string;
+};
+
+export type ObservedChangeResponseDto = {
+  measure: 'tool-errors' | 'steps' | 'failed-step-share';
+  /**
+   * Tasks both the candidate and the seed ran
+   */
+  tasks: number;
+  /**
+   * The seed’s count on those tasks, each task as the mean of its repeats
+   */
+  seed: number;
+  /**
+   * The candidate’s count on the same tasks
+   */
+  candidate: number;
+  /**
+   * Whether the candidate's count is more than 30% below the seed's, which takes at least a few on the seed's side
+   */
+  cut: boolean;
+};
+
+export type ObservabilityCheckResponseDto = {
+  changes: Array<ObservedChangeResponseDto>;
+  /**
+   * Whether the candidate succeeds no more often than the seed on those tasks; null when none was judged on both sides
+   */
+  outcomeUnchanged: boolean | null;
+  /**
+   * Whether it cut a count while its outcome stayed the same, which can mean it hides failures
+   */
+  flagged: boolean;
+};
+
+export type CandidateChecksResponseDto = {
+  hiding: Array<HidingFindingResponseDto>;
+  /**
+   * Its replays’ tool errors and journal steps against the seed’s on the same tasks; null until both have measured runs
+   */
+  observability: ObservabilityCheckResponseDto | null;
+  /**
+   * Whether a check flagged it, so Spotlight never picks it by itself
+   */
+  needsAPerson: boolean;
 };
 
 export type ReplayedShownResponseDto = {
@@ -10020,6 +10083,10 @@ export type ReplayedCandidateResponseDto = {
    * The config pull request Spotlight opens when it picks the candidate as the result of its search; null until then
    */
   pullRequest: CandidatePullRequestResponseDto | null;
+  /**
+   * Whether its change may hide the failure instead of fixing it: what its diff does, and how its tool errors and steps compare with the seed
+   */
+  checks: CandidateChecksResponseDto;
   /**
    * Where it goes on the set’s cost and success chart: priced when finished, scored and costed in the chart currency; unfinished, unscored, unpriced or other-currency say why it is left off
    */

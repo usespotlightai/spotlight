@@ -18,15 +18,16 @@ const (
 
 // Diff diffs the checkout's working tree, uncommitted changes included, against the point where the run started, with whole files as context.
 func (o Options) Diff(ctx context.Context, checkout string) (string, error) {
-	return o.worktreeDiff(ctx, checkout, wholeContext)
+	return o.worktreeDiff(ctx, checkout, BaseRef, wholeContext)
 }
 
-// Changes is Diff with git's usual three lines of context.
+// Changes is the run's own change with git's usual three lines of context: like Diff, but from where the run last
+// branched off its base branch when it rebased onto it or merged it in.
 func (o Options) Changes(ctx context.Context, checkout string) (string, error) {
-	return o.worktreeDiff(ctx, checkout, someContext)
+	return o.worktreeDiff(ctx, checkout, o.changesBase(ctx, checkout), someContext)
 }
 
-func (o Options) worktreeDiff(ctx context.Context, checkout, unified string) (string, error) {
+func (o Options) worktreeDiff(ctx context.Context, checkout, from, unified string) (string, error) {
 	if _, err := o.git(ctx, checkout, "", "rev-parse", "--verify", "--quiet", BaseRef); err != nil {
 		return "", fmt.Errorf("the checkout has no record of where the run began")
 	}
@@ -63,13 +64,13 @@ func (o Options) worktreeDiff(ctx context.Context, checkout, unified string) (st
 		return "", fmt.Errorf("gather what changed: %w: %s", err, output)
 	}
 
-	diff, err := o.gitWith(ctx, checkout, staged, "diff", "--cached", "-M", unified, BaseRef)
+	diff, err := o.gitWith(ctx, checkout, staged, "diff", "--cached", "-M", unified, from)
 	if err != nil {
 		return "", fmt.Errorf("diff the checkout: %w", err)
 	}
 
 	if unified == wholeContext && len(diff) > maxDiff {
-		diff, err = o.gitWith(ctx, checkout, staged, "diff", "--cached", "-M", BaseRef)
+		diff, err = o.gitWith(ctx, checkout, staged, "diff", "--cached", "-M", from)
 		if err != nil {
 			return "", fmt.Errorf("diff the checkout: %w", err)
 		}
@@ -80,20 +81,51 @@ func (o Options) worktreeDiff(ctx context.Context, checkout, unified string) (st
 
 // Committed diffs what the checkout's HEAD contains against the point where the run started. It ignores the working tree.
 func (o Options) Committed(ctx context.Context, checkout string) (string, error) {
-	return o.committedDiff(ctx, checkout, wholeContext)
+	return o.committedDiff(ctx, checkout, BaseRef, wholeContext)
 }
 
-// CommittedChanges is Committed with git's usual three lines of context.
+// CommittedChanges is Committed from where Changes diffs, with git's usual three lines of context.
 func (o Options) CommittedChanges(ctx context.Context, checkout string) (string, error) {
-	return o.committedDiff(ctx, checkout, someContext)
+	return o.committedDiff(ctx, checkout, o.changesBase(ctx, checkout), someContext)
 }
 
-func (o Options) committedDiff(ctx context.Context, checkout, unified string) (string, error) {
+func (o Options) committedDiff(ctx context.Context, checkout, from, unified string) (string, error) {
 	if _, err := o.git(ctx, checkout, "", "rev-parse", "--verify", "--quiet", BaseRef); err != nil {
 		return "", fmt.Errorf("the checkout has no record of where the run began")
 	}
 
-	return o.between(ctx, checkout, BaseRef, "HEAD", unified)
+	return o.between(ctx, checkout, from, "HEAD", unified)
+}
+
+// changesBase is where the run began, or, once the run rebased onto its base branch or merged it in, where HEAD
+// last branched off it: the base branch's newer commits are not the run's change.
+func (o Options) changesBase(ctx context.Context, checkout string) string {
+	if _, err := o.git(ctx, checkout, "", "rev-parse", "--verify", "--quiet", BaseBranchRef); err != nil {
+		return BaseRef
+	}
+
+	fork, err := o.git(ctx, checkout, "", "merge-base", "HEAD", BaseBranchRef)
+	fork = strings.TrimSpace(fork)
+	if err != nil || fork == "" {
+		o.Log.Warn("could not find where the run last branched off its base branch; diffing from where it began",
+			"checkout", checkout, "error", err, "output", shell.Tail(fork))
+		return BaseRef
+	}
+	// A base branch that already holds HEAD took the run's work in: the change still starts where the run began.
+	if o.isAncestor(ctx, checkout, "HEAD", BaseBranchRef) {
+		return BaseRef
+	}
+	if o.isAncestor(ctx, checkout, BaseRef, fork) || !o.isAncestor(ctx, checkout, BaseRef, "HEAD") {
+		return fork
+	}
+
+	return BaseRef
+}
+
+func (o Options) isAncestor(ctx context.Context, checkout, ancestor, of string) bool {
+	_, err := o.git(ctx, checkout, "", "merge-base", "--is-ancestor", ancestor, of)
+
+	return err == nil
 }
 
 func (o Options) between(ctx context.Context, dir, from, to, unified string) (string, error) {

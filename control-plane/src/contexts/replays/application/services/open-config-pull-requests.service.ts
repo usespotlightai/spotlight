@@ -362,6 +362,10 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         minGain: live.minGain,
       },
       found,
+      checks: {
+        hiding: candidate.search?.hiding ?? [],
+        observability: picked?.observability ?? null,
+      },
     };
   }
 
