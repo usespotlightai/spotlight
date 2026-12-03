@@ -41323,7 +41323,7 @@
         "properties": {
           "spend": {
             "nullable": true,
-            "description": "What the stations’ runs and the Agent chats’ runs cost together, as on the Cost tab; none where nothing was priced or prices came in more than one currency",
+            "description": "Everything the team’s runs cost, as on the Cost tab: its stations’ and Agent chats’ runs, and the runs Spotlight ran for it, such as change stacks, judging, replays and searches; none where nothing was priced or prices came in more than one currency",
             "type": "object",
             "allOf": [
               {
@@ -41334,7 +41334,7 @@
           "unpriced": {
             "type": "number",
             "example": 1,
-            "description": "Runs, of stations or Agent chats, that ran with no price"
+            "description": "Runs that ran with no price"
           },
           "mixedCurrencies": {
             "type": "boolean",
@@ -41369,7 +41369,7 @@
           },
           "costPerMerge": {
             "nullable": true,
-            "description": "Spend, Agent chats included, over merged pull requests",
+            "description": "All spend over merged pull requests",
             "type": "object",
             "allOf": [
               {
@@ -41624,7 +41624,7 @@
           },
           "spend": {
             "nullable": true,
-            "description": "What the stations’ and the Agent chats’ runs spent that day",
+            "description": "What all the team’s runs spent that day",
             "type": "object",
             "allOf": [
               {
@@ -41671,6 +41671,49 @@
           "merged",
           "mergedTaskIds",
           "changes"
+        ]
+      },
+      "PurposeSliceResponseDto": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "task-runs",
+              "agent-chats",
+              "change-review",
+              "judging",
+              "replays",
+              "searches",
+              "memory",
+              "maintenance",
+              "other"
+            ],
+            "example": "change-review",
+            "description": "What the team paid for: task-runs at stations, agent-chats, change-review aids such as change stacks, judging of runs and changes, replays, replay searches, memory upkeep, maintenance, or other runs"
+          },
+          "amount": {
+            "type": "number",
+            "example": 95.81,
+            "description": "In the spend’s currency"
+          },
+          "share": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.28,
+            "description": "Share of all spend, 0 to 1; none when the spend is zero"
+          },
+          "runs": {
+            "type": "number",
+            "example": 1316,
+            "description": "Priced runs it took"
+          }
+        },
+        "required": [
+          "purpose",
+          "amount",
+          "share",
+          "runs"
         ]
       },
       "SignalReadingResponseDto": {
@@ -41868,6 +41911,13 @@
             "example": false,
             "description": "Whether the period’s prices came in more than one currency"
           },
+          "spendByPurpose": {
+            "description": "The headline spend by what it paid for, the most first; empty where it has none",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurposeSliceResponseDto"
+            }
+          },
           "worthImproving": {
             "description": "Stations with at least three runs whose signals rose against the period before or trail the team, the most signals first. Runs that ended outside their station’s work count for none of them",
             "type": "array",
@@ -41896,6 +41946,7 @@
           "output",
           "outputCurrency",
           "outputMixedCurrencies",
+          "spendByPurpose",
           "worthImproving",
           "leftOut",
           "people"
@@ -42819,7 +42870,7 @@
             "type": "number",
             "nullable": true,
             "example": 0.39,
-            "description": "Share of the spend, 0 to 1; none when the spend is zero"
+            "description": "Share of the run spend, the stations’ and Agent chats’ runs, 0 to 1; none when it is zero"
           },
           "runs": {
             "type": "number",
@@ -42974,13 +43025,30 @@
         "properties": {
           "spend": {
             "nullable": true,
-            "description": "Spend this period, of the stations’ runs and the Agent chats’ runs; none, and every slice empty, where nothing was priced or prices came in more than one currency",
+            "description": "Everything the team’s runs spent this period: its stations’ and Agent chats’ runs, and the runs Spotlight ran for it, such as change stacks, judging, replays and searches; none, and every slice empty, where nothing was priced or prices came in more than one currency",
             "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/MoneyResponseDto"
               }
             ]
+          },
+          "runSpend": {
+            "nullable": true,
+            "description": "The part of spend the stations’ and Agent chats’ runs made, which the harness, model, station and repository slices and the flow split",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          },
+          "byPurpose": {
+            "description": "Spend by what it paid for, the most first; adds up to spend",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurposeSliceResponseDto"
+            }
           },
           "meteredSpend": {
             "nullable": true,
@@ -42995,7 +43063,7 @@
           "unpriced": {
             "type": "number",
             "example": 1,
-            "description": "Runs, of stations or Agent chats, that ran with no price"
+            "description": "Runs that ran with no price"
           },
           "mixedCurrencies": {
             "type": "boolean",
@@ -43058,6 +43126,8 @@
         },
         "required": [
           "spend",
+          "runSpend",
+          "byPurpose",
           "meteredSpend",
           "unpriced",
           "mixedCurrencies",
@@ -43082,7 +43152,7 @@
           },
           "spendChange": {
             "nullable": true,
-            "description": "Spend, Agent chats too, against the period before, where both periods were priced in one currency",
+            "description": "All spend against the period before, where both periods were priced in one currency",
             "type": "object",
             "allOf": [
               {

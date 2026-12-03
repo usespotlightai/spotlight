@@ -6619,11 +6619,11 @@ export type SpreadResponseDto = {
 
 export type HeadlineResponseDto = {
   /**
-   * What the stations’ runs and the Agent chats’ runs cost together, as on the Cost tab; none where nothing was priced or prices came in more than one currency
+   * Everything the team’s runs cost, as on the Cost tab: its stations’ and Agent chats’ runs, and the runs Spotlight ran for it, such as change stacks, judging, replays and searches; none where nothing was priced or prices came in more than one currency
    */
   spend: MoneyResponseDto | null;
   /**
-   * Runs, of stations or Agent chats, that ran with no price
+   * Runs that ran with no price
    */
   unpriced: number;
   /**
@@ -6651,7 +6651,7 @@ export type HeadlineResponseDto = {
    */
   mergeRate: number | null;
   /**
-   * Spend, Agent chats included, over merged pull requests
+   * All spend over merged pull requests
    */
   costPerMerge: MoneyResponseDto | null;
   /**
@@ -6759,7 +6759,7 @@ export type DayOutputResponseDto = {
    */
   runs: number;
   /**
-   * What the stations’ and the Agent chats’ runs spent that day
+   * What all the team’s runs spent that day
    */
   spend: MoneyResponseDto | null;
   /**
@@ -6782,6 +6782,25 @@ export type DayOutputResponseDto = {
    * Each time a station ran with a new config whose first run started that UTC day
    */
   changes: Array<ConfigMarkerResponseDto>;
+};
+
+export type PurposeSliceResponseDto = {
+  /**
+   * What the team paid for: task-runs at stations, agent-chats, change-review aids such as change stacks, judging of runs and changes, replays, replay searches, memory upkeep, maintenance, or other runs
+   */
+  purpose: 'task-runs' | 'agent-chats' | 'change-review' | 'judging' | 'replays' | 'searches' | 'memory' | 'maintenance' | 'other';
+  /**
+   * In the spend’s currency
+   */
+  amount: number;
+  /**
+   * Share of all spend, 0 to 1; none when the spend is zero
+   */
+  share: number | null;
+  /**
+   * Priced runs it took
+   */
+  runs: number;
 };
 
 export type SignalReadingResponseDto = {
@@ -6885,6 +6904,10 @@ export type InsightsOverviewResponseDto = {
    * Whether the period’s prices came in more than one currency
    */
   outputMixedCurrencies: boolean;
+  /**
+   * The headline spend by what it paid for, the most first; empty where it has none
+   */
+  spendByPurpose: Array<PurposeSliceResponseDto>;
   /**
    * Stations with at least three runs whose signals rose against the period before or trail the team, the most signals first. Runs that ended outside their station’s work count for none of them
    */
@@ -7286,7 +7309,7 @@ export type CostSliceResponseDto = {
    */
   amount: number;
   /**
-   * Share of the spend, 0 to 1; none when the spend is zero
+   * Share of the run spend, the stations’ and Agent chats’ runs, 0 to 1; none when it is zero
    */
   share: number | null;
   /**
@@ -7358,15 +7381,23 @@ export type StationCacheUseResponseDto = {
 
 export type CostBreakdownResponseDto = {
   /**
-   * Spend this period, of the stations’ runs and the Agent chats’ runs; none, and every slice empty, where nothing was priced or prices came in more than one currency
+   * Everything the team’s runs spent this period: its stations’ and Agent chats’ runs, and the runs Spotlight ran for it, such as change stacks, judging, replays and searches; none, and every slice empty, where nothing was priced or prices came in more than one currency
    */
   spend: MoneyResponseDto | null;
+  /**
+   * The part of spend the stations’ and Agent chats’ runs made, which the harness, model, station and repository slices and the flow split
+   */
+  runSpend: MoneyResponseDto | null;
+  /**
+   * Spend by what it paid for, the most first; adds up to spend
+   */
+  byPurpose: Array<PurposeSliceResponseDto>;
   /**
    * The part of spend that tools reported for the models they called; the rest is the agent harness
    */
   meteredSpend: MoneyResponseDto | null;
   /**
-   * Runs, of stations or Agent chats, that ran with no price
+   * Runs that ran with no price
    */
   unpriced: number;
   /**
@@ -7399,7 +7430,7 @@ export type InsightsCostResponseDto = {
   period: InsightsPeriodResponseDto;
   cost: CostBreakdownResponseDto;
   /**
-   * Spend, Agent chats too, against the period before, where both periods were priced in one currency
+   * All spend against the period before, where both periods were priced in one currency
    */
   spendChange: DeltaResponseDto | null;
 };

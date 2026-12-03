@@ -1,5 +1,11 @@
 import { rateOf } from '@insights/domain/services/measures';
 import type { Money } from '@insights/domain/value-objects/run-usage.vo';
+import {
+  SPEND_PURPOSES,
+  type SpendPurpose,
+  type SpendSource,
+  spendPurposeOf,
+} from '@insights/domain/value-objects/spend-purpose';
 
 export const COST_SLICE_KINDS = [
   'harness',
@@ -54,8 +60,18 @@ export interface StationCacheUse extends CacheUse {
   readonly stationId: string;
 }
 
+export interface PurposeSlice {
+  readonly purpose: SpendPurpose;
+  readonly amount: number;
+  readonly share: number | null;
+  readonly runs: number;
+}
+
 export interface CostBreakdown {
   readonly spend: Money | null;
+  /** The part of spend the station and Agent chat runs made, which the slices and the flow split. */
+  readonly runSpend: Money | null;
+  readonly byPurpose: readonly PurposeSlice[];
   readonly meteredSpend: Money | null;
   readonly unpriced: number;
   readonly mixedCurrencies: boolean;
@@ -118,11 +134,18 @@ interface StationCacheTotals {
   readonly cache: CacheTotals | null;
 }
 
+export interface SourceSpendCount {
+  readonly source: SpendSource;
+  readonly amount: number;
+  readonly runs: number;
+}
+
 export interface CostCounts {
   readonly spend: Money | null;
   readonly meteredSpend: Money | null;
   readonly unpriced: number;
   readonly mixedCurrencies: boolean;
+  readonly sources: readonly SourceSpendCount[];
   readonly shares: readonly CostShareCount[];
   readonly links: readonly CostLinkCount[];
   readonly cache: CacheTotals | null;
@@ -191,18 +214,62 @@ const byInputSpent = (
     .sort((a, b) => a.first - b.first)
     .sort((a, b) => (b.cache?.input ?? -1) - (a.cache?.input ?? -1));
 
+const RUN_PURPOSES: readonly SpendPurpose[] = ['task-runs', 'agent-chats'];
+
+export const purposeSlicesFrom = (
+  spend: Money | null,
+  sources: readonly SourceSpendCount[],
+): readonly PurposeSlice[] => {
+  if (!spend) {
+    return [];
+  }
+
+  const totals = new Map<SpendPurpose, { amount: number; runs: number }>();
+
+  for (const { source, amount, runs } of sources) {
+    const purpose = spendPurposeOf(source);
+    const total = totals.get(purpose) ?? { amount: 0, runs: 0 };
+
+    totals.set(purpose, {
+      amount: total.amount + amount,
+      runs: total.runs + runs,
+    });
+  }
+
+  return SPEND_PURPOSES.flatMap((purpose) => {
+    const total = totals.get(purpose);
+
+    return total
+      ? [{ purpose, ...total, share: rateOf(total.amount, spend.amount) }]
+      : [];
+  }).sort((a, b) => b.amount - a.amount);
+};
+
+const runSpendOf = (
+  spend: Money | null,
+  purposes: readonly PurposeSlice[],
+): Money | null =>
+  spend && {
+    amount: purposes
+      .filter((each) => RUN_PURPOSES.includes(each.purpose))
+      .reduce((sum, each) => sum + each.amount, 0),
+    currency: spend.currency,
+  };
+
 export const costBreakdownFrom = (counts: CostCounts): CostBreakdown => {
   const { spend } = counts;
   const priced = spend !== null;
+  const byPurpose = purposeSlicesFrom(spend, counts.sources);
+  const runSpend = runSpendOf(spend, byPurpose);
   const slicesOf = (...parts: readonly CostPart[]): readonly CostSlice[] =>
-    spend
+    runSpend
       ? inFirstOrder(counts.shares.filter((each) => parts.includes(each.part)))
           .sort((a, b) => b.amount - a.amount)
           .map(({ part, key, amount, runs, stationRuns }) => ({
             kind: inAgentChats(part, key) ? 'agent-chats' : part,
             key,
             amount,
-            share: rateOf(amount, spend.amount),
+            share: rateOf(amount, runSpend.amount),
             runs,
             traced: stationRuns > 0,
           }))
@@ -210,6 +277,8 @@ export const costBreakdownFrom = (counts: CostCounts): CostBreakdown => {
 
   return {
     spend: counts.spend,
+    runSpend,
+    byPurpose,
     meteredSpend: priced ? counts.meteredSpend : null,
     unpriced: counts.unpriced,
     mixedCurrencies: counts.mixedCurrencies,

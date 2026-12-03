@@ -3,6 +3,7 @@ import type {
   CacheUse,
   CostBreakdown,
   CostSlice,
+  PurposeSlice,
   FlowLink,
   FlowNode,
   StationCacheUse,
@@ -95,6 +96,7 @@ export interface InsightsOverviewDto {
   readonly output: readonly DayOutputDto[];
   readonly outputCurrency: string | null;
   readonly outputMixedCurrencies: boolean;
+  readonly spendByPurpose: readonly PurposeSliceDto[];
   readonly worthImproving: readonly StationWorthImprovingDto[];
   readonly leftOut: readonly LeftOutRunsDto[];
   readonly people: readonly PersonNameDto[];
@@ -189,6 +191,8 @@ export interface InsightsPeopleDto {
 export type CostBreakdownDto = CostBreakdown;
 
 export type CostSliceDto = CostSlice;
+
+export type PurposeSliceDto = PurposeSlice;
 
 export type CacheUseDto = CacheUse;
 
