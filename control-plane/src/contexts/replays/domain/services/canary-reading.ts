@@ -166,14 +166,13 @@ const guardReadingOf = (
   };
 };
 
+// Run costs have heavy tails a few runs may not show yet: a cost's spread is taken as at least half its mean.
 const meanAndVarianceOf = (values: readonly number[]) => {
   const mean = values.reduce((sum, each) => sum + each, 0) / values.length;
+  const variance =
+    values.reduce((sum, each) => sum + (each - mean) ** 2, 0) / values.length;
 
-  return {
-    mean,
-    variance:
-      values.reduce((sum, each) => sum + (each - mean) ** 2, 0) / values.length,
-  };
+  return { mean, variance: Math.max(variance, (mean / 2) ** 2) };
 };
 
 // The variant's extra spend over as many live runs, once both arms have enough costs to average, with a lower bound from the same confidence sequence as the guards.
