@@ -324,6 +324,7 @@ const reconciling = () =>
     TRANSACTION,
     clock,
     QUIET,
+    { mergedLater: async () => {} },
   );
 
 const liveIs = (fingerprint: StationFingerprint) => {

@@ -303,7 +303,11 @@ export const beforeAfterEvidence = (
   pullRequest: string,
   verdict: ChangeVerdict,
 ): LessonEvidence | null => {
-  const finding = BEFORE_AFTER[verdict.kind];
+  // More corrections at the station after an unused skill's removal may come from any other change there.
+  const finding =
+    verdict.counts === 'station-corrections' && verdict.kind === 'worse'
+      ? 'confounded'
+      : BEFORE_AFTER[verdict.kind];
 
   return finding === undefined
     ? null

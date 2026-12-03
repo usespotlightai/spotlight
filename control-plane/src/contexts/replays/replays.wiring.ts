@@ -242,6 +242,7 @@ import { SignalledReplays } from '@replays/application/services/signalled-replay
 import { StartCanary } from '@replays/application/services/start-canary.service';
 import { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
 import { StartOracleReplay } from '@replays/application/services/start-oracle-replay.service';
+import { StartProposedCanaries } from '@replays/application/services/start-proposed-canaries.service';
 import { StartSearchReplays } from '@replays/application/services/start-search-replays.service';
 import { StartSearch } from '@replays/application/services/start-search.service';
 import { StartWantedBaseline } from '@replays/application/services/start-wanted-baseline.service';
@@ -1171,6 +1172,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       TRANSACTION,
       CLOCK,
       LOGGER,
+      StartProposedCanaries,
     ],
     useFactory: (
       pullRequests: DrizzleConfigPullRequestRepository,
@@ -1178,6 +1180,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
       clock: ClockPort,
       logger: LoggerPort,
+      proposed: StartProposedCanaries,
     ) =>
       new ReconcileConfigPullRequests(
         pullRequests,
@@ -1185,6 +1188,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         transaction,
         clock,
         logger,
+        proposed,
       ),
   },
   {

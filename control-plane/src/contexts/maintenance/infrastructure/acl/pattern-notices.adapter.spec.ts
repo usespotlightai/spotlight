@@ -222,7 +222,7 @@ describe('the notice of a surfaced pattern', () => {
     });
 
     expect(created[0]?.points[0]).toBe(
-      "The station's runs were corrected 30 in 700 runs in the 28 days after the merge, against 3 in 700 runs before it. The change only removed skills no run used and merged without a canary, as none could decide at the station's volume.",
+      "The station's runs were corrected 30 in 700 runs in the 28 days after the merge, against 3 in 700 runs before it. The change only removed skills no run used and merged without a canary, as none could decide at the station's volume, so another change at the station in those weeks may explain the rise: check before you revert it.",
     );
   });
 

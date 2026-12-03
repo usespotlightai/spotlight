@@ -119,7 +119,7 @@ const proposed = (input: {
       ),
     );
 
-  return { opened, merged, comments, starts };
+  return { opened, merged, comments, starts, service, pullRequest };
 };
 
 const REMOVAL = {
@@ -182,5 +182,20 @@ describe('StartProposedCanaries (DOP-16)', () => {
 
       expect([...each.merged, ...each.comments, ...each.starts]).toEqual([]);
     }
+  });
+
+  it('tries the merge again on a later check, without saying the refusal twice', async () => {
+    const refused = proposed({
+      route: REMOVAL,
+      merging: new Error('Required status checks are pending.'),
+    });
+    const passing = proposed({ route: REMOVAL });
+
+    await refused.opened();
+    await refused.service.mergedLater(refused.pullRequest);
+    await passing.service.mergedLater(passing.pullRequest);
+
+    expect(refused.comments).toHaveLength(1);
+    expect(passing.merged).toEqual(['c'.repeat(40)]);
   });
 });

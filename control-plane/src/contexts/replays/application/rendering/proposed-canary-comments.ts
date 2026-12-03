@@ -22,6 +22,6 @@ export const ProposedCanaryComments = {
   },
 
   notMerged(): string {
-    return 'Spotlight could not merge this pull request when it opened: the live config moved on, or GitHub refused the merge, for example while required checks run. Merge it yourself once you are happy with it, or close it.';
+    return 'Spotlight could not merge this pull request when it opened: the live config moved on, or GitHub refused the merge, for example while required checks run. Spotlight tries again every few hours while it stays open; merge it yourself sooner, or close it.';
   },
 };

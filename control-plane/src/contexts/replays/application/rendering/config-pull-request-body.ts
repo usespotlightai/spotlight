@@ -148,7 +148,7 @@ const forCanaryOf = (facts: ConfigPullRequestFacts): string | null => {
         `Spotlight recommends merging it: it removes ${removedSkillsOf(facts)} over the evidence window, and its loss in success on the station's other tasks stayed bounded below the line's margin (gate (b)).`,
         `No canary runs: at this station's volume one would need ${daysOf(route.days)} to decide, longer than the line's canary window.`,
         route.onPass === 'merge'
-          ? "As the line's canary setting `on_pass` is `merge`, Spotlight merges it once it opens, unless the live config moved on or GitHub refuses, for example while required checks run: then it says so here."
+          ? "As the line's canary setting `on_pass` is `merge`, Spotlight merges it once it opens, unless the live config moved on or GitHub refuses, for example while required checks run: then it says so here and tries again every few hours."
           : "Spotlight does not merge it by itself, as the line's canary setting `on_pass` is `suggest`.",
         "After the merge, Spotlight compares how often the station's runs are corrected before and after it, and suggests a revert if that gets worse.",
       ].join(' ');

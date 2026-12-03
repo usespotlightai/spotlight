@@ -30,7 +30,9 @@ export class StartProposedCanaries {
       case 'canary':
         return this.started(pullRequest);
       case 'unused-removal':
-        return route.onPass === 'merge' ? this.merged(pullRequest) : undefined;
+        return route.onPass === 'merge'
+          ? this.merged(pullRequest, true)
+          : undefined;
       case 'person':
         return;
     }
@@ -57,8 +59,24 @@ export class StartProposedCanaries {
     }
   }
 
+  // Tried again on each check with GitHub while it stays open; only the first refusal is said on the pull request.
+  async mergedLater(pullRequest: ConfigPullRequest): Promise<void> {
+    const route = pullRequest.canaryRoute;
+
+    if (
+      pullRequest.current === 'opened' &&
+      route?.kind === 'unused-removal' &&
+      route.onPass === 'merge'
+    ) {
+      await this.merged(pullRequest, false);
+    }
+  }
+
   // Only the commit Spotlight opened it with merges, and only while the station still runs the config it was based on.
-  private async merged(pullRequest: ConfigPullRequest): Promise<void> {
+  private async merged(
+    pullRequest: ConfigPullRequest,
+    sayRefusal: boolean,
+  ): Promise<void> {
     const at = pullRequest.hostPullRequest;
     const head = pullRequest.lastCommit;
     const { lineId, stationId } = pullRequest.station;
@@ -80,7 +98,9 @@ export class StartProposedCanaries {
         !pullRequest.basedOn ||
         !live?.fingerprint.equals(pullRequest.basedOn)
       ) {
-        await this.commented(pullRequest, ProposedCanaryComments.notMerged());
+        if (sayRefusal) {
+          await this.commented(pullRequest, ProposedCanaryComments.notMerged());
+        }
         return;
       }
 
@@ -90,7 +110,9 @@ export class StartProposedCanaries {
         { err: error, pullRequestId: pullRequest.id.value },
         'An unused skill’s removal could not be merged: it waits for a person',
       );
-      await this.commented(pullRequest, ProposedCanaryComments.notMerged());
+      if (sayRefusal) {
+        await this.commented(pullRequest, ProposedCanaryComments.notMerged());
+      }
     }
   }
 
