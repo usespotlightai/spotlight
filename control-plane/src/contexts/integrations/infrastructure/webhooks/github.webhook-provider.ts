@@ -138,6 +138,7 @@ const factsOf = (event: PullRequestActivity): PullRequestActivityFacts => ({
     : null,
   branch: event.branch,
   labelled: nonEmpty(event.label),
+  openingLabel: event.labelledWithOpening ? event.label : null,
   described: event.details !== null,
   body: nonEmpty(event.details?.body)
     ? githubMarkdown(event.details.body)
@@ -195,6 +196,9 @@ const reviewRequested = (
         branch: event.branch,
       },
     },
+    ...(nonEmpty(happening.occurrence)
+      ? { occurrence: happening.occurrence }
+      : {}),
   };
 };
 
@@ -321,6 +325,7 @@ export class GitHubWebhookProvider
       pullRequest: PullRequestUrl.of(conflict.pullRequest),
       branch: conflict.branch,
       labelled: false,
+      openingLabel: null,
       described: false,
       body: null,
       comment: null,
@@ -345,6 +350,7 @@ export class GitHubWebhookProvider
       pullRequest: PullRequestUrl.of(close.pullRequest),
       branch: null,
       labelled: false,
+      openingLabel: null,
       described: false,
       body: null,
       comment: null,

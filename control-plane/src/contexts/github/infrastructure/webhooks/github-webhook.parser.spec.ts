@@ -76,6 +76,7 @@ describe('GitHubWebhookParser', () => {
         branch: 'spotlight/task_1',
         pullRequest: 'https://github.com/acme/api/pull/7',
         label: null,
+        labelledWithOpening: false,
         details: null,
         reviewComment: null,
         ignoredAsBot: false,
@@ -130,6 +131,58 @@ describe('GitHubWebhookParser', () => {
           pull_request: pull({ merged: false }),
         }),
       ).toMatchObject({ activity: 'opened', label: null });
+    });
+
+    it('reads the labels a pull request opens with as labellings that came with its opening', () => {
+      const activities = (action: string) =>
+        eventsOf('pull_request', {
+          action,
+          pull_request: pull({
+            merged: false,
+            labels: [{ name: 'bug' }, { name: ' spotlight ' }, {}],
+          }),
+        }).flatMap((each) =>
+          each.kind === 'pull-request-activity'
+            ? [
+                [
+                  each.activity.activity,
+                  each.activity.label,
+                  each.activity.labelledWithOpening,
+                ],
+              ]
+            : [],
+        );
+
+      expect(activities('opened')).toEqual([
+        ['opened', null, false],
+        ['labelled', 'bug', true],
+        ['labelled', 'spotlight', true],
+      ]);
+      expect(activities('ready_for_review')).toEqual([
+        ['opened', null, false],
+        ['labelled', 'bug', false],
+        ['labelled', 'spotlight', false],
+      ]);
+    });
+
+    it('says whether a labelling came with the opening of the pull request', () => {
+      const labelled = (updatedAt: string) =>
+        activity('pull_request', {
+          action: 'labeled',
+          label: { name: 'spotlight' },
+          pull_request: pull({
+            merged: false,
+            created_at: '2026-12-03T00:47:44Z',
+            updated_at: updatedAt,
+          }),
+        });
+
+      expect(labelled('2026-12-03T00:47:46Z')).toMatchObject({
+        labelledWithOpening: true,
+      });
+      expect(labelled('2026-12-03T00:55:44Z')).toMatchObject({
+        labelledWithOpening: false,
+      });
     });
 
     it('says nothing of a pull request edited or pushed to', () => {

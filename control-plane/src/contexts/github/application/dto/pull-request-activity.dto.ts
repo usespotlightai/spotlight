@@ -41,6 +41,8 @@ export interface PullRequestActivity {
   readonly branch: string | null;
   readonly pullRequest: string | null;
   readonly label: string | null;
+  // The label came with the opening of the pull request, which GitHub may report again as a labelling.
+  readonly labelledWithOpening: boolean;
   readonly details: PullRequestDetails | null;
   readonly reviewComment: PullRequestReviewComment | null;
   readonly ignoredAsBot: boolean;

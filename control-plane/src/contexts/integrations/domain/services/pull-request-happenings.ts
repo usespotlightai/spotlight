@@ -23,6 +23,8 @@ export interface PullRequestActivityFacts {
   readonly pullRequest: PullRequestUrl | null;
   readonly branch: string | null;
   readonly labelled: boolean;
+  // The label that came with the opening of the pull request.
+  readonly openingLabel: string | null;
   readonly described: boolean;
   readonly body: string | null;
   readonly comment: string | null;
@@ -43,6 +45,7 @@ export type PullRequestHappening =
       readonly pullRequest: PullRequestUrl;
       readonly carriesComment: boolean;
       readonly description: string;
+      readonly occurrence: string | null;
     };
 
 const MENTION = '@';
@@ -53,6 +56,13 @@ const unplaceable = (activity: ActivityKind): never => {
 
 const describedFor = (pullRequest: PullRequestUrl, body: string | null) =>
   [`Review ${pullRequest.value}`, body ?? ''].filter(Boolean).join('\n\n');
+
+// One label that a pull request opened with, whether its opening or GitHub's labelling brings it, so that it asks for one review.
+const openingLabelOccurrenceOf = (
+  pullRequest: PullRequestUrl,
+  label: string,
+): string =>
+  `pull-request-opening-label\n${pullRequest.value}\n${label.toLowerCase()}`;
 
 const reviewRequest = (
   facts: PullRequestActivityFacts,
@@ -66,6 +76,10 @@ const reviewRequest = (
           pullRequest: facts.pullRequest,
           carriesComment: trigger === 'mentioned',
           description: describedFor(facts.pullRequest, facts.body),
+          occurrence:
+            trigger === 'labelled' && nonEmpty(facts.openingLabel)
+              ? openingLabelOccurrenceOf(facts.pullRequest, facts.openingLabel)
+              : null,
         },
       ]
     : [];
