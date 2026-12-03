@@ -4,6 +4,10 @@ import { InvalidNetworkCallTransitionError } from '@runs/domain/exceptions/inval
 import { InvalidNetworkCallError } from '@runs/domain/exceptions/invalid-network-call.error';
 import { NotThisHostsCallError } from '@runs/domain/exceptions/not-this-hosts-call.error';
 import { WrongCallSecretsTokenError } from '@runs/domain/exceptions/wrong-call-secrets-token.error';
+import {
+  NETWORK_CALL_LIFECYCLE,
+  type NetworkCallState,
+} from '@runs/domain/lifecycles/network-call.lifecycle';
 import { CallSecretsClaim } from '@runs/domain/value-objects/call-secrets-claim.vo';
 import type { CallingHost } from '@runs/domain/value-objects/calling-host.vo';
 import type { NetworkCallId } from '@runs/domain/value-objects/network-call-id.vo';
@@ -33,16 +37,6 @@ export type NetworkCallProgress =
       readonly claimed: boolean;
     };
 
-export type NetworkCallState = NetworkCallProgress['kind'];
-
-export const NETWORK_CALL_STATES = [
-  'waiting',
-  'claimed',
-  'answered',
-  'expired',
-  'cancelled',
-] as const satisfies readonly NetworkCallState[];
-
 interface State {
   readonly id: NetworkCallId;
   readonly workspaceId: WorkspaceId;
@@ -61,6 +55,20 @@ const LEAST_TIMEOUT_MS = 1_000;
 
 const cancelledMessage = (id: string): string =>
   `Network call ${id} was cancelled. Its caller stopped waiting for it.`;
+
+const answerRefusal = (id: string, state: NetworkCallState): string => {
+  switch (state) {
+    case 'answered':
+      return `Network call ${id} was already answered.`;
+    case 'expired':
+      return `Network call ${id} expired before it was answered.`;
+    case 'cancelled':
+      return cancelledMessage(id);
+    case 'waiting':
+    case 'claimed':
+      return `Network call ${id} is not claimed by a host yet.`;
+  }
+};
 
 export type NetworkCallView =
   | { readonly kind: 'answered'; readonly response: NetworkResponse }
@@ -111,8 +119,7 @@ export class NetworkCall extends EventRecorder {
     }
 
     if (
-      state.progress.kind !== 'waiting' &&
-      state.progress.kind !== 'claimed' &&
+      NETWORK_CALL_LIFECYCLE.isTerminal(state.progress.kind) &&
       !state.request.isSpent
     ) {
       throw new InconsistentStateError(
@@ -222,8 +229,8 @@ export class NetworkCall extends EventRecorder {
   stateAt(now: Date): NetworkCallState {
     const { kind } = this.state.progress;
 
-    return (kind === 'waiting' || kind === 'claimed') && this.isExpiredAt(now)
-      ? 'expired'
+    return NETWORK_CALL_LIFECYCLE.can('expire', kind) && this.isExpiredAt(now)
+      ? NETWORK_CALL_LIFECYCLE.next('expire', kind)
       : kind;
   }
 
@@ -274,19 +281,18 @@ export class NetworkCall extends EventRecorder {
     now: Date,
     secretsToken: TokenHash | null = null,
   ): NetworkCall {
-    const phase = this.stateAt(now);
+    const id = this.state.id.value;
 
-    if (phase === 'cancelled') {
-      throw new InvalidNetworkCallTransitionError(
-        cancelledMessage(this.state.id.value),
-      );
-    }
-
-    if (phase !== 'waiting') {
-      throw new InvalidNetworkCallTransitionError(
-        `Network call ${this.state.id.value} is ${phase}. It cannot be claimed.`,
-      );
-    }
+    const kind = NETWORK_CALL_LIFECYCLE.next(
+      'claim',
+      this.stateAt(now),
+      ({ from }) =>
+        new InvalidNetworkCallTransitionError(
+          from === 'cancelled'
+            ? cancelledMessage(id)
+            : `Network call ${id} is ${from}. It cannot be claimed.`,
+        ),
+    );
 
     if (this.namesSecrets && !secretsToken) {
       throw new InvalidNetworkCallError(
@@ -295,7 +301,7 @@ export class NetworkCall extends EventRecorder {
     }
 
     return this.with({
-      progress: { kind: 'claimed', by: host, at: now },
+      progress: { kind, by: host, at: now },
       secretsClaim:
         this.namesSecrets && secretsToken
           ? CallSecretsClaim.issued(secretsToken)
@@ -344,40 +350,23 @@ export class NetworkCall extends EventRecorder {
     now: Date,
   ): NetworkCall {
     const { progress } = this.state;
-    const phase = this.stateAt(now);
+    const id = this.state.id.value;
 
-    if (phase === 'answered') {
-      throw new InvalidNetworkCallTransitionError(
-        `Network call ${this.state.id.value} was already answered.`,
-      );
-    }
+    const kind = NETWORK_CALL_LIFECYCLE.next(
+      'answer',
+      this.stateAt(now),
+      ({ from }) =>
+        new InvalidNetworkCallTransitionError(answerRefusal(id, from)),
+    );
 
-    if (phase === 'cancelled') {
-      throw new InvalidNetworkCallTransitionError(
-        cancelledMessage(this.state.id.value),
-      );
-    }
-
-    if (phase === 'expired') {
-      throw new InvalidNetworkCallTransitionError(
-        `Network call ${this.state.id.value} expired before it was answered.`,
-      );
-    }
-
-    if (progress.kind !== 'claimed') {
-      throw new InvalidNetworkCallTransitionError(
-        `Network call ${this.state.id.value} is not claimed by a host yet.`,
-      );
-    }
-
-    if (!progress.by.equals(host)) {
-      throw new NotThisHostsCallError(this.state.id.value);
+    if (progress.kind !== 'claimed' || !progress.by.equals(host)) {
+      throw new NotThisHostsCallError(id);
     }
 
     return this.with({
       request: this.state.request.spent(),
       progress: {
-        kind: 'answered',
+        kind,
         by: progress.by,
         claimedAt: progress.at,
         at: now,
@@ -387,7 +376,7 @@ export class NetworkCall extends EventRecorder {
   }
 
   expire(now: Date): NetworkCall {
-    if (this.isCompleted) {
+    if (!NETWORK_CALL_LIFECYCLE.can('expire', this.state.progress.kind)) {
       return this;
     }
 
@@ -400,7 +389,7 @@ export class NetworkCall extends EventRecorder {
     return this.with({
       request: this.state.request.spent(),
       progress: {
-        kind: 'expired',
+        kind: NETWORK_CALL_LIFECYCLE.next('expire', this.state.progress.kind),
         at: now,
         claimed: this.state.progress.kind === 'claimed',
       },
@@ -408,14 +397,14 @@ export class NetworkCall extends EventRecorder {
   }
 
   cancel(now: Date): NetworkCall {
-    if (this.isCompleted) {
+    if (!NETWORK_CALL_LIFECYCLE.can('cancel', this.state.progress.kind)) {
       return this;
     }
 
     return this.with({
       request: this.state.request.spent(),
       progress: {
-        kind: 'cancelled',
+        kind: NETWORK_CALL_LIFECYCLE.next('cancel', this.state.progress.kind),
         at: now,
         claimed: this.state.progress.kind === 'claimed',
       },

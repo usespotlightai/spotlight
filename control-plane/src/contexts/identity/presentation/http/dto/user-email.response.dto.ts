@@ -1,4 +1,7 @@
-import type { UserEmailStatus } from '@identity/domain/aggregates/user-email.aggregate';
+import {
+  USER_EMAIL_STATUSES,
+  type UserEmailStatus,
+} from '@identity/domain/lifecycles/user-email.lifecycle';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class UserEmailResponseDto {
@@ -11,7 +14,7 @@ export class UserEmailResponseDto {
   @ApiProperty({
     description:
       'Spotlight recognizes you by a verified address across connected services. A pending address waits for its link. An expired link needs a resend.',
-    enum: ['verified', 'pending', 'expired'],
+    enum: USER_EMAIL_STATUSES,
     example: 'verified',
   })
   readonly status!: UserEmailStatus;

@@ -9,6 +9,15 @@ import { InvalidChangeStackError } from '@change-review/domain/exceptions/invali
 import { NoStackOwnerError } from '@change-review/domain/exceptions/no-stack-owner.error';
 import { NoStackWithoutCheckoutsError } from '@change-review/domain/exceptions/no-stack-without-checkouts.error';
 import { UnknownQuestionError } from '@change-review/domain/exceptions/unknown-question.error';
+import {
+  CHANGE_STACK_REDRAFT_LIFECYCLE,
+  type ChangeStackRedraftEvent,
+  type ChangeStackRedraftState,
+} from '@change-review/domain/lifecycles/change-stack-redraft.lifecycle';
+import {
+  CHANGE_STACK_LIFECYCLE,
+  type ChangeStackState,
+} from '@change-review/domain/lifecycles/change-stack.lifecycle';
 import { arranged } from '@change-review/domain/services/arrange-stack';
 import { checkStepsOf } from '@change-review/domain/services/check-steps';
 import { placedHunks } from '@change-review/domain/services/diff-facts';
@@ -51,7 +60,6 @@ import type {
 import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
 import type { StackProblem } from '@change-review/domain/value-objects/stack-problem.vo';
 import {
-  type ChangeStackState,
   type ProducedStackFailure,
   type StackFailure,
   StackProgress,
@@ -465,8 +473,12 @@ export class ChangeStack
   }
 
   requestRedraft(): ChangeStack {
-    return this.state === 'ready' && !this.redrafting
-      ? this.with({ redrafting: true, job: PendingJob.fresh() })
+    return this.state === 'ready' &&
+      CHANGE_STACK_REDRAFT_LIFECYCLE.can('request', this.redraft)
+      ? this.with({
+          redrafting: this.redraftingAfter('request'),
+          job: PendingJob.fresh(),
+        })
       : this;
   }
 
@@ -515,9 +527,7 @@ export class ChangeStack
 
   /** The session that drafts it now: a retried job drafts in a new round, a job that waits keeps its round. */
   draftingRound(): DraftingRound {
-    if (this.state !== 'generating') {
-      throw InvalidChangeStackError.because(`is already ${this.state}`);
-    }
+    this.assertProposable();
 
     return DraftingRound.draft(this.id, this.job.attempts);
   }
@@ -585,7 +595,7 @@ export class ChangeStack
   }
 
   private stopWith(failure: ProducedStackFailure, now: Date): ChangeStack {
-    return this.state === 'generating'
+    return CHANGE_STACK_LIFECYCLE.can('fail', this.state)
       ? this.fail(failure, now)
       : this.stopRedrafting();
   }
@@ -595,9 +605,7 @@ export class ChangeStack
     now: Date,
     options: Drafting = {},
   ): ChangeStack {
-    if (!this.redrafting) {
-      throw InvalidChangeStackError.because('is not being redrafted');
-    }
+    CHANGE_STACK_REDRAFT_LIFECYCLE.next('finish', this.redraft);
 
     const previous = this.previousStack(options.previous);
     const ready = StackProposal.accepted({
@@ -611,9 +619,9 @@ export class ChangeStack
     const redrafted = this.with({
       cohorts: ready,
       removed: previous ? PreviousStack.removedFrom(previous, ready) : [],
-      progress: this.progress.complete('ready', now),
+      progress: this.progress.ready('redraft', now),
       job: PendingJob.fresh(),
-      redrafting: false,
+      redrafting: this.redraftingAfter('finish'),
       problems: [],
     });
 
@@ -623,12 +631,12 @@ export class ChangeStack
   }
 
   stopRedrafting(): ChangeStack {
-    if (!this.redrafting) {
+    if (!CHANGE_STACK_REDRAFT_LIFECYCLE.can('stop', this.redraft)) {
       return this;
     }
 
     const ended = this.with({
-      redrafting: false,
+      redrafting: this.redraftingAfter('stop'),
       job: PendingJob.fresh(),
       problems: [],
     });
@@ -641,7 +649,7 @@ export class ChangeStack
     now: Date,
     options: Drafting = {},
   ): ChangeStack {
-    this.assertGenerating();
+    this.assertProposable();
 
     const previous = this.previousStack(options.previous);
 
@@ -665,7 +673,7 @@ export class ChangeStack
       return this.propose([], now, options);
     }
 
-    this.assertGenerating();
+    this.assertProposable();
 
     return this.completed(
       StackProposal.whole({ diff: this.diff, facts: this.facts }),
@@ -682,7 +690,7 @@ export class ChangeStack
     const completed = this.with({
       cohorts: ready,
       removed: previous ? PreviousStack.removedFrom(previous, ready) : [],
-      progress: this.progress.complete('ready', now),
+      progress: this.progress.ready('propose', now),
       job: PendingJob.fresh(),
       problems: [],
       held: false,
@@ -720,7 +728,7 @@ export class ChangeStack
   }
 
   reusedFrom(previous: ChangeStack, now: Date): ChangeStack | null {
-    this.assertGenerating();
+    this.assertProposable();
     const basis = this.previousStack(previous);
 
     return basis?.diffUnchanged
@@ -734,7 +742,7 @@ export class ChangeStack
     now: Date,
     options: Drafting = {},
   ): ChangeStack | null {
-    this.assertGenerating();
+    this.assertProposable();
 
     if (twin.state !== 'ready' || !this.sameChangeAs(twin)) {
       return null;
@@ -797,10 +805,8 @@ export class ChangeStack
   }
 
   private fail(failure: ProducedStackFailure, now: Date): ChangeStack {
-    this.assertGenerating();
-
     const failed = this.with({
-      progress: this.progress.complete('failed', now, { failure }),
+      progress: this.progress.failed(failure, now),
       job: PendingJob.fresh(),
       problems: [],
       held: false,
@@ -811,10 +817,18 @@ export class ChangeStack
     return failed;
   }
 
-  private assertGenerating(): void {
-    if (this.state !== 'generating') {
-      throw InvalidChangeStackError.because(`is already ${this.state}`);
-    }
+  private assertProposable(): void {
+    CHANGE_STACK_LIFECYCLE.next('propose', this.state);
+  }
+
+  private get redraft(): ChangeStackRedraftState {
+    return this.redrafting ? 'redrafting' : 'idle';
+  }
+
+  private redraftingAfter(event: ChangeStackRedraftEvent): boolean {
+    return (
+      CHANGE_STACK_REDRAFT_LIFECYCLE.next(event, this.redraft) === 'redrafting'
+    );
   }
 
   private with(change: {

@@ -1,4 +1,9 @@
 import { InvalidHookFiringTransitionError } from '@integrations/domain/exceptions/invalid-hook-firing-transition.error';
+import {
+  HOOK_FIRING_LIFECYCLE,
+  type HookFiringState,
+  refusedTo,
+} from '@integrations/domain/lifecycles/hook-firing.lifecycle';
 import { DELIVERING } from '@integrations/domain/services/delivery-retry';
 import {
   loopStopFor,
@@ -41,23 +46,22 @@ export interface NextHookStep {
   readonly resuming: WaitingHookStep | null;
 }
 
-export type HookFiringProgress =
-  | { readonly kind: 'pending'; readonly dueAt: Date }
-  | { readonly kind: 'working'; readonly claimedAt: Date }
-  | { readonly kind: 'done'; readonly at: Date }
-  | { readonly kind: 'failed'; readonly at: Date }
-  | { readonly kind: 'superseded'; readonly at: Date }
-  | {
-      readonly kind: 'skipped';
-      readonly at: Date;
-      readonly because: HookFiringSkip;
-    };
-
 export const HOOK_FIRING_SKIPS = ['hook-deleted', 'no-longer-matches'] as const;
 
 export type HookFiringSkip = (typeof HOOK_FIRING_SKIPS)[number];
 
-export type HookFiringState = HookFiringProgress['kind'];
+interface ProgressIn {
+  readonly pending: { readonly dueAt: Date };
+  readonly working: { readonly claimedAt: Date };
+  readonly done: { readonly at: Date };
+  readonly failed: { readonly at: Date };
+  readonly superseded: { readonly at: Date };
+  readonly skipped: { readonly at: Date; readonly because: HookFiringSkip };
+}
+
+export type HookFiringProgress = {
+  readonly [K in HookFiringState]: { readonly kind: K } & ProgressIn[K];
+}[HookFiringState];
 
 export interface HookFiringRepeats {
   readonly hookId: HookDefinitionId;
@@ -66,15 +70,6 @@ export interface HookFiringRepeats {
   readonly since: Date;
   readonly before: { readonly firedAt: Date; readonly id: HookFiringId };
 }
-
-export const HOOK_FIRING_STATES = [
-  'pending',
-  'working',
-  'done',
-  'failed',
-  'superseded',
-  'skipped',
-] as const satisfies readonly HookFiringState[];
 
 interface Fired {
   readonly id: HookFiringId;
@@ -293,9 +288,7 @@ export class HookFiring extends EventRecorder {
   }
 
   get finished(): boolean {
-    const { kind } = this.state.progress;
-
-    return kind !== 'pending' && kind !== 'working';
+    return HOOK_FIRING_LIFECYCLE.isTerminal(this.kind);
   }
 
   get finishedAt(): Date | null {
@@ -366,6 +359,7 @@ export class HookFiring extends EventRecorder {
 
   claimed(now: Date): HookFiring {
     const { progress } = this.state;
+    const kind = HOOK_FIRING_LIFECYCLE.next('claim', progress.kind);
 
     if (!this.isClaimableAt(now)) {
       throw new InvalidHookFiringTransitionError(
@@ -375,7 +369,7 @@ export class HookFiring extends EventRecorder {
       );
     }
 
-    return this.with({ progress: { kind: 'working', claimedAt: now } });
+    return this.with({ progress: { kind, claimedAt: now } });
   }
 
   nextStepOf(hook: Hook): NextHookStep | null {
@@ -403,7 +397,10 @@ export class HookFiring extends EventRecorder {
   }
 
   stepTaken(hook: Hook, outcome: HookStepOutcome, now: Date): HookFiring {
-    this.guardWorking('take a step');
+    HOOK_FIRING_LIFECYCLE.next(
+      outcome.status === 'waiting' ? 'wait' : 'takeStep',
+      this.kind,
+    );
 
     const next = this.nextStepOf(hook);
 
@@ -433,7 +430,7 @@ export class HookFiring extends EventRecorder {
       ? this.with({
           steps,
           progress: {
-            kind: 'pending',
+            kind: HOOK_FIRING_LIFECYCLE.next('wait', this.kind),
             dueAt: new Date(now.getTime() + WAIT_AGAIN_MS),
           },
         })
@@ -441,7 +438,7 @@ export class HookFiring extends EventRecorder {
   }
 
   recordMatch(event: HookEventFacts): HookFiring {
-    this.guardWorking('be matched');
+    HOOK_FIRING_LIFECYCLE.next('match', this.kind);
 
     if (this.state.matched) {
       throw new InvalidHookFiringTransitionError('was already matched');
@@ -499,7 +496,7 @@ export class HookFiring extends EventRecorder {
   }
 
   stopForLoop(loop: HookFailure): HookFiring {
-    this.guardWorking('be stopped');
+    HOOK_FIRING_LIFECYCLE.next('stopForLoop', this.kind);
 
     if (loop.code !== 'loop') {
       throw new InvalidHookFiringTransitionError(
@@ -515,7 +512,11 @@ export class HookFiring extends EventRecorder {
   }
 
   markLoopNotified(now: Date, superseded: boolean): HookFiring {
-    this.guardWorking('be marked as notified of a loop');
+    HOOK_FIRING_LIFECYCLE.next(
+      superseded ? 'supersede' : 'fail',
+      this.kind,
+      refusedTo('be marked as notified of a loop'),
+    );
 
     const loop = this.state.failure;
 
@@ -537,13 +538,14 @@ export class HookFiring extends EventRecorder {
     now: Date,
     taskMovedOn: boolean,
   ): HookFiring {
-    this.guardWorking('fail');
-
     const { recorded, at } = this.retryOf(failure, now);
 
     if (at) {
       return this.with({
-        progress: { kind: 'pending', dueAt: at },
+        progress: {
+          kind: HOOK_FIRING_LIFECYCLE.next('retry', this.kind),
+          dueAt: at,
+        },
         attempts: this.state.attempts + 1,
         failure: recorded,
       });
@@ -556,19 +558,22 @@ export class HookFiring extends EventRecorder {
   }
 
   worked(now: Date): HookFiring {
-    this.guardWorking('be worked');
-
     return this.with({
-      progress: { kind: 'done', at: now },
+      progress: {
+        kind: HOOK_FIRING_LIFECYCLE.next('complete', this.kind),
+        at: now,
+      },
       attempts: this.state.attempts + 1,
     });
   }
 
   skipped(because: HookFiringSkip, now: Date): HookFiring {
-    this.guardWorking('be skipped');
-
     return this.with({
-      progress: { kind: 'skipped', at: now, because },
+      progress: {
+        kind: HOOK_FIRING_LIFECYCLE.next('skip', this.kind),
+        at: now,
+        because,
+      },
       attempts: this.state.attempts + 1,
     });
   }
@@ -619,23 +624,20 @@ export class HookFiring extends EventRecorder {
 
   private ended(failure: HookFailure, now: Date): HookFiring {
     return this.with({
-      progress: {
-        kind: failure.code === 'superseded' ? 'superseded' : 'failed',
-        at: now,
-      },
+      progress:
+        failure.code === 'superseded'
+          ? {
+              kind: HOOK_FIRING_LIFECYCLE.next('supersede', this.kind),
+              at: now,
+            }
+          : { kind: HOOK_FIRING_LIFECYCLE.next('fail', this.kind), at: now },
       attempts: this.state.attempts + 1,
       failure,
     });
   }
 
-  private guardWorking(doing: string): void {
-    const { kind } = this.state.progress;
-
-    if (kind !== 'working') {
-      throw new InvalidHookFiringTransitionError(
-        `cannot ${doing} while ${kind}`,
-      );
-    }
+  private get kind(): HookFiringState {
+    return this.state.progress.kind;
   }
 
   private with(part: Partial<State>): HookFiring {

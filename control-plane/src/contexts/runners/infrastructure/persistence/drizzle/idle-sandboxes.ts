@@ -1,4 +1,4 @@
-import { LIVE_SANDBOX_STATES } from '@runners/domain/aggregates/sandbox.aggregate';
+import { LIVE_SANDBOX_STATES } from '@runners/domain/lifecycles/sandbox.lifecycle';
 import { sandbox } from '@runners/infrastructure/persistence/drizzle/schemas/runner.schema';
 import { and, inArray, isNotNull, type SQL } from 'drizzle-orm';
 

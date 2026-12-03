@@ -23,6 +23,10 @@ import { InvalidStartingPointError } from '@runs/domain/exceptions/invalid-start
 import { RunActsOnlyOnItselfError } from '@runs/domain/exceptions/run-acts-only-on-itself.error';
 import { RunAttemptOverError } from '@runs/domain/exceptions/run-attempt-over.error';
 import { RunOrderConflictError } from '@runs/domain/exceptions/run-order-conflict.error';
+import {
+  endEventOf,
+  RUN_LIFECYCLE,
+} from '@runs/domain/lifecycles/run.lifecycle';
 import type {
   ArchiveLocation,
   KeptStore,
@@ -101,7 +105,7 @@ export interface RunStart {
 const LOST = RunFailure.of('runner-lost').retry;
 
 const endingIn = (outcome: RunOutcome): RunState =>
-  outcome.cancelled ? 'cancelled' : outcome.failed ? 'failed' : 'completed';
+  RUN_LIFECYCLE.transitions[endEventOf(outcome)].to;
 
 const isLeased = (state: RunState): boolean =>
   (LEASED_RUN_STATES as readonly RunState[]).includes(state);
@@ -692,7 +696,7 @@ export class Run extends EventRecorder {
     }
 
     const claimed = this.with({
-      state: 'claimed',
+      state: RUN_LIFECYCLE.next('claim', this.state),
       claimedBy: by,
       leaseExpiresAt: this.leaseFrom(now),
       reservation: null,
@@ -813,7 +817,7 @@ export class Run extends EventRecorder {
 
     const outcome = RunOutcome.unprovisioned(failure, provisioning.attempts);
     const ended = this.with({
-      state: endingIn(outcome),
+      state: this.endedIn(outcome),
       reservation: null,
       provisioning,
       outcome,
@@ -866,7 +870,7 @@ export class Run extends EventRecorder {
       ? this.endedAsStopped(null, now)
       : LOST.exhaustedAfter(this.expiredLeases) || this.askedAPerson
         ? this.exhaust(outcome(this.expiredLeases), now)
-        : this.backOnTheQueue(now);
+        : this.backOnTheQueue('requeue', now);
 
     if (this.claimedBy) {
       next.record(
@@ -889,7 +893,7 @@ export class Run extends EventRecorder {
 
   private exhaust(outcome: RunOutcome, now: Date): Run {
     const exhausted = this.with({
-      state: endingIn(outcome),
+      state: this.endedIn(outcome),
       claimedBy: null,
       leaseExpiresAt: null,
       outcome,
@@ -914,10 +918,10 @@ export class Run extends EventRecorder {
     return exhausted;
   }
 
-  private backOnTheQueue(now: Date): Run {
+  private backOnTheQueue(event: 'requeue' | 'resume', now: Date): Run {
     return this.with({
       spent: this.spentUntil(now),
-      state: 'queued',
+      state: RUN_LIFECYCLE.next(event, this.state),
       queuedAt: now,
       outcome: null,
       claimedBy: null,
@@ -946,7 +950,7 @@ export class Run extends EventRecorder {
 
     const unclaimed = this.with({
       spent: this.spentUntil(now),
-      state: 'queued',
+      state: RUN_LIFECYCLE.next('requeue', this.state),
       queuedAt: now,
       claimedBy: null,
       leaseExpiresAt: null,
@@ -1075,7 +1079,7 @@ export class Run extends EventRecorder {
     this.requireLeasedBy(by, 'complete');
 
     const ended = this.with({
-      state: endingIn(outcome),
+      state: this.endedIn(outcome),
       outcome,
       leaseExpiresAt: null,
       endedAt: now,
@@ -1143,7 +1147,7 @@ export class Run extends EventRecorder {
     this.requireLeasedBy(by, 'hand over');
 
     const suspended = this.with({
-      state: 'suspended',
+      state: RUN_LIFECYCLE.next('suspend', this.state),
       claimedBy: null,
       leaseExpiresAt: null,
       spec: this.spec.resumingIn(report.session),
@@ -1235,7 +1239,7 @@ export class Run extends EventRecorder {
     const resumed = this.with({
       spec,
       turn: null,
-    }).backOnTheQueue(now);
+    }).backOnTheQueue('resume', now);
 
     resumed.record(new RunResumed(this.id, this.workspaceId));
 
@@ -1256,7 +1260,7 @@ export class Run extends EventRecorder {
     }
 
     const ended = this.with({
-      state: endingIn(this.outcome),
+      state: this.endedIn(this.outcome),
       turn: null,
       endedAt: turn.suspendedAt,
     });
@@ -1309,7 +1313,7 @@ export class Run extends EventRecorder {
       by ? ExitCode.clean() : ExitCode.notRun(),
     );
     const ended = this.with({
-      state: endingIn(outcome),
+      state: this.endedIn(outcome),
       leaseExpiresAt: null,
       outcome,
       endedAt: now,
@@ -1388,7 +1392,7 @@ export class Run extends EventRecorder {
 
     const requeued = this.with({
       spent: this.spentUntil(now),
-      state: 'queued',
+      state: RUN_LIFECYCLE.next('requeue', this.state),
       queuedAt: now,
       claimedBy: null,
       leaseExpiresAt: null,
@@ -1409,7 +1413,7 @@ export class Run extends EventRecorder {
     endedBy: RunEnding,
   ): Run {
     const ended = this.with({
-      state: endingIn(outcome),
+      state: this.endedIn(outcome),
       claimedBy: null,
       leaseExpiresAt: null,
       outcome,
@@ -1551,7 +1555,7 @@ export class Run extends EventRecorder {
       RunOutcome.of({ exitCode: ExitCode.clean(), failed: false });
     const endedAt = this.turn?.suspendedAt ?? now;
     const ended = this.with({
-      state: endingIn(outcome),
+      state: this.endedIn(outcome),
       leaseExpiresAt: null,
       outcome,
       turn: null,
@@ -1601,7 +1605,7 @@ export class Run extends EventRecorder {
 
   private endedQueued(outcome: RunOutcome, now: Date): Run {
     const ended = this.with({
-      state: endingIn(outcome),
+      state: this.endedIn(outcome),
       outcome,
       reservation: null,
       endedAt: now,
@@ -1840,6 +1844,10 @@ export class Run extends EventRecorder {
 
   private leaseFrom(now: Date): Date {
     return new Date(now.getTime() + LEASE_DURATION_MS);
+  }
+
+  private endedIn(outcome: RunOutcome): RunState {
+    return RUN_LIFECYCLE.next(endEventOf(outcome), this.state);
   }
 
   private requireClaimedBy(by: RunnerId, action: string): void {

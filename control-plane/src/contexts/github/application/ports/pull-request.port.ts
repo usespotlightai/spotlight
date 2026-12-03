@@ -1,3 +1,4 @@
+import type { PullRequestState } from '@github/domain/value-objects/pull-request-state.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -10,7 +11,7 @@ export interface OpenedPullRequestDto {
 }
 
 export interface PullRequestStatusDto {
-  readonly state: 'open' | 'merged' | 'closed';
+  readonly state: PullRequestState;
   readonly closedAt: Date | null;
   readonly gitHubId: number | null;
   readonly mergeCommit: string | null;
@@ -19,7 +20,7 @@ export interface PullRequestStatusDto {
 }
 
 export interface PullRequestMergeabilityDto {
-  readonly state: 'open' | 'merged' | 'closed';
+  readonly state: PullRequestState;
   readonly mergeable: boolean | null;
   readonly branch: string | null;
   readonly base: string | null;

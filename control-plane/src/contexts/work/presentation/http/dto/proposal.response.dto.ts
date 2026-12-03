@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { PROPOSAL_STATE_NAMES } from '@work/application/dto/chat.dto';
+import { PROPOSAL_STATES } from '@work/domain/lifecycles/task-proposal.lifecycle';
 
 export class ProposalBlockerResponseDto {
   @ApiProperty({ example: 'a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13' })
@@ -52,7 +52,7 @@ export class ProposalResponseDto {
   @ApiProperty({ type: String, nullable: true })
   readonly description: string | null;
 
-  @ApiProperty({ enum: PROPOSAL_STATE_NAMES, example: 'open' })
+  @ApiProperty({ enum: PROPOSAL_STATES, example: 'open' })
   readonly state: string;
 
   @ApiProperty({

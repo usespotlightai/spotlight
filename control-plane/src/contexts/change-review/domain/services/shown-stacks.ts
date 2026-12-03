@@ -1,5 +1,5 @@
+import type { ChangeStackState } from '@change-review/domain/lifecycles/change-stack.lifecycle';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
-import type { ChangeStackState } from '@change-review/domain/value-objects/stack-progress.vo';
 import { isShownForTask } from '@change-review/domain/value-objects/stack-progress.vo';
 
 export interface StackStart {

@@ -1,8 +1,13 @@
 import { SideBySideJudged } from '@replays/domain/events/side-by-side-judged.event';
 import { SideBySideJudgingFailed } from '@replays/domain/events/side-by-side-judging-failed.event';
 import { InvalidJudgingError } from '@replays/domain/exceptions/invalid-judging.error';
+import { SIDE_BY_SIDE_JUDGING_LIFECYCLE } from '@replays/domain/lifecycles/side-by-side-judging.lifecycle';
 import { PairVerdict } from '@replays/domain/value-objects/entry-pairing.vo';
 import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
+import {
+  type JudgingStatus,
+  judgingStatusOf,
+} from '@replays/domain/value-objects/judging-status';
 import type { PairJudgment } from '@replays/domain/value-objects/pair-judgment';
 import {
   oppositeOf,
@@ -14,6 +19,7 @@ import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { HasPendingJob } from '@shared-kernel/domain/has-pending-job';
 import { itemAt } from '@shared-kernel/domain/item-at';
+import type { EventOf } from '@shared-kernel/domain/lifecycle';
 import type { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -155,6 +161,10 @@ export class SideBySideJudging
     return this.state.failure;
   }
 
+  private get status(): JudgingStatus {
+    return judgingStatusOf(this.state);
+  }
+
   get version(): number {
     return this.state.version;
   }
@@ -243,7 +253,7 @@ export class SideBySideJudging
   }
 
   recordJudgment(judgment: PairJudgment, now: Date): SideBySideJudging {
-    if (!this.state.job) {
+    if (!SIDE_BY_SIDE_JUDGING_LIFECYCLE.can('judge', this.status)) {
       return this;
     }
 
@@ -272,7 +282,7 @@ export class SideBySideJudging
       model: judgment.model,
       passes: judgment.passes,
     });
-    const judged = this.with({
+    const judged = this.moved('judge', {
       job: null,
       judgedAt: now,
       failure: null,
@@ -298,11 +308,11 @@ export class SideBySideJudging
   }
 
   private ended(failure: JudgingFailure): SideBySideJudging {
-    if (!this.state.job) {
+    if (!SIDE_BY_SIDE_JUDGING_LIFECYCLE.can('fail', this.status)) {
       return this;
     }
 
-    const ended = this.with({ job: null, failure });
+    const ended = this.moved('fail', { job: null, failure });
     ended.record(
       new SideBySideJudgingFailed(
         this.state.runId,
@@ -320,6 +330,18 @@ export class SideBySideJudging
     deleted.inheritEvents(this);
 
     return deleted;
+  }
+
+  private moved(
+    event: EventOf<typeof SIDE_BY_SIDE_JUDGING_LIFECYCLE>,
+    part: Partial<State>,
+  ): SideBySideJudging {
+    const to = SIDE_BY_SIDE_JUDGING_LIFECYCLE.next(event, this.status);
+    const next = this.with(part);
+
+    SIDE_BY_SIDE_JUDGING_LIFECYCLE.arrived(event, to, next.status);
+
+    return next;
   }
 
   private with(part: Partial<State>): SideBySideJudging {

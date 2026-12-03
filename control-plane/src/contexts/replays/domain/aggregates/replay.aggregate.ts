@@ -15,6 +15,7 @@ import { ReplayStopRequested } from '@replays/domain/events/replay-stop-requeste
 import { ReplayStopped } from '@replays/domain/events/replay-stopped.event';
 import { InvalidReplayError } from '@replays/domain/exceptions/invalid-replay.error';
 import { ReplayEndedError } from '@replays/domain/exceptions/replay-ended.error';
+import { REPLAY_LIFECYCLE } from '@replays/domain/lifecycles/replay.lifecycle';
 import { VALID_BASELINE_STATES } from '@replays/domain/services/baseline';
 import type { Scoring } from '@replays/domain/services/entry-result';
 import type {
@@ -49,10 +50,9 @@ import {
 import type { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { ReplayStartDetail } from '@replays/domain/value-objects/replay-start-detail.vo';
-import {
-  DISPATCHING_REPLAY_STATES,
-  type ReplayEndState,
-  type ReplayState,
+import type {
+  ReplayEndState,
+  ReplayState,
 } from '@replays/domain/value-objects/replay-state';
 import {
   haltingCause,
@@ -365,7 +365,7 @@ export class Replay extends EventRecorder {
   }
 
   static rehydrate(state: State): Replay {
-    const ended = !DISPATCHING_REPLAY_STATES.includes(state.state);
+    const ended = REPLAY_LIFECYCLE.isTerminal(state.state);
     const consistent =
       state.entries.length > 0 &&
       isValidRepeatCount(state.repeats) &&
@@ -821,7 +821,7 @@ export class Replay extends EventRecorder {
   }
 
   get isDispatching(): boolean {
-    return DISPATCHING_REPLAY_STATES.includes(this.state.state);
+    return !REPLAY_LIFECYCLE.isTerminal(this.state.state);
   }
 
   get isStoppable(): boolean {
@@ -849,7 +849,10 @@ export class Replay extends EventRecorder {
   }
 
   reserving(slots: readonly number[], runIds: () => RunId): Replay {
-    if (!this.isDispatching || slots.length === 0) {
+    if (
+      !REPLAY_LIFECYCLE.can('reserve', this.state.state) ||
+      slots.length === 0
+    ) {
       return this;
     }
 
@@ -870,7 +873,10 @@ export class Replay extends EventRecorder {
 
     return free.length === slots.length
       ? this
-      : this.with({ entries, state: 'running' });
+      : this.with({
+          entries,
+          state: REPLAY_LIFECYCLE.next('reserve', this.state.state),
+        });
   }
 
   confirm(
@@ -1002,7 +1008,9 @@ export class Replay extends EventRecorder {
 
     const toCancel = this.runsInFlight;
     const stopped = this.with({
-      state: this.isDispatching ? 'stopped' : this.state.state,
+      state: REPLAY_LIFECYCLE.can('stop', this.state.state)
+        ? REPLAY_LIFECYCLE.next('stop', this.state.state)
+        : this.state.state,
       entries: this.state.entries.map((each) =>
         each.skipped().scored(this.scoring),
       ),
@@ -1159,7 +1167,7 @@ export class Replay extends EventRecorder {
         !this.fitsAnotherRun(0));
 
     if (
-      !this.isDispatching ||
+      !REPLAY_LIFECYCLE.can('reachCeiling', this.state.state) ||
       !reached ||
       this.state.entries.every((each) => each.hasEnded)
     ) {
@@ -1168,7 +1176,7 @@ export class Replay extends EventRecorder {
 
     const toCancel = this.runsInFlight;
     const over = this.with({
-      state: 'ceiling-reached',
+      state: REPLAY_LIFECYCLE.next('reachCeiling', this.state.state),
       entries: this.state.entries.map((each) =>
         each.skipped().scored(this.scoring),
       ),
@@ -1183,7 +1191,7 @@ export class Replay extends EventRecorder {
 
   private finishedAt(at: Date): Replay {
     if (
-      !this.isDispatching ||
+      !REPLAY_LIFECYCLE.can('finish', this.state.state) ||
       !this.state.entries.every(
         (each) => each.hasEnded && each.concludedFor(this.scoring),
       )
@@ -1191,7 +1199,10 @@ export class Replay extends EventRecorder {
       return this;
     }
 
-    const finished = this.with({ state: 'finished', endedAt: at });
+    const finished = this.with({
+      state: REPLAY_LIFECYCLE.next('finish', this.state.state),
+      endedAt: at,
+    });
 
     finished.record(this.endedAs('finished'));
 

@@ -10,6 +10,12 @@ import {
   type SurfacedEvidence,
 } from '@maintenance/domain/events/pattern-surfaced.event';
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
+import {
+  PATTERN_LIFECYCLE,
+  type PatternDismissing,
+  type PatternState,
+  type PatternSurfacing,
+} from '@maintenance/domain/lifecycles/pattern.lifecycle';
 import type { ChangeVerdict } from '@maintenance/domain/services/config-change-verdict';
 import {
   CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
@@ -85,17 +91,6 @@ export const SEARCH_CLAIM_MS = 10 * 60 * 1_000;
 
 // How long a line that searches by itself waits before it asks again for a search the station refused.
 const SEARCH_RETRIED_AFTER_MS = 60 * 60 * 1_000;
-
-export const PATTERN_STATES = [
-  'watching',
-  'surfaced',
-  'filed',
-  'fixing',
-  'resolved',
-  'dismissed',
-] as const;
-
-export type PatternState = (typeof PATTERN_STATES)[number];
 
 export interface PatternMember {
   readonly correctionId: CorrectionId;
@@ -530,7 +525,7 @@ export class Pattern extends EventRecorder {
       },
     });
 
-    return input.surfaces ? watching.surfaced(input.now) : watching;
+    return input.surfaces ? watching.surfaced('surface', input.now) : watching;
   }
 
   private static watching(
@@ -1111,7 +1106,7 @@ export class Pattern extends EventRecorder {
     switch (this.s.state) {
       case 'watching':
         return surfaces
-          ? this.foundAgain(finding).surfaced(now)
+          ? this.foundAgain(finding).surfaced('surface', now)
           : this.foundAgain(finding);
       case 'surfaced':
       case 'filed':
@@ -1124,7 +1119,7 @@ export class Pattern extends EventRecorder {
           : this;
       case 'dismissed':
         return surfaces && this.comesBack(finding, now)
-          ? this.foundAgain(finding).surfaced(now)
+          ? this.foundAgain(finding).surfaced('comeBack', now)
           : this.foundAgain(finding);
     }
   }
@@ -1144,17 +1139,20 @@ export class Pattern extends EventRecorder {
       case 'none':
         return this;
       case 'reviewing': {
-        if (state !== 'surfaced') {
+        if (!PATTERN_LIFECYCLE.can('hold', state)) {
           return this;
         }
 
-        const held = this.with({ state: 'watching', surfacedAt: null });
+        const held = this.with({
+          state: PATTERN_LIFECYCLE.next('hold', state),
+          surfacedAt: null,
+        });
         held.record(new PatternSettled(this.s.id, this.s.teamId, 'held'));
         return held;
       }
       case 'kept':
         if (state === 'watching' || state === 'surfaced') {
-          return this.dismissedAt(hold.by, now, hold.until);
+          return this.dismissedAt('keep', hold.by, now, hold.until);
         }
 
         return state === 'dismissed' &&
@@ -1181,11 +1179,14 @@ export class Pattern extends EventRecorder {
       'settles by its measure only from usage',
     );
 
-    if (this.s.state !== 'fixing') {
-      throw new InvalidPatternError(
-        `settles by its measure only while fixing, and this one is ${this.s.state}`,
-      );
-    }
+    PATTERN_LIFECYCLE.next(
+      'settle',
+      this.s.state,
+      ({ from }) =>
+        new InvalidPatternError(
+          `settles by its measure only while fixing, and this one is ${from}`,
+        ),
+    );
 
     const byReview = SETTLED_BY_REVIEW[settling.kind];
 
@@ -1208,11 +1209,13 @@ export class Pattern extends EventRecorder {
         return this.with({ evidence: settled });
       }
       case 'under':
-        return this.with({ state: 'resolved' });
+        return this.with({
+          state: PATTERN_LIFECYCLE.next('resolve', this.s.state),
+        });
       case 'incomparable':
         return this.withdrawn();
       case 'kept':
-        return this.dismissedAt(settling.by, now, settling.until);
+        return this.dismissedAt('keep', settling.by, now, settling.until);
       case 'over':
         ensureMeetsItsRule(settling.finding);
 
@@ -1237,7 +1240,7 @@ export class Pattern extends EventRecorder {
   }
 
   private waitingBlock(now: Date): PatternFilingBlock | null {
-    if (this.s.state !== 'surfaced') {
+    if (!PATTERN_LIFECYCLE.can('fileToTask', this.s.state)) {
       return 'not-waiting';
     }
 
@@ -1281,7 +1284,7 @@ export class Pattern extends EventRecorder {
 
     return this.broughtForwardBy(claimedAt)
       ? this.with({
-          state: 'watching',
+          state: PATTERN_LIFECYCLE.next('hold', this.s.state),
           surfacedAt: null,
           searchClaimedAt: null,
         })
@@ -1332,7 +1335,10 @@ export class Pattern extends EventRecorder {
 
   private broughtForward(now: Date): Pattern {
     return this.bringsForward
-      ? this.with({ state: 'surfaced', surfacedAt: now })
+      ? this.with({
+          state: PATTERN_LIFECYCLE.next('surface', this.s.state),
+          surfacedAt: now,
+        })
       : this;
   }
 
@@ -1362,9 +1368,13 @@ export class Pattern extends EventRecorder {
     const history = { ...this.s.history, filed: this.s.history.filed + 1 };
     const filed = this.with(
       route.kind === 'task'
-        ? { state: 'filed', route, history }
+        ? {
+            state: PATTERN_LIFECYCLE.next('fileToTask', this.s.state),
+            route,
+            history,
+          }
         : {
-            state: 'fixing',
+            state: PATTERN_LIFECYCLE.next('fileToFix', this.s.state),
             route,
             fixingSince: route.kind === 'search' ? null : now,
             history,
@@ -1386,9 +1396,11 @@ export class Pattern extends EventRecorder {
     }
 
     const { history } = this.s;
-    const fixed = this.broughtForward(now).with({
-      state: 'fixing',
-      route: { kind: 'config', by },
+    const route: PatternRoute = { kind: 'config', by };
+    const surfaced = this.broughtForward(now);
+    const fixed = surfaced.with({
+      state: PATTERN_LIFECYCLE.next('fileToFix', surfaced.s.state),
+      route,
       fixingSince: now,
       configFix: appliedAt
         ? {
@@ -1423,7 +1435,7 @@ export class Pattern extends EventRecorder {
     const waiting = this.with({
       history: { ...this.s.history, closed: this.s.history.closed + 1 },
     })
-      .surfaced(now)
+      .surfaced('endSearch', now)
       .with({ searchEnd: { at: now, reason } });
     waiting.record(
       new PatternSearchEnded(
@@ -1536,12 +1548,12 @@ export class Pattern extends EventRecorder {
 
   // configFiles: the files of the line's station config the fix changed, so Spotlight checks that the station took it. None when the fix did not change the station config.
   merged(now: Date, configFiles: readonly string[] = []): Pattern {
-    if (this.s.state !== 'filed') {
+    if (!PATTERN_LIFECYCLE.can('merge', this.s.state)) {
       return this;
     }
 
     return this.with({
-      state: 'fixing',
+      state: PATTERN_LIFECYCLE.next('merge', this.s.state),
       fixingSince: now,
       configFix:
         configFiles.length > 0
@@ -1573,7 +1585,7 @@ export class Pattern extends EventRecorder {
       case 'unknown':
         return this.with({ configFix: null });
       case 'unchanged':
-        return this.surfaced(now).with({
+        return this.surfaced('findUnapplied', now).with({
           configFix: {
             ...fix,
             unappliedAt: now,
@@ -1594,8 +1606,7 @@ export class Pattern extends EventRecorder {
   ): Pattern {
     const { state, route, history, searchFix } = this.s;
     const ofTask =
-      route?.kind === 'task' &&
-      (state === 'filed' || state === 'fixing' || state === 'resolved');
+      route?.kind === 'task' && PATTERN_LIFECYCLE.can('revert', state);
     const ofSearch =
       route?.kind === 'search' &&
       searchFix !== null &&
@@ -1624,7 +1635,7 @@ export class Pattern extends EventRecorder {
             closed: history.closed + 1,
           };
     const waiting = this.with({ history: counted })
-      .surfaced(now)
+      .surfaced('revert', now)
       .with({
         fixRevert: { at: now, by: revert.by, reason, fix },
         searchFix: null,
@@ -1643,11 +1654,11 @@ export class Pattern extends EventRecorder {
   }
 
   abandoned(now: Date): Pattern {
-    if (this.s.state !== 'filed') {
+    if (!PATTERN_LIFECYCLE.can('abandon', this.s.state)) {
       return this;
     }
 
-    return this.dismissedAt(null, now);
+    return this.dismissedAt('abandon', null, now);
   }
 
   followed(
@@ -1683,7 +1694,7 @@ export class Pattern extends EventRecorder {
     }
 
     return this.with({
-      state: 'fixing',
+      state: PATTERN_LIFECYCLE.next('merge', this.s.state),
       fixingSince: now,
       configFix: configAppliedAt
         ? {
@@ -1804,13 +1815,16 @@ export class Pattern extends EventRecorder {
   }
 
   dismissed(by: UserId, now: Date): Pattern {
-    if (this.s.state !== 'surfaced') {
-      throw new InvalidPatternError(
-        `is dismissed only while it waits for the team, and this one is ${this.s.state}`,
-      );
-    }
+    PATTERN_LIFECYCLE.next(
+      'dismiss',
+      this.s.state,
+      ({ from }) =>
+        new InvalidPatternError(
+          `is dismissed only while it waits for the team, and this one is ${from}`,
+        ),
+    );
 
-    return this.dismissedAt(by, now);
+    return this.dismissedAt('dismiss', by, now);
   }
 
   // A pattern whose config fix is still being checked does not resolve by quiet days: a quiet station is where a fix can fail to apply unseen, so it waits until a run shows the config.
@@ -1819,7 +1833,7 @@ export class Pattern extends EventRecorder {
 
     if (
       this.s.evidence.source !== 'corrections' ||
-      this.s.state !== 'fixing' ||
+      !PATTERN_LIFECYCLE.can('resolve', this.s.state) ||
       this.checksConfigFix ||
       !since ||
       now.getTime() - since.getTime() < RESOLVED_AFTER_MS
@@ -1827,7 +1841,9 @@ export class Pattern extends EventRecorder {
       return this;
     }
 
-    return this.with({ state: 'resolved' });
+    return this.with({
+      state: PATTERN_LIFECYCLE.next('resolve', this.s.state),
+    });
   }
 
   checked(check: HistoryCheck): Pattern {
@@ -1951,6 +1967,7 @@ export class Pattern extends EventRecorder {
   }
 
   private dismissedAt(
+    event: PatternDismissing,
     by: UserId | null,
     now: Date,
     until = new Date(now.getTime() + DISMISSED_FOR_MS),
@@ -1961,7 +1978,7 @@ export class Pattern extends EventRecorder {
         : { ...this.s.history, dismissed: this.s.history.dismissed + 1 };
     const dismissed = this.with({
       history,
-      state: 'dismissed',
+      state: PATTERN_LIFECYCLE.next(event, this.s.state),
       route: null,
       fixingSince: null,
       dismissal: { by, at: now, until },
@@ -1972,7 +1989,7 @@ export class Pattern extends EventRecorder {
 
   private surfacedWhenReady(now: Date, surfaces: boolean): Pattern {
     return surfaces && readyBy(this.recentTally(now))
-      ? this.surfaced(now)
+      ? this.surfaced('surface', now)
       : this;
   }
 
@@ -1991,11 +2008,11 @@ export class Pattern extends EventRecorder {
       (now.getTime() >= dismissal.until.getTime() &&
         readyBy(this.recentTally(now)));
 
-    return due ? this.surfaced(now) : this;
+    return due ? this.surfaced('comeBack', now) : this;
   }
 
   private reopened(now: Date): Pattern {
-    const reopened = this.surfaced(now);
+    const reopened = this.surfaced('reopen', now);
     reopened.record(
       new PatternReopened(
         this.s.id,
@@ -2023,10 +2040,10 @@ export class Pattern extends EventRecorder {
         };
   }
 
-  private surfaced(now: Date): Pattern {
+  private surfaced(event: PatternSurfacing, now: Date): Pattern {
     const { evidence } = this.s;
     const surfaced = this.with({
-      state: 'surfaced',
+      state: PATTERN_LIFECYCLE.next(event, this.s.state),
       route: null,
       surfacedAt: now,
       fixingSince: null,

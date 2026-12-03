@@ -1,10 +1,10 @@
+import type { ChangeStackState } from '@change-review/domain/lifecycles/change-stack.lifecycle';
 import {
   latestShownPerRepository,
   newestFirst,
   type ShownStack,
 } from '@change-review/domain/services/shown-stacks';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
-import type { ChangeStackState } from '@change-review/domain/value-objects/stack-progress.vo';
 import { describe, expect, it } from 'vitest';
 
 interface Row {

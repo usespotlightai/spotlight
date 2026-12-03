@@ -1,5 +1,5 @@
 import { timestamptz } from '@platform/persistence/drizzle/columns';
-import { PROPOSAL_STATES } from '@work/domain/entities/task-proposal.entity';
+import { PROPOSAL_STATES } from '@work/domain/lifecycles/task-proposal.lifecycle';
 import { sql } from 'drizzle-orm';
 import {
   check,

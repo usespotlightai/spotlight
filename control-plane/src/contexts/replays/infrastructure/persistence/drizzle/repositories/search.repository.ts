@@ -18,10 +18,7 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReflectedTask } from '@replays/domain/value-objects/reflected-task.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
-import {
-  REPLAY_END_STATES,
-  type ReplayEndState,
-} from '@replays/domain/value-objects/replay-state';
+import { isReplayEndState } from '@replays/domain/value-objects/replay-state';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
@@ -82,9 +79,6 @@ type SearchRow = typeof replaySearch.$inferSelect;
 type IterationRow = typeof replaySearchIteration.$inferSelect;
 
 const active = eq(replaySearch.active, true);
-
-const isReplayEndState = (raw: string): raw is ReplayEndState =>
-  (REPLAY_END_STATES as readonly string[]).includes(raw);
 
 const searchReplayOf = (
   stored: StoredSearchReplay,

@@ -1,4 +1,4 @@
-import type { PatternState } from '@maintenance/domain/aggregates/pattern.aggregate';
+import type { PatternState } from '@maintenance/domain/lifecycles/pattern.lifecycle';
 import type { RateVerdict } from '@maintenance/domain/services/correction-rate';
 import type { FilingBlock } from '@maintenance/domain/services/filing-block';
 import type {
