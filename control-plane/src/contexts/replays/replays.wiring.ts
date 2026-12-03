@@ -197,6 +197,7 @@ import { PendingSearchSteps } from '@replays/application/services/pending-search
 import { PickSearchCandidates } from '@replays/application/services/pick-search-candidates.service';
 import { PlannedStartHooks } from '@replays/application/services/planned-start-hooks.service';
 import { PurgeOrphanedReplayRunDecisions } from '@replays/application/services/purge-orphaned-replay-run-decisions.service';
+import { ReadCanaries } from '@replays/application/services/read-canaries.service';
 import { ReconcileConfigPullRequests } from '@replays/application/services/reconcile-config-pull-requests.service';
 import { RecordLineChange } from '@replays/application/services/record-line-change.service';
 import { RecordReplayChangeReview } from '@replays/application/services/record-replay-change-review.service';
@@ -1847,6 +1848,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       WorkChangeJudgings,
       WorkSideBySideJudgings,
       PurgeOrphanedReplayRunDecisions,
+      ReadCanaries,
       LOGGER,
     ],
     useFactory: (
@@ -1862,6 +1864,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       changes: WorkChangeJudgings,
       pairs: WorkSideBySideJudgings,
       orphans: PurgeOrphanedReplayRunDecisions,
+      canaries: ReadCanaries,
       logger: LoggerPort,
     ) =>
       new PendingJobWorker(
@@ -1878,6 +1881,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
           changes,
           pairs,
           orphans,
+          canaries,
         ],
         logger,
       ),

@@ -1,0 +1,145 @@
+import type { CanaryRunsPort } from '@replays/application/ports/canary-runs.port';
+import type { CanaryStationsPort } from '@replays/application/ports/canary-stations.port';
+import type { RunSettlementsPort } from '@replays/application/ports/run-settlements.port';
+import type { StationConfigs } from '@replays/application/services/station-configs.service';
+import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
+import { CanaryVersionConflictError } from '@replays/domain/exceptions/canary-version-conflict.error';
+import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
+import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
+import { canaryCutShortBy } from '@replays/domain/services/canary-cut-short';
+import {
+  type CanaryRun,
+  canaryReadingOf,
+} from '@replays/domain/services/canary-reading';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
+
+const CANARY_READ_EVERY_MS = 10 * 60_000;
+
+// Compares each running canary's arms on their settled runs, and ends it once that is clear or its window ran out.
+export class ReadCanaries implements PendingJobsPort {
+  readonly name = 'Reading canaries';
+
+  constructor(
+    private readonly canaries: CanaryRepository,
+    private readonly pullRequests: ConfigPullRequestRepository,
+    private readonly stations: CanaryStationsPort,
+    private readonly configs: StationConfigs,
+    private readonly runs: CanaryRunsPort,
+    private readonly settlements: RunSettlementsPort,
+    private readonly clock: ClockPort,
+    private readonly logger: LoggerPort,
+  ) {}
+
+  async processDue(): Promise<void> {
+    const now = this.clock.now();
+
+    for (const canary of await this.canaries.running()) {
+      if (!this.due(canary, now)) {
+        continue;
+      }
+
+      await this.read(canary).catch((error: unknown) => {
+        if (!(error instanceof CanaryVersionConflictError)) {
+          this.logger.warn(
+            { err: error, canaryId: canary.id.value },
+            'A canary could not be read. Spotlight tries again later.',
+          );
+        }
+      });
+    }
+  }
+
+  async read(canary: Canary): Promise<Canary> {
+    const now = this.clock.now();
+    const { lineId } = canary.station;
+    const { stationId } = canary.station;
+    const [pullRequest, settings, live] = await Promise.all([
+      this.pullRequests.find(canary.pullRequestId),
+      this.stations.settingsOf(lineId),
+      this.configs.live(lineId, stationId),
+    ]);
+    const ending = canaryCutShortBy({
+      pullRequest: pullRequest?.current ?? null,
+      canaryOn: settings?.enabled === true,
+      liveUnchanged: live?.fingerprint.equals(canary.basedOn) === true,
+    });
+
+    if (ending) {
+      const stopped = canary.stop(ending, now);
+      await this.canaries.save(stopped);
+      return stopped;
+    }
+
+    const read = canary.read(
+      canaryReadingOf(
+        await this.runsOf(canary),
+        {
+          margin: canary.plan.margin,
+          alpha: canary.plan.alpha,
+          ceiling: canary.plan.ceiling,
+        },
+        null,
+      ),
+      now,
+    );
+
+    await this.canaries.save(read);
+    return read;
+  }
+
+  private due(canary: Canary, now: Date): boolean {
+    const readAt = canary.readAt?.getTime() ?? 0;
+
+    return (
+      now.getTime() - readAt >= CANARY_READ_EVERY_MS ||
+      now.getTime() >= canary.plan.endsAt.getTime()
+    );
+  }
+
+  private async runsOf(canary: Canary): Promise<readonly CanaryRun[]> {
+    const refs = await this.runs.of(canary.id);
+    const settled = await this.settlements.of(refs.map((each) => each.runId));
+
+    const runs = refs.map((ref) => {
+      const outcome = settled.get(ref.runId);
+      const cost = outcome?.cost ?? null;
+
+      return {
+        runId: ref.runId,
+        arm: ref.arm,
+        settled: outcome?.settled === true,
+        sentBackOrHeld: outcome?.sentBackOrHeld === true,
+        checkFailed: outcome?.checkFailed === true,
+        pattern: null,
+        cost:
+          cost !== null && cost.currency === canary.plan.currency
+            ? cost.amount
+            : null,
+      };
+    });
+    const otherCurrency = refs.filter((ref) => {
+      const cost = settled.get(ref.runId)?.cost;
+
+      return (
+        cost !== null &&
+        cost !== undefined &&
+        cost.currency !== canary.plan.currency
+      );
+    }).length;
+
+    if (otherCurrency > 0) {
+      this.logger.warn(
+        {
+          canaryId: canary.id.value,
+          runs: otherCurrency,
+          currency: canary.plan.currency,
+        },
+        'Runs of a canary cost in another currency than its ceiling, so they count toward neither arm’s spend',
+      );
+    }
+
+    return runs;
+  }
+}

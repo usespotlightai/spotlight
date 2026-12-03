@@ -81,7 +81,7 @@ export class CandidatePullRequestResponseDto {
     type: String,
     example: null,
     description:
-      'Why it closes or closed: stale when the live config of the station changed after it opened, by-person when it was closed on GitHub; null unless it is closing or closed',
+      'Why it closes or closed: stale when the live config of the station changed after it opened, by-person when it was closed on GitHub, canary-failed when its config ran worse than live on the station’s own tasks; null unless it is closing or closed',
   })
   readonly closedBecause: string | null;
 

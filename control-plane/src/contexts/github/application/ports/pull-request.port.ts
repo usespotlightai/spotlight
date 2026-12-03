@@ -69,6 +69,9 @@ export interface PullRequestPort {
 
   close(at: PullRequestAt): Promise<void>;
 
+  // Squash-merges it at that head commit, as Spotlight's own change: GitHub refuses one whose head moved, or that its branch rules or reviews hold back.
+  merge(at: PullRequestAt, head: string): Promise<void>;
+
   retarget(at: PullRequestAt, base: string | null): Promise<void>;
 
   comment(at: PullRequestAt, body: string): Promise<void>;

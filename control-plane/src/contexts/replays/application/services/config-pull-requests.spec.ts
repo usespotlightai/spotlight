@@ -155,6 +155,12 @@ class FakeConfigs implements ConfigRepositoryPort {
     this.closings.push(at.number);
   }
 
+  readonly mergings: number[] = [];
+
+  async merged(_workspace: unknown, at: ConfigPullRequestAt, _head: string) {
+    this.mergings.push(at.number);
+  }
+
   async commented(_workspace: unknown, at: ConfigPullRequestAt, body: string) {
     if (this.commentFailing) {
       throw this.commentFailing;

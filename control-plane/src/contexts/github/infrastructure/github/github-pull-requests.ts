@@ -189,6 +189,17 @@ export class GitHubPullRequests implements PullRequestPort {
     );
   }
 
+  async merge(at: PullRequestAt, head: string): Promise<void> {
+    await answered(
+      await callRetrying(
+        `${this.at(at.repository)}/pulls/${at.number}/merge`,
+        await this.tokenFor(at.workspaceId),
+        { ...sending({ merge_method: 'squash', sha: head }), method: 'PUT' },
+      ),
+      `GitHub would not merge ${at.repository.value}#${at.number}`,
+    );
+  }
+
   async retarget(at: PullRequestAt, base: string | null): Promise<void> {
     const token = await this.tokenFor(at.workspaceId);
     const into = base ?? (await this.defaultBranch(at.repository, token));

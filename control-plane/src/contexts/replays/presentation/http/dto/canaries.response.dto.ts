@@ -1,0 +1,220 @@
+import { ApiProperty } from '@nestjs/swagger';
+import type {
+  CanaryArmDto,
+  CanaryDto,
+  CanaryGuardDto,
+} from '@replays/application/dto/canaries.dto';
+import { CANARY_GUARDS } from '@replays/domain/services/canary-reading';
+import {
+  CANARY_ENDINGS,
+  CANARY_PASSES,
+  CANARY_STATES,
+} from '@replays/domain/value-objects/canary-state';
+
+class CanaryCountResponseDto {
+  @ApiProperty()
+  readonly count: number;
+
+  @ApiProperty()
+  readonly of: number;
+
+  constructor(count: { count: number; of: number }) {
+    this.count = count.count;
+    this.of = count.of;
+  }
+}
+
+export class CanaryGuardResponseDto {
+  @ApiProperty({ enum: CANARY_GUARDS })
+  readonly guard: string;
+
+  @ApiProperty({ type: CanaryCountResponseDto })
+  readonly live: CanaryCountResponseDto;
+
+  @ApiProperty({ type: CanaryCountResponseDto })
+  readonly variant: CanaryCountResponseDto;
+
+  @ApiProperty({
+    description: 'The new config’s rate minus live’s: below 0 is better',
+  })
+  readonly difference: number;
+
+  @ApiProperty({
+    description:
+      'The always-valid bounds on the difference; the canary passes once every guard’s upper bound is under the margin, and fails once a lower bound is over it',
+  })
+  readonly lower: number;
+
+  @ApiProperty()
+  readonly upper: number;
+
+  constructor(guard: CanaryGuardDto) {
+    this.guard = guard.guard;
+    this.live = new CanaryCountResponseDto(guard.live);
+    this.variant = new CanaryCountResponseDto(guard.variant);
+    this.difference = guard.difference;
+    this.lower = guard.lower;
+    this.upper = guard.upper;
+  }
+}
+
+export class CanaryArmResponseDto {
+  @ApiProperty({ description: 'Task runs ordered on the arm' })
+  readonly runs: number;
+
+  @ApiProperty({ description: 'Of those, the ones whose outcome is known' })
+  readonly settled: number;
+
+  @ApiProperty({ description: 'Of those, the ones whose cost is known' })
+  readonly costed: number;
+
+  @ApiProperty({ description: 'What its costed runs cost, in the currency' })
+  readonly spent: number;
+
+  constructor(arm: CanaryArmDto) {
+    this.runs = arm.runs;
+    this.settled = arm.settled;
+    this.costed = arm.costed;
+    this.spent = arm.spent;
+  }
+}
+
+export class CanaryResponseDto {
+  @ApiProperty()
+  readonly canaryId: string;
+
+  @ApiProperty()
+  readonly lineId: string;
+
+  @ApiProperty()
+  readonly stationId: string;
+
+  @ApiProperty({ description: 'The config pull request whose config it runs' })
+  readonly pullRequestId: string;
+
+  @ApiProperty()
+  readonly searchId: string;
+
+  @ApiProperty({ enum: CANARY_STATES })
+  readonly state: string;
+
+  @ApiProperty({ description: 'The share of the station’s tasks it runs on' })
+  readonly share: number;
+
+  @ApiProperty({
+    description:
+      'How much worse than live a guard’s rate may be, fixed when it started',
+  })
+  readonly margin: number;
+
+  @ApiProperty()
+  readonly alpha: number;
+
+  @ApiProperty({ enum: CANARY_PASSES })
+  readonly onPass: string;
+
+  @ApiProperty({
+    description:
+      'The most the new config may spend over what live would have on the same runs',
+  })
+  readonly ceiling: number;
+
+  @ApiProperty()
+  readonly currency: string;
+
+  @ApiProperty({ example: 'review:octocat' })
+  readonly approvedBy: string;
+
+  @ApiProperty()
+  readonly startedAt: string;
+
+  @ApiProperty()
+  readonly endsAt: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  readonly endedAt: string | null;
+
+  @ApiProperty({ enum: [...CANARY_ENDINGS, null], nullable: true })
+  readonly ending: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  readonly readAt: string | null;
+
+  @ApiProperty({ type: CanaryArmResponseDto, nullable: true })
+  readonly live: CanaryArmResponseDto | null;
+
+  @ApiProperty({ type: CanaryArmResponseDto, nullable: true })
+  readonly variant: CanaryArmResponseDto | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'What the new config’s runs cost over as many live runs, estimated',
+  })
+  readonly extraCost: number | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'The least that extra spend can be at the canary’s error rate; the canary fails on cost once it is over the ceiling',
+  })
+  readonly extraCostAtLeast: number | null;
+
+  @ApiProperty({ type: CanaryGuardResponseDto, isArray: true })
+  readonly guards: CanaryGuardResponseDto[];
+
+  @ApiProperty({
+    type: String,
+    enum: ['signal', 'corrections', null],
+    nullable: true,
+    description:
+      'Where the pattern guard comes from: the pattern’s per-run signal, or corrections of the run; null while it has no pattern guard',
+  })
+  readonly patternFrom: string | null;
+
+  @ApiProperty({
+    type: String,
+    enum: ['continue', 'pass', 'fail', null],
+    nullable: true,
+  })
+  readonly decision: string | null;
+
+  constructor(canary: CanaryDto) {
+    this.canaryId = canary.canaryId;
+    this.lineId = canary.lineId;
+    this.stationId = canary.stationId;
+    this.pullRequestId = canary.pullRequestId;
+    this.searchId = canary.searchId;
+    this.state = canary.state;
+    this.share = canary.share;
+    this.margin = canary.margin;
+    this.alpha = canary.alpha;
+    this.onPass = canary.onPass;
+    this.ceiling = canary.ceiling;
+    this.currency = canary.currency;
+    this.approvedBy = canary.approvedBy;
+    this.startedAt = canary.startedAt;
+    this.endsAt = canary.endsAt;
+    this.endedAt = canary.endedAt;
+    this.ending = canary.ending;
+    this.readAt = canary.readAt;
+    this.live = canary.live && new CanaryArmResponseDto(canary.live);
+    this.variant = canary.variant && new CanaryArmResponseDto(canary.variant);
+    this.extraCost = canary.extraCost;
+    this.extraCostAtLeast = canary.extraCostAtLeast;
+    this.guards = canary.guards.map((each) => new CanaryGuardResponseDto(each));
+    this.patternFrom = canary.patternFrom;
+    this.decision = canary.decision;
+  }
+}
+
+export class CanariesResponseDto {
+  @ApiProperty({ type: CanaryResponseDto, isArray: true })
+  readonly items: CanaryResponseDto[];
+
+  constructor(canaries: readonly CanaryDto[]) {
+    this.items = canaries.map((each) => new CanaryResponseDto(each));
+  }
+}
