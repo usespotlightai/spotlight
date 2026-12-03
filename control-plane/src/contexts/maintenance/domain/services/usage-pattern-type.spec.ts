@@ -29,21 +29,12 @@ describe('the type of a usage pattern', () => {
     expect(usagePatternTypeOf(missing)).toBe('station');
   });
 
-  it('is about the station when a failing or repeated call is a skill of the station config', () => {
+  it('is about the station when a failing or repeated call uses the skill tool of the harness', () => {
     expect(
       namedConfigElementOf(
         failing('Skill', null, 'Unknown skill: release-notes'),
       ),
     ).toEqual({ kind: 'skill', name: 'Skill' });
-    expect(
-      namedConfigElementOf(
-        failing(
-          'Bash',
-          'bash .claude/skills/our-migrations/check.sh',
-          'exit status 1',
-        ),
-      ),
-    ).toEqual({ kind: 'skill', name: 'our-migrations' });
     expect(usagePatternTypeOf(looping('Skill', null))).toBe('station');
   });
 
@@ -51,6 +42,7 @@ describe('the type of a usage pattern', () => {
     for (const finding of [
       failing('Read', null, 'File does not exist.'),
       failing('Bash', 'ls', "ls: cannot access 'docs': No such file"),
+      failing('Bash', 'cat .claude/skills/x/SKILL.md', 'No such file'),
       looping('Bash', 'bash'),
       {
         detector: 'checks-after-hand-over' as const,

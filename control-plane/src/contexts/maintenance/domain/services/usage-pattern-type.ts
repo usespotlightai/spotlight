@@ -21,8 +21,6 @@ const SKILL_TOOL = 'Skill';
 
 const MISSING_TOOL = /\bNo such tool available: ([^\s.,;]+)/;
 
-const SKILL_PATH = /\.claude\/skills\/([\w.-]+)/;
-
 const textsOf = (subject: string): readonly (string | null)[] => {
   try {
     const parsed: unknown = JSON.parse(subject);
@@ -81,13 +79,10 @@ export const namedConfigElementOf = (
     return { kind: 'tool', name: missing[1] };
   }
 
-  if (call.tool === SKILL_TOOL) {
-    return { kind: 'skill', name: call.command ?? call.tool };
-  }
-
-  const skill = SKILL_PATH.exec(`${call.command ?? ''}\n${call.error ?? ''}`);
-
-  return skill ? { kind: 'skill', name: skill[1] } : null;
+  // A path under .claude/skills names no skill of the station: the repository under work may have its own.
+  return call.tool === SKILL_TOOL
+    ? { kind: 'skill', name: call.command ?? call.tool }
+    : null;
 };
 
 // The types a pattern of the detector can have: its own, and the station config when its evidence can name a part of it.
