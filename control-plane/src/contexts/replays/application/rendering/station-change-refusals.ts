@@ -1,6 +1,7 @@
 import type { StationChangeRefusal } from '@replays/application/contracts/station-change-tests.contract';
 import { SKIP_ADVICE } from '@replays/application/rendering/skip-advice';
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
+import type { CeilingShortfall } from '@replays/domain/services/comparable-sample';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import { JUDGE_UNSTABLE_BELOW } from '@replays/domain/services/set-health';
 import { FEWEST_SEARCH_TASKS } from '@replays/domain/value-objects/held-out-split.vo';
@@ -14,6 +15,7 @@ export interface RefusalDetail {
   readonly requestLimit?: RequestLimit;
   readonly warning?: SearchWarning | null;
   readonly claimFlips?: readonly ClaimFlips[];
+  readonly shortfall?: CeilingShortfall | null;
 }
 
 const NO_DETAIL: RefusalDetail = {};
@@ -57,6 +59,21 @@ const judgeUnstable = (detail: RefusalDetail): string => {
   const agreed = Math.round(warning.agreement * warning.compared);
 
   return `${said} Calibration judged ${runsOf(warning.compared)} twice, and the two verdicts agreed for ${agreed} of them (${percent(warning.agreement)}). Spotlight needs at least ${percent(JUDGE_UNSTABLE_BELOW)}.${flippedOf(detail.claimFlips ?? [])} ${asked}`;
+};
+
+const money = (amount: {
+  readonly amount: number;
+  readonly currency: string;
+}) => `${amount.amount.toFixed(2)} ${amount.currency}`;
+
+const ceilingTooLow = (shortfall: CeilingShortfall | null | undefined) => {
+  if (!shortfall) {
+    return advised('ceiling-too-low');
+  }
+
+  const [, asked] = SKIP_ADVICE['ceiling-too-low'];
+
+  return `A run of the live config cost about ${money(shortfall.perRun)} when it was last replayed. Comparing it with the change on at least ${shortfall.tasks} searched tasks needs a search ceiling of about ${money(shortfall.needed)}; the ceiling is ${money(shortfall.ceiling)}. ${asked}`;
 };
 
 const REASONS: Readonly<
@@ -104,6 +121,9 @@ export const stationChangeRefusalReason = (
 
   if (refusal === 'request-limit') {
     return requestLimit(detail.requestLimit);
+  }
+  if (refusal === 'ceiling-too-low') {
+    return ceilingTooLow(detail.shortfall);
   }
 
   return refusal === 'judge-unstable'

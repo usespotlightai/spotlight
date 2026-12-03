@@ -6,6 +6,7 @@ import { PATTERN_STATES } from '@maintenance/domain/lifecycles/pattern.lifecycle
 import type { FIX_PROOF_KINDS } from '@maintenance/domain/services/fix-proof';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
 import { CHECK_OUTCOMES } from '@maintenance/domain/value-objects/history-check';
+import { PATTERN_CONCERNS } from '@maintenance/domain/value-objects/pattern-concern';
 import { PATTERN_ROUTE_KINDS } from '@maintenance/domain/value-objects/pattern-route';
 import { PATTERN_SOURCES } from '@maintenance/domain/value-objects/pattern-source';
 import { PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
@@ -49,6 +50,7 @@ export interface PatternNamingColumn {
   readonly key: string;
   readonly summary: string;
   readonly type: string;
+  readonly concerns?: string;
 }
 
 // A part of the station config that a config fix changed: a skill by its key, the prompt, or the settings of the Terraform.
@@ -157,6 +159,15 @@ export const correction = pgTable(
   ],
 );
 
+// A correction recorded before review feedback went to the run that wrote the code, until Spotlight attributes it so.
+export const unattributedCorrection = pgTable('unattributed_correction', {
+  correctionId: text('correction_id')
+    .primaryKey()
+    .references(() => correction.id, { onDelete: 'cascade' }),
+});
+
+export const patternConcern = pgEnum('pattern_concern', PATTERN_CONCERNS);
+
 export const pattern = pgTable(
   'pattern',
   {
@@ -167,6 +178,8 @@ export const pattern = pgTable(
     key: text('key').notNull(),
     summary: text('summary').notNull(),
     type: patternType('type').notNull(),
+    // What the mistake of a pattern from corrections is in: the change, or the pull request's own text. Null for a change.
+    concerns: patternConcern('concerns'),
     source: patternSource('source').notNull(),
     detector: usageDetector('detector'),
     stationId: text('station_id'),
@@ -179,6 +192,8 @@ export const pattern = pgTable(
     routeTaskId: text('route_task_id'),
     routeMemoryId: text('route_memory_id'),
     routeUpkeepId: text('route_upkeep_id'),
+    // The person who changed the station config by hand to fix the pattern.
+    routeBy: text('route_by'),
     surfacedAt: timestamptz('surfaced_at'),
     fixingSince: timestamptz('fixing_since'),
     searchClaimedAt: timestamptz('search_claimed_at'),
@@ -240,7 +255,11 @@ export const pattern = pgTable(
     ),
     check(
       'pattern_config_fix_while_fixing',
-      sql`(${table.configFixFiles} is null or ${table.configFixMergedAt} is not null) and (${table.configFixUnappliedParts} is null or (${table.configFixUnappliedAt} is not null and ${table.configFixFiles} is not null)) and (${table.configFixUnappliedAt} is null or ${table.configFixMergedAt} is not null) and (${table.configFixMergedAt} is null or (${table.configFixUnappliedAt} is null and ${table.state} = 'fixing' and ${table.routeKind} = 'task') or (${table.configFixUnappliedAt} is not null and ${table.state} = 'surfaced'))`,
+      sql`(${table.configFixFiles} is null or ${table.configFixMergedAt} is not null) and (${table.configFixUnappliedParts} is null or (${table.configFixUnappliedAt} is not null and ${table.configFixFiles} is not null)) and (${table.configFixUnappliedAt} is null or ${table.configFixMergedAt} is not null) and (${table.configFixMergedAt} is null or (${table.configFixUnappliedAt} is null and ${table.state} = 'fixing' and ${table.routeKind}::text in ('task', 'config')) or (${table.configFixUnappliedAt} is not null and ${table.state} = 'surfaced'))`,
+    ),
+    check(
+      'pattern_route_by_of_config',
+      sql`coalesce(${table.routeKind}::text = 'config', false) = (${table.routeBy} is not null)`,
     ),
     check(
       'pattern_fix_revert_while_surfaced',

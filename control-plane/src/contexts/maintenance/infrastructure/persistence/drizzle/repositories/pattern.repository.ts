@@ -83,6 +83,8 @@ const columnsOf = (written: Pattern) => {
     key: written.key,
     summary: written.summary,
     type: written.type,
+    concerns:
+      written.evidence.source === 'corrections' ? written.concerns : null,
     ...evidenceColumnsOf(written.evidence),
     state: written.state,
     routeKind: route?.kind ?? null,
@@ -92,6 +94,7 @@ const columnsOf = (written: Pattern) => {
         ? route.memoryId
         : null,
     routeUpkeepId: route?.kind === 'memory-change' ? route.upkeepId : null,
+    routeBy: route?.kind === 'config' ? route.by.value : null,
     surfacedAt: written.surfacedAt,
     fixingSince: written.fixingSince,
     searchClaimedAt: written.searchClaimedAt,
@@ -155,6 +158,7 @@ export class DrizzlePatternRepository implements PatternRepository {
       .select()
       .from(pattern)
       .where(eq(pattern.lineId, lineId.value))
+      .orderBy(pattern.id)
       .for('update');
 
     return this.withMembers(rows);

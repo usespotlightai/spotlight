@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -194,5 +195,21 @@ func TestMemoriesPastTheWaitingLimitAreReportedAsDropped(t *testing.T) {
 
 	if len(index.unrecorded) != maxUnrecorded || len(dropped) != 1 {
 		t.Errorf("kept %d, dropped %v", len(index.unrecorded), dropped)
+	}
+}
+
+func TestAMemoryRememberedWithAMangledPathReachesTheFileItIsAbout(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "api", "src", "uploads"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	memory := aboutUploads("M-23", false)
+	memory.Paths = []string{"repositories/acme/api/src/uploads"}
+	index := newPathMemories(dir, []protocol.Checkout{{Remote: "https://github.com/acme/api.git", Path: "api"}}, []protocol.MemoryFile{memory}, nil)
+
+	note := index.touched(context.Background(), []string{filepath.Join(dir, "api/src/uploads/retry.ts")})
+
+	if !strings.Contains(note, "M-23") {
+		t.Errorf("the note said %q", note)
 	}
 }

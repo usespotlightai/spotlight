@@ -1,0 +1,1 @@
+ALTER TABLE "change_stack" ADD COLUMN "held" boolean DEFAULT false NOT NULL;

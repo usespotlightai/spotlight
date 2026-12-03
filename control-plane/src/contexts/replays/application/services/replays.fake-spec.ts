@@ -508,6 +508,10 @@ export class InMemoryReplays {
       [...this.searches.values()].filter(
         (each) => each.isActive && each.station.lineId.equals(lineId),
       ),
+    activeOfTeam: async (teamId) =>
+      [...this.searches.values()].filter(
+        (each) => each.isActive && each.station.teamId.equals(teamId),
+      ),
     newestAtStation: async (stationId) =>
       [...this.searches.values()]
         .filter((each) => each.station.stationId.equals(stationId))
@@ -1153,6 +1157,8 @@ export class InMemoryChecks implements ReplayCheckRepository {
 
   find = async (id: { value: string }): Promise<ReplayCheck | null> =>
     this.stored.get(id.value) ?? null;
+
+  locked = this.find;
 
   ofChange = async (
     stationId: StationId,

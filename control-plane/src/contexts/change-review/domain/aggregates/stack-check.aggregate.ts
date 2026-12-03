@@ -613,6 +613,7 @@ export class StackCheck extends EventRecorder {
       outcome.whole?.passed === true &&
       outcome.layers.some((layer) => !layer.passed) &&
       !this.recheck &&
+      !this.trial &&
       this.redraftCount < MAX_REDRAFTS;
 
     const completed = this.with({

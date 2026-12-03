@@ -1,4 +1,7 @@
-import { shellCommandsOf } from '@replays/domain/services/shell-commands';
+import {
+  shellCommandsOf,
+  shellStatementsOf,
+} from '@shared-kernel/domain/services/shell-commands';
 import { describe, expect, it } from 'vitest';
 
 describe('shellCommandsOf', () => {
@@ -28,5 +31,18 @@ describe('shellCommandsOf', () => {
         "cat > a.md <<'EOF'\ngit push origin HEAD\nEOF\n# git push\nls",
       ),
     ).toEqual([['cat'], ['ls']]);
+  });
+
+  it('says which commands hand their status to a pipe or to `||`', () => {
+    expect(
+      shellStatementsOf('npm test 2>&1 | tail -8 || true; a |& b && c'),
+    ).toEqual([
+      { words: ['npm', 'test'], link: 'pipe' },
+      { words: ['tail', '-8'], link: 'or' },
+      { words: ['true'], link: null },
+      { words: ['a'], link: 'pipe' },
+      { words: ['b'], link: null },
+      { words: ['c'], link: null },
+    ]);
   });
 });

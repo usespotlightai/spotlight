@@ -6,8 +6,13 @@ import {
   type CostLinkCount,
   type CostPlace,
   type CostShareCount,
+  type SourceSpendCount,
 } from '@insights/domain/services/cost-breakdown';
 import type { Window } from '@insights/domain/value-objects/insights-period.vo';
+import {
+  AGENT_CHAT_SOURCE,
+  TASK_RUN_SOURCE,
+} from '@insights/domain/value-objects/spend-purpose';
 import {
   asUtc,
   endedIn,
@@ -24,6 +29,7 @@ import {
 import {
   chatRunSpend,
   runFact,
+  teamRunSpend,
 } from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { type SQL, sql } from 'drizzle-orm';
@@ -39,6 +45,12 @@ interface ShareRow extends Record<string, unknown> {
   readonly runs: number;
   readonly station_runs: number;
   readonly first: [number, number];
+}
+
+interface SourceRow extends Record<string, unknown> {
+  readonly source: string;
+  readonly amount: number;
+  readonly runs: number;
 }
 
 interface LinkRow extends Record<string, unknown> {
@@ -67,11 +79,12 @@ const runsIn = (team: TeamInPeriod, window: Window, matching: SQL): SQL => sql`
   from ${runFact}
   where ${onTeam(team)} and ${endedIn(window.from, window.to)} and ${matching}`;
 
-/** What the team's runs and its Agent chats' runs spent, a chat's at no station. */
+/** Everything the team's runs spent: its stations', its Agent chats' (at no station) and its other runs' (at no station, no harness and no repository). */
 export const spentIn = (team: TeamInPeriod, window: Window): SQL => sql`
   select
     ${runFact.runId} as run_id,
     ${runFact.endedAt} as ended_at,
+    ${TASK_RUN_SOURCE}::text as source,
     ${runFact.harness} as harness,
     ${runFact.model} as model,
     ${runFact.stationId} as station_id,
@@ -87,6 +100,7 @@ export const spentIn = (team: TeamInPeriod, window: Window): SQL => sql`
   select
     ${chatRunSpend.runId},
     ${chatRunSpend.spentAt},
+    ${AGENT_CHAT_SOURCE}::text,
     ${chatRunSpend.harness},
     ${chatRunSpend.model},
     null,
@@ -100,16 +114,36 @@ export const spentIn = (team: TeamInPeriod, window: Window): SQL => sql`
   where ${chatRunSpend.workspaceId} = ${team.workspaceId.value}
     and ${chatRunSpend.teamId} = ${team.teamId.value}
     and ${chatRunSpend.spentAt} >= ${iso(window.from)}::timestamptz
-    and ${chatRunSpend.spentAt} < ${iso(window.to)}::timestamptz`;
+    and ${chatRunSpend.spentAt} < ${iso(window.to)}::timestamptz
+  union all
+  select
+    ${teamRunSpend.runId},
+    ${teamRunSpend.spentAt},
+    ${teamRunSpend.source},
+    null,
+    null,
+    null,
+    '[]'::jsonb,
+    ${runCostOf(teamRunSpend)},
+    ${teamRunSpend.harnessCurrency},
+    ${teamRunSpend.harnessCost},
+    ${teamRunSpend.meteredCalls},
+    ${teamRunSpend.meteredCost}
+  from ${teamRunSpend}
+  where ${teamRunSpend.workspaceId} = ${team.workspaceId.value}
+    and ${teamRunSpend.teamId} = ${team.teamId.value}
+    and ${teamRunSpend.spentAt} >= ${iso(window.from)}::timestamptz
+    and ${teamRunSpend.spentAt} < ${iso(window.to)}::timestamptz`;
 
 export const spentPriced = sql`spent.cost is not null and coalesce(spent.currency, '') <> ''`;
 
 export const spentInOrder = sql`spent.ended_at, spent.run_id collate "C"`;
 
+/** The station and Agent chat runs that were priced, which the slices and the flow split. */
 const pricedIn = (team: TeamInPeriod, window: Window): SQL => sql`
   select spent.*, row_number() over (order by ${spentInOrder}) as place
   from (${spentIn(team, window)}) as spent
-  where ${spentPriced}`;
+  where ${spentPriced} and spent.source in (${TASK_RUN_SOURCE}, ${AGENT_CHAT_SOURCE})`;
 
 const sharesOf = sql`
   select repository.value #>> '{}' as key, repository.position, priced.cost::float8 / jsonb_array_length(priced.repositories) as amount
@@ -200,6 +234,25 @@ const sharesIn = async (
   }));
 };
 
+export const sourcesIn = async (
+  db: DrizzleDatabase,
+  team: TeamInPeriod,
+): Promise<readonly SourceSpendCount[]> => {
+  const result = await db.execute<SourceRow>(sql`
+    select spent.source, sum(spent.cost::float8 order by ${spentInOrder}) as amount, count(*)::int as runs
+    from (${spentIn(team, team.period.current)}) as spent
+    where ${spentPriced}
+    group by spent.source
+    order by spent.source collate "C"
+  `);
+
+  return result.rows.map((row) => ({
+    source: row.source,
+    amount: row.amount,
+    runs: row.runs,
+  }));
+};
+
 const linksIn = async (
   db: DrizzleDatabase,
   team: TeamInPeriod,
@@ -263,6 +316,7 @@ export const costCountsIn = async (
   team: TeamInPeriod,
 ): Promise<CostCountsInPeriod> => {
   const spending = await spendingIn(db, team);
+  const sources = await sourcesIn(db, team);
   const shares = await sharesIn(db, team);
   const links = await linksIn(db, team);
   const cache = await cacheIn(db, team);
@@ -273,6 +327,7 @@ export const costCountsIn = async (
     meteredSpend: now ? meteredSpendOf(now) : null,
     unpriced: now?.unpriced ?? 0,
     mixedCurrencies: (now?.currencies ?? 0) > 1,
+    sources,
     shares,
     links,
     cache: cacheTotalsOf(cache.find((each) => each.all_stations === 1)),

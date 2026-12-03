@@ -75,6 +75,7 @@ const DECLINES: Readonly<Record<SearchPickDecline, string>> = {
 
 const STOPS: Readonly<Record<SearchCutShort, string>> = {
   'turned-off': 'A person turned off search for the station.',
+  requested: 'Someone stopped the search before it ended.',
   'station-gone': 'The station is no longer on the line.',
   'seed-failed': 'The replay of the live config failed.',
   'seed-unjudged':
@@ -346,8 +347,15 @@ export const SearchResultWording = {
     if (end.kind === 'stopped') {
       return STOPS[end.reason];
     }
+    if (end.kind === 'unanswered') {
+      return 'The search agent proposed no change to the config after it was asked, so Spotlight replayed nothing for it.';
+    }
 
     const first = end.stopReason ? ENDED_FIRST[end.stopReason] : undefined;
+
+    if (end.kind === 'unbriefed') {
+      return `The search agent never took it up: ${first ?? 'the search ended first'}.`;
+    }
 
     return !end.replayed && first !== undefined
       ? `Spotlight did not replay the candidate: ${first}.`

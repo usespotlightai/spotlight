@@ -52,6 +52,11 @@ const routeOf = (row: Row): PatternRoute | null => {
       return { kind: 'memory', memoryId: row.routeMemoryId };
     case 'team':
       return { kind: 'team' };
+    case 'config':
+      if (!nonEmpty(row.routeBy)) {
+        throw inconsistent('was fixed by hand by no one it names');
+      }
+      return { kind: 'config', by: UserId.of(row.routeBy) };
     case 'memory-change':
       if (!nonEmpty(row.routeMemoryId) || !nonEmpty(row.routeUpkeepId)) {
         throw inconsistent(
@@ -128,6 +133,7 @@ const evidenceOf = (
       source: 'corrections',
       members: members.map(memberOf),
       historyCheck: historyCheckOf(row),
+      concerns: row.concerns ?? 'change',
     };
   }
 
@@ -318,17 +324,23 @@ const stageOf = (row: Row): PatternStage => {
       const fixed = fixedOf();
       const { route: fixedBy } = fixed;
 
+      const configFix =
+        mergedAt === null
+          ? null
+          : { mergedAt, files, unappliedAt: null, unappliedParts: null };
+
       if (fixedBy.kind === 'task') {
         return {
           kind: row.state,
           ...fixed,
           route: fixedBy,
           fixProofs,
-          configFix:
-            mergedAt === null
-              ? null
-              : { mergedAt, files, unappliedAt: null, unappliedParts: null },
+          configFix,
         };
+      }
+
+      if (fixedBy.kind === 'config') {
+        return { kind: row.state, ...fixed, route: fixedBy, configFix };
       }
 
       if (mergedAt !== null) {

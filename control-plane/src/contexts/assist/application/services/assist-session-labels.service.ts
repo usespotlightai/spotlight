@@ -90,6 +90,7 @@ export class AssistSessionLabels
     return {
       title: named?.title ?? ASSISTING_TITLE,
       readers: { of: 'run', runId: basedOn, opens: named?.opens ?? false },
+      purpose: session.purpose,
     };
   }
 

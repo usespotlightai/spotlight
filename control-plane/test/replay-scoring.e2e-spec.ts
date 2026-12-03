@@ -95,36 +95,44 @@ const archiveStore: WorkingCopyArchiveStorePort = {
   remove: async () => {},
 };
 
+let drafts = 0;
+
 const generator: ChangeStackGeneratorPort = {
-  generate: async ({ diff }) => ({
-    status: 'drafted' as const,
-    usage: {
-      inputTokens: 1_000,
-      outputTokens: 100,
-      cost: { amount: 0.02, currency: 'USD' },
-    },
-    cohorts: [
-      {
-        kind: 'change',
-        title: 'Drain the queue',
-        intent: 'Drain it in order',
-        layers: [
-          {
-            title: 'Drain in order',
-            summary: 'Drains the queue oldest first',
-            dependsOn: [],
-            hunks: diff.hunks.map((each) => ({ hunk: each.id })),
-            notes: [
-              ...new Set(
-                diff.hunks.flatMap((each) => diff.fileOf(each.id)?.path ?? []),
-              ),
-            ].map((path) => ({ path, note: 'Drains the queue' })),
-            questions: [],
-          },
-        ],
+  generate: async ({ diff }) => {
+    drafts += 1;
+
+    return {
+      status: 'drafted' as const,
+      usage: {
+        inputTokens: 1_000,
+        outputTokens: 100,
+        cost: { amount: 0.02, currency: 'USD' },
       },
-    ],
-  }),
+      cohorts: [
+        {
+          kind: 'change',
+          title: 'Drain the queue',
+          intent: 'Drain it in order',
+          layers: [
+            {
+              title: 'Drain in order',
+              summary: 'Drains the queue oldest first',
+              dependsOn: [],
+              hunks: diff.hunks.map((each) => ({ hunk: each.id })),
+              notes: [
+                ...new Set(
+                  diff.hunks.flatMap(
+                    (each) => diff.fileOf(each.id)?.path ?? [],
+                  ),
+                ),
+              ].map((path) => ({ path, note: 'Drains the queue' })),
+              questions: [],
+            },
+          ],
+        },
+      ],
+    };
+  },
 };
 
 const SCORED = /score\((\d)\)/;
@@ -483,7 +491,7 @@ afterAll(async () => {
 });
 
 describe('a replay at a station that checks and judges', () => {
-  it('generates each replay’s change stack, checks it with the candidate’s own check, judges it against the change people accepted, and takes one worse attempt against one as noise', async () => {
+  it('stacks each replay’s change without drafting it, checks it with the candidate’s own check, judges it against the change people accepted, and takes one worse attempt against one as noise', async () => {
     const first = await anOriginal();
     const second = await anOriginal();
     const setId = await keptSet(
@@ -677,8 +685,9 @@ describe('a replay at a station that checks and judges', () => {
         unpriced: spent.unpriced,
       };
 
+    expect(drafts).toBe(0);
     expect(spentOf(steady?.generationSpent)).toEqual({
-      spends: [{ amount: 0.02, currency: 'USD' }],
+      spends: [],
       unpriced: 0,
     });
     expect(worse?.checks).toMatchObject({

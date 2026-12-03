@@ -5,6 +5,7 @@ import type {
   FiledMaintenanceTask,
   HandoverNote,
   PersonNote,
+  ProducingRun,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
 import type {
@@ -26,6 +27,7 @@ import type {
   OrderingNote,
   TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
+import type { TaskRunOutputsPort } from '@work/application/ports/task-run-outputs.port';
 import type { WorkTaskLookupPort } from '@work/application/ports/work-task-lookup.port';
 
 const personNoteOf = (note: HistoryNote | null): PersonNote | null =>
@@ -65,6 +67,7 @@ export class Work implements WorkPort {
     private readonly history: TaskHistoryPort,
     private readonly lookup: WorkTaskLookupPort,
     private readonly filed: FiledTasksPort,
+    private readonly outputs: TaskRunOutputsPort,
   ) {}
 
   async task(taskId: TaskId): Promise<CorrectedTask | null> {
@@ -136,6 +139,18 @@ export class Work implements WorkPort {
 
   async agentRunBefore(taskId: TaskId, at: Date): Promise<CorrectedRun | null> {
     return correctedRunOf(await this.history.agentRunBefore(taskId, at));
+  }
+
+  async producingRuns(taskId: TaskId): Promise<ProducingRun[]> {
+    return (await this.outputs.ofTask(taskId)).map((run) => ({
+      runId: run.runId,
+      lineId: run.lineId,
+      stationId: run.stationId,
+      orderedAt: run.orderedAt,
+      heads: run.heads,
+      changed: run.changed,
+      pullRequestWrites: run.pullRequestWrites,
+    }));
   }
 
   async triggersOf(

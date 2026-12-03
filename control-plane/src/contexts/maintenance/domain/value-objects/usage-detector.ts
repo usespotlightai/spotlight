@@ -1,5 +1,8 @@
 import { DIGEST_PART_SHAPES } from '@maintenance/domain/value-objects/digest-shape';
-import type { PatternRouteKind } from '@maintenance/domain/value-objects/pattern-route';
+import type {
+  PatternFilingKind,
+  PatternRouteKind,
+} from '@maintenance/domain/value-objects/pattern-route';
 import type { PatternType } from '@maintenance/domain/value-objects/pattern-type';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -208,7 +211,7 @@ const isMemoryDetector = (
 ): detector is MemoryDetector =>
   MEMORY_DETECTORS.some((each) => each === detector);
 
-export const memoryRouteOf = (detector: UsageDetector): PatternRouteKind =>
+export const memoryRouteOf = (detector: UsageDetector): PatternFilingKind =>
   isMemoryDetector(detector)
     ? USAGE_DETECTOR_RULES[detector].files
     : 'memory-change';

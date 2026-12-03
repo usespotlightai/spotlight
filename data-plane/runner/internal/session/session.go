@@ -348,11 +348,11 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 				return nil, notAllowedInAssist("propose a memory")
 			}
 
-			within, err := checkedOutPaths(space.Dir, run.Spec.Checkouts, remembered.Paths)
+			within, err := rememberedPaths(space.Dir, remembered.Cwd, run.Spec.Checkouts, remembered.Paths)
 			if err != nil {
 				return nil, err
 			}
-			remembered.Paths = within
+			remembered.Paths, remembered.Cwd = within, ""
 
 			journal.flush(ctx)
 			return opts.Journal.Remember(ctx, run.ID, remembered)

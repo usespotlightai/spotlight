@@ -226,6 +226,14 @@ export interface StoredSearchRequest {
   readonly requestedBy: string;
 }
 
+export interface StoredSearchAsk {
+  readonly id: string;
+  readonly name: string;
+  readonly hypothesis: string;
+  readonly requestedBy: string;
+  readonly from: number;
+}
+
 export interface StoredReflectedTask {
   readonly taskId: string;
   readonly originalRunId: string;
@@ -587,6 +595,10 @@ export const replaySearch = pgTable(
       .default(sql`'[]'::jsonb`),
     droppedRequests: jsonb('dropped_requests')
       .$type<StoredSearchRequest[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    asks: jsonb('asks')
+      .$type<StoredSearchAsk[]>()
       .notNull()
       .default(sql`'[]'::jsonb`),
     heldOut: jsonb('held_out')

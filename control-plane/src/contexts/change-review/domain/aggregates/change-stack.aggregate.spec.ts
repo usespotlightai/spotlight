@@ -15,6 +15,7 @@ import { Pusher } from '@change-review/domain/value-objects/pusher.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import { SessionFailure } from '@change-review/domain/value-objects/session-failure.vo';
 import { StackCheckId } from '@change-review/domain/value-objects/stack-check-id.vo';
+import { WHOLE_STEP } from '@change-review/domain/value-objects/stack-check.vo';
 import type {
   DraftedCohort,
   ProposedCohort,
@@ -160,6 +161,63 @@ describe('ChangeStack', () => {
         'change-stack.completed',
         'change-stack.trial-settled',
       ]);
+    });
+
+    const placed = (incidental: readonly string[] = []) =>
+      StackFacts.of({
+        hunks: DIFF.hunks.map((each) => ({
+          hunk: each.id,
+          path: DIFF.fileOf(each.id)?.path ?? '',
+          fileClass: incidental.includes(each.id) ? 'lockfile' : 'source',
+          incidental: incidental.includes(each.id),
+          renamed: false,
+          moved: false,
+          linkable: false,
+          defines: [],
+          outside: [],
+        })),
+        links: [],
+        imports: [],
+      });
+
+    it('needs no model, and is checked as one layer holding the whole change', () => {
+      const stack = generating(placed(['h3']), true);
+      stack.pullEvents();
+
+      expect(stack.needsModel).toBe(false);
+
+      const ready = stack.completeWithoutDraft(LATER);
+
+      expect(ready.state).toBe('ready');
+      expect(ready.usage.calls).toBe(0);
+      expect(
+        ready.cohorts.map((cohort) => ({
+          kind: cohort.kind,
+          hunks: cohort.layers.map((each) =>
+            each.hunks.map((entry) => entry.hunk),
+          ),
+        })),
+      ).toEqual([
+        { kind: 'change', hunks: [['h1', 'h2']] },
+        { kind: 'incidental', hunks: [['h3']] },
+      ]);
+      expect(ready.checkSteps(ready.entries()).map((step) => step.id)).toEqual([
+        WHOLE_STEP,
+      ]);
+      expect(kindsOf(ready)).toEqual([
+        'change-stack.completed',
+        'change-stack.trial-settled',
+      ]);
+    });
+
+    it('leaves no other stack undrafted while it has hunks to place', () => {
+      expect(() => generating(placed()).completeWithoutDraft(LATER)).toThrow(
+        InvalidChangeStackError,
+      );
+      expect(
+        generating(placed(['h1', 'h2', 'h3'])).completeWithoutDraft(LATER)
+          .cohorts,
+      ).toHaveLength(1);
     });
 
     it('says it completed for its trial when it could not be generated', () => {
@@ -909,6 +967,7 @@ describe('ChangeStack read back from what was stored', () => {
       previous: null,
       removed: [],
       problems: [],
+      held: false,
       version: 1,
       ...over,
     });
@@ -980,6 +1039,12 @@ describe('ChangeStack read back from what was stored', () => {
         }),
       }),
     ).toThrow('has a failure that does not match its state');
+  });
+
+  it('rejects a held stack that is already drafted', () => {
+    expect(() => stored({ held: true })).toThrow(
+      'is held back from drafting, yet is already drafted',
+    );
   });
 
   it('rejects a stack that is still generating, yet has cohorts', () => {

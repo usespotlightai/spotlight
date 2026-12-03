@@ -16,6 +16,7 @@ import {
   ROUTES,
   type RoutesPort,
   type SearchRoute,
+  type SearchWithdrawal,
 } from '@maintenance/application/ports/routes.port';
 import {
   type CompletedTask,
@@ -23,9 +24,11 @@ import {
   type FiledMaintenanceTask,
   type HandoverNote,
   type PersonNote,
+  type ProducingRun,
   WORK,
   type WorkPort,
 } from '@maintenance/application/ports/work.port';
+import { AttributeCorrections } from '@maintenance/application/services/attribute-corrections.service';
 import { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
@@ -69,7 +72,7 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, like } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
@@ -163,6 +166,12 @@ class FakeWork implements WorkPort {
       : null;
   }
 
+  readonly runs = new Map<string, ProducingRun[]>();
+
+  async producingRuns(taskId: TaskId): Promise<ProducingRun[]> {
+    return this.runs.get(taskId.value) ?? [];
+  }
+
   async triggersOf(runIds: readonly RunId[]) {
     return new Map(
       runIds.flatMap((runId) => {
@@ -250,6 +259,8 @@ let classifiedAs = 'missing-null-check';
 
 let classifiedType: 'codebase' | 'station' = 'codebase';
 
+let classifiedConcerns: 'change' | 'pull-request' = 'change';
+
 let alsoClassifiedAs: readonly string[] = [];
 
 let sameMistakes: readonly SameMistake[] = [];
@@ -257,6 +268,8 @@ let sameMistakes: readonly SameMistake[] = [];
 const seenRequests: GroupingRequest[] = [];
 
 const searches: SearchRoute[] = [];
+
+const withdrawals: SearchWithdrawal[] = [];
 
 const routes: RoutesPort = {
   search: async (route) => {
@@ -266,6 +279,9 @@ const routes: RoutesPort = {
   remember: async () => randomUUID(),
   retire: async () => ({ outcome: 'proposed', upkeepId: 'upkeep_1' }),
   progress: async () => ({ state: 'searching' }),
+  withdraw: async (withdrawal) => {
+    withdrawals.push(withdrawal);
+  },
 };
 
 const grouper: CorrectionGrouperPort = {
@@ -299,6 +315,7 @@ const answered = (
           key,
           summary: 'Agents forget the null check on optional settings',
           type: classifiedType,
+          concerns: classifiedConcerns,
         })),
       ),
     ]),
@@ -1031,6 +1048,217 @@ describe('maintenance from corrections', () => {
       'rejected',
     ]);
     expect(searches).toHaveLength(1);
+  });
+
+  it('moves review feedback recorded at the reviewing station to the station that wrote the code, and leaves the search there (R8-22)', async () => {
+    const implementation = StationId.of(randomUUID());
+    const maintained = lines.maintained;
+    if (!maintained) {
+      throw new Error('the line is not maintained');
+    }
+    lines.maintained = {
+      ...maintained,
+      stations: [
+        { id: implementation, name: 'Implementation' },
+        ...maintained.stations,
+      ],
+    };
+    classifiedAs = 'changelog-entry-added-per-pr';
+    classifiedType = 'station';
+    const reviewed = (taskId: TaskId, commentId: number, at = AT) => {
+      const pullRequest = `https://github.com/acme/api/pull/${commentId}`;
+      work.pullRequests.set(pullRequest, taskId);
+      return recording.commented({
+        workspaceId: team.workspaceId,
+        pullRequest,
+        repository: 'acme/api',
+        commentId,
+        body: 'No CHANGELOG entry per pull request',
+        path: 'CHANGELOG.md',
+        lines: { start: 3, end: 3 },
+        outside: false,
+        reviewedHead: null,
+        at,
+      });
+    };
+    const built = (taskId: TaskId) =>
+      work.runs.set(taskId.value, [
+        {
+          runId: RunId.of(`build-of-${taskId.value}`),
+          lineId: work.lineId,
+          stationId: implementation,
+          orderedAt: new Date(AT.getTime() - 60_000),
+          heads: [{ folder: 'api', started: 'aaa1111', ended: 'bbb2222' }],
+          changed: ['api/CHANGELOG.md'],
+          pullRequestWrites: [],
+        },
+      ]);
+    const first = correctedTask();
+    const second = correctedTask();
+    await reviewed(first, 7101);
+    await reviewed(first, 7102);
+    await reviewed(second, 7103);
+    await grouped(first, second);
+    classifiedAs = 'missing-null-check';
+    classifiedType = 'codebase';
+    const listed = (await linePatterns()).patterns.find(
+      (each) => each.key === 'changelog-entry-added-per-pr',
+    );
+    if (!listed) {
+      throw new Error('the changelog pattern did not surface');
+    }
+    const id = PatternId.of(listed.id);
+    await app.get(PatternFiling).file(id, team.owner);
+    const searched = await app.get<PatternRepository>(PATTERNS).find(id);
+    expect([searched?.state, searched?.searchedStation]).toEqual([
+      'fixing',
+      work.stationId,
+    ]);
+
+    const recorded = await corrections.ofTasks([first, second]);
+    await db
+      .insert(schema.unattributedCorrection)
+      .values(recorded.map((each) => ({ correctionId: each.id.value })));
+    built(first);
+    built(second);
+    withdrawals.length = 0;
+    await app.get(AttributeCorrections).processDue();
+
+    expect(
+      (await corrections.ofTasks([first, second]))
+        .map((each) => [each.runId.value, each.stationId] as const)
+        .sort(([a], [b]) => a.localeCompare(b)),
+    ).toEqual(
+      [
+        [`build-of-${first.value}`, implementation],
+        [`build-of-${first.value}`, implementation],
+        [`build-of-${second.value}`, implementation],
+      ].sort(([a], [b]) => String(a).localeCompare(String(b))),
+    );
+    const moved = await app.get<PatternRepository>(PATTERNS).find(id);
+    expect(moved?.state).toBe('surfaced');
+    expect(moved?.searchedStation).toEqual(implementation);
+    expect(moved?.searchEnd?.reason).toBe(
+      'Its corrections are about work done at Implementation, not at Build, where it was searched.',
+    );
+    await eventually(async () =>
+      withdrawals.some(
+        (each) =>
+          each.stationId.equals(work.stationId) &&
+          each.patternIds.some((patternId) => patternId.equals(id)),
+      ),
+    );
+    expect(
+      await db
+        .select()
+        .from(schema.unattributedCorrection)
+        .where(
+          inArray(
+            schema.unattributedCorrection.correctionId,
+            recorded.map((each) => each.id.value),
+          ),
+        ),
+    ).toEqual([]);
+
+    const searchEnded = and(
+      eq(schema.notice.teamId, team.teamId.value),
+      like(schema.notice.subject, `%${id.value}% search ended %`),
+      isNull(schema.notice.resolvedAt),
+    );
+    await eventually(
+      async () =>
+        (await db.select().from(schema.notice).where(searchEnded)).length === 1,
+    );
+    await db
+      .update(schema.notice)
+      .set({ resolvedAt: new Date() })
+      .where(searchEnded);
+
+    const third = correctedTask();
+    built(third);
+    await reviewed(third, 7104);
+    expect(
+      (await corrections.ofTask(third)).map((each) => each.stationId),
+    ).toEqual([implementation]);
+    lines.maintained = maintained;
+  });
+
+  it('counts a review of a pull request’s title against the run that wrote the title, not the one that wrote the code (R8-22b)', async () => {
+    const opening = StationId.of(randomUUID());
+    const implementation = StationId.of(randomUUID());
+    classifiedAs = 'pr-title-off-convention';
+    classifiedType = 'station';
+    classifiedConcerns = 'pull-request';
+    const titled = async (taskId: TaskId, reviewId: number) => {
+      const pullRequest = `https://github.com/acme/api/pull/${reviewId}`;
+      work.pullRequests.set(pullRequest, taskId);
+      work.runs.set(taskId.value, [
+        {
+          runId: RunId.of(`build-of-${taskId.value}`),
+          lineId: work.lineId,
+          stationId: implementation,
+          orderedAt: new Date(AT.getTime() - 120_000),
+          heads: [{ folder: 'api', started: 'aaa1111', ended: 'bbb2222' }],
+          changed: ['api/src/oncall.ts'],
+          pullRequestWrites: [],
+        },
+        {
+          runId: RunId.of(`open-of-${taskId.value}`),
+          lineId: work.lineId,
+          stationId: opening,
+          orderedAt: new Date(AT.getTime() - 60_000),
+          heads: [{ folder: 'api', started: 'bbb2222', ended: 'bbb2222' }],
+          changed: [],
+          pullRequestWrites: [
+            { repository: null, at: new Date(AT.getTime() - 30_000) },
+          ],
+        },
+      ]);
+      await recording.reviewed({
+        workspaceId: team.workspaceId,
+        pullRequest,
+        repository: 'acme/api',
+        reviewId,
+        body: 'Title: "api: add GET /oncall/:team/next", like our other PRs.',
+        approves: false,
+        outside: false,
+        reviewedHead: null,
+        at: AT,
+      });
+    };
+    const first = correctedTask();
+    const second = correctedTask();
+    await titled(first, 8101);
+    await titled(second, 8102);
+
+    expect(
+      (await corrections.ofTasks([first, second])).map(
+        (each) => each.stationId,
+      ),
+    ).toEqual([implementation, implementation]);
+
+    await grouped(first, second);
+    classifiedAs = 'missing-null-check';
+    classifiedType = 'codebase';
+    classifiedConcerns = 'change';
+
+    expect(
+      (await corrections.ofTasks([first, second])).map((each) => [
+        each.stationId,
+        each.runId.value.startsWith('open-of-'),
+      ]),
+    ).toEqual([
+      [opening, true],
+      [opening, true],
+    ]);
+    const titles = await app
+      .get<PatternRepository>(PATTERNS)
+      .withKey(work.lineId, 'corrections', 'pr-title-off-convention');
+    expect(titles?.concerns).toBe('pull-request');
+    expect(titles?.members.map((each) => each.stationId)).toEqual([
+      opening,
+      opening,
+    ]);
   });
 
   it('erases the maintenance of a deleted line and resolves its pattern notices', async () => {

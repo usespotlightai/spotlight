@@ -129,6 +129,7 @@ const toChangeStack = (row: Row): ChangeStack =>
     problems: row.draftProblems.map((each) =>
       StackProblem.of(each.code, each.message),
     ),
+    held: row.held,
     version: row.version,
   });
 
@@ -179,6 +180,7 @@ export class DrizzleChangeStackRepository implements ChangeStackRepository {
       checkPlacementImage: added.request?.placement.image?.value ?? null,
       redrafting: added.redrafting,
       pendingJob: added.hasPendingJob,
+      held: added.held,
       usage: usageRow(added.usage),
       previousStackId: added.previous?.value ?? null,
       removedLayers: added.removed.map((each) => ({ ...each })),
@@ -208,6 +210,7 @@ export class DrizzleChangeStackRepository implements ChangeStackRepository {
         waitingSince: saved.job.waitingSince,
         redrafting: saved.redrafting,
         pendingJob: saved.hasPendingJob,
+        held: saved.held,
         usage: usageRow(saved.usage),
         removedLayers: saved.removed.map((each) => ({ ...each })),
         draftProblems: saved.problems.map(problemRow),

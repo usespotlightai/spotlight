@@ -225,6 +225,12 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
       'contexts/work/infrastructure/collab/drizzle-task-draft-states.ts',
     ],
   },
+  team_run_spend: {
+    why: 'Insights ledger of what the runs Spotlight ran for a team cost outside its stations and Agent chats, written from run usage events',
+    writers: [
+      'contexts/insights/infrastructure/persistence/drizzle/ledgers/team-run-spend.ledger.ts',
+    ],
+  },
   team_welcome: {
     why: 'Work ledger that sends the team welcome once',
     writers: [

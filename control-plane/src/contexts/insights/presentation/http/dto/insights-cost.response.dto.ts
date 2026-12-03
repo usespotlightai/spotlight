@@ -5,12 +5,14 @@ import type {
   FlowLinkDto,
   FlowNodeDto,
   InsightsCostDto,
+  PurposeSliceDto,
   StationCacheUseDto,
 } from '@insights/application/dto/insights.dto';
 import {
   COST_SLICE_KINDS,
   FLOW_NODE_KINDS,
 } from '@insights/domain/services/cost-breakdown';
+import { SPEND_PURPOSES } from '@insights/domain/value-objects/spend-purpose';
 import {
   DeltaResponseDto,
   deltaResponseOf,
@@ -44,7 +46,8 @@ export class CostSliceResponseDto {
     nullable: true,
     type: Number,
     example: 0.39,
-    description: 'Share of the spend, 0 to 1; none when the spend is zero',
+    description:
+      'Share of the run spend, the stations’ and Agent chats’ runs, 0 to 1; none when it is zero',
   })
   readonly share: number | null;
 
@@ -68,6 +71,37 @@ export class CostSliceResponseDto {
     this.share = slice.share;
     this.runs = slice.runs;
     this.traced = slice.traced;
+  }
+}
+
+export class PurposeSliceResponseDto {
+  @ApiProperty({
+    enum: SPEND_PURPOSES,
+    example: 'change-review',
+    description:
+      'What the team paid for: task-runs at stations, agent-chats, change-review aids such as change stacks, judging of runs and changes, replays, replay searches, memory upkeep, maintenance, or other runs',
+  })
+  readonly purpose: (typeof SPEND_PURPOSES)[number];
+
+  @ApiProperty({ example: 95.81, description: 'In the spend’s currency' })
+  readonly amount: number;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    example: 0.28,
+    description: 'Share of all spend, 0 to 1; none when the spend is zero',
+  })
+  readonly share: number | null;
+
+  @ApiProperty({ example: 1316, description: 'Priced runs it took' })
+  readonly runs: number;
+
+  constructor(slice: PurposeSliceDto) {
+    this.purpose = slice.purpose;
+    this.amount = slice.amount;
+    this.share = slice.share;
+    this.runs = slice.runs;
   }
 }
 
@@ -170,9 +204,24 @@ export class CostBreakdownResponseDto {
     type: MoneyResponseDto,
     nullable: true,
     description:
-      'Spend this period, of the stations’ runs and the Agent chats’ runs; none, and every slice empty, where nothing was priced or prices came in more than one currency',
+      'Everything the team’s runs spent this period: its stations’ and Agent chats’ runs, and the runs Spotlight ran for it, such as change stacks, judging, replays and searches; none, and every slice empty, where nothing was priced or prices came in more than one currency',
   })
   readonly spend: MoneyResponseDto | null;
+
+  @ApiProperty({
+    type: MoneyResponseDto,
+    nullable: true,
+    description:
+      'The part of spend the stations’ and Agent chats’ runs made, which the harness, model, station and repository slices and the flow split',
+  })
+  readonly runSpend: MoneyResponseDto | null;
+
+  @ApiProperty({
+    type: PurposeSliceResponseDto,
+    isArray: true,
+    description: 'Spend by what it paid for, the most first; adds up to spend',
+  })
+  readonly byPurpose: readonly PurposeSliceResponseDto[];
 
   @ApiProperty({
     type: MoneyResponseDto,
@@ -184,7 +233,7 @@ export class CostBreakdownResponseDto {
 
   @ApiProperty({
     example: 1,
-    description: 'Runs, of stations or Agent chats, that ran with no price',
+    description: 'Runs that ran with no price',
   })
   readonly unpriced: number;
 
@@ -243,6 +292,10 @@ export class CostBreakdownResponseDto {
 
   constructor(cost: CostBreakdownDto) {
     this.spend = cost.spend ? new MoneyResponseDto(cost.spend) : null;
+    this.runSpend = cost.runSpend ? new MoneyResponseDto(cost.runSpend) : null;
+    this.byPurpose = cost.byPurpose.map(
+      (each) => new PurposeSliceResponseDto(each),
+    );
     this.meteredSpend = cost.meteredSpend
       ? new MoneyResponseDto(cost.meteredSpend)
       : null;
@@ -278,7 +331,7 @@ export class InsightsCostResponseDto {
     type: DeltaResponseDto,
     nullable: true,
     description:
-      'Spend, Agent chats too, against the period before, where both periods were priced in one currency',
+      'All spend against the period before, where both periods were priced in one currency',
   })
   readonly spendChange: DeltaResponseDto | null;
 

@@ -4,6 +4,7 @@ import { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-rever
 import { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
 import { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
+import { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
 import {
   PatternSurfaced,
   type SurfacedEvidence,
@@ -16,6 +17,7 @@ import {
   type PatternSurfacing,
 } from '@maintenance/domain/lifecycles/pattern.lifecycle';
 import {
+  CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
   configFixOutcomeOf,
   type StationConfigRead,
 } from '@maintenance/domain/services/config-fix';
@@ -25,8 +27,10 @@ import {
 } from '@maintenance/domain/services/fix-proof';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
+import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type {
+  PatternFilingKind,
   PatternRoute,
   PatternRouteKind,
 } from '@maintenance/domain/value-objects/pattern-route';
@@ -168,6 +172,8 @@ export interface CorrectionEvidence {
   readonly source: 'corrections';
   readonly members: readonly PatternMember[];
   readonly historyCheck: HistoryCheck | null;
+  // A change when left out.
+  readonly concerns?: PatternConcern;
 }
 
 export interface UsageEvidence {
@@ -201,6 +207,7 @@ interface WaitingForTheTeam {
 }
 
 type TaskRoute = Extract<PatternRoute, { kind: 'task' }>;
+type ConfigRoute = Extract<PatternRoute, { kind: 'config' }>;
 
 interface Fixed {
   readonly surfacedAt: Date;
@@ -214,7 +221,8 @@ type FixingRoute =
       configFix: CheckedConfigFix | null;
       fixProofs: readonly PatternFixProof[];
     }
-  | { route: Exclude<PatternRoute, TaskRoute>; configFix: null };
+  | { route: ConfigRoute; configFix: CheckedConfigFix | null }
+  | { route: Exclude<PatternRoute, TaskRoute | ConfigRoute>; configFix: null };
 
 export type PatternStage = StateOf<
   PatternState,
@@ -309,10 +317,17 @@ const changesItsMemory = (
     route.memoryId === evidence.finding.subject &&
     nonEmpty(route.upkeepId.trim()));
 
-const routeFits = (route: PatternRoute, filesTo: PatternRouteKind): boolean =>
+// A person fixes a pattern in the station config by hand when it is about a station config, or about code the agents of a station write.
+const FIXED_IN_CONFIG: ReadonlySet<PatternFilingKind> = new Set([
+  'task',
+  'search',
+]);
+
+const routeFits = (route: PatternRoute, filesTo: PatternFilingKind): boolean =>
   ROUTES_OF_ONE_TYPE.every(
     (kind) => (route.kind === kind) === (filesTo === kind),
-  );
+  ) &&
+  (route.kind !== 'config' || FIXED_IN_CONFIG.has(filesTo));
 
 const ensureMeetsItsRule = (finding: UsageFinding): void => {
   const { evidence } = USAGE_DETECTOR_RULES[finding.detector];
@@ -413,7 +428,7 @@ const startedSettling = (finding: UsageFinding): UsageSettlingProgress => {
 const routeKindOf = (
   type: PatternType,
   evidence: PatternEvidence,
-): PatternRouteKind => {
+): PatternFilingKind => {
   const source: PatternSource = evidence.source;
 
   switch (type) {
@@ -467,6 +482,7 @@ export class Pattern extends EventRecorder {
       key: string;
       summary: string;
       type: CorrectionPatternType;
+      concerns?: PatternConcern;
       member: PatternMember;
       surfaces: boolean;
     },
@@ -479,6 +495,7 @@ export class Pattern extends EventRecorder {
         source: 'corrections',
         members: [input.member],
         historyCheck: null,
+        concerns: input.concerns ?? 'change',
       },
     });
 
@@ -568,7 +585,7 @@ export class Pattern extends EventRecorder {
       fix.unappliedAt.getTime() < fix.mergedAt.getTime()
     ) {
       throw inconsistent(
-        'checks a config fix while it is not fixing by a task, or keeps an unapplied one while it does not wait for the team',
+        'checks a config fix while it is not fixing by a task or by hand, or keeps an unapplied one while it does not wait for the team',
       );
     }
 
@@ -596,7 +613,7 @@ export class Pattern extends EventRecorder {
       !routeFits(route, routeKindOf(fields.type, fields.evidence))
     ) {
       throw inconsistent(
-        'went somewhere other than its type and evidence file it to: a task, a search, a memory, a memory change or the team',
+        'went somewhere other than its type and evidence file it to: a task, a search, a memory, a memory change or the team, or was fixed by hand in a station config it is not about',
       );
     }
 
@@ -633,6 +650,13 @@ export class Pattern extends EventRecorder {
 
   get type(): PatternType {
     return this.s.type;
+  }
+
+  // What its mistake is in: a pattern found in usage is always about the change.
+  get concerns(): PatternConcern {
+    return this.s.evidence.source === 'corrections'
+      ? (this.s.evidence.concerns ?? 'change')
+      : 'change';
   }
 
   get evidence(): PatternEvidence {
@@ -753,8 +777,69 @@ export class Pattern extends EventRecorder {
       : evidence.finding.to;
   }
 
-  get filesTo(): PatternRouteKind {
+  // The first sign of the pattern in the evidence that makes it surface now: the corrections of its window, or its finding.
+  firstSeenAt(now: Date): Date {
+    const { evidence } = this.s;
+
+    if (evidence.source === 'usage') {
+      return evidence.finding.from;
+    }
+
+    const recent = evidence.members.filter(
+      (each) => now.getTime() - each.at.getTime() <= READY_WITHIN_MS,
+    );
+
+    return new Date(
+      Math.min(
+        ...(recent.length > 0 ? recent : evidence.members).map((each) =>
+          each.at.getTime(),
+        ),
+      ),
+    );
+  }
+
+  // A hand fix dated when the person marked it, whose config Spotlight still checks before the check can fail it: the runs may date the change earlier.
+  redatesHandFix(now: Date): boolean {
+    const { stage } = this.s;
+
+    return (
+      stage.kind === 'fixing' &&
+      stage.route.kind === 'config' &&
+      stage.configFix?.mergedAt.getTime() === stage.fixingSince.getTime() &&
+      now.getTime() <
+        stage.fixingSince.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS
+    );
+  }
+
+  // The runs date a hand fix earlier than when the person marked it: the check then compares from that change.
+  handFixRedated(appliedAt: Date | null, now: Date): Pattern {
+    const { stage } = this.s;
+
+    if (
+      !this.redatesHandFix(now) ||
+      stage.kind !== 'fixing' ||
+      stage.configFix === null ||
+      appliedAt === null ||
+      appliedAt.getTime() >= stage.configFix.mergedAt.getTime()
+    ) {
+      return this;
+    }
+
+    return this.with({
+      stage: {
+        ...stage,
+        configFix: { ...stage.configFix, mergedAt: appliedAt },
+      },
+    });
+  }
+
+  get filesTo(): PatternFilingKind {
     return routeKindOf(this.s.type, this.s.evidence);
+  }
+
+  // A person can say they fixed it by changing the station config by hand.
+  get fixesInConfig(): boolean {
+    return FIXED_IN_CONFIG.has(this.filesTo);
   }
 
   get fixedIn(): TaskId | null {
@@ -1186,17 +1271,62 @@ export class Pattern extends EventRecorder {
               route,
               fixProofs: [],
             }
-          : {
-              kind: PATTERN_LIFECYCLE.next('fileToFix', waiting.kind),
-              surfacedAt,
-              route,
-              fixingSince: now,
-              configFix: null,
-            },
+          : route.kind === 'config'
+            ? {
+                kind: PATTERN_LIFECYCLE.next('fileToFix', waiting.kind),
+                surfacedAt,
+                route,
+                fixingSince: now,
+                configFix: null,
+              }
+            : {
+                kind: PATTERN_LIFECYCLE.next('fileToFix', waiting.kind),
+                surfacedAt,
+                route,
+                fixingSince: now,
+                configFix: null,
+              },
       history,
     });
     filed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed'));
     return filed;
+  }
+
+  // A person changed the station config by hand to fix it, as a search that ended without a change advises. It is watched as a merged fix is: Spotlight checks that the runs of its station took the config applied at appliedAt, then settles it. Null when Spotlight cannot tell when the config changed, so it does not check it.
+  fixedInConfig(by: UserId, appliedAt: Date | null, now: Date): Pattern {
+    const waiting = this.fileable(now);
+
+    if (!this.fixesInConfig) {
+      throw new InvalidPatternError(
+        `is fixed in the station config only when it is about a station config or the code of its agents, and this one is about ${this.s.type}`,
+      );
+    }
+
+    const { history } = this.s;
+    const route: ConfigRoute = { kind: 'config', by };
+    const fixed = this.with({
+      stage: {
+        kind: PATTERN_LIFECYCLE.next('fileToFix', waiting.kind),
+        surfacedAt: waiting.surfacedAt,
+        route,
+        fixingSince: now,
+        configFix: appliedAt
+          ? {
+              mergedAt: appliedAt,
+              files: null,
+              unappliedAt: null,
+              unappliedParts: null,
+            }
+          : null,
+      },
+      history: {
+        ...history,
+        filed: history.filed + 1,
+        merged: history.merged + 1,
+      },
+    });
+    fixed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed'));
+    return fixed;
   }
 
   // The station search it went to ended without a config change, so nothing fixes it: it waits for the team again, which can change the config by hand or dismiss it.
@@ -1450,7 +1580,69 @@ export class Pattern extends EventRecorder {
     const withdrawn = new Pattern(this.s, true);
     withdrawn.inheritEvents(this);
     withdrawn.record(new PatternSettled(this.s.id, this.s.teamId, 'withdrawn'));
+    if (this.holdsSlot) {
+      withdrawn.record(new PatternSlotFreed(this.s.id, this.s.lineId));
+    }
     return withdrawn;
+  }
+
+  // Whether it waits for a station search at this station: one it went to, or one it is being filed to.
+  waitsForSearchAt(stationId: StationId): boolean {
+    const { stage } = this.s;
+    const searching =
+      (stage.kind === 'fixing' && stage.route.kind === 'search') ||
+      this.searchClaimedAt !== null;
+
+    return searching && this.searchedStation.equals(stationId);
+  }
+
+  // Being filed, or a filed task or config fix follows its station: its members stay where they are until then.
+  get keepsMembers(): boolean {
+    const { stage } = this.s;
+
+    return (
+      this.searchClaimedAt !== null ||
+      stage.kind === 'filed' ||
+      (stage.kind === 'fixing' && stage.route.kind !== 'search')
+    );
+  }
+
+  // Some of its corrections turned out to be about the work of another station. A search at the station it was searched at no longer fixes it: it waits for the team again, which can ask for a search where the mistakes were made.
+  reattributed(
+    stations: ReadonlyMap<string, StationId>,
+    stationName: (stationId: StationId) => string,
+    now: Date,
+  ): Pattern {
+    const { evidence } = this.s;
+
+    if (evidence.source !== 'corrections' || this.keepsMembers) {
+      return this;
+    }
+
+    const members = evidence.members.map((each) => {
+      const stationId = stations.get(each.correctionId.value);
+
+      return stationId && !stationId.equals(each.stationId)
+        ? { ...each, stationId }
+        : each;
+    });
+
+    if (members.every((each, at) => each === evidence.members[at])) {
+      return this;
+    }
+
+    const moved = { evidence: { ...evidence, members } };
+    const searched = this.searchedStation;
+    const searchedNow = this.with(moved).searchedStation;
+
+    return this.state === 'fixing' &&
+      this.route?.kind === 'search' &&
+      !searchedNow.equals(searched)
+      ? this.searchEnded(
+          `Its corrections are about work done at ${stationName(searchedNow)}, not at ${stationName(searched)}, where it was searched.`,
+          now,
+        ).with(moved)
+      : this.with(moved);
   }
 
   forgot(taskId: TaskId): Pattern {
@@ -1481,7 +1673,7 @@ export class Pattern extends EventRecorder {
 
     return this.with({
       evidence: {
-        source: 'corrections',
+        ...evidence,
         members: kept,
         historyCheck:
           check && results && results.length > 0
@@ -1747,6 +1939,9 @@ export class Pattern extends EventRecorder {
     const merged = { ...this.s, ...change };
     const next = new Pattern({ ...merged, evidence: settlingKept(merged) });
     next.inheritEvents(this);
+    if (this.holdsSlot && !next.holdsSlot) {
+      next.record(new PatternSlotFreed(this.s.id, this.s.lineId));
+    }
     return next;
   }
 
