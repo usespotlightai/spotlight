@@ -1,5 +1,4 @@
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
-import { Money } from '@replays/domain/value-objects/money.vo';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
@@ -53,14 +52,6 @@ export type SetVerdict =
       readonly warning: SearchWarning | null;
     };
 
-export interface SpendingSearch {
-  readonly holdsStation: boolean;
-  // A search waiting for gate tasks commits what it spent and what it keeps for their replays.
-  readonly held?: Money;
-  readonly spent: Money;
-  readonly budget: { readonly ceiling: Money };
-}
-
 const after = (at: Date, ms: number): Date => new Date(at.getTime() + ms);
 
 export const monthStartOf = (at: Date): Date =>
@@ -68,34 +59,6 @@ export const monthStartOf = (at: Date): Date =>
 
 export const nextMonthStartOf = (at: Date): Date =>
   new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1));
-
-const committedBy = (search: SpendingSearch): Money =>
-  search.holdsStation && search.spent.isWithin(search.budget.ceiling)
-    ? search.budget.ceiling
-    : search.held
-      ? search.spent.plus(search.held)
-      : search.spent;
-
-export const monthSpentOf = (
-  searches: readonly SpendingSearch[],
-  currency: string,
-): Money =>
-  searches
-    .map(committedBy)
-    .filter((each) => each.currency === currency)
-    .reduce((sum, each) => sum.plus(each), Money.none(currency));
-
-const fitsMonth = (policy: SearchPolicy, monthSpent: Money): boolean =>
-  monthSpent.plus(policy.ceiling).isWithin(policy.monthlyCeiling);
-
-export const fitsMonthAfter = (
-  policy: SearchPolicy,
-  startedThisMonth: readonly SpendingSearch[],
-): boolean =>
-  fitsMonth(
-    policy,
-    monthSpentOf(startedThisMonth, policy.monthlyCeiling.currency),
-  );
 
 export type RequestRefusal =
   | 'result-pending'
@@ -129,7 +92,8 @@ export interface DueInput {
   readonly now: Date;
   readonly busy: boolean;
   readonly pullRequestOpen: boolean;
-  readonly monthSpent: Money | null;
+  // Whether a search at the policy's ceiling fits what is left of the line's month.
+  readonly fitsMonth: boolean;
 }
 
 export const dueVerdict = (input: DueInput): ScheduleVerdict => {
@@ -165,12 +129,7 @@ export const dueVerdict = (input: DueInput): ScheduleVerdict => {
       checkAfter: after(now, BUSY_RECHECK_MS),
     };
   }
-  if (
-    !fitsMonth(
-      policy,
-      input.monthSpent ?? Money.none(policy.monthlyCeiling.currency),
-    )
-  ) {
+  if (!input.fitsMonth) {
     return {
       kind: 'skip',
       reason: 'monthly-ceiling',

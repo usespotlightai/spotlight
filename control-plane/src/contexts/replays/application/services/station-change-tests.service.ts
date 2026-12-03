@@ -10,6 +10,7 @@ import type {
 } from '@replays/application/ports/lines.port';
 import type { PeoplePort } from '@replays/application/ports/people.port';
 import {
+  type MonthRoom,
   type RefusalDetail,
   stationChangeRefusalReason,
 } from '@replays/application/rendering/station-change-refusals';
@@ -21,6 +22,7 @@ import type { LiveCandidates } from '@replays/application/services/live-candidat
 import type { PendingSearchSteps } from '@replays/application/services/pending-search-steps.service';
 import type { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import { resultPendingAt } from '@replays/application/services/result-pending';
+import type { SearchMonths } from '@replays/application/services/search-months.service';
 import type { StartSearch } from '@replays/application/services/start-search.service';
 import type {
   LiveConfig,
@@ -43,8 +45,11 @@ import type { SearchRepository } from '@replays/domain/repositories/search.repos
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
 import { provenAimOf } from '@replays/domain/services/pattern-gate';
 import {
-  fitsMonthAfter,
-  monthStartOf,
+  fitsMonth,
+  poolOf,
+  type SpendPool,
+} from '@replays/domain/services/search-month';
+import {
   nextMonthStartOf,
   requestRefusalOf,
 } from '@replays/domain/services/search-schedule';
@@ -70,6 +75,7 @@ import type { TransactionPort } from '@shared-kernel/application/ports/transacti
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
@@ -128,6 +134,7 @@ export class StationChangeTests {
     private readonly refreshing: RefreshReplaySets,
     private readonly readiness: CheckSearchReadiness,
     private readonly starting: StartSearch,
+    private readonly months: SearchMonths,
     private readonly snapshots: LiveCandidates,
     private readonly steps: PendingSearchSteps,
     private readonly ids: IdGeneratorPort,
@@ -232,6 +239,8 @@ export class StationChangeTests {
         needed: policy.gateTasks,
         waitDays: policy.gateWaitDays,
       });
+    const pool = poolOf(aim);
+    const room = await this.roomOf(request.lineId, policy, pool);
     const refusal = requestRefusalOf({
       resultPending: await resultPendingAt(
         stationId,
@@ -239,13 +248,7 @@ export class StationChangeTests {
         this.pullRequests,
       ),
       pullRequestOpen: await this.pullRequests.openAtStation(stationId),
-      fitsMonth: fitsMonthAfter(
-        policy,
-        await this.searches.ofLineStartedSince(
-          request.lineId,
-          monthStartOf(now),
-        ),
-      ),
+      fitsMonth: room.fits,
       // Proposing one change for a canary takes none of the day's requests, which pay for replay searches.
       takesRequest:
         aim?.provesOnCanary === true ||
@@ -253,10 +256,13 @@ export class StationChangeTests {
     });
 
     if (refusal) {
-      return this.refused(
-        refusal,
-        this.limitOf(policy.requestsPerDay, schedule.requestsResetAfter(now)),
-      );
+      return this.refused(refusal, {
+        ...this.limitOf(
+          policy.requestsPerDay,
+          schedule.requestsResetAfter(now),
+        ),
+        month: room.month,
+      });
     }
 
     // Proposing for a canary replays none of the pattern's tasks, so the set takes none in.
@@ -335,7 +341,9 @@ export class StationChangeTests {
     policy: SearchPolicy,
   ): Promise<StationChangeTestOutcome> {
     if (error instanceof MonthlyCeilingReachedError) {
-      return this.refused('monthly-ceiling');
+      return this.refused('monthly-ceiling', {
+        month: (await this.roomOf(request.lineId, policy, error.pool)).month,
+      });
     }
     if (error instanceof RequestLimitReachedError) {
       return this.refused(
@@ -682,6 +690,30 @@ export class StationChangeTests {
       name: proposal.name,
       requestedBy: proposal.requester,
     });
+  }
+
+  // Whether a search at the policy's ceiling fits what is left of the pool it spends from this month.
+  private async roomOf(
+    lineId: LineId,
+    policy: SearchPolicy,
+    pool: SpendPool,
+  ): Promise<{ readonly fits: boolean; readonly month: MonthRoom }> {
+    const { ceilings, tally } = await this.months.of(
+      lineId,
+      policy,
+      this.clock.now(),
+    );
+
+    return {
+      fits: fitsMonth(ceilings, tally, pool, policy.ceiling),
+      month: {
+        pool,
+        committed: tally[pool],
+        ceiling: ceilings[pool],
+        planned: policy.ceiling,
+        sizedFrom: pool === 'search' ? ceilings.sizedFrom : null,
+      },
+    };
   }
 
   private limitOf(perDay: number, resetsAt: Date): RefusalDetail {

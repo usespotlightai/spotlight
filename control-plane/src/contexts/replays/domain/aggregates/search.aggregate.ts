@@ -29,6 +29,7 @@ import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import { patternHeldOutOf } from '@replays/domain/services/pattern-picks';
 import type { PatternDrop } from '@replays/domain/services/pattern-recurrence';
 import type { ReplayCharge } from '@replays/domain/services/replay-charge';
+import { poolOf, type SpendPool } from '@replays/domain/services/search-month';
 import { rankedOf } from '@replays/domain/services/search-ranking';
 import type { SearchScores } from '@replays/domain/services/search-scores';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -497,6 +498,10 @@ export class Search extends EventRecorder {
     return this.waitsForGateTasks
       ? this.gateReserve
       : Money.none(this.state.budget.ceiling.currency);
+  }
+
+  get spendPool(): SpendPool {
+    return poolOf(this.state.aim);
   }
 
   // Its seed was replayed, and before anyone proposes, its replays must show whether they reproduce the pattern; a search that proposes for a canary never replays the pattern's tasks.

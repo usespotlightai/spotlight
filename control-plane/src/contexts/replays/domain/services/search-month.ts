@@ -1,0 +1,112 @@
+import { Money } from '@replays/domain/value-objects/money.vo';
+import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
+import { SIZED_SEARCH_MONTH } from '@shared-kernel/domain/sized-search-month';
+
+// Replay searches spend from the line's monthly search ceiling; a change proposed for a canary, and what the line's canaries cost over live, from its canary ceiling.
+export type SpendPool = 'search' | 'canary';
+
+export const poolOf = (
+  aim: { readonly provesOnCanary: boolean } | null | undefined,
+): SpendPool => (aim?.provesOnCanary ? 'canary' : 'search');
+
+// The share of the month's search ceiling that, once committed, warns the team.
+const NEARLY_SPENT = 0.8;
+
+export interface MonthCeilings {
+  readonly search: Money;
+  readonly canary: Money;
+  // What the line's task runs cost over the sizing window, when the search ceiling was sized from it.
+  readonly sizedFrom: Money | null;
+}
+
+export const sizedSearchCeiling = (liveSpend: Money): Money => {
+  const { share, least, most } = SIZED_SEARCH_MONTH;
+
+  return Money.of(
+    Math.round(Math.min(most, Math.max(least, liveSpend.amount * share))),
+    liveSpend.currency,
+  );
+};
+
+export const monthCeilingsOf = (
+  policy: SearchPolicy,
+  liveSpend: Money,
+): MonthCeilings => ({
+  search: policy.monthlyCeiling ?? sizedSearchCeiling(liveSpend),
+  canary: policy.canaryMonthlyCeiling,
+  sizedFrom: policy.monthlyCeiling ? null : liveSpend,
+});
+
+export interface SpendingSearch {
+  readonly id: SearchId;
+  readonly holdsStation: boolean;
+  // A search waiting for gate tasks commits what it spent and what it keeps for their replays.
+  readonly held?: Money;
+  readonly spent: Money;
+  readonly budget: { readonly ceiling: Money };
+  readonly spendPool: SpendPool;
+}
+
+export interface MonthSpending {
+  // The searches the line started this month.
+  readonly searches: readonly SpendingSearch[];
+  // What judging the runs of each search cost, by search id.
+  readonly judged: ReadonlyMap<string, Money>;
+  // What the variant arms of the canaries the line started this month cost over live.
+  readonly canaryExtra: Money;
+}
+
+export type MonthTally = Readonly<Record<SpendPool, Money>>;
+
+const inCurrency = (spends: readonly Money[], currency: string): Money =>
+  spends
+    .filter((each) => each.currency === currency)
+    .reduce((sum, each) => sum.plus(each), Money.none(currency));
+
+// A search holding its station holds its whole ceiling until it spends past it; what judging its runs cost comes on top.
+const ownCommitment = (search: SpendingSearch): Money => {
+  if (search.holdsStation && search.spent.isWithin(search.budget.ceiling)) {
+    return search.budget.ceiling;
+  }
+
+  return search.held ? search.spent.plus(search.held) : search.spent;
+};
+
+const committedBy = (search: SpendingSearch, judged: Money | null): Money => {
+  const own = ownCommitment(search);
+
+  return judged && judged.sameCurrencyAs(own) ? own.plus(judged) : own;
+};
+
+export const monthTallyOf = (
+  spending: MonthSpending,
+  currency: string,
+): MonthTally => {
+  const of = (pool: SpendPool): Money =>
+    inCurrency(
+      spending.searches
+        .filter((each) => each.spendPool === pool)
+        .map((each) =>
+          committedBy(each, spending.judged.get(each.id.value) ?? null),
+        ),
+      currency,
+    );
+
+  return {
+    search: of('search'),
+    canary: of('canary').plus(inCurrency([spending.canaryExtra], currency)),
+  };
+};
+
+export const fitsMonth = (
+  ceilings: MonthCeilings,
+  tally: MonthTally,
+  pool: SpendPool,
+  planned: Money,
+): boolean => tally[pool].plus(planned).isWithin(ceilings[pool]);
+
+export const nearlySpent = (
+  ceilings: MonthCeilings,
+  tally: MonthTally,
+): boolean => tally.search.amount >= ceilings.search.amount * NEARLY_SPENT;

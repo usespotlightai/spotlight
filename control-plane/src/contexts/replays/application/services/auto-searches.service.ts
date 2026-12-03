@@ -1,6 +1,7 @@
 import type { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
 import type { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import { resultPendingAt } from '@replays/application/services/result-pending';
+import type { SearchMonths } from '@replays/application/services/search-months.service';
 import type { StartSearch } from '@replays/application/services/start-search.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
@@ -12,15 +13,13 @@ import type { ConfigPullRequestRepository } from '@replays/domain/repositories/c
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
+import { fitsMonth } from '@replays/domain/services/search-month';
 import {
   BUSY_RECHECK_MS,
   dueVerdict,
-  monthSpentOf,
-  monthStartOf,
   nextMonthStartOf,
   SET_RECHECK_MS,
 } from '@replays/domain/services/search-schedule';
-import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import type { SearchSkipReason } from '@replays/domain/value-objects/search-skip-reason';
@@ -48,6 +47,7 @@ export class AutoSearches implements PendingJobsPort {
     private readonly readiness: CheckSearchReadiness,
     private readonly starting: StartSearch,
     private readonly configs: StationConfigs,
+    private readonly months: SearchMonths,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
@@ -106,7 +106,8 @@ export class AutoSearches implements PendingJobsPort {
       now,
       busy: await this.busy(stationId),
       pullRequestOpen: await this.pullRequests.openAtStation(stationId),
-      monthSpent: policy && (await this.monthSpent(lineId, policy, now)),
+      fitsMonth:
+        policy?.enabled === true && (await this.fitsMonth(lineId, policy, now)),
     });
 
     if (verdict.kind === 'wait') {
@@ -202,15 +203,14 @@ export class AutoSearches implements PendingJobsPort {
     }
   }
 
-  private async monthSpent(
+  private async fitsMonth(
     lineId: LineId,
     policy: SearchPolicy,
     now: Date,
-  ): Promise<Money> {
-    return monthSpentOf(
-      await this.searches.ofLineStartedSince(lineId, monthStartOf(now)),
-      policy.monthlyCeiling.currency,
-    );
+  ): Promise<boolean> {
+    const { ceilings, tally } = await this.months.of(lineId, policy, now);
+
+    return fitsMonth(ceilings, tally, 'search', policy.ceiling);
   }
 
   private skipped(

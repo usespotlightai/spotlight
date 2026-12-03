@@ -350,7 +350,7 @@ describe('reconciling a line’s search policy', () => {
       like(plan, { search: LineSearchPolicy.of({ monthlyCeiling: 80 }) }),
     ).result;
 
-    expect(tuned.ok && tuned.line.search?.monthlyCeiling.amount).toBe(80);
+    expect(tuned.ok && tuned.line.search?.monthlyCeiling?.amount).toBe(80);
 
     const restored = tuned.ok ? reconciling(plan, tuned.line).result : tuned;
 

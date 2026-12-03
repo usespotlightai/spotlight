@@ -1,6 +1,7 @@
 import type { HashPort } from '@replays/application/ports/hash.port';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import type { PendingSearchSteps } from '@replays/application/services/pending-search-steps.service';
+import type { SearchMonths } from '@replays/application/services/search-months.service';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
@@ -18,6 +19,7 @@ import {
   gatesOnNewTasks,
   spentGateTasksOf,
 } from '@replays/domain/services/pattern-gate';
+import { poolOf } from '@replays/domain/services/search-month';
 import { monthStartOf } from '@replays/domain/services/search-schedule';
 import { unsearchableChanges } from '@replays/domain/services/searchable-changes';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
@@ -63,6 +65,7 @@ export class StartSearch {
     private readonly searches: SearchRepository,
     private readonly schedules: StationSearchScheduleRepository,
     private readonly budgets: LineSearchBudgetRepository,
+    private readonly months: SearchMonths,
     private readonly hash: HashPort,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
@@ -121,11 +124,16 @@ export class StartSearch {
   }
 
   private admitted(beginning: SearchBeginning, at: Date): Promise<void> {
-    const { lineId } = beginning.set.station;
+    const { lineId, stationId } = beginning.set.station;
 
     return this.transaction.inTransaction(async () => {
       const month = monthStartOf(at);
       const found = await this.budgets.locked(lineId, month);
+      const { ceilings, spending } = await this.months.of(
+        lineId,
+        beginning.policy,
+        at,
+      );
       const budget =
         found ??
         LineSearchBudget.open({
@@ -138,10 +146,12 @@ export class StartSearch {
         {
           searchId: beginning.id,
           ceiling: beginning.budget.ceiling,
+          pool: poolOf(beginning.aim),
           admittedAt: at,
         },
-        beginning.policy,
-        await this.searches.ofLineStartedSince(lineId, month),
+        stationId,
+        ceilings,
+        spending,
       );
 
       await (found ? this.budgets.save(admitted) : this.budgets.add(admitted));

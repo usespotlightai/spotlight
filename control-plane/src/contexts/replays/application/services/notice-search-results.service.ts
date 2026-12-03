@@ -21,6 +21,7 @@ import type { ConfigPullRequestFailed } from '@replays/domain/events/config-pull
 import type { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
 import type { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import type { SearchEnded } from '@replays/domain/events/search-ended.event';
+import type { SearchMonthNearlySpent } from '@replays/domain/events/search-month-nearly-spent.event';
 import type { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
 import type { StationSearchSkipped } from '@replays/domain/events/station-search-skipped.event';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
@@ -33,6 +34,7 @@ import { totalsOf } from '@replays/domain/services/replay-results';
 import { gateShortfallOf } from '@replays/domain/services/search-ask-progress';
 import { comparedOn } from '@replays/domain/services/search-picks';
 import { proofFor } from '@replays/domain/services/search-proofs';
+import { nextMonthStartOf } from '@replays/domain/services/search-schedule';
 import {
   type SearchScores,
   scoresOf,
@@ -229,6 +231,22 @@ export class NoticeSearchResults {
         await this.stationNameOf(search),
         flagged,
       ),
+    });
+  }
+
+  monthNearlySpent(event: SearchMonthNearlySpent): Promise<void> {
+    return this.notices.advise({
+      workspaceId: event.workspaceId,
+      teamId: event.teamId,
+      lineId: event.lineId,
+      stationId: event.stationId,
+      about: `month nearly spent ${event.lineId.value} ${event.month.toISOString().slice(0, 7)}`,
+      ...SearchResultWording.monthNearlySpent({
+        committed: event.committed,
+        ceiling: event.ceiling,
+        sizedFrom: event.sizedFrom,
+        nextMonth: nextMonthStartOf(event.month),
+      }),
     });
   }
 

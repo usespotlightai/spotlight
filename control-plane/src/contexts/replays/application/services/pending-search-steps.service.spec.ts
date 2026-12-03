@@ -15,6 +15,7 @@ import {
   SEARCH_ID,
   STATION,
 } from '@replays/domain/replays.fake-spec';
+import { monthCeilingsOf } from '@replays/domain/services/search-month';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
@@ -97,10 +98,12 @@ describe('PendingSearchSteps', () => {
         {
           searchId: ABANDONED,
           ceiling: Money.of(10, 'USD'),
+          pool: 'search',
           admittedAt: NOW,
         },
-        POLICY,
-        [],
+        STATION.stationId,
+        monthCeilingsOf(POLICY, Money.none('USD')),
+        { searches: [], judged: new Map(), canaryExtra: Money.none('USD') },
       ),
     );
 

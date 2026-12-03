@@ -22,10 +22,11 @@ const fieldOf = (made: () => unknown): string | null => {
 };
 
 describe('LineSearchPolicy', () => {
-  it('is on by default, with a monthly ceiling of 50 USD, 10 USD a search every 7 days, 3 requested tests a day and a catastrophe margin of 0.25', () => {
+  it('is on by default, with a monthly ceiling Spotlight sizes, four searches a month for canaries, 10 USD a search every 7 days, 3 requested tests a day and a catastrophe margin of 0.25', () => {
     expect(LineSearchPolicy.DEFAULT.toPrimitives()).toEqual({
       enabled: true,
-      monthlyCeiling: 50,
+      monthlyCeiling: null,
+      canaryMonthlyCeiling: null,
       currency: 'USD',
       ceiling: 10,
       period: '7d',
@@ -154,7 +155,8 @@ describe('LineSearchPolicy', () => {
 
     expect(resolved).toMatchObject({
       enabled: false,
-      monthlyCeiling: { amount: 50, currency: 'USD' },
+      monthlyCeiling: null,
+      canaryMonthlyCeiling: { amount: 40, currency: 'USD' },
       ceiling: { amount: 20, currency: 'USD' },
       period: { text: '7d' },
       onAlert: true,
@@ -195,19 +197,39 @@ describe('LineSearchPolicy', () => {
   });
 
   it('finds a station ceiling above the monthly ceiling at its ceiling', () => {
+    const written = LineSearchPolicy.of({ monthlyCeiling: 50 });
+
     expect(
-      LineSearchPolicy.DEFAULT.overrideProblem(
-        StationSearchOverride.of({ ceiling: 60 }),
-      ),
+      written.overrideProblem(StationSearchOverride.of({ ceiling: 60 })),
     ).toEqual({
       field: 'ceiling',
       reason: expect.stringContaining('monthly_ceiling, 50 USD') as unknown,
     });
     expect(
-      LineSearchPolicy.DEFAULT.overrideProblem(
-        StationSearchOverride.of({ ceiling: 50 }),
-      ),
+      written.overrideProblem(StationSearchOverride.of({ ceiling: 50 })),
     ).toBeNull();
+  });
+
+  it('keeps a search ceiling within the least monthly ceiling Spotlight sizes, and leaves canaries four searches a month', () => {
+    expect(
+      LineSearchPolicy.DEFAULT.overrideProblem(
+        StationSearchOverride.of({ ceiling: 151 }),
+      ),
+    ).toEqual({
+      field: 'ceiling',
+      reason: expect.stringContaining(
+        '150 USD, the least monthly_ceiling Spotlight sizes',
+      ) as unknown,
+    });
+    expect(() => LineSearchPolicy.of({ ceiling: 151 })).toThrow(
+      'Search ceiling must be at most 150 USD, the least monthly_ceiling Spotlight sizes.',
+    );
+    expect(
+      LineSearchPolicy.of({ ceiling: 60 }).canaryMonthlyCeiling.amount,
+    ).toBe(240);
+    expect(() => LineSearchPolicy.of({ canaryMonthlyCeiling: 0 })).toThrow(
+      'Search canary_monthly_ceiling must be above 0.',
+    );
   });
 
   it('finds a resolved cooldown longer than the resolved period at its cooldown', () => {
