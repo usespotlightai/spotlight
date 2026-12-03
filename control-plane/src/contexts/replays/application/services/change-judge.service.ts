@@ -126,7 +126,6 @@ export class ChangeJudge implements ChangeJudgePort {
         ...inapplicable.map((each) => each.index),
         ...judgeFoundInapplicable(
           grounded.inapplicable,
-          asked.length,
           evidence.stationRound !== null,
         ).flatMap((at) => {
           const claim = itemAt(judged, at);

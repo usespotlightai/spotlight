@@ -22,7 +22,7 @@ const DOC_NAME =
 const TEST_FILE =
   /([._-](test|spec)s?\.[^./]+$)|(^test_[^/]*\.py$)|(Tests?\.(java|kt|cs|swift)$)/;
 
-const TEST_DIRECTORY = /^(tests?|__tests__|e2e|testdata|fixtures)$/i;
+const TEST_DIRECTORY = /^(tests?|__tests__|e2e)$/i;
 
 const partsOf = (path: string) => {
   const segments = path.split('/');
@@ -101,12 +101,14 @@ export const inapplicableClaimsOf = (
   );
 };
 
+const MAX_JUDGE_FOUND = 1;
+
 /**
  * The claims, by index into those asked, that the judge found do not apply and that count so. Only a later round's
- * asks can take a claim out, and a judge that finds more than half of them out of place is trusted with none.
+ * asks can take a claim out, and a judge that takes out more than one is trusted with none.
  */
 export const judgeFoundInapplicable = (
   found: readonly number[],
-  asked: number,
   laterRound: boolean,
-): readonly number[] => (laterRound && found.length * 2 <= asked ? found : []);
+): readonly number[] =>
+  laterRound && found.length <= MAX_JUDGE_FOUND ? found : [];

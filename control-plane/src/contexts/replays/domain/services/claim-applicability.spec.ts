@@ -47,6 +47,7 @@ describe('changeShapeOf', () => {
     expect(changeShapeOf(['tools/docs/render.ts'])).toBe('code');
     expect(changeShapeOf(['src/notice.lifecycle.ts', 'LICENSE'])).toBe('code');
     expect(changeShapeOf(['api/specs/queue.ts'])).toBe('code');
+    expect(changeShapeOf(['README.md', 'api/fixtures/seed.json'])).toBe('code');
   });
 });
 

@@ -499,7 +499,7 @@ describe('ChangeJudge', () => {
     ).toMatch(/^Does not apply: .* only docs/);
   });
 
-  it('takes out a claim the judge finds does not apply only in a later round, under its own index, and only while it excuses at most half', async () => {
+  it('takes out a claim the judge finds does not apply only in a later round, under its own index, and only while it excuses one at most', async () => {
     const answering =
       (excused: readonly number[]) => async (request: ChangeJudgeRequest) => ({
         reference: { met: true, reasons: REFERENCE_MET },
