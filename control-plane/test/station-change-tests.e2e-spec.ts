@@ -425,13 +425,13 @@ describe('the improve-station chat testing its change', () => {
           'Spotlight did not open a config pull request for the Polish station',
         points: [
           expect.stringMatching(
-            /^No candidate did better than the live config on the (searched|held-out) tasks\.$/,
+            /^(No candidate did better than the live config on the (searched|held-out) tasks|Inconclusive: compared on \d tasks? \(needs 5\), so it is not known whether a candidate does better than the live config)\.$/,
           ),
           expect.stringMatching(
             /^Live config: (\d+% success on (\d+ of )?\d+ searched tasks?|none of the \d+ searched tasks? scored)\.$/,
           ),
           expect.stringMatching(
-            /^Candidate worse(, held-out gain: [+−]\d+ points|(: (\d+% success on (\d+ of )?\d+ searched tasks?|none of the \d+ searched tasks? scored)\. It did not beat the live config there\.| did not beat the live config on the searched tasks\.) Searched gain: [+−]\d+ points)$/,
+            /^Candidate worse(: inconclusive: compared on \d tasks? \(needs 5\)\. It spent \d+\.\d\d USD, and its share of the ceiling was \d+\.\d\d USD\.|, held-out gain: [+−]\d+ points|(: (\d+% success on (\d+ of )?\d+ searched tasks?|none of the \d+ searched tasks? scored)\. It did not beat the live config there\.| did not beat the live config on the searched tasks\.) Searched gain: [+−]\d+ points)$/,
           ),
         ],
       }),

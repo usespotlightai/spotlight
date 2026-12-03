@@ -790,11 +790,13 @@ export class Replay extends EventRecorder {
       : this.spent;
   }
 
+  get measuredRuns(): number {
+    return this.state.entries.filter((each) => each.runSpent !== null).length;
+  }
+
   /** Projects each run in flight, and one more, at the mean cost so far; no bound before a run is measured. */
   private fitsAnotherRun(inFlight: number): boolean {
-    const measured = this.state.entries.filter(
-      (each) => each.runSpent !== null,
-    ).length;
+    const measured = this.measuredRuns;
     const charged = this.charged;
 
     return (

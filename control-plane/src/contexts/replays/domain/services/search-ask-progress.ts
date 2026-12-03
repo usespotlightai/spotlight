@@ -15,6 +15,11 @@ export type SearchEndWithoutChange =
       readonly stopReason: SearchStopReason | null;
       readonly replayed: boolean;
     }
+  | {
+      readonly kind: 'inconclusive';
+      readonly compared: number;
+      readonly stopReason: SearchStopReason | null;
+    }
   | { readonly kind: 'unbriefed'; readonly stopReason: SearchStopReason | null }
   | { readonly kind: 'unanswered' };
 
@@ -48,15 +53,18 @@ const progressOf = (search: Search, name: string): SearchAskProgress => {
   if (ask && !search.agentProposedFor(ask)) {
     return { state: 'ended', end: { kind: 'unanswered' } };
   }
+  const replayed = !search.dropped.some((each) => each.name.value === name);
+
+  if (replayed && pick.reason === 'inconclusive') {
+    return {
+      state: 'ended',
+      end: { kind: 'inconclusive', compared: pick.compared ?? 0, stopReason },
+    };
+  }
 
   return {
     state: 'ended',
-    end: {
-      kind: 'declined',
-      reason: pick.reason,
-      stopReason,
-      replayed: !search.dropped.some((each) => each.name.value === name),
-    },
+    end: { kind: 'declined', reason: pick.reason, stopReason, replayed },
   };
 };
 

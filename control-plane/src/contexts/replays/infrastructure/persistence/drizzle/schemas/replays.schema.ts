@@ -96,7 +96,11 @@ export const searchSkipReason = pgEnum(
 
 export type StoredSearchPick =
   | { readonly outcome: 'picked'; readonly candidateId: string }
-  | { readonly outcome: 'declined'; readonly reason: SearchPickDecline };
+  | {
+      readonly outcome: 'declined';
+      readonly reason: SearchPickDecline;
+      readonly compared?: number;
+    };
 
 export const replaySearchIterationState = pgEnum(
   'replay_search_iteration_state',
@@ -213,6 +217,8 @@ export interface StoredSearchReplay {
   readonly end: ReplayEndState | null;
   readonly spent: number | null;
   readonly unpriced: number;
+  readonly measured?: number;
+  readonly ceiling?: number | null;
 }
 
 export interface StoredSearchProposal {

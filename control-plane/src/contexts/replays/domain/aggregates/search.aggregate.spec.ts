@@ -100,7 +100,7 @@ const proposing = (
   names: readonly string[],
 ): Search =>
   names.reduce(
-    (built, name) => built.acceptProposal(run(number), proposal(name)),
+    (built, name) => built.acceptProposal(run(number), proposal(name), null),
     search,
   );
 
@@ -490,15 +490,19 @@ describe('Search', () => {
     );
 
     it('takes no candidates while seeding', () => {
-      expect(() => aSearch().acceptProposal(run(1), proposal('terse'))).toThrow(
-        SearchIterationClosedError,
-      );
+      expect(() =>
+        aSearch().acceptProposal(run(1), proposal('terse'), null),
+      ).toThrow(SearchIterationClosedError);
     });
   });
 
   describe('proposing', () => {
     it('accepts a candidate from its active run', () => {
-      const accepted = searching().acceptProposal(run(1), proposal('terse'));
+      const accepted = searching().acceptProposal(
+        run(1),
+        proposal('terse'),
+        null,
+      );
 
       expect(accepted.proposals.map((each) => each.name.value)).toEqual([
         'terse',
@@ -513,9 +517,9 @@ describe('Search', () => {
     it('takes at most its per-iteration number of candidates from one run', () => {
       const full = proposing(searching(), 1, ['one', 'two']);
 
-      expect(() => full.acceptProposal(run(1), proposal('three'))).toThrow(
-        SearchProposalsExhaustedError,
-      );
+      expect(() =>
+        full.acceptProposal(run(1), proposal('three'), null),
+      ).toThrow(SearchProposalsExhaustedError);
     });
 
     it(`stops taking proposals from a run that tried ${ATTEMPTS_PER_PROPOSAL} times its number`, () => {
@@ -526,9 +530,9 @@ describe('Search', () => {
       }
 
       expect(search.iterations[0]?.attempts).toBe(6);
-      expect(() => search.acceptProposal(run(1), proposal('late'))).toThrow(
-        SearchProposalsExhaustedError,
-      );
+      expect(() =>
+        search.acceptProposal(run(1), proposal('late'), null),
+      ).toThrow(SearchProposalsExhaustedError);
       expect(() => search.proposalRejected(run(1))).toThrow(
         SearchProposalsExhaustedError,
       );
@@ -544,11 +548,11 @@ describe('Search', () => {
         )
         .recordAgentSpend(run(1), NO_SPEND, later(1), searchRunIds());
 
-      expect(() => ended.acceptProposal(run(1), proposal('late'))).toThrow(
-        SearchIterationClosedError,
-      );
       expect(() =>
-        searching().acceptProposal(run(9), proposal('other')),
+        ended.acceptProposal(run(1), proposal('late'), null),
+      ).toThrow(SearchIterationClosedError);
+      expect(() =>
+        searching().acceptProposal(run(9), proposal('other'), null),
       ).toThrow(SearchIterationClosedError);
     });
 
@@ -563,7 +567,7 @@ describe('Search', () => {
 
       expect(first.activeRun).toEqual(run(2));
       expect(() =>
-        first.acceptProposal(run(2), proposal('terse', 'replay_x')),
+        first.acceptProposal(run(2), proposal('terse', 'replay_x'), null),
       ).toThrow(SearchCandidateNameTakenError);
     });
   });
@@ -973,7 +977,7 @@ describe('Search', () => {
         ['costly'],
         'finished',
         runIds,
-        12,
+        14.9,
       );
 
       expect(search.current).toBe('holding-out');
@@ -1165,7 +1169,7 @@ describe('Search', () => {
 
     it('takes no candidate while it looks into why it stalled', () => {
       expect(() =>
-        stalledAgain().acceptProposal(run(3), proposal('late')),
+        stalledAgain().acceptProposal(run(3), proposal('late'), null),
       ).toThrow(SearchReflectingError);
     });
 
@@ -1837,9 +1841,9 @@ describe('Search', () => {
         'one',
       ]).turnOff(NOW);
 
-      expect(() => stopped.acceptProposal(run(1), proposal('two'))).toThrow(
-        SearchIterationClosedError,
-      );
+      expect(() =>
+        stopped.acceptProposal(run(1), proposal('two'), null),
+      ).toThrow(SearchIterationClosedError);
 
       const noted = endingReplays(stopped, ['one'], 'stopped', runIds)
         .recordRunEnd(
