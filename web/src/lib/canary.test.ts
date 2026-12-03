@@ -4,11 +4,12 @@ import type { CanaryGuardResponseDto, CanaryResponseDto } from '@/lib/api';
 import {
   guardLabel,
   guardStanding,
+  canaryVerdict,
+  changeNote,
   latestCanaryOf,
-  marginLabel,
   rateOf,
   signedPoints,
-  spendLabel,
+  spendLine,
 } from '@/lib/canary';
 import { partial } from '@/test/partial';
 
@@ -69,9 +70,13 @@ describe('labels', () => {
     expect(rateOf({ count: 0, of: 0 })).toBe('–');
   });
 
-  it('keeps one decimal of a point in the margin and differences', () => {
-    expect(marginLabel(canary({ margin: 0.025 }))).toBe('2.5 pts');
+  it('keeps one decimal of a point, with a true minus sign', () => {
     expect(signedPoints(0.025)).toBe('+2.5 pts');
+    expect(signedPoints(-0.117)).toBe('\u221211.7 pts');
+    expect(signedPoints(0)).toBe('0 pts');
+    expect(changeNote(canary({ margin: 0.025 }))).toContain(
+      'more than 2.5 pts above live',
+    );
   });
 
   it('names where the pattern guard comes from', () => {
@@ -84,20 +89,61 @@ describe('labels', () => {
   });
 });
 
-describe('spendLabel', () => {
-  it('reads the spend the cost verdict uses against the ceiling', () => {
-    expect(spendLabel(canary({ extraCost: 8, extraCostAtLeast: 10.5 }))).toBe(
-      'at least 10.50 of 10.00 USD, estimated 8.00',
+describe('spendLine', () => {
+  it('reads the estimate, then the lower bound the cost verdict uses, then the limit', () => {
+    expect(spendLine(canary({ extraCost: 11.2, extraCostAtLeast: 10.6 }))).toBe(
+      'Extra spend on the new config: about $11.20, at least $10.60. The limit is $10.00.',
     );
   });
 
   it('reads the estimate alone while there is no lower bound', () => {
-    expect(spendLabel(canary({ extraCost: 1 }))).toBe(
-      'estimated 1.00 of 10.00 USD',
+    expect(spendLine(canary({ extraCost: 1 }))).toBe(
+      'Extra spend on the new config: about $1.00. The limit is $10.00.',
     );
   });
 
   it('reads nothing before any run is costed', () => {
-    expect(spendLabel(canary({}))).toBeNull();
+    expect(spendLine(canary({}))).toBeNull();
+  });
+});
+
+describe('canaryVerdict', () => {
+  const running = canary({
+    state: 'running',
+    share: 0.3,
+    startedAt: '2026-12-01T09:00:00.000Z',
+    decidableBy: '2026-12-11T09:00:00.000Z',
+    endedAt: null,
+    ending: null,
+    confidence: null,
+    guards: [guard(-0.2, 0.04)],
+  });
+
+  it('says how a running canary stands so far, and when it should decide', () => {
+    expect(canaryVerdict(running)).toEqual({
+      headline: 'Running on 30% of tasks',
+      detail:
+        'Every guard is no worse than live so far. It should decide by Dec 11.',
+    });
+    expect(
+      canaryVerdict({ ...running, guards: [guard(0.06, 0.3)] }).detail,
+    ).toMatch(/^A guard is worse than live so far\./);
+    expect(canaryVerdict({ ...running, guards: [] }).detail).toMatch(
+      /^No runs have settled yet\./,
+    );
+  });
+
+  it('says when an ended canary ended, after how long, and why', () => {
+    expect(
+      canaryVerdict({
+        ...running,
+        state: 'stopped',
+        endedAt: '2026-12-02T09:00:00.000Z',
+        ending: 'stopped-by-person',
+      }),
+    ).toEqual({
+      headline: 'Stopped on Dec 2, after 1 day on 30% of tasks',
+      detail: 'A person stopped it.',
+    });
   });
 });

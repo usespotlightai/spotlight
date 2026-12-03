@@ -1,34 +1,63 @@
+import {
+  Bird,
+  CircleCheck,
+  CircleDashed,
+  CircleSlash,
+  CircleX,
+} from 'lucide-react';
+import { useState } from 'react';
+
 import { TabSection } from '@/components/features/stations/TabSection';
+import { MembersOnlyOrCouldNotLoad } from '@/components/features/team/MembersOnlyOrCouldNotLoad';
+import { EmptyState } from '@/components/shared/EmptyState';
+import {
+  EDGE_INDENT,
+  LEAD_CELL,
+  ROW_DIVIDER,
+  TABLE_ROW,
+} from '@/components/shared/nested-table/nested-rows';
+import { NestedCell } from '@/components/shared/nested-table/NestedCell';
+import { NestedTable } from '@/components/shared/nested-table/NestedTable';
+import { TONE_INK } from '@/components/shared/outcome-tones';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
+import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { Button } from '@/components/ui/button';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
 import { useCanaries } from '@/hooks/api/useCanaries';
 import { useStopCanary } from '@/hooks/api/useStopCanary';
 import type { CanaryResponseDto } from '@/lib/api';
 import {
-  canaryEndingNote,
-  canaryStateLabel,
+  canaryTerms,
+  canaryVerdict,
+  changeNote,
   guardLabel,
-  guardStanding,
   latestCanaryOf,
-  marginLabel,
   rateOf,
-  shareLabel,
   signedPoints,
-  spendLabel,
+  spendLine,
+  standingHeading,
+  standingLabel,
 } from '@/lib/canary';
-import { formatDate } from '@/lib/date-format';
 import { messageOf } from '@/lib/error';
+import { FIGURE, type NestedHeading, SPREAD } from '@/lib/nested-table';
+import { failed, loading } from '@/lib/query';
+import { cn } from '@/lib/utils';
 
 const CANARY_TITLE = 'Canary';
 
 const CANARY_NOTE =
   'An approved config pull request runs on a share of this station’s tasks before it merges, and is compared with live. A person starts it by approving the pull request on GitHub, or through the API.';
 
-const DAY = { dateStyle: 'medium' } as const;
-
-const STANDING = {
-  'no-worse': 'No worse',
-  worse: 'Worse',
-  open: 'Not clear yet',
+const STATE_ICONS = {
+  running: { icon: CircleDashed, ink: TONE_INK.quiet },
+  passed: { icon: CircleCheck, ink: TONE_INK.done },
+  failed: { icon: CircleX, ink: TONE_INK.failed },
+  inconclusive: { icon: CircleSlash, ink: TONE_INK.quiet },
+  stopped: { icon: CircleSlash, ink: TONE_INK.quiet },
 } as const;
 
 type StationCanaryProps = {
@@ -38,16 +67,42 @@ type StationCanaryProps = {
 
 export function StationCanary({ teamId, stationId }: StationCanaryProps) {
   const canaries = useCanaries(teamId);
+
+  if (loading(canaries)) {
+    return (
+      <TabSection title={CANARY_TITLE} description={CANARY_NOTE}>
+        <LoadingStatus
+          label="Loading the station’s canary"
+          className="flex flex-col gap-2 text-sm"
+        >
+          <SkeletonLine className="w-2/5" />
+          <SkeletonLine className="w-3/5" />
+        </LoadingStatus>
+      </TabSection>
+    );
+  }
+
   const latest = latestCanaryOf(canaries.data ?? [], stationId);
 
   return (
     <TabSection title={CANARY_TITLE} description={CANARY_NOTE}>
-      {latest ? (
+      {failed(canaries) ? (
+        <div className="flex justify-center py-10">
+          <MembersOnlyOrCouldNotLoad
+            membersOnly="Only team members can see this station’s canary"
+            what="The station’s canary"
+            query={canaries}
+          />
+        </div>
+      ) : latest ? (
         <CanaryReading teamId={teamId} canary={latest} />
       ) : (
-        <p className="text-muted-foreground text-sm">
-          No canary has run at this station.
-        </p>
+        <div className="flex justify-center py-10">
+          <EmptyState icon={Bird} title="No canary yet">
+            A canary runs here once a person approves a config pull request for
+            this station.
+          </EmptyState>
+        </div>
       )}
     </TabSection>
   );
@@ -60,90 +115,143 @@ function CanaryReading({
   teamId: string;
   canary: CanaryResponseDto;
 }) {
-  const stopping = useStopCanary();
-  const running = canary.state === 'running';
-  const ending = canaryEndingNote(canary);
-  const spend = spendLabel(canary);
+  const verdict = canaryVerdict(canary);
+  const spend = spendLine(canary);
+  const { icon: Icon, ink } = STATE_ICONS[canary.state];
 
   return (
-    <div className="flex flex-col gap-3 text-sm">
-      <div className="flex items-center justify-between gap-2">
-        <p>
-          <span className="font-medium">{canaryStateLabel(canary)}</span>
-          <span className="text-muted-foreground">
-            {' '}
-            on {shareLabel(canary)} until{' '}
-            {formatDate(new Date(canary.endsAt), DAY)}, with a margin of{' '}
-            {marginLabel(canary)}
-          </span>
-        </p>
-        {running && (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={stopping.isPending}
-            onClick={() =>
-              stopping.mutate({ teamId, canaryId: canary.canaryId })
-            }
-          >
-            Stop
-          </Button>
+    <div className="flex flex-col gap-4 text-sm">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-2">
+          <Icon aria-hidden className={cn('mt-0.5 size-4 shrink-0', ink)} />
+          <div className="flex min-w-0 flex-col">
+            <p className="font-medium text-foreground">{verdict.headline}</p>
+            {verdict.detail !== '' && (
+              <p className="text-muted-foreground">{verdict.detail}</p>
+            )}
+          </div>
+        </div>
+        {canary.state === 'running' && (
+          <StopCanary teamId={teamId} canaryId={canary.canaryId} />
         )}
       </div>
-      {stopping.isError && (
-        <p role="alert" className="text-destructive text-xs">
-          Could not stop the canary. {messageOf(stopping.error)}
-        </p>
+
+      {canary.guards.length > 0 ? (
+        <GuardTable canary={canary} />
+      ) : (
+        canary.variant &&
+        canary.live && (
+          <p className="text-muted-foreground">
+            Settled runs: {canary.variant.settled} on the new config,{' '}
+            {canary.live.settled} on live.
+          </p>
+        )
       )}
-      {ending !== null && <p className="text-muted-foreground">{ending}</p>}
-      {canary.variant && canary.live && (
-        <p className="text-muted-foreground">
-          Settled runs: {canary.variant.settled} on the new config,{' '}
-          {canary.live.settled} on live.
-        </p>
-      )}
-      {canary.guards.length > 0 && (
-        <table className="w-full text-left">
-          <thead className="text-muted-foreground">
-            <tr>
-              <th className="font-normal">Guard</th>
-              <th className="font-normal">New config</th>
-              <th className="font-normal">Live</th>
-              <th className="font-normal">Difference</th>
-              <th className="font-normal">Standing</th>
-            </tr>
-          </thead>
-          <tbody>
-            {canary.guards.map((guard) => (
-              <tr key={guard.guard}>
-                <td>{guardLabel(guard, canary.patternFrom)}</td>
-                <td>{rateOf(guard.variant)}</td>
-                <td>{rateOf(guard.live)}</td>
-                <td>{signedPoints(guard.difference)}</td>
-                <td>{STANDING[guardStanding(guard, canary.margin)]}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {spend !== null && (
-        <p className="text-muted-foreground">
-          Extra spend on the new config: {spend}.
-        </p>
-      )}
-      <p className="text-muted-foreground">
-        Approved by {approverOf(canary.approvedBy)}.
-      </p>
+
+      <div className="flex flex-col gap-1 text-muted-foreground">
+        {spend !== null && <p>{spend}</p>}
+        <p>{canaryTerms(canary)}</p>
+      </div>
     </div>
   );
 }
 
-const approverOf = (approvedBy: string): string => {
-  if (approvedBy === 'spotlight') {
-    return 'Spotlight, for a change no replay can prove';
-  }
+function GuardTable({ canary }: { canary: CanaryResponseDto }) {
+  const result = standingHeading(canary);
+  const headings: readonly NestedHeading[] = [
+    { label: 'Guard', indent: 'edge', size: 'minmax(12rem,2fr)' },
+    { label: 'New config', numeric: true, size: FIGURE },
+    { label: 'Live', numeric: true, size: FIGURE },
+    {
+      label: 'Change',
+      numeric: true,
+      tooltip: changeNote(canary),
+      size: FIGURE,
+    },
+    { label: result, size: SPREAD },
+  ];
 
-  return approvedBy.startsWith('review:')
-    ? `${approvedBy.slice('review:'.length)} on GitHub`
-    : 'a person in Spotlight';
-};
+  return (
+    <div className="-mx-2">
+      <NestedTable label="Guards" headings={headings} compact>
+        {canary.guards.map((guard) => (
+          <li key={guard.guard} className={cn(TABLE_ROW, ROW_DIVIDER)}>
+            <span className={cn(LEAD_CELL, EDGE_INDENT, 'text-foreground')}>
+              {guardLabel(guard, canary.patternFrom)}
+            </span>
+            <NestedCell heading="New config">
+              {rateOf(guard.variant)}
+            </NestedCell>
+            <NestedCell heading="Live">{rateOf(guard.live)}</NestedCell>
+            <NestedCell heading="Change" strong>
+              {signedPoints(guard.difference)}
+            </NestedCell>
+            <NestedCell heading={result} numeric={false} strong>
+              {standingLabel(guard, canary)}
+            </NestedCell>
+          </li>
+        ))}
+      </NestedTable>
+    </div>
+  );
+}
+
+function StopCanary({
+  teamId,
+  canaryId,
+}: {
+  teamId: string;
+  canaryId: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const stopping = useStopCanary();
+
+  const stop = () => {
+    setOpen(false);
+    stopping.mutate({ teamId, canaryId });
+  };
+
+  return (
+    <div className="flex shrink-0 flex-col items-end gap-1">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
+          render={
+            <Button variant="outline" size="sm" disabled={stopping.isPending}>
+              {stopping.isPending ? 'Stopping…' : 'Stop'}
+            </Button>
+          }
+        />
+        <PopoverContent
+          align="end"
+          className="flex w-[min(20rem,calc(100vw-2rem))] flex-col gap-3 p-3"
+        >
+          <div className="flex flex-col gap-0.5">
+            <h2 className="font-medium text-foreground text-sm">
+              Stop the canary?
+            </h2>
+            <p className="text-muted-foreground text-xs">
+              Its tasks go back to the live config. To run it again, approve the
+              pull request again.
+            </p>
+          </div>
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" size="sm" onClick={stop}>
+              Stop canary
+            </Button>
+          </div>
+        </PopoverContent>
+      </Popover>
+      {stopping.isError && (
+        <p
+          role="alert"
+          className="max-w-xs text-right text-destructive text-xs"
+        >
+          Could not stop the canary. {messageOf(stopping.error)}
+        </p>
+      )}
+    </div>
+  );
+}

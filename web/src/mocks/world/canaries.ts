@@ -74,7 +74,7 @@ const COSTLIER: CanaryResponseDto = {
   endsAt: daysFromNow(-1),
   endedAt: daysFromNow(-1),
   ending: 'costlier',
-  extraCost: 9.4,
+  extraCost: 11.2,
   extraCostAtLeast: 10.6,
   decision: 'fail',
   confidence: 'high',
