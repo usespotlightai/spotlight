@@ -2844,6 +2844,28 @@ describe('a pattern search that gates on new tasks', () => {
     ]);
   });
 
+  it('restates an old decline as not proven as the pick reads it now, and nothing else', () => {
+    const declined = waiting()
+      .gateTasksFound([1].map(gateTask))
+      .gateTimedOut(later(30 * DAY))
+      .picked({ outcome: 'declined', reason: 'pattern-not-proven' });
+
+    declined.pullEvents();
+    const restated = declined.declineRestated({
+      outcome: 'declined',
+      reason: 'catastrophic-loss',
+    });
+
+    expect(restated.pick).toEqual({
+      outcome: 'declined',
+      reason: 'catastrophic-loss',
+    });
+    expect(restated.pullEvents()).toEqual([]);
+    expect(() =>
+      restated.declineRestated({ outcome: 'declined', reason: 'inconclusive' }),
+    ).toThrow(InvalidSearchError);
+  });
+
   it('can be stopped while it waits', () => {
     const stopped = waiting().stop(later(DAY), BY);
 

@@ -1751,6 +1751,24 @@ export class Search extends EventRecorder {
     });
   }
 
+  // A decline as not proven from before an undecided gate (a) was told apart, said again as the pick now reads it; no one is told twice.
+  declineRestated(pick: SearchPick): Search {
+    const { stage } = this.state;
+
+    if (
+      stage.kind !== 'finished' ||
+      stage.pick?.outcome !== 'declined' ||
+      stage.pick.reason !== 'pattern-not-proven' ||
+      pick.outcome !== 'declined'
+    ) {
+      throw new InvalidSearchError(
+        'restates only a decline as not proven, as another decline',
+      );
+    }
+
+    return this.with({ stage: { ...stage, pick } });
+  }
+
   // Proposed for a canary: by its aim, or because gate (a) could not be decided and the pattern comes too rarely to wait for.
   get goesToCanary(): boolean {
     const { pick } = this;

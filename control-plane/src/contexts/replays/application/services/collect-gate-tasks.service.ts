@@ -31,6 +31,9 @@ export class CollectGateTasks implements PendingJobsPort {
 
   #lookedAt: Date | null = null;
 
+  // Runs a look already scored clear, by search: a run's signal does not change, so it is not read again.
+  readonly #clear = new Map<string, Set<string>>();
+
   constructor(
     private readonly searches: SearchRepository,
     private readonly sets: ReplaySetRepository,
@@ -120,10 +123,17 @@ export class CollectGateTasks implements PendingJobsPort {
       return [];
     }
 
+    const clear = this.#clear.get(search.id.value) ?? new Set<string>();
+    const unscored = candidates.filter((each) => !clear.has(each.runId.value));
+
+    if (unscored.length === 0) {
+      return [];
+    }
+
     const references = await this.accepted.referencesOf(
-      candidates.map((each) => each.runId),
+      unscored.map((each) => each.runId),
     );
-    const replayable = candidates.filter((each) =>
+    const replayable = unscored.filter((each) =>
       references.has(each.runId.value),
     );
 
@@ -140,6 +150,13 @@ export class CollectGateTasks implements PendingJobsPort {
         taskId: each.taskId.value,
       })),
     });
+
+    for (const each of replayable) {
+      if (scored.get(each.runId.value) === 'clear') {
+        clear.add(each.runId.value);
+      }
+    }
+    this.#clear.set(search.id.value, clear);
 
     return replayable.filter(
       (each) => scored.get(each.runId.value) === 'shown',

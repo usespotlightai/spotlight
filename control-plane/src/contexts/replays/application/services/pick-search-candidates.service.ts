@@ -64,9 +64,6 @@ export class PickSearchCandidates implements PendingJobsPort {
 
   #reconsideredAt: Date | null = null;
 
-  // Each search is looked at again once: one that does not reopen keeps its decline.
-  readonly #reconsidered = new Set<string>();
-
   constructor(
     private readonly searches: SearchRepository,
     private readonly replays: ReplayRepository,
@@ -110,20 +107,16 @@ export class PickSearchCandidates implements PendingJobsPort {
   }
 
   async reconsiderNow(): Promise<void> {
-    const undecided = (await this.searches.unprovenDeclines()).filter(
-      (each) =>
-        !this.#reconsidered.has(each.id.value) &&
-        (each.pick?.proofs ?? []).some(
-          (proof) =>
-            proof.pattern !== null &&
-            !proof.pattern.passes &&
-            !gateDecides(proof.pattern),
-        ),
+    const undecided = (await this.searches.unprovenDeclines()).filter((each) =>
+      (each.pick?.proofs ?? []).some(
+        (proof) =>
+          proof.pattern !== null &&
+          !proof.pattern.passes &&
+          !gateDecides(proof.pattern),
+      ),
     );
 
     for (const search of undecided) {
-      this.#reconsidered.add(search.id.value);
-
       try {
         await this.pickFor(search.id, true);
       } catch (error) {
@@ -270,7 +263,11 @@ export class PickSearchCandidates implements PendingJobsPort {
         );
         return;
       }
+      // Looked at once: a decline that stays one is said as the pick reads it now, so it is not looked at again.
       if (reconsidering) {
+        if (pick.outcome === 'declined') {
+          await this.searches.save(search.declineRestated({ ...pick, proofs }));
+        }
         return;
       }
 
