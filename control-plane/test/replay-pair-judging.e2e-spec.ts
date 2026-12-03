@@ -762,6 +762,7 @@ describe('a replay at a station whose judge goes by claims', () => {
       pairRequests.every(
         (each) =>
           each.claims.length === 2 &&
+          each.reference.source !== 'accepted-handover' &&
           each.reference.hunks.some((hunk) =>
             hunk.lines.includes('+drainInOrder()'),
           ),

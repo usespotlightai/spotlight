@@ -8,8 +8,12 @@ import {
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
+import { PATTERN_CONCERNS } from '@maintenance/domain/value-objects/pattern-concern';
 import { CORRECTION_PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
-import { correction } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
+import {
+  correction,
+  unattributedCorrection,
+} from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -23,7 +27,18 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, count, eq, gte, inArray, lt } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  lt,
+  ne,
+  or,
+} from 'drizzle-orm';
 
 type Row = typeof correction.$inferSelect;
 
@@ -40,8 +55,11 @@ const classificationOf = (row: Row): CorrectionClassification | null => {
   const patterns = named.flatMap((each) => {
     const type = CORRECTION_PATTERN_TYPES.find((known) => known === each.type);
 
+    const concerns =
+      PATTERN_CONCERNS.find((known) => known === each.concerns) ?? 'change';
+
     return nonEmpty(each.key) && nonEmpty(each.summary) && type
-      ? [{ key: each.key, summary: each.summary, type }]
+      ? [{ key: each.key, summary: each.summary, type, concerns }]
       : [];
   });
 
@@ -87,6 +105,7 @@ const toCorrection = (row: Row): Correction =>
             after: row.after,
           })
         : null,
+    reviewedHead: row.reviewedHead,
     notePosition: row.notePosition,
     author: nonEmpty(row.authorId) ? UserId.of(row.authorId) : null,
     at: row.at,
@@ -114,6 +133,7 @@ const columnsOf = (each: Correction) => {
     pairRepository: each.pair?.repository.value ?? null,
     before: each.pair?.before ?? null,
     after: each.pair?.after ?? null,
+    reviewedHead: each.reviewedHead,
     notePosition: each.notePosition,
     authorId: each.author?.value ?? null,
     at: each.at,
@@ -151,6 +171,21 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
         inArray(
           correction.taskId,
           taskIds.map((each) => each.value),
+        ),
+      )
+      .orderBy(correction.at);
+
+    return rows.map(toCorrection);
+  }
+
+  async awaitingAgentPush(taskId: TaskId): Promise<Correction[]> {
+    const rows = await this.context.db
+      .select()
+      .from(correction)
+      .where(
+        and(
+          eq(correction.taskId, taskId.value),
+          isNotNull(correction.reviewedHead),
         ),
       )
       .orderBy(correction.at);
@@ -203,6 +238,11 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
           eq(correction.stationId, stationId),
           gte(correction.at, from),
           lt(correction.at, to),
+          // As Correction.faultsItsRun: a message counts once it names a pattern.
+          or(
+            ne(correction.source, 'message'),
+            eq(correction.verdict, 'pattern'),
+          ),
         ),
       );
 
@@ -267,6 +307,33 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
     if (written.length === 0) {
       throw new CorrectionVersionConflictError();
     }
+  }
+
+  async unattributed(limit: number): Promise<Correction[]> {
+    const rows = await this.context.db
+      .select()
+      .from(correction)
+      .innerJoin(
+        unattributedCorrection,
+        eq(unattributedCorrection.correctionId, correction.id),
+      )
+      .orderBy(asc(correction.at), asc(correction.id))
+      .limit(limit);
+
+    return rows.map((row) => toCorrection(row.correction));
+  }
+
+  async attributed(ids: readonly CorrectionId[]): Promise<void> {
+    if (ids.length === 0) {
+      return;
+    }
+
+    await this.context.db.delete(unattributedCorrection).where(
+      inArray(
+        unattributedCorrection.correctionId,
+        ids.map((each) => each.value),
+      ),
+    );
   }
 
   async remove(removed: Correction): Promise<void> {

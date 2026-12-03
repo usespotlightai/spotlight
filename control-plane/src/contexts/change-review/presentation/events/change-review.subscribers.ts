@@ -7,11 +7,13 @@ import type { TeamDeletionReactions } from '@change-review/application/events/ha
 import type { ReviewWorkRunnersPort } from '@change-review/application/ports/review-work-runners.port';
 import type { StickyCommentPosterPort } from '@change-review/application/ports/sticky-comment-poster.port';
 import type { ApplyPullRequestClose } from '@change-review/application/services/apply-pull-request-close.service';
+import type { HeldStacks } from '@change-review/application/services/held-stacks.service';
 import type { ReceiveReviewComment } from '@change-review/application/services/receive-review-comment.service';
 import type { SignalReviewing } from '@change-review/application/services/signal-reviewing.service';
 import type { StackPushes } from '@change-review/application/services/stack-pushes.service';
 import type { WakeSessionWaits } from '@change-review/application/services/wake-session-waits.service';
 import type { ChangeStackCompleted } from '@change-review/domain/events/change-stack-completed.event';
+import type { ChangeStackHeld } from '@change-review/domain/events/change-stack-held.event';
 import type { ChangeStackRedrafted } from '@change-review/domain/events/change-stack-redrafted.event';
 import type { ChangeStackRedraftingEnded } from '@change-review/domain/events/change-stack-redrafting-ended.event';
 import type { DecisionDisputed } from '@change-review/domain/events/decision-disputed.event';
@@ -99,6 +101,7 @@ export const changeReviewSubscribers = (
   runners: ReviewWorkRunnersPort,
   pushes: StackPushes,
   waking: WakeSessionWaits,
+  held: HeldStacks,
 ): readonly DomainEventSubscriber[] => [
   subscribing<AssistSessionSettledIntegrationEvent>(
     'change-review.wake-on-assist-session-settled',
@@ -377,5 +380,37 @@ export const changeReviewSubscribers = (
             : null,
         },
       }),
+  ),
+  subscribing<ChangeStackHeld>(
+    'change-review.draft-settled-stacks-on-held',
+    ['change-stack.held'],
+    (event) => held.settled(event.taskId),
+    { callsOut: true },
+  ),
+  subscribing<DispatchEndedIntegrationEvent>(
+    'change-review.draft-settled-stacks-on-dispatch-ended',
+    [DISPATCH_ENDED],
+    (event) =>
+      nonEmpty(event.taskId)
+        ? held.settled(TaskId.of(event.taskId))
+        : Promise.resolve(),
+    { callsOut: true },
+  ),
+  subscribing<TaskTurnAwaitedIntegrationEvent>(
+    'change-review.draft-settled-stacks-on-turn-awaited',
+    [TASK_TURN_AWAITED],
+    (event) => held.settled(TaskId.of(event.taskId)),
+    { callsOut: true },
+  ),
+  subscribing<PullRequestOpenedIntegrationEvent>(
+    'change-review.draft-settled-stacks-on-pull-request',
+    [PULL_REQUEST_OPENED],
+    (event) => held.settled(TaskId.of(event.taskId)),
+    { callsOut: true },
+  ),
+  subscribing<ChangeStackCompleted>(
+    'change-review.copy-drafted-stack-to-held-twins',
+    ['change-stack.completed'],
+    (event) => (event.taskId ? held.drafted(event.stackId) : Promise.resolve()),
   ),
 ];

@@ -4,6 +4,8 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 export const RUN_REQUESTER_LABELS = Symbol('RUN_REQUESTER_LABELS');
 
+export const RUN_REQUESTER_PURPOSES = Symbol('RUN_REQUESTER_PURPOSES');
+
 export type LabelledRequester = RunRequesterContract;
 
 /**
@@ -24,6 +26,8 @@ export interface RequesterLabel {
   /** What the run does, in plain words: a task's title, or "Checking proposed memories". */
   readonly title: string;
   readonly readers: LabelReaders;
+  /** What the run is for, as its owner names it in code, such as `change-review.change-stack`; where the owner names one. */
+  readonly purpose?: string;
 }
 
 export const requesterRefOf = (
@@ -40,4 +44,9 @@ export interface RunRequesterLabelSource {
 
 export interface RunRequesterLabelsPort {
   register(source: RunRequesterLabelSource): void;
+}
+
+export interface RunRequesterPurposesPort {
+  /** The purpose the requester's owner names for its run; none where it names none. */
+  purposeOf(requester: LabelledRequester): Promise<string | null>;
 }

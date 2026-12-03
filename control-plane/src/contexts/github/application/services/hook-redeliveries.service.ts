@@ -1,7 +1,12 @@
 import type {
   AppHookDeliveriesPort,
   HookDeliveryAttempt,
+  HookDeliveryRequest,
 } from '@github/application/ports/app-hook-deliveries.port';
+import type {
+  MissedHookDeliveriesPort,
+  MissedHookDelivery,
+} from '@github/application/ports/missed-hook-deliveries.port';
 import { HookDelivery } from '@github/domain/entities/hook-delivery.entity';
 import {
   HOOK_DELIVERY_LOOKBACK_MS,
@@ -47,10 +52,11 @@ export interface HookDeliveryHealth {
   readonly undelivered: number;
 }
 
-export class HookRedeliveries {
+export class HookRedeliveries implements MissedHookDeliveriesPort {
   #scannedAt: Date | null = null;
   readonly #seen = new Map<string, Date>();
   readonly #undelivered = new Map<string, HookDelivery>();
+  readonly #recovered = new Map<string, Date>();
   #failures: Date[] = [];
 
   constructor(
@@ -85,6 +91,26 @@ export class HookRedeliveries {
         { guids: taken, failed: due.length - taken.length },
         'Asked GitHub to redeliver failed webhook deliveries',
       );
+    }
+  }
+
+  missed(): readonly MissedHookDelivery[] {
+    return [...this.#undelivered.values()]
+      .filter((each) => each.lastOutcome === 'transient')
+      .sort((one, other) => one.firstAt.getTime() - other.firstAt.getTime())
+      .map((each) => ({ guid: each.guid, attemptId: each.latestAttemptId }));
+  }
+
+  requestOf(missed: MissedHookDelivery): Promise<HookDeliveryRequest> {
+    return this.deliveries.requestOf(missed.attemptId);
+  }
+
+  recovered(guid: string): void {
+    const delivery = this.#undelivered.get(guid);
+
+    if (delivery) {
+      this.#recovered.set(guid, delivery.firstAt);
+      this.#undelivered.delete(guid);
     }
   }
 
@@ -140,6 +166,10 @@ export class HookRedeliveries {
     for (const attempt of [...attempts].sort(oldestFirst)) {
       this.#seen.set(attempt.id, attempt.deliveredAt);
 
+      if (this.#recovered.has(attempt.guid)) {
+        continue;
+      }
+
       const outcome = outcomeOf(attempt.statusCode);
 
       if (outcome === 'delivered') {
@@ -176,6 +206,12 @@ export class HookRedeliveries {
     for (const [guid, each] of this.#undelivered) {
       if (each.isGone(now)) {
         this.#undelivered.delete(guid);
+      }
+    }
+
+    for (const [guid, firstAt] of this.#recovered) {
+      if (firstAt.getTime() < now.getTime() - HOOK_DELIVERY_LOOKBACK_MS) {
+        this.#recovered.delete(guid);
       }
     }
 

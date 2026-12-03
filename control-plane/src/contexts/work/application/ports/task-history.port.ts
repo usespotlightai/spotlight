@@ -11,6 +11,7 @@ export const TASK_HISTORY = Symbol('TASK_HISTORY');
 export interface HistoryNote {
   readonly position: number;
   readonly kind: string;
+  readonly form: string;
   readonly voice: 'station' | 'person' | 'world';
   readonly author: UserId | null;
   readonly text: string;
@@ -37,6 +38,12 @@ export interface AgentRun {
   readonly orderedAt: Date;
 }
 
+export interface HistoryPullRequestWrite {
+  readonly runId: RunId;
+  readonly repository: string | null;
+  readonly at: Date;
+}
+
 interface HistoryPullRequest {
   readonly url: string;
   readonly merged: boolean;
@@ -51,7 +58,18 @@ export interface HistoryTask {
   readonly stationId: StationId;
   readonly stationKind: 'backlog' | 'work' | 'completed';
   readonly title: string;
+  readonly createdAt: Date;
+  readonly finishedAt: Date | null;
   readonly pullRequests: readonly HistoryPullRequest[];
+}
+
+export interface HistoryMergedTask {
+  readonly taskId: TaskId;
+  readonly mergedAt: Date;
+}
+
+export interface HistoryMergedPullRequest extends HistoryMergedTask {
+  readonly url: string;
 }
 
 export interface TaskHistoryPort {
@@ -67,9 +85,26 @@ export interface TaskHistoryPort {
 
   agentRunBefore(taskId: TaskId, at: Date): Promise<AgentRun | null>;
 
+  // The agent runs of the task, the first ordered first.
+  agentRuns(taskId: TaskId): Promise<AgentRun[]>;
+
+  // When each agent run of the task opened a pull request or rewrote its title and description, and in which repository when it named one.
+  pullRequestWrites(taskId: TaskId): Promise<HistoryPullRequestWrite[]>;
+
   handoverNotes(runIds: readonly RunId[]): Promise<HistoryHandoverNote[]>;
 
   orderedOn(runIds: readonly RunId[]): Promise<readonly OrderingNote[]>;
 
   pushedHead(taskId: TaskId, repository: string): Promise<string | null>;
+
+  // The pull requests of these tasks that merged, each with the time it merged.
+  mergedPullRequests(
+    taskIds: readonly TaskId[],
+  ): Promise<HistoryMergedPullRequest[]>;
+
+  // The tasks with a run dispatched to one of these stations that merged a pull request after `since`, each once, at its first such merge.
+  tasksMergedAt(
+    stationIds: readonly StationId[],
+    since: Date,
+  ): Promise<HistoryMergedTask[]>;
 }

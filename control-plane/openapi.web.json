@@ -3913,7 +3913,7 @@
     },
     "/teams/{teamId}/tasks/{taskId}/messages": {
       "post": {
-        "description": "For a task with no run at its station, for example because its agent could not start. The message joins the trail at the task’s station. It answers or drives as a message to a run there does, but it never puts the task on hold, and Spotlight tries to start the station’s agent again. When it still cannot, the message stays and runNotStarted says why.",
+        "description": "For a task with no run at its station, for example because its agent could not start, or whose run waits on a person’s answer. The message joins the trail at the task’s station. It answers or drives as a message to a run there does, so a run waiting on an answer takes it up, but it never puts the task on hold, and Spotlight tries to start the station’s agent again. When it still cannot, the message stays and runNotStarted says why.",
         "operationId": "sendTaskMessage",
         "parameters": [
           {
@@ -3966,7 +3966,7 @@
             "description": "No such task for this caller"
           },
           "409": {
-            "description": "The message answers a question that another person is the assignee of"
+            "description": "The message answers a question that another person is the assignee of, or the task’s run waits on a decision, such as an approval, that a message cannot give (type urn:spotlight:problem:run-awaits-decision)"
           }
         },
         "summary": "Send a message to a task at the station it stands at",
@@ -5370,6 +5370,69 @@
           }
         },
         "summary": "Leave a pattern be: it comes back after 90 days, or sooner with twice the corrections or twice its threshold",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
+    "/teams/{teamId}/maintenance/patterns/{patternId}/fixed-in-config": {
+      "post": {
+        "description": "The fix is the first change to the config of the pattern's station since the pattern was last seen, or the config applied by now when the station kept one config all the while it was seen. When the runs cannot tell, the pattern is watched without a config check. Spotlight checks that the station's runs took it, and the pattern settles or opens again as after a merged fix. Only for a pattern about a station config or the code its agents write.",
+        "operationId": "fixPatternInConfig",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "patternId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PatternFromCorrectionsDetailResponseDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PatternFromUsageDetailResponseDto"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "source",
+                    "mapping": {
+                      "corrections": "#/components/schemas/PatternFromCorrectionsDetailResponseDto",
+                      "usage": "#/components/schemas/PatternFromUsageDetailResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such team, line, task or pattern for this caller"
+          },
+          "422": {
+            "description": "The pattern does not wait for the team, or is not about a station config or the code its agents write"
+          }
+        },
+        "summary": "Say a pattern is fixed by a change a person made to the station config by hand: it is watched as a merged fix is",
         "tags": [
           "maintenance"
         ]
@@ -7780,8 +7843,8 @@
           "referenceQuestion": {
             "type": "string",
             "nullable": true,
-            "example": "Does the candidate’s change do what the accepted change did?",
-            "description": "The question the judge asks of every replay of the station, before its claims. Null for a backlog or the completed station."
+            "example": "Does the candidate’s change do what the accepted change did? Where the accepted run changed no file: does the candidate’s note come to what the accepted run’s note came to, and hand the task to the same place?",
+            "description": "The question the judge asks of every replay of the station, before its claims: of the change, or, where the run people accepted changed no file, of the note it handed the task over with. Null for a backlog or the completed station."
           },
           "alerts": {
             "description": "When a measure of the station’s runs worsens enough to warn about, in the order they were written",
@@ -12678,6 +12741,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"
@@ -13066,6 +13130,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"
@@ -13403,6 +13468,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"
@@ -13790,6 +13856,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"
@@ -15310,6 +15377,78 @@
           "fixNumber"
         ]
       },
+      "FixProofKind": {
+        "type": "string",
+        "enum": [
+          "proved",
+          "missed",
+          "too-wide",
+          "not-checked",
+          "nothing-checkable",
+          "after-config-apply",
+          "after-settling"
+        ],
+        "description": "proved: a History check on the head caught a correction and missed none. missed, too-wide: it ran on the head and does not tell the mistake apart. not-checked: no History check ran on the head. nothing-checkable: it could check no correction. after-config-apply, after-settling: a usage pattern, shown by its detector after the merge"
+      },
+      "FixProofConclusion": {
+        "type": "string",
+        "enum": [
+          "success",
+          "failure",
+          "neutral"
+        ],
+        "description": "How the check on GitHub shows it"
+      },
+      "FixProofResponseDto": {
+        "type": "object",
+        "properties": {
+          "pullRequest": {
+            "type": "string",
+            "example": "https://github.com/acme/api/pull/7"
+          },
+          "head": {
+            "type": "string",
+            "example": "3f9c2a1b7d4e5f60718293a4b5c6d7e8f9012345",
+            "description": "The head commit the verdict is about"
+          },
+          "kind": {
+            "description": "proved: a History check on the head caught a correction and missed none. missed, too-wide: it ran on the head and does not tell the mistake apart. not-checked: no History check ran on the head. nothing-checkable: it could check no correction. after-config-apply, after-settling: a usage pattern, shown by its detector after the merge",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FixProofKind"
+              }
+            ]
+          },
+          "conclusion": {
+            "description": "How the check on GitHub shows it",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FixProofConclusion"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "example": "No History check ran on this commit"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "example": "2026-12-02T10:23:16.000Z"
+          }
+        },
+        "required": [
+          "pullRequest",
+          "head",
+          "kind",
+          "conclusion",
+          "title",
+          "summary",
+          "at"
+        ]
+      },
       "PatternRouteKind": {
         "type": "string",
         "enum": [
@@ -15317,15 +15456,16 @@
           "search",
           "memory",
           "team",
-          "memory-change"
+          "memory-change",
+          "config"
         ],
-        "description": "task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about"
+        "description": "task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about, config once a person changed the station config by hand to fix it"
       },
       "PatternRouteResponseDto": {
         "type": "object",
         "properties": {
           "kind": {
-            "description": "task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about",
+            "description": "task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about, config once a person changed the station config by hand to fix it",
             "allOf": [
               {
                 "$ref": "#/components/schemas/PatternRouteKind"
@@ -15347,14 +15487,32 @@
             "nullable": true,
             "example": "upkeep_1",
             "description": "The memory review the change waits in"
+          },
+          "by": {
+            "type": "string",
+            "nullable": true,
+            "example": "user_1",
+            "description": "The person who changed the station config by hand"
           }
         },
         "required": [
           "kind",
           "taskId",
           "memoryId",
-          "upkeepId"
+          "upkeepId",
+          "by"
         ]
+      },
+      "PatternFilingKind": {
+        "type": "string",
+        "enum": [
+          "task",
+          "search",
+          "memory",
+          "team",
+          "memory-change"
+        ],
+        "description": "Where filing it sends the fix"
       },
       "HistoryCheckResponseDto": {
         "type": "object",
@@ -15458,6 +15616,31 @@
           "withinDays"
         ]
       },
+      "AddressedCorrectionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "corrections": {
+            "type": "number",
+            "example": 1,
+            "description": "The corrections of the pattern, all on one task"
+          },
+          "pullRequest": {
+            "type": "string",
+            "example": "https://github.com/acme/api/pull/135",
+            "description": "The pull request of the corrected task that merged after its corrections"
+          },
+          "tasksSince": {
+            "type": "number",
+            "example": 5,
+            "description": "The other tasks that merged at the pattern’s stations after that pull request. No one corrected the same mistake on them"
+          }
+        },
+        "required": [
+          "corrections",
+          "pullRequest",
+          "tasksSince"
+        ]
+      },
       "PatternFromCorrectionsResponseDto": {
         "type": "object",
         "properties": {
@@ -15558,6 +15741,13 @@
               }
             ]
           },
+          "fixProofs": {
+            "description": "Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FixProofResponseDto"
+            }
+          },
           "dismissedUntil": {
             "type": "string",
             "nullable": true
@@ -15576,7 +15766,7 @@
             "description": "Where filing it sends the fix",
             "allOf": [
               {
-                "$ref": "#/components/schemas/PatternRouteKind"
+                "$ref": "#/components/schemas/PatternFilingKind"
               }
             ]
           },
@@ -15613,6 +15803,16 @@
                 "$ref": "#/components/schemas/CorrectionThresholdResponseDto"
               }
             ]
+          },
+          "addressed": {
+            "nullable": true,
+            "description": "Set while the pattern proposes filing, all its corrections are on one task, a pull request of that task merged after them, and enough other tasks merged at its stations since with no new correction. The merged change possibly removed the cause: check it before filing",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AddressedCorrectionsResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -15633,13 +15833,15 @@
           "searchEnd",
           "configFix",
           "fixRevert",
+          "fixProofs",
           "dismissedUntil",
           "route",
           "filesTo",
           "source",
           "historyCheck",
           "fix",
-          "threshold"
+          "threshold",
+          "addressed"
         ]
       },
       "CorrectionSource": {
@@ -15768,6 +15970,12 @@
             "example": "slots-full",
             "description": "What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
           },
+          "configChangedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the config of the pattern's station first changed since the pattern was last seen, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change"
+          },
           "corrections": {
             "type": "array",
             "items": {
@@ -15779,6 +15987,7 @@
           "source",
           "pattern",
           "filingBlock",
+          "configChangedAt",
           "corrections"
         ]
       },
@@ -16070,6 +16279,13 @@
               }
             ]
           },
+          "fixProofs": {
+            "description": "Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FixProofResponseDto"
+            }
+          },
           "dismissedUntil": {
             "type": "string",
             "nullable": true
@@ -16088,7 +16304,7 @@
             "description": "Where filing it sends the fix",
             "allOf": [
               {
-                "$ref": "#/components/schemas/PatternRouteKind"
+                "$ref": "#/components/schemas/PatternFilingKind"
               }
             ]
           },
@@ -16145,6 +16361,7 @@
           "searchEnd",
           "configFix",
           "fixRevert",
+          "fixProofs",
           "dismissedUntil",
           "route",
           "filesTo",
@@ -16179,12 +16396,19 @@
             "nullable": true,
             "example": "slots-full",
             "description": "What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
+          },
+          "configChangedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the config of the pattern's station first changed since the pattern was last seen, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change"
           }
         },
         "required": [
           "source",
           "pattern",
-          "filingBlock"
+          "filingBlock",
+          "configChangedAt"
         ]
       },
       "MaintenanceMeasuresResponseDto": {
@@ -16413,13 +16637,24 @@
             "items": {
               "$ref": "#/components/schemas/PatternTaskStationResponseDto"
             }
+          },
+          "addressed": {
+            "nullable": true,
+            "description": "Set when the pull request of the corrected task possibly removed the cause, as on the pattern",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AddressedCorrectionsResponseDto"
+              }
+            ]
           }
         },
         "required": [
           "title",
           "description",
           "stationId",
-          "stations"
+          "stations",
+          "addressed"
         ]
       },
       "FilePatternRequestDto": {

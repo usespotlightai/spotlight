@@ -11,4 +11,6 @@ export interface AppliedWindow {
 
 export interface AppliedCommitsPort {
   lastAppliedWithin(window: AppliedWindow): Promise<SourceCommit | null>;
+
+  firstAppliedAt(window: AppliedWindow): Promise<Date | null>;
 }

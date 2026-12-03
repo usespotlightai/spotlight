@@ -1,5 +1,4 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
-import { checkFailureOf } from '@maintenance/domain/services/check-failure';
 import {
   counted,
   cut,
@@ -24,6 +23,7 @@ import {
 } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { UsageStation } from '@maintenance/domain/value-objects/usage-run';
 import type { UsageSettlingProgress } from '@maintenance/domain/value-objects/usage-settling';
+import { checkFailureOf } from '@shared-kernel/domain/services/check-failure';
 
 type ChecksFindings =
   | { readonly kind: 'measured'; readonly findings: readonly UsageFinding[] }

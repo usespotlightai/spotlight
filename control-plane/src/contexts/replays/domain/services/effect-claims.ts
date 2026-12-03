@@ -1,5 +1,5 @@
 import type { JudgedStep } from '@replays/domain/services/judge-evidence';
-import { shellCommandsOf } from '@replays/domain/services/shell-commands';
+import { shellCommandsOf } from '@shared-kernel/domain/services/shell-commands';
 import {
   OPENED_NO_PULL_REQUEST_CLAIM,
   PUSHED_TO_TASK_BRANCH_CLAIM,

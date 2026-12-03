@@ -11,8 +11,10 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
 import { cannedJournalReadings as runJournalReadings } from '@work/application/ports/runs.fake-spec';
 import { RunEvidences } from '@work/application/services/run-evidences.service';
@@ -28,8 +30,10 @@ import {
 } from '@work/domain/value-objects/dispatch-order.fake-spec';
 import { DispatchOrder } from '@work/domain/value-objects/dispatch-order.vo';
 import type { DispatchSubject } from '@work/domain/value-objects/dispatch-subject';
+import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { StationConfig } from '@work/domain/value-objects/station-config.vo';
 import { TaskDescription } from '@work/domain/value-objects/task-description.vo';
+import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { describe, expect, it, vi } from 'vitest';
@@ -238,6 +242,8 @@ const HUNK: ChangeHunk = {
 
 const hunksIn = vi.fn(() => [HUNK]);
 
+const TASK_LINE = partial<LineMap>({});
+
 const evidences = () =>
   new RunEvidences(
     partial<RunFactsPort>({
@@ -255,6 +261,13 @@ const evidences = () =>
           id: TaskId.of('task_1'),
           title: TaskTitle.of('Retry uploads'),
           description: TaskDescription.of('They fail on a flaky network.'),
+          handoverOf: (run: RunId, line: LineMap | null) =>
+            run.equals(TASK_RUN.runId) && line === TASK_LINE
+              ? {
+                  note: TaskNoteBody.of('Retry in the request.'),
+                  to: { kind: 'station', name: StationName.of('Code Review') },
+                }
+              : null,
           branch: Branch.of('spotlight/fix-retry-uploads'),
           base: null,
         }),
@@ -266,6 +279,10 @@ const evidences = () =>
       find: async (id: RunId) => DISPATCHES.get(id.value) ?? null,
     }),
     runJournalReadings({ hunksIn }),
+    partial<LineMapsPort>({
+      findByStation: async (station: StationId) =>
+        station.equals(StationId.of('station_1')) ? TASK_LINE : null,
+    }),
   );
 
 describe('RunEvidences', () => {
@@ -302,6 +319,14 @@ describe('RunEvidences', () => {
     ]);
     expect((await evidences().of('replay_1'))?.blockedTools).toEqual([]);
     expect((await evidences().of('run_1'))?.blockedTools).toEqual([]);
+  });
+
+  it('hands on the note a task run handed its task over with, named on the line of the station it ran at, and none for a replay, whose handover never reached the task', async () => {
+    expect((await evidences().of('run_1'))?.handover).toEqual({
+      note: 'Retry in the request.',
+      to: { kind: 'station', name: 'Code Review' },
+    });
+    expect((await evidences().of('replay_1'))?.handover).toBeNull();
   });
 
   it('hands on the hunks of every attempt in the run’s checkouts', async () => {

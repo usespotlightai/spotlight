@@ -63,6 +63,11 @@ const routeOf = (row: Row): PatternRoute | null => {
       return { kind: 'memory', memoryId: row.routeMemoryId };
     case 'team':
       return { kind: 'team' };
+    case 'config':
+      if (!nonEmpty(row.routeBy)) {
+        throw inconsistent('was fixed by hand by no one it names');
+      }
+      return { kind: 'config', by: UserId.of(row.routeBy) };
     case 'memory-change':
       if (!nonEmpty(row.routeMemoryId) || !nonEmpty(row.routeUpkeepId)) {
         throw inconsistent(
@@ -95,6 +100,7 @@ const historyCheckOf = (row: Row): HistoryCheck | null =>
           paths: each.paths,
           pathsOmitted: each.pathsOmitted,
         })),
+        commits: row.checkCommits ?? [],
       })
     : null;
 
@@ -138,6 +144,7 @@ const evidenceOf = (
       source: 'corrections',
       members: members.map(memberOf),
       historyCheck: historyCheckOf(row),
+      concerns: row.concerns ?? 'change',
     };
   }
 
@@ -202,6 +209,17 @@ const patternOf = (row: Row, members: readonly MemberRow[]): Pattern =>
               : null,
           }
         : null,
+    fixProofs: row.fixProofs.map((each) => ({
+      pullRequest: each.pullRequest,
+      head: each.head,
+      proof: {
+        kind: each.kind,
+        tally: each.tally,
+        checkedCommit: each.checkedCommit,
+        changesConfig: each.changesConfig,
+      },
+      at: new Date(each.at),
+    })),
     dismissal:
       row.dismissedAt && row.dismissedUntil
         ? {
@@ -232,6 +250,7 @@ const evidenceColumnsOf = (evidence: PatternEvidence) => {
       checkCommand: null,
       checkedAt: null,
       checkResults: null,
+      checkCommits: null,
     };
   }
 
@@ -254,6 +273,11 @@ const evidenceColumnsOf = (evidence: PatternEvidence) => {
         paths: [...each.paths],
         pathsOmitted: each.pathsOmitted,
       })) ?? null,
+    checkCommits:
+      check?.commits.map((each) => ({
+        repository: each.repository,
+        commit: each.commit,
+      })) ?? null,
   };
 };
 
@@ -267,6 +291,8 @@ const columnsOf = (written: Pattern) => {
     key: written.key,
     summary: written.summary,
     type: written.type,
+    concerns:
+      written.evidence.source === 'corrections' ? written.concerns : null,
     ...evidenceColumnsOf(written.evidence),
     state: written.state,
     routeKind: route?.kind ?? null,
@@ -276,6 +302,7 @@ const columnsOf = (written: Pattern) => {
         ? route.memoryId
         : null,
     routeUpkeepId: route?.kind === 'memory-change' ? route.upkeepId : null,
+    routeBy: route?.kind === 'config' ? route.by.value : null,
     surfacedAt: written.surfacedAt,
     fixingSince: written.fixingSince,
     searchClaimedAt: written.searchClaimedAt,
@@ -293,6 +320,15 @@ const columnsOf = (written: Pattern) => {
     configFixUnappliedParts: written.configFix?.unappliedParts
       ? [...written.configFix.unappliedParts]
       : null,
+    fixProofs: written.fixProofs.map((each) => ({
+      pullRequest: each.pullRequest,
+      head: each.head,
+      kind: each.proof.kind,
+      tally: each.proof.tally,
+      checkedCommit: each.proof.checkedCommit,
+      changesConfig: each.proof.changesConfig,
+      at: each.at.toISOString(),
+    })),
     dismissedBy: written.dismissal?.by?.value ?? null,
     dismissedAt: written.dismissal?.at ?? null,
     dismissedUntil: written.dismissal?.until ?? null,
@@ -330,6 +366,7 @@ export class DrizzlePatternRepository implements PatternRepository {
       .select()
       .from(pattern)
       .where(eq(pattern.lineId, lineId.value))
+      .orderBy(pattern.id)
       .for('update');
 
     return this.withMembers(rows);
@@ -384,6 +421,12 @@ export class DrizzlePatternRepository implements PatternRepository {
 
   fixing(): Promise<Pattern[]> {
     return this.where(eq(pattern.state, 'fixing'));
+  }
+
+  filedToTasks(): Promise<Pattern[]> {
+    return this.where(
+      and(eq(pattern.state, 'filed'), eq(pattern.routeKind, 'task')),
+    );
   }
 
   fixingBySearch(workspaceId: WorkspaceId): Promise<Pattern[]> {

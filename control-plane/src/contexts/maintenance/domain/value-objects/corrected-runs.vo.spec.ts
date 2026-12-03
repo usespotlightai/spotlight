@@ -27,6 +27,7 @@ const correction = (run: string, source: 'message' | 'sent-back') =>
     text: 'Put the `## In the API` section back.',
     place: null,
     pair: null,
+    reviewedHead: null,
     notePosition: 1,
     author: null,
     at: new Date('2026-12-02T11:53:56.000Z'),

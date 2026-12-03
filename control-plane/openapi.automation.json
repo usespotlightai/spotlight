@@ -1627,6 +1627,124 @@
         ]
       }
     },
+    "/teams/{teamId}/replay-checks/{checkId}/stop": {
+      "post": {
+        "description": "Also stops the baseline replay the check started for itself, unless another running check measures against it. Replays a check reuses from a search are not stopped; stop that search instead. A stopped check can still read failed once a baseline it shares finishes, when the runs it got regressed past the threshold.",
+        "operationId": "stopReplayCheck",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "checkId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The check after the stop, as a read returns it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayCheckResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A caller who may read the team but not plan",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team, station or check for this caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The check has already ended, waits only for judging or for a baseline other running checks share, or runs only on a search’s replays",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stop a running replay check: its queued replay runs are dropped, its runs in flight are cancelled, and it ends undecided because it was stopped",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
     "/teams/{teamId}/replayed-candidates": {
       "get": {
         "description": "Candidates show when their search started in the period; pull-request checks are left out, and the live config shows only as each set’s baseline. A candidate’s success rate is its search score: its replay’s, scored by its own checks and judge on past tasks, not how live runs went. Each set’s health and baseline ignore the period. It covers the newest 500 replays of the period.",
@@ -1736,6 +1854,205 @@
           }
         ],
         "summary": "The station configs the team replayed over past tasks in the period, by station and replay set, each beside its set’s baseline, the live config replayed",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
+    "/teams/{teamId}/searches": {
+      "get": {
+        "operationId": "listRunningSearches",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunningSearchesResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team or search for this caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the team’s station searches that are still running, whoever or whatever started them, with how far their replays got",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
+    "/teams/{teamId}/searches/{searchId}/stop": {
+      "post": {
+        "operationId": "stopSearch",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "searchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The search stopped; it reads as stopped, with stop reason requested"
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A caller who may read the team but not plan",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team or search for this caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The search has already ended",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stop a running station search, whether a person or a schedule started it: it proposes nothing more, its queued replay runs are dropped and its runs in flight are cancelled",
         "tags": [
           "replays"
         ]
@@ -2356,7 +2673,7 @@
         "properties": {
           "spend": {
             "nullable": true,
-            "description": "What the stations’ runs and the Agent chats’ runs cost together, as on the Cost tab; none where nothing was priced or prices came in more than one currency",
+            "description": "Everything the team’s runs cost, as on the Cost tab: its stations’ and Agent chats’ runs, and the runs Spotlight ran for it, such as change stacks, judging, replays and searches; none where nothing was priced or prices came in more than one currency",
             "type": "object",
             "allOf": [
               {
@@ -2367,7 +2684,7 @@
           "unpriced": {
             "type": "number",
             "example": 1,
-            "description": "Runs, of stations or Agent chats, that ran with no price"
+            "description": "Runs that ran with no price"
           },
           "mixedCurrencies": {
             "type": "boolean",
@@ -2402,7 +2719,7 @@
           },
           "costPerMerge": {
             "nullable": true,
-            "description": "Spend, Agent chats included, over merged pull requests",
+            "description": "All spend over merged pull requests",
             "type": "object",
             "allOf": [
               {
@@ -2657,7 +2974,7 @@
           },
           "spend": {
             "nullable": true,
-            "description": "What the stations’ and the Agent chats’ runs spent that day",
+            "description": "What all the team’s runs spent that day",
             "type": "object",
             "allOf": [
               {
@@ -2704,6 +3021,49 @@
           "merged",
           "mergedTaskIds",
           "changes"
+        ]
+      },
+      "PurposeSliceResponseDto": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "task-runs",
+              "agent-chats",
+              "change-review",
+              "judging",
+              "replays",
+              "searches",
+              "memory",
+              "maintenance",
+              "other"
+            ],
+            "example": "change-review",
+            "description": "What the team paid for: task-runs at stations, agent-chats, change-review aids such as change stacks, judging of runs and changes, replays, replay searches, memory upkeep, maintenance, or other runs"
+          },
+          "amount": {
+            "type": "number",
+            "example": 95.81,
+            "description": "In the spend’s currency"
+          },
+          "share": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.28,
+            "description": "Share of all spend, 0 to 1; none when the spend is zero"
+          },
+          "runs": {
+            "type": "number",
+            "example": 1316,
+            "description": "Priced runs it took"
+          }
+        },
+        "required": [
+          "purpose",
+          "amount",
+          "share",
+          "runs"
         ]
       },
       "SignalReadingResponseDto": {
@@ -2901,6 +3261,13 @@
             "example": false,
             "description": "Whether the period’s prices came in more than one currency"
           },
+          "spendByPurpose": {
+            "description": "The headline spend by what it paid for, the most first; empty where it has none",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurposeSliceResponseDto"
+            }
+          },
           "worthImproving": {
             "description": "Stations with at least three runs whose signals rose against the period before or trail the team, the most signals first. Runs that ended outside their station’s work count for none of them",
             "type": "array",
@@ -2929,6 +3296,7 @@
           "output",
           "outputCurrency",
           "outputMixedCurrencies",
+          "spendByPurpose",
           "worthImproving",
           "leftOut",
           "people"
@@ -3852,7 +4220,7 @@
             "type": "number",
             "nullable": true,
             "example": 0.39,
-            "description": "Share of the spend, 0 to 1; none when the spend is zero"
+            "description": "Share of the run spend, the stations’ and Agent chats’ runs, 0 to 1; none when it is zero"
           },
           "runs": {
             "type": "number",
@@ -4007,13 +4375,30 @@
         "properties": {
           "spend": {
             "nullable": true,
-            "description": "Spend this period, of the stations’ runs and the Agent chats’ runs; none, and every slice empty, where nothing was priced or prices came in more than one currency",
+            "description": "Everything the team’s runs spent this period: its stations’ and Agent chats’ runs, and the runs Spotlight ran for it, such as change stacks, judging, replays and searches; none, and every slice empty, where nothing was priced or prices came in more than one currency",
             "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/MoneyResponseDto"
               }
             ]
+          },
+          "runSpend": {
+            "nullable": true,
+            "description": "The part of spend the stations’ and Agent chats’ runs made, which the harness, model, station and repository slices and the flow split",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          },
+          "byPurpose": {
+            "description": "Spend by what it paid for, the most first; adds up to spend",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurposeSliceResponseDto"
+            }
           },
           "meteredSpend": {
             "nullable": true,
@@ -4028,7 +4413,7 @@
           "unpriced": {
             "type": "number",
             "example": 1,
-            "description": "Runs, of stations or Agent chats, that ran with no price"
+            "description": "Runs that ran with no price"
           },
           "mixedCurrencies": {
             "type": "boolean",
@@ -4091,6 +4476,8 @@
         },
         "required": [
           "spend",
+          "runSpend",
+          "byPurpose",
           "meteredSpend",
           "unpriced",
           "mixedCurrencies",
@@ -4115,7 +4502,7 @@
           },
           "spendChange": {
             "nullable": true,
-            "description": "Spend, Agent chats too, against the period before, where both periods were priced in one currency",
+            "description": "All spend against the period before, where both periods were priced in one currency",
             "type": "object",
             "allOf": [
               {
@@ -7622,6 +8009,28 @@
           "ms"
         ]
       },
+      "ReplayProgressResponseDto": {
+        "type": "object",
+        "properties": {
+          "runsPlanned": {
+            "type": "number",
+            "description": "Replay runs planned, repeats included"
+          },
+          "runsEnded": {
+            "type": "number",
+            "description": "Planned runs that ended, ran or not, including skipped ones"
+          },
+          "runsInFlight": {
+            "type": "number",
+            "description": "Runs on a runner now"
+          }
+        },
+        "required": [
+          "runsPlanned",
+          "runsEnded",
+          "runsInFlight"
+        ]
+      },
       "SkippedHookResponseDto": {
         "type": "object",
         "properties": {
@@ -7700,10 +8109,11 @@
               "search-ended",
               "stale",
               "check-failed",
+              "requested",
               null
             ],
             "nullable": true,
-            "description": "Why this side’s replay stopped: superseded by a later check of the same pull request, insufficient credits for the judge model, the search that ran it ended, or the live config moved on so it went stale"
+            "description": "Why this side’s replay stopped: superseded by a later check of the same pull request, insufficient credits for the judge model, the search that ran it ended, the live config moved on so it went stale, its check failed, or someone asked to stop it (requested)"
           },
           "usage": {
             "nullable": true,
@@ -7711,6 +8121,16 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/RunUsageResponseDto"
+              }
+            ]
+          },
+          "progress": {
+            "nullable": true,
+            "description": "How far this side’s own replay got; null when it has none of its own",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplayProgressResponseDto"
               }
             ]
           },
@@ -7733,6 +8153,7 @@
           "spent",
           "stoppedBecause",
           "usage",
+          "progress",
           "skippedHooks"
         ]
       },
@@ -9286,6 +9707,85 @@
           "period",
           "truncated",
           "stations"
+        ]
+      },
+      "RunningSearchResponseDto": {
+        "type": "object",
+        "properties": {
+          "searchId": {
+            "type": "string"
+          },
+          "lineId": {
+            "type": "string"
+          },
+          "stationId": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "seeding",
+              "searching",
+              "holding-out"
+            ]
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "schedule",
+              "alert",
+              "request"
+            ],
+            "description": "What started it: a schedule, an alert, or a person’s request"
+          },
+          "objective": {
+            "type": "string",
+            "enum": [
+              "success",
+              "cost"
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "example": "2026-09-30T08:00:00.000Z"
+          },
+          "progress": {
+            "description": "How far all its replays got so far",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplayProgressResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "searchId",
+          "lineId",
+          "stationId",
+          "state",
+          "trigger",
+          "objective",
+          "startedAt",
+          "progress"
+        ]
+      },
+      "RunningSearchesResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunningSearchResponseDto"
+            }
+          },
+          "replayRunsAtOnce": {
+            "type": "number",
+            "description": "How many replay runs Spotlight runs at once for the workspace, shared by every replay and search (2)"
+          }
+        },
+        "required": [
+          "items",
+          "replayRunsAtOnce"
         ]
       }
     }

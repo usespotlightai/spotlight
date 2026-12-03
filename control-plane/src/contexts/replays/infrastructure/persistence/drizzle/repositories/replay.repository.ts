@@ -224,6 +224,8 @@ const pairingRow = (pairing: EntryPairing | null): StoredEntryPairing | null =>
           text: each.text,
           ownHunks: [...each.ownHunks],
           theirHunks: [...each.theirHunks],
+          ownSteps: [...each.ownSteps],
+          theirSteps: [...each.theirSteps],
         })),
       })),
     },

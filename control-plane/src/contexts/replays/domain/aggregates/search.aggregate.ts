@@ -7,8 +7,10 @@ import { SearchIterationRequested } from '@replays/domain/events/search-iteratio
 import { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
 import { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
 import { SearchStarted } from '@replays/domain/events/search-started.event';
+import { SearchStopRequested } from '@replays/domain/events/search-stop-requested.event';
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
 import { SearchCandidateNameTakenError } from '@replays/domain/exceptions/search-candidate-name-taken.error';
+import { SearchEndedError } from '@replays/domain/exceptions/search-ended.error';
 import { SearchIterationClosedError } from '@replays/domain/exceptions/search-iteration-closed.error';
 import { SearchNotReflectingError } from '@replays/domain/exceptions/search-not-reflecting.error';
 import { SearchProposalsExhaustedError } from '@replays/domain/exceptions/search-proposals-exhausted.error';
@@ -36,6 +38,7 @@ import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
+import type { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import type {
   SearchBudget,
   SearchCeilingSplit,
@@ -66,6 +69,7 @@ import type { SetSnapshot } from '@replays/domain/value-objects/set-snapshot.vo'
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
@@ -160,6 +164,7 @@ interface State {
   readonly seed: SearchSeed;
   readonly iterations: readonly SearchIteration[];
   readonly stage: SearchStage;
+  readonly asks: readonly SearchAsk[];
   readonly trigger: SearchTrigger;
   readonly startedAt: Date;
   readonly version: number;
@@ -199,16 +204,42 @@ export class Search extends EventRecorder {
     seed: { candidate: SeedCandidate; replayId: ReplayId };
     trigger: SearchTrigger;
     requests: readonly SearchRequest[];
+    asks?: readonly SearchAsk[];
     at: Date;
     by: ChangeActor;
   }): Search {
     const { set, seed } = input;
+    const asks = input.asks ?? [];
 
     set.stillAtItsStation();
 
-    if ((input.trigger === 'request') !== input.requests.length > 0) {
+    if (
+      (input.trigger === 'request') !==
+      input.requests.length + asks.length > 0
+    ) {
       throw new InvalidSearchError(
-        'starts with a requested candidate when, and only when, a person asked for it',
+        'starts with a requested candidate or ask when, and only when, a person asked for it',
+      );
+    }
+    if (asks.length > 0 && input.agent === null) {
+      throw new InvalidSearchError(
+        'takes an ask only with a search agent to answer it',
+      );
+    }
+    if (
+      asks.some((each) => each.from !== (input.requests.length > 0 ? 2 : 1))
+    ) {
+      throw new InvalidSearchError(
+        'starts with asks for its first agent iteration',
+      );
+    }
+    if (
+      [...input.requests, ...asks].some((each, at, all) =>
+        all.slice(0, at).some((other) => other.isNamed(each.name)),
+      )
+    ) {
+      throw new InvalidSearchError(
+        'starts with requested candidates and asks of different names',
       );
     }
     if (!agentFits(input)) {
@@ -249,6 +280,7 @@ export class Search extends EventRecorder {
       },
       iterations: [],
       stage: { kind: 'seeding', requests: [...input.requests] },
+      asks: [...asks],
       trigger: input.trigger,
       startedAt: input.at,
       version: 0,
@@ -293,9 +325,18 @@ export class Search extends EventRecorder {
         'runs without a search agent only to replay one requested iteration',
       );
     }
+    if (state.asks.length > 0 && state.agent === null) {
+      throw new InconsistentStateError(
+        'search',
+        'takes an ask only with a search agent to answer it',
+      );
+    }
     if (
       state.trigger === 'request' &&
-      requestsOf(state.stage).length + droppedOf(state.stage).length === 0 &&
+      requestsOf(state.stage).length +
+        droppedOf(state.stage).length +
+        state.asks.length ===
+        0 &&
       !state.iterations.some((each) =>
         each.proposals.some((proposal) => proposal.requestedBy !== null),
       )
@@ -306,7 +347,11 @@ export class Search extends EventRecorder {
       );
     }
 
-    return new Search({ ...state, iterations: [...state.iterations] });
+    return new Search({
+      ...state,
+      iterations: [...state.iterations],
+      asks: [...state.asks],
+    });
   }
 
   get id(): SearchId {
@@ -384,6 +429,36 @@ export class Search extends EventRecorder {
     return droppedOf(this.state.stage);
   }
 
+  get asks(): readonly SearchAsk[] {
+    return this.state.asks;
+  }
+
+  askedAs(requester: UserId, name: CandidateName): SearchAsk | null {
+    return (
+      this.state.asks.find(
+        (each) => each.requestedBy.equals(requester) && each.isNamed(name),
+      ) ?? null
+    );
+  }
+
+  briefed(ask: SearchAsk): boolean {
+    return this.agentIterationsFor(ask).some(
+      (each) => each.current === 'running' || each.current === 'ended',
+    );
+  }
+
+  agentProposedFor(ask: SearchAsk): boolean {
+    return this.agentIterationsFor(ask).some((each) =>
+      each.proposals.some((proposal) => proposal.requestedBy === null),
+    );
+  }
+
+  private agentIterationsFor(ask: SearchAsk): readonly SearchIteration[] {
+    return this.state.iterations.filter(
+      (each) => each.number >= ask.from && each.kind === 'propose',
+    );
+  }
+
   get requesters(): readonly UserId[] {
     return this.requested
       .map((each) => each.requestedBy)
@@ -423,12 +498,17 @@ export class Search extends EventRecorder {
   }
 
   holdsRequest(candidateId: CandidateId): boolean {
-    return this.requested.some((each) => each.candidateId.equals(candidateId));
+    return (
+      this.requested.some((each) => each.candidateId.equals(candidateId)) ||
+      this.state.asks.some((each) => each.id.equals(candidateId))
+    );
   }
 
   get openingRequest(): CandidateId | null {
     return this.state.trigger === 'request'
-      ? (this.requested[0]?.candidateId ?? null)
+      ? (firstOf(this.requested)?.candidateId ??
+          firstOf(this.state.asks)?.id ??
+          null)
       : null;
   }
 
@@ -447,6 +527,24 @@ export class Search extends EventRecorder {
       this.requests.length < this.state.budget.perIteration &&
       (this.hasRequests || this.affordsIteration)
     );
+  }
+
+  get takesAsks(): boolean {
+    return (
+      (this.state.stage.kind === 'seeding' ||
+        this.state.stage.kind === 'searching') &&
+      this.state.agent !== null &&
+      this.askIteration <= this.state.budget.iterations &&
+      this.affordsIteration
+    );
+  }
+
+  get askIteration(): number {
+    const next = this.state.iterations.length + 1;
+
+    return this.hasRequests && !this.lastIteration?.awaitsRequests
+      ? next + 1
+      : next;
   }
 
   get heldOut(): readonly HeldOutReplay[] {
@@ -608,13 +706,71 @@ export class Search extends EventRecorder {
       .map((each) => each.replayId);
   }
 
+  private comparedCeiling(searched: SearchProposal | null): Money {
+    if (!searched) {
+      return this.ceilingSplit.heldOutReplay;
+    }
+
+    return searched.requestedBy
+      ? this.requestedCeiling
+      : this.ceilingSplit.searchReplay;
+  }
+
+  private get seedCapped(): boolean {
+    return this.state.seed.replay.end === 'ceiling-reached';
+  }
+
+  private get leavesRoomForRequests(): boolean {
+    return !this.spent
+      .plus(this.ceilingSplit.heldOutReserve)
+      .meets(this.state.budget.ceiling);
+  }
+
+  // A requested candidate may spend what the seed left, beside the held-out reserve, shared with the other requested ones still to run.
+  private get requestedCeiling(): Money {
+    const ceilings = this.ceilingSplit;
+    const waiting = this.proposals.filter(
+      (each) => each.requestedBy !== null && !each.replay.hasEnded,
+    ).length;
+    const left = this.spent
+      .plus(ceilings.heldOutReserve)
+      .leftUnder(this.state.budget.ceiling)
+      .scaled(1, Math.max(1, waiting));
+
+    if (this.seedCapped || ceilings.searchReplay.isWithin(left)) {
+      return left;
+    }
+
+    return ceilings.searchReplay;
+  }
+
+  // Once the seed stopped at its ceiling, a candidate replays only the runs the seed replayed, so each one has a pair.
+  private comparableRuns(
+    runs: readonly RunId[],
+    seedRan: readonly RunId[] | null,
+  ): readonly RunId[] {
+    if (!this.seedCapped || !seedRan) {
+      return runs;
+    }
+
+    const paired = runs.filter((run) =>
+      seedRan.some((each) => each.equals(run)),
+    );
+
+    return paired.length > 0 ? paired : runs;
+  }
+
   get replaysAwaitingStart(): readonly ReplayId[] {
     return this.replays
       .filter((each) => each.awaitsStart)
       .map((each) => each.replayId);
   }
 
-  plannedReplay(replayId: ReplayId): SearchReplayTerms | null {
+  // seedRan: the runs the seed replayed, which matter once it stopped at its ceiling.
+  plannedReplay(
+    replayId: ReplayId,
+    seedRan: readonly RunId[] | null,
+  ): SearchReplayTerms | null {
     const { seed, split, budget, calibrates } = this.state;
     const ceilings = this.ceilingSplit;
 
@@ -642,10 +798,13 @@ export class Search extends EventRecorder {
           candidateId: compared.candidateId,
           baseline: false,
           calibration: false,
-          ceiling: searched ? ceilings.searchReplay : ceilings.heldOutReplay,
+          ceiling: this.comparedCeiling(searched ?? null),
           unpricedRate: ceilings.perRun,
           repeats: budget.repeats,
-          runSubset: searched ? split.searchedRuns : split.heldOutRuns,
+          runSubset: this.comparableRuns(
+            searched ? split.searchedRuns : split.heldOutRuns,
+            seedRan,
+          ),
           pairwiseReferenceId: seed.replay.replayId,
         }
       : null;
@@ -654,10 +813,7 @@ export class Search extends EventRecorder {
   acceptProposal(run: RunId, proposal: AcceptedProposal): Search {
     const iteration = this.proposingIn(run);
 
-    if (
-      this.proposals.some((each) => each.isNamed(proposal.name)) ||
-      this.requests.some((each) => each.isNamed(proposal.name))
-    ) {
+    if (this.names(proposal.name)) {
       throw new SearchCandidateNameTakenError(proposal.name.value);
     }
 
@@ -683,16 +839,32 @@ export class Search extends EventRecorder {
     ) {
       throw new SearchTakesNoRequestsError(this.id.value);
     }
-    if (
-      this.proposals.some((each) => each.isNamed(request.name)) ||
-      this.requests.some((each) => each.isNamed(request.name))
-    ) {
+    if (this.names(request.name)) {
       throw new SearchCandidateNameTakenError(request.name.value);
     }
 
     return this.with({
       stage: { ...stage, requests: [...stage.requests, request] },
     });
+  }
+
+  ask(ask: SearchAsk): Search {
+    if (!this.takesAsks || ask.from !== this.askIteration) {
+      throw new SearchTakesNoRequestsError(this.id.value);
+    }
+    if (this.names(ask.name)) {
+      throw new SearchCandidateNameTakenError(ask.name.value);
+    }
+
+    return this.with({ asks: [...this.state.asks, ask] });
+  }
+
+  private names(name: CandidateName): boolean {
+    return (
+      this.proposals.some((each) => each.isNamed(name)) ||
+      this.requests.some((each) => each.isNamed(name)) ||
+      this.state.asks.some((each) => each.isNamed(name))
+    );
   }
 
   requestsTaken(
@@ -825,6 +997,15 @@ export class Search extends EventRecorder {
         return noted.cutShort('seed-unjudged', at);
       }
       if (end === 'finished') {
+        return noted.searchingAt(at, runIds);
+      }
+
+      if (
+        end === 'ceiling-reached' &&
+        noted.hasRequests &&
+        noted.leavesRoomForRequests &&
+        !judgedNone
+      ) {
         return noted.searchingAt(at, runIds);
       }
 
@@ -963,6 +1144,36 @@ export class Search extends EventRecorder {
 
   turnOff(at: Date): Search {
     return this.isActive ? this.cutShort('turned-off', at) : this;
+  }
+
+  stop(at: Date, by: ChangeActor): Search {
+    if (!this.isActive) {
+      throw new SearchEndedError(this.id.value);
+    }
+
+    const stopped = this.cutShort('requested', at);
+
+    stopped.record(
+      new SearchStopRequested(
+        this.id,
+        this.teamId,
+        ConfigurationChange.updated(this.whatChanged, by),
+      ),
+    );
+
+    return stopped;
+  }
+
+  // The candidates and asks of these names are no longer wanted. A search started only for them stops; one that searches for more goes on.
+  withdrawn(names: readonly string[], at: Date, by: ChangeActor): Search {
+    const asked = [...this.requested, ...this.state.asks];
+
+    return this.isActive &&
+      this.state.trigger === 'request' &&
+      asked.length > 0 &&
+      asked.every((each) => names.includes(each.name.value))
+      ? this.stop(at, by)
+      : this;
   }
 
   picked(pick: SearchPick): Search {

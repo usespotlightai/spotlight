@@ -15,6 +15,8 @@ export interface PullRequestStatusDto {
   readonly closedAt: Date | null;
   readonly gitHubId: number | null;
   readonly mergeCommit: string | null;
+  // The commit at the head of the pull request.
+  readonly head: string | null;
 }
 
 export interface PullRequestMergeabilityDto {

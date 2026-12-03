@@ -1,10 +1,18 @@
 import type { PatternState } from '@maintenance/domain/lifecycles/pattern.lifecycle';
 import type { RateVerdict } from '@maintenance/domain/services/correction-rate';
 import type { FilingBlock } from '@maintenance/domain/services/filing-block';
+import type {
+  FixProofConclusion,
+  FixProofKind,
+} from '@maintenance/domain/services/fix-proof';
 import type { MaintenanceMeasures } from '@maintenance/domain/services/maintenance-measures';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
+import type { CorrectionUncheckable } from '@maintenance/domain/value-objects/correction-uncheckable';
 import type { CheckOutcome } from '@maintenance/domain/value-objects/history-check';
-import type { PatternRouteKind } from '@maintenance/domain/value-objects/pattern-route';
+import type {
+  PatternFilingKind,
+  PatternRouteKind,
+} from '@maintenance/domain/value-objects/pattern-route';
 import type { PatternType } from '@maintenance/domain/value-objects/pattern-type';
 import type { ConfigFixPartKind } from '@maintenance/domain/value-objects/run-config';
 import type { UsageDetector } from '@maintenance/domain/value-objects/usage-detector';
@@ -21,6 +29,7 @@ export interface PatternRouteDto {
   readonly taskId: string | null;
   readonly memoryId: string | null;
   readonly upkeepId: string | null;
+  readonly by: string | null;
 }
 
 export interface HistoryCheckDto {
@@ -78,6 +87,17 @@ export interface PatternMatchDto {
   readonly state: PatternState;
 }
 
+// Spotlight's verdict on the head of an open pull request of the fix, in the words of the check it posts there.
+export interface FixProofDto {
+  readonly pullRequest: string;
+  readonly head: string;
+  readonly kind: FixProofKind;
+  readonly conclusion: FixProofConclusion;
+  readonly title: string;
+  readonly summary: string;
+  readonly at: string;
+}
+
 interface PatternBaseDto {
   readonly id: string;
   readonly lineId: string;
@@ -96,9 +116,10 @@ interface PatternBaseDto {
   readonly searchEnd: PatternSearchEndDto | null;
   readonly configFix: PatternConfigFixDto | null;
   readonly fixRevert: PatternFixRevertDto | null;
+  readonly fixProofs: readonly FixProofDto[];
   readonly dismissedUntil: string | null;
   readonly route: PatternRouteDto | null;
-  readonly filesTo: PatternRouteKind;
+  readonly filesTo: PatternFilingKind;
 }
 
 export interface CorrectionThresholdDto {
@@ -107,11 +128,18 @@ export interface CorrectionThresholdDto {
   readonly withinDays: number;
 }
 
+export interface AddressedCorrectionsDto {
+  readonly corrections: number;
+  readonly pullRequest: string;
+  readonly tasksSince: number;
+}
+
 export interface PatternFromCorrectionsDto extends PatternBaseDto {
   readonly source: 'corrections';
   readonly threshold: CorrectionThresholdDto;
   readonly historyCheck: HistoryCheckDto | null;
   readonly fix: RateChangeDto | null;
+  readonly addressed: AddressedCorrectionsDto | null;
 }
 
 export interface UsageSettlingByRunsDto {
@@ -160,6 +188,7 @@ export interface PatternFromCorrectionsDetailDto {
   readonly source: 'corrections';
   readonly pattern: PatternFromCorrectionsDto;
   readonly filingBlock: FilingBlock | null;
+  readonly configChangedAt: string | null;
   readonly corrections: readonly CorrectionDto[];
 }
 
@@ -167,6 +196,7 @@ export interface PatternFromUsageDetailDto {
   readonly source: 'usage';
   readonly pattern: PatternFromUsageDto;
   readonly filingBlock: FilingBlock | null;
+  readonly configChangedAt: string | null;
 }
 
 export type PatternDetailDto =
@@ -199,6 +229,7 @@ export interface PatternTaskDraftDto {
   readonly description: string;
   readonly stationId: string | null;
   readonly stations: readonly { readonly id: string; readonly name: string }[];
+  readonly addressed: AddressedCorrectionsDto | null;
 }
 
 export interface CheckCorrectionDto {
@@ -210,6 +241,7 @@ export interface CheckCorrectionDto {
   readonly lines: { readonly start: number; readonly end: number } | null;
   readonly before: string | null;
   readonly after: string | null;
+  readonly uncheckable: CorrectionUncheckable | null;
 }
 
 export interface CheckCorrectionsDto {

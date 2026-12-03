@@ -15219,7 +15219,7 @@
     },
     "/teams/{teamId}/tasks/{taskId}/messages": {
       "post": {
-        "description": "For a task with no run at its station, for example because its agent could not start. The message joins the trail at the task’s station. It answers or drives as a message to a run there does, but it never puts the task on hold, and Spotlight tries to start the station’s agent again. When it still cannot, the message stays and runNotStarted says why.",
+        "description": "For a task with no run at its station, for example because its agent could not start, or whose run waits on a person’s answer. The message joins the trail at the task’s station. It answers or drives as a message to a run there does, so a run waiting on an answer takes it up, but it never puts the task on hold, and Spotlight tries to start the station’s agent again. When it still cannot, the message stays and runNotStarted says why.",
         "operationId": "sendTaskMessage",
         "parameters": [
           {
@@ -15272,7 +15272,7 @@
             "description": "No such task for this caller"
           },
           "409": {
-            "description": "The message answers a question that another person is the assignee of"
+            "description": "The message answers a question that another person is the assignee of, or the task’s run waits on a decision, such as an approval, that a message cannot give (type urn:spotlight:problem:run-awaits-decision)"
           }
         },
         "summary": "Send a message to a task at the station it stands at",
@@ -16676,6 +16676,69 @@
           }
         },
         "summary": "Leave a pattern be: it comes back after 90 days, or sooner with twice the corrections or twice its threshold",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
+    "/teams/{teamId}/maintenance/patterns/{patternId}/fixed-in-config": {
+      "post": {
+        "description": "The fix is the first change to the config of the pattern's station since the pattern was last seen, or the config applied by now when the station kept one config all the while it was seen. When the runs cannot tell, the pattern is watched without a config check. Spotlight checks that the station's runs took it, and the pattern settles or opens again as after a merged fix. Only for a pattern about a station config or the code its agents write.",
+        "operationId": "fixPatternInConfig",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "patternId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PatternFromCorrectionsDetailResponseDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PatternFromUsageDetailResponseDto"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "source",
+                    "mapping": {
+                      "corrections": "#/components/schemas/PatternFromCorrectionsDetailResponseDto",
+                      "usage": "#/components/schemas/PatternFromUsageDetailResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such team, line, task or pattern for this caller"
+          },
+          "422": {
+            "description": "The pattern does not wait for the team, or is not about a station config or the code its agents write"
+          }
+        },
+        "summary": "Say a pattern is fixed by a change a person made to the station config by hand: it is watched as a merged fix is",
         "tags": [
           "maintenance"
         ]
@@ -21589,6 +21652,124 @@
         ]
       }
     },
+    "/teams/{teamId}/replay-checks/{checkId}/stop": {
+      "post": {
+        "description": "Also stops the baseline replay the check started for itself, unless another running check measures against it. Replays a check reuses from a search are not stopped; stop that search instead. A stopped check can still read failed once a baseline it shares finishes, when the runs it got regressed past the threshold.",
+        "operationId": "stopReplayCheck",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "checkId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The check after the stop, as a read returns it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayCheckResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A caller who may read the team but not plan",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team, station or check for this caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The check has already ended, waits only for judging or for a baseline other running checks share, or runs only on a search’s replays",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stop a running replay check: its queued replay runs are dropped, its runs in flight are cancelled, and it ends undecided because it was stopped",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
     "/runs/{runId}/search-candidates": {
       "post": {
         "description": "Proposing the same name again from the same run answers with the candidate it proposed. A rejected proposal does not count as one of the iteration’s candidates, but the run may only try so often.",
@@ -21892,6 +22073,205 @@
           }
         ],
         "summary": "The station configs the team replayed over past tasks in the period, by station and replay set, each beside its set’s baseline, the live config replayed",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
+    "/teams/{teamId}/searches": {
+      "get": {
+        "operationId": "listRunningSearches",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunningSearchesResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team or search for this caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the team’s station searches that are still running, whoever or whatever started them, with how far their replays got",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
+    "/teams/{teamId}/searches/{searchId}/stop": {
+      "post": {
+        "operationId": "stopSearch",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "searchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The search stopped; it reads as stopped, with stop reason requested"
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A caller who may read the team but not plan",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team or search for this caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The search has already ended",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stop a running station search, whether a person or a schedule started it: it proposes nothing more, its queued replay runs are dropped and its runs in flight are cancelled",
         "tags": [
           "replays"
         ]
@@ -25669,8 +26049,8 @@
           "referenceQuestion": {
             "type": "string",
             "nullable": true,
-            "example": "Does the candidate’s change do what the accepted change did?",
-            "description": "The question the judge asks of every replay of the station, before its claims. Null for a backlog or the completed station."
+            "example": "Does the candidate’s change do what the accepted change did? Where the accepted run changed no file: does the candidate’s note come to what the accepted run’s note came to, and hand the task to the same place?",
+            "description": "The question the judge asks of every replay of the station, before its claims: of the change, or, where the run people accepted changed no file, of the note it handed the task over with. Null for a backlog or the completed station."
           },
           "alerts": {
             "description": "When a measure of the station’s runs worsens enough to warn about, in the order they were written",
@@ -34354,6 +34734,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"
@@ -34742,6 +35123,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"
@@ -35079,6 +35461,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"
@@ -35466,6 +35849,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"
@@ -36986,6 +37370,78 @@
           "fixNumber"
         ]
       },
+      "FixProofKind": {
+        "type": "string",
+        "enum": [
+          "proved",
+          "missed",
+          "too-wide",
+          "not-checked",
+          "nothing-checkable",
+          "after-config-apply",
+          "after-settling"
+        ],
+        "description": "proved: a History check on the head caught a correction and missed none. missed, too-wide: it ran on the head and does not tell the mistake apart. not-checked: no History check ran on the head. nothing-checkable: it could check no correction. after-config-apply, after-settling: a usage pattern, shown by its detector after the merge"
+      },
+      "FixProofConclusion": {
+        "type": "string",
+        "enum": [
+          "success",
+          "failure",
+          "neutral"
+        ],
+        "description": "How the check on GitHub shows it"
+      },
+      "FixProofResponseDto": {
+        "type": "object",
+        "properties": {
+          "pullRequest": {
+            "type": "string",
+            "example": "https://github.com/acme/api/pull/7"
+          },
+          "head": {
+            "type": "string",
+            "example": "3f9c2a1b7d4e5f60718293a4b5c6d7e8f9012345",
+            "description": "The head commit the verdict is about"
+          },
+          "kind": {
+            "description": "proved: a History check on the head caught a correction and missed none. missed, too-wide: it ran on the head and does not tell the mistake apart. not-checked: no History check ran on the head. nothing-checkable: it could check no correction. after-config-apply, after-settling: a usage pattern, shown by its detector after the merge",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FixProofKind"
+              }
+            ]
+          },
+          "conclusion": {
+            "description": "How the check on GitHub shows it",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FixProofConclusion"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "example": "No History check ran on this commit"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "example": "2026-12-02T10:23:16.000Z"
+          }
+        },
+        "required": [
+          "pullRequest",
+          "head",
+          "kind",
+          "conclusion",
+          "title",
+          "summary",
+          "at"
+        ]
+      },
       "PatternRouteKind": {
         "type": "string",
         "enum": [
@@ -36993,15 +37449,16 @@
           "search",
           "memory",
           "team",
-          "memory-change"
+          "memory-change",
+          "config"
         ],
-        "description": "task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about"
+        "description": "task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about, config once a person changed the station config by hand to fix it"
       },
       "PatternRouteResponseDto": {
         "type": "object",
         "properties": {
           "kind": {
-            "description": "task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about",
+            "description": "task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about, config once a person changed the station config by hand to fix it",
             "allOf": [
               {
                 "$ref": "#/components/schemas/PatternRouteKind"
@@ -37023,14 +37480,32 @@
             "nullable": true,
             "example": "upkeep_1",
             "description": "The memory review the change waits in"
+          },
+          "by": {
+            "type": "string",
+            "nullable": true,
+            "example": "user_1",
+            "description": "The person who changed the station config by hand"
           }
         },
         "required": [
           "kind",
           "taskId",
           "memoryId",
-          "upkeepId"
+          "upkeepId",
+          "by"
         ]
+      },
+      "PatternFilingKind": {
+        "type": "string",
+        "enum": [
+          "task",
+          "search",
+          "memory",
+          "team",
+          "memory-change"
+        ],
+        "description": "Where filing it sends the fix"
       },
       "HistoryCheckResponseDto": {
         "type": "object",
@@ -37134,6 +37609,31 @@
           "withinDays"
         ]
       },
+      "AddressedCorrectionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "corrections": {
+            "type": "number",
+            "example": 1,
+            "description": "The corrections of the pattern, all on one task"
+          },
+          "pullRequest": {
+            "type": "string",
+            "example": "https://github.com/acme/api/pull/135",
+            "description": "The pull request of the corrected task that merged after its corrections"
+          },
+          "tasksSince": {
+            "type": "number",
+            "example": 5,
+            "description": "The other tasks that merged at the pattern’s stations after that pull request. No one corrected the same mistake on them"
+          }
+        },
+        "required": [
+          "corrections",
+          "pullRequest",
+          "tasksSince"
+        ]
+      },
       "PatternFromCorrectionsResponseDto": {
         "type": "object",
         "properties": {
@@ -37234,6 +37734,13 @@
               }
             ]
           },
+          "fixProofs": {
+            "description": "Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FixProofResponseDto"
+            }
+          },
           "dismissedUntil": {
             "type": "string",
             "nullable": true
@@ -37252,7 +37759,7 @@
             "description": "Where filing it sends the fix",
             "allOf": [
               {
-                "$ref": "#/components/schemas/PatternRouteKind"
+                "$ref": "#/components/schemas/PatternFilingKind"
               }
             ]
           },
@@ -37289,6 +37796,16 @@
                 "$ref": "#/components/schemas/CorrectionThresholdResponseDto"
               }
             ]
+          },
+          "addressed": {
+            "nullable": true,
+            "description": "Set while the pattern proposes filing, all its corrections are on one task, a pull request of that task merged after them, and enough other tasks merged at its stations since with no new correction. The merged change possibly removed the cause: check it before filing",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AddressedCorrectionsResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -37309,13 +37826,15 @@
           "searchEnd",
           "configFix",
           "fixRevert",
+          "fixProofs",
           "dismissedUntil",
           "route",
           "filesTo",
           "source",
           "historyCheck",
           "fix",
-          "threshold"
+          "threshold",
+          "addressed"
         ]
       },
       "CorrectionSource": {
@@ -37444,6 +37963,12 @@
             "example": "slots-full",
             "description": "What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
           },
+          "configChangedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the config of the pattern's station first changed since the pattern was last seen, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change"
+          },
           "corrections": {
             "type": "array",
             "items": {
@@ -37455,6 +37980,7 @@
           "source",
           "pattern",
           "filingBlock",
+          "configChangedAt",
           "corrections"
         ]
       },
@@ -37746,6 +38272,13 @@
               }
             ]
           },
+          "fixProofs": {
+            "description": "Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FixProofResponseDto"
+            }
+          },
           "dismissedUntil": {
             "type": "string",
             "nullable": true
@@ -37764,7 +38297,7 @@
             "description": "Where filing it sends the fix",
             "allOf": [
               {
-                "$ref": "#/components/schemas/PatternRouteKind"
+                "$ref": "#/components/schemas/PatternFilingKind"
               }
             ]
           },
@@ -37821,6 +38354,7 @@
           "searchEnd",
           "configFix",
           "fixRevert",
+          "fixProofs",
           "dismissedUntil",
           "route",
           "filesTo",
@@ -37855,12 +38389,19 @@
             "nullable": true,
             "example": "slots-full",
             "description": "What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
+          },
+          "configChangedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the config of the pattern's station first changed since the pattern was last seen, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change"
           }
         },
         "required": [
           "source",
           "pattern",
-          "filingBlock"
+          "filingBlock",
+          "configChangedAt"
         ]
       },
       "MaintenanceMeasuresResponseDto": {
@@ -38089,13 +38630,24 @@
             "items": {
               "$ref": "#/components/schemas/PatternTaskStationResponseDto"
             }
+          },
+          "addressed": {
+            "nullable": true,
+            "description": "Set when the pull request of the corrected task possibly removed the cause, as on the pattern",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AddressedCorrectionsResponseDto"
+              }
+            ]
           }
         },
         "required": [
           "title",
           "description",
           "stationId",
-          "stations"
+          "stations",
+          "addressed"
         ]
       },
       "FilePatternRequestDto": {
@@ -38154,6 +38706,16 @@
           "end"
         ]
       },
+      "CorrectionUncheckable": {
+        "type": "string",
+        "enum": [
+          "message",
+          "revert",
+          "awaiting-agent-push",
+          "unknown-reviewed-commit"
+        ],
+        "description": "Why a history check cannot check the correction, or null when it has a commit pair"
+      },
       "CheckCorrectionResponseDto": {
         "type": "object",
         "properties": {
@@ -38197,6 +38759,15 @@
           "after": {
             "type": "string",
             "nullable": true
+          },
+          "uncheckable": {
+            "nullable": true,
+            "description": "Why a history check cannot check the correction, or null when it has a commit pair",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrectionUncheckable"
+              }
+            ]
           }
         },
         "required": [
@@ -38207,7 +38778,8 @@
           "path",
           "lines",
           "before",
-          "after"
+          "after",
+          "uncheckable"
         ]
       },
       "CheckCorrectionsResponseDto": {
@@ -38285,6 +38857,23 @@
           "pathsOmitted"
         ]
       },
+      "CheckedCommitRequestDto": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string",
+            "example": "acme/api"
+          },
+          "commit": {
+            "type": "string",
+            "example": "3f9c2a1b7d4e"
+          }
+        },
+        "required": [
+          "repository",
+          "commit"
+        ]
+      },
       "HistoryCheckRequestDto": {
         "type": "object",
         "properties": {
@@ -38296,6 +38885,14 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CheckedCorrectionRequestDto"
+            }
+          },
+          "commits": {
+            "maxItems": 20,
+            "description": "The commit the check ran on in each repository whose clone had nothing uncommitted. Spotlight shows the check on a pull request only while one of these is its head.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckedCommitRequestDto"
             }
           }
         },
@@ -40822,7 +41419,7 @@
         "properties": {
           "spend": {
             "nullable": true,
-            "description": "What the stations’ runs and the Agent chats’ runs cost together, as on the Cost tab; none where nothing was priced or prices came in more than one currency",
+            "description": "Everything the team’s runs cost, as on the Cost tab: its stations’ and Agent chats’ runs, and the runs Spotlight ran for it, such as change stacks, judging, replays and searches; none where nothing was priced or prices came in more than one currency",
             "type": "object",
             "allOf": [
               {
@@ -40833,7 +41430,7 @@
           "unpriced": {
             "type": "number",
             "example": 1,
-            "description": "Runs, of stations or Agent chats, that ran with no price"
+            "description": "Runs that ran with no price"
           },
           "mixedCurrencies": {
             "type": "boolean",
@@ -40868,7 +41465,7 @@
           },
           "costPerMerge": {
             "nullable": true,
-            "description": "Spend, Agent chats included, over merged pull requests",
+            "description": "All spend over merged pull requests",
             "type": "object",
             "allOf": [
               {
@@ -41123,7 +41720,7 @@
           },
           "spend": {
             "nullable": true,
-            "description": "What the stations’ and the Agent chats’ runs spent that day",
+            "description": "What all the team’s runs spent that day",
             "type": "object",
             "allOf": [
               {
@@ -41170,6 +41767,49 @@
           "merged",
           "mergedTaskIds",
           "changes"
+        ]
+      },
+      "PurposeSliceResponseDto": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "task-runs",
+              "agent-chats",
+              "change-review",
+              "judging",
+              "replays",
+              "searches",
+              "memory",
+              "maintenance",
+              "other"
+            ],
+            "example": "change-review",
+            "description": "What the team paid for: task-runs at stations, agent-chats, change-review aids such as change stacks, judging of runs and changes, replays, replay searches, memory upkeep, maintenance, or other runs"
+          },
+          "amount": {
+            "type": "number",
+            "example": 95.81,
+            "description": "In the spend’s currency"
+          },
+          "share": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.28,
+            "description": "Share of all spend, 0 to 1; none when the spend is zero"
+          },
+          "runs": {
+            "type": "number",
+            "example": 1316,
+            "description": "Priced runs it took"
+          }
+        },
+        "required": [
+          "purpose",
+          "amount",
+          "share",
+          "runs"
         ]
       },
       "SignalReadingResponseDto": {
@@ -41367,6 +42007,13 @@
             "example": false,
             "description": "Whether the period’s prices came in more than one currency"
           },
+          "spendByPurpose": {
+            "description": "The headline spend by what it paid for, the most first; empty where it has none",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurposeSliceResponseDto"
+            }
+          },
           "worthImproving": {
             "description": "Stations with at least three runs whose signals rose against the period before or trail the team, the most signals first. Runs that ended outside their station’s work count for none of them",
             "type": "array",
@@ -41395,6 +42042,7 @@
           "output",
           "outputCurrency",
           "outputMixedCurrencies",
+          "spendByPurpose",
           "worthImproving",
           "leftOut",
           "people"
@@ -42318,7 +42966,7 @@
             "type": "number",
             "nullable": true,
             "example": 0.39,
-            "description": "Share of the spend, 0 to 1; none when the spend is zero"
+            "description": "Share of the run spend, the stations’ and Agent chats’ runs, 0 to 1; none when it is zero"
           },
           "runs": {
             "type": "number",
@@ -42473,13 +43121,30 @@
         "properties": {
           "spend": {
             "nullable": true,
-            "description": "Spend this period, of the stations’ runs and the Agent chats’ runs; none, and every slice empty, where nothing was priced or prices came in more than one currency",
+            "description": "Everything the team’s runs spent this period: its stations’ and Agent chats’ runs, and the runs Spotlight ran for it, such as change stacks, judging, replays and searches; none, and every slice empty, where nothing was priced or prices came in more than one currency",
             "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/MoneyResponseDto"
               }
             ]
+          },
+          "runSpend": {
+            "nullable": true,
+            "description": "The part of spend the stations’ and Agent chats’ runs made, which the harness, model, station and repository slices and the flow split",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          },
+          "byPurpose": {
+            "description": "Spend by what it paid for, the most first; adds up to spend",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurposeSliceResponseDto"
+            }
           },
           "meteredSpend": {
             "nullable": true,
@@ -42494,7 +43159,7 @@
           "unpriced": {
             "type": "number",
             "example": 1,
-            "description": "Runs, of stations or Agent chats, that ran with no price"
+            "description": "Runs that ran with no price"
           },
           "mixedCurrencies": {
             "type": "boolean",
@@ -42557,6 +43222,8 @@
         },
         "required": [
           "spend",
+          "runSpend",
+          "byPurpose",
           "meteredSpend",
           "unpriced",
           "mixedCurrencies",
@@ -42581,7 +43248,7 @@
           },
           "spendChange": {
             "nullable": true,
-            "description": "Spend, Agent chats too, against the period before, where both periods were priced in one currency",
+            "description": "All spend against the period before, where both periods were priced in one currency",
             "type": "object",
             "allOf": [
               {
@@ -46484,6 +47151,28 @@
           "ms"
         ]
       },
+      "ReplayProgressResponseDto": {
+        "type": "object",
+        "properties": {
+          "runsPlanned": {
+            "type": "number",
+            "description": "Replay runs planned, repeats included"
+          },
+          "runsEnded": {
+            "type": "number",
+            "description": "Planned runs that ended, ran or not, including skipped ones"
+          },
+          "runsInFlight": {
+            "type": "number",
+            "description": "Runs on a runner now"
+          }
+        },
+        "required": [
+          "runsPlanned",
+          "runsEnded",
+          "runsInFlight"
+        ]
+      },
       "SkippedHookResponseDto": {
         "type": "object",
         "properties": {
@@ -46562,10 +47251,11 @@
               "search-ended",
               "stale",
               "check-failed",
+              "requested",
               null
             ],
             "nullable": true,
-            "description": "Why this side’s replay stopped: superseded by a later check of the same pull request, insufficient credits for the judge model, the search that ran it ended, or the live config moved on so it went stale"
+            "description": "Why this side’s replay stopped: superseded by a later check of the same pull request, insufficient credits for the judge model, the search that ran it ended, the live config moved on so it went stale, its check failed, or someone asked to stop it (requested)"
           },
           "usage": {
             "nullable": true,
@@ -46573,6 +47263,16 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/RunUsageResponseDto"
+              }
+            ]
+          },
+          "progress": {
+            "nullable": true,
+            "description": "How far this side’s own replay got; null when it has none of its own",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplayProgressResponseDto"
               }
             ]
           },
@@ -46595,6 +47295,7 @@
           "spent",
           "stoppedBecause",
           "usage",
+          "progress",
           "skippedHooks"
         ]
       },
@@ -48568,6 +49269,85 @@
           "period",
           "truncated",
           "stations"
+        ]
+      },
+      "RunningSearchResponseDto": {
+        "type": "object",
+        "properties": {
+          "searchId": {
+            "type": "string"
+          },
+          "lineId": {
+            "type": "string"
+          },
+          "stationId": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "seeding",
+              "searching",
+              "holding-out"
+            ]
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "schedule",
+              "alert",
+              "request"
+            ],
+            "description": "What started it: a schedule, an alert, or a person’s request"
+          },
+          "objective": {
+            "type": "string",
+            "enum": [
+              "success",
+              "cost"
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "example": "2026-09-30T08:00:00.000Z"
+          },
+          "progress": {
+            "description": "How far all its replays got so far",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplayProgressResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "searchId",
+          "lineId",
+          "stationId",
+          "state",
+          "trigger",
+          "objective",
+          "startedAt",
+          "progress"
+        ]
+      },
+      "RunningSearchesResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunningSearchResponseDto"
+            }
+          },
+          "replayRunsAtOnce": {
+            "type": "number",
+            "description": "How many replay runs Spotlight runs at once for the workspace, shared by every replay and search (2)"
+          }
+        },
+        "required": [
+          "items",
+          "replayRunsAtOnce"
         ]
       },
       "DiffHunkResponseDto": {
