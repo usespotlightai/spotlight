@@ -1,5 +1,6 @@
 import { AssistSessionOrdered } from '@assist/domain/events/assist-session-ordered.event';
 import { AssistSessionSettled } from '@assist/domain/events/assist-session-settled.event';
+import { AssistSessionSpent } from '@assist/domain/events/assist-session-spent.event';
 import { AssistResultNotAcceptedError } from '@assist/domain/exceptions/assist-result-not-accepted.error';
 import {
   ASSIST_SESSION_LIFECYCLE,
@@ -255,7 +256,22 @@ export class AssistSession extends EventRecorder {
   }
 
   usageRecorded(call: ModelCall): AssistSession {
-    return this.with({ usage: { ...call } });
+    const recorded = this.with({ usage: { ...call } });
+
+    if (call.cost) {
+      recorded.record(
+        new AssistSessionSpent(
+          this.id,
+          this.workspaceId,
+          this.purpose,
+          this.key,
+          call.cost.amount,
+          call.cost.currency,
+        ),
+      );
+    }
+
+    return recorded;
   }
 
   private with(changes: Partial<AssistSessionFields>): AssistSession {

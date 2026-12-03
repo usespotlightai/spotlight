@@ -29,6 +29,12 @@ export interface SearchRepository {
 
   ofStation(stationId: StationId): Promise<readonly Search[]>;
 
+  // Searches that wait for their gate tasks, which hold no station, before or after they finished.
+  waiting(): Promise<readonly Search[]>;
+
+  // Finished pattern searches that declined their candidates as not proven, before gate (a) told an undecided gate from a failed one.
+  unprovenDeclines(): Promise<readonly Search[]>;
+
   ofTeam(teamId: TeamId): Promise<readonly Search[]>;
 
   advancing(): Promise<readonly Search[]>;

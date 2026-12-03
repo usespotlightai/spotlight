@@ -182,6 +182,7 @@ describe('the notice of a surfaced pattern', () => {
       pullRequest: PullRequestUrl.of('https://github.com/acme/config/pull/7'),
       before: '1 in 100 runs',
       after: '9 in 100 runs',
+      counts: 'pattern',
     });
 
     expect(created).toEqual([
@@ -200,6 +201,29 @@ describe('the notice of a surfaced pattern', () => {
         ],
       }),
     ]);
+  });
+
+  it('words the revert suggestion on the station’s corrections for a change that only removed unused skills (DOP-16)', async () => {
+    const created: NoticeOf[] = [];
+
+    await new PatternNotices(
+      partial<NoticesPort>({
+        create: async (each) => {
+          created.push(each);
+        },
+        allowsExternalLink: () => true,
+      }),
+    ).revertSuggested({
+      ...PLACE,
+      pullRequest: PullRequestUrl.of('https://github.com/acme/config/pull/7'),
+      before: '3 in 700 runs',
+      after: '30 in 700 runs',
+      counts: 'station-corrections',
+    });
+
+    expect(created[0]?.points[0]).toBe(
+      "The station's runs were corrected 30 in 700 runs in the 28 days after the merge, against 3 in 700 runs before it. The change only removed skills no run used and merged without a canary, as none could decide at the station's volume, so another change at the station in those weeks may explain the rise: check before you revert it.",
+    );
   });
 
   it('tells the team in a notice of its own that a person reverted the fix of a pattern, why, and what it can do now', async () => {

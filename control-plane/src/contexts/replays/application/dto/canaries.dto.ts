@@ -1,4 +1,5 @@
 import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
+import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type {
   CanaryDecision,
   GuardReading,
@@ -21,11 +22,17 @@ export interface CanaryArmDto {
   readonly spent: number;
 }
 
+export interface CanaryPullRequestDto {
+  readonly url: string;
+  readonly number: number;
+}
+
 export interface CanaryDto {
   readonly canaryId: string;
   readonly lineId: string;
   readonly stationId: string;
   readonly pullRequestId: string;
+  readonly pullRequest: CanaryPullRequestDto | null;
   readonly searchId: string;
   readonly state: string;
   readonly aim: string;
@@ -53,7 +60,17 @@ export interface CanaryDto {
   readonly decision: CanaryDecision['kind'] | null;
 }
 
-export const canaryDtoOf = (canary: Canary): CanaryDto => {
+const pullRequestOf = (
+  pullRequest: ConfigPullRequest | null,
+): CanaryPullRequestDto | null =>
+  pullRequest?.url && pullRequest.number !== null
+    ? { url: pullRequest.url.value, number: pullRequest.number }
+    : null;
+
+export const canaryDtoOf = (
+  canary: Canary,
+  pullRequest: ConfigPullRequest | null,
+): CanaryDto => {
   const { reading, plan, approval, end } = canary;
 
   return {
@@ -61,6 +78,7 @@ export const canaryDtoOf = (canary: Canary): CanaryDto => {
     lineId: canary.station.lineId.value,
     stationId: canary.station.stationId.value,
     pullRequestId: canary.pullRequestId.value,
+    pullRequest: pullRequestOf(pullRequest),
     searchId: canary.searchId.value,
     state: canary.current,
     aim: plan.aim,

@@ -82,6 +82,7 @@ export const searchStageOf = (stored: StoredSearchStage): SearchStage => {
 
       return { kind: state, requests: [...stored.requests] };
     case 'holding-out':
+    case 'waiting':
       refuseIf(stored.endedAt !== null, END_TIME);
       refusePick(stored);
 

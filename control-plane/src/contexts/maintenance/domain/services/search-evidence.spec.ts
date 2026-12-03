@@ -97,10 +97,25 @@ describe('what a station search compares on for a pattern', () => {
       shows: 'Implementation never loads the skill release-notes',
       gate: 'no',
       proof: 'canary',
-      removesSkills: true,
+      unusedSkills: ['release-notes'],
       tasks: [TaskId.of('task_a'), TaskId.of('task_b')],
       runs: [],
+      recent: null,
     });
+  });
+
+  it('says how often the pattern came, over the days since it was first seen, when asked as of a time', () => {
+    const pattern = found();
+    const { evidence } = pattern;
+    const from =
+      evidence.source === 'usage' ? evidence.finding.from : new Date(0);
+    const now = new Date(from.getTime() + 14 * 24 * 60 * 60 * 1000);
+
+    expect(searchEvidenceOf(pattern, now)?.recent).toEqual({
+      tasks: evidence.source === 'usage' ? evidence.finding.tasks : 0,
+      days: 14,
+    });
+    expect(searchEvidenceOf(pattern)?.recent).toBeNull();
   });
 
   it('proposes a pattern for a canary once a search found that it hits runs at random, and by replay before', () => {

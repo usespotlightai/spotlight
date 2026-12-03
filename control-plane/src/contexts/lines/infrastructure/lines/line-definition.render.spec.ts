@@ -222,6 +222,8 @@ describe('renderLine', () => {
       cooldown: '3d',
       requestsPerDay: 3,
       catastropheMargin: 0.25,
+      gateTasks: 6,
+      gateWaitDays: 21,
     });
     expect(definition.stations[1]?.search).toEqual({
       enabled: false,
@@ -234,9 +236,14 @@ describe('renderLine', () => {
     });
     expect(Object.keys(definition.stations[0] ?? {})).not.toContain('search');
     expect(Object.keys(rendered())).not.toContain('search');
-    expect(rendered({ search: {} }).search).toEqual(
-      LineSearchPolicy.DEFAULT.toPrimitives(),
-    );
+    // Ceilings Spotlight sizes are left out, as Terraform leaves them out.
+    const {
+      monthlyCeiling: _sized,
+      canaryMonthlyCeiling: _perSearches,
+      ...defaults
+    } = LineSearchPolicy.DEFAULT.toPrimitives();
+
+    expect(rendered({ search: {} }).search).toEqual(defaults);
     expect(compileLine(definition).ok).toBe(true);
   });
 

@@ -39,7 +39,7 @@ import {
   revertTextOf,
 } from '@maintenance/domain/value-objects/correction-revert';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -1045,9 +1045,11 @@ describe('following maintenance through', () => {
       progress: SearchProgress;
       now?: Date;
       runs?: readonly number[];
+      stationCorrections?: readonly number[];
     }) => {
       const saved: Pattern[] = [];
       const windows: unknown[] = [];
+      const corrected = [...(input.stationCorrections ?? [])];
       const service = new FollowThrough(
         partial<PatternRepository>({
           fixing: async () =>
@@ -1062,7 +1064,10 @@ describe('following maintenance through', () => {
             saved.push(pattern);
           },
         }),
-        partial<CorrectionRepository>({ ofTask: async () => [] }),
+        partial<CorrectionRepository>({
+          ofTask: async () => [],
+          countAtStation: async () => corrected.shift() ?? 0,
+        }),
         partial<RecordCorrections>({}),
         partial<WorkPort>({}),
         partial<RoutesPort>({ progress: async () => input.progress }),
@@ -1119,6 +1124,7 @@ describe('following maintenance through', () => {
               verdict: 'helped',
               confidence: 'high',
               at: MERGED_AT,
+              from: 'canary',
             },
           },
         },
@@ -1136,6 +1142,7 @@ describe('following maintenance through', () => {
               verdict: 'hurt',
               confidence: 'high',
               at: MERGED_AT,
+              from: 'canary',
             },
           },
         },
@@ -1150,6 +1157,7 @@ describe('following maintenance through', () => {
         kind: 'helped',
         confidence: 'high',
         at: MERGED_AT,
+        from: 'canary',
       });
       expect(failed.saved[0]).toMatchObject({
         state: 'surfaced',
@@ -1167,6 +1175,7 @@ describe('following maintenance through', () => {
               verdict: 'inconclusive',
               confidence: 'medium',
               at: MERGED_AT,
+              from: 'canary',
             },
           },
         },
@@ -1346,6 +1355,47 @@ describe('following maintenance through', () => {
         after: { count: 0, runs: 40 },
         at: due,
       });
+    });
+
+    it('judges an unused skill’s removal merged without a canary on the station’s corrections, and suggests a revert when they rose (DOP-16)', async () => {
+      const vouched = aSearchedPattern('pattern_unused', FIXED_AT)
+        .canaryConcluded({
+          pullRequest: URL,
+          verdict: 'helped',
+          confidence: 'medium',
+          at: MERGED_AT,
+          from: 'unused-removal',
+        })
+        .configChangeMerged({
+          pullRequest: URL,
+          files: null,
+          mergedAt: MERGED_AT,
+        });
+      const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
+      const { service, saved } = following({
+        patterns: [vouched],
+        progress: merged(),
+        now: due,
+        runs: [700, 700],
+        stationCorrections: [3, 30],
+      });
+
+      await service.processDue();
+
+      const judged = itemAt(saved, saved.length - 1);
+
+      expect(judged?.searchFix?.verdict).toMatchObject({
+        kind: 'worse',
+        before: { count: 3, runs: 700 },
+        after: { count: 30, runs: 700 },
+        counts: 'station-corrections',
+      });
+      expect(judged?.pullEvents()).toContainEqual(
+        expect.objectContaining({
+          kind: 'pattern.change-worse',
+          counts: 'station-corrections',
+        }),
+      );
     });
   });
 });

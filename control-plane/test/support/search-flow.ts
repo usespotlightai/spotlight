@@ -31,6 +31,7 @@ import { RefreshReplaySets } from '@replays/application/services/refresh-replay-
 import { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { changeRoundOf } from '@replays/infrastructure/judging/assist-rounds';
 import { DrizzleSearchRepository } from '@replays/infrastructure/persistence/drizzle/repositories/search.repository';
 import {
   WORKING_COPY_ARCHIVE_STORE,
@@ -120,7 +121,7 @@ const archiveStore: WorkingCopyArchiveStorePort = {
 };
 
 const judge: ChangeJudgeSessionsPort = {
-  roundOf: () => null,
+  roundOf: changeRoundOf,
   judge: async (request) => {
     const scoredStep = request.steps.find((each) => SCORED.test(each.text));
     const value = Number(SCORED.exec(scoredStep?.text ?? '')?.[1] ?? 1);

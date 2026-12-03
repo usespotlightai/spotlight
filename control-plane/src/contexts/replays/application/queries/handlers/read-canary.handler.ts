@@ -6,6 +6,7 @@ import type { ReadCanaryQuery } from '@replays/application/queries/read-canary.q
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import { UnknownCanaryError } from '@replays/domain/exceptions/unknown-canary.error';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
+import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
@@ -17,6 +18,7 @@ export class ReadCanaryHandler implements QueryHandlerPort<
   constructor(
     private readonly access: ReplaysAccess,
     private readonly canaries: CanaryRepository,
+    private readonly pullRequests: ConfigPullRequestRepository,
   ) {}
 
   async execute(query: ReadCanaryQuery): Promise<CanaryDto> {
@@ -28,7 +30,10 @@ export class ReadCanaryHandler implements QueryHandlerPort<
         throw new UnknownCanaryError(query.canaryId);
       }
 
-      return canaryDtoOf(canary);
+      return canaryDtoOf(
+        canary,
+        await this.pullRequests.find(canary.pullRequestId),
+      );
     } catch (error) {
       rethrowAsApplicationError(error);
     }

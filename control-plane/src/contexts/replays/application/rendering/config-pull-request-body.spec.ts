@@ -1,5 +1,8 @@
 import type { TaskRow } from '@replays/application/dto/task-rows.dto';
-import { ConfigPullRequestBody } from '@replays/application/rendering/config-pull-request-body';
+import {
+  ConfigPullRequestBody,
+  type ConfigPullRequestFacts,
+} from '@replays/application/rendering/config-pull-request-body';
 import {
   catastropheBoundOf,
   controlSizingOf,
@@ -139,7 +142,7 @@ const FACTS = {
     },
   },
   proof: null as CandidateProof | null,
-  forCanary: null as { shows: string } | null,
+  forCanary: null as ConfigPullRequestFacts['forCanary'],
 };
 
 describe('ConfigPullRequestBody', () => {
@@ -182,17 +185,128 @@ describe('ConfigPullRequestBody', () => {
     expect(ConfigPullRequestBody.of(FACTS)).not.toContain('## Gates');
   });
 
-  it('says a change proposed for a pattern no replay can show goes to a canary, which decides', () => {
-    const body = ConfigPullRequestBody.of({
-      ...FACTS,
-      objective: 'pattern',
-      forCanary: { shows: 'The station never loads the skill release-notes' },
+  describe('a change proposed for a pattern no replay can show', () => {
+    const SHOWS = 'The station never loads the skill release-notes';
+    const proposed = (
+      route: NonNullable<ConfigPullRequestFacts['forCanary']>['route'],
+      over: Partial<ConfigPullRequestFacts> = {},
+    ): string =>
+      ConfigPullRequestBody.of({
+        ...FACTS,
+        objective: 'pattern',
+        forCanary: { shows: SHOWS, route },
+        ...over,
+      });
+
+    it('says its canary runs and when it should decide', () => {
+      const body = proposed({ kind: 'canary', days: 9 });
+
+      expect(body).toContain(
+        `Spotlight proposes it for a canary. No replay can prove a fix for the pattern it was asked to fix (${SHOWS})`,
+      );
+      expect(body).toContain('which should decide in about 9 days');
+      expect(body).not.toContain('Spotlight picked it because');
     });
 
+    it('recommends merging an unused skill’s removal when no canary could decide, and says what follows the merge (DOP-16)', () => {
+      const removal = {
+        changes: [
+          {
+            part: 'skill',
+            name: 'small-pull-requests',
+            kind: 'removed' as const,
+            was: null,
+            now: null,
+          },
+        ],
+      };
+      const suggested = proposed(
+        { kind: 'unused-removal', days: 60, onPass: 'suggest' },
+        removal,
+      );
+
+      expect(suggested).toContain(
+        'Spotlight recommends merging it: it removes an unused skill, `small-pull-requests`, which no run used over the evidence window, and its loss in success on the station',
+      );
+      expect(suggested).toContain(
+        "No canary runs: at this station's volume one would need about 60 days to decide, longer than the line's canary window.",
+      );
+      expect(suggested).toContain('Spotlight does not merge it by itself');
+      expect(suggested).toContain('suggests a revert if that gets worse');
+      expect(suggested).not.toContain('runs it as a canary');
+      expect(
+        proposed(
+          { kind: 'unused-removal', days: null, onPass: 'merge' },
+          removal,
+        ),
+      ).toContain('Spotlight merges it once it opens');
+    });
+
+    it('says no canary runs and asks a person to judge any other change (DOP-16)', () => {
+      const undecidable = proposed({
+        kind: 'person',
+        because: 'undecidable',
+        days: null,
+      });
+
+      expect(undecidable).toContain(
+        'Spotlight proposes it for a person to judge.',
+      );
+      expect(undecidable).toContain(
+        "No canary runs: at this station's volume one would need over a year to decide",
+      );
+      expect(undecidable).toContain('Judge the change yourself');
+      expect(undecidable).not.toContain('canary on a share');
+      expect(
+        proposed({ kind: 'person', because: 'canary-off', days: null }),
+      ).toContain('No canary runs: the line runs no canaries at this station');
+    });
+  });
+
+  it('shows a skill or tool added or removed whole as added or removed, not as values (DOP-17)', () => {
+    const body = ConfigPullRequestBody.of({
+      ...FACTS,
+      changes: [
+        {
+          part: 'skill',
+          name: 'small-pull-requests',
+          kind: 'removed',
+          was: null,
+          now: null,
+        },
+        { part: 'tool', name: 'bash', kind: 'added', was: null, now: null },
+        {
+          part: 'repository',
+          name: 'acme/api',
+          kind: 'removed',
+          was: 'npm ci',
+          now: null,
+        },
+        {
+          part: 'judge',
+          name: 'claims',
+          kind: 'changed',
+          was: null,
+          now: null,
+        },
+        {
+          part: 'memories',
+          name: null,
+          kind: 'changed',
+          was: 'on',
+          now: 'off',
+        },
+      ],
+    });
+
+    expect(body).toContain('- `skill` · small-pull-requests: removed\n');
+    expect(body).toContain('- `tool` · bash: added\n');
     expect(body).toContain(
-      'Spotlight proposes it for a canary. No replay can prove a fix for the pattern it was asked to fix (The station never loads the skill release-notes)',
+      '- `repository` · acme/api: removed, was `npm ci`\n',
     );
-    expect(body).not.toContain('Spotlight picked it because');
+    expect(body).toContain('- `judge` · claims: changed\n');
+    expect(body).toContain('- `memories`: `on` → `off`');
+    expect(body).not.toContain('not set → not set');
   });
 
   it('says why Spotlight picked the candidate, after the objective of the search', () => {

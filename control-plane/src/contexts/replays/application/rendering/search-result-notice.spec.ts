@@ -25,7 +25,7 @@ const PICKED: PickedResult = {
   currency: 'USD',
   flags: [],
   proof: null,
-  forCanary: false,
+  forCanary: null,
 };
 
 const REQUESTED: RequestedResult = {
@@ -108,6 +108,25 @@ describe('SearchResultWording', () => {
         'Held-out gain: +12 points',
       ],
     });
+  });
+
+  it('says how a change proposed for a canary goes on, as its pull request’s canary route says (DOP-16)', () => {
+    const second = (forCanary: PickedResult['forCanary']) =>
+      SearchResultWording.opened({ ...PICKED, objective: 'pattern', forCanary })
+        .points[1];
+
+    expect(second({ kind: 'canary', days: 9 })).toBe(
+      'No replay can prove a fix for the pattern, so it goes to a canary on a share of the station’s live tasks.',
+    );
+    expect(
+      second({ kind: 'unused-removal', days: 60, onPass: 'suggest' }),
+    ).toContain('so Spotlight recommends merging it');
+    expect(
+      second({ kind: 'unused-removal', days: 60, onPass: 'merge' }),
+    ).toContain('so Spotlight merges it');
+    expect(second({ kind: 'person', because: 'undecidable', days: null })).toBe(
+      'No replay can prove a fix for the pattern, and no canary runs at this station, so judge the change yourself.',
+    );
   });
 
   it('tells the cost per run against the live config for a candidate a cost search picked', () => {
@@ -234,6 +253,28 @@ describe('SearchResultWording', () => {
       }),
     ).toBe(
       'No candidate did better than the live config on the held-out tasks.',
+    );
+  });
+
+  it('says what a pattern search waits for, and why it ended inconclusive when too few new tasks came', () => {
+    expect(
+      SearchResultWording.waitingForGateTasks(
+        4,
+        6,
+        new Date('2026-12-24T09:00:00.000Z'),
+      ),
+    ).toBe(
+      'Waiting for 4 more failing runs: its candidates are proven on 6 tasks the pattern shows on after they were found, which no proposer saw. It waits until 2026-12-24, and spends nothing meanwhile.',
+    );
+    expect(
+      SearchResultWording.endedWithoutChange({
+        kind: 'inconclusive',
+        compared: 2,
+        stopReason: 'iterations-spent',
+        gateShort: { needed: 6, found: 2, days: 21 },
+      }),
+    ).toBe(
+      'Inconclusive: the search waited 21 days for 6 tasks the pattern showed on after its candidates were found, to prove them on tasks no proposer saw, and only 2 came. It is not known whether a candidate fixes the pattern.',
     );
   });
 

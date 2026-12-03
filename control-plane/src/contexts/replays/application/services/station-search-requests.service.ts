@@ -25,6 +25,7 @@ import {
 } from '@replays/domain/services/search-ask-progress';
 import type { CanaryEnding } from '@replays/domain/value-objects/canary-state';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
+import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -119,7 +120,8 @@ const aimOf = (pattern: SearchedPattern): PatternAim =>
       taskId: TaskId.of(each.taskId),
     })),
     proof: pattern.proof ?? 'replay',
-    removesSkills: pattern.removesSkills ?? false,
+    unusedSkills: pattern.unusedSkills ?? [],
+    recent: pattern.recent ?? null,
   });
 
 const canaryVerdictOf = (
@@ -187,7 +189,7 @@ export class StationSearchRequests implements StationSearchRequestsPort {
     private readonly transaction: TransactionPort,
   ) {}
 
-  // The pull request, and the verdict of its newest canary that said something of the pattern.
+  // The pull request, and the verdict of its newest canary that said something of the pattern; an unused skill's removal merged without one, as no canary could decide, stands at helped with medium confidence.
   private async withCanary(
     pullRequest: ConfigPullRequest | null,
   ): Promise<StationSearchPullRequest> {
@@ -200,14 +202,27 @@ export class StationSearchRequests implements StationSearchRequestsPort {
               const { confidence, end } = each;
 
               return verdict && confidence && end
-                ? [{ verdict, confidence, at: end.at }]
+                ? [{ verdict, confidence, at: end.at, from: 'canary' as const }]
                 : [];
             })
             .sort((one, other) => other.at.getTime() - one.at.getTime()),
         )
       : undefined;
+    const vouched =
+      pullRequest?.canaryRoute?.kind === 'unused-removal' &&
+      pullRequest.mergedAt
+        ? {
+            verdict: 'helped' as const,
+            confidence: 'medium' as const,
+            at: pullRequest.mergedAt,
+            from: 'unused-removal' as const,
+          }
+        : null;
 
-    return { ...pullRequestOf(pullRequest), canary: concluded ?? null };
+    return {
+      ...pullRequestOf(pullRequest),
+      canary: concluded ?? vouched,
+    };
   }
 
   async request(
@@ -263,6 +278,15 @@ export class StationSearchRequests implements StationSearchRequestsPort {
             ),
           ),
         };
+      case 'waiting':
+        return {
+          state: 'waiting',
+          reason: SearchResultWording.waitingForGateTasks(
+            progress.missing,
+            progress.needed,
+            progress.until,
+          ),
+        };
       case 'searching':
       case 'gone':
         return { state: progress.state };
@@ -271,23 +295,33 @@ export class StationSearchRequests implements StationSearchRequestsPort {
 
   async withdraw(withdrawal: StationSearchWithdrawal): Promise<void> {
     const workspaceId = WorkspaceId.of(withdrawal.workspaceId);
-    const active = await this.searches.activeAtStation(
-      StationId.of(withdrawal.stationId),
+    const stationId = StationId.of(withdrawal.stationId);
+    const active = await this.searches.activeAtStation(stationId);
+    const waiting = (await this.searches.waiting()).filter((each) =>
+      each.station.stationId.equals(stationId),
     );
 
-    if (!active?.workspaceId.equals(workspaceId)) {
-      return;
+    for (const search of [...(active ? [active] : []), ...waiting]) {
+      if (search.workspaceId.equals(workspaceId)) {
+        await this.withdrawn(search.id, withdrawal.names, workspaceId);
+      }
     }
+  }
 
-    await this.transaction.inTransaction(async () => {
-      const locked = await this.searches.locked(active.id);
+  private withdrawn(
+    searchId: SearchId,
+    names: readonly string[],
+    workspaceId: WorkspaceId,
+  ): Promise<void> {
+    return this.transaction.inTransaction(async () => {
+      const locked = await this.searches.locked(searchId);
 
       if (!locked) {
         return;
       }
 
       const withdrawn = locked.withdrawn(
-        withdrawal.names,
+        names,
         this.clock.now(),
         ChangeActor.spotlight(workspaceId),
       );

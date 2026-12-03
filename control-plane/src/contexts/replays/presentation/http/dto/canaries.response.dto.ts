@@ -3,6 +3,7 @@ import type {
   CanaryArmDto,
   CanaryDto,
   CanaryGuardDto,
+  CanaryPullRequestDto,
 } from '@replays/application/dto/canaries.dto';
 import { CANARY_GUARDS } from '@replays/domain/services/canary-reading';
 import {
@@ -22,6 +23,19 @@ class CanaryCountResponseDto {
   constructor(count: { count: number; of: number }) {
     this.count = count.count;
     this.of = count.of;
+  }
+}
+
+class CanaryPullRequestResponseDto {
+  @ApiProperty({ description: 'The pull request on the code host' })
+  readonly url: string;
+
+  @ApiProperty()
+  readonly number: number;
+
+  constructor(pullRequest: CanaryPullRequestDto) {
+    this.url = pullRequest.url;
+    this.number = pullRequest.number;
   }
 }
 
@@ -99,6 +113,14 @@ export class CanaryResponseDto {
 
   @ApiProperty({ description: 'The config pull request whose config it runs' })
   readonly pullRequestId: string;
+
+  @ApiProperty({
+    type: CanaryPullRequestResponseDto,
+    nullable: true,
+    description:
+      'Where that pull request is on the code host; null until Spotlight has opened it',
+  })
+  readonly pullRequest: CanaryPullRequestResponseDto | null;
 
   @ApiProperty()
   readonly searchId: string;
@@ -226,6 +248,10 @@ export class CanaryResponseDto {
     this.lineId = canary.lineId;
     this.stationId = canary.stationId;
     this.pullRequestId = canary.pullRequestId;
+    this.pullRequest =
+      canary.pullRequest === null
+        ? null
+        : new CanaryPullRequestResponseDto(canary.pullRequest);
     this.searchId = canary.searchId;
     this.state = canary.state;
     this.aim = canary.aim;

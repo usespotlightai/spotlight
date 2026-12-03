@@ -1,6 +1,7 @@
 import type { HashPort } from '@replays/application/ports/hash.port';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import type { PendingSearchSteps } from '@replays/application/services/pending-search-steps.service';
+import type { SearchMonths } from '@replays/application/services/search-months.service';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
@@ -13,7 +14,12 @@ import type { LineSearchBudgetRepository } from '@replays/domain/repositories/li
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
-import { spentGateTasksOf } from '@replays/domain/services/pattern-gate';
+import {
+  gatedTasksOf,
+  gatesOnNewTasks,
+  spentGateTasksOf,
+} from '@replays/domain/services/pattern-gate';
+import { poolOf } from '@replays/domain/services/search-month';
 import { monthStartOf } from '@replays/domain/services/search-schedule';
 import { unsearchableChanges } from '@replays/domain/services/searchable-changes';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
@@ -59,6 +65,7 @@ export class StartSearch {
     private readonly searches: SearchRepository,
     private readonly schedules: StationSearchScheduleRepository,
     private readonly budgets: LineSearchBudgetRepository,
+    private readonly months: SearchMonths,
     private readonly hash: HashPort,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
@@ -116,12 +123,18 @@ export class StartSearch {
     }
   }
 
-  private admitted(beginning: SearchBeginning, at: Date): Promise<void> {
-    const { lineId } = beginning.set.station;
+  private async admitted(beginning: SearchBeginning, at: Date): Promise<void> {
+    const { lineId, stationId } = beginning.set.station;
+    const ceilings = await this.months.ceilingsOf(lineId, beginning.policy, at);
 
-    return this.transaction.inTransaction(async () => {
+    await this.transaction.inTransaction(async () => {
       const month = monthStartOf(at);
       const found = await this.budgets.locked(lineId, month);
+      const spending = await this.months.spendingOf(
+        lineId,
+        at,
+        beginning.policy.currency,
+      );
       const budget =
         found ??
         LineSearchBudget.open({
@@ -134,10 +147,12 @@ export class StartSearch {
         {
           searchId: beginning.id,
           ceiling: beginning.budget.ceiling,
+          pool: poolOf(beginning.aim),
           admittedAt: at,
         },
-        beginning.policy,
-        await this.searches.ofLineStartedSince(lineId, month),
+        stationId,
+        ceilings,
+        spending,
       );
 
       await (found ? this.budgets.save(admitted) : this.budgets.add(admitted));
@@ -164,8 +179,9 @@ export class StartSearch {
           ? beginning.aim.splitOf(set.entries)
           : set.entries,
         hash: (text) => this.hash.sha256(text),
+        searchedBefore: schedule.searchedTasks,
         excluding: [
-          ...schedule.searchedTasks,
+          ...gatedTasksOf(beginning.aim),
           ...(beginning.aim
             ? spentGateTasksOf(
                 await this.searches.ofStation(set.station.stationId),
@@ -229,6 +245,12 @@ export class StartSearch {
           requests: requested ? [requested.request] : [],
           asks: beginning.asked ? [beginning.asked] : [],
           aim: beginning.aim ?? null,
+          gate: gatesOnNewTasks(beginning.aim)
+            ? {
+                needed: beginning.policy.gateTasks,
+                waitDays: beginning.policy.gateWaitDays,
+              }
+            : null,
           at,
           by: ChangeActor.spotlight(set.workspaceId),
         }),

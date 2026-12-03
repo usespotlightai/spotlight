@@ -45,6 +45,7 @@ import type {
   ReplayRunQueued,
 } from '@replays/application/services/replay-run-dispatch.service';
 import { ReplaysAccess } from '@replays/application/services/replays-access.service';
+import { SearchMonths } from '@replays/application/services/search-months.service';
 import type {
   LeasedSearchRun,
   SearchRunDispatching,
@@ -60,6 +61,7 @@ import {
   type LiveConfig,
   StationConfigs,
 } from '@replays/application/services/station-configs.service';
+import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
@@ -90,6 +92,7 @@ import {
   STATION,
   UNSCORED,
 } from '@replays/domain/replays.fake-spec';
+import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { LineSearchBudgetRepository } from '@replays/domain/repositories/line-search-budget.repository';
@@ -97,6 +100,10 @@ import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-
 import type { ReplayRunDecisionRepository } from '@replays/domain/repositories/replay-run-decision.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
+import type {
+  SearchJudgeSpend,
+  SearchJudgeSpendRepository,
+} from '@replays/domain/repositories/search-judge-spend.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationCalibrationRepository } from '@replays/domain/repositories/station-calibration.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
@@ -110,6 +117,7 @@ import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo'
 import type { StackStatus } from '@replays/domain/value-objects/change-checks.vo';
 import { ChangeStackId } from '@replays/domain/value-objects/change-stack-id.vo';
 import type { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import type { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
@@ -121,6 +129,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import type { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
 import { actorFor } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -169,7 +178,11 @@ export class InMemoryReplays {
   readonly schedules = new Map<string, StationSearchSchedule>();
   readonly budgets = new Map<string, LineSearchBudget>();
   readonly calibrations = new Map<string, StationCalibration>();
+  readonly judgeSpends = new Map<string, SearchJudgeSpend>();
+  readonly canaries: Canary[] = [];
   readonly events: DomainEvent[] = [];
+  // What the line's task runs cost over the sizing window.
+  liveSpend = 0;
 
   startsPlannedReplays = false;
 
@@ -259,6 +272,38 @@ export class InMemoryReplays {
     return `${budget.lineId.value}:${budget.month.toISOString()}`;
   }
 
+  readonly judgeSpendRepository: SearchJudgeSpendRepository = {
+    record: async (spend) => {
+      this.judgeSpends.set(
+        `${spend.workspaceId.value}|${spend.purpose}|${spend.key}`,
+        spend,
+      );
+    },
+    ofSearches: async (ids) =>
+      [...this.judgeSpends.values()].filter((each) =>
+        ids.some((id) => id.equals(each.searchId)),
+      ),
+  };
+
+  months(): SearchMonths {
+    return new SearchMonths(
+      this.searchRepository,
+      this.judgeSpendRepository,
+      partial<CanaryRepository>({
+        ofLineStartedSince: async (lineId, since) =>
+          this.canaries.filter(
+            (each) =>
+              each.station.lineId.equals(lineId) &&
+              each.startedAt.getTime() >= since.getTime(),
+          ),
+      }),
+      {
+        of: async (_line, _from, _to, currency) =>
+          Money.of(this.liveSpend, currency),
+      },
+    );
+  }
+
   readonly budgetRepository: LineSearchBudgetRepository = {
     locked: async (lineId, month) =>
       this.budgets.get(this.budgetKey({ lineId, month })) ?? null,
@@ -287,6 +332,7 @@ export class InMemoryReplays {
             workspaceId: budget.workspaceId,
             teamId: budget.teamId,
             admissions: budget.admissions,
+            warned: budget.warned,
             version: budget.version + 1,
           }),
         );
@@ -569,15 +615,15 @@ export class InMemoryReplays {
       ) ?? null,
     activeAtStation: async (stationId) =>
       [...this.searches.values()].find(
-        (each) => each.isActive && each.station.stationId.equals(stationId),
+        (each) => each.holdsStation && each.station.stationId.equals(stationId),
       ) ?? null,
     activeOfLine: async (lineId) =>
       [...this.searches.values()].filter(
-        (each) => each.isActive && each.station.lineId.equals(lineId),
+        (each) => each.holdsStation && each.station.lineId.equals(lineId),
       ),
     activeOfTeam: async (teamId) =>
       [...this.searches.values()].filter(
-        (each) => each.isActive && each.station.teamId.equals(teamId),
+        (each) => each.holdsStation && each.station.teamId.equals(teamId),
       ),
     newestAtStation: async (stationId) =>
       [...this.searches.values()]
@@ -587,7 +633,7 @@ export class InMemoryReplays {
         )[0] ?? null,
     activeOfSet: async (setId) =>
       [...this.searches.values()].find(
-        (each) => each.isActive && each.setId.equals(setId),
+        (each) => each.holdsStation && each.setId.equals(setId),
       ) ?? null,
     ofStation: async (stationId) =>
       [...this.searches.values()].filter((each) =>
@@ -595,10 +641,19 @@ export class InMemoryReplays {
       ),
     ofTeam: async (teamId) =>
       [...this.searches.values()].filter((each) => each.teamId.equals(teamId)),
+    waiting: async () =>
+      [...this.searches.values()].filter((each) => each.waitsForGateTasks),
+    unprovenDeclines: async () =>
+      [...this.searches.values()].filter(
+        (each) =>
+          each.gate === null &&
+          each.pick?.outcome === 'declined' &&
+          each.pick.reason === 'pattern-not-proven',
+      ),
     advancing: async () =>
       [...this.searches.values()].filter(
         (each) =>
-          each.isActive ||
+          each.holdsStation ||
           each.iterations.some((iteration) => iteration.agentSpent === null) ||
           each.unendedReplays.length > 0,
       ),
@@ -1271,6 +1326,7 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
         stage: saved.stage,
         retries: saved.retries,
         lastCommit: saved.lastCommit,
+        canaryRoute: saved.canaryRoute,
         createdAt: saved.createdAt,
         updatedAt: saved.updatedAt,
         version: saved.version + 1,

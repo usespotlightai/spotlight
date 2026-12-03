@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
+import type { CanaryResponseDto } from '@/lib/api';
+import { CANARIES, runCanary } from '@/mocks/world/canaries';
 import { choice, type PageArgs, pageStory } from '@/stories/application';
 
 const stationPath = (station: string) =>
@@ -8,7 +10,11 @@ const stationPath = (station: string) =>
 type StationArgs = {
   readonly tab: string;
   readonly station: string;
+  readonly canary: 'none' | keyof typeof CANARIES;
 };
+
+const canaryOf = (canary: StationArgs['canary']): CanaryResponseDto | null =>
+  canary === 'none' ? null : CANARIES[canary];
 
 const meta = {
   title: 'Team/Lines/Station',
@@ -20,6 +26,7 @@ const meta = {
     args: {
       tab: 'config',
       station: 'station_implementation',
+      canary: 'none',
     },
     argTypes: {
       tab: choice('Tab', {
@@ -30,6 +37,17 @@ const meta = {
         station_implementation: 'Implementation, with claims',
         station_review: 'Code Review, with no claims',
       }),
+      canary: choice('Canary', {
+        none: 'None has run',
+        running: 'Running',
+        costlier: 'Failed on cost',
+      }),
+    },
+    world: ({ canary }) => {
+      const shown = canaryOf(canary);
+      if (shown) {
+        runCanary(shown);
+      }
     },
   }),
 } satisfies Meta<PageArgs & StationArgs>;
@@ -40,4 +58,12 @@ export const Station: StoryObj<typeof meta> = {};
 
 export const ConfigNoClaims: StoryObj<typeof meta> = {
   args: { tab: 'config', station: 'station_review' },
+};
+
+export const ActivityCanaryRunning: StoryObj<typeof meta> = {
+  args: { tab: 'activity', canary: 'running' },
+};
+
+export const ActivityCanaryCostlier: StoryObj<typeof meta> = {
+  args: { tab: 'activity', canary: 'costlier' },
 };

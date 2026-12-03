@@ -2,6 +2,7 @@ import type { ReplayedStation } from '@replays/domain/aggregates/replay-set.aggr
 import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import { SearchDeleted } from '@replays/domain/events/search-deleted.event';
 import { SearchEnded } from '@replays/domain/events/search-ended.event';
+import { SearchGateSettled } from '@replays/domain/events/search-gate-settled.event';
 import { SearchHoldingOutRequested } from '@replays/domain/events/search-holding-out-requested.event';
 import { SearchIterationRequested } from '@replays/domain/events/search-iteration-requested.event';
 import { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
@@ -28,6 +29,7 @@ import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import { patternHeldOutOf } from '@replays/domain/services/pattern-picks';
 import type { PatternDrop } from '@replays/domain/services/pattern-recurrence';
 import type { ReplayCharge } from '@replays/domain/services/replay-charge';
+import { poolOf, type SpendPool } from '@replays/domain/services/search-month';
 import { rankedOf } from '@replays/domain/services/search-ranking';
 import type { SearchScores } from '@replays/domain/services/search-scores';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -51,6 +53,11 @@ import type {
   SearchBudget,
   SearchCeilingSplit,
 } from '@replays/domain/value-objects/search-budget.vo';
+import {
+  GATE_REPEATS,
+  type GateTask,
+  SearchGate,
+} from '@replays/domain/value-objects/search-gate.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import {
   SearchIteration,
@@ -155,6 +162,7 @@ export type SearchStage = StateOf<
     seeding: StillSearching;
     searching: StillSearching;
     'holding-out': SearchStopped;
+    waiting: SearchStopped;
     finished: SearchEnd & { readonly pick: SearchPick | null };
     stopped: SearchEnd;
   }
@@ -168,6 +176,8 @@ interface State {
   readonly budget: SearchBudget;
   readonly objective: SearchObjective;
   readonly aim: PatternAim | null;
+  // Gate (a) on prospective tasks, for a search that proves a pattern's fix by replay.
+  readonly gate: SearchGate | null;
   readonly split: HeldOutSplit;
   readonly calibrates: boolean;
   readonly seed: SearchSeed;
@@ -215,12 +225,28 @@ export class Search extends EventRecorder {
     requests: readonly SearchRequest[];
     asks?: readonly SearchAsk[];
     aim?: PatternAim | null;
+    gate?: { needed: number; waitDays: number } | null;
     at: Date;
     by: ChangeActor;
   }): Search {
     const { set, seed } = input;
     const asks = input.asks ?? [];
     const aim = input.aim ?? null;
+    const gate = input.gate ? SearchGate.of(input.gate) : null;
+
+    if (gate !== null && (aim === null || aim.provesOnCanary)) {
+      throw new InvalidSearchError(
+        'waits for gate tasks only when it proves a pattern’s fix by replay',
+      );
+    }
+    if (
+      gate !== null &&
+      input.split.heldOut.some((each) => aim?.isPatternTask(each.taskId))
+    ) {
+      throw new InvalidSearchError(
+        'holds out none of its pattern’s tasks when it gates on new ones',
+      );
+    }
 
     if ((input.objective === 'pattern') !== (aim !== null)) {
       throw new InvalidSearchError(
@@ -300,6 +326,7 @@ export class Search extends EventRecorder {
       budget: input.budget,
       objective: input.objective,
       aim,
+      gate,
       split: input.split,
       calibrates: input.calibrates,
       seed: {
@@ -340,11 +367,30 @@ export class Search extends EventRecorder {
     return started;
   }
 
-  static rehydrate(state: State): Search {
+  static rehydrate(
+    stored: Omit<State, 'gate'> & { readonly gate?: SearchGate | null },
+  ): Search {
+    const state: State = { ...stored, gate: stored.gate ?? null };
+
     if ((state.objective === 'pattern') !== (state.aim !== null)) {
       throw new InconsistentStateError(
         'search',
         'searches for fewer runs showing a pattern when, and only when, it aims at one',
+      );
+    }
+    if (
+      state.gate !== null &&
+      (state.aim === null || state.aim.provesOnCanary)
+    ) {
+      throw new InconsistentStateError(
+        'search',
+        'waits for gate tasks only when it proves a pattern’s fix by replay',
+      );
+    }
+    if (state.stage.kind === 'waiting' && state.gate?.collects !== true) {
+      throw new InconsistentStateError(
+        'search',
+        'waits only while its frozen gate collects tasks',
       );
     }
     if (state.iterations.some((each, place) => each.number !== place + 1)) {
@@ -427,6 +473,35 @@ export class Search extends EventRecorder {
 
   get aim(): PatternAim | null {
     return this.state.aim;
+  }
+
+  get gate(): SearchGate | null {
+    return this.state.gate;
+  }
+
+  get isWaiting(): boolean {
+    return this.state.stage.kind === 'waiting';
+  }
+
+  // A search that waits for gate tasks holds neither its station nor its set, and spends nothing.
+  get holdsStation(): boolean {
+    return this.isActive && !this.isWaiting;
+  }
+
+  // It still runs replays: while it searches, or a finished search's reopened gate.
+  get runsReplays(): boolean {
+    return this.isActive || this.state.gate?.isPending === true;
+  }
+
+  // What a waiting search keeps of the line's month for its gate replays.
+  get held(): Money {
+    return this.waitsForGateTasks
+      ? this.gateReserve
+      : Money.none(this.state.budget.ceiling.currency);
+  }
+
+  get spendPool(): SpendPool {
+    return poolOf(this.state.aim);
   }
 
   // Its seed was replayed, and before anyone proposes, its replays must show whether they reproduce the pattern; a search that proposes for a canary never replays the pattern's tasks.
@@ -681,7 +756,11 @@ export class Search extends EventRecorder {
   get awaitsPick(): boolean {
     const { stage } = this.state;
 
-    return stage.kind === 'finished' && stage.pick === null;
+    return (
+      stage.kind === 'finished' &&
+      stage.pick === null &&
+      this.state.gate?.isPending !== true
+    );
   }
 
   get pickedCandidate(): CandidateId | null {
@@ -752,6 +831,7 @@ export class Search extends EventRecorder {
       this.state.seed.replay,
       ...this.proposals.map((each) => each.replay),
       ...this.heldOut.map((each) => each.replay),
+      ...(this.state.gate?.allReplays ?? []),
     ];
   }
 
@@ -846,6 +926,21 @@ export class Search extends EventRecorder {
       : Money.none(this.state.budget.ceiling.currency);
   }
 
+  // Enough to replay the seed and one candidate on the gate's tasks, kept until it plans them.
+  private get gateReserve(): Money {
+    const { gate, budget } = this.state;
+
+    return gate && !gate.hasReplayed
+      ? budget
+          .repeatedCost(this.perRunCost, gate.needed, GATE_REPEATS)
+          .scaled(2, 1)
+      : Money.none(budget.ceiling.currency);
+  }
+
+  private get reserved(): Money {
+    return this.oracleReserve.plus(this.gateReserve);
+  }
+
   // What the search spent, what it funded replays still running with, the seed's share while it runs, and the agent runs not yet charged.
   private get committed(): Money {
     const seed = this.state.seed.replay;
@@ -895,7 +990,7 @@ export class Search extends EventRecorder {
   // What searched candidates may still spend, beside the held-out reserve.
   private get candidateFunds(): Money {
     return this.committed
-      .plus(this.oracleReserve)
+      .plus(this.reserved)
       .plus(this.heldOutReserve)
       .leftUnder(this.state.budget.ceiling);
   }
@@ -937,7 +1032,7 @@ export class Search extends EventRecorder {
   // The best candidates the money left holds out on every held-out task, and always the best one.
   private get heldOutFunded(): number {
     const left = this.committed
-      .plus(this.oracleReserve)
+      .plus(this.reserved)
       .leftUnder(this.state.budget.ceiling);
     const each = this.state.budget.comparisonCost(
       this.perRunCost,
@@ -952,7 +1047,7 @@ export class Search extends EventRecorder {
   private get heldOutCeiling(): Money {
     const waiting = this.heldOut.filter((each) => !each.replay.hasEnded).length;
     const left = this.committed
-      .plus(this.oracleReserve)
+      .plus(this.reserved)
       .leftUnder(this.state.budget.ceiling)
       .scaled(1, Math.max(1, waiting));
 
@@ -981,7 +1076,7 @@ export class Search extends EventRecorder {
   // A person's test runs on what is left even below a comparison's minimum, and its result says when it was inconclusive.
   private get leavesRoomForRequests(): boolean {
     return !this.committed
-      .plus(this.oracleReserve)
+      .plus(this.reserved)
       .plus(this.ceilingSplit.heldOutReserve)
       .meets(this.state.budget.ceiling);
   }
@@ -993,7 +1088,7 @@ export class Search extends EventRecorder {
       (each) => each.requestedBy !== null && !each.replay.hasEnded,
     ).length;
     const left = this.committed
-      .plus(this.oracleReserve)
+      .plus(this.reserved)
       .plus(ceilings.heldOutReserve)
       .leftUnder(this.state.budget.ceiling)
       .scaled(1, Math.max(1, waiting));
@@ -1054,6 +1149,12 @@ export class Search extends EventRecorder {
       };
     }
 
+    const gated = this.gateTermsOf(replayId);
+
+    if (gated) {
+      return gated;
+    }
+
     const searched = this.proposals.find((each) => each.replay.is(replayId));
     const heldOut = this.heldOut.find((each) => each.replay.is(replayId));
     const compared = searched ?? heldOut;
@@ -1080,6 +1181,31 @@ export class Search extends EventRecorder {
         ceiling,
       ),
       pairwiseReferenceId: seed.replay.replayId,
+    };
+  }
+
+  // The seed and the gated candidates replay every gate task twice, each candidate side by side with the seed.
+  private gateTermsOf(replayId: ReplayId): SearchReplayTerms | null {
+    const { gate } = this.state;
+    const seed = gate?.seed;
+
+    if (!gate || !seed || !gate.holds(replayId)) {
+      return null;
+    }
+
+    const candidate = gate.replays.find((each) => each.replay.is(replayId));
+    const replay = candidate?.replay ?? seed;
+
+    return {
+      replayId,
+      candidateId: candidate?.candidateId ?? this.state.seed.candidateId,
+      baseline: false,
+      calibration: false,
+      ceiling: replay.ceiling ?? this.ceilingSplit.heldOutReplay,
+      unpricedRate: this.ceilingSplit.perRun,
+      repeats: GATE_REPEATS,
+      runSubset: gate.tasks.map((each) => each.runId),
+      pairwiseReferenceId: candidate ? seed.replayId : null,
     };
   }
 
@@ -1305,6 +1431,20 @@ export class Search extends EventRecorder {
         : noted.cutShort('seed-failed', at);
     }
 
+    if (this.state.gate?.holds(replayId)) {
+      const gated = this.with({
+        gate: this.state.gate.replayChanged(replayId, (replay) =>
+          replay.endedAs(end, charge),
+        ),
+      });
+      const settles =
+        this.state.stage.kind === 'finished' &&
+        this.state.gate.isPending &&
+        gated.state.gate?.isPending === false;
+
+      return settles ? gated.gateSettled() : gated.heldOutAt(at);
+    }
+
     if (this.heldOut.some((each) => each.replay.is(replayId))) {
       return this.with({
         stage: this.stageHolding(
@@ -1341,10 +1481,15 @@ export class Search extends EventRecorder {
     const iterations = this.state.iterations.map((each) =>
       each.replaySpent(replayId, charge),
     );
+    const gate =
+      this.state.gate?.replayChanged(replayId, (replay) =>
+        replay.spentAs(charge),
+      ) ?? null;
     const changed =
       (seed.replay.is(replayId) && seedReplay !== seed.replay) ||
       heldOut.some((each, place) => each !== this.heldOut[place]) ||
-      iterations.some((each, place) => each !== this.state.iterations[place]);
+      iterations.some((each, place) => each !== this.state.iterations[place]) ||
+      gate !== this.state.gate;
 
     return changed
       ? this.with({
@@ -1353,6 +1498,7 @@ export class Search extends EventRecorder {
             : seed,
           stage: this.stageHolding(heldOut),
           iterations,
+          gate,
         })
       : this;
   }
@@ -1372,16 +1518,22 @@ export class Search extends EventRecorder {
     const iterations = this.state.iterations.map((each) =>
       each.replayStarted(replayId),
     );
+    const gate =
+      this.state.gate?.replayChanged(replayId, (replay) =>
+        replay.asStarted(),
+      ) ?? null;
     const changed =
       seedReplay !== seed.replay ||
       heldOut.some((each, place) => each !== this.heldOut[place]) ||
-      iterations.some((each, place) => each !== this.state.iterations[place]);
+      iterations.some((each, place) => each !== this.state.iterations[place]) ||
+      gate !== this.state.gate;
 
     return changed
       ? this.with({
           seed: { ...seed, replay: seedReplay },
           stage: this.stageHolding(heldOut),
           iterations,
+          gate,
         })
       : this;
   }
@@ -1440,10 +1592,202 @@ export class Search extends EventRecorder {
       candidateId: each.candidateId,
       replay: SearchReplay.planned(replayIds()),
     }));
+    // A candidate passed the screen: the evidence pack is frozen, and only tasks after now can gate it.
+    const { gate } = this.state;
 
-    return this.with({ stage: { ...stage, heldOut } })
+    return this.with({
+      stage: { ...stage, heldOut },
+      gate: gate && heldOut.length > 0 ? gate.frozenAt(at) : gate,
+    })
       .planning(heldOut.map((each) => each.replay.replayId))
       .heldOutAt(at);
+  }
+
+  // It waits for new tasks to gate its candidates on: before it finished, or after, when its own tasks could not decide gate (a).
+  get waitsForGateTasks(): boolean {
+    const { stage, gate } = this.state;
+
+    return (
+      stage.kind === 'waiting' ||
+      (stage.kind === 'finished' &&
+        stage.pick === null &&
+        gate?.collects === true)
+    );
+  }
+
+  // New live tasks the pattern showed on since the evidence pack was frozen.
+  gateTasksFound(tasks: readonly GateTask[]): Search {
+    const { gate } = this.state;
+
+    if (!this.waitsForGateTasks || !gate) {
+      throw new InvalidSearchError(
+        'records gate tasks only while it waits for them',
+      );
+    }
+
+    const found = gate.found(tasks);
+
+    return found === gate ? this : this.with({ gate: found });
+  }
+
+  // tasks: the gate tasks the replay set holds now, with its run of each. The best candidates the money left holds out on them, and always the best one; a reopened gate replays the candidates it kept, on money of its own.
+  gatedOn(
+    tasks: readonly GateTask[],
+    replayIds: () => ReplayId,
+    at: Date,
+  ): Search {
+    const { stage, gate, budget } = this.state;
+
+    if (!this.waitsForGateTasks || !gate) {
+      throw new InvalidSearchError(
+        'replays its gate tasks only while it waits for them',
+      );
+    }
+    if (tasks.length < gate.needed) {
+      throw new InvalidSearchError(
+        `replays at least ${gate.needed} gate tasks, not ${tasks.length}`,
+      );
+    }
+
+    // As many as it kept money for, the first found.
+    const replayed = tasks.slice(0, gate.needed);
+
+    const left = this.committed
+      .plus(this.oracleReserve)
+      .leftUnder(budget.ceiling);
+    const cost = budget.repeatedCost(
+      this.perRunCost,
+      replayed.length,
+      GATE_REPEATS,
+    );
+    const fits =
+      cost.amount > 0
+        ? Math.floor(left.amount / cost.amount) - 1
+        : this.heldOut.length;
+    const gated = gate.isReopened
+      ? gate.keep.map((candidateId) => ({ candidateId }))
+      : this.heldOut.slice(0, Math.max(1, Math.min(fits, this.heldOut.length)));
+    const share = left.scaled(1, gated.length + 1);
+    const ceiling = gate.isReopened || cost.isWithin(share) ? cost : share;
+    const seed = SearchReplay.planned(replayIds(), ceiling);
+    const replays = gated.map((each) => ({
+      candidateId: each.candidateId,
+      replay: SearchReplay.planned(replayIds(), ceiling),
+    }));
+    const replaying = this.with({
+      gate: gate.replaying(replayed, seed, replays),
+      ...(stage.kind === 'waiting'
+        ? {
+            stage: {
+              ...stage,
+              kind: SEARCH_LIFECYCLE.next('gate', stage.kind),
+            },
+          }
+        : {}),
+    }).planning([
+      seed.replayId,
+      ...replays.map((each) => each.replay.replayId),
+    ]);
+
+    return stage.kind === 'waiting' ? replaying.heldOutAt(at) : replaying;
+  }
+
+  // Too few gate tasks came within the wait: the search ends, or a finished one picks, saying it could not prove the fix.
+  gateTimedOut(at: Date): Search {
+    const { stage, gate } = this.state;
+
+    if (!gate?.timedOut(at) || !this.waitsForGateTasks) {
+      return this;
+    }
+
+    const closed = this.with({ gate: gate.close() });
+
+    return stage.kind === 'waiting'
+      ? closed.endedAs('finish', stage.stopReason, at)
+      : closed.gateSettled();
+  }
+
+  // Ended without its gate tasks: too few came within the wait.
+  get gateShort(): boolean {
+    const { gate } = this.state;
+
+    return (
+      this.state.stage.kind === 'finished' &&
+      gate !== null &&
+      gate.isClosed &&
+      !gate.hasReplayed
+    );
+  }
+
+  /**
+   * A finished search whose own tasks could not decide gate (a) for candidates
+   * that passed everything else keeps them, and waits for new tasks to gate
+   * them on, once. A decline of them it made before this rule is taken back.
+   */
+  gateReopened(
+    terms: { readonly needed: number; readonly waitDays: number },
+    keep: readonly CandidateId[],
+    at: Date,
+  ): Search {
+    const { stage, aim, gate } = this.state;
+
+    if (
+      stage.kind !== 'finished' ||
+      aim === null ||
+      aim.provesOnCanary ||
+      gate?.isReopened === true ||
+      gate?.isPending === true ||
+      (stage.pick !== null &&
+        (stage.pick.outcome !== 'declined' ||
+          (stage.pick.reason !== 'pattern-not-proven' &&
+            stage.pick.reason !== 'inconclusive'))) ||
+      !keep.every((candidate) =>
+        this.proposals.some((each) => each.candidateId.equals(candidate)),
+      )
+    ) {
+      throw new InvalidSearchError(
+        'reopens gate (a) once, for candidates it proposed, when its own tasks could not decide it',
+      );
+    }
+
+    return this.with({
+      stage: { ...stage, pick: null },
+      gate: SearchGate.reopened({ ...terms, keep, at, earlier: gate }),
+    });
+  }
+
+  // A decline as not proven from before an undecided gate (a) was told apart, said again as the pick now reads it; no one is told twice.
+  declineRestated(pick: SearchPick): Search {
+    const { stage } = this.state;
+
+    if (
+      stage.kind !== 'finished' ||
+      stage.pick?.outcome !== 'declined' ||
+      stage.pick.reason !== 'pattern-not-proven' ||
+      pick.outcome !== 'declined'
+    ) {
+      throw new InvalidSearchError(
+        'restates only a decline as not proven, as another decline',
+      );
+    }
+
+    return this.with({ stage: { ...stage, pick } });
+  }
+
+  // Proposed for a canary: by its aim, or because gate (a) could not be decided and the pattern comes too rarely to wait for.
+  get goesToCanary(): boolean {
+    const { pick } = this;
+
+    return (
+      this.state.aim?.provesOnCanary === true ||
+      (pick?.outcome === 'picked' && pick.forCanary === true)
+    );
+  }
+
+  private gateSettled(): Search {
+    this.record(new SearchGateSettled(this.id, this.workspaceId));
+
+    return this;
   }
 
   turnOff(at: Date): Search {
@@ -1623,7 +1967,7 @@ export class Search extends EventRecorder {
   // Whether one more agent run, and a candidate on as many tasks as a comparison needs, fit beside what is committed.
   private affordsIterationAfter(agentRuns: Money): boolean {
     return this.committed
-      .plus(this.oracleReserve)
+      .plus(this.reserved)
       .plus(this.heldOutReserve)
       .plus(agentRuns)
       .plus(this.candidateMinimum)
@@ -1757,12 +2101,21 @@ export class Search extends EventRecorder {
   }
 
   private heldOutAt(at: Date): Search {
-    const { stage } = this.state;
+    const { stage, gate } = this.state;
 
-    return stage.kind === 'holding-out' &&
-      stage.heldOut.every((each) => each.replay.hasEnded)
-      ? this.endedAs('finish', stage.stopReason, at)
-      : this;
+    if (
+      stage.kind !== 'holding-out' ||
+      !stage.heldOut.every((each) => each.replay.hasEnded) ||
+      gate?.replaysEnded === false
+    ) {
+      return this;
+    }
+
+    return gate?.collects
+      ? this.with({
+          stage: { ...stage, kind: SEARCH_LIFECYCLE.next('wait', stage.kind) },
+        })
+      : this.endedAs('finish', stage.stopReason, at);
   }
 
   private cutShort(stopReason: SearchCutShort, at: Date): Search {
@@ -1786,11 +2139,7 @@ export class Search extends EventRecorder {
         ? { ...end, kind: SEARCH_LIFECYCLE.next(event, kind), pick: null }
         : { ...end, kind: SEARCH_LIFECYCLE.next(event, kind) };
     const runToCancel = this.activeRun;
-    const stopping = [
-      this.state.seed.replay,
-      ...this.proposals.map((each) => each.replay),
-      ...this.heldOut.map((each) => each.replay),
-    ]
+    const stopping = this.replays
       .filter((each) => !each.hasEnded)
       .map((each) => each.replayId);
     const ended = this.with({ stage });

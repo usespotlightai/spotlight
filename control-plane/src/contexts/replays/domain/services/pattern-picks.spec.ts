@@ -4,6 +4,7 @@ import {
 } from '@replays/domain/services/catastrophe-bound';
 import {
   canaryPickOf,
+  keptForGateOf,
   patternPickOf,
 } from '@replays/domain/services/pattern-picks';
 import type { PatternDrop } from '@replays/domain/services/pattern-recurrence';
@@ -134,12 +135,46 @@ describe('picking a candidate for a pattern', () => {
     ).toEqual({ outcome: 'declined', reason: 'pattern-not-dropped' });
     expect(
       patternPickOf(
-        scoresOf(heldOut('four')),
-        new Map([['four', drop(4, 0)]]),
+        scoresOf(heldOut('mixed')),
+        new Map([['mixed', drop(4, 0)]]),
         null,
-        gated(proof('four', 4)),
+        gated(proof('mixed', 4, 2)),
       ),
     ).toEqual({ outcome: 'declined', reason: 'pattern-not-proven' });
+  });
+
+  it('calls gate (a) inconclusive, not failed, when its tasks could not pass it even on a win each, and keeps the candidate that passed everything else (DOP-13)', () => {
+    const scores = scoresOf(heldOut('right'), heldOut('broken'));
+    const drops = new Map([
+      ['right', drop(4, 0)],
+      ['broken', drop(4, 0)],
+    ]);
+    const losing = catastropheBoundOf(
+      Array.from({ length: 10 }, (_, at) => ({
+        candidate: at < 5 ? 0 : 1,
+        baseline: 1,
+      })),
+      SIZING,
+    );
+    // One win and one tie, as search a81d7bb9 held out: five wins are the fewest that pass.
+    const undecided = gated(proof('right', 1), proof('broken', 1, 0, losing));
+
+    expect(patternPickOf(scores, drops, null, undecided)).toEqual({
+      outcome: 'declined',
+      reason: 'inconclusive',
+      compared: 1,
+    });
+    expect(
+      keptForGateOf(scores, drops, null, undecided).map((each) => each.value),
+    ).toEqual(['right']);
+    expect(
+      keptForGateOf(
+        scoresOf(heldOut('right')),
+        drops,
+        null,
+        gated(proof('right', 4, 2)),
+      ),
+    ).toEqual([]);
   });
 
   it('declines a proven candidate whose loss on the control tasks may reach the margin', () => {

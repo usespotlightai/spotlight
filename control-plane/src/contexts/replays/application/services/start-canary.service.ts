@@ -1,11 +1,16 @@
-import type { CanaryStationsPort } from '@replays/application/ports/canary-stations.port';
+import type {
+  CanarySettings,
+  CanaryStationsPort,
+} from '@replays/application/ports/canary-stations.port';
 import type { LinesPort } from '@replays/application/ports/lines.port';
 import type { CanaryBaselines } from '@replays/application/services/canary-baselines.service';
+import type { SearchMonths } from '@replays/application/services/search-months.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import {
   Canary,
   type CanaryApproval,
 } from '@replays/domain/aggregates/canary.aggregate';
+import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { CanaryRunningError } from '@replays/domain/exceptions/canary-running.error';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
@@ -13,15 +18,21 @@ import type { ConfigPullRequestRepository } from '@replays/domain/repositories/c
 import {
   type CanaryHorizon,
   canaryHorizonOf,
+  type HorizonTerms,
   canaryWindowOf,
   type StationBaseline,
 } from '@replays/domain/services/canary-horizon';
+import type { CanaryOutlook } from '@replays/domain/services/canary-route';
+import { fitsMonth } from '@replays/domain/services/search-month';
 import { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
 import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
+import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 
 // The canary is judged at this error rate across all its guards.
 const CANARY_ALPHA = 0.05;
@@ -35,6 +46,7 @@ const CANARY_REFUSALS = [
   'station-has-canary',
   'candidate-gone',
   'no-ceiling',
+  'canary-month-spent',
   'undecidable',
   'longer-than-window',
   'variant-refused',
@@ -71,6 +83,18 @@ const undecidableBecause = (
     : `${volume}, a canary at this station needs about ${horizon.days} days to ${showing}, over its ${windowDays}-day window`;
 };
 
+const termsOf = (
+  settings: CanarySettings,
+  atLeastDays: number | null = null,
+): HorizonTerms => ({
+  share: settings.share,
+  margin: settings.margin,
+  harmMargin: settings.harmMargin,
+  alpha: CANARY_ALPHA,
+  windowDays: Math.floor(settings.windowMilliseconds / DAY_MS),
+  atLeastDays: atLeastDays ?? undefined,
+});
+
 // Runs an approved config pull request's config on a share of its station's live tasks, before it merges.
 export class StartCanary {
   constructor(
@@ -81,10 +105,33 @@ export class StartCanary {
     private readonly lines: LinesPort,
     private readonly stations: CanaryStationsPort,
     private readonly baselines: CanaryBaselines,
+    private readonly months: SearchMonths,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
   ) {}
+
+  // Whether a canary of the pull request could run and decide in the line's window, asked before it opens.
+  async outlook(pullRequest: ConfigPullRequest): Promise<CanaryOutlook> {
+    const { lineId, stationId } = pullRequest.station;
+    const settings = await this.stations.settingsOf(lineId);
+    const ceiling =
+      (await this.lines.stationSettings(lineId, stationId))?.search?.ceiling ??
+      null;
+
+    if (!settings?.enabled || !ceiling) {
+      return { kind: 'off' };
+    }
+
+    const horizon = canaryHorizonOf(
+      await this.baselines.of(pullRequest.station, pullRequest.searchId),
+      termsOf(settings),
+    );
+
+    return horizon.decidable
+      ? { kind: 'decidable', days: horizon.days, onPass: settings.onPass }
+      : { kind: 'undecidable', days: horizon.days, onPass: settings.onPass };
+  }
 
   // A person may ask for a longer canary than the station's volume needs, up to the line's window: after one that ended before a partial fix could show.
   async start(
@@ -135,6 +182,14 @@ export class StartCanary {
       return refused('no-ceiling');
     }
 
+    const spent = live.search
+      ? await this.monthSpent(lineId, live.search, ceiling, now)
+      : null;
+
+    if (spent !== null) {
+      return refused('canary-month-spent', spent);
+    }
+
     const baseline = await this.baselines.of(
       pullRequest.station,
       pullRequest.searchId,
@@ -152,14 +207,7 @@ export class StartCanary {
     const atLeastDays =
       days ??
       ((await this.endedPatternUnclear(pullRequestId)) ? windowDays : null);
-    const horizon = canaryHorizonOf(baseline, {
-      share: settings.share,
-      margin: settings.margin,
-      harmMargin: settings.harmMargin,
-      alpha: CANARY_ALPHA,
-      windowDays,
-      atLeastDays: atLeastDays ?? undefined,
-    });
+    const horizon = canaryHorizonOf(baseline, termsOf(settings, atLeastDays));
 
     if (!horizon.decidable) {
       return refused(
@@ -248,6 +296,26 @@ export class StartCanary {
     );
 
     return newest?.because === 'pattern-unclear';
+  }
+
+  // A canary starts when its ceiling fits what is left of the line's canary month, as a search must fit its own.
+  private async monthSpent(
+    lineId: LineId,
+    policy: SearchPolicy,
+    ceiling: { readonly amount: number; readonly currency: string },
+    now: Date,
+  ): Promise<string | null> {
+    const { ceilings, tally } = await this.months.of(lineId, policy, now);
+    const amount = (of: Money) => `${of.amount.toFixed(2)} ${of.currency}`;
+
+    return fitsMonth(
+      ceilings,
+      tally,
+      'canary',
+      Money.of(ceiling.amount, ceiling.currency),
+    )
+      ? null
+      : `the line's canary proposals and canaries committed ${amount(tally.canary)} of this month's canary ceiling, ${amount(ceilings.canary)}, and a canary holds up to ${ceiling.amount.toFixed(2)} ${ceiling.currency}. To allow more, raise canary_monthly_ceiling in the search block of the line in Terraform`;
   }
 
   // A person and a review approving the same pull request at once start one canary.

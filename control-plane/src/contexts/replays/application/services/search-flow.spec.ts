@@ -137,6 +137,7 @@ const starting = () =>
     memory.searchRepository,
     memory.scheduleRepository,
     memory.budgetRepository,
+    memory.months(),
     HASH,
     IDS,
     CLOCK,

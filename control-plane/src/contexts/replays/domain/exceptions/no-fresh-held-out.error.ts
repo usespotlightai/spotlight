@@ -4,11 +4,11 @@ export class NoFreshHeldOutError extends DomainError {
   readonly kind = 'invalid' as const;
 
   constructor(
-    readonly fresh: number,
+    readonly available: number,
     readonly wanted: number,
   ) {
     super(
-      `A search needs ${wanted} held-out tasks that no earlier search of the station searched on. Fresh tasks: ${fresh}`,
+      `A search needs ${wanted} held-out tasks outside the pattern's own and those an earlier gate for it used. Tasks it can hold out: ${available}`,
     );
     this.name = 'NoFreshHeldOutError';
   }

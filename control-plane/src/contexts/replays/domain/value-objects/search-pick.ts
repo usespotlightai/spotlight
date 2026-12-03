@@ -22,7 +22,12 @@ export const SEARCH_PICK_DECLINES = [
 export type SearchPickDecline = (typeof SEARCH_PICK_DECLINES)[number];
 
 export type SearchPick = (
-  | { readonly outcome: 'picked'; readonly candidateId: CandidateId }
+  | {
+      readonly outcome: 'picked';
+      readonly candidateId: CandidateId;
+      // Gate (a) could not be decided and the pattern comes too rarely to wait for new tasks: a canary proves it.
+      readonly forCanary?: boolean;
+    }
   | {
       readonly outcome: 'declined';
       readonly reason: SearchPickDecline;

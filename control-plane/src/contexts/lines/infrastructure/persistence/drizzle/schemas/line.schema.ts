@@ -51,7 +51,10 @@ export interface ReplayCheckRow {
 
 export interface LineSearchRow {
   readonly enabled: boolean;
-  readonly monthlyCeiling: number;
+  // Null when Spotlight sizes it from the line's live spend.
+  readonly monthlyCeiling: number | null;
+  // Null when left out; missing on a line stored before it was kept.
+  readonly canaryMonthlyCeiling?: number | null;
   readonly currency: string;
   readonly ceiling: number;
   readonly period: string;
@@ -59,6 +62,8 @@ export interface LineSearchRow {
   readonly cooldown: string;
   readonly requestsPerDay?: number;
   readonly catastropheMargin?: number;
+  readonly gateTasks?: number;
+  readonly gateWaitDays?: number;
 }
 
 export interface StationSearchRow {

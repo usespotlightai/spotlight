@@ -31,7 +31,7 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, desc, eq, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, type SQL } from 'drizzle-orm';
 
 const RUNNING_AT_STATION = 'canary_running_station_idx';
 
@@ -139,6 +139,13 @@ export class DrizzleCanaryRepository implements CanaryRepository {
 
   ofPullRequest(id: ConfigPullRequestId): Promise<readonly Canary[]> {
     return this.where(eq(canary.pullRequestId, id.value), null);
+  }
+
+  ofLineStartedSince(lineId: LineId, since: Date): Promise<readonly Canary[]> {
+    return this.where(
+      and(eq(canary.lineId, lineId.value), gte(canary.startedAt, since)),
+      null,
+    );
   }
 
   ofTeam(teamId: TeamId, limit: number | null): Promise<readonly Canary[]> {

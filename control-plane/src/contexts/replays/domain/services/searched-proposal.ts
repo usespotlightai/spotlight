@@ -113,7 +113,7 @@ export const searchedProposalOf = (input: {
   // What the search was asked to fix, such as a pattern Spotlight found.
   readonly askedAbout: readonly string[];
   // The fix removes the skills the pattern names, as for a skill never used.
-  readonly skillsRemovable?: boolean;
+  readonly removableSkills?: readonly string[];
 }): SearchedProposal =>
   searchedOf(
     input,
@@ -131,7 +131,7 @@ export const searchedProposalOf = (input: {
           candidate: input.proposed.block,
           hypothesis: input.hypothesis,
           askedAbout: input.askedAbout,
-          skillsRemovable: input.skillsRemovable ?? false,
+          removableSkills: input.removableSkills ?? [],
         })
       : [],
   );

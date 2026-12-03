@@ -11,6 +11,10 @@ import {
   spendAmountProblem,
 } from '@lines/domain/value-objects/spend-ceiling.vo';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import {
+  canaryMonthlyCeilingOf,
+  SIZED_SEARCH_MONTH,
+} from '@shared-kernel/domain/sized-search-month';
 import type { Effort } from '@shared-kernel/domain/value-objects/effort.vo';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { HarnessModel } from '@shared-kernel/domain/value-objects/harness-model.vo';
@@ -20,6 +24,10 @@ const MAX_SEARCH_ITERATIONS = 10;
 const MAX_SEARCH_REPEATS = 5;
 
 const MAX_REQUESTS_PER_DAY = 20;
+
+const MAX_GATE_TASKS = 30;
+
+const MAX_GATE_WAIT_DAYS = 90;
 
 const marginOf = (value: number): number => {
   if (!Number.isFinite(value) || value <= 0 || value > 1) {
@@ -51,7 +59,7 @@ const intervalOf = (field: SearchPolicyField, raw: string): SearchInterval => {
 };
 
 const spendOf = (
-  field: 'ceiling' | 'monthlyCeiling',
+  field: 'ceiling' | 'monthlyCeiling' | 'canaryMonthlyCeiling',
   amount: number,
   currency: string,
   most?: number | null,
@@ -224,7 +232,9 @@ export class StationSearchOverride {
 
 export interface SearchPolicy {
   readonly enabled: boolean;
-  readonly monthlyCeiling: SpendCeiling;
+  // Null when Spotlight sizes it from the line's live spend.
+  readonly monthlyCeiling: SpendCeiling | null;
+  readonly canaryMonthlyCeiling: SpendCeiling;
   readonly ceiling: SpendCeiling;
   readonly period: SearchInterval;
   readonly onAlert: boolean;
@@ -235,6 +245,8 @@ export interface SearchPolicy {
   readonly objective: SearchObjective | null;
   readonly requestsPerDay: number;
   readonly catastropheMargin: number;
+  readonly gateTasks: number;
+  readonly gateWaitDays: number;
 }
 
 export interface SearchOverrideProblem {
@@ -244,7 +256,10 @@ export interface SearchOverrideProblem {
 
 export interface LineSearchPrimitives {
   readonly enabled: boolean;
-  readonly monthlyCeiling: number;
+  // Null when Spotlight sizes it from the line's live spend.
+  readonly monthlyCeiling: number | null;
+  // Null when left out: four searches at the search ceiling.
+  readonly canaryMonthlyCeiling: number | null;
   readonly currency: string;
   readonly ceiling: number;
   readonly period: string;
@@ -253,11 +268,15 @@ export interface LineSearchPrimitives {
   readonly requestsPerDay: number;
   // The most a searched candidate's success may plausibly drop on control tasks before Spotlight declines it.
   readonly catastropheMargin: number;
+  // The new tasks the pattern must show on before a pattern search gates its fix on them, and how many days it waits for them.
+  readonly gateTasks: number;
+  readonly gateWaitDays: number;
 }
 
 const BY_DEFAULT: LineSearchPrimitives = {
   enabled: true,
-  monthlyCeiling: 50,
+  monthlyCeiling: null,
+  canaryMonthlyCeiling: null,
   currency: 'USD',
   ceiling: 10,
   period: '7d',
@@ -265,18 +284,46 @@ const BY_DEFAULT: LineSearchPrimitives = {
   cooldown: '3d',
   requestsPerDay: 3,
   catastropheMargin: 0.25,
+  gateTasks: 6,
+  gateWaitDays: 21,
+};
+
+// One search must fit in a month of the line: the written monthly ceiling or the least one Spotlight sizes, and a written canary ceiling.
+const roomProblem = (
+  ceiling: SpendCeiling,
+  monthlyCeiling: SpendCeiling | null,
+  canaryMonthlyCeiling: SpendCeiling | null,
+): string | null => {
+  const month =
+    monthlyCeiling ??
+    SpendCeiling.of(SIZED_SEARCH_MONTH.least, ceiling.currency, null);
+  const amount = (of: SpendCeiling) => `${of.amount} ${of.currency}`;
+
+  if (ceiling.isAbove(month)) {
+    return monthlyCeiling
+      ? `the monthly_ceiling, ${amount(month)}`
+      : `${amount(month)}, the least monthly_ceiling Spotlight sizes`;
+  }
+
+  return canaryMonthlyCeiling && ceiling.isAbove(canaryMonthlyCeiling)
+    ? `the canary_monthly_ceiling, ${amount(canaryMonthlyCeiling)}`
+    : null;
 };
 
 export class LineSearchPolicy {
   private constructor(
     readonly enabled: boolean,
-    readonly monthlyCeiling: SpendCeiling,
+    readonly monthlyCeiling: SpendCeiling | null,
+    // Null when left out.
+    readonly writtenCanaryMonthlyCeiling: SpendCeiling | null,
     readonly ceiling: SpendCeiling,
     readonly period: SearchInterval,
     readonly onAlert: boolean,
     readonly cooldown: SearchInterval,
     readonly requestsPerDay: number,
     readonly catastropheMargin: number,
+    readonly gateTasks: number,
+    readonly gateWaitDays: number,
   ) {}
 
   static of(written: Partial<LineSearchPrimitives>): LineSearchPolicy {
@@ -289,20 +336,25 @@ export class LineSearchPolicy {
       ),
     };
     const ceiling = spendOf('ceiling', input.ceiling, input.currency);
-    const monthlyCeiling = spendOf(
-      'monthlyCeiling',
-      input.monthlyCeiling,
-      input.currency,
-      null,
-    );
+    const monthlyCeiling =
+      input.monthlyCeiling === null
+        ? null
+        : spendOf('monthlyCeiling', input.monthlyCeiling, input.currency, null);
+    const canaryMonthlyCeiling =
+      input.canaryMonthlyCeiling === null
+        ? null
+        : spendOf(
+            'canaryMonthlyCeiling',
+            input.canaryMonthlyCeiling,
+            input.currency,
+            null,
+          );
     const period = intervalOf('period', input.period);
     const cooldown = intervalOf('cooldown', input.cooldown);
+    const room = roomProblem(ceiling, monthlyCeiling, canaryMonthlyCeiling);
 
-    if (ceiling.isAbove(monthlyCeiling)) {
-      throw new InvalidSearchPolicyError(
-        'ceiling',
-        `must be at most the monthly_ceiling, ${monthlyCeiling.amount} ${monthlyCeiling.currency}`,
-      );
+    if (room !== null) {
+      throw new InvalidSearchPolicyError('ceiling', `must be at most ${room}`);
     }
     if (cooldown.isLongerThan(period)) {
       throw new InvalidSearchPolicyError(
@@ -314,19 +366,34 @@ export class LineSearchPolicy {
     return new LineSearchPolicy(
       input.enabled,
       monthlyCeiling,
+      canaryMonthlyCeiling,
       ceiling,
       period,
       input.onAlert,
       cooldown,
       countOf('requestsPerDay', input.requestsPerDay, MAX_REQUESTS_PER_DAY),
       marginOf(input.catastropheMargin),
+      countOf('gateTasks', input.gateTasks, MAX_GATE_TASKS),
+      countOf('gateWaitDays', input.gateWaitDays, MAX_GATE_WAIT_DAYS),
     );
   }
 
   static readonly DEFAULT = LineSearchPolicy.of({});
 
   get currency(): string {
-    return this.monthlyCeiling.currency;
+    return this.ceiling.currency;
+  }
+
+  // Left out, four searches at the ceiling a station searches with.
+  canaryMonthlyCeilingFor(ceiling: SpendCeiling): SpendCeiling {
+    return (
+      this.writtenCanaryMonthlyCeiling ??
+      SpendCeiling.of(
+        canaryMonthlyCeilingOf(ceiling.amount),
+        this.currency,
+        null,
+      )
+    );
   }
 
   overrideProblem(
@@ -334,10 +401,16 @@ export class LineSearchPolicy {
   ): SearchOverrideProblem | null {
     const resolved = this.resolved(station);
 
-    if (resolved.ceiling.isAbove(this.monthlyCeiling)) {
+    const room = roomProblem(
+      resolved.ceiling,
+      this.monthlyCeiling,
+      this.writtenCanaryMonthlyCeiling,
+    );
+
+    if (room !== null) {
       return {
         field: 'ceiling',
-        reason: `search ceiling must be at most the line's monthly_ceiling, ${this.monthlyCeiling.amount} ${this.currency}`,
+        reason: `search ceiling must be at most the line's ${room}`,
       };
     }
     if (resolved.cooldown.isLongerThan(resolved.period)) {
@@ -365,7 +438,8 @@ export class LineSearchPolicy {
   toPrimitives(): LineSearchPrimitives {
     return {
       enabled: this.enabled,
-      monthlyCeiling: this.monthlyCeiling.amount,
+      monthlyCeiling: this.monthlyCeiling?.amount ?? null,
+      canaryMonthlyCeiling: this.writtenCanaryMonthlyCeiling?.amount ?? null,
       currency: this.currency,
       ceiling: this.ceiling.amount,
       period: this.period.text,
@@ -373,30 +447,45 @@ export class LineSearchPolicy {
       cooldown: this.cooldown.text,
       requestsPerDay: this.requestsPerDay,
       catastropheMargin: this.catastropheMargin,
+      gateTasks: this.gateTasks,
+      gateWaitDays: this.gateWaitDays,
     };
   }
 
   equals(other: LineSearchPolicy): boolean {
     return (
       this.enabled === other.enabled &&
-      this.monthlyCeiling.equals(other.monthlyCeiling) &&
+      (this.monthlyCeiling === null || other.monthlyCeiling === null
+        ? this.monthlyCeiling === other.monthlyCeiling
+        : this.monthlyCeiling.equals(other.monthlyCeiling)) &&
+      (this.writtenCanaryMonthlyCeiling === null ||
+      other.writtenCanaryMonthlyCeiling === null
+        ? this.writtenCanaryMonthlyCeiling === other.writtenCanaryMonthlyCeiling
+        : this.writtenCanaryMonthlyCeiling.equals(
+            other.writtenCanaryMonthlyCeiling,
+          )) &&
       this.ceiling.equals(other.ceiling) &&
       this.period.equals(other.period) &&
       this.onAlert === other.onAlert &&
       this.cooldown.equals(other.cooldown) &&
       this.requestsPerDay === other.requestsPerDay &&
-      this.catastropheMargin === other.catastropheMargin
+      this.catastropheMargin === other.catastropheMargin &&
+      this.gateTasks === other.gateTasks &&
+      this.gateWaitDays === other.gateWaitDays
     );
   }
 
   private resolved(station: StationSearchOverride | null): SearchPolicy {
+    const ceiling =
+      station === null || station.ceiling === null
+        ? this.ceiling
+        : SpendCeiling.of(station.ceiling, this.currency);
+
     return {
       enabled: station?.enabled ?? this.enabled,
       monthlyCeiling: this.monthlyCeiling,
-      ceiling:
-        station === null || station.ceiling === null
-          ? this.ceiling
-          : SpendCeiling.of(station.ceiling, this.currency),
+      canaryMonthlyCeiling: this.canaryMonthlyCeilingFor(ceiling),
+      ceiling,
       period: station?.period ?? this.period,
       onAlert: station?.onAlert ?? this.onAlert,
       cooldown: station?.cooldown ?? this.cooldown,
@@ -406,6 +495,8 @@ export class LineSearchPolicy {
       objective: station?.objective ?? null,
       requestsPerDay: station?.requestsPerDay ?? this.requestsPerDay,
       catastropheMargin: this.catastropheMargin,
+      gateTasks: this.gateTasks,
+      gateWaitDays: this.gateWaitDays,
     };
   }
 }

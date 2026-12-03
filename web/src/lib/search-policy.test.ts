@@ -10,6 +10,7 @@ import {
 const POLICY: SearchPolicy = {
   enabled: true,
   monthlyCeiling: 50,
+  canaryMonthlyCeiling: 40,
   currency: 'USD',
   ceiling: 10,
   period: '7d',
@@ -17,6 +18,8 @@ const POLICY: SearchPolicy = {
   cooldown: '3d',
   requestsPerDay: 3,
   catastropheMargin: 0.25,
+  gateTasks: 6,
+  gateWaitDays: 21,
   agent: null,
   iterations: null,
   repeats: null,
@@ -52,6 +55,12 @@ describe('searchPolicyNote', () => {
       ['Repeats', 'Spotlight picks'],
       ['Objective', 'Station health picks'],
     ]);
+  });
+
+  it('says when Spotlight sizes the line ceiling', () => {
+    expect(
+      searchPolicyNote({ ...POLICY, monthlyCeiling: null }).rows,
+    ).toContainEqual(['Line ceiling', 'Sized from the line’s live spend']);
   });
 
   it('leaves the title to its card', () => {

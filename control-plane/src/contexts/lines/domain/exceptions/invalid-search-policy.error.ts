@@ -2,6 +2,7 @@ import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 
 export type SearchPolicyField =
   | 'monthlyCeiling'
+  | 'canaryMonthlyCeiling'
   | 'currency'
   | 'ceiling'
   | 'period'
@@ -10,10 +11,13 @@ export type SearchPolicyField =
   | 'repeats'
   | 'objective'
   | 'requestsPerDay'
-  | 'catastropheMargin';
+  | 'catastropheMargin'
+  | 'gateTasks'
+  | 'gateWaitDays';
 
 const TERRAFORM_NAMES: Readonly<Record<SearchPolicyField, string>> = {
   monthlyCeiling: 'monthly_ceiling',
+  canaryMonthlyCeiling: 'canary_monthly_ceiling',
   currency: 'currency',
   ceiling: 'ceiling',
   period: 'period',
@@ -23,6 +27,8 @@ const TERRAFORM_NAMES: Readonly<Record<SearchPolicyField, string>> = {
   objective: 'objective',
   requestsPerDay: 'requests_per_day',
   catastropheMargin: 'catastrophe_margin',
+  gateTasks: 'gate_tasks',
+  gateWaitDays: 'gate_wait_days',
 };
 
 export class InvalidSearchPolicyError extends DomainError {

@@ -549,6 +549,22 @@ describe('workspaceTerraform', () => {
     expect(exported(0.2)).toMatch(/^ {4}catastrophe_margin = 0\.2$/m);
   });
 
+  it('writes gate_tasks and gate_wait_days only when they are not the defaults 6 and 21', () => {
+    const delivery = resourceOf('line', 'core/delivery');
+    const exported = (gateTasks: number, gateWaitDays: number): string =>
+      resourceHcl(CONFIGURATION, {
+        ...delivery,
+        definition: {
+          ...delivery.definition,
+          search: { ...delivery.definition.search, gateTasks, gateWaitDays },
+        },
+      }).hcl;
+
+    expect(exported(6, 21)).not.toMatch(/gate_tasks|gate_wait_days/);
+    expect(exported(8, 28)).toMatch(/^ {4}gate_tasks += 8$/m);
+    expect(exported(8, 28)).toMatch(/^ {4}gate_wait_days += 28$/m);
+  });
+
   it('writes the default assignee of a line only when it names one', () => {
     expect(
       resourceHcl(CONFIGURATION, resourceOf('line', 'core/delivery')).hcl,

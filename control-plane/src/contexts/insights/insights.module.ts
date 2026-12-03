@@ -2,6 +2,7 @@ import { ConfigurationModule } from '@configuration/configuration.module';
 import { GitHubModule } from '@github/github.module';
 import { IdentityModule } from '@identity/identity.module';
 import { LINE_HAND_OFFS } from '@insights/application/ports/line-hand-offs.port';
+import { LINE_RUN_SPEND } from '@insights/application/ports/line-run-spend.port';
 import { RUN_ACCEPTANCE } from '@insights/application/ports/run-acceptance.port';
 import { SETTLED_RUNS } from '@insights/application/ports/settled-runs.port';
 import { STATION_RUN_COUNTS } from '@insights/application/ports/station-run-counts.port';
@@ -45,6 +46,7 @@ const BINDINGS = contextBindings([RUN_RESULTS]);
     RUN_ACCEPTANCE,
     SETTLED_RUNS,
     STATION_RUN_COUNTS,
+    LINE_RUN_SPEND,
     STATION_RUN_USAGE,
     STATION_WINDOW_RUNS,
     LINE_HAND_OFFS,

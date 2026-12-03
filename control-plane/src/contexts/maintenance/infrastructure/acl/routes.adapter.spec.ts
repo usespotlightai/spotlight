@@ -78,7 +78,7 @@ describe('the routes of a pattern', () => {
           state: 'closed',
           url: 'https://github.com/acme/config/pull/6',
           reason: 'Closed.',
-          canary: { verdict: 'hurt', confidence: 'high', at },
+          canary: { verdict: 'hurt', confidence: 'high', at, from: 'canary' },
         },
       },
       {
@@ -132,6 +132,7 @@ describe('the routes of a pattern', () => {
           verdict: 'hurt',
           confidence: 'high',
           at,
+          from: 'canary',
         },
       },
     });
@@ -169,9 +170,10 @@ describe('the routes of a pattern', () => {
         shows: 'The run uses 60% or more of its context window',
         gate: 'yes',
         proof: 'canary',
-        removesSkills: false,
+        unusedSkills: [],
         tasks: [TaskId.of('task_1')],
         runs: [{ runId: RunId.of('run_1'), taskId: TaskId.of('task_1') }],
+        recent: { tasks: 3, days: 14 },
       },
     });
 
@@ -182,9 +184,10 @@ describe('the routes of a pattern', () => {
         shows: 'The run uses 60% or more of its context window',
         gate: 'yes',
         proof: 'canary',
-        removesSkills: false,
+        unusedSkills: [],
         tasks: ['task_1'],
         runs: [{ runId: 'run_1', taskId: 'task_1' }],
+        recent: { tasks: 3, days: 14 },
       },
     ]);
   });

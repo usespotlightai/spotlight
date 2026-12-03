@@ -416,6 +416,7 @@ describe('withdrawing station search requests', () => {
       partial<StationChangeTests>({}),
       partial<SearchRepository>({
         activeAtStation: async () => active,
+        waiting: async () => [],
         locked: async () => active,
         save: async (search) => {
           saved.push(search);

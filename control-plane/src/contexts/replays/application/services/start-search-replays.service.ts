@@ -38,7 +38,7 @@ export class StartSearchReplays {
         search && !search.seed.replay.is(replayId)
           ? await this.replays.find(search.seed.replay.replayId)
           : null;
-      const terms = search?.isActive
+      const terms = search?.runsReplays
         ? search.plannedReplay(replayId, seed?.ranOriginals ?? null)
         : null;
 

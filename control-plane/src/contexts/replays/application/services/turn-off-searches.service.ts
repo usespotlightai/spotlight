@@ -13,7 +13,14 @@ export class TurnOffSearches {
   ) {}
 
   async lineChanged(lineId: LineId): Promise<void> {
-    for (const each of await this.searches.activeOfLine(lineId)) {
+    const waiting = (await this.searches.waiting()).filter((each) =>
+      each.station.lineId.equals(lineId),
+    );
+
+    for (const each of [
+      ...(await this.searches.activeOfLine(lineId)),
+      ...waiting,
+    ]) {
       const live = await this.configs.live(lineId, each.station.stationId);
 
       if (!live || live.search?.enabled) {

@@ -1,0 +1,111 @@
+import type {
+  CanarySettings,
+  CanaryStationsPort,
+} from '@replays/application/ports/canary-stations.port';
+import type {
+  LinesPort,
+  StationSettings,
+} from '@replays/application/ports/lines.port';
+import type { CanaryBaselines } from '@replays/application/services/canary-baselines.service';
+import type { SearchMonths } from '@replays/application/services/search-months.service';
+import { StartCanary } from '@replays/application/services/start-canary.service';
+import type {
+  LiveConfig,
+  StationConfigs,
+} from '@replays/application/services/station-configs.service';
+import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
+import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import { STATION } from '@replays/domain/replays.fake-spec';
+import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
+import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
+import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
+import { monthCeilingsOf } from '@replays/domain/services/search-month';
+import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
+import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
+import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { describe, expect, it } from 'vitest';
+
+const LIVE = StationFingerprint.of('a'.repeat(64));
+
+const PROPOSED = StationFingerprint.of('b'.repeat(64));
+
+const POLICY = SearchPolicy.of({
+  enabled: true,
+  monthlyCeiling: 50,
+  canaryMonthlyCeiling: 20,
+  currency: 'USD',
+  ceiling: 10,
+  periodMilliseconds: 1_000,
+  onAlert: true,
+  cooldownMilliseconds: 1_000,
+  agent: null,
+  iterations: 1,
+  repeats: null,
+  objective: null,
+  requestsPerDay: 3,
+});
+
+const starting = (canaryCommitted: number) =>
+  new StartCanary(
+    partial<CanaryRepository>({ runningAt: async () => null }),
+    partial<ConfigPullRequestRepository>({
+      find: async () =>
+        partial<ConfigPullRequest>({
+          current: 'opened',
+          basedOn: LIVE,
+          proposing: PROPOSED,
+          station: STATION,
+        }),
+    }),
+    partial<CandidateRepository>({
+      find: async () => partial<Candidate>({ fingerprint: PROPOSED }),
+    }),
+    partial<StationConfigs>({
+      live: async () =>
+        partial<LiveConfig>({ fingerprint: LIVE, search: POLICY }),
+    }),
+    partial<LinesPort>({
+      stationSettings: async () => partial<StationSettings>({ search: POLICY }),
+    }),
+    partial<CanaryStationsPort>({
+      settingsOf: async () => partial<CanarySettings>({ enabled: true }),
+    }),
+    partial<CanaryBaselines>({}),
+    partial<SearchMonths>({
+      of: async () => ({
+        ceilings: monthCeilingsOf(POLICY, Money.none('USD')),
+        spending: {
+          searches: [],
+          judged: new Map(),
+          canaryExtra: Money.none('USD'),
+        },
+        tally: {
+          search: Money.none('USD'),
+          canary: Money.of(canaryCommitted, 'USD'),
+        },
+      }),
+    }),
+    partial<IdGeneratorPort>({}),
+    partial<ClockPort>({ now: () => new Date('2026-12-03T18:00:00.000Z') }),
+    partial<LoggerPort>({}),
+  );
+
+describe('StartCanary', () => {
+  it('refuses to start a canary whose ceiling no longer fits the line’s canary month, and says how to raise it', async () => {
+    expect(
+      await starting(12).start(ConfigPullRequestId.of('pr_1'), {
+        by: 'spotlight',
+      }),
+    ).toEqual({
+      outcome: 'refused',
+      reason: 'canary-month-spent',
+      detail:
+        "the line's canary proposals and canaries committed 12.00 USD of this month's canary ceiling, 20.00 USD, and a canary holds up to 10.00 USD. To allow more, raise canary_monthly_ceiling in the search block of the line in Terraform",
+    });
+  });
+});

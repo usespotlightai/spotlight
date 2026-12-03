@@ -376,11 +376,15 @@ stateDiagram-v2
   [*] --> seeding
   seeding --> searching: search
   searching --> holding_out: holdOut
+  holding_out --> waiting: wait
+  waiting --> holding_out: gate
   searching --> finished: finish
   holding_out --> finished: finish
+  waiting --> finished: finish
   seeding --> stopped: stop
   searching --> stopped: stop
   holding_out --> stopped: stop
+  waiting --> stopped: stop
   finished --> [*]
   stopped --> [*]
 ```

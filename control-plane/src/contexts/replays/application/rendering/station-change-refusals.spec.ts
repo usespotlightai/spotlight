@@ -34,7 +34,42 @@ describe('stationChangeRefusalReason', () => {
 
   it('names the day the next month starts once the monthly ceiling is reached', () => {
     expect(stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH)).toBe(
-      'The searches of the line reached their monthly ceiling. Next month starts: 2026-11-01',
+      'The searches of the line reached their monthly ceiling. Next month starts: 2026-11-01.',
+    );
+  });
+
+  it('says what the month committed and which setting raises a written, sized or canary ceiling', () => {
+    const month = {
+      pool: 'search' as const,
+      committed: Money.of(45, 'USD'),
+      ceiling: Money.of(50, 'USD'),
+      planned: Money.of(10, 'USD'),
+      sizedFrom: null,
+    };
+
+    expect(
+      stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, { month }),
+    ).toBe(
+      'The searches of the line reached their monthly ceiling: 45.00 USD committed of 50.00 USD, and the next one plans up to 10.00 USD. Next month starts: 2026-11-01. To allow more, raise monthly_ceiling in the search block of the line in Terraform.',
+    );
+    expect(
+      stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {
+        month: {
+          ...month,
+          ceiling: Money.of(150, 'USD'),
+          committed: Money.of(145, 'USD'),
+          sizedFrom: Money.of(124.56, 'USD'),
+        },
+      }),
+    ).toContain(
+      "Spotlight sized it at 20% of the 124.56 USD the line's task runs cost over the last 30 days, at least 150 and at most 1,000. Next month starts: 2026-11-01. To allow more, set monthly_ceiling",
+    );
+    expect(
+      stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {
+        month: { ...month, pool: 'canary', ceiling: Money.of(40, 'USD') },
+      }),
+    ).toContain(
+      "The line's change proposals for a canary and its canaries reached their monthly canary ceiling: 45.00 USD committed of 40.00 USD",
     );
   });
 

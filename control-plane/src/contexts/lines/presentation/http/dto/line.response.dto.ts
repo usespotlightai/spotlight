@@ -102,11 +102,22 @@ export class LineSearchResponseDto {
   readonly enabled: boolean;
 
   @ApiProperty({
-    example: 50,
+    example: 150,
+    nullable: true,
+    type: Number,
     description:
-      'The most all automatic searches of the line may spend in one calendar month',
+      'The most the searches of the line may spend in one calendar month. Null when Spotlight sizes it from what the line’s task runs cost over the last 30 days',
   })
-  readonly monthlyCeiling: number;
+  readonly monthlyCeiling: number | null;
+
+  @ApiProperty({
+    example: 40,
+    nullable: true,
+    type: Number,
+    description:
+      'The most the line’s change proposals for a canary, and the extra spend of its canaries, may take in one calendar month. Null when left out: four times the ceiling of one search',
+  })
+  readonly canaryMonthlyCeiling: number | null;
 
   @ApiProperty({
     example: 'USD',
@@ -154,9 +165,24 @@ export class LineSearchResponseDto {
   })
   readonly catastropheMargin: number;
 
+  @ApiProperty({
+    example: 6,
+    description:
+      'The new tasks a pattern must show on, after its search froze the evidence, before the search gates its fix on them (gate (a))',
+  })
+  readonly gateTasks: number;
+
+  @ApiProperty({
+    example: 21,
+    description:
+      'The most days a pattern search waits for its gate tasks before it ends inconclusive',
+  })
+  readonly gateWaitDays: number;
+
   constructor(policy: LineSearchSummary) {
     this.enabled = policy.enabled;
     this.monthlyCeiling = policy.monthlyCeiling;
+    this.canaryMonthlyCeiling = policy.canaryMonthlyCeiling;
     this.currency = policy.currency;
     this.ceiling = policy.ceiling;
     this.period = policy.period;
@@ -164,6 +190,8 @@ export class LineSearchResponseDto {
     this.cooldown = policy.cooldown;
     this.requestsPerDay = policy.requestsPerDay;
     this.catastropheMargin = policy.catastropheMargin;
+    this.gateTasks = policy.gateTasks;
+    this.gateWaitDays = policy.gateWaitDays;
   }
 }
 

@@ -2,11 +2,13 @@ import type { StationChangeRefusal } from '@replays/application/contracts/statio
 import { SKIP_ADVICE } from '@replays/application/rendering/skip-advice';
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
 import type { CeilingShortfall } from '@replays/domain/services/comparable-sample';
+import type { SpendPool } from '@replays/domain/services/search-month';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import { JUDGE_UNSTABLE_BELOW } from '@replays/domain/services/set-health';
 import { FEWEST_SEARCH_TASKS } from '@replays/domain/value-objects/held-out-split.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { SourceDrift } from '@replays/domain/value-objects/source-drift';
+import { SIZED_SEARCH_MONTH } from '@shared-kernel/domain/sized-search-month';
 
 interface RequestLimit {
   readonly perDay: number;
@@ -26,6 +28,16 @@ export interface RefusalDetail {
   readonly claimFlips?: readonly ClaimFlips[];
   readonly shortfall?: CeilingShortfall | null;
   readonly patternCost?: PatternCost;
+  readonly month?: MonthRoom;
+}
+
+// What the line's searches, or its canary proposals and canaries, committed this month, against what a new one plans to spend.
+export interface MonthRoom {
+  readonly pool: SpendPool;
+  readonly committed: Money;
+  readonly ceiling: Money;
+  readonly planned: Money;
+  readonly sizedFrom: Money | null;
 }
 
 // What replaying a pattern's tasks first, in pairs, would cost the seed.
@@ -140,6 +152,33 @@ const sourceDrifted = (drift: SourceDriftDetail | undefined): string => {
   return `${said} ${found} ${asked}`;
 };
 
+const sizing = (sizedFrom: Money): string => {
+  const { share, least, most, overDays } = SIZED_SEARCH_MONTH;
+
+  return `Spotlight sized it at ${percent(share)} of the ${money(sizedFrom)} the line's task runs cost over the last ${overDays} days, at least ${least.toLocaleString('en-US')} and at most ${most.toLocaleString('en-US')}.`;
+};
+
+const monthlyCeiling = (
+  room: MonthRoom | undefined,
+  nextMonthStart: Date,
+): string => {
+  const next = `Next month starts: ${day(nextMonthStart)}.`;
+
+  if (!room) {
+    return `The searches of the line reached their monthly ceiling. ${next}`;
+  }
+
+  const plans = `${money(room.committed)} committed of ${money(room.ceiling)}, and the next one plans up to ${money(room.planned)}.`;
+
+  if (room.pool === 'canary') {
+    return `The line's change proposals for a canary and its canaries reached their monthly canary ceiling: ${plans} ${next} To allow more, raise canary_monthly_ceiling in the search block of the line in Terraform.`;
+  }
+
+  return room.sizedFrom
+    ? `The searches of the line reached their monthly ceiling: ${plans} ${sizing(room.sizedFrom)} ${next} To allow more, set monthly_ceiling in the search block of the line in Terraform.`
+    : `The searches of the line reached their monthly ceiling: ${plans} ${next} To allow more, raise monthly_ceiling in the search block of the line in Terraform.`;
+};
+
 const REASONS: Readonly<
   Record<
     Exclude<
@@ -171,7 +210,7 @@ const REASONS: Readonly<
   'no-agent': advised('no-agent'),
   'set-too-small': `The replay set of the station has too few tasks to measure a change. Minimum tasks required: ${FEWEST_SEARCH_TASKS}`,
   'no-fresh-held-out':
-    'Earlier searches used the held-out tasks of the replay set. Spotlight has no fresh held-out tasks to measure the change on.',
+    'Too few tasks of the replay set can be held out: a pattern’s own tasks, and those an earlier gate for it used, never are.',
   'ceiling-too-low': advised('ceiling-too-low'),
   noisy: advised('noisy'),
   'flaky-checks': advised('flaky-checks'),
@@ -193,7 +232,7 @@ export const stationChangeRefusalReason = (
   detail: RefusalDetail = NO_DETAIL,
 ): string => {
   if (refusal === 'monthly-ceiling') {
-    return `The searches of the line reached their monthly ceiling. Next month starts: ${day(nextMonthStart)}`;
+    return monthlyCeiling(detail.month, nextMonthStart);
   }
 
   if (refusal === 'request-limit') {

@@ -7,6 +7,7 @@ import type {
 export const LINE_SEARCH: LineSearchResponseDto = {
   enabled: true,
   monthlyCeiling: 50,
+  canaryMonthlyCeiling: 40,
   currency: 'USD',
   ceiling: 10,
   period: '7d',
@@ -14,6 +15,8 @@ export const LINE_SEARCH: LineSearchResponseDto = {
   cooldown: '3d',
   requestsPerDay: 3,
   catastropheMargin: 0.25,
+  gateTasks: 6,
+  gateWaitDays: 21,
 };
 
 /**

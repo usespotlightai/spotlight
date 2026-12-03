@@ -13,6 +13,7 @@ import {
   InMemoryReplays,
   TRANSACTION,
   signalsShowing,
+  QUIET,
 } from '@replays/application/services/replays.fake-spec';
 import { SearchFindings } from '@replays/application/services/search-findings.service';
 import { SearchSchedules } from '@replays/application/services/search-schedules.service';
@@ -114,6 +115,7 @@ const picking = () =>
     IDS,
     CLOCK,
     TRANSACTION,
+    QUIET,
   );
 
 const finishedWithNothing = (requestedBy?: string): Search =>

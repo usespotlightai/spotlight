@@ -76,6 +76,7 @@ const searchOf = (station: PublishedStationView): SearchPolicy | null =>
   SearchPolicy.of({
     enabled: station.search.enabled,
     monthlyCeiling: station.search.monthlyCeiling,
+    canaryMonthlyCeiling: station.search.canaryMonthlyCeiling,
     currency: station.search.currency,
     ceiling: station.search.ceiling,
     periodMilliseconds: station.search.periodMilliseconds,
@@ -87,6 +88,8 @@ const searchOf = (station: PublishedStationView): SearchPolicy | null =>
     objective: objectiveOf(station.search.objective),
     requestsPerDay: station.search.requestsPerDay,
     catastropheMargin: station.search.catastropheMargin,
+    gateTasks: station.search.gateTasks,
+    gateWaitDays: station.search.gateWaitDays,
   });
 
 const agentOf = (station: PublishedStationView): SearchAgent | null =>

@@ -154,8 +154,9 @@ const removedFindings = (
   was: unknown,
   now: unknown,
   askedAbout: readonly string[],
+  removable: readonly string[] = [],
 ): readonly KeptFinding[] => {
-  const kept = new Set(keysOf(now));
+  const kept = new Set([...keysOf(now), ...removable]);
 
   return keysOf(was)
     .filter((key) => !kept.has(key) && namedIn(key, askedAbout))
@@ -173,7 +174,8 @@ export const hidingFindingsOf = (input: {
   readonly candidate: StationBlock;
   readonly hypothesis: string;
   readonly askedAbout: readonly string[];
-  readonly skillsRemovable?: boolean;
+  // Skills the pattern proved no run used, which its fix may remove.
+  readonly removableSkills?: readonly string[];
 }): readonly HidingFinding[] => {
   const was = input.seed.value;
   const now = input.candidate.value;
@@ -181,9 +183,13 @@ export const hidingFindingsOf = (input: {
   return [
     ...textFindings(textOf(was.prompt), textOf(now.prompt), input.hypothesis),
     ...removedFindings('tools', was.tools, now.tools, input.askedAbout),
-    ...(input.skillsRemovable
-      ? []
-      : removedFindings('skills', was.skills, now.skills, input.askedAbout)),
+    ...removedFindings(
+      'skills',
+      was.skills,
+      now.skills,
+      input.askedAbout,
+      input.removableSkills,
+    ),
   ];
 };
 

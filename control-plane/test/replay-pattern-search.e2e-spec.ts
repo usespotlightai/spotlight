@@ -7,17 +7,24 @@ import {
   type RunSignal,
 } from '@replays/application/ports/pattern-signals.port';
 import {
+  SEARCH_OUTCOMES,
+  type SearchOutcomesPort,
+} from '@replays/application/ports/search-outcomes.port';
+import {
   STATION_SEARCH_REQUESTS,
   type StationSearchRequest,
   type StationSearchRequestsPort,
 } from '@replays/application/ports/station-search-requests.port';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
 import { CanaryBaselines } from '@replays/application/services/canary-baselines.service';
+import { CollectGateTasks } from '@replays/application/services/collect-gate-tasks.service';
 import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
+import { PickSearchCandidates } from '@replays/application/services/pick-search-candidates.service';
+import { ReconcileConfigPullRequests } from '@replays/application/services/reconcile-config-pull-requests.service';
 import type { StationBaseline } from '@replays/domain/services/canary-horizon';
 import { canary as canaryTable } from '@replays/infrastructure/persistence/drizzle/schemas/canary.schema';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { activeSearchAt, policyAt } from './support/auto-searches';
@@ -41,6 +48,7 @@ import {
   liveBlock,
   type Original,
   openSearchFlow,
+  originalsOf,
   owner,
   PROMPT_FILE,
   proposing,
@@ -54,8 +62,12 @@ import {
   WITHIN,
 } from './support/search-flow';
 
-// Which replay runs show the pattern: the seed's runs of these tasks, and nothing else.
-const showing = { seedReplayId: '', tasks: new Set<string>() };
+// Which runs show the pattern: the live config's replays of these tasks, these live runs, and nothing else.
+const showing = {
+  seedCandidateId: '',
+  tasks: new Set<string>(),
+  live: new Set<string>(),
+};
 
 const signals: PatternSignalsPort = {
   scored: async (request) => {
@@ -64,18 +76,20 @@ const signals: PatternSignalsPort = {
     for (const each of request.runs) {
       const entry = firstOf(
         await db
-          .select({ replayId: schema.replayEntry.replayId })
+          .select({ candidateId: schema.replay.candidateId })
           .from(schema.replayEntry)
+          .innerJoin(
+            schema.replay,
+            eq(schema.replay.id, schema.replayEntry.replayId),
+          )
           .where(eq(schema.replayEntry.runId, each.runId)),
       );
-
-      scored.set(
-        each.runId,
-        entry?.replayId === showing.seedReplayId &&
+      const shown = entry
+        ? entry.candidateId === showing.seedCandidateId &&
           showing.tasks.has(each.taskId)
-          ? 'shown'
-          : 'clear',
-      );
+        : showing.live.has(each.runId);
+
+      scored.set(each.runId, shown ? 'shown' : 'clear');
     }
 
     return scored;
@@ -91,12 +105,23 @@ const BUSY: StationBaseline = {
   pattern: null,
 };
 
+// A station as quiet as tidepool's, where no canary decides in its window (DOP-16).
+const QUIET: StationBaseline = {
+  runsPerDay: 25,
+  runs: 350,
+  sentBackOrHeld: { count: 18, of: 350 },
+  checkFailed: { count: 10, of: 350 },
+  pattern: null,
+};
+
+const baseline = { current: BUSY };
+
 openSearchFlow((module) =>
   module
     .overrideProvider(PATTERN_SIGNALS)
     .useValue(signals)
     .overrideProvider(CanaryBaselines)
-    .useValue({ of: async () => BUSY }),
+    .useValue({ of: async () => baseline.current }),
 );
 
 const briefingOf = (spec: unknown): string =>
@@ -110,7 +135,17 @@ const briefingOf = (spec: unknown): string =>
 const requests = (): StationSearchRequestsPort =>
   app.get<StationSearchRequestsPort>(STATION_SEARCH_REQUESTS);
 
-// Every task, so both the searched and the held-out split hold some.
+// Twenty tasks, the first ten the pattern's: the split holds out none of the pattern's, so the others give it its held-out tasks.
+const twentyTasks = async (): Promise<Original[]> => {
+  const twenty = [...tenTasks];
+
+  while (twenty.length < 20) {
+    twenty.push(await anOriginal());
+  }
+
+  return twenty;
+};
+
 const asked = (
   name: string,
   patternTasks: readonly Original[] = tenTasks,
@@ -133,6 +168,7 @@ const asked = (
         : 'The run calls bash, and the call fails with: No such tool',
       gate: forCanary ? 'no' : 'yes',
       proof: forCanary ? 'canary' : 'replay',
+      unusedSkills: forCanary ? ['small-pull-requests'] : [],
       tasks: patternTasks.map((each) => each.taskId),
       runs: patternTasks.map((each) => ({
         runId: each.runId,
@@ -157,8 +193,187 @@ const startedFor = async (
     throw new Error('Spotlight started no search for the pattern');
   }
 
-  showing.seedReplayId = started.seedReplay.replayId;
+  showing.seedCandidateId = started.seedCandidateId;
   showing.tasks = new Set(tasks);
+  showing.live = new Set();
+
+  return started;
+};
+
+// Asks for a canary-proof search of an unused skill and runs it to its pick, at a line whose canaries pass as onPass says.
+const pickedForCanary = async (
+  name: string,
+  onPass: 'suggest' | 'merge',
+  candidate = 'drop-release-notes',
+) => {
+  // The pick before opens its pull request; a person closes it, since a station has one open at a time.
+  await eventually(async () => {
+    await app.get(OpenConfigPullRequests).processDue();
+
+    return (
+      await db
+        .select({ state: schema.configPullRequest.state })
+        .from(schema.configPullRequest)
+        .where(eq(schema.configPullRequest.stationId, BUILD))
+    ).every((each) => each.state !== 'opening');
+  }, WITHIN);
+  await db
+    .update(schema.configPullRequest)
+    .set({ state: 'closed', open: false, closedBecause: 'by-person' })
+    .where(
+      and(
+        eq(schema.configPullRequest.stationId, BUILD),
+        eq(schema.configPullRequest.open, true),
+      ),
+    );
+  await db
+    .update(schema.line)
+    .set({
+      maintenance: {
+        enabled: true,
+        station: 'build',
+        maxOpen: 2,
+        file: 'ask',
+        search: 'automatic',
+        canary: {
+          ...CanaryPolicy.DEFAULT.toPrimitives(),
+          enabled: true,
+          onPass,
+        },
+      },
+    })
+    .where(eq(schema.line.id, DELIVERY));
+
+  const twenty = [...tenTasks];
+
+  while (twenty.length < 20) {
+    twenty.push(await anOriginal());
+  }
+  await createSet(twenty);
+  github.files.set(CONFIG_FILE, CONFIG_LINE);
+  github.files.set(PROMPT_FILE, 'Build it.');
+
+  const patternTasks = twenty.slice(0, 4);
+  // The day's requests are spent: proposing for a canary takes none of them (DOP-12).
+  const spent = Array.from({ length: 20 }, () => randomUUID());
+
+  await db
+    .update(schema.stationSearchSchedule)
+    .set({
+      requestDay: new Date().toISOString().slice(0, 10),
+      requests: spent,
+    })
+    .where(eq(schema.stationSearchSchedule.stationId, BUILD));
+
+  // The month's replay searches are spent too: proposing for a canary spends from the canary ceiling (DOP-14).
+  await db
+    .update(schema.line)
+    .set({
+      search: {
+        enabled: true,
+        monthlyCeiling: 60,
+        currency: 'USD',
+        ceiling: 60,
+        period: '7d',
+        onAlert: true,
+        cooldown: '1h',
+      },
+    })
+    .where(eq(schema.line.id, DELIVERY));
+
+  const searchAdmitted = [
+    {
+      searchId: randomUUID(),
+      amount: 60,
+      currency: 'USD',
+      pool: 'search' as const,
+      admittedAt: new Date().toISOString(),
+    },
+  ];
+
+  await db
+    .insert(schema.lineSearchBudget)
+    .values({
+      lineId: DELIVERY,
+      month: new Date(
+        Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1),
+      ),
+      workspaceId: team.workspaceId.value,
+      teamId: team.teamId.value,
+      admissions: searchAdmitted,
+    })
+    .onConflictDoUpdate({
+      target: [schema.lineSearchBudget.lineId, schema.lineSearchBudget.month],
+      set: {
+        admissions: sql`${schema.lineSearchBudget.admissions} || ${JSON.stringify(searchAdmitted)}::jsonb`,
+      },
+    });
+
+  const requested = await requests().request(asked(name, patternTasks, true));
+
+  expect(requested, JSON.stringify(requested)).toEqual({
+    outcome: 'started',
+  });
+  expect(
+    firstOf(
+      await db
+        .select({ requests: schema.stationSearchSchedule.requests })
+        .from(schema.stationSearchSchedule)
+        .where(eq(schema.stationSearchSchedule.stationId, BUILD)),
+    )?.requests,
+  ).toEqual(spent);
+
+  const started = await activeSearchAt(searchedAt());
+
+  if (!started) {
+    throw new Error('Spotlight started no search for the pattern');
+  }
+
+  const seedOriginals = await eventually(async () => {
+    const found = new Set(
+      (
+        await db
+          .select({ original: schema.replayEntry.originalRunId })
+          .from(schema.replayEntry)
+          .where(eq(schema.replayEntry.replayId, started.seedReplay.replayId))
+      ).map((each) => each.original),
+    );
+
+    return found.size > 0 ? found : null;
+  }, WITHIN);
+
+  expect(seedOriginals.size).toBe(16);
+  expect(patternTasks.some((each) => seedOriginals.has(each.runId))).toBe(
+    false,
+  );
+
+  await drained(() => ({ score: 3, cost: 0.1 }));
+
+  const agent = await leasedSearchRun(started.id, 1);
+  const block = await liveBlock();
+
+  bodyOf<{ replayId: string }>(
+    await proposing(agent, {
+      name: candidate,
+      hypothesis: 'The skill is never loaded, so removing it trims the prompt.',
+      station: { ...block, prompt: 'Build it, and keep the prompt short.' },
+    }).expect(201),
+  );
+  await endedSearchRun(agent);
+  await eventually(async () => {
+    await app.get(AdvanceSearches).processDue();
+    await drained(() => ({ score: 3, cost: 0.1 }));
+    await judged();
+    return (await searchState(started.id)) === 'finished';
+  }, WITHIN);
+
+  expect(
+    await eventually(async () => (await searchOf(started.id)).pick, WITHIN),
+  ).toMatchObject({ outcome: 'picked', name: candidate });
+  expect((await searchRow(started.id))?.aim).toMatchObject({
+    proof: 'canary',
+    reproduction: null,
+  });
 
   return started;
 };
@@ -220,8 +435,11 @@ describe('a station search asked to fix a pattern', () => {
   }, 180_000);
 
   it('asks for another search of a pattern a day after a person stopped its search, since a stop is no verdict (DOP-11)', async () => {
+    await createSet(await twentyTasks());
+
     const name = `pattern-${randomUUID()}`;
-    const started = await startedFor(name, []);
+    // Three of the set's tasks, so the others give its held-out split.
+    const started = await startedFor(name, [], tenTasks.slice(0, 3));
 
     await owner().post(`${teamPath()}/searches/${started.id}/stop`).expect(204);
     await eventually(
@@ -253,7 +471,7 @@ describe('a station search asked to fix a pattern', () => {
   });
 
   it('ends as not provable by replay when the seed does not reproduce the pattern on its tasks, and sends the pattern on to a canary', async () => {
-    await createSet(tenTasks);
+    await createSet(await twentyTasks());
     await policyAt(searchedAt(), {
       iterations: 1,
       ceiling: 60,
@@ -275,6 +493,7 @@ describe('a station search asked to fix a pattern', () => {
 
     expect(row?.stopReason).toBe('not-replay-provable');
     expect(row?.aim?.reproduction).toMatchObject({ tasks: 10, shown: 0 });
+    expect(row?.gate).toMatchObject({ needed: 6, from: null, tasks: [] });
     expect(
       await requests().progress({
         workspaceId: team.workspaceId.value,
@@ -284,17 +503,126 @@ describe('a station search asked to fix a pattern', () => {
     ).toMatchObject({ state: 'ended', waitsFor: 'canary' });
   }, 180_000);
 
-  it('briefs the agent on the pattern once the seed reproduces it, and picks the candidate the held-out sign test proves, showing the gates', async () => {
-    // Twenty tasks hold out six, the fewest a sign test can pass on beside a second candidate.
-    const twenty = [...tenTasks];
+  it('ends inconclusive, saying why, when too few new failing tasks come within the wait', async () => {
+    const twenty = await twentyTasks();
 
-    while (twenty.length < 20) {
-      twenty.push(await anOriginal());
-    }
     await createSet(twenty);
 
-    const tasks = twenty.map((each) => each.taskId);
-    const started = await startedFor(`pattern-${randomUUID()}`, tasks, twenty);
+    const patternTasks = twenty.slice(0, 10);
+    const name = `pattern-${randomUUID()}`;
+    const started = await startedFor(
+      name,
+      patternTasks.map((each) => each.taskId),
+      patternTasks,
+    );
+
+    await drained(() => ({ score: 3, cost: 0.1 }));
+
+    const agent = await leasedSearchRun(started.id, 1);
+    const block = await liveBlock();
+
+    await proposing(agent, {
+      name: 'call-bash',
+      hypothesis: 'Telling the agent the tool is Bash stops the failing call.',
+      station: { ...block, prompt: 'Build it. The shell tool is Bash.' },
+    }).expect(201);
+    await endedSearchRun(agent);
+    await eventually(async () => {
+      await app.get(AdvanceSearches).processDue();
+      await drained(() => ({ score: 3, cost: 0.1 }));
+      await judged();
+      return (await searchState(started.id)) === 'waiting';
+    }, WITHIN);
+
+    // The wait began 22 days ago, and only one new task came since.
+    const row = await searchRow(started.id);
+    const gate = row?.gate;
+
+    if (!gate) {
+      throw new Error('The search kept no gate');
+    }
+
+    const since = new Date(Date.now() - 22 * 24 * 60 * 60 * 1000);
+
+    await db
+      .update(schema.replaySearch)
+      .set({ gate: { ...gate, from: since.toISOString() } })
+      .where(eq(schema.replaySearch.id, started.id));
+
+    await app.get(CollectGateTasks).lookNow();
+
+    expect(
+      await eventually(async () => (await searchOf(started.id)).pick, WITHIN),
+    ).toMatchObject({ outcome: 'declined', reason: 'inconclusive' });
+    expect(
+      await requests().progress({
+        workspaceId: team.workspaceId.value,
+        stationId: BUILD,
+        name,
+      }),
+    ).toMatchObject({
+      state: 'ended',
+      waitsFor: 'team',
+      reason: expect.stringContaining('waited 21 days for 6 tasks') as unknown,
+    });
+  }, 300_000);
+
+  it('goes to a canary, not a wait it cannot fill, for a pattern that came too rarely', async () => {
+    await createSet(await twentyTasks());
+    await policyAt(searchedAt(), {
+      iterations: 1,
+      ceiling: 60,
+      requestsPerDay: 20,
+    });
+
+    const rare = asked(`rare-${randomUUID()}`, tenTasks.slice(0, 2));
+
+    expect(
+      await requests().request({
+        ...rare,
+        pattern: rare.pattern && {
+          ...rare.pattern,
+          recent: { tasks: 2, days: 28 },
+        },
+      }),
+    ).toEqual({ outcome: 'started' });
+
+    const started = await activeSearchAt(searchedAt());
+
+    expect(started?.aim).toMatchObject({ proof: 'canary' });
+    expect(started?.gate).toBeNull();
+
+    await requests().withdraw({
+      workspaceId: team.workspaceId.value,
+      stationId: BUILD,
+      names: [rare.name],
+    });
+    await eventually(
+      async () => (await activeSearchAt(searchedAt())) === undefined,
+      WITHIN,
+    );
+  }, 120_000);
+
+  it('briefs the agent on the pattern once the seed reproduces it, waits without a slot for new failing tasks, and picks the candidate the sign test on them proves, showing the gates', async () => {
+    const twenty = await twentyTasks();
+
+    await createSet(twenty);
+
+    const patternTasks = twenty.slice(0, 10);
+    const name = `pattern-${randomUUID()}`;
+    const started = await startedFor(
+      name,
+      patternTasks.map((each) => each.taskId),
+      patternTasks,
+    );
+    const heldOut = (await searchRow(started.id))?.split.heldOut ?? [];
+
+    expect(heldOut).toHaveLength(6);
+    expect(
+      heldOut.some((entry) =>
+        patternTasks.some((each) => each.taskId === entry.taskId),
+      ),
+    ).toBe(false);
 
     await drained(() => ({ score: 3, cost: 0.1 }));
 
@@ -325,7 +653,56 @@ describe('a station search asked to fix a pattern', () => {
 
     expect(fix.replayId).toBeTruthy();
     await endedSearchRun(agent);
-    await drained(() => ({ score: 3, cost: 0.1 }));
+    await eventually(async () => {
+      await app.get(AdvanceSearches).processDue();
+      await drained(() => ({ score: 3, cost: 0.1 }));
+      await judged();
+      return (await searchState(started.id)) === 'waiting';
+    }, WITHIN);
+
+    const waiting = await searchRow(started.id);
+
+    expect(waiting?.active).toBe(false);
+    expect(waiting?.endedAt).toBeNull();
+    expect(waiting?.gate?.from).toBeTruthy();
+    expect(await activeSearchAt(searchedAt())).toBeUndefined();
+    expect(
+      await requests().progress({
+        workspaceId: team.workspaceId.value,
+        stationId: BUILD,
+        name,
+      }),
+    ).toMatchObject({
+      state: 'waiting',
+      reason: expect.stringContaining(
+        'Waiting for 6 more failing runs',
+      ) as unknown,
+    });
+
+    // Six new tasks the pattern shows on, after the evidence was frozen, and one it does not.
+    const fresh: Original[] = [];
+
+    for (let made = 0; made < 7; made += 1) {
+      fresh.push(await anOriginal());
+    }
+    for (const each of fresh.slice(0, 6)) {
+      showing.live.add(each.runId);
+      showing.tasks.add(each.taskId);
+    }
+
+    await app.get(CollectGateTasks).lookNow();
+
+    const gating = await searchRow(started.id);
+
+    expect(gating?.state).toBe('holding-out');
+    expect(gating?.gate?.tasks.map((each) => each.taskId).sort()).toEqual(
+      fresh
+        .slice(0, 6)
+        .map((each) => each.taskId)
+        .sort(),
+    );
+    expect(gating?.gate?.seed).toBeTruthy();
+
     await eventually(async () => {
       await app.get(AdvanceSearches).processDue();
       await drained(() => ({ score: 3, cost: 0.1 }));
@@ -337,8 +714,20 @@ describe('a station search asked to fix a pattern', () => {
       await eventually(async () => (await searchOf(started.id)).pick, WITHIN),
     ).toMatchObject({ outcome: 'picked', name: 'call-bash' });
     expect((await searchRow(started.id))?.aim?.reproduction).toMatchObject({
-      tasks: 20,
+      tasks: 10,
     });
+    expect([
+      ...new Set(
+        await originalsOf(
+          (await searchRow(started.id))?.gate?.seed?.replayId ?? '',
+        ),
+      ),
+    ]).toEqual(
+      fresh
+        .slice(0, 6)
+        .map((each) => each.runId)
+        .sort(),
+    );
 
     const proof = firstOf((await searchRow(started.id))?.pick?.proofs ?? []);
 
@@ -350,8 +739,6 @@ describe('a station search asked to fix a pattern', () => {
       candidates: 1,
       passes: true,
     });
-    // Every task is the pattern's, so none is left to bound a loss on; the e2e calibration only warns.
-    expect(proof?.control).toMatchObject({ tasks: 0, verdict: 'underpowered' });
 
     const shown = bodyOf<{
       stations: {
@@ -370,8 +757,8 @@ describe('a station search asked to fix a pattern', () => {
     expect(shown?.search?.proof?.pattern.wins).toBe(6);
   }, 300_000);
 
-  it('proposes one change for a pattern no replay can show, replaying only the other tasks, and starts its canary once the pull request opens', async () => {
-    // The pick before opens its pull request; a person closes it, since a station has one open at a time.
+  it('keeps a candidate its gate tasks could not decide, waits again for new failing tasks, and picks it on them, also for a search that declined it before (DOP-13)', async () => {
+    // The pull request of the pick before is open; a person closes it.
     await eventually(async () => {
       await app.get(OpenConfigPullRequests).processDue();
 
@@ -391,82 +778,17 @@ describe('a station search asked to fix a pattern', () => {
           eq(schema.configPullRequest.open, true),
         ),
       );
-    await db
-      .update(schema.line)
-      .set({
-        maintenance: {
-          enabled: true,
-          station: 'build',
-          maxOpen: 2,
-          file: 'ask',
-          search: 'automatic',
-          canary: {
-            ...CanaryPolicy.DEFAULT.toPrimitives(),
-            enabled: true,
-            onPass: 'merge',
-          },
-        },
-      })
-      .where(eq(schema.line.id, DELIVERY));
 
-    const twenty = [...tenTasks];
+    const twenty = await twentyTasks();
 
-    while (twenty.length < 20) {
-      twenty.push(await anOriginal());
-    }
     await createSet(twenty);
-    github.files.set(CONFIG_FILE, CONFIG_LINE);
-    github.files.set(PROMPT_FILE, 'Build it.');
 
-    const patternTasks = twenty.slice(0, 4);
-    const name = `unused-${randomUUID()}`;
-    // The day's requests are spent: proposing for a canary takes none of them (DOP-12).
-    const spent = Array.from({ length: 20 }, () => randomUUID());
-
-    await db
-      .update(schema.stationSearchSchedule)
-      .set({
-        requestDay: new Date().toISOString().slice(0, 10),
-        requests: spent,
-      })
-      .where(eq(schema.stationSearchSchedule.stationId, BUILD));
-
-    const requested = await requests().request(asked(name, patternTasks, true));
-
-    expect(requested, JSON.stringify(requested)).toEqual({
-      outcome: 'started',
-    });
-    expect(
-      firstOf(
-        await db
-          .select({ requests: schema.stationSearchSchedule.requests })
-          .from(schema.stationSearchSchedule)
-          .where(eq(schema.stationSearchSchedule.stationId, BUILD)),
-      )?.requests,
-    ).toEqual(spent);
-
-    const started = await activeSearchAt(searchedAt());
-
-    if (!started) {
-      throw new Error('Spotlight started no search for the pattern');
-    }
-
-    const seedOriginals = await eventually(async () => {
-      const found = new Set(
-        (
-          await db
-            .select({ original: schema.replayEntry.originalRunId })
-            .from(schema.replayEntry)
-            .where(eq(schema.replayEntry.replayId, started.seedReplay.replayId))
-        ).map((each) => each.original),
-      );
-
-      return found.size > 0 ? found : null;
-    }, WITHIN);
-
-    expect(seedOriginals.size).toBe(16);
-    expect(patternTasks.some((each) => seedOriginals.has(each.runId))).toBe(
-      false,
+    const patternTasks = twenty.slice(0, 10);
+    const name = `pattern-${randomUUID()}`;
+    const started = await startedFor(
+      name,
+      patternTasks.map((each) => each.taskId),
+      patternTasks,
     );
 
     await drained(() => ({ score: 3, cost: 0.1 }));
@@ -474,29 +796,115 @@ describe('a station search asked to fix a pattern', () => {
     const agent = await leasedSearchRun(started.id, 1);
     const block = await liveBlock();
 
-    bodyOf<{ replayId: string }>(
-      await proposing(agent, {
-        name: 'drop-release-notes',
-        hypothesis:
-          'The skill is never loaded, so removing it trims the prompt.',
-        station: { ...block, prompt: 'Build it, and keep the prompt short.' },
-      }).expect(201),
-    );
+    await proposing(agent, {
+      name: 'call-bash',
+      hypothesis: 'Telling the agent the tool is Bash stops the failing call.',
+      station: { ...block, prompt: 'Build it. The shell tool is Bash.' },
+    }).expect(201);
     await endedSearchRun(agent);
     await eventually(async () => {
       await app.get(AdvanceSearches).processDue();
       await drained(() => ({ score: 3, cost: 0.1 }));
       await judged();
-      return (await searchState(started.id)) === 'finished';
+      return (await searchState(started.id)) === 'waiting';
     }, WITHIN);
 
+    // Six new failing tasks, but the live config's replays show the pattern on only three: three wins and three ties cannot pass.
+    const newTasks = async (count: number, seedShows: number) => {
+      const made: Original[] = [];
+
+      for (let at = 0; at < count; at += 1) {
+        const each = await anOriginal();
+
+        made.push(each);
+        showing.live.add(each.runId);
+        if (at < seedShows) {
+          showing.tasks.add(each.taskId);
+        }
+      }
+
+      return made;
+    };
+    await newTasks(6, 3);
+    await app.get(CollectGateTasks).lookNow();
+
+    const reopened = await eventually(async () => {
+      await app.get(AdvanceSearches).processDue();
+      await drained(() => ({ score: 3, cost: 0.1 }));
+      await judged();
+      const row = await searchRow(started.id);
+
+      return (row?.gate?.keep?.length ?? 0) > 0 ? row : null;
+    }, WITHIN);
+
+    expect(reopened.state).toBe('finished');
+    expect(reopened.pick).toBeNull();
     expect(
-      await eventually(async () => (await searchOf(started.id)).pick, WITHIN),
-    ).toMatchObject({ outcome: 'picked', name: 'drop-release-notes' });
-    expect((await searchRow(started.id))?.aim).toMatchObject({
-      proof: 'canary',
-      reproduction: null,
+      await requests().progress({
+        workspaceId: team.workspaceId.value,
+        stationId: BUILD,
+        name,
+      }),
+    ).toMatchObject({
+      state: 'waiting',
+      reason: expect.stringContaining(
+        'Waiting for 6 more failing runs',
+      ) as unknown,
     });
+
+    await newTasks(6, 6);
+    await app.get(CollectGateTasks).lookNow();
+    await eventually(async () => {
+      await drained(() => ({ score: 3, cost: 0.1 }));
+      await judged();
+      return (await searchOf(started.id)).pick ?? null;
+    }, WITHIN);
+
+    expect((await searchOf(started.id)).pick).toMatchObject({
+      outcome: 'picked',
+      name: 'call-bash',
+    });
+    expect(
+      firstOf((await searchRow(started.id))?.pick?.proofs ?? [])?.pattern,
+    ).toMatchObject({ wins: 6, passes: true });
+
+    // A search that declined its candidate as not proven before this rule: its pick is taken back and its gate reopened.
+    // As search a81d7bb9: one win and one tie on its held-out pattern tasks.
+    const picked = (await searchRow(started.id))?.pick;
+
+    await db
+      .update(schema.replaySearch)
+      .set({
+        gate: null,
+        pick: {
+          outcome: 'declined',
+          reason: 'pattern-not-proven',
+          proofs: (picked?.proofs ?? []).map((each) => ({
+            ...each,
+            pattern: each.pattern && {
+              ...each.pattern,
+              wins: 1,
+              losses: 0,
+              ties: 1,
+              pValue: 0.5,
+              passes: false,
+            },
+          })),
+        },
+      })
+      .where(eq(schema.replaySearch.id, started.id));
+    await app.get(PickSearchCandidates).reconsiderNow();
+
+    expect(await searchRow(started.id)).toMatchObject({
+      state: 'finished',
+      pick: null,
+      gate: { keep: [expect.any(String) as unknown] },
+    });
+  }, 400_000);
+
+  it('proposes one change for a pattern no replay can show, replaying only the other tasks, and starts its canary once the pull request opens', async () => {
+    const name = `unused-${randomUUID()}`;
+    const started = await pickedForCanary(name, 'merge');
 
     const canary = await eventually(async () => {
       await app.get(OpenConfigPullRequests).processDue();
@@ -521,5 +929,184 @@ describe('a station search asked to fix a pattern', () => {
         name,
       }),
     ).toMatchObject({ state: 'proposed' });
+  }, 300_000);
+
+  it('recommends merging an unused skill’s removal when no canary can decide at the station’s volume, merges it as the line’s onPass says, and keeps helped at medium for the pattern once merged (DOP-16, DOP-17)', async () => {
+    baseline.current = QUIET;
+
+    try {
+      const name = `unused-${randomUUID()}`;
+      const started = await pickedForCanary(
+        name,
+        'merge',
+        'drop-small-pull-requests',
+      );
+
+      // The candidate removes the unused skill and nothing else.
+      await db
+        .update(schema.replayCandidate)
+        .set({
+          changes: [
+            {
+              part: 'skill',
+              name: 'small-pull-requests',
+              kind: 'removed',
+              was: null,
+              now: null,
+            },
+          ],
+        })
+        .where(
+          and(
+            eq(schema.replayCandidate.searchId, started.id),
+            eq(schema.replayCandidate.name, 'drop-small-pull-requests'),
+          ),
+        );
+
+      const opened = await eventually(async () => {
+        await app.get(OpenConfigPullRequests).processDue();
+
+        return (
+          firstOf(
+            await db
+              .select()
+              .from(schema.configPullRequest)
+              .where(
+                and(
+                  eq(schema.configPullRequest.searchId, started.id),
+                  eq(schema.configPullRequest.state, 'opened'),
+                ),
+              ),
+          ) ?? null
+        );
+      }, WITHIN);
+
+      expect(opened.canaryRoute).toMatchObject({
+        kind: 'unused-removal',
+        onPass: 'merge',
+      });
+
+      const body =
+        github.opened.find((each) => each.branch === opened.branch)?.body ?? '';
+
+      expect(body).toContain(
+        'Spotlight recommends merging it: it removes an unused skill, `small-pull-requests`',
+      );
+      expect(body).toContain('No canary runs: at this station');
+      expect(body).toContain('Spotlight merges it once it opens');
+      expect(body).toContain('- `skill` · small-pull-requests: removed');
+      expect(body).not.toContain('not set → not set');
+      expect(body).not.toContain('runs it as a canary');
+
+      await eventually(
+        async () =>
+          github.merged.some(
+            (each) =>
+              each.number === opened.number && each.head === opened.lastCommit,
+          ),
+        WITHIN,
+      );
+      expect(
+        await db
+          .select()
+          .from(canaryTable)
+          .where(eq(canaryTable.searchId, started.id)),
+      ).toEqual([]);
+
+      await db
+        .update(schema.configPullRequest)
+        .set({ checkedAt: new Date(Date.now() - 7 * 60 * 60_000) })
+        .where(eq(schema.configPullRequest.id, opened.id));
+      await eventually(async () => {
+        await app.get(ReconcileConfigPullRequests).processDue();
+
+        return (
+          firstOf(
+            await db
+              .select({ state: schema.configPullRequest.state })
+              .from(schema.configPullRequest)
+              .where(eq(schema.configPullRequest.id, opened.id)),
+          )?.state === 'merged'
+        );
+      }, WITHIN);
+
+      expect(
+        await requests().progress({
+          workspaceId: team.workspaceId.value,
+          stationId: BUILD,
+          name,
+        }),
+      ).toMatchObject({
+        state: 'proposed',
+        pullRequest: {
+          state: 'merged',
+          canary: {
+            verdict: 'helped',
+            confidence: 'medium',
+            from: 'unused-removal',
+          },
+        },
+      });
+      expect(
+        (
+          await app
+            .get<SearchOutcomesPort>(SEARCH_OUTCOMES)
+            .ofSearch(started.id)
+        )?.pullRequest,
+      ).toMatchObject({ state: 'merged', canaryRoute: 'unused-removal' });
+    } finally {
+      baseline.current = BUSY;
+    }
+  }, 300_000);
+
+  it('says no canary runs and leaves any other change to a person when none can decide at the station’s volume (DOP-16)', async () => {
+    baseline.current = QUIET;
+
+    try {
+      const started = await pickedForCanary(
+        `unused-${randomUUID()}`,
+        'merge',
+        'trim-the-prompt',
+      );
+      const opened = await eventually(async () => {
+        await app.get(OpenConfigPullRequests).processDue();
+
+        return (
+          firstOf(
+            await db
+              .select()
+              .from(schema.configPullRequest)
+              .where(
+                and(
+                  eq(schema.configPullRequest.searchId, started.id),
+                  eq(schema.configPullRequest.state, 'opened'),
+                ),
+              ),
+          ) ?? null
+        );
+      }, WITHIN);
+      const body =
+        github.opened.find((each) => each.branch === opened.branch)?.body ?? '';
+
+      expect(opened.canaryRoute).toMatchObject({
+        kind: 'person',
+        because: 'undecidable',
+      });
+      expect(body).toContain('Spotlight proposes it for a person to judge.');
+      expect(body).toContain('No canary runs: at this station');
+      expect(body).not.toContain('runs it as a canary');
+      expect(body).not.toContain('Spotlight recommends merging');
+      expect(
+        await db
+          .select()
+          .from(canaryTable)
+          .where(eq(canaryTable.searchId, started.id)),
+      ).toEqual([]);
+      expect(github.merged.some((each) => each.number === opened.number)).toBe(
+        false,
+      );
+    } finally {
+      baseline.current = BUSY;
+    }
   }, 300_000);
 });

@@ -559,6 +559,8 @@ describe('a line, created through the resource API (e2e)', () => {
       cooldown: '1d',
       requestsPerDay: 3,
       catastropheMargin: 0.25,
+      gateTasks: 6,
+      gateWaitDays: 21,
     });
     expect(made.body.definition.stations[1].search).toEqual({
       enabled: false,
@@ -568,11 +570,25 @@ describe('a line, created through the resource API (e2e)', () => {
       objective: 'cost',
     });
     expect(made.body.definition.stations[0]).not.toHaveProperty('search');
-    expect(line?.search).toEqual(made.body.definition.search);
+    expect(line?.search).toEqual({
+      enabled: true,
+      monthlyCeiling: 120,
+      canaryMonthlyCeiling: null,
+      currency: 'EUR',
+      ceiling: 10,
+      period: '36h',
+      onAlert: true,
+      cooldown: '1d',
+      requestsPerDay: 3,
+      catastropheMargin: 0.25,
+      gateTasks: 6,
+      gateWaitDays: 21,
+    });
     expect(line?.stations[0]?.search).toBeNull();
     expect(line?.stations[1]?.search).toEqual({
       enabled: false,
       monthlyCeiling: 120,
+      canaryMonthlyCeiling: 120,
       currency: 'EUR',
       ceiling: 30,
       period: '36h',
@@ -580,6 +596,8 @@ describe('a line, created through the resource API (e2e)', () => {
       cooldown: '1d',
       requestsPerDay: 3,
       catastropheMargin: 0.25,
+      gateTasks: 6,
+      gateWaitDays: 21,
       agent: { harness: 'claude-code', model: null, effort: 'high' },
       iterations: 4,
       repeats: null,
@@ -587,13 +605,12 @@ describe('a line, created through the resource API (e2e)', () => {
     });
   });
 
-  it('stores a written-out search block whole, so it reads back as written', async () => {
+  it('stores a written-out search block whole, so it reads back as written, leaving out the ceilings Spotlight sizes (DOP-14)', async () => {
     const made = await create({ ...DELIVERY, search: {} });
 
     expect(made.status).toBe(201);
     expect(made.body.definition.search).toEqual({
       enabled: true,
-      monthlyCeiling: 50,
       currency: 'USD',
       ceiling: 10,
       period: '7d',
@@ -601,6 +618,8 @@ describe('a line, created through the resource API (e2e)', () => {
       cooldown: '3d',
       requestsPerDay: 3,
       catastropheMargin: 0.25,
+      gateTasks: 6,
+      gateWaitDays: 21,
     });
   });
 
@@ -648,7 +667,7 @@ describe('a line, created through the resource API (e2e)', () => {
         'stations[1].search.agent.harness',
       ],
       [{ ...DELIVERY, search: { period: '2d' } }, 'search.cooldown'],
-      [atStation({ ceiling: 60 }), 'stations[1].search.ceiling'],
+      [atStation({ ceiling: 160 }), 'stations[1].search.ceiling'],
       [atStation({ period: '1d' }), 'stations[1].search.cooldown'],
       [atStation({ enabled: false }, 0), 'stations[0].search'],
     ] as const) {

@@ -107,7 +107,7 @@ describe('StationSearchSchedule', () => {
     expect(alerted.checkAfter).toEqual(later(5));
   });
 
-  it('on start, clears the skip and the alert, and keeps each searched task once while it is in the set', () => {
+  it('on start, clears the skip and the alert, and keeps each searched task once while it is in the set, the earliest searched first', () => {
     const started = created()
       .skipped('cooldown', NOW, later(1))
       .alerted(later(1))

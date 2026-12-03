@@ -258,6 +258,7 @@ const picking = () =>
     IDS,
     clock,
     TRANSACTION,
+    QUIET,
   );
 
 const pick = (candidateId = TERSE.value) =>
@@ -290,6 +291,7 @@ const opening = () =>
     ),
     memory.setRepository,
     new SearchFindings(suppliers.trialableRuns),
+    { outlook: async () => ({ kind: 'off' }) },
   );
 
 const following = () =>
@@ -326,6 +328,7 @@ const reconciling = () =>
     TRANSACTION,
     clock,
     QUIET,
+    { mergedLater: async () => {} },
   );
 
 const liveIs = (fingerprint: StationFingerprint) => {

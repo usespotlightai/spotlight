@@ -26777,8 +26777,15 @@
           },
           "monthlyCeiling": {
             "type": "number",
-            "example": 50,
-            "description": "The most all automatic searches of the line may spend in one calendar month"
+            "example": 150,
+            "nullable": true,
+            "description": "The most the searches of the line may spend in one calendar month. Null when Spotlight sizes it from what the line’s task runs cost over the last 30 days"
+          },
+          "canaryMonthlyCeiling": {
+            "type": "number",
+            "example": 40,
+            "nullable": true,
+            "description": "The most the line’s change proposals for a canary, and the extra spend of its canaries, may take in one calendar month. Null when left out: four times the ceiling of one search"
           },
           "currency": {
             "type": "string",
@@ -26814,6 +26821,16 @@
             "type": "number",
             "example": 0.25,
             "description": "The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))"
+          },
+          "gateTasks": {
+            "type": "number",
+            "example": 6,
+            "description": "The new tasks a pattern must show on, after its search froze the evidence, before the search gates its fix on them (gate (a))"
+          },
+          "gateWaitDays": {
+            "type": "number",
+            "example": 21,
+            "description": "The most days a pattern search waits for its gate tasks before it ends inconclusive"
           },
           "agent": {
             "nullable": true,
@@ -26852,6 +26869,7 @@
         "required": [
           "enabled",
           "monthlyCeiling",
+          "canaryMonthlyCeiling",
           "currency",
           "ceiling",
           "period",
@@ -26859,6 +26877,8 @@
           "cooldown",
           "requestsPerDay",
           "catastropheMargin",
+          "gateTasks",
+          "gateWaitDays",
           "agent",
           "iterations",
           "repeats",
@@ -27158,8 +27178,15 @@
           },
           "monthlyCeiling": {
             "type": "number",
-            "example": 50,
-            "description": "The most all automatic searches of the line may spend in one calendar month"
+            "example": 150,
+            "nullable": true,
+            "description": "The most the searches of the line may spend in one calendar month. Null when Spotlight sizes it from what the line’s task runs cost over the last 30 days"
+          },
+          "canaryMonthlyCeiling": {
+            "type": "number",
+            "example": 40,
+            "nullable": true,
+            "description": "The most the line’s change proposals for a canary, and the extra spend of its canaries, may take in one calendar month. Null when left out: four times the ceiling of one search"
           },
           "currency": {
             "type": "string",
@@ -27195,18 +27222,31 @@
             "type": "number",
             "example": 0.25,
             "description": "The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))"
+          },
+          "gateTasks": {
+            "type": "number",
+            "example": 6,
+            "description": "The new tasks a pattern must show on, after its search froze the evidence, before the search gates its fix on them (gate (a))"
+          },
+          "gateWaitDays": {
+            "type": "number",
+            "example": 21,
+            "description": "The most days a pattern search waits for its gate tasks before it ends inconclusive"
           }
         },
         "required": [
           "enabled",
           "monthlyCeiling",
+          "canaryMonthlyCeiling",
           "currency",
           "ceiling",
           "period",
           "onAlert",
           "cooldown",
           "requestsPerDay",
-          "catastropheMargin"
+          "catastropheMargin",
+          "gateTasks",
+          "gateWaitDays"
         ]
       },
       "LineResponseDto": {
@@ -50266,6 +50306,7 @@
               "seeding",
               "searching",
               "holding-out",
+              "waiting",
               "finished",
               "stopped"
             ]
@@ -51037,7 +51078,8 @@
             "enum": [
               "seeding",
               "searching",
-              "holding-out"
+              "holding-out",
+              "waiting"
             ]
           },
           "trigger": {
@@ -51068,6 +51110,12 @@
                 "$ref": "#/components/schemas/ReplayProgressResponseDto"
               }
             ]
+          },
+          "waitingFor": {
+            "type": "string",
+            "nullable": true,
+            "example": "Waiting for 4 more failing runs: its candidates are proven on 6 tasks the pattern shows on after they were found, which no proposer saw. It waits until 2026-12-24, and spends nothing meanwhile.",
+            "description": "Set while a pattern search waits, holding no slot and spending nothing, for new tasks the pattern shows on to prove its candidates on"
           }
         },
         "required": [
@@ -51078,7 +51126,8 @@
           "trigger",
           "objective",
           "startedAt",
-          "progress"
+          "progress",
+          "waitingFor"
         ]
       },
       "RunningSearchesResponseDto": {
@@ -51315,6 +51364,7 @@
               "seeding",
               "searching",
               "holding-out",
+              "waiting",
               "finished",
               "stopped"
             ]
@@ -51402,6 +51452,22 @@
         "required": [
           "search",
           "checks"
+        ]
+      },
+      "CanaryPullRequestResponseDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The pull request on the code host"
+          },
+          "number": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "url",
+          "number"
         ]
       },
       "CanaryArmResponseDto": {
@@ -51504,6 +51570,16 @@
           "pullRequestId": {
             "type": "string",
             "description": "The config pull request whose config it runs"
+          },
+          "pullRequest": {
+            "nullable": true,
+            "description": "Where that pull request is on the code host; null until Spotlight has opened it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CanaryPullRequestResponseDto"
+              }
+            ]
           },
           "searchId": {
             "type": "string"
@@ -51669,6 +51745,7 @@
           "lineId",
           "stationId",
           "pullRequestId",
+          "pullRequest",
           "searchId",
           "state",
           "aim",

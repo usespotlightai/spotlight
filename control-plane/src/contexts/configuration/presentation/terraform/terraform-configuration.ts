@@ -101,6 +101,11 @@ const REQUESTS_PER_DAY = LINE_DEFINITION_SEARCH_DEFAULTS.requestsPerDay;
 /** Nor catastrophe_margin, so the export writes it only when it is not the default. */
 const CATASTROPHE_MARGIN = LINE_DEFINITION_SEARCH_DEFAULTS.catastropheMargin;
 
+/** Nor gate_tasks or gate_wait_days. */
+const GATE_TASKS = LINE_DEFINITION_SEARCH_DEFAULTS.gateTasks;
+
+const GATE_WAIT_DAYS = LINE_DEFINITION_SEARCH_DEFAULTS.gateWaitDays;
+
 const GITIGNORE = {
   path: '.gitignore',
   content: '.terraform/\n*.tfstate\n*.tfstate.*\n*.tfvars\n',
@@ -600,6 +605,16 @@ const line = (
           policy.catastropheMargin === CATASTROPHE_MARGIN
             ? undefined
             : policy.catastropheMargin,
+        ),
+        ...present(
+          'gate_tasks',
+          policy.gateTasks === GATE_TASKS ? undefined : policy.gateTasks,
+        ),
+        ...present(
+          'gate_wait_days',
+          policy.gateWaitDays === GATE_WAIT_DAYS
+            ? undefined
+            : policy.gateWaitDays,
         ),
       ],
     );

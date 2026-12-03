@@ -20,6 +20,7 @@ import {
   CHANGE_FOLLOWED_FOR_MS,
   CHANGE_VERDICT_WINDOW_MS,
   changeVerdictOf,
+  stationHarmOf,
 } from '@maintenance/domain/services/config-change-verdict';
 import { handBackOutcomeOf } from '@maintenance/domain/services/hand-back';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -368,6 +369,7 @@ export class FollowThrough implements PendingJobsPort {
         );
       case 'proposed':
         return this.pullRequestFollowed(pattern, progress.pullRequest);
+      case 'waiting':
       case 'searching':
       case 'gone':
         return pattern;
@@ -442,6 +444,28 @@ export class FollowThrough implements PendingJobsPort {
         to: new Date(mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS),
       },
     ];
+
+    if (pattern.fixRemovedUnusedSkills) {
+      const [corrections, runs] = await Promise.all([
+        Promise.all(
+          windows.map((each) =>
+            this.corrections.countAtStation(
+              pattern.searchedStation.value,
+              each.from,
+              each.to,
+            ),
+          ),
+        ),
+        this.runCounts.atStation(pattern.searchedStation, windows),
+      ]);
+      const [before, after] = windows.map((_, at) => ({
+        count: corrections[at] ?? 0,
+        runs: runs[at] ?? 0,
+      }));
+
+      return pattern.changeJudged(stationHarmOf(before, after, now));
+    }
+
     const counts = windows.map((each) =>
       pattern.recurrencesBetween(each.from, each.to),
     );

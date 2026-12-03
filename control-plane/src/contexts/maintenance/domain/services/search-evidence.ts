@@ -4,6 +4,7 @@ import {
   signalCodeOf,
 } from '@maintenance/domain/services/pattern-signal';
 import { FAILURE_MODES } from '@maintenance/domain/value-objects/failure-mode';
+import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
@@ -14,11 +15,40 @@ export interface SearchEvidence {
   readonly gate: 'yes' | 'conditional' | 'no';
   // replay: the search's seed replays the pattern's tasks to see whether replay can prove a fix. canary: no replay can, so the search proposes one change for a canary on live tasks.
   readonly proof: 'replay' | 'canary';
-  // The fix removes the skills the pattern names: an unused skill.
-  readonly removesSkills: boolean;
+  // The skills the pattern proved no run used, which its fix removes.
+  readonly unusedSkills: readonly string[];
   readonly tasks: readonly TaskId[];
   readonly runs: readonly { readonly runId: RunId; readonly taskId: TaskId }[];
+  // How often it came: the tasks it was found on over the days since it was first seen, which tells the search whether new gate tasks will come in time.
+  readonly recent: PatternRecent | null;
 }
+
+interface PatternRecent {
+  readonly tasks: number;
+  readonly days: number;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const recentOf = (pattern: Pattern, now: Date | null): PatternRecent | null => {
+  const { evidence } = pattern;
+
+  return now && evidence.source === 'usage'
+    ? {
+        tasks: evidence.finding.tasks,
+        days: Math.max(
+          1,
+          (now.getTime() - evidence.finding.from.getTime()) / DAY_MS,
+        ),
+      }
+    : null;
+};
+
+const unusedSkillsOf = (finding: UsageFinding): readonly string[] => {
+  const about = finding.detector === 'unused-skill' ? finding.about : null;
+
+  return about?.kind === 'skill' ? [about.name] : [];
+};
 
 const tasksOf = (pattern: Pattern): readonly TaskId[] => {
   const { evidence } = pattern;
@@ -53,7 +83,10 @@ const runsOf = (pattern: Pattern): SearchEvidence['runs'] =>
  * signal it cannot read. A pattern no replay can show, by its mode or by a
  * search that found it hits runs at random, is proposed for a canary.
  */
-export const searchEvidenceOf = (pattern: Pattern): SearchEvidence | null => {
+export const searchEvidenceOf = (
+  pattern: Pattern,
+  now: Date | null = null,
+): SearchEvidence | null => {
   const { evidence } = pattern;
 
   if (evidence.source !== 'usage') {
@@ -75,9 +108,10 @@ export const searchEvidenceOf = (pattern: Pattern): SearchEvidence | null => {
       shows: pattern.summary,
       gate: 'no',
       proof: 'canary',
-      removesSkills: evidence.finding.detector === 'unused-skill',
+      unusedSkills: unusedSkillsOf(evidence.finding),
       tasks,
       runs: runsOf(pattern),
+      recent: null,
     };
   }
   if (!readable) {
@@ -89,8 +123,9 @@ export const searchEvidenceOf = (pattern: Pattern): SearchEvidence | null => {
     shows: defined.shows,
     gate: defined.gate,
     proof: forCanary ? 'canary' : 'replay',
-    removesSkills: false,
+    unusedSkills: [],
     tasks,
     runs: runsOf(pattern),
+    recent: recentOf(pattern, now),
   };
 };

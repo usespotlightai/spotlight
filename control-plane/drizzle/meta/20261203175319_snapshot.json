@@ -1,5 +1,5 @@
 {
-  "id": "574021a3-0d72-455b-9ccd-677dce3fb493",
+  "id": "7310b03c-bf84-4606-8cc8-0bfb50eff48f",
   "prevId": "6d427cf0-deb3-4047-9662-0def64a73a03",
   "version": "7",
   "dialect": "postgresql",
@@ -11455,12 +11455,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "search_block": {
-          "name": "search_block",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "dismissed_by": {
           "name": "dismissed_by",
           "type": "text",
@@ -14029,12 +14023,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "blocked_since": {
-          "name": "blocked_since",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "merged_at": {
           "name": "merged_at",
           "type": "timestamp (3) with time zone",
@@ -14250,7 +14238,7 @@
             }
           ],
           "isUnique": false,
-          "where": "\"config_pull_request\".\"due_at\" is not null",
+          "where": "\"config_pull_request\".\"state\" in ('opening', 'closing')",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -15989,6 +15977,12 @@
         },
         "aim": {
           "name": "aim",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gate": {
+          "name": "gate",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
@@ -24816,7 +24810,6 @@
         "blocks-ambiguous",
         "computed-attribute",
         "base-changed",
-        "live-changed",
         "edit-failed",
         "branch-taken",
         "file-unwritable",
@@ -24828,7 +24821,6 @@
       "schema": "public",
       "values": [
         "opening",
-        "blocked",
         "opened",
         "closing",
         "merged",
@@ -24944,6 +24936,7 @@
         "seeding",
         "searching",
         "holding-out",
+        "waiting",
         "finished",
         "stopped"
       ]
@@ -25015,8 +25008,7 @@
         "monthly-ceiling",
         "pull-request-open",
         "cooldown",
-        "control-underpowered",
-        "source-drifted"
+        "control-underpowered"
       ]
     },
     "public.unreplayable_reason": {

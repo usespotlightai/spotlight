@@ -1,4 +1,5 @@
 import type { ConfigRepositoryPort } from '@replays/application/ports/config-repository.port';
+import type { StartProposedCanaries } from '@replays/application/services/start-proposed-canaries.service';
 import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { ConfigPullRequestVersionConflictError } from '@replays/domain/exceptions/config-pull-request-version-conflict.error';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
@@ -20,6 +21,7 @@ export class ReconcileConfigPullRequests implements PendingJobsPort {
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
+    private readonly proposed: Pick<StartProposedCanaries, 'mergedLater'>,
   ) {}
 
   async processDue(): Promise<void> {
@@ -48,7 +50,9 @@ export class ReconcileConfigPullRequests implements PendingJobsPort {
 
     const status = await this.configs.statusOf(due.workspaceId, at);
 
+    // An unused skill's removal GitHub would not merge when it opened, as while its required checks ran, is tried again.
     if (status.state === 'open') {
+      await this.proposed.mergedLater(claimed);
       return;
     }
 

@@ -15,6 +15,7 @@ import {
   type ConfigPullRequestEvent,
 } from '@replays/domain/lifecycles/config-pull-request.lifecycle';
 import { BranchName } from '@replays/domain/value-objects/branch-name.vo';
+import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import type { CommitSha } from '@replays/domain/value-objects/commit-sha.vo';
@@ -181,6 +182,8 @@ interface State {
   readonly stage: ConfigPullRequestStage;
   readonly retries: number;
   readonly lastCommit: CommitSha | null;
+  // Fixed when it opens, for a change proposed for a canary.
+  readonly canaryRoute: CanaryRoute | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
   readonly version: number;
@@ -232,6 +235,7 @@ export class ConfigPullRequest extends EventRecorder {
       stage: ConfigPullRequest.attempted(input.source, input.lineKey, input.at),
       retries: 0,
       lastCommit: null,
+      canaryRoute: null,
       createdAt: input.at,
       updatedAt: input.at,
       version: 0,
@@ -392,6 +396,10 @@ export class ConfigPullRequest extends EventRecorder {
     return this.state.retries;
   }
 
+  get canaryRoute(): CanaryRoute | null {
+    return this.state.canaryRoute;
+  }
+
   get lastCommit(): CommitSha | null {
     return this.state.lastCommit;
   }
@@ -452,7 +460,11 @@ export class ConfigPullRequest extends EventRecorder {
     return this.with({ lastCommit: commit, updatedAt: at });
   }
 
-  open(opened: OpenedPullRequest, at: Date): ConfigPullRequest {
+  open(
+    opened: OpenedPullRequest,
+    at: Date,
+    canaryRoute: CanaryRoute | null = null,
+  ): ConfigPullRequest {
     const { path, kind: was } = this.stageIn(
       CONFIG_PULL_REQUEST_LIFECYCLE.transitions.open.from,
     );
@@ -468,6 +480,7 @@ export class ConfigPullRequest extends EventRecorder {
         proposing: opened.proposing,
         checkedAt: at,
       },
+      canaryRoute,
       updatedAt: at,
     });
     const { station } = this.state;

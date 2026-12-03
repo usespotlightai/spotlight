@@ -8,9 +8,14 @@ import type {
   ReplayChecks,
   SkippedChecks,
 } from '@replays/domain/services/replay-checks';
-import type { SearchEndWithoutChange } from '@replays/domain/services/search-ask-progress';
+import type {
+  GateShortfall,
+  SearchEndWithoutChange,
+} from '@replays/domain/services/search-ask-progress';
+import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
 import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import type { ConfigPullRequestCloseReason } from '@replays/domain/value-objects/config-pull-request-state';
+import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
@@ -20,6 +25,7 @@ import type {
   SearchStopReason,
 } from '@replays/domain/value-objects/search-stop-reason';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { SIZED_SEARCH_MONTH } from '@shared-kernel/domain/sized-search-month';
 
 const percent = (value: number): number => Math.round(value * 100);
 
@@ -40,8 +46,22 @@ export interface PickedResult {
   readonly currency: string;
   readonly flags: readonly string[];
   readonly proof: CandidateProof | null;
-  readonly forCanary: boolean;
+  // How a change proposed for a canary goes on, when the search could only propose one.
+  readonly forCanary: CanaryRoute | null;
 }
+
+const forCanaryOf = (route: CanaryRoute): string => {
+  switch (route.kind) {
+    case 'canary':
+      return 'No replay can prove a fix for the pattern, so it goes to a canary on a share of the station’s live tasks.';
+    case 'unused-removal':
+      return route.onPass === 'merge'
+        ? 'It only removes skills no run used, and no canary could decide at the station’s volume, so Spotlight merges it.'
+        : 'It only removes skills no run used, and no canary could decide at the station’s volume, so Spotlight recommends merging it.';
+    case 'person':
+      return 'No replay can prove a fix for the pattern, and no canary runs at this station, so judge the change yourself.';
+  }
+};
 
 const changeOf = (picked: PickedResult): string =>
   picked.changes.length > 0
@@ -108,6 +128,12 @@ const LEFT_TO_A_PERSON =
 const flaggedOf = (flagged: readonly FlaggedCandidate[]): readonly string[] =>
   flagged.map((each) => `Candidate ${each.name}: ${each.flags.join(' ')}`);
 
+const tasksText = (count: number): string =>
+  `${count} ${count === 1 ? 'task' : 'tasks'}`;
+
+const gateShortOf = (short: GateShortfall): string =>
+  `Inconclusive: the search waited ${short.days} days for ${tasksText(short.needed)} the pattern showed on after its candidates were found, to prove them on tasks no proposer saw, and only ${short.found} came. It is not known whether a candidate fixes the pattern.`;
+
 const inconclusiveOn = (compared: number): string =>
   `Inconclusive: compared on ${compared} ${compared === 1 ? 'task' : 'tasks'} (needs ${MIN_PAIRED_TASKS}), so it is not known whether a candidate does better than the live config.`;
 
@@ -160,6 +186,8 @@ export interface SearchSummary {
   readonly candidateFinished: boolean;
   // When the pick was inconclusive, the most tasks a candidate was compared on.
   readonly inconclusiveOn: number | null;
+  // When it was inconclusive because too few new tasks came to gate on.
+  readonly gateShort?: GateShortfall | null;
   readonly live: {
     readonly replayed: ReplayEndState | null;
     readonly calibrates: boolean;
@@ -264,6 +292,9 @@ const declineOf = (
   reason: SearchPickDecline,
   summary: SearchSummary,
 ): string => {
+  if (reason === 'inconclusive' && summary.gateShort) {
+    return gateShortOf(summary.gateShort);
+  }
   if (reason === 'inconclusive' && summary.inconclusiveOn !== null) {
     return inconclusiveOn(summary.inconclusiveOn);
   }
@@ -364,13 +395,18 @@ const resultsOf = (
 const BLOCKED_PICK_KEPT = `Spotlight keeps the pick and opens its config pull request once the station's file in the repository lets it: it tries again when the line is applied or a pull request merges into the repository, and every hour, for up to ${BLOCKED_FOR_MS / (24 * 60 * 60_000)} days.`;
 
 export const SearchResultWording = {
+  // A pattern search that waits for new tasks to prove its candidates on.
+  waitingForGateTasks(missing: number, needed: number, until: Date): string {
+    return `Waiting for ${missing} more failing ${missing === 1 ? 'run' : 'runs'}: its candidates are proven on ${tasksText(needed)} the pattern shows on after they were found, which no proposer saw. It waits until ${until.toISOString().slice(0, 10)}, and spends nothing meanwhile.`;
+  },
+
   opened(picked: PickedResult): NoticeWords {
     return {
       headline: `Spotlight opened a config pull request for ${stationOf(picked.stationName)}`,
       points: [
         changeOf(picked),
         picked.forCanary
-          ? 'No replay can prove a fix for the pattern, so it goes to a canary on a share of the station’s live tasks, if the line runs canaries.'
+          ? forCanaryOf(picked.forCanary)
           : RESULT_OF[picked.objective](picked),
         ...(picked.proof ? proofLinesOf(picked.proof) : []),
         ...picked.flags,
@@ -469,7 +505,9 @@ export const SearchResultWording = {
       return `The search agent never took it up: ${first ?? 'the search ended first'}.`;
     }
     if (end.kind === 'inconclusive') {
-      return inconclusiveOn(end.compared);
+      return end.gateShort
+        ? gateShortOf(end.gateShort)
+        : inconclusiveOn(end.compared);
     }
 
     return !end.replayed && first !== undefined
@@ -512,6 +550,27 @@ export const SearchResultWording = {
     return {
       headline: `Spotlight cannot search ${stationOf(stationName)}`,
       points: SKIP_ADVICE[reason],
+    };
+  },
+
+  monthNearlySpent(month: {
+    readonly committed: Money;
+    readonly ceiling: Money;
+    readonly sizedFrom: Money | null;
+    readonly nextMonth: Date;
+  }): NoticeWords {
+    const { share, overDays } = SIZED_SEARCH_MONTH;
+    const money = (of: Money) => moneyOf(of.amount, of.currency);
+
+    return {
+      headline: `The searches of the line committed ${Math.round((month.committed.amount / month.ceiling.amount) * 100)}% of this month's search ceiling`,
+      points: [
+        `They committed ${money(month.committed)} of ${money(month.ceiling)}, counting running searches at their ceilings and what judging their runs cost.`,
+        month.sizedFrom
+          ? `Spotlight sized the ceiling at ${Math.round(share * 100)}% of the ${money(month.sizedFrom)} the line's task runs cost over the last ${overDays} days. To allow more, set monthly_ceiling in the search block of the line in Terraform.`
+          : 'To allow more, raise monthly_ceiling in the search block of the line in Terraform.',
+        `Once a search no longer fits, Spotlight searches again from ${month.nextMonth.toISOString().slice(0, 10)}. Changes proposed for a canary spend from canary_monthly_ceiling instead.`,
+      ],
     };
   },
 };

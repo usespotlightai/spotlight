@@ -43,6 +43,16 @@ export class RunningSearchResponseDto {
   })
   readonly progress: ReplayProgressResponseDto;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example:
+      'Waiting for 4 more failing runs: its candidates are proven on 6 tasks the pattern shows on after they were found, which no proposer saw. It waits until 2026-12-24, and spends nothing meanwhile.',
+    description:
+      'Set while a pattern search waits, holding no slot and spending nothing, for new tasks the pattern shows on to prove its candidates on',
+  })
+  readonly waitingFor: string | null;
+
   constructor(search: RunningSearchDto) {
     this.searchId = search.searchId;
     this.lineId = search.lineId;
@@ -52,6 +62,7 @@ export class RunningSearchResponseDto {
     this.objective = search.objective;
     this.startedAt = search.startedAt;
     this.progress = new ReplayProgressResponseDto(search.progress);
+    this.waitingFor = search.waitingFor;
   }
 }
 

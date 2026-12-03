@@ -14,6 +14,7 @@ import {
 import { taskRowsOf } from '@replays/application/rendering/task-rows';
 import type { SearchFindings } from '@replays/application/services/search-findings.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
+import type { StartCanary } from '@replays/application/services/start-canary.service';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import type {
   ConfigPullRequest,
@@ -27,6 +28,8 @@ import type { ConfigPullRequestRepository } from '@replays/domain/repositories/c
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import { canaryRouteOf } from '@replays/domain/services/canary-route';
+import { leftToAPerson } from '@replays/domain/services/hiding-checks';
 import { overfitOf } from '@replays/domain/services/overfit';
 import { taskComparisons } from '@replays/domain/services/replay-results';
 import { proofFor } from '@replays/domain/services/search-proofs';
@@ -38,6 +41,7 @@ import {
   heldOutPendingFor,
   scoresOf,
 } from '@replays/domain/services/search-scores';
+import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
 import { CommitSha } from '@replays/domain/value-objects/commit-sha.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -54,7 +58,10 @@ const CLAIM_MS = 10 * 60_000;
 
 // stopped: the aggregate keeps a pick the file in the repository stops; gone: the search or station is gone, so it fails.
 type Opened =
-  | { readonly opened: OpenedPullRequest }
+  | {
+      readonly opened: OpenedPullRequest;
+      readonly canaryRoute: CanaryRoute | null;
+    }
   | { readonly liveMovedOn: true }
   | {
       readonly reason: ConfigPullRequestReason;
@@ -96,6 +103,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     private readonly healths: SetHealths,
     private readonly sets: ReplaySetRepository,
     private readonly findings: SearchFindings,
+    private readonly canaries: Pick<StartCanary, 'outlook'>,
   ) {}
 
   async processDue(): Promise<void> {
@@ -166,7 +174,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
 
     await this.saved(
       'opened' in opened
-        ? pullRequest.open(opened.opened, now)
+        ? pullRequest.open(opened.opened, now, opened.canaryRoute)
         : 'liveMovedOn' in opened
           ? pullRequest.liveMovedOn(now)
           : opened.gone
@@ -278,6 +286,17 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       station.key,
       edited,
     );
+    const canaryRoute = search.goesToCanary
+      ? canaryRouteOf(await this.canaries.outlook(pullRequest), {
+          aim: search.aim,
+          changes: facts.changes,
+          proof: facts.proof,
+          needsAPerson: leftToAPerson(
+            facts.checks.hiding,
+            facts.checks.observability,
+          ),
+        })
+      : null;
     const title = ConfigPullRequestBody.titleOf(facts);
 
     await committed(
@@ -298,7 +317,13 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     } = await this.configs.opened(pullRequest.workspaceId, repository, {
       branch: pullRequest.branch,
       title,
-      body: ConfigPullRequestBody.of(facts),
+      body: ConfigPullRequestBody.of({
+        ...facts,
+        forCanary:
+          search.aim && canaryRoute
+            ? { shows: search.aim.shows, route: canaryRoute }
+            : null,
+      }),
     });
 
     return {
@@ -310,6 +335,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         basedOn: seed.fingerprint,
         proposing: candidate.fingerprint,
       },
+      canaryRoute,
     };
   }
 
@@ -323,7 +349,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       Extract<StationSourceEdited, { ok: true }>,
       'unchecked' | 'drifted'
     >,
-  ): Promise<ConfigPullRequestFacts> {
+  ): Promise<Omit<ConfigPullRequestFacts, 'forCanary'>> {
     const replays = await this.replays.ofSearch(search.id);
     const live = await this.healths.standardAt(search.station);
     const set = await this.sets.find(search.setId);
@@ -415,9 +441,6 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         observability: picked?.observability ?? null,
       },
       proof: proofFor(search.pick?.proofs, candidate.id),
-      forCanary: search.aim?.provesOnCanary
-        ? { shows: search.aim.shows }
-        : null,
     };
   }
 

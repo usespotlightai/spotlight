@@ -54,6 +54,7 @@ interface SearchCanary {
   readonly verdict: PatternCanaryVerdict['kind'];
   readonly confidence: PatternCanaryVerdict['confidence'];
   readonly at: Date;
+  readonly from: PatternCanaryVerdict['from'];
 }
 
 // The config pull request of the change a search proposed: open (or not opened yet), kept while the file in the config's repository stops it, merged into a file of the config's repository, or closed without a merge, and why; and its canary, once one passed or failed.
@@ -74,6 +75,8 @@ export type SearchPullRequest = (
 // Where the station search that a pattern asked for is. Ended means it ended without a config change; gone means Spotlight holds no search that took the ask.
 export type SearchProgress =
   | { readonly state: 'searching' | 'gone' }
+  // It found candidates and waits for new tasks to prove them on; the pattern's slot is free meanwhile.
+  | { readonly state: 'waiting'; readonly reason: string }
   | { readonly state: 'proposed'; readonly pullRequest: SearchPullRequest }
   | {
       readonly state: 'ended';

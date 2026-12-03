@@ -21,6 +21,7 @@ const LINE: LineResponseDto = {
   search: {
     enabled: true,
     monthlyCeiling: 50,
+    canaryMonthlyCeiling: 40,
     currency: 'USD',
     ceiling: 10,
     period: '7d',
@@ -28,6 +29,8 @@ const LINE: LineResponseDto = {
     cooldown: '3d',
     requestsPerDay: 3,
     catastropheMargin: 0.25,
+    gateTasks: 6,
+    gateWaitDays: 21,
   },
 };
 

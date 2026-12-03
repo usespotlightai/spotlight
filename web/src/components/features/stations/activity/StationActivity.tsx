@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router';
 
 import { StationAttention } from '@/components/features/stations/activity/StationAttention';
+import { StationCanary } from '@/components/features/stations/activity/StationCanary';
 import { StationRecentRuns } from '@/components/features/stations/activity/StationRecentRuns';
 import { StationSummary } from '@/components/features/stations/activity/StationSummary';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
@@ -29,6 +30,7 @@ export function StationActivity({
     <div className={ACTIVITY_LAYOUT}>
       <StationSummary {...at} ends={station.ends} period={period} />
       <StationAttention line={line} station={station} at={at} period={period} />
+      <StationCanary teamId={teamId} stationId={station.id} />
       <StationRecentRuns {...at} period={period} />
     </div>
   );

@@ -1,4 +1,5 @@
 import { leftToAPerson } from '@replays/domain/services/hiding-checks';
+import { gateDecides } from '@replays/domain/services/pattern-gate';
 import {
   dropsPattern,
   type PatternDrop,
@@ -32,21 +33,31 @@ const successOf = (candidate: Scored): number =>
 const pValueOf = (proof: CandidateProof | null): number =>
   proof?.pattern?.pValue ?? 1;
 
-// Gate (a) on the held-out pattern tasks decides; gate (b) guards station success on the control tasks.
-const declineOf = (
+// Gate (a) decides: a candidate its tasks could not decide is inconclusive, never refuted.
+const patternDeclineOf = (
   candidate: Scored,
   screen: PatternDrop | undefined,
+  constraints: PickConstraints,
+): SearchPickDecline | null => {
+  const gate = proofOf(constraints, candidate.candidateId)?.pattern ?? null;
+
+  if (gate?.passes) {
+    return null;
+  }
+  if (candidate.heldOutReplayId === null && !(screen && dropsPattern(screen))) {
+    return 'pattern-not-dropped';
+  }
+
+  return gate && gateDecides(gate) ? 'pattern-not-proven' : 'inconclusive';
+};
+
+// Gate (b) and the other guards, which hold whatever gate (a) said.
+const otherDeclineOf = (
+  candidate: Scored,
   threshold: ReplayThreshold | null,
   constraints: PickConstraints,
 ): SearchPickDecline | null => {
   const proof = proofOf(constraints, candidate.candidateId);
-
-  if (!proof?.pattern?.passes) {
-    return candidate.heldOutReplayId === null &&
-      !(screen && dropsPattern(screen))
-      ? 'pattern-not-dropped'
-      : 'pattern-not-proven';
-  }
 
   // The bootstrap stays a guard: gate (b) leaves out the pattern's own tasks.
   if (
@@ -75,6 +86,16 @@ const declineOf = (
     ? 'needs-a-person'
     : null;
 };
+
+// Gate (a) on the gate tasks decides; gate (b) guards station success on the control tasks.
+const declineOf = (
+  candidate: Scored,
+  screen: PatternDrop | undefined,
+  threshold: ReplayThreshold | null,
+  constraints: PickConstraints,
+): SearchPickDecline | null =>
+  patternDeclineOf(candidate, screen, constraints) ??
+  otherDeclineOf(candidate, threshold, constraints);
 
 const rankedBy = (
   candidates: readonly Scored[],
@@ -174,14 +195,48 @@ export const patternPickOf = (
     return { outcome: 'picked', candidateId: fresh.candidateId };
   }
 
-  return {
-    outcome: 'declined',
-    reason:
-      passing.length > 0
-        ? 'rejected-before'
-        : (declineFor(top) ?? 'no-candidate'),
-  };
+  const reason =
+    passing.length > 0
+      ? 'rejected-before'
+      : (declineFor(top) ?? 'no-candidate');
+  const gate = proofOf(constraints, top.candidateId)?.pattern;
+
+  return reason === 'inconclusive'
+    ? {
+        outcome: 'declined',
+        reason,
+        compared: gate ? gate.wins + gate.losses : 0,
+      }
+    : { outcome: 'declined', reason };
 };
+
+/**
+ * The candidates to keep when gate (a) could not be decided: those that passed
+ * the screen and every other gate, best first. They wait for new tasks to
+ * gate them on, or go to a canary.
+ */
+export const keptForGateOf = (
+  scores: SearchScores,
+  screens: ReadonlyMap<string, PatternDrop>,
+  threshold: ReplayThreshold | null,
+  constraints: PickConstraints,
+): readonly Scored['candidateId'][] =>
+  rankedBy(
+    scores.candidates.filter((each) => each.finished),
+    screens,
+    constraints.proofs,
+  )
+    .filter((each) => {
+      const screen = screens.get(each.candidateId.value);
+
+      return (
+        screen !== undefined &&
+        dropsPattern(screen) &&
+        patternDeclineOf(each, screen, constraints) === 'inconclusive' &&
+        otherDeclineOf(each, threshold, constraints) === null
+      );
+    })
+    .map((each) => each.candidateId);
 
 const canaryDeclineOf = (
   candidate: Scored,

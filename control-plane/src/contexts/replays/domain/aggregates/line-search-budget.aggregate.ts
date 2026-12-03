@@ -1,15 +1,21 @@
+import { SearchMonthNearlySpent } from '@replays/domain/events/search-month-nearly-spent.event';
 import { MonthlyCeilingReachedError } from '@replays/domain/exceptions/monthly-ceiling-reached.error';
 import {
-  fitsMonthAfter,
-  monthStartOf,
+  fitsMonth,
+  type MonthCeilings,
+  type MonthSpending,
+  monthTallyOf,
+  nearlySpent,
   type SpendingSearch,
-} from '@replays/domain/services/search-schedule';
+  type SpendPool,
+} from '@replays/domain/services/search-month';
+import { monthStartOf } from '@replays/domain/services/search-schedule';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
-import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -18,15 +24,12 @@ export const ADMISSION_LEASE_MS = 15 * 60 * 1000;
 export interface SearchAdmission {
   readonly searchId: SearchId;
   readonly ceiling: Money;
+  readonly pool: SpendPool;
   readonly admittedAt: Date;
 }
 
 const holdsLease = (admission: SearchAdmission, at: Date): boolean =>
   at.getTime() < admission.admittedAt.getTime() + ADMISSION_LEASE_MS;
-
-export interface StartedSearch extends SpendingSearch {
-  readonly id: SearchId;
-}
 
 interface State {
   readonly lineId: LineId;
@@ -34,6 +37,8 @@ interface State {
   readonly workspaceId: WorkspaceId;
   readonly teamId: TeamId;
   readonly admissions: readonly SearchAdmission[];
+  // Whether the team was told this month that its searches committed most of the search ceiling.
+  readonly warned: boolean;
   readonly version: number;
 }
 
@@ -59,6 +64,7 @@ export class LineSearchBudget extends EventRecorder {
       workspaceId: input.workspaceId,
       teamId: input.teamId,
       admissions: [],
+      warned: false,
       version: 0,
     });
   }
@@ -106,6 +112,10 @@ export class LineSearchBudget extends EventRecorder {
     return this.state.admissions;
   }
 
+  get warned(): boolean {
+    return this.state.warned;
+  }
+
   get version(): number {
     return this.state.version;
   }
@@ -114,33 +124,85 @@ export class LineSearchBudget extends EventRecorder {
     return this.state.admissions.some((each) => each.searchId.equals(searchId));
   }
 
+  // Admits a search whose ceiling fits what is left of its pool this month, counting admitted searches not started yet at their ceilings.
   admit(
     admission: SearchAdmission,
-    policy: SearchPolicy,
-    startedThisMonth: readonly StartedSearch[],
+    stationId: StationId,
+    ceilings: MonthCeilings,
+    spending: MonthSpending,
   ): LineSearchBudget {
     if (this.admits(admission.searchId)) {
       return this;
     }
 
+    const started = spending.searches;
     const isStarted = (each: SearchAdmission): boolean =>
-      startedThisMonth.some((started) => started.id.equals(each.searchId));
+      started.some((search) => search.id.equals(each.searchId));
     const kept = this.state.admissions.filter(
       (each) => isStarted(each) || holdsLease(each, admission.admittedAt),
     );
     const notStartedYet = kept
       .filter((each) => !isStarted(each))
       .map((each): SpendingSearch => ({
-        isActive: true,
+        id: each.searchId,
+        holdsStation: true,
         spent: Money.none(each.ceiling.currency),
         budget: { ceiling: each.ceiling },
+        spendPool: each.pool,
       }));
+    const before = monthTallyOf(
+      { ...spending, searches: [...started, ...notStartedYet] },
+      ceilings.search.currency,
+    );
 
-    if (!fitsMonthAfter(policy, [...startedThisMonth, ...notStartedYet])) {
-      throw new MonthlyCeilingReachedError(this.state.lineId);
+    if (!fitsMonth(ceilings, before, admission.pool, admission.ceiling)) {
+      throw new MonthlyCeilingReachedError(
+        this.state.lineId,
+        admission.pool,
+        before[admission.pool],
+        ceilings[admission.pool],
+      );
     }
 
-    return this.with({ admissions: [...kept, admission] });
+    const after = monthTallyOf(
+      {
+        ...spending,
+        searches: [
+          ...started,
+          ...notStartedYet,
+          {
+            id: admission.searchId,
+            holdsStation: true,
+            spent: Money.none(admission.ceiling.currency),
+            budget: { ceiling: admission.ceiling },
+            spendPool: admission.pool,
+          },
+        ],
+      },
+      ceilings.search.currency,
+    );
+    const warns = !this.state.warned && nearlySpent(ceilings, after);
+    const admitted = this.with({
+      admissions: [...kept, admission],
+      warned: this.state.warned || warns,
+    });
+
+    if (warns) {
+      admitted.record(
+        new SearchMonthNearlySpent(
+          this.state.workspaceId,
+          this.state.teamId,
+          this.state.lineId,
+          stationId,
+          this.state.month,
+          after.search,
+          ceilings.search,
+          ceilings.sizedFrom,
+        ),
+      );
+    }
+
+    return admitted;
   }
 
   withdrawn(searchId: SearchId): LineSearchBudget {

@@ -18,6 +18,12 @@ export interface PatternReproduction {
   readonly otherScored: number;
 }
 
+// How often the pattern came before the search: the tasks it was found on, over how many days.
+export interface PatternRecent {
+  readonly tasks: number;
+  readonly days: number;
+}
+
 export interface PatternRun {
   readonly runId: RunId;
   readonly taskId: TaskId;
@@ -46,8 +52,9 @@ export class PatternAim {
     readonly runs: readonly PatternRun[],
     readonly reproduction: PatternReproduction | null,
     readonly proof: PatternProof,
-    // An unused skill's fix removes the skill it names, which the hiding checks would otherwise leave to a person.
-    readonly removesSkills: boolean,
+    // The skills the pattern proved no run used: its fix removes them, which the hiding checks would otherwise leave to a person.
+    readonly unusedSkills: readonly string[],
+    readonly recent: PatternRecent | null,
   ) {}
 
   static of(input: {
@@ -58,9 +65,25 @@ export class PatternAim {
     runs: readonly PatternRun[];
     reproduction?: PatternReproduction | null;
     proof?: PatternProof;
-    removesSkills?: boolean;
+    unusedSkills?: readonly string[];
+    recent?: PatternRecent | null;
   }): PatternAim {
     const proof = input.proof ?? 'replay';
+    const recent = input.recent ?? null;
+
+    if (
+      recent !== null &&
+      !(
+        Number.isInteger(recent.tasks) &&
+        recent.tasks >= 0 &&
+        Number.isFinite(recent.days) &&
+        recent.days > 0
+      )
+    ) {
+      throw new InvalidSearchError(
+        'counts the tasks its pattern came on over some days',
+      );
+    }
 
     if (!nonEmpty(input.code.trim()) || !nonEmpty(input.shows.trim())) {
       throw new InvalidSearchError(
@@ -116,7 +139,8 @@ export class PatternAim {
       input.runs.map((each) => ({ ...each })),
       reproduction,
       proof,
-      input.removesSkills ?? false,
+      [...(input.unusedSkills ?? [])],
+      recent && { ...recent },
     );
   }
 
@@ -146,8 +170,30 @@ export class PatternAim {
       runs: this.runs,
       reproduction,
       proof: this.proof,
-      removesSkills: this.removesSkills,
+      unusedSkills: this.unusedSkills,
+      recent: this.recent,
     });
+  }
+
+  // Replay could show it, but too few new tasks would come in time to gate a fix: a canary proves it instead.
+  forCanary(): PatternAim {
+    return PatternAim.of({
+      code: this.code,
+      shows: this.shows,
+      gate: this.gate,
+      tasks: this.tasks,
+      runs: this.runs,
+      proof: 'canary',
+      unusedSkills: this.unusedSkills,
+      recent: this.recent,
+    });
+  }
+
+  // The new tasks it would show on within the wait, at the rate it came before.
+  tasksExpectedIn(days: number): number | null {
+    const { recent } = this;
+
+    return recent && (recent.tasks / recent.days) * days;
   }
 
   // The seed must show it in at least half its replays of the pattern's tasks; a conditional signal, also above the other tasks.

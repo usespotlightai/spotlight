@@ -34,6 +34,7 @@ const canaryOf = (
           verdict: pullRequest.canary.verdict,
           confidence: pullRequest.canary.confidence,
           at: pullRequest.canary.at,
+          from: pullRequest.canary.from,
         },
       }
     : {};
@@ -97,12 +98,13 @@ export class Routes implements RoutesPort {
         shows: route.evidence.shows,
         gate: route.evidence.gate,
         proof: route.evidence.proof,
-        removesSkills: route.evidence.removesSkills,
+        unusedSkills: route.evidence.unusedSkills,
         tasks: route.evidence.tasks.map((each) => each.value),
         runs: route.evidence.runs.map((each) => ({
           runId: each.runId.value,
           taskId: each.taskId.value,
         })),
+        recent: route.evidence.recent && { ...route.evidence.recent },
       },
     });
 
@@ -130,6 +132,8 @@ export class Routes implements RoutesPort {
           state: 'proposed',
           pullRequest: pullRequestOf(progress.pullRequest),
         };
+      case 'waiting':
+        return { state: 'waiting', reason: progress.reason };
       case 'searching':
       case 'gone':
         return { state: progress.state };
