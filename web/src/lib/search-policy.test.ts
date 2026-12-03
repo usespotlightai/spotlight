@@ -17,6 +17,8 @@ const POLICY: SearchPolicy = {
   cooldown: '3d',
   requestsPerDay: 3,
   catastropheMargin: 0.25,
+  gateTasks: 6,
+  gateWaitDays: 21,
   agent: null,
   iterations: null,
   repeats: null,
