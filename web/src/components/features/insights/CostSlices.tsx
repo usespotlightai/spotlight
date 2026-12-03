@@ -18,6 +18,7 @@ import {
   type CostSlice,
   formatCount,
   formatShare,
+  RUN_SLICES_NOTE,
   SLICE_TITLE,
   type SliceNamer,
   sliceFilter,
@@ -41,6 +42,7 @@ export function CostSlices({ slicesOf, currency, named }: CostSlicesProps) {
     <InsightsCard
       flat
       title={SLICE_TITLE}
+      description={RUN_SLICES_NOTE}
       actions={
         <Segmented
           label="Split the spend by"

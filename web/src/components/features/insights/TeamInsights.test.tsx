@@ -190,6 +190,11 @@ const OVERVIEW = partial<InsightsOverview>({
   ],
   outputCurrency: 'USD',
   outputMixedCurrencies: false,
+  spendByPurpose: [
+    { purpose: 'task-runs', amount: 60, share: 0.5, runs: 40 },
+    { purpose: 'change-review', amount: 45, share: 0.375, runs: 60 },
+    { purpose: 'judging', amount: 15, share: 0.125, runs: 20 },
+  ],
   worthImproving: [
     {
       lineId: 'line_1',
@@ -445,6 +450,31 @@ describe('TeamInsights', () => {
     const delta = merged.querySelector('[data-slot="delta"]');
     expect(delta).toHaveTextContent('+100%');
     expect(delta).toHaveAttribute('data-tone', 'good');
+  });
+
+  it('counts every run the team paid for in the spend, and says what it paid for', () => {
+    showing();
+
+    const spend = htmlElement(
+      within(screen.getByLabelText('Headline numbers'))
+        .getByText('Spend')
+        .closest('[data-slot="insights-tile"]'),
+    );
+    const purposes = screen.getByRole('list', {
+      name: 'Spend by what it paid for',
+    });
+
+    expect(spend).toHaveTextContent('Over 120 runs');
+    expect(
+      within(purposes)
+        .getAllByRole('listitem')
+        .map((row) => row.textContent),
+    ).toEqual([
+      expect.stringContaining('Task runs'),
+      expect.stringContaining('Change stacks and review'),
+      expect.stringContaining('Judging'),
+    ]);
+    expect(within(purposes).getByText('$45.00')).toBeInTheDocument();
   });
 
   it('drills from each headline number into the tab behind it, keeping the period', () => {
