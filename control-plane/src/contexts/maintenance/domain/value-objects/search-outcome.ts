@@ -56,7 +56,7 @@ interface OutcomeCanary {
   readonly candidateId: string;
   // Inconclusive: its window ended before the pattern clearly went down.
   readonly result: 'passed' | 'worse' | 'inconclusive' | 'other';
-  readonly confidence: 'high' | 'medium';
+  readonly confidence: 'high' | 'medium' | null;
   readonly at: Date;
 }
 

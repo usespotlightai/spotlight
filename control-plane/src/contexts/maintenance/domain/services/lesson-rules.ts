@@ -235,7 +235,9 @@ const canaryRecords = (outcome: SearchOutcome): LessonRecord[] => {
           canary.result === 'passed' && canary.confidence === 'medium'
             ? CANARY_NOTES.likely
             : CANARY_NOTES[canary.result],
-        confidence: canary.confidence,
+        ...(canary.confidence === null
+          ? {}
+          : { confidence: canary.confidence }),
       },
     },
   ];

@@ -103,7 +103,7 @@ const canaryOf = (canaries: readonly Canary[]): SearchOutcome['canary'] => {
           : end.because === 'pattern-unclear'
             ? 'inconclusive'
             : 'other',
-    confidence: ended.confidence ?? 'medium',
+    confidence: ended.confidence,
     at: end.at,
   };
 };
