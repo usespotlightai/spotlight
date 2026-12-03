@@ -561,10 +561,11 @@ func TestCommittedDiffsOnlyWhatWasCommittedSinceTheRunBegan(t *testing.T) {
 
 func TestChangesLeaveOutWhatTheBaseBranchGainedOnceTheRunBuiltOnIt(t *testing.T) {
 	for name, catchUp := range map[string][]string{
-		"rebased":      {"rebase", "--quiet", "refs/remotes/origin/main"},
-		"merged":       {"merge", "--quiet", "--no-edit", "refs/remotes/origin/main"},
-		"only fetched": nil,
-		"taken in":     {"update-ref", "refs/remotes/origin/main", "HEAD"},
+		"rebased":        {"rebase", "--quiet", "refs/remotes/origin/main"},
+		"merged":         {"merge", "--quiet", "--no-edit", "refs/remotes/origin/main"},
+		"only fetched":   nil,
+		"taken in":       {"update-ref", "refs/remotes/origin/main", "HEAD"},
+		"no base branch": nil,
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := setUp(t)
@@ -572,7 +573,9 @@ func TestChangesLeaveOutWhatTheBaseBranchGainedOnceTheRunBuiltOnIt(t *testing.T)
 			git(t, checkout, "checkout", "--quiet", "-b", "task")
 			git(t, checkout, "update-ref", "refs/remotes/origin/main", r.base)
 			git(t, checkout, "update-ref", stackcheck.BaseRef, r.base)
-			git(t, checkout, "symbolic-ref", stackcheck.BaseBranchRef, "refs/remotes/origin/main")
+			if name != "no base branch" {
+				git(t, checkout, "symbolic-ref", stackcheck.BaseBranchRef, "refs/remotes/origin/main")
+			}
 
 			write(t, filepath.Join(checkout, "mine.txt"), "the run's\n")
 			git(t, checkout, "add", "mine.txt")

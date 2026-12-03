@@ -100,10 +100,19 @@ func (o Options) committedDiff(ctx context.Context, checkout, from, unified stri
 // changesBase is where the run began, or, once the run rebased onto its base branch or merged it in, where HEAD
 // last branched off it: the base branch's newer commits are not the run's change.
 func (o Options) changesBase(ctx context.Context, checkout string) string {
+	if _, err := o.git(ctx, checkout, "", "rev-parse", "--verify", "--quiet", BaseBranchRef); err != nil {
+		return BaseRef
+	}
+
 	fork, err := o.git(ctx, checkout, "", "merge-base", "HEAD", BaseBranchRef)
 	fork = strings.TrimSpace(fork)
+	if err != nil || fork == "" {
+		o.Log.Warn("could not find where the run last branched off its base branch; diffing from where it began",
+			"checkout", checkout, "error", err, "output", shell.Tail(fork))
+		return BaseRef
+	}
 	// A base branch that already holds HEAD took the run's work in: the change still starts where the run began.
-	if err != nil || fork == "" || o.isAncestor(ctx, checkout, "HEAD", BaseBranchRef) {
+	if o.isAncestor(ctx, checkout, "HEAD", BaseBranchRef) {
 		return BaseRef
 	}
 	if o.isAncestor(ctx, checkout, BaseRef, fork) || !o.isAncestor(ctx, checkout, BaseRef, "HEAD") {
