@@ -168,11 +168,11 @@ describe('filing into a freed maintenance slot', () => {
     expect(fillSlots).toHaveBeenCalledWith(LineId.of('line_lab'));
   });
 
-  it('fills the slots of a line whose settings changed', async () => {
-    const fillSlots = vi.fn(async () => {});
+  it('asks again for refused searches and fills the slots of a line whose settings changed', async () => {
+    const lineChanged = vi.fn(async () => {});
     const reactions = new PatternReactions(
       partial<PatternNoticesPort>({}),
-      partial<PatternFiling>({ fillSlots }),
+      partial<PatternFiling>({ lineChanged }),
       partial<WorkPort>({}),
       partial<LinesPort>({}),
       partial<FixChecksPort>({}),
@@ -183,7 +183,7 @@ describe('filing into a freed maintenance slot', () => {
 
     await reactions.onLineChanged(LineId.of('line_lab'));
 
-    expect(fillSlots).toHaveBeenCalledWith(LineId.of('line_lab'));
+    expect(lineChanged).toHaveBeenCalledWith(LineId.of('line_lab'));
   });
 });
 

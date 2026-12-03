@@ -673,6 +673,7 @@ describe('SearchSchedules', () => {
   const schedules = () =>
     new SearchSchedules(
       memory.scheduleRepository,
+      memory.searchRepository,
       suppliers.configs,
       TRANSACTION,
       CLOCK,
@@ -720,6 +721,52 @@ describe('SearchSchedules', () => {
       rejected: [],
       rejectedAgainst: null,
     });
+  });
+
+  it('gives the day back the requests of a search stopped without a verdict, and keeps those of one that ran its course (DOP-12)', async () => {
+    const counting = (search: Search, request = 'candidate_asked') =>
+      memory.schedules.set(
+        STATION.stationId.value,
+        present(memory.schedules.get(STATION.stationId.value)).requested({
+          searchId: search.id,
+          request: CandidateId.of(request),
+          at: NOW,
+          requestsPerDay: 3,
+          ofSearch: () => false,
+        }),
+      );
+    const finishedSearch = aSearch({ requestedBy: 'user_1' }).turnOff(NOW);
+
+    counting(finishedSearch);
+    await memory.searchRepository.add(finishedSearch);
+    await schedules().searchEnded(ended(finishedSearch, 'stopped'));
+
+    expect(memory.schedules.get(STATION.stationId.value)?.requests).toBeNull();
+
+    const ranItsCourse = aSearch({
+      id: 'search_course',
+      requestedBy: 'user_1',
+    }).recordReplayEndState(
+      ReplayId.of('replay_seed'),
+      'ceiling-reached',
+      { spent: Money.of(1, 'USD'), unpriced: 0 },
+      NOW,
+      searchRunIds(),
+      true,
+      true,
+    );
+
+    counting(ranItsCourse);
+    counting(ranItsCourse, 'candidate_replayed');
+    await memory.searchRepository.add(ranItsCourse);
+    await schedules().searchEnded(ended(ranItsCourse, 'finished'));
+
+    expect(
+      memory.schedules.get(STATION.stationId.value)?.requests?.counted,
+    ).toEqual([
+      CandidateId.of('candidate_asked'),
+      CandidateId.of('candidate_replayed'),
+    ]);
   });
 
   it('looks at a station at once when its alert fires', async () => {

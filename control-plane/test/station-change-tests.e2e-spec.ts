@@ -854,16 +854,27 @@ describe('the improve-station chat testing its change', () => {
       .where(eq(schema.replaySearch.id, last.id));
   });
 
-  it('refuses a fourth requested test of the station on the same day', async () => {
+  it('gives the day back the request of a search turned off without a verdict, and refuses a fourth request that learned something on the same day (DOP-12)', async () => {
     await policyAt(searchedAt(POLISH), { iterations: 1, ceiling: 60 });
     await freshRequests(POLISH);
 
-    for (const name of ['first', 'second', 'third']) {
-      expect(
-        await tested(await improving(POLISH), await polishChange(name)),
-      ).toMatchObject({ outcome: 'started' });
-      await turnedOff((await requestedAt(POLISH)).id);
-    }
+    const countedAt = async () =>
+      (await scheduleOf(searchedAt(POLISH)))?.requests.length ?? 0;
+
+    expect(
+      await tested(await improving(POLISH), await polishChange('first')),
+    ).toMatchObject({ outcome: 'started' });
+    expect(await countedAt()).toBe(1);
+    await turnedOff((await requestedAt(POLISH)).id);
+    await eventually(async () => (await countedAt()) === 0);
+
+    await db
+      .update(schema.stationSearchSchedule)
+      .set({
+        requestDay: new Date().toISOString().slice(0, 10),
+        requests: [randomUUID(), randomUUID(), randomUUID()],
+      })
+      .where(eq(schema.stationSearchSchedule.stationId, POLISH));
 
     expect(
       await tested(await improving(POLISH), await polishChange('fourth')),

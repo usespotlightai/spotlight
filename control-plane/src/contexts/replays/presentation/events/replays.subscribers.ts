@@ -693,6 +693,11 @@ export const replaysSubscribers = (
     { callsOut: true },
   ),
   subscribing<SearchEnded>(
+    'replays.refund-requests-of-ended-search',
+    ['search.ended'],
+    (event) => reactions.schedules.searchEnded(event),
+  ),
+  subscribing<SearchEnded>(
     'replays.cancel-ended-search',
     ['search.ended'],
     (event) => reactions.cancellingSearches.ended(event),

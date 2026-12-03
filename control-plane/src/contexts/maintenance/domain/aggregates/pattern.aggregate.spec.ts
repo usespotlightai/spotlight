@@ -2923,6 +2923,30 @@ describe('a usage pattern whose evidence names the station config', () => {
     ).toThrow(InconsistentStateError);
   });
 
+  it('asks again for a refused search from the next UTC day, when the station counts its requests afresh, or at once once the line changed (DOP-12)', () => {
+    const late = new Date('2026-10-01T23:30:00.000Z');
+    const refused = toolPattern()
+      .claimedForSearch(late)
+      .searchRefused(
+        late,
+        'The station took the most requested tests for today.',
+        late,
+      );
+
+    expect(
+      refused.searchesAutomatically(new Date('2026-10-01T23:59:00.000Z')),
+    ).toBe(false);
+    expect(
+      refused.searchesAutomatically(new Date('2026-10-02T00:00:00.000Z')),
+    ).toBe(true);
+
+    const lifted = refused.searchRefusalLifted();
+
+    expect(lifted.searchRefusal).toBeNull();
+    expect(lifted.searchesAutomatically(late)).toBe(true);
+    expect(lifted.searchRefusalLifted()).toBe(lifted);
+  });
+
   it('records a refusal only under the claim that asked, and with a reason', () => {
     const claimed = toolPattern().claimedForSearch(NOW);
 

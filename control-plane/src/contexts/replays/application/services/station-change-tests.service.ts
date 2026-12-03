@@ -223,6 +223,8 @@ export class StationChangeTests {
     if (!policy || !schedule || !set || set.isAtGoneStation) {
       return this.refused('no-replay-set');
     }
+
+    const aim = 'ask' in opening ? (request.pattern ?? null) : null;
     const refusal = requestRefusalOf({
       resultPending: await resultPendingAt(
         stationId,
@@ -237,7 +239,10 @@ export class StationChangeTests {
           monthStartOf(now),
         ),
       ),
-      takesRequest: schedule.takesRequestOn(now, policy.requestsPerDay),
+      // Proposing one change for a canary takes none of the day's requests, which pay for replay searches.
+      takesRequest:
+        aim?.provesOnCanary === true ||
+        schedule.takesRequestOn(now, policy.requestsPerDay),
     });
 
     if (refusal) {
@@ -246,8 +251,6 @@ export class StationChangeTests {
         this.limitOf(policy.requestsPerDay, schedule.requestsResetAfter(now)),
       );
     }
-
-    const aim = 'ask' in opening ? (request.pattern ?? null) : null;
 
     // Proposing for a canary replays none of the pattern's tasks, so the set takes none in.
     await this.refreshing.refreshBefore(
@@ -270,7 +273,11 @@ export class StationChangeTests {
       return this.refused(ready.reason, ready);
     }
 
-    const patternRefusal = aim && (await this.patternRefusalOf(aim, ready));
+    // Proposing for a canary replays none of the pattern's tasks, so neither their presence nor their cost holds it back.
+    const patternRefusal =
+      aim && !aim.provesOnCanary
+        ? await this.patternRefusalOf(aim, ready)
+        : null;
 
     if (patternRefusal) {
       return patternRefusal;
@@ -368,7 +375,7 @@ export class StationChangeTests {
     };
     const refused = await this.requestCounted(
       stationId,
-      seen.id,
+      seen,
       candidate.id,
       this.clock.now(),
       policy.requestsPerDay,
@@ -440,7 +447,7 @@ export class StationChangeTests {
     };
     const refused = await this.requestCounted(
       stationId,
-      seen.id,
+      seen,
       asking.id,
       this.clock.now(),
       policy.requestsPerDay,
@@ -505,18 +512,20 @@ export class StationChangeTests {
 
   private requestCounted(
     stationId: StationId,
-    searchId: SearchId,
+    search: Search,
     request: CandidateId,
     at: Date,
     requestsPerDay: number,
   ): Promise<StationChangeTestOutcome | null> {
+    const ofSearch = (each: CandidateId) => search.holdsRequest(each);
+
     return this.transaction.inTransaction(async () => {
       const schedule = await this.schedules.locked(stationId);
 
       if (!schedule) {
         return this.refused('no-replay-set');
       }
-      if (!schedule.takesRequestOn(at, requestsPerDay)) {
+      if (!schedule.takesJoinOn(at, requestsPerDay, ofSearch)) {
         return this.refused(
           'request-limit',
           this.limitOf(requestsPerDay, schedule.requestsResetAfter(at)),
@@ -524,7 +533,13 @@ export class StationChangeTests {
       }
 
       await this.schedules.save(
-        schedule.requested({ searchId, request, at, requestsPerDay }),
+        schedule.requested({
+          searchId: search.id,
+          request,
+          at,
+          requestsPerDay,
+          ofSearch,
+        }),
       );
 
       return null;

@@ -50,6 +50,7 @@ import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-r
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
@@ -109,6 +110,7 @@ const joinOf = (request: string) => ({
   request: CandidateId.of(request),
   at: now,
   requestsPerDay: 3,
+  ofSearch: () => false,
 });
 
 const tests = () => {
@@ -656,9 +658,29 @@ describe('StationChangeTests', () => {
     });
   });
 
-  it('refuses a change to a running search after the requests of the day, and says when the count resets', async () => {
+  it('counts a running search once a day: a change that joins it after the requests of the day takes no other (DOP-12)', async () => {
     await asked({ mode: 'search' });
     policy = policyOf({ requestsPerDay: 1 });
+
+    expect(
+      await asked({ name: 'second', requester: UserId.of('user_other') }),
+    ).toMatchObject({ outcome: 'joined' });
+    expect(
+      memory.schedules.get(STATION.stationId.value)?.requests?.counted,
+    ).toHaveLength(1);
+  });
+
+  it('refuses a change to a running search it did not count today after the requests of the day, and says when the count resets', async () => {
+    await asked({ mode: 'search' });
+    policy = policyOf({ requestsPerDay: 1 });
+
+    const schedule = memory.schedules.get(STATION.stationId.value);
+
+    await memory.scheduleRepository.save(
+      present(schedule)
+        .refunded(() => true)
+        .requested(joinOf('other')),
+    );
 
     expect(
       await asked({ name: 'second', requester: UserId.of('user_other') }),
@@ -682,6 +704,38 @@ describe('StationChangeTests', () => {
     policy = policyOf({ requestsPerDay: 4 });
 
     expect(await asked()).toMatchObject({ outcome: 'started' });
+  });
+
+  it('takes none of the day’s requests for a pattern search that only proposes a change for a canary (DOP-12)', async () => {
+    unchanged();
+
+    const schedule = memory.schedules.get(STATION.stationId.value);
+    const full = present(schedule)
+      .requested(joinOf('a'))
+      .requested(joinOf('b'))
+      .requested(joinOf('c'));
+
+    await memory.scheduleRepository.save(full);
+
+    expect(
+      await asked({
+        mode: 'search',
+        name: 'pattern-unused-skill',
+        fields: {},
+        requester: null,
+        pattern: PatternAim.of({
+          code: '{"mode":"unused-skill"}',
+          shows: 'The skill review is never used',
+          gate: 'no',
+          proof: 'canary',
+          tasks: [],
+          runs: [],
+        }),
+      }),
+    ).toMatchObject({ outcome: 'started' });
+    expect(
+      memory.schedules.get(STATION.stationId.value)?.requests?.counted,
+    ).toEqual(full.requests?.counted);
   });
 
   it('ignores the cooldown of the station', async () => {

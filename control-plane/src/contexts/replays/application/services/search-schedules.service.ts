@@ -3,7 +3,10 @@ import type { ConfigPullRequestClosed } from '@replays/domain/events/config-pull
 import type { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-request-merged.event';
 import type { ConfigPullRequestReopened } from '@replays/domain/events/config-pull-request-reopened.event';
 import type { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
+import type { SearchEnded } from '@replays/domain/events/search-ended.event';
+import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
+import { refundedRequestsOf } from '@replays/domain/services/refunded-requests';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -15,6 +18,7 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 export class SearchSchedules {
   constructor(
     private readonly schedules: StationSearchScheduleRepository,
+    private readonly searches: SearchRepository,
     private readonly configs: StationConfigs,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
@@ -119,6 +123,23 @@ export class SearchSchedules {
         }
       });
     }
+  }
+
+  async searchEnded(event: SearchEnded): Promise<void> {
+    const search = await this.searches.find(event.searchId);
+
+    if (!search) {
+      return;
+    }
+
+    await this.transaction.inTransaction(async () => {
+      const locked = await this.schedules.locked(search.station.stationId);
+      const refunded = locked?.refunded(refundedRequestsOf(search));
+
+      if (refunded && refunded !== locked) {
+        await this.schedules.save(refunded);
+      }
+    });
   }
 
   async setGone(setId: ReplaySetId): Promise<void> {

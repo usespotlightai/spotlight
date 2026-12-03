@@ -143,12 +143,14 @@ describe('PendingSearchSteps', () => {
           request: CandidateId.of('candidate_asked'),
           at: NOW,
           requestsPerDay: 3,
+          ofSearch: () => false,
         })
         .requested({
           searchId: SEARCH_ID,
           request: CandidateId.of('lost'),
           at: NOW,
           requestsPerDay: 3,
+          ofSearch: () => false,
         }),
     );
 

@@ -5,6 +5,7 @@ import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
 import {
   isCutShort,
+  isWithoutAVerdict,
   type SearchCutShort,
   type SearchStopReason,
 } from '@replays/domain/value-objects/search-stop-reason';
@@ -44,14 +45,6 @@ export type SearchAskProgress =
 // What the asker of a search that ended without a change waits for: a canary, when replay cannot prove a fix; another search later, when the search stopped without a verdict on what it was asked; else the team.
 export type SearchEndWaitsFor = 'team' | 'canary' | 'retry';
 
-const WITHOUT_A_VERDICT: readonly SearchCutShort[] = [
-  'requested',
-  'turned-off',
-  'seed-failed',
-  'replay-uncalibrated',
-  'pattern-unmeasured',
-];
-
 export const waitsForOf = (end: SearchEndWithoutChange): SearchEndWaitsFor => {
   if (end.kind !== 'stopped') {
     return 'team';
@@ -60,7 +53,7 @@ export const waitsForOf = (end: SearchEndWithoutChange): SearchEndWaitsFor => {
     return 'canary';
   }
 
-  return WITHOUT_A_VERDICT.includes(end.reason) ? 'retry' : 'team';
+  return isWithoutAVerdict(end.reason) ? 'retry' : 'team';
 };
 
 const progressOf = (search: Search, name: string): SearchAskProgress => {

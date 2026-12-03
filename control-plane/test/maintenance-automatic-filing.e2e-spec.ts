@@ -233,6 +233,33 @@ describe('a line that searches by itself', () => {
   }, 60_000);
 });
 
+describe('a line whose settings changed after a station refused its search', () => {
+  it('asks the station again at once, without waiting out the hour (DOP-12)', async () => {
+    maintained = maintained && { ...maintained, searches: true, maxOpen: 10 };
+
+    const missing = await surfaced(4, 'No such tool available: bash.');
+
+    await eventually(
+      async () => (await patterns.find(missing))?.searchRefusal !== null,
+    );
+
+    const first = (await patterns.find(missing))?.searchRefusal?.at;
+
+    await app.get(FollowThrough).processDue();
+    expect((await patterns.find(missing))?.searchRefusal?.at).toEqual(first);
+
+    await app
+      .get(EventOutbox)
+      .record([await lineChangedOf(app.get(DRIZZLE), team.line.id.value, [])]);
+
+    await eventually(
+      async () =>
+        ((await patterns.find(missing))?.searchRefusal?.at.getTime() ?? 0) >
+        (first?.getTime() ?? 0),
+    );
+  }, 60_000);
+});
+
 describe('a line switched to filing by itself', () => {
   it('fills its slots as soon as the line changes, without waiting for the sweep (DOP-2)', async () => {
     maintained = maintained && {

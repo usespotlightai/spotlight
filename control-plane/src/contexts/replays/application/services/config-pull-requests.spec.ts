@@ -308,6 +308,7 @@ const closing = () =>
 const schedules = () =>
   new SearchSchedules(
     memory.scheduleRepository,
+    memory.searchRepository,
     suppliers.configs,
     TRANSACTION,
     clock,
