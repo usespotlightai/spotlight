@@ -25,6 +25,7 @@ import { ProposalPosition } from '@work/domain/value-objects/proposal-position.v
 import { TaskDescription } from '@work/domain/value-objects/task-description.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { claimAttachments } from '@work/infrastructure/persistence/drizzle/attachment-claims';
+import { proposalStageOf } from '@work/infrastructure/persistence/drizzle/mappers/task-proposal-stage.mapper';
 import {
   taskProposal,
   taskProposalAttachment,
@@ -57,13 +58,15 @@ const toEntry = (
       ? TaskDescription.of(row.description)
       : null,
     base: nonEmpty(row.base) ? Branch.of(row.base) : null,
-    state: row.state,
-    taskId: nonEmpty(row.createdTaskId) ? TaskId.of(row.createdTaskId) : null,
-    decidedAt: row.decidedAt,
+    stage: proposalStageOf({
+      position: ProposalPosition.of(row.number),
+      state: row.state,
+      taskId: row.createdTaskId,
+      decidedAt: row.decidedAt,
+      replacedBy: row.replacedBy,
+    }),
     blockedBy: row.blockedBy.map((each) => ProposalPosition.of(each)),
     blockedByTasks: row.blockedByTasks.map((each) => TaskId.of(each)),
-    replacedBy:
-      row.replacedBy === null ? null : ProposalPosition.of(row.replacedBy),
   }),
 });
 

@@ -12,7 +12,7 @@ export const RUNNER_LIFECYCLE = lifecycle(
     initial: ['waiting'],
     transitions: {
       claim: { from: ['waiting'], to: 'working' },
-      end: { from: ['waiting', 'working', 'ended'], to: 'ended' },
+      end: { from: ['waiting', 'working'], to: 'ended' },
     },
   },
   ({ event, from }) =>

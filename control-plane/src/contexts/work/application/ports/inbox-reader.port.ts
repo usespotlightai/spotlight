@@ -8,6 +8,7 @@ import type {
   TaskNoteForm,
   TaskNoteKind,
 } from '@work/domain/entities/task-note.entity';
+import type { ApprovalStatus } from '@work/domain/lifecycles/approval.lifecycle';
 import type {
   ConversationStanding,
   RunStanding,
@@ -17,7 +18,6 @@ import type {
   InboxPartPreview,
 } from '@work/domain/services/task-inbox';
 import type { ApprovalSubjectKind } from '@work/domain/value-objects/approval-subject.vo';
-import type { ApprovalStatus } from '@work/domain/value-objects/approval.vo';
 import type { HoldEnd } from '@work/domain/value-objects/hold-end';
 import type { InboxRequestForm } from '@work/domain/value-objects/inbox-request-form';
 import type { MoveMaker } from '@work/domain/value-objects/note-move.vo';

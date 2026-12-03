@@ -46,6 +46,7 @@ import type { PullRequestThread } from '@github/domain/value-objects/pull-reques
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -56,6 +57,18 @@ const ENTERED_BY: Readonly<Record<PullRequestState, PullRequestEvent>> = {
   merged: 'merge',
   closed: 'close',
 };
+
+export type PullRequestStage = StateOf<
+  PullRequestState,
+  {
+    open: object;
+    merged: { closedAt: Date | null };
+    closed: { closedAt: Date | null };
+  }
+>;
+
+const closedAtOf = (stage: PullRequestStage): Date | null =>
+  stage.kind === 'open' ? null : stage.closedAt;
 
 export interface PullRequestSize {
   readonly additions: number;
@@ -136,8 +149,7 @@ interface Props {
   readonly draft: boolean;
   readonly readyForReviewAt: Date | null;
   readonly draftPeriods: readonly DraftPeriod[];
-  readonly state: PullRequestState;
-  readonly closedAt: Date | null;
+  readonly stage: PullRequestStage;
   readonly updatedAt: Date;
   readonly reverts: RevertTarget | null;
   // Why this revert reverts, as its description says.
@@ -228,8 +240,10 @@ export class PullRequest extends EventRecorder {
           snapshot.draft && snapshot.markedDraftAt
             ? [DraftPeriod.openedAt(snapshot.markedDraftAt)]
             : [],
-        state: snapshot.state,
-        closedAt,
+        stage:
+          snapshot.state === 'open'
+            ? { kind: snapshot.state }
+            : { kind: snapshot.state, closedAt },
         updatedAt,
         reverts: revertTargetOf({ ...snapshot, repository }),
         revertReason: revertReasonOf({ ...snapshot, repository }),
@@ -293,13 +307,6 @@ export class PullRequest extends EventRecorder {
       );
     }
 
-    if (input.state === 'open' && input.closedAt !== null) {
-      throw new InconsistentStateError(
-        'pull request',
-        'is open but has a time it was closed',
-      );
-    }
-
     return new PullRequest(
       input.workspaceId,
       input.url,
@@ -315,8 +322,7 @@ export class PullRequest extends EventRecorder {
         draft: input.draft,
         readyForReviewAt: input.readyForReviewAt,
         draftPeriods: input.draftPeriods,
-        state: input.state,
-        closedAt: input.closedAt,
+        stage: input.stage,
         updatedAt: input.updatedAt,
         reverts: input.reverts,
         revertReason: input.revertReason,
@@ -372,12 +378,16 @@ export class PullRequest extends EventRecorder {
     return this.props.draftPeriods;
   }
 
+  get stage(): PullRequestStage {
+    return this.props.stage;
+  }
+
   get state(): PullRequestState {
-    return this.props.state;
+    return this.props.stage.kind;
   }
 
   get closedAt(): Date | null {
-    return this.props.closedAt;
+    return closedAtOf(this.props.stage);
   }
 
   get updatedAt(): Date {
@@ -433,11 +443,18 @@ export class PullRequest extends EventRecorder {
   }
 
   get merged(): boolean {
-    return this.props.state === 'merged';
+    return this.state === 'merged';
   }
 
   isPastRetention(now: Date): boolean {
-    return pastRetention(this.props, now);
+    return pastRetention(
+      {
+        state: this.state,
+        closedAt: this.closedAt,
+        updatedAt: this.props.updatedAt,
+      },
+      now,
+    );
   }
 
   updateFrom(snapshot: PullRequestSnapshot): PullRequest {
@@ -465,28 +482,28 @@ export class PullRequest extends EventRecorder {
     }
 
     const seen: PullRequestState =
-      this.props.state === 'merged'
+      this.state === 'merged'
         ? 'merged'
-        : this.props.state === 'closed' &&
+        : this.state === 'closed' &&
             snapshot.state === 'open' &&
             !this.newerThanStored(snapshot.updatedAt)
           ? 'closed'
           : snapshot.state;
-    const closes = this.props.state === 'open' && seen !== 'open';
+    const closes = this.state === 'open' && seen !== 'open';
     const merge = mergeOf(seen === 'merged', snapshot.mergeCommit);
     // A close is applied only with its announcement, and a merge is announced only with its commit, so a snapshot of a merge without one leaves the pull request open until a close proves it.
     const shown: PullRequestState =
       closes && merge.outcome === 'unproven' ? 'open' : seen;
     const state =
-      shown === this.props.state
+      shown === this.state
         ? shown
-        : PULL_REQUEST_LIFECYCLE.next(ENTERED_BY[shown], this.props.state);
+        : PULL_REQUEST_LIFECYCLE.next(ENTERED_BY[shown], this.state);
     const closedAt =
       state === 'open'
         ? null
-        : this.props.state === 'merged'
-          ? this.props.closedAt
-          : (snapshot.closedAt ?? this.props.closedAt);
+        : this.state === 'merged'
+          ? this.closedAt
+          : (snapshot.closedAt ?? this.closedAt);
     const next: Props = {
       ...this.props,
       title: snapshot.title,
@@ -506,8 +523,7 @@ export class PullRequest extends EventRecorder {
             : (snapshot.markedReadyAt ??
               laterOf(this.props.updatedAt, snapshot.updatedAt)))),
       draftPeriods: this.nextDraftPeriods(snapshot),
-      state,
-      closedAt,
+      stage: state === 'open' ? { kind: state } : { kind: state, closedAt },
       updatedAt: laterOf(this.props.updatedAt, snapshot.updatedAt),
       reverts: revertTargetOf({
         title: snapshot.title,
@@ -529,12 +545,12 @@ export class PullRequest extends EventRecorder {
 
     const updated = this.withEvent(next);
 
-    if (this.props.state !== 'merged' && state === 'merged') {
+    if (this.state !== 'merged' && state === 'merged') {
       updated.recordRevertMerged();
     }
 
     // The snapshot of another delivery shows a close whose own webhook never came, so Spotlight announces it, as reconciled.
-    return this.props.state === 'open' && state !== 'open'
+    return this.state === 'open' && state !== 'open'
       ? updated.noticed(
           new PullRequestClosed(
             this.workspaceId,
@@ -620,7 +636,7 @@ export class PullRequest extends EventRecorder {
   }
 
   baseMoved(base: string): PullRequest {
-    return this.props.state === 'open'
+    return this.state === 'open'
       ? this.noticed(
           new PullRequestBaseMoved(
             this.workspaceId,
@@ -636,7 +652,7 @@ export class PullRequest extends EventRecorder {
   // Raises a conflict only when the pull request starts to conflict, so the same conflict is not raised again on each later push to its base.
   readMergeability(read: MergeabilityRead): PullRequest {
     if (
-      this.props.state !== 'open' ||
+      this.state !== 'open' ||
       read.state !== 'open' ||
       read.mergeable === null ||
       this.props.mergeable === read.mergeable
@@ -664,7 +680,7 @@ export class PullRequest extends EventRecorder {
 
   // Keeps what GitHub reported of the checks on the head while the pull request is open, so nobody has to ask GitHub to show it.
   reportCheckSuite(report: CheckSuiteReport): PullRequest {
-    if (this.props.state !== 'open') {
+    if (this.state !== 'open') {
       return this;
     }
 
@@ -868,8 +884,8 @@ export class PullRequest extends EventRecorder {
       next.draft === this.props.draft &&
       sameTime(next.readyForReviewAt, this.props.readyForReviewAt) &&
       DraftPeriod.sameAll(next.draftPeriods, this.props.draftPeriods) &&
-      next.state === this.props.state &&
-      sameTime(next.closedAt, this.props.closedAt) &&
+      next.stage.kind === this.state &&
+      sameTime(closedAtOf(next.stage), this.closedAt) &&
       sameRevertTarget(next.reverts, this.props.reverts) &&
       next.revertReason === this.props.revertReason
     );
@@ -887,19 +903,18 @@ export class PullRequest extends EventRecorder {
     closing: PullRequestClosing,
     reconciled: boolean,
   ): PullRequest {
-    if (!PULL_REQUEST_LIFECYCLE.can('close', this.props.state)) {
+    if (!PULL_REQUEST_LIFECYCLE.can('close', this.state)) {
       return this;
     }
 
     const state = PULL_REQUEST_LIFECYCLE.next(
       closing.merge ? 'merge' : 'close',
-      this.props.state,
+      this.state,
     );
-    const closedAt = closing.closedAt ?? this.props.closedAt;
+    const closedAt = closing.closedAt ?? this.closedAt;
     const updated = this.withEvent({
       ...this.props,
-      state,
-      closedAt,
+      stage: { kind: state, closedAt },
       updatedAt: laterOf(this.props.updatedAt, closedAt),
     });
 
@@ -964,7 +979,7 @@ export class PullRequest extends EventRecorder {
           this.repository,
           this.props.reverts,
           this.props.revertReason,
-          this.props.closedAt,
+          this.closedAt,
         ),
       );
     }
@@ -983,8 +998,8 @@ export class PullRequest extends EventRecorder {
       deletions: this.props.size?.deletions ?? null,
       changedFiles: this.props.size?.changedFiles ?? null,
       openedAt: this.props.openedAt,
-      state: this.props.state,
-      closedAt: this.props.closedAt,
+      state: this.state,
+      closedAt: this.closedAt,
       updatedAt: this.props.updatedAt,
       readyForReviewAt: this.props.readyForReviewAt,
       draftPeriods: this.props.draftPeriods,

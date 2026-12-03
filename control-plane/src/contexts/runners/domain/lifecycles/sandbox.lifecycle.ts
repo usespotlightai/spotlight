@@ -12,21 +12,12 @@ export const LIVE_SANDBOX_STATES: readonly LiveSandboxState[] = [
   'draining',
 ];
 
-export const LIVE_SANDBOX_STATUSES = ['starting', 'ready', 'draining'] as const;
-
-export type LiveSandboxStatus = (typeof LIVE_SANDBOX_STATUSES)[number];
-
-export type SandboxStatus = LiveSandboxStatus | 'gone';
-
 export const SANDBOX_LIFECYCLE = lifecycle(
   {
     name: 'sandbox',
     states: SANDBOX_STATES,
     initial: ['open'],
     transitions: {
-      place: { from: ['open'], to: 'open' },
-      hold: { from: ['open'], to: 'open' },
-      retire: { from: ['open'], to: 'open' },
       drain: { from: ['open'], to: 'draining' },
       lose: { from: ['open', 'draining'], to: 'gone' },
     },

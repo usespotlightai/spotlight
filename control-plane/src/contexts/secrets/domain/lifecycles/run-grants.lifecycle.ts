@@ -13,7 +13,7 @@ export const RUN_GRANTS_LIFECYCLE = lifecycle(
     transitions: {
       holdLease: { from: ['active', 'lease-lost'], to: 'active' },
       loseLease: { from: ['active', 'lease-lost'], to: 'lease-lost' },
-      end: { from: ['active', 'lease-lost', 'ended'], to: 'ended' },
+      end: { from: ['active', 'lease-lost'], to: 'ended' },
     },
   },
   ({ event, from }) =>

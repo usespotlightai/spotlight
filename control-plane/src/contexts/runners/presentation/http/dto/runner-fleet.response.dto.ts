@@ -2,7 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
   LIVE_SANDBOX_STATUSES,
   type LiveSandboxStatus,
-} from '@runners/domain/lifecycles/sandbox.lifecycle';
+} from '@runners/domain/aggregates/sandbox.aggregate';
 
 export class PlatformPoolSourceResponseDto {
   @ApiProperty({

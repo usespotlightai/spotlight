@@ -1,4 +1,4 @@
-import type { UserEmailStatus } from '@identity/domain/lifecycles/user-email.lifecycle';
+import type { UserEmailStatus } from '@identity/domain/aggregates/user-email.aggregate';
 
 export interface UserEmailDto {
   readonly id: string;

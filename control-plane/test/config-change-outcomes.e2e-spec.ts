@@ -87,7 +87,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
-import { aDispatch, outcomeOf, requestedByTask } from './support/runs';
+import { aDispatch, outcomeOf, RAN_IN, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
 import { addedTask, createTeam } from './support/team';
@@ -250,6 +250,7 @@ const ranAndEnded = async (
     ...outcomeOf('completed'),
     spec: SPEC,
     createdAt: ago(minutesAgo + 3),
+    ranIn: RAN_IN,
     startedAt: ago(minutesAgo + 2),
     firstStartedAt: ago(minutesAgo + 2),
     queuedMs: MINUTE,

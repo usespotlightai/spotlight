@@ -13,7 +13,7 @@ export const CHANGE_STACK_LIFECYCLE = lifecycle(
     transitions: {
       propose: { from: ['generating'], to: 'ready' },
       fail: { from: ['generating'], to: 'failed' },
-      redraft: { from: ['generating', 'ready', 'failed'], to: 'ready' },
+      redraft: { from: ['ready'], to: 'ready' },
     },
   },
   ({ from }) => InvalidChangeStackError.because(`is already ${from}`),

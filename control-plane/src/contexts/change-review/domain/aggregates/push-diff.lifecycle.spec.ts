@@ -1,5 +1,6 @@
 import {
   PushDiff,
+  type PushDiffStage,
   type PushSettlement,
 } from '@change-review/domain/aggregates/push-diff.aggregate';
 import { PushDiffLeaseReleased } from '@change-review/domain/events/push-diff-lease-released.event';
@@ -9,7 +10,10 @@ import { PushDiffStateConflictError } from '@change-review/domain/exceptions/pus
 import { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
 import { PushDiffId } from '@change-review/domain/value-objects/push-diff-id.vo';
 import { Pusher } from '@change-review/domain/value-objects/pusher.vo';
-import { WAITING_LIMIT_MS } from '@change-review/domain/value-objects/runner-assignment.vo';
+import {
+  RunnerAssignment,
+  WAITING_LIMIT_MS,
+} from '@change-review/domain/value-objects/runner-assignment.vo';
 import {
   MAX_ATTEMPTS,
   MAX_LEASE_MS,
@@ -345,6 +349,30 @@ const lifecycle = (holds: (visit: Visit) => boolean) =>
 const changed = ({ before, after, accepted }: Visit): boolean =>
   accepted && before !== after;
 
+const storedStage = (diff: PushDiff): PushDiffStage => {
+  const { stage } = diff;
+  const provisioning = Provisioning.rehydrate(
+    diff.provisioning.attempts,
+    diff.provisioning.nextAttemptAt,
+  );
+
+  return stage.kind === 'waiting'
+    ? {
+        ...stage,
+        assignment: RunnerAssignment.of({
+          claim: RunnerClaim.rehydrate({
+            claimedBy: diff.claim.claimedBy,
+            attempts: diff.claim.attempts,
+            leaseExpiresAt: diff.claim.leaseExpiresAt,
+            claimedAt: diff.claim.claimedAt,
+          }),
+          reservation: diff.reservation,
+          provisioning,
+        }),
+      }
+    : { ...stage, history: { attempts: diff.claim.attempts, provisioning } };
+};
+
 const stored = (diff: PushDiff): PushDiff =>
   PushDiff.rehydrate({
     id: diff.id,
@@ -354,19 +382,7 @@ const stored = (diff: PushDiff): PushDiff =>
     repository: diff.repository,
     push: diff.push,
     placement: diff.placement,
-    status: diff.status,
-    failure: diff.failure,
-    claim: RunnerClaim.rehydrate({
-      claimedBy: diff.claim.claimedBy,
-      attempts: diff.claim.attempts,
-      leaseExpiresAt: diff.claim.leaseExpiresAt,
-      claimedAt: diff.claim.claimedAt,
-    }),
-    reservation: diff.reservation,
-    provisioning: Provisioning.rehydrate(
-      diff.provisioning.attempts,
-      diff.provisioning.nextAttemptAt,
-    ),
+    stage: storedStage(diff),
     recordedAt: diff.recordedAt,
     version: diff.version,
   });

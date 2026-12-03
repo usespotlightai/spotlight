@@ -1,5 +1,5 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import type { EventOf } from '@shared-kernel/domain/lifecycle';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { CheckoutHead } from '@shared-kernel/domain/value-objects/checkout-head.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -21,55 +21,50 @@ import {
 import type { TurnHeads } from '@work/domain/value-objects/turn-heads.vo';
 import type { Voice } from '@work/domain/value-objects/voice.vo';
 
+export type HoldStage = StateOf<
+  HoldStatus,
+  {
+    open: { readonly heldMove: StationId | null };
+    ended: {
+      readonly at: Date;
+      readonly end: HoldEnd;
+      readonly verdict: HoldVerdict;
+      readonly fromHeads: readonly CheckoutHead[];
+      readonly toHeads: readonly CheckoutHead[];
+    };
+  }
+>;
+
 interface HoldState {
   readonly id: HoldId;
   readonly by: UserId;
   readonly chat: ChatId | null;
   readonly stationId: StationId;
   readonly from: RunId | null;
-  readonly verdict: HoldVerdict;
   readonly turns: readonly RunId[];
-  readonly heldMove: StationId | null;
   readonly startedAt: Date;
-  readonly endedAt: Date | null;
-  readonly end: HoldEnd | null;
-  readonly fromHeads: readonly CheckoutHead[];
-  readonly toHeads: readonly CheckoutHead[];
+  readonly stage: HoldStage;
 }
 
 const problemOf = (state: HoldState): string | null => {
-  if ((state.endedAt === null) !== (state.end === null)) {
-    return 'ended without a resume, or has a resume while open';
-  }
+  const { stage } = state;
 
-  if (state.endedAt && state.endedAt.getTime() < state.startedAt.getTime()) {
+  if (
+    stage.kind === 'ended' &&
+    stage.at.getTime() < state.startedAt.getTime()
+  ) {
     return 'ended before it started';
   }
 
-  if (state.endedAt && state.heldMove) {
-    return 'holds a move after it ended';
-  }
-
-  if (state.heldMove?.equals(state.stationId)) {
+  if (stage.kind === 'open' && stage.heldMove?.equals(state.stationId)) {
     return 'holds a move to the station it is at';
-  }
-
-  if (
-    !state.endedAt &&
-    (state.fromHeads.length > 0 || state.toHeads.length > 0)
-  ) {
-    return 'has checkout heads while open';
-  }
-
-  if (!state.endedAt && state.verdict !== UNSAID_HOLD_VERDICT) {
-    return 'is exploring while open';
   }
 
   if (state.chat && state.from) {
     return 'was put on hold for a chat but holds from a line run';
   }
 
-  if (state.chat && state.endedAt && state.verdict !== 'exploring') {
+  if (state.chat && stage.kind === 'ended' && stage.verdict !== 'exploring') {
     return 'was put on hold for a chat but counts against the line';
   }
 
@@ -137,14 +132,9 @@ export class Hold {
       chat: input.chat,
       stationId: input.stationId,
       from: input.from,
-      verdict: UNSAID_HOLD_VERDICT,
       turns: [],
-      heldMove: null,
       startedAt: input.at,
-      endedAt: null,
-      end: null,
-      fromHeads: [],
-      toHeads: [],
+      stage: { kind: 'open', heldMove: null },
     });
   }
 
@@ -178,8 +168,12 @@ export class Hold {
     return this.state.from;
   }
 
+  get stage(): HoldStage {
+    return this.state.stage;
+  }
+
   get verdict(): HoldVerdict {
-    return this.state.verdict;
+    return this.endedStage?.verdict ?? UNSAID_HOLD_VERDICT;
   }
 
   get turns(): readonly RunId[] {
@@ -187,7 +181,9 @@ export class Hold {
   }
 
   get heldMove(): StationId | null {
-    return this.state.heldMove;
+    const { stage } = this.state;
+
+    return stage.kind === 'open' ? stage.heldMove : null;
   }
 
   get startedAt(): Date {
@@ -195,27 +191,23 @@ export class Hold {
   }
 
   get endedAt(): Date | null {
-    return this.state.endedAt;
+    return this.endedStage?.at ?? null;
   }
 
   get end(): HoldEnd | null {
-    return this.state.end;
+    return this.endedStage?.end ?? null;
   }
 
   get fromHeads(): readonly CheckoutHead[] {
-    return this.state.fromHeads;
+    return this.endedStage?.fromHeads ?? [];
   }
 
   get toHeads(): readonly CheckoutHead[] {
-    return this.state.toHeads;
-  }
-
-  get status(): HoldStatus {
-    return this.state.endedAt === null ? 'open' : 'ended';
+    return this.endedStage?.toHeads ?? [];
   }
 
   get open(): boolean {
-    return this.status === 'open';
+    return this.state.stage.kind === 'open';
   }
 
   countsTurn(runId: RunId): boolean {
@@ -239,7 +231,7 @@ export class Hold {
   }
 
   withTurn(runId: RunId): Hold {
-    HOLD_LIFECYCLE.next('takeTurn', this.status);
+    this.openStage('take a turn');
 
     if (this.state.chat) {
       throw new InvalidHoldTransitionError(
@@ -255,11 +247,11 @@ export class Hold {
 
     return this.countsTurn(runId)
       ? this
-      : this.moved('takeTurn', { turns: [...this.state.turns, runId] });
+      : this.with({ turns: [...this.state.turns, runId] });
   }
 
   holdingMoveTo(to: StationId): Hold {
-    HOLD_LIFECYCLE.next('holdMove', this.status);
+    const open = this.openStage('hold a move');
 
     if (to.equals(this.state.stationId)) {
       throw new InvalidHoldTransitionError(
@@ -267,7 +259,7 @@ export class Hold {
       );
     }
 
-    return this.moved('holdMove', { heldMove: to });
+    return this.with({ stage: { ...open, heldMove: to } });
   }
 
   ended(input: {
@@ -276,14 +268,14 @@ export class Hold {
     turnHeads: readonly TurnHeads[];
     at: Date;
   }): Hold {
-    HOLD_LIFECYCLE.next('end', this.status);
+    const kind = HOLD_LIFECYCLE.next('end', this.state.stage.kind);
 
     if (input.at.getTime() < this.state.startedAt.getTime()) {
       throw new InvalidHoldTransitionError('cannot end before it started');
     }
 
     const verdict =
-      input.verdict ?? (this.state.chat ? 'exploring' : this.state.verdict);
+      input.verdict ?? (this.state.chat ? 'exploring' : this.verdict);
 
     if (this.state.chat && verdict !== 'exploring') {
       throw new InvalidHoldTransitionError(
@@ -295,13 +287,15 @@ export class Hold {
       input.turnHeads.filter((each) => each.runId.equals(run)),
     );
 
-    return this.moved('end', {
-      end: input.end,
-      verdict,
-      fromHeads: firstPerCheckout(inOrder.flatMap((each) => each.started)),
-      toHeads: lastPerCheckout(inOrder.flatMap((each) => each.ended)),
-      heldMove: null,
-      endedAt: input.at,
+    return this.with({
+      stage: {
+        kind,
+        at: input.at,
+        end: input.end,
+        verdict,
+        fromHeads: firstPerCheckout(inOrder.flatMap((each) => each.started)),
+        toHeads: lastPerCheckout(inOrder.flatMap((each) => each.ended)),
+      },
     });
   }
 
@@ -309,15 +303,23 @@ export class Hold {
     return this.state.id.equals(other.state.id);
   }
 
-  private moved(
-    event: EventOf<typeof HOLD_LIFECYCLE>,
-    part: Partial<HoldState>,
-  ): Hold {
-    const to = HOLD_LIFECYCLE.next(event, this.status);
-    const next = Hold.rehydrate({ ...this.state, ...part });
+  private get endedStage(): Extract<HoldStage, { kind: 'ended' }> | null {
+    const { stage } = this.state;
 
-    HOLD_LIFECYCLE.arrived(event, to, next.status);
+    return stage.kind === 'ended' ? stage : null;
+  }
 
-    return next;
+  private openStage(doing: string): Extract<HoldStage, { kind: 'open' }> {
+    const { stage } = this.state;
+
+    if (stage.kind !== 'open') {
+      throw new InvalidHoldTransitionError(`that has ended cannot ${doing}`);
+    }
+
+    return stage;
+  }
+
+  private with(part: Partial<HoldState>): Hold {
+    return Hold.rehydrate({ ...this.state, ...part });
   }
 }

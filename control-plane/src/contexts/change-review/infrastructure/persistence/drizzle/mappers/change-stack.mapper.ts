@@ -1,3 +1,4 @@
+import type { ChangeStackStage } from '@change-review/domain/aggregates/change-stack.aggregate';
 import type { ChangeStackState } from '@change-review/domain/lifecycles/change-stack.lifecycle';
 import type { DiffFacts } from '@change-review/domain/services/diff-facts';
 import {
@@ -22,10 +23,7 @@ import {
   LayerId,
   QuestionId,
 } from '@change-review/domain/value-objects/stack-ids';
-import {
-  type StackFailure,
-  StackProgress,
-} from '@change-review/domain/value-objects/stack-progress.vo';
+import type { StackFailure } from '@change-review/domain/value-objects/stack-progress.vo';
 import type {
   StoredCohort,
   StoredFacts,
@@ -132,18 +130,82 @@ export const cohortsOf = (
     })),
   }));
 
-export const progressOf = (row: {
+const inconsistentStack = (problem: string): InconsistentStateError =>
+  new InconsistentStateError('change stack', problem);
+
+const completedWhileGenerating = (): InconsistentStateError =>
+  inconsistentStack('is completed and generating at once');
+
+const wrongFailure = (): InconsistentStateError =>
+  inconsistentStack('has a failure that does not match its state');
+
+export const stageOf = (row: {
   state: ChangeStackState;
   failure: StackFailure | null;
-  startedAt: Date;
   completedAt: Date | null;
-}): StackProgress =>
-  StackProgress.rehydrate({
-    state: row.state,
-    failure: row.failure,
-    startedAt: row.startedAt,
-    completedAt: row.completedAt,
-  });
+  redrafting: boolean;
+  held: boolean;
+  cohorts: readonly StackCohort[];
+  removed: readonly RemovedLayer[];
+}): ChangeStackStage => {
+  const { state, failure, completedAt, redrafting, held, cohorts, removed } =
+    row;
+  const redraftedWhileNotReady = (): InconsistentStateError =>
+    inconsistentStack(`is redrafted while ${state}`);
+  const removesWhileNotReady = (): InconsistentStateError =>
+    inconsistentStack(`removes layers while ${state}`);
+
+  if (held && state !== 'generating') {
+    throw inconsistentStack(
+      'is held back from drafting, yet is already drafted',
+    );
+  }
+
+  switch (state) {
+    case 'generating':
+      if (completedAt !== null) {
+        throw completedWhileGenerating();
+      }
+      if (failure !== null) {
+        throw wrongFailure();
+      }
+      if (redrafting) {
+        throw redraftedWhileNotReady();
+      }
+      if (cohorts.length > 0) {
+        throw inconsistentStack('is still generating, yet already has cohorts');
+      }
+      if (removed.length > 0) {
+        throw removesWhileNotReady();
+      }
+      return { kind: state, held };
+    case 'ready':
+      if (completedAt === null) {
+        throw completedWhileGenerating();
+      }
+      if (failure !== null) {
+        throw wrongFailure();
+      }
+      return { kind: state, completedAt, redrafting, cohorts, removed };
+    case 'failed':
+      if (completedAt === null) {
+        throw completedWhileGenerating();
+      }
+      if (failure === null) {
+        throw wrongFailure();
+      }
+      if (redrafting) {
+        throw redraftedWhileNotReady();
+      }
+      if (cohorts.length > 0) {
+        throw inconsistentStack('failed, yet has cohorts');
+      }
+      if (removed.length > 0) {
+        throw removesWhileNotReady();
+      }
+      return { kind: state, completedAt, failure };
+  }
+};
 
 export const fileRows = (files: readonly DiffFile[]): StoredFile[] =>
   files.map((file) => ({

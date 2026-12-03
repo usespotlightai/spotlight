@@ -53,6 +53,7 @@ import { TaskDescription } from '@work/domain/value-objects/task-description.vo'
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
 import { claimAttachments } from '@work/infrastructure/persistence/drizzle/attachment-claims';
+import { proposalStageOf } from '@work/infrastructure/persistence/drizzle/mappers/task-proposal-stage.mapper';
 import {
   type ChatSetupRow,
   chat,
@@ -84,19 +85,20 @@ const toProposal = (
           ? TaskDescription.of(row.description)
           : null,
         base: nonEmpty(row.base) ? Branch.of(row.base) : null,
-        state: row.state,
-        taskId: nonEmpty(row.taskId) ? TaskId.of(row.taskId) : null,
-        decidedAt: nonEmpty(row.decidedAt) ? new Date(row.decidedAt) : null,
+        stage: proposalStageOf({
+          position: ProposalPosition.of(position.value),
+          state: row.state,
+          taskId: row.taskId,
+          decidedAt: nonEmpty(row.decidedAt) ? new Date(row.decidedAt) : null,
+          replacedBy:
+            typeof row.replacedBy === 'number' ? row.replacedBy : null,
+        }),
         blockedBy: (row.blockedBy ?? []).map((each) =>
           ProposalPosition.of(each),
         ),
         blockedByTasks: (row.blockedByTasks ?? []).map((each) =>
           TaskId.of(each),
         ),
-        replacedBy:
-          typeof row.replacedBy === 'number'
-            ? ProposalPosition.of(row.replacedBy)
-            : null,
       })
     : null;
 

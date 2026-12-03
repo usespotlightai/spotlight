@@ -51,7 +51,6 @@ import { SessionFailure } from '@change-review/domain/value-objects/session-fail
 import { StackCheckId } from '@change-review/domain/value-objects/stack-check-id.vo';
 import { StackFacts } from '@change-review/domain/value-objects/stack-facts.vo';
 import { StackProblem } from '@change-review/domain/value-objects/stack-problem.vo';
-import { StackProgress } from '@change-review/domain/value-objects/stack-progress.vo';
 import { TeamStanding } from '@change-review/domain/value-objects/team-standing.vo';
 import { WorkingCopyPath } from '@change-review/domain/value-objects/working-copy-path.vo';
 
@@ -71,7 +70,6 @@ export const CHANGE_REVIEW_PAYLOAD_TYPES = [
   ReviewAuthor,
   CheckRequest,
   StackFacts,
-  StackProgress,
   StackCheckId,
   StackChecked,
   TrialStackSettled,

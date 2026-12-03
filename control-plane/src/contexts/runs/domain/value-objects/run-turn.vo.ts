@@ -5,9 +5,13 @@ export const RUN_TURN_STATES = ['pending', 'kept'] as const;
 
 export type RunTurnState = (typeof RUN_TURN_STATES)[number];
 
-export class RunTurn {
+export type PendingTurn = RunTurn<'pending'>;
+
+export type KeptTurn = RunTurn<'kept'>;
+
+export class RunTurn<S extends RunTurnState = RunTurnState> {
   private constructor(
-    readonly state: RunTurnState,
+    readonly state: S,
     readonly report: HandoverReport,
     readonly reportedBy: RunnerId,
     readonly suspendedAt: Date,
@@ -17,7 +21,7 @@ export class RunTurn {
     report: HandoverReport,
     reportedBy: RunnerId,
     suspendedAt: Date,
-  ): RunTurn {
+  ): PendingTurn {
     return new RunTurn('pending', report, reportedBy, suspendedAt);
   }
 
@@ -26,22 +30,19 @@ export class RunTurn {
     report: HandoverReport;
     reportedBy: RunnerId;
     suspendedAt: Date;
-  }): RunTurn {
-    return new RunTurn(
-      input.state,
-      input.report,
-      input.reportedBy,
-      input.suspendedAt,
-    );
+  }): PendingTurn | KeptTurn {
+    const { report, reportedBy, suspendedAt } = input;
+
+    return input.state === 'pending'
+      ? new RunTurn('pending', report, reportedBy, suspendedAt)
+      : new RunTurn('kept', report, reportedBy, suspendedAt);
   }
 
   get pending(): boolean {
     return this.state === 'pending';
   }
 
-  kept(): RunTurn {
-    return this.pending
-      ? new RunTurn('kept', this.report, this.reportedBy, this.suspendedAt)
-      : this;
+  kept(): KeptTurn {
+    return new RunTurn('kept', this.report, this.reportedBy, this.suspendedAt);
   }
 }

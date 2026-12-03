@@ -9,6 +9,7 @@ import { RunLease } from '@secrets/domain/value-objects/run-lease.vo';
 import { SecretFetcher } from '@secrets/domain/value-objects/secret-fetcher.vo';
 import { SecretGrant } from '@secrets/domain/value-objects/secret-grant.vo';
 import { SecretId } from '@secrets/domain/value-objects/secret-id.vo';
+import { runGrantsStageOf } from '@secrets/infrastructure/persistence/drizzle/mappers/run-grants-stage.mapper';
 import {
   runGrants,
   secretGrant,
@@ -214,28 +215,29 @@ const toGrants = (
   const runId = RunId.of(row.runId);
   const workspaceId = WorkspaceId.of(row.workspaceId);
 
+  const grants = granted.map((each) =>
+    SecretGrant.of({
+      runId,
+      workspaceId,
+      secretId: SecretId.of(each.secretId),
+      host: BoundHost.of(each.host),
+    }),
+  );
+
+  const fetcher =
+    row.recipient === null
+      ? null
+      : SecretFetcher.of(
+          Recipient.of(row.recipient),
+          row.fetchedByEgressId === null
+            ? null
+            : EgressId.of(row.fetchedByEgressId),
+        );
+
   return RunGrants.rehydrate({
     lease: RunLease.of(runId, row.attempt),
     workspaceId,
-    grants: granted.map((each) =>
-      SecretGrant.of({
-        runId,
-        workspaceId,
-        secretId: SecretId.of(each.secretId),
-        host: BoundHost.of(each.host),
-      }),
-    ),
-    fetcher:
-      row.recipient === null
-        ? null
-        : SecretFetcher.of(
-            Recipient.of(row.recipient),
-            row.fetchedByEgressId === null
-              ? null
-              : EgressId.of(row.fetchedByEgressId),
-          ),
-    leaseLost: row.leaseLost,
-    endedAt: row.endedAt,
+    stage: runGrantsStageOf(row, grants, fetcher),
     version: row.version,
   });
 };

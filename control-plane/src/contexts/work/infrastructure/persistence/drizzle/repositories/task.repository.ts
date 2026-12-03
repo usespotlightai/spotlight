@@ -12,7 +12,6 @@ import {
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
-import { CheckoutHead } from '@shared-kernel/domain/value-objects/checkout-head.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -26,7 +25,6 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { StationNotKnownYetError } from '@work/application/errors/station-not-known-yet.error';
 import { Task } from '@work/domain/aggregates/task.aggregate';
-import { Hold } from '@work/domain/entities/hold.entity';
 import { TaskNote } from '@work/domain/entities/task-note.entity';
 import { ProposalAlreadyOpenedError } from '@work/domain/exceptions/proposal-already-opened.error';
 import { TaskBranchTakenError } from '@work/domain/exceptions/task-branch-taken.error';
@@ -46,7 +44,6 @@ import { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HeldMark } from '@work/domain/value-objects/held-mark.vo';
-import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import { IntegrationName } from '@work/domain/value-objects/integration-name.vo';
 import { Mark } from '@work/domain/value-objects/mark.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
@@ -67,10 +64,14 @@ import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { claimAttachments } from '@work/infrastructure/persistence/drizzle/attachment-claims';
+import { approvalStageOf } from '@work/infrastructure/persistence/drizzle/mappers/approval-stage.mapper';
+import {
+  type HoldRow,
+  holdOf,
+} from '@work/infrastructure/persistence/drizzle/mappers/hold.mapper';
 import {
   toApprovalSubject,
   toApprovalSubjectRow,
-  toEditedCall,
 } from '@work/infrastructure/persistence/drizzle/repositories/approval-subject.rows';
 import {
   type ApprovalRow,
@@ -153,17 +154,7 @@ const toApproval = (row: ApprovalRow): Approval =>
     subject: toApprovalSubject(row.subject),
     at: StationId.of(row.stationId),
     because: row.because,
-    status: row.status,
-    decided:
-      nonEmpty(row.decidedBy) && nonEmpty(row.decidedAt)
-        ? {
-            by: UserId.of(row.decidedBy),
-            at: new Date(row.decidedAt),
-            reason: row.reason ?? '',
-          }
-        : null,
-    spent: row.spent,
-    edited: toEditedCall(row),
+    stage: approvalStageOf(row),
     intent: nonEmpty(row.intent) ? ApprovalIntent.rehydrate(row.intent) : null,
     askedOf: nonEmpty(row.askedOf) ? UserId.of(row.askedOf) : null,
   });
@@ -251,25 +242,6 @@ const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
     move: row.move ? NoteMove.rehydrate(row.move) : null,
   });
 
-type HoldRow = typeof taskHold.$inferSelect;
-
-const toHold = (row: HoldRow): Hold =>
-  Hold.rehydrate({
-    id: HoldId.of(row.id),
-    by: UserId.of(row.heldBy),
-    chat: nonEmpty(row.chatId) ? ChatId.of(row.chatId) : null,
-    stationId: StationId.of(row.stationId),
-    from: nonEmpty(row.fromRunId) ? RunId.of(row.fromRunId) : null,
-    verdict: row.verdict,
-    turns: row.turnRunIds.map((each) => RunId.of(each)),
-    heldMove: nonEmpty(row.heldMoveTo) ? StationId.of(row.heldMoveTo) : null,
-    startedAt: row.startedAt,
-    endedAt: row.endedAt,
-    end: row.end,
-    fromHeads: row.fromHeads.map((each) => CheckoutHead.rehydrate(each)),
-    toHeads: row.toHeads.map((each) => CheckoutHead.rehydrate(each)),
-  });
-
 const toTask = (
   row: Row,
   notes: NoteRow[],
@@ -329,7 +301,7 @@ const toTask = (
             HarnessId.of(row.notStartedHarness),
           )
         : null,
-    holds: holds.map(toHold),
+    holds: holds.map(holdOf),
     heldMarks: marks.map((each) =>
       HeldMark.of(Mark.of(each.kind, each.value), each.heldSince),
     ),

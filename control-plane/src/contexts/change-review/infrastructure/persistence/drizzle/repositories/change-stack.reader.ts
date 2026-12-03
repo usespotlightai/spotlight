@@ -34,7 +34,7 @@ import {
   type StackVisibility,
   visibilityOf,
 } from '@change-review/domain/value-objects/stack-visibility.vo';
-import { diffOf } from '@change-review/infrastructure/persistence/drizzle/repositories/change-stack.mapping';
+import { diffOf } from '@change-review/infrastructure/persistence/drizzle/mappers/change-stack.mapper';
 import { toStackCheck } from '@change-review/infrastructure/persistence/drizzle/repositories/stack-check.repository';
 import type { StoredCohort } from '@change-review/infrastructure/persistence/drizzle/schemas/change-stack.rows';
 import { changeStack } from '@change-review/infrastructure/persistence/drizzle/schemas/change-stack.schema';

@@ -2,13 +2,12 @@ import { ReviewComment } from '@change-review/domain/aggregates/review-comment.a
 import { ReviewCommentVersionConflictError } from '@change-review/domain/exceptions/review-comment-version-conflict.error';
 import type { ReviewCommentRepository } from '@change-review/domain/repositories/review-comment.repository';
 import { AuthorName } from '@change-review/domain/value-objects/author-name.vo';
-import { DeliveryFailure } from '@change-review/domain/value-objects/delivery-failure.vo';
 import type { FilePath } from '@change-review/domain/value-objects/file-path.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import { ReviewAnchor } from '@change-review/domain/value-objects/review-anchor.vo';
 import { ReviewAuthor } from '@change-review/domain/value-objects/review-author.vo';
 import { ReviewCommentId } from '@change-review/domain/value-objects/review-comment-id.vo';
-import { ReviewId } from '@change-review/domain/value-objects/review-id.vo';
+import { reviewCommentStageOf } from '@change-review/infrastructure/persistence/drizzle/mappers/review-comment.mapper';
 import { reviewComment } from '@change-review/infrastructure/persistence/drizzle/schemas/review.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
@@ -64,20 +63,10 @@ const toComment = (row: Row): ReviewComment =>
       name: AuthorName.of(row.authorName),
     }),
     replyTo: nonEmpty(row.replyToId) ? ReviewCommentId.of(row.replyToId) : null,
-    reviewId: nonEmpty(row.reviewId) ? ReviewId.of(row.reviewId) : null,
-    state: row.state,
-    github:
-      row.githubId !== null && row.githubUrl !== null && row.githubUrl !== ''
-        ? { id: row.githubId, url: row.githubUrl }
-        : null,
-    sentBody: row.sentBody,
-    editPending: row.editPending,
+    stage: reviewCommentStageOf(row),
     pendingOwnEdits: row.pendingOwnEdits,
     createdAt: row.createdAt,
     editedAt: row.editedAt,
-    failure: row.failureCode
-      ? DeliveryFailure.rehydrate(row.failureCode, row.failureDetail)
-      : null,
     version: row.version,
   });
 

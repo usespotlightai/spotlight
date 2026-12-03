@@ -10,8 +10,8 @@ import {
   WaitCauses,
 } from '@runs/domain/value-objects/run-waiting';
 import type { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-copy-archive-id.vo';
+import { toArchive } from '@runs/infrastructure/persistence/drizzle/mappers/working-copy-archive.mapper';
 import { toRun } from '@runs/infrastructure/persistence/drizzle/repositories/run.repository';
-import { toArchive } from '@runs/infrastructure/persistence/drizzle/repositories/working-copy-archive.repository';
 import {
   run,
   runWait,

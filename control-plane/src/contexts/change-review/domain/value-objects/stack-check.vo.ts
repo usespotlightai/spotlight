@@ -140,8 +140,12 @@ export const queueTimeout = (): StackSkip => ({
   detail: null,
 });
 
-export interface CheckOutcome {
-  readonly status: Exclude<CheckStatusView, 'waiting'>;
+type CheckOutcomeStatus = Exclude<CheckStatusView, 'waiting'>;
+
+export interface CheckOutcome<
+  S extends CheckOutcomeStatus = CheckOutcomeStatus,
+> {
+  readonly status: S;
   readonly skip: StackSkip | null;
   readonly whole: CheckedStep | null;
   readonly layers: readonly CheckedStep[];

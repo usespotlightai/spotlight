@@ -55,16 +55,10 @@ const savedAs = (sandbox: Sandbox, version: number): Sandbox =>
     id: sandbox.id,
     workspaceId: sandbox.workspaceId,
     key: sandbox.key,
-    hostId: sandbox.hostId,
-    source: sandbox.source,
-    tokenHash: sandbox.tokenHash,
-    state: sandbox.current,
+    stage: sandbox.stage,
     leases: sandbox.leases,
     idleSince: sandbox.idleSince,
     startedAt: sandbox.startedAt,
-    goneAt: sandbox.goneAt,
-    warm: sandbox.warm,
-    retiring: sandbox.isRetiring,
     version,
   });
 
