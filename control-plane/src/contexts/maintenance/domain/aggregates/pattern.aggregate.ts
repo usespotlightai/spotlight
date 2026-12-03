@@ -1,3 +1,4 @@
+import { PatternChangeWorse } from '@maintenance/domain/events/pattern-change-worse.event';
 import { PatternChecked } from '@maintenance/domain/events/pattern-checked.event';
 import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
 import { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
@@ -299,6 +300,14 @@ const WAITING_AFRESH: WaitingForTheTeam = {
   fixRevert: null,
 };
 
+// What a canary of its search's config pull request showed on the station's live tasks, before the pull request merged: the change helped (it ran no worse than live) or hurt. The only evidence Spotlight holds at high confidence. Kept until the pattern goes to another search.
+export interface PatternCanaryVerdict {
+  readonly pullRequest: PullRequestUrl;
+  readonly kind: 'helped' | 'hurt';
+  readonly confidence: 'high';
+  readonly at: Date;
+}
+
 interface PatternFields {
   readonly id: PatternId;
   readonly workspaceId: WorkspaceId;
@@ -310,6 +319,7 @@ interface PatternFields {
   readonly evidence: PatternEvidence;
   readonly stage: PatternStage;
   readonly searchFix: PatternSearchFix | null;
+  readonly canaryVerdict: PatternCanaryVerdict | null;
   readonly history: PatternHistory;
   readonly version: number;
 }
@@ -592,6 +602,7 @@ export class Pattern extends EventRecorder {
       ...about,
       stage: { kind: 'watching' },
       searchFix: null,
+      canaryVerdict: null,
       history: NO_HISTORY,
       version: 0,
     });
@@ -817,6 +828,10 @@ export class Pattern extends EventRecorder {
 
   get searchFix(): PatternSearchFix | null {
     return this.s.searchFix;
+  }
+
+  get canaryVerdict(): PatternCanaryVerdict | null {
+    return this.s.canaryVerdict;
   }
 
   // It went to a station search whose config change has not merged yet.
@@ -1455,6 +1470,7 @@ export class Pattern extends EventRecorder {
                 },
       history,
       searchFix: route.kind === 'search' ? null : this.s.searchFix,
+      canaryVerdict: route.kind === 'search' ? null : this.s.canaryVerdict,
     });
     filed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed'));
     return filed;
@@ -1569,7 +1585,7 @@ export class Pattern extends EventRecorder {
     });
   }
 
-  // Spotlight's before/after verdict on the merged config change of its search, recorded once.
+  // Spotlight's before/after verdict on the merged config change of its search, recorded once. A worse one suggests reverting the change; Spotlight never reverts it by itself.
   changeJudged(verdict: ChangeVerdict): Pattern {
     const fix = this.s.searchFix;
 
@@ -1577,7 +1593,52 @@ export class Pattern extends EventRecorder {
       return this;
     }
 
-    return this.with({ searchFix: { ...fix, verdict } });
+    const judged = this.with({ searchFix: { ...fix, verdict } });
+
+    if (verdict.kind === 'worse') {
+      const rate = (seen: ChangeVerdict['before']) =>
+        seen ? `${seen.count} in ${seen.runs} runs` : 'not counted';
+
+      judged.record(
+        new PatternChangeWorse(
+          this.s.id,
+          this.s.workspaceId,
+          this.s.teamId,
+          fix.pullRequest,
+          rate(verdict.before),
+          rate(verdict.after),
+          verdict.at,
+        ),
+      );
+    }
+
+    return judged;
+  }
+
+  // The canary of its search's config pull request passed or failed on the station's live tasks: the newest one is kept, while the pattern still follows that search.
+  canaryConcluded(canary: {
+    readonly pullRequest: PullRequestUrl;
+    readonly passed: boolean;
+    readonly at: Date;
+  }): Pattern {
+    const known = this.s.canaryVerdict;
+
+    if (
+      this.route?.kind !== 'search' ||
+      (known?.pullRequest.equals(canary.pullRequest) === true &&
+        known.at.getTime() >= canary.at.getTime())
+    ) {
+      return this;
+    }
+
+    return this.with({
+      canaryVerdict: {
+        pullRequest: canary.pullRequest,
+        kind: canary.passed ? 'helped' : 'hurt',
+        confidence: 'high',
+        at: canary.at,
+      },
+    });
   }
 
   // How often it was seen in a window, when Spotlight can count it back: its corrections. Null for a pattern found in usage, whose detectors do not count per run yet.

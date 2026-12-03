@@ -10,11 +10,12 @@ import {
 import { MemoryModule } from '@memory/memory.module';
 import { Module } from '@nestjs/common';
 import { contextBindings } from '@platform/bindings/context-bindings';
+import { CANARY_PATTERNS } from '@replays/application/ports/canary-patterns.port';
 import { PATTERN_SIGNALS } from '@replays/application/ports/pattern-signals.port';
 import { ReplaysModule } from '@replays/replays.module';
 import { WorkModule } from '@work/work.module';
 
-const BINDINGS = contextBindings([PATTERN_SIGNALS]);
+const BINDINGS = contextBindings([PATTERN_SIGNALS, CANARY_PATTERNS]);
 
 @Module({
   imports: [

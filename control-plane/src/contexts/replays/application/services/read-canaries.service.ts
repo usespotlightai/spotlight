@@ -1,4 +1,11 @@
-import type { CanaryRunsPort } from '@replays/application/ports/canary-runs.port';
+import type {
+  CanaryPatternReading,
+  CanaryPatternsPort,
+} from '@replays/application/ports/canary-patterns.port';
+import type {
+  CanaryRunRef,
+  CanaryRunsPort,
+} from '@replays/application/ports/canary-runs.port';
 import type { CanaryStationsPort } from '@replays/application/ports/canary-stations.port';
 import type { RunSettlementsPort } from '@replays/application/ports/run-settlements.port';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
@@ -6,10 +13,12 @@ import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
 import { CanaryVersionConflictError } from '@replays/domain/exceptions/canary-version-conflict.error';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
+import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { canaryCutShortBy } from '@replays/domain/services/canary-cut-short';
 import {
   type CanaryRun,
   canaryReadingOf,
+  type PatternSource,
 } from '@replays/domain/services/canary-reading';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -28,6 +37,8 @@ export class ReadCanaries implements PendingJobsPort {
     private readonly configs: StationConfigs,
     private readonly runs: CanaryRunsPort,
     private readonly settlements: RunSettlementsPort,
+    private readonly searches: SearchRepository,
+    private readonly patterns: CanaryPatternsPort,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
   ) {}
@@ -72,15 +83,16 @@ export class ReadCanaries implements PendingJobsPort {
       return stopped;
     }
 
+    const { runs, patternFrom } = await this.runsOf(canary);
     const read = canary.read(
       canaryReadingOf(
-        await this.runsOf(canary),
+        runs,
         {
           margin: canary.plan.margin,
           alpha: canary.plan.alpha,
           ceiling: canary.plan.ceiling,
         },
-        null,
+        patternFrom,
       ),
       now,
     );
@@ -98,9 +110,13 @@ export class ReadCanaries implements PendingJobsPort {
     );
   }
 
-  private async runsOf(canary: Canary): Promise<readonly CanaryRun[]> {
+  private async runsOf(canary: Canary): Promise<{
+    readonly runs: readonly CanaryRun[];
+    readonly patternFrom: PatternSource | null;
+  }> {
     const refs = await this.runs.of(canary.id);
     const settled = await this.settlements.of(refs.map((each) => each.runId));
+    const pattern = await this.patternOf(canary, refs);
 
     const runs = refs.map((ref) => {
       const outcome = settled.get(ref.runId);
@@ -112,7 +128,7 @@ export class ReadCanaries implements PendingJobsPort {
         settled: outcome?.settled === true,
         sentBackOrHeld: outcome?.sentBackOrHeld === true,
         checkFailed: outcome?.checkFailed === true,
-        pattern: null,
+        pattern: pattern?.shown.get(ref.runId) ?? null,
         cost:
           cost !== null && cost.currency === canary.plan.currency
             ? cost.amount
@@ -140,6 +156,27 @@ export class ReadCanaries implements PendingJobsPort {
       );
     }
 
-    return runs;
+    return { runs, patternFrom: pattern?.from ?? null };
+  }
+
+  // The pattern its search was asked for, read on each run; null for a search no pattern asked for.
+  private async patternOf(
+    canary: Canary,
+    refs: readonly CanaryRunRef[],
+  ): Promise<CanaryPatternReading | null> {
+    const search = await this.searches.find(canary.searchId);
+    const askNames = search?.asks.map((each) => each.name.value) ?? [];
+
+    return askNames.length === 0 || refs.length === 0
+      ? null
+      : this.patterns.read({
+          workspaceId: canary.station.workspaceId.value,
+          teamId: canary.station.teamId.value,
+          askNames,
+          runs: refs.map((each) => ({
+            runId: each.runId,
+            taskId: each.taskId,
+          })),
+        });
   }
 }

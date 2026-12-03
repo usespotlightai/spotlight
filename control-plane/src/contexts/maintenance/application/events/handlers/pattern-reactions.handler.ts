@@ -4,6 +4,7 @@ import type { PatternNoticesPort } from '@maintenance/application/ports/pattern-
 import type { RoutesPort } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import type { PatternChangeWorse } from '@maintenance/domain/events/pattern-change-worse.event';
 import type { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
 import type { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import type { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
@@ -101,6 +102,17 @@ export class PatternReactions {
       revertedBy: event.revertedBy,
       reason: event.reason,
       at: event.at,
+    });
+  }
+
+  onChangeWorse(event: PatternChangeWorse): Promise<void> {
+    return this.notices.revertSuggested({
+      patternId: event.patternId,
+      workspaceId: event.workspaceId,
+      teamId: event.teamId,
+      pullRequest: event.pullRequest,
+      before: event.before,
+      after: event.after,
     });
   }
 

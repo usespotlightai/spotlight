@@ -167,6 +167,41 @@ describe('the notice of a surfaced pattern', () => {
     ]);
   });
 
+  it('suggests reverting a config change the pattern came back more often after, and says Spotlight does not revert it (C1)', async () => {
+    const created: NoticeOf[] = [];
+
+    await new PatternNotices(
+      partial<NoticesPort>({
+        create: async (each) => {
+          created.push(each);
+        },
+        allowsExternalLink: () => true,
+      }),
+    ).revertSuggested({
+      ...PLACE,
+      pullRequest: PullRequestUrl.of('https://github.com/acme/config/pull/7'),
+      before: '1 in 100 runs',
+      after: '9 in 100 runs',
+    });
+
+    expect(created).toEqual([
+      expect.objectContaining({
+        form: 'pattern',
+        subject:
+          'pattern pattern_1 change worse https://github.com/acme/config/pull/7',
+        externalLink: {
+          url: 'https://github.com/acme/config/pull/7',
+          label: 'Open the config change',
+        },
+        headline: 'The config change in #7 looks worse: consider reverting it',
+        points: [
+          'The pattern came back 9 in 100 runs in the 28 days after the merge, against 1 in 100 runs before it.',
+          'Spotlight does not revert it by itself. If you revert it, the station will not try this config again against the same live config.',
+        ],
+      }),
+    ]);
+  });
+
   it('tells the team in a notice of its own that a person reverted the fix of a pattern, why, and what it can do now', async () => {
     const fixReverted = async (reason: string | null, allowed = true) => {
       const created: NoticeOf[] = [];

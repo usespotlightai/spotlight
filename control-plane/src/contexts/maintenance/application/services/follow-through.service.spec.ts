@@ -39,6 +39,7 @@ import {
   revertTextOf,
 } from '@maintenance/domain/value-objects/correction-revert';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -1002,6 +1003,77 @@ describe('following maintenance through', () => {
         searchFix: { pullRequest: URL, mergedAt: MERGED_AT, verdict: null },
         configFix: { mergedAt: MERGED_AT, files: ['delivery.tf'] },
       });
+    });
+
+    it('records a passed canary as helped and a failed one as hurt, at high confidence, before the pull request moves the pattern on', async () => {
+      const passed = following({
+        patterns: [aSearchedPattern('pattern_canary', FIXED_AT)],
+        progress: {
+          state: 'proposed',
+          pullRequest: {
+            state: 'open',
+            canary: {
+              pullRequest: URL,
+              passed: true,
+              patternSignalRead: true,
+              at: MERGED_AT,
+            },
+          },
+        },
+        now: MERGED_AT,
+      });
+      const failed = following({
+        patterns: [aSearchedPattern('pattern_canary', FIXED_AT)],
+        progress: {
+          state: 'proposed',
+          pullRequest: {
+            state: 'closed',
+            reason: 'The canary did worse than the live config.',
+            canary: {
+              pullRequest: URL,
+              passed: false,
+              patternSignalRead: false,
+              at: MERGED_AT,
+            },
+          },
+        },
+        now: MERGED_AT,
+      });
+
+      await passed.service.searchSettled(WorkspaceId.of('ws_1'));
+      await failed.service.searchSettled(WorkspaceId.of('ws_1'));
+
+      expect(passed.saved[0]?.canaryVerdict).toEqual({
+        pullRequest: URL,
+        kind: 'helped',
+        confidence: 'high',
+        at: MERGED_AT,
+      });
+      expect(failed.saved[0]).toMatchObject({
+        state: 'surfaced',
+        canaryVerdict: { kind: 'hurt', confidence: 'high' },
+      });
+
+      const unread = following({
+        patterns: [aSearchedPattern('pattern_canary', FIXED_AT)],
+        progress: {
+          state: 'proposed',
+          pullRequest: {
+            state: 'open',
+            canary: {
+              pullRequest: URL,
+              passed: true,
+              patternSignalRead: false,
+              at: MERGED_AT,
+            },
+          },
+        },
+        now: MERGED_AT,
+      });
+
+      await unread.service.searchSettled(WorkspaceId.of('ws_1'));
+
+      expect(firstOf(unread.saved)?.canaryVerdict ?? null).toBeNull();
     });
 
     it('sends a pattern back to the team, with the reason, once its search’s config pull request closed without a merge, and does not search again by itself', async () => {

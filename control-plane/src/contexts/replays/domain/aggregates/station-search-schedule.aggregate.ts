@@ -349,10 +349,15 @@ export class StationSearchSchedule extends EventRecorder {
     });
   }
 
+  // A live config still at a rejected one is a revert that has not applied yet: the rejections hold until the live config moves elsewhere.
   liveChanged(live: StationFingerprint | null): StationSearchSchedule {
-    const { rejectedAgainst } = this.state;
+    const { rejectedAgainst, rejected } = this.state;
+    const kept =
+      live !== null &&
+      (live.equals(rejectedAgainst ?? live) ||
+        rejected.some((each) => each.equals(live)));
 
-    return rejectedAgainst && !live?.equals(rejectedAgainst)
+    return rejectedAgainst && !kept
       ? this.with({ rejected: [], rejectedAgainst: null })
       : this;
   }

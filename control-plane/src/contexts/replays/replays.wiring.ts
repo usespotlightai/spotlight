@@ -276,6 +276,7 @@ import { AssistSideBySideJudge } from '@replays/infrastructure/judging/assist-si
 import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
 import { DrizzleReplayedCandidatesReader } from '@replays/infrastructure/persistence/drizzle/readers/replayed-candidates.reader';
 import { DrizzleStationConfigPullRequests } from '@replays/infrastructure/persistence/drizzle/readers/station-config-pull-requests.reader';
+import { DrizzleCanaryRepository } from '@replays/infrastructure/persistence/drizzle/repositories/canary.repository';
 import { DrizzleCandidateRepository } from '@replays/infrastructure/persistence/drizzle/repositories/candidate.repository';
 import { DrizzleChangeJudgingRepository } from '@replays/infrastructure/persistence/drizzle/repositories/change-judging.repository';
 import { DrizzleConfigPullRequestRepository } from '@replays/infrastructure/persistence/drizzle/repositories/config-pull-request.repository';
@@ -1631,6 +1632,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       StationChangeTests,
       DrizzleSearchRepository,
       DrizzleConfigPullRequestRepository,
+      DrizzleCanaryRepository,
       CLOCK,
       TRANSACTION,
     ],
@@ -1638,6 +1640,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       tests: StationChangeTests,
       searches: DrizzleSearchRepository,
       pullRequests: DrizzleConfigPullRequestRepository,
+      canaries: DrizzleCanaryRepository,
       clock: ClockPort,
       transaction: TransactionPort,
     ) =>
@@ -1645,6 +1648,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         tests,
         searches,
         pullRequests,
+        canaries,
         clock,
         transaction,
       ),
@@ -1763,13 +1767,15 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       StationConfigs,
       TRANSACTION,
       CLOCK,
+      LOGGER,
     ],
     useFactory: (
       schedules: DrizzleStationSearchScheduleRepository,
       configs: StationConfigs,
       transaction: TransactionPort,
       clock: ClockPort,
-    ) => new SearchSchedules(schedules, configs, transaction, clock),
+      logger: LoggerPort,
+    ) => new SearchSchedules(schedules, configs, transaction, clock, logger),
   },
   {
     provide: TurnOffSearches,

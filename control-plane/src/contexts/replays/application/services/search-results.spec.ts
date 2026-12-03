@@ -670,6 +670,7 @@ describe('SearchSchedules', () => {
       suppliers.configs,
       TRANSACTION,
       CLOCK,
+      { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
     );
 
   beforeEach(async () => {

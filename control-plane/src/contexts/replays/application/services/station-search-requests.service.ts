@@ -12,6 +12,7 @@ import { notReplayProvable } from '@replays/application/rendering/pattern-reprod
 import { SearchResultWording } from '@replays/application/rendering/search-result-notice';
 import type { StationChangeTests } from '@replays/application/services/station-change-tests.service';
 import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import {
@@ -22,6 +23,7 @@ import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -31,10 +33,14 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
+  ? Omit<T, K>
+  : never;
+
 // A pick whose pull request Spotlight has not opened yet reads as open.
 const pullRequestOf = (
   pullRequest: ConfigPullRequest | null,
-): StationSearchPullRequest => {
+): DistributiveOmit<StationSearchPullRequest, 'canary'> => {
   const url = pullRequest?.url?.value ?? null;
 
   if (!pullRequest) {
@@ -121,9 +127,42 @@ export class StationSearchRequests implements StationSearchRequestsPort {
     private readonly tests: StationChangeTests,
     private readonly searches: SearchRepository,
     private readonly pullRequests: ConfigPullRequestRepository,
+    private readonly canaries: CanaryRepository,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
+
+  // The pull request, and its newest canary that passed or failed.
+  private async withCanary(
+    pullRequest: ConfigPullRequest | null,
+  ): Promise<StationSearchPullRequest> {
+    // The canary that ended last on the quality guards; a cost failure says nothing about the pattern.
+    const concluded = pullRequest
+      ? firstOf(
+          (await this.canaries.ofPullRequest(pullRequest.id))
+            .filter(
+              (each) =>
+                each.end?.because === 'no-worse' ||
+                each.end?.because === 'worse',
+            )
+            .sort(
+              (one, other) =>
+                (other.end?.at.getTime() ?? 0) - (one.end?.at.getTime() ?? 0),
+            ),
+        )
+      : undefined;
+
+    return {
+      ...pullRequestOf(pullRequest),
+      canary: concluded?.end
+        ? {
+            passed: concluded.current === 'passed',
+            patternFrom: concluded.reading?.patternFrom ?? null,
+            at: concluded.end.at,
+          }
+        : null,
+    };
+  }
 
   async request(
     request: StationSearchRequest,
@@ -171,7 +210,7 @@ export class StationSearchRequests implements StationSearchRequestsPort {
       case 'proposed':
         return {
           state: 'proposed',
-          pullRequest: pullRequestOf(
+          pullRequest: await this.withCanary(
             await this.pullRequests.forCandidate(
               progress.searchId,
               progress.candidateId,
