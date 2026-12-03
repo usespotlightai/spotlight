@@ -356,7 +356,7 @@ describe('Search', () => {
         }),
       );
       const needed = usd(8 * 3 * 0.079);
-      const ceiling = search.plannedReplay(SEED)?.ceiling ?? usd(0);
+      const ceiling = search.plannedReplay(SEED, null)?.ceiling ?? usd(0);
 
       expect(needed.isWithin(search.ceilingSplit.seed)).toBe(false);
       expect(needed.isWithin(ceiling)).toBe(true);
@@ -1943,6 +1943,73 @@ describe('a search that a person asked for', () => {
     expect(endingReplays(taken, ['asked'], 'finished', runIds).current).toBe(
       'holding-out',
     );
+  });
+
+  it('replays the requested candidate on the runs its seed scored before the ceiling stopped it, spending what the seed left', () => {
+    const runIds = searchRunIds();
+    const capped = aSearch({
+      budget: aBudget({ iterations: 1 }),
+      requestedBy: 'user_asking',
+    }).recordReplayEndState(
+      SEED,
+      'ceiling-reached',
+      charged(20),
+      NOW,
+      runIds,
+      false,
+    );
+
+    expect(capped.current).toBe('searching');
+    expect(capped.wantedIteration?.kind).toBe('request');
+
+    const taken = capped.requestsTaken(
+      () => ReplayId.of('replay_asked'),
+      NOW,
+      runIds,
+    );
+    const scored = taken.split.searchedRuns.slice(0, 2);
+    const terms = present(
+      taken.plannedReplay(ReplayId.of('replay_asked'), scored),
+    );
+
+    expect(terms.runSubset).toEqual(scored);
+    expect(terms.ceiling).toEqual(
+      usd(20)
+        .plus(taken.ceilingSplit.heldOutReserve)
+        .leftUnder(taken.budget.ceiling),
+    );
+    expect(
+      present(taken.plannedReplay(ReplayId.of('replay_asked'), null)).runSubset,
+    ).toEqual(taken.split.searchedRuns);
+  });
+
+  it('still ends at its ceiling when its seed left nothing for the requested candidate', () => {
+    const spent = aSearch({ requestedBy: 'user_asking' }).recordReplayEndState(
+      SEED,
+      'ceiling-reached',
+      charged(100),
+      NOW,
+      searchRunIds(),
+      false,
+    );
+
+    expect(spent.current).toBe('finished');
+    expect(spent.stopReason).toBe('ceiling-reached');
+  });
+
+  it('still ends at its ceiling when the seed it stopped scored no run', () => {
+    const capped = aSearch({ requestedBy: 'user_asking' }).recordReplayEndState(
+      SEED,
+      'ceiling-reached',
+      charged(20),
+      NOW,
+      searchRunIds(),
+      false,
+      true,
+    );
+
+    expect(capped.current).toBe('finished');
+    expect(capped.stopReason).toBe('ceiling-reached');
   });
 
   it('takes a request into the next iteration of a running search instead of an agent run', () => {
