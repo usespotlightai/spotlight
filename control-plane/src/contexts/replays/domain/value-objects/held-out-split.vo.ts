@@ -47,7 +47,10 @@ interface SplitInput {
   readonly searchId: SearchId;
   readonly entries: readonly ReplaySetEntry[];
   readonly hash: (text: string) => string;
+  // Never held out.
   readonly excluding?: readonly TaskId[];
+  // Searched by earlier searches, the earliest first: held out only when too few others are left, the earliest first.
+  readonly searchedBefore?: readonly TaskId[];
 }
 
 export class HeldOutSplit {
@@ -83,13 +86,17 @@ export class HeldOutSplit {
 
     const heldOutCount = heldOutOf(tasks.length);
     const fresh = HeldOutSplit.freshOf(input);
+    const reused = HeldOutSplit.reusableOf(input).slice(
+      0,
+      Math.max(0, heldOutCount - fresh.length),
+    );
 
-    if (fresh.length < heldOutCount) {
+    if (fresh.length + reused.length < heldOutCount) {
       return 'no-fresh';
     }
 
-    const heldOutTasks = new Set(
-      fresh
+    const heldOutTasks = new Set([
+      ...fresh
         .map((task) => ({
           task,
           rank: input.hash(`${input.searchId.value}:${task}`),
@@ -100,7 +107,8 @@ export class HeldOutSplit {
         )
         .slice(0, heldOutCount)
         .map((each) => each.task),
-    );
+      ...reused,
+    ]);
     const entries = input.entries.map((each) => ({
       runId: each.runId,
       taskId: each.taskId,
@@ -113,9 +121,23 @@ export class HeldOutSplit {
   }
 
   private static freshOf(input: SplitInput): readonly string[] {
-    const excluded = new Set((input.excluding ?? []).map((each) => each.value));
+    const excluded = new Set(
+      [...(input.excluding ?? []), ...(input.searchedBefore ?? [])].map(
+        (each) => each.value,
+      ),
+    );
 
     return tasksOf(input.entries).filter((each) => !excluded.has(each));
+  }
+
+  // Tasks earlier searches searched, still in the set and not excluded, the earliest searched first.
+  private static reusableOf(input: SplitInput): readonly string[] {
+    const excluded = new Set((input.excluding ?? []).map((each) => each.value));
+    const inSet = new Set(tasksOf(input.entries));
+
+    return [
+      ...new Set((input.searchedBefore ?? []).map((each) => each.value)),
+    ].filter((each) => inSet.has(each) && !excluded.has(each));
   }
 
   static rehydrate(input: {

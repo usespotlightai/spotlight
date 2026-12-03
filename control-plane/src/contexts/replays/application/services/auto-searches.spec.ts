@@ -524,7 +524,7 @@ describe('AutoSearches', () => {
     ).toBe(false);
   });
 
-  it('waits for fresh held-out tasks when earlier searches searched on too many', async () => {
+  it('holds out tasks earlier searches searched on, the earliest first, rather than wait for fresh ones forever (DOP-18)', async () => {
     await memory.scheduleRepository.save(
       schedule()
         .started({
@@ -544,8 +544,8 @@ describe('AutoSearches', () => {
 
     await auto().processDue();
 
-    expect(searches()).toEqual([]);
-    expect(schedule().lastSkip?.reason).toBe('no-fresh-held-out');
+    expect(searches()).toHaveLength(1);
+    expect(schedule().lastSkip).toBeNull();
   });
 
   it('skips while a config pull request of the station is open, and waits while it is searched', async () => {
