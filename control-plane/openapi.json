@@ -25669,8 +25669,8 @@
           "referenceQuestion": {
             "type": "string",
             "nullable": true,
-            "example": "Does the candidate’s change do what the accepted change did?",
-            "description": "The question the judge asks of every replay of the station, before its claims. Null for a backlog or the completed station."
+            "example": "Does the candidate’s change do what the accepted change did? Where the accepted run changed no file: does the candidate’s note come to what the accepted run’s note came to, and hand the task to the same place?",
+            "description": "The question the judge asks of every replay of the station, before its claims: of the change, or, where the run people accepted changed no file, of the note it handed the task over with. Null for a backlog or the completed station."
           },
           "alerts": {
             "description": "When a measure of the station’s runs worsens enough to warn about, in the order they were written",

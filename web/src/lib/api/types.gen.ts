@@ -264,7 +264,7 @@ export type StationResponseDto = {
    */
   judge: StationJudgeResponseDto | null;
   /**
-   * The question the judge asks of every replay of the station, before its claims. Null for a backlog or the completed station.
+   * The question the judge asks of every replay of the station, before its claims: of the change, or, where the run people accepted changed no file, of the note it handed the task over with. Null for a backlog or the completed station.
    */
   referenceQuestion: string | null;
   /**
