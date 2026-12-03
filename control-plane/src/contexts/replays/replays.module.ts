@@ -7,6 +7,7 @@ import { InsightsModule } from '@insights/insights.module';
 import { LinesModule } from '@lines/lines.module';
 import { Module } from '@nestjs/common';
 import { contextBindings } from '@platform/bindings/context-bindings';
+import { SEARCH_OUTCOMES } from '@replays/application/ports/search-outcomes.port';
 import { STATION_SEARCH_REQUESTS } from '@replays/application/ports/station-search-requests.port';
 import {
   CANARY_CONTROLLERS,
@@ -36,7 +37,11 @@ const BINDINGS = contextBindings([STATION_CONFIG_PULL_REQUESTS]);
   ],
   controllers: [...REPLAYS_CONTROLLERS, ...CANARY_CONTROLLERS],
   providers: [...REPLAYS_PROVIDERS, ...CANARY_PROVIDERS, ...BINDINGS.exposed],
-  exports: [STATION_SEARCH_REQUESTS, ...BINDINGS.exposedTokens],
+  exports: [
+    STATION_SEARCH_REQUESTS,
+    SEARCH_OUTCOMES,
+    ...BINDINGS.exposedTokens,
+  ],
 })
 export class ReplaysModule {}
 

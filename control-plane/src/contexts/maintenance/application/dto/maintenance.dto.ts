@@ -10,6 +10,14 @@ import type { CorrectionSource } from '@maintenance/domain/value-objects/correct
 import type { CorrectionUncheckable } from '@maintenance/domain/value-objects/correction-uncheckable';
 import type { CheckOutcome } from '@maintenance/domain/value-objects/history-check';
 import type {
+  LessonComponent,
+  LessonConfidence,
+  LessonKind,
+  LessonScope,
+  LessonSource,
+  LessonVerdict,
+} from '@maintenance/domain/value-objects/lesson-evidence';
+import type {
   PatternFilingKind,
   PatternRouteKind,
 } from '@maintenance/domain/value-objects/pattern-route';
@@ -265,4 +273,42 @@ export interface RunDigestsRebuildDto {
   readonly unreadable: number;
   readonly undigestible: number;
   readonly next: string | null;
+}
+
+export interface LessonEvidenceDto {
+  readonly source: LessonSource;
+  readonly ref: string;
+  readonly at: string;
+  readonly proposerVisible: boolean;
+  readonly finding: LessonVerdict | null;
+  readonly note: string;
+}
+
+export interface LessonDto {
+  readonly id: string;
+  readonly scope: LessonScope;
+  readonly kind: LessonKind;
+  readonly lineId: string;
+  readonly stationId: string | null;
+  readonly patternId: string | null;
+  readonly failureMode: string;
+  readonly component: LessonComponent | null;
+  readonly cue: string;
+  readonly lesson: string;
+  readonly change: {
+    readonly candidateId: string;
+    readonly hypothesis: string;
+    readonly diff: readonly {
+      readonly part: string;
+      readonly name: string | null;
+      readonly kind: 'added' | 'removed' | 'changed';
+      readonly was: string | null;
+      readonly now: string | null;
+    }[];
+  } | null;
+  readonly evidence: readonly LessonEvidenceDto[];
+  readonly verdict: LessonVerdict;
+  readonly confidence: LessonConfidence;
+  readonly supersededBy: string | null;
+  readonly lastEvidenceAt: string;
 }

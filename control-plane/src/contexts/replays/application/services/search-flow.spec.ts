@@ -233,6 +233,7 @@ const iterating = () =>
     healthsFor(),
     suppliers.lines,
     suppliers.dispatch,
+    { forSearch: async () => [] },
     IDS,
     CLOCK,
     TRANSACTION,

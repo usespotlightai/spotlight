@@ -1,3 +1,4 @@
+import type { SearchLesson } from '@replays/application/ports/search-lessons.port';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import { SEARCHABLE_FIELDS } from '@replays/domain/services/searchable-changes';
 import { SEED_NAME } from '@replays/domain/value-objects/candidate-name.vo';
@@ -27,6 +28,7 @@ export interface SearchBriefingFacts {
   readonly configCauses: readonly FailureCause[];
   readonly asks: readonly string[];
   readonly pattern: PatternEvidence | null;
+  readonly lessons: readonly SearchLesson[];
 }
 
 // The pattern a search compares on, fixed before the first proposer ran.
@@ -93,6 +95,22 @@ const patternOf = (pattern: PatternEvidence | null): string[] =>
               ]),
         ].join('\n'),
       ];
+const lessonsOf = (lessons: readonly SearchLesson[]): string[] =>
+  lessons.length === 0
+    ? []
+    : [
+        [
+          '## What earlier changes taught',
+          '',
+          'Spotlight keeps a lesson from what each earlier change to this station did, judged only on what proposers may see. Use them to avoid a change that did not work, and to build on one that did:',
+          '',
+          ...lessons.map(
+            (each) =>
+              `- ${each.cue}. ${each.lesson}: ${each.verdict}, ${each.confidence} confidence.${each.notes.length === 0 ? '' : ` ${each.notes.join(' ')}`}`,
+          ),
+        ].join('\n'),
+      ];
+
 const HIDING_FIXES = [
   '## Fix the cause, do not hide it',
   '',
@@ -120,6 +138,7 @@ export const SearchBriefing = {
       AIMS[facts.objective],
       ...patternOf(facts.pattern),
       ...askedOf(facts.asks),
+      ...lessonsOf(facts.lessons),
       ...foundOf(facts.configCauses),
       `## Where the search started\n\nEvery candidate is a change to this station block, the station's live config when the search started:\n\n\`\`\`json\n${JSON.stringify(facts.seed.value, null, 2)}\n\`\`\``,
       [

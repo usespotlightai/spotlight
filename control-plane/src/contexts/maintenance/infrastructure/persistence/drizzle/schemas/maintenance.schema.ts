@@ -10,6 +10,14 @@ import type {
 import type { FIX_PROOF_KINDS } from '@maintenance/domain/services/fix-proof';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
 import { CHECK_OUTCOMES } from '@maintenance/domain/value-objects/history-check';
+import {
+  LESSON_COMPONENTS,
+  LESSON_CONFIDENCES,
+  LESSON_KINDS,
+  LESSON_SCOPES,
+  LESSON_VERDICTS,
+  type LessonSource,
+} from '@maintenance/domain/value-objects/lesson-evidence';
 import { PATTERN_CONCERNS } from '@maintenance/domain/value-objects/pattern-concern';
 import { PATTERN_ROUTE_KINDS } from '@maintenance/domain/value-objects/pattern-route';
 import { PATTERN_SOURCES } from '@maintenance/domain/value-objects/pattern-source';
@@ -28,6 +36,7 @@ import {
   pgTable,
   primaryKey,
   text,
+  unique,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
@@ -493,5 +502,75 @@ export const runDigest = pgTable(
     index('run_digest_task_idx').on(table.taskId),
     index('run_digest_team_idx').on(table.teamId),
     index('run_digest_workspace_idx').on(table.workspaceId),
+  ],
+);
+
+export const lessonScope = pgEnum('lesson_scope', LESSON_SCOPES);
+export const lessonKind = pgEnum('lesson_kind', LESSON_KINDS);
+export const lessonComponent = pgEnum('lesson_component', LESSON_COMPONENTS);
+export const lessonVerdict = pgEnum('lesson_verdict', LESSON_VERDICTS);
+export const lessonConfidence = pgEnum('lesson_confidence', LESSON_CONFIDENCES);
+
+export interface LessonChangeColumn {
+  readonly candidateId: string;
+  readonly hypothesis: string;
+  readonly diff: readonly {
+    readonly part: string;
+    readonly name: string | null;
+    readonly kind: 'added' | 'removed' | 'changed';
+    readonly was: string | null;
+    readonly now: string | null;
+  }[];
+}
+
+export interface LessonEvidenceColumn {
+  readonly source: LessonSource;
+  readonly ref: string;
+  readonly at: string;
+  readonly proposerVisible: boolean;
+  readonly finding: (typeof LESSON_VERDICTS)[number] | null;
+  readonly note: string;
+}
+
+// What a pattern's station search taught. Verdict, confidence and the lesson's text are derived from its evidence and kept only to read it in SQL.
+export const lesson = pgTable(
+  'lesson',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    teamId: text('team_id').notNull(),
+    lineId: text('line_id').notNull(),
+    stationId: text('station_id'),
+    scope: lessonScope('scope').notNull(),
+    kind: lessonKind('kind').notNull(),
+    failureMode: text('failure_mode').notNull(),
+    component: lessonComponent('component'),
+    cue: text('cue').notNull(),
+    lesson: text('lesson').notNull(),
+    patternId: text('pattern_id'),
+    candidateId: text('candidate_id'),
+    change: jsonb('change').$type<LessonChangeColumn>(),
+    evidence: jsonb('evidence').$type<LessonEvidenceColumn[]>().notNull(),
+    verdict: lessonVerdict('verdict').notNull(),
+    confidence: lessonConfidence('confidence').notNull(),
+    supersededBy: text('superseded_by'),
+    createdAt: timestamptz('created_at').notNull(),
+    version: integer('version').notNull().default(0),
+  },
+  (table) => [
+    index('lesson_team_idx').on(table.teamId),
+    index('lesson_workspace_idx').on(table.workspaceId),
+    // One lesson per change of a pattern's search, and one about the pattern itself.
+    unique('lesson_pattern_change_key')
+      .on(table.patternId, table.candidateId)
+      .nullsNotDistinct(),
+    check(
+      'lesson_station_of_station_scope',
+      sql`(${table.scope} = 'station') = (${table.stationId} is not null)`,
+    ),
+    check(
+      'lesson_change_of_candidate',
+      sql`(${table.change} is null) = (${table.candidateId} is null)`,
+    ),
   ],
 );

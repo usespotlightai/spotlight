@@ -5078,6 +5078,62 @@
         ]
       }
     },
+    "/teams/{teamId}/maintenance/lessons": {
+      "get": {
+        "operationId": "listLessons",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stationId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lineId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LessonResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such team, line, task or pattern for this caller"
+          }
+        },
+        "summary": "What the outcomes of the team’s station searches taught: each lesson with all its evidence, gate results included, its derived verdict and confidence, and the lesson that supersedes it. Newest evidence first",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
     "/teams/{teamId}/maintenance/patterns": {
       "get": {
         "operationId": "searchTeamPatterns",
@@ -16644,6 +16700,291 @@
           "capUsd",
           "unpriced",
           "estimated"
+        ]
+      },
+      "LessonScope": {
+        "type": "string",
+        "enum": [
+          "workspace",
+          "team",
+          "line",
+          "station"
+        ]
+      },
+      "LessonKind": {
+        "type": "string",
+        "enum": [
+          "procedure",
+          "domain"
+        ]
+      },
+      "LessonComponent": {
+        "type": "string",
+        "enum": [
+          "hook",
+          "script",
+          "skill",
+          "prompt",
+          "memory",
+          "tools",
+          "model",
+          "decisions"
+        ],
+        "description": "The part of the station config the change touched"
+      },
+      "LessonDiffResponseDto": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "type": "string",
+            "example": "prompt"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "example": null
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "added",
+              "removed",
+              "changed"
+            ]
+          },
+          "was": {
+            "type": "string",
+            "nullable": true
+          },
+          "now": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "part",
+          "name",
+          "kind",
+          "was",
+          "now"
+        ]
+      },
+      "LessonChangeResponseDto": {
+        "type": "object",
+        "properties": {
+          "candidateId": {
+            "type": "string",
+            "description": "The search candidate that made the change"
+          },
+          "hypothesis": {
+            "type": "string",
+            "example": "Telling the agent the shell tool is `shell` stops it calling `bash`."
+          },
+          "diff": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LessonDiffResponseDto"
+            }
+          }
+        },
+        "required": [
+          "candidateId",
+          "hypothesis",
+          "diff"
+        ]
+      },
+      "LessonSource": {
+        "type": "string",
+        "enum": [
+          "seed",
+          "screen",
+          "gate",
+          "pick",
+          "pull-request",
+          "merge",
+          "before-after",
+          "canary",
+          "revert",
+          "recurrence"
+        ]
+      },
+      "LessonVerdict": {
+        "type": "string",
+        "enum": [
+          "confounded",
+          "inconclusive",
+          "helped",
+          "no-effect",
+          "hurt"
+        ],
+        "description": "What it says about the change; null for a note"
+      },
+      "LessonEvidenceResponseDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LessonSource"
+              }
+            ]
+          },
+          "ref": {
+            "type": "string",
+            "example": "https://github.com/acme/config/pull/12",
+            "description": "What it points at: a search, a pull request, a canary"
+          },
+          "at": {
+            "type": "string",
+            "example": "2026-12-03T09:12:40.120Z"
+          },
+          "proposerVisible": {
+            "type": "boolean",
+            "description": "False for the gate’s results, which a search’s proposers never see"
+          },
+          "finding": {
+            "nullable": true,
+            "description": "What it says about the change; null for a note",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LessonVerdict"
+              }
+            ]
+          },
+          "note": {
+            "type": "string",
+            "example": "Passed the held-out gate and was picked."
+          }
+        },
+        "required": [
+          "source",
+          "ref",
+          "at",
+          "proposerVisible",
+          "finding",
+          "note"
+        ]
+      },
+      "LessonConfidence": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "description": "Derived from the evidence; only a canary gives high"
+      },
+      "LessonResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "scope": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LessonScope"
+              }
+            ]
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LessonKind"
+              }
+            ]
+          },
+          "lineId": {
+            "type": "string"
+          },
+          "stationId": {
+            "type": "string",
+            "nullable": true
+          },
+          "patternId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The pattern whose search taught it"
+          },
+          "failureMode": {
+            "type": "string",
+            "example": "failing-tool-call"
+          },
+          "component": {
+            "nullable": true,
+            "description": "The part of the station config the change touched",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LessonComponent"
+              }
+            ]
+          },
+          "cue": {
+            "type": "string",
+            "description": "When it applies, in one sentence"
+          },
+          "lesson": {
+            "type": "string",
+            "description": "What to do or avoid, in one sentence"
+          },
+          "change": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LessonChangeResponseDto"
+              }
+            ]
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LessonEvidenceResponseDto"
+            }
+          },
+          "verdict": {
+            "description": "Derived from the evidence: the strongest, the newest among equals",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LessonVerdict"
+              }
+            ]
+          },
+          "confidence": {
+            "description": "Derived from the evidence; only a canary gives high",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LessonConfidence"
+              }
+            ]
+          },
+          "supersededBy": {
+            "type": "string",
+            "nullable": true,
+            "description": "The lesson with the same scope, failure mode, component and cue that replaces it"
+          },
+          "lastEvidenceAt": {
+            "type": "string",
+            "example": "2026-12-03T09:12:40.120Z"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "kind",
+          "lineId",
+          "stationId",
+          "patternId",
+          "failureMode",
+          "component",
+          "cue",
+          "lesson",
+          "change",
+          "evidence",
+          "verdict",
+          "confidence",
+          "supersededBy",
+          "lastEvidenceAt"
         ]
       },
       "PatternMatchResponseDto": {

@@ -1,0 +1,146 @@
+import {
+  aLesson,
+  changeOf,
+  evidenceOf,
+  LEARNED_AT,
+  PLACE,
+} from '@maintenance/domain/aggregates/lesson.fake-spec';
+import {
+  type LessonFocus,
+  lessonsForBrief,
+  supersededOf,
+} from '@maintenance/domain/services/lesson-selection';
+import { DAY_MS } from '@maintenance/domain/value-objects/usage-detector';
+import { itemAt } from '@shared-kernel/domain/item-at';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { describe, expect, it } from 'vitest';
+
+const FOCUS: LessonFocus = {
+  teamId: PLACE.teamId,
+  lineId: PLACE.lineId,
+  stationId: PLACE.stationId,
+  failureModes: ['failing-tool-call'],
+  components: [],
+};
+
+const NOW = new Date(LEARNED_AT.getTime() + DAY_MS);
+
+const idsOf = (focus: LessonFocus, ...lessons: ReturnType<typeof aLesson>[]) =>
+  lessonsForBrief(lessons, focus, NOW).map((each) => each.id.value);
+
+describe('the lessons a brief reads', () => {
+  it('reads up to five of the station’s lessons, its failure mode first, then the most confident', () => {
+    const others = Array.from({ length: 5 }, (_, at) =>
+      aLesson({
+        id: `other_${at}`,
+        place: { failureMode: 'retry-loop', cue: `When runs show: loop ${at}` },
+      }),
+    );
+    const canary = aLesson({
+      id: 'canary',
+      evidence: [
+        evidenceOf({ source: 'canary', ref: 'canary_1', finding: 'helped' }),
+      ],
+      place: { failureMode: 'retry-loop', cue: 'When runs show: canaried' },
+    });
+    const mode = aLesson({ id: 'mode' });
+
+    expect(idsOf(FOCUS, ...others, canary, mode)).toEqual([
+      'mode',
+      'canary',
+      'other_0',
+      'other_1',
+      'other_2',
+    ]);
+  });
+
+  it('leaves out lessons of other stations, ones only the gate speaks for, and ones with no new evidence for 90 days', () => {
+    expect(
+      idsOf(
+        FOCUS,
+        aLesson({
+          id: 'elsewhere',
+          place: { stationId: StationId.of('station_review') },
+        }),
+        aLesson({
+          id: 'gate',
+          evidence: [evidenceOf({ source: 'gate', proposerVisible: false })],
+        }),
+        aLesson({
+          id: 'stale',
+          place: { cue: 'When runs show: stale' },
+          evidence: [evidenceOf({ at: new Date(NOW.getTime() - 91 * DAY_MS) })],
+        }),
+      ),
+    ).toEqual([]);
+    expect(
+      idsOf(
+        { ...FOCUS, stationId: null },
+        aLesson({
+          id: 'line',
+          place: { stationId: StationId.of('station_review') },
+        }),
+        aLesson({ id: 'other line', place: { lineId: LineId.of('line_2') } }),
+      ),
+    ).toEqual(['line']);
+  });
+
+  it('reads lessons with the same key as one, the strongest on what proposers may see, so a gate result never chooses', () => {
+    const screened = aLesson({ id: 'screened' });
+    const picked = aLesson({
+      id: 'picked',
+      change: changeOf('cand_2'),
+      evidence: [
+        evidenceOf({
+          source: 'pick',
+          proposerVisible: false,
+          finding: 'helped',
+        }),
+        evidenceOf({
+          source: 'pull-request',
+          ref: 'pr',
+          finding: null,
+          note: 'Declined: too broad.',
+          at: new Date(LEARNED_AT.getTime() - 1),
+        }),
+      ],
+    });
+
+    expect(idsOf(FOCUS, picked, screened)).toEqual(['screened']);
+  });
+});
+
+describe('superseding lessons of one key', () => {
+  it('points every lesson at the strongest on what proposers may see, and the strongest at none, so a gate result never chooses', () => {
+    const screened = aLesson({ id: 'screened' });
+    const picked = aLesson({
+      id: 'picked',
+      change: changeOf('cand_2'),
+      evidence: [
+        evidenceOf({
+          source: 'pick',
+          proposerVisible: false,
+          finding: 'helped',
+        }),
+      ],
+    });
+    const canary = aLesson({
+      id: 'canary',
+      change: changeOf('cand_3'),
+      evidence: [
+        evidenceOf({ source: 'canary', ref: 'canary_1', finding: 'helped' }),
+      ],
+    });
+    const pointed = supersededOf([screened, picked]);
+
+    expect(itemAt(pointed, 0)).toBe(screened);
+    expect(itemAt(pointed, 1)?.supersededBy?.value).toBe('screened');
+    expect(
+      supersededOf([screened, canary]).map(
+        (each) => each.supersededBy?.value ?? null,
+      ),
+    ).toEqual(['canary', null]);
+    expect(itemAt(supersededOf([picked]), 0)?.supersededBy).toBeNull();
+  });
+});

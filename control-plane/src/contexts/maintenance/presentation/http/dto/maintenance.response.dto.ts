@@ -1,4 +1,6 @@
 import type {
+  LessonDto,
+  LessonEvidenceDto,
   AddressedCorrectionsDto,
   CheckCorrectionDto,
   CheckCorrectionsDto,
@@ -41,6 +43,14 @@ import {
   CHECK_OUTCOMES,
   type CheckTally,
 } from '@maintenance/domain/value-objects/history-check';
+import {
+  LESSON_COMPONENTS,
+  LESSON_CONFIDENCES,
+  LESSON_KINDS,
+  LESSON_SCOPES,
+  LESSON_SOURCES,
+  LESSON_VERDICTS,
+} from '@maintenance/domain/value-objects/lesson-evidence';
 import {
   PATTERN_FILING_KINDS,
   PATTERN_ROUTE_KINDS,
@@ -1364,5 +1374,184 @@ export class PatternTaskDraftResponseDto {
     this.addressed = draft.addressed
       ? new AddressedCorrectionsResponseDto(draft.addressed)
       : null;
+  }
+}
+
+class LessonEvidenceResponseDto {
+  @ApiProperty({ enum: LESSON_SOURCES, enumName: 'LessonSource' })
+  readonly source: LessonEvidenceDto['source'];
+
+  @ApiProperty({
+    example: 'https://github.com/acme/config/pull/12',
+    description: 'What it points at: a search, a pull request, a canary',
+  })
+  readonly ref: string;
+
+  @ApiProperty({ example: '2026-12-03T09:12:40.120Z' })
+  readonly at: string;
+
+  @ApiProperty({
+    description:
+      'False for the gate’s results, which a search’s proposers never see',
+  })
+  readonly proposerVisible: boolean;
+
+  @ApiProperty({
+    enum: LESSON_VERDICTS,
+    enumName: 'LessonVerdict',
+    nullable: true,
+    description: 'What it says about the change; null for a note',
+  })
+  readonly finding: LessonEvidenceDto['finding'];
+
+  @ApiProperty({ example: 'Passed the held-out gate and was picked.' })
+  readonly note: string;
+
+  constructor(evidence: LessonEvidenceDto) {
+    this.source = evidence.source;
+    this.ref = evidence.ref;
+    this.at = evidence.at;
+    this.proposerVisible = evidence.proposerVisible;
+    this.finding = evidence.finding;
+    this.note = evidence.note;
+  }
+}
+
+class LessonDiffResponseDto {
+  @ApiProperty({ example: 'prompt' })
+  readonly part: string;
+
+  @ApiProperty({ type: String, nullable: true, example: null })
+  readonly name: string | null;
+
+  @ApiProperty({ enum: ['added', 'removed', 'changed'] })
+  readonly kind: 'added' | 'removed' | 'changed';
+
+  @ApiProperty({ type: String, nullable: true })
+  readonly was: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  readonly now: string | null;
+
+  constructor(diff: NonNullable<LessonDto['change']>['diff'][number]) {
+    this.part = diff.part;
+    this.name = diff.name;
+    this.kind = diff.kind;
+    this.was = diff.was;
+    this.now = diff.now;
+  }
+}
+
+class LessonChangeResponseDto {
+  @ApiProperty({ description: 'The search candidate that made the change' })
+  readonly candidateId: string;
+
+  @ApiProperty({
+    example:
+      'Telling the agent the shell tool is `shell` stops it calling `bash`.',
+  })
+  readonly hypothesis: string;
+
+  @ApiProperty({ type: [LessonDiffResponseDto] })
+  readonly diff: LessonDiffResponseDto[];
+
+  constructor(change: NonNullable<LessonDto['change']>) {
+    this.candidateId = change.candidateId;
+    this.hypothesis = change.hypothesis;
+    this.diff = change.diff.map((each) => new LessonDiffResponseDto(each));
+  }
+}
+
+export class LessonResponseDto {
+  @ApiProperty()
+  readonly id: string;
+
+  @ApiProperty({ enum: LESSON_SCOPES, enumName: 'LessonScope' })
+  readonly scope: LessonDto['scope'];
+
+  @ApiProperty({ enum: LESSON_KINDS, enumName: 'LessonKind' })
+  readonly kind: LessonDto['kind'];
+
+  @ApiProperty()
+  readonly lineId: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  readonly stationId: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The pattern whose search taught it',
+  })
+  readonly patternId: string | null;
+
+  @ApiProperty({ example: 'failing-tool-call' })
+  readonly failureMode: string;
+
+  @ApiProperty({
+    enum: LESSON_COMPONENTS,
+    enumName: 'LessonComponent',
+    nullable: true,
+    description: 'The part of the station config the change touched',
+  })
+  readonly component: LessonDto['component'];
+
+  @ApiProperty({ description: 'When it applies, in one sentence' })
+  readonly cue: string;
+
+  @ApiProperty({ description: 'What to do or avoid, in one sentence' })
+  readonly lesson: string;
+
+  @ApiProperty({ type: LessonChangeResponseDto, nullable: true })
+  readonly change: LessonChangeResponseDto | null;
+
+  @ApiProperty({ type: [LessonEvidenceResponseDto] })
+  readonly evidence: LessonEvidenceResponseDto[];
+
+  @ApiProperty({
+    enum: LESSON_VERDICTS,
+    enumName: 'LessonVerdict',
+    description:
+      'Derived from the evidence: the strongest, the newest among equals',
+  })
+  readonly verdict: LessonDto['verdict'];
+
+  @ApiProperty({
+    enum: LESSON_CONFIDENCES,
+    enumName: 'LessonConfidence',
+    description: 'Derived from the evidence; only a canary gives high',
+  })
+  readonly confidence: LessonDto['confidence'];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The lesson with the same scope, failure mode, component and cue that replaces it',
+  })
+  readonly supersededBy: string | null;
+
+  @ApiProperty({ example: '2026-12-03T09:12:40.120Z' })
+  readonly lastEvidenceAt: string;
+
+  constructor(lesson: LessonDto) {
+    this.id = lesson.id;
+    this.scope = lesson.scope;
+    this.kind = lesson.kind;
+    this.lineId = lesson.lineId;
+    this.stationId = lesson.stationId;
+    this.patternId = lesson.patternId;
+    this.failureMode = lesson.failureMode;
+    this.component = lesson.component;
+    this.cue = lesson.cue;
+    this.lesson = lesson.lesson;
+    this.change = lesson.change && new LessonChangeResponseDto(lesson.change);
+    this.evidence = lesson.evidence.map(
+      (each) => new LessonEvidenceResponseDto(each),
+    );
+    this.verdict = lesson.verdict;
+    this.confidence = lesson.confidence;
+    this.supersededBy = lesson.supersededBy;
+    this.lastEvidenceAt = lesson.lastEvidenceAt;
   }
 }

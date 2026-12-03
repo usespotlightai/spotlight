@@ -2,6 +2,10 @@ import type {
   LinesPort,
   StationView,
 } from '@replays/application/ports/lines.port';
+import type {
+  SearchLesson,
+  SearchLessonsPort,
+} from '@replays/application/ports/search-lessons.port';
 import { reproductionText } from '@replays/application/rendering/pattern-reproduction';
 import { ReflectionBriefing } from '@replays/application/rendering/reflection-briefing';
 import { SearchBriefing } from '@replays/application/rendering/search-briefing';
@@ -49,6 +53,7 @@ export class DispatchSearchIteration {
     private readonly healths: SetHealths,
     private readonly lines: LinesPort,
     private readonly searchRuns: SearchRunDispatching,
+    private readonly lessons: SearchLessonsPort,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -162,7 +167,22 @@ export class DispatchSearchIteration {
       (await this.replays.find(search.seed.replay.replayId))?.ranOriginals ??
       null;
 
-    return this.proposalBriefing(search, iteration, { station, seed }, seedRan);
+    return this.proposalBriefing(
+      search,
+      iteration,
+      { station, seed },
+      seedRan,
+      await this.lessons.forSearch({
+        workspaceId: search.station.workspaceId.value,
+        teamId: search.station.teamId.value,
+        lineId: search.station.lineId.value,
+        stationId: search.station.stationId.value,
+        asks: [
+          ...search.asks.map((each) => each.name.value),
+          ...search.requested.map((each) => each.name.value),
+        ],
+      }),
+    );
   }
 
   private proposalBriefing(
@@ -170,6 +190,7 @@ export class DispatchSearchIteration {
     iteration: SearchIteration,
     { station, seed }: IterationContext,
     seedRan: readonly RunId[] | null,
+    lessons: readonly SearchLesson[],
   ): string {
     const ceiling = search.budget.ceiling;
     const reflection = [...search.iterations]
@@ -207,6 +228,7 @@ export class DispatchSearchIteration {
           )
           .map((each) => each.runId.value),
       },
+      lessons,
     });
   }
 

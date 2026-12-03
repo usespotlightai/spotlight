@@ -128,9 +128,14 @@ import {
 import { REPLAYED_CANDIDATES_READER } from '@replays/application/ports/replayed-candidates-reader.port';
 import { RUNS, type RunsPort } from '@replays/application/ports/runs.port';
 import {
+  SEARCH_LESSONS,
+  type SearchLessonsPort,
+} from '@replays/application/ports/search-lessons.port';
+import {
   SEARCH_NOTICES,
   type SearchNoticesPort,
 } from '@replays/application/ports/search-notices.port';
+import { SEARCH_OUTCOMES } from '@replays/application/ports/search-outcomes.port';
 import {
   SIDE_BY_SIDE_JUDGE_SESSIONS,
   type SideBySideJudgeSessionsPort,
@@ -225,6 +230,7 @@ import { RequestReplayRejudging } from '@replays/application/services/request-re
 import { RequestReplaySideBySideJudging } from '@replays/application/services/request-replay-side-by-side-judging.service';
 import { RequestSideBySideJudging } from '@replays/application/services/request-side-by-side-judging.service';
 import { SearchFindings } from '@replays/application/services/search-findings.service';
+import { SearchOutcomes } from '@replays/application/services/search-outcomes.service';
 import { SearchReplaysToReuse } from '@replays/application/services/search-replays-to-reuse.service';
 import { SearchRunDispatch } from '@replays/application/services/search-run-dispatch.service';
 import { SearchSchedules } from '@replays/application/services/search-schedules.service';
@@ -1292,6 +1298,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SetHealths,
       REPLAYS_LINES,
       SearchRunDispatch,
+      SEARCH_LESSONS,
       ID_GENERATOR,
       CLOCK,
       TRANSACTION,
@@ -1303,6 +1310,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       healths: SetHealths,
       lines: ReplaysLinesPort,
       searchRuns: SearchRunDispatch,
+      lessons: SearchLessonsPort,
       ids: IdGeneratorPort,
       clock: ClockPort,
       transaction: TransactionPort,
@@ -1314,6 +1322,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         healths,
         lines,
         searchRuns,
+        lessons,
         ids,
         clock,
         transaction,
@@ -1625,6 +1634,21 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         transaction,
         logger,
       ),
+  },
+  {
+    provide: SEARCH_OUTCOMES,
+    inject: [
+      DrizzleSearchRepository,
+      DrizzleCandidateRepository,
+      DrizzleConfigPullRequestRepository,
+      DrizzleCanaryRepository,
+    ],
+    useFactory: (
+      searches: DrizzleSearchRepository,
+      candidates: DrizzleCandidateRepository,
+      pullRequests: DrizzleConfigPullRequestRepository,
+      canaries: DrizzleCanaryRepository,
+    ) => new SearchOutcomes(searches, candidates, pullRequests, canaries),
   },
   {
     provide: STATION_SEARCH_REQUESTS,

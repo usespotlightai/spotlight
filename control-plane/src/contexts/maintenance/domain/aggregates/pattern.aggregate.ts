@@ -1,3 +1,4 @@
+import { PatternChangeJudged } from '@maintenance/domain/events/pattern-change-judged.event';
 import { PatternChangeWorse } from '@maintenance/domain/events/pattern-change-worse.event';
 import { PatternChecked } from '@maintenance/domain/events/pattern-checked.event';
 import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
@@ -1594,6 +1595,15 @@ export class Pattern extends EventRecorder {
     }
 
     const judged = this.with({ searchFix: { ...fix, verdict } });
+    judged.record(
+      new PatternChangeJudged(
+        this.s.id,
+        this.s.workspaceId,
+        this.s.teamId,
+        fix.pullRequest.value,
+        verdict,
+      ),
+    );
 
     if (verdict.kind === 'worse') {
       const rate = (seen: ChangeVerdict['before']) =>
