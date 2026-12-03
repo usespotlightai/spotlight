@@ -5,11 +5,13 @@ import {
   aSet,
   BY,
   candidateOf,
+  failedBeforeTheAgent,
   LIVE_FINGERPRINT,
   LIVE_HASHES,
   later,
   NOW,
   ranToEnd,
+  replayedAs,
   runIds,
   STATION,
   slots,
@@ -89,6 +91,9 @@ const stale = Candidate.live({
   at: NOW,
 });
 
+const failedToPrepare = (id: string, at: number, count = 3) =>
+  failedBeforeTheAgent(aBaseline(id, at, count));
+
 describe('needsBaseline', () => {
   it('wants one when the set has none', () => {
     expect(needsBaseline(aSet(2), [], SCORING, 1)).toBe(true);
@@ -123,6 +128,20 @@ describe('needsBaseline', () => {
     );
 
     expect(needsBaseline(aSet(2), [stopped], SCORING, 1)).toBe(true);
+  });
+
+  it('wants a new one when the only covering baseline finished with every run failed before it was judged', () => {
+    const failed = failedToPrepare('replay_failed', 0);
+
+    expect(failed.current).toBe('finished');
+    expect(needsBaseline(aSet(2), [failed], SCORING, 1)).toBe(true);
+    expect(baselineFor([failed], SCORING, aSet(2).runs, 1)).toBeNull();
+  });
+
+  it('keeps a baseline whose runs failed after the agent ran, so a failing config is not replayed afresh each time', () => {
+    const ran = replayedAs(aBaseline('replay_ran', 0), () => 'failed');
+
+    expect(needsBaseline(aSet(2), [ran], SCORING, 1)).toBe(false);
   });
 
   it('wants a new one once the live config runs or is scored differently from its baseline', () => {

@@ -76,6 +76,8 @@ const run = (described: Described): UsageRun => {
     agentFingerprint: described.setup ?? null,
     skills: [],
     skillsRead: [],
+    tools: [],
+    toolsUsed: [],
     memories: {
       briefed: via === 'briefed' ? [MEMORY.id, 'memory_other'] : [],
       duringRun: via === 'during-run' ? [MEMORY.id] : [],

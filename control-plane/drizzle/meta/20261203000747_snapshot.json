@@ -1,6 +1,6 @@
 {
-  "id": "04aee72f-cb9e-4846-bf08-c1a52178e555",
-  "prevId": "6982add6-d55b-4c69-82eb-76a6cf9dd36b",
+  "id": "3aa1b730-db5d-4e57-bceb-a00cc41267a2",
+  "prevId": "9e9918e2-246e-4377-81c3-60acc3f086fb",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -22720,6 +22720,21 @@
           "columns": [
             {
               "expression": "at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "tool_use_run_idx": {
+          "name": "tool_use_run_idx",
+          "columns": [
+            {
+              "expression": "run_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

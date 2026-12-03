@@ -1,0 +1,1 @@
+CREATE INDEX "tool_use_run_idx" ON "tool_use" USING btree ("run_id");

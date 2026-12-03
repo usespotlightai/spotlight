@@ -1,12 +1,14 @@
 import type {
   CorrectionRateChangeResponseDto,
   CorrectionResponseDto,
+  FilePatternRequestDto,
   GroupingSpendResponseDto,
   LineMaintenanceResponseDto,
   PatternFromCorrectionsDetailResponseDto,
   PatternFromCorrectionsResponseDto,
   PatternFromUsageDetailResponseDto,
   PatternFromUsageResponseDto,
+  PatternTaskDraftResponseDto,
   UsageDetector,
   UsageFindingResponseDto,
 } from '@/lib/api';
@@ -41,6 +43,13 @@ export type UsageExample = UsageFinding['examples'][number];
 type UsageSettling = NonNullable<PatternFromUsageResponseDto['settling']>;
 
 export type PatternDecision = 'file' | 'dismiss';
+
+export type PatternTaskDraft = PatternTaskDraftResponseDto;
+
+export type PatternTaskEdit = FilePatternRequestDto;
+
+export const filesTask = (pattern: Pattern): boolean =>
+  pattern.filesTo === 'task';
 
 export const patternPath = (
   slug: string,
@@ -77,7 +86,7 @@ export const seenOf = (pattern: Pattern): string =>
 
 const DETECTORS: Record<UsageDetector, string> = {
   'cost-outlier': 'Cost outlier',
-  'unused-skill': 'Unused skill',
+  'unused-skill': 'Unused skill or tool',
   'context-pressure': 'Context pressure',
   'hand-off-bounce': 'Hand-off bounce',
   'checks-after-hand-over': 'Checks fail after hand-over',

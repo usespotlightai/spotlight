@@ -5517,6 +5517,42 @@ export type PatternMatchResponseDto = {
   state: PatternState;
 };
 
+export type PatternTaskStationResponseDto = {
+  id: string;
+  name: string;
+};
+
+export type PatternTaskDraftResponseDto = {
+  title: string;
+  /**
+   * The brief Spotlight writes for the task, in Markdown, with the evidence of the pattern
+   */
+  description: string;
+  /**
+   * The maintenance station of the line, where the task goes unless a person chooses another. None when the line names none
+   */
+  stationId: string | null;
+  /**
+   * The work stations of the line, in their order on the line
+   */
+  stations: Array<PatternTaskStationResponseDto>;
+};
+
+export type FilePatternRequestDto = {
+  /**
+   * The title of the maintenance task, when a person changed it. Without it, the task takes the title Spotlight wrote
+   */
+  title?: string;
+  /**
+   * The description of the maintenance task, in Markdown, when a person changed it. Without it, the task takes the brief Spotlight wrote
+   */
+  description?: string;
+  /**
+   * The work station of the line to file the maintenance task at. Without it, the task goes to the maintenance station of the line
+   */
+  stationId?: string;
+};
+
 export type TaskMaintenanceResponseDto = {
   /**
    * The pattern the task was filed to fix, when it was
@@ -19793,8 +19829,39 @@ export type ReadPatternResponses = {
 
 export type ReadPatternResponse = ReadPatternResponses[keyof ReadPatternResponses];
 
-export type FilePatternData = {
+export type ReadPatternTaskDraftData = {
   body?: never;
+  path: {
+    teamId: string;
+    patternId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/maintenance/patterns/{patternId}/task-draft';
+};
+
+export type ReadPatternTaskDraftErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+  /**
+   * The pattern does not go to a task
+   */
+  409: unknown;
+};
+
+export type ReadPatternTaskDraftResponses = {
+  200: PatternTaskDraftResponseDto;
+};
+
+export type ReadPatternTaskDraftResponse = ReadPatternTaskDraftResponses[keyof ReadPatternTaskDraftResponses];
+
+export type FilePatternData = {
+  body?: FilePatternRequestDto;
   path: {
     teamId: string;
     patternId: string;
@@ -19805,6 +19872,10 @@ export type FilePatternData = {
 
 export type FilePatternErrors = {
   /**
+   * A title, description or station that is not text
+   */
+  400: unknown;
+  /**
    * No valid session
    */
   401: unknown;
@@ -19813,11 +19884,11 @@ export type FilePatternErrors = {
    */
   404: unknown;
   /**
-   * The line has its most open maintenance tasks, or the pattern cannot be routed
+   * The line has its most open maintenance tasks, the pattern cannot be routed, or the station is not a work station of the line
    */
   409: unknown;
   /**
-   * The pattern does not wait for the team
+   * The pattern does not wait for the team, or the title or description is not valid for a task
    */
   422: unknown;
 };
