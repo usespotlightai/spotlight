@@ -872,7 +872,8 @@ export class Pattern extends EventRecorder {
     return (
       this.s.type === 'station' &&
       this.state === 'surfaced' &&
-      this.searchEnd === null &&
+      // A search that found no replay can prove a fix leaves it to one that proposes a change for a canary.
+      (this.searchEnd === null || this.searchEnd.waitsFor === 'canary') &&
       this.fixRevert === null &&
       (refusal === null ||
         now.getTime() - refusal.at.getTime() >= SEARCH_RETRIED_AFTER_MS)

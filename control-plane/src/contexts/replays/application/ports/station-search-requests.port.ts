@@ -17,9 +17,11 @@ export interface SearchedPattern {
   // The per-run signal as maintenance registered it; replays keep it and hand it back to score runs.
   readonly code: string;
   readonly shows: string;
-  readonly gate: 'yes' | 'conditional';
+  readonly gate: 'yes' | 'conditional' | 'no';
   readonly tasks: readonly string[];
   readonly runs: readonly { readonly runId: string; readonly taskId: string }[];
+  // replay: a seed replay of its tasks decides whether replay can prove a fix; canary: none can, so the search proposes one change for a canary.
+  readonly proof?: 'replay' | 'canary';
 }
 
 export type StationSearchRequestOutcome =

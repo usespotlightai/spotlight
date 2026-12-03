@@ -41,6 +41,7 @@ describe('SearchBriefing', () => {
       reproduction:
         'The live config’s replays showed the pattern in 4 of 6 replays of 3 of its tasks, and in 1 of 14 replays of the other tasks.',
       runs: ['run_1', 'run_2'],
+      provesOnCanary: false,
     });
 
     expect(brief).toContain('compares candidates on it');
@@ -50,6 +51,19 @@ describe('SearchBriefing', () => {
     expect(brief).toContain('in 4 of 6 replays of 3 of its tasks');
     expect(brief).toContain('Live runs that showed it: `run_1`, `run_2`.');
     expect(briefed('success')).not.toContain('The pattern, and how');
+  });
+
+  it('tells the agent of a pattern no replay can show that it proposes one change for a canary', () => {
+    const brief = briefed('pattern', [], [], {
+      shows: 'The station never loads the skill release-notes',
+      reproduction: null,
+      runs: [],
+      provesOnCanary: true,
+    });
+
+    expect(brief).toContain('a canary on the station');
+    expect(brief).toContain('Propose the one change that removes the pattern');
+    expect(brief).not.toContain('compares candidates on it');
   });
 
   it('tells the agent a better candidate succeeds on more tasks when the search looks for success', () => {

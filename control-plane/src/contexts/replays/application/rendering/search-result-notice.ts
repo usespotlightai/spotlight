@@ -39,6 +39,7 @@ export interface PickedResult {
   readonly currency: string;
   readonly flags: readonly string[];
   readonly proof: CandidateProof | null;
+  readonly forCanary: boolean;
 }
 
 const changeOf = (picked: PickedResult): string =>
@@ -363,7 +364,9 @@ export const SearchResultWording = {
       headline: `Spotlight opened a config pull request for ${stationOf(picked.stationName)}`,
       points: [
         changeOf(picked),
-        RESULT_OF[picked.objective](picked),
+        picked.forCanary
+          ? 'No replay can prove a fix for the pattern, so it goes to a canary on a share of the station’s live tasks, if the line runs canaries.'
+          : RESULT_OF[picked.objective](picked),
         ...(picked.proof ? proofLinesOf(picked.proof) : []),
         ...picked.flags,
       ],

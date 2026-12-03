@@ -92,7 +92,7 @@ export class RecordSearchProgress {
               },
           this.clock.now(),
           this.runIds,
-          search.aim === null
+          search.aim === null || search.aim.provesOnCanary
             ? improvedOnBestBefore(search, event.replayId, outcomes, minGain)
             : this.cutPattern(search, event.replayId, read.drops),
           seedJudgedNone(search, event.replayId, outcomes),
@@ -202,7 +202,13 @@ export class RecordSearchProgress {
   ): Promise<PatternRead> {
     const seen = await this.searches.find(searchId);
 
-    if (!seen || seen.aim === null || (!wants.seed && !wants.drops)) {
+    // Proposing for a canary scores no run on the pattern.
+    if (
+      !seen ||
+      seen.aim === null ||
+      seen.aim.provesOnCanary ||
+      (!wants.seed && !wants.drops)
+    ) {
       return NO_PATTERN_READ;
     }
 

@@ -138,6 +138,7 @@ const FACTS = {
     },
   },
   proof: null as CandidateProof | null,
+  forCanary: null as { shows: string } | null,
 };
 
 describe('ConfigPullRequestBody', () => {
@@ -178,6 +179,19 @@ describe('ConfigPullRequestBody', () => {
       '## Gates\n\n- Gate (a), the pattern on the held-out tasks: 6 wins, 0 losses, 0 ties; one-sided sign test p = 0.016 against α = 0.05: passed.\n- Gate (b), success on 8 control tasks:',
     );
     expect(ConfigPullRequestBody.of(FACTS)).not.toContain('## Gates');
+  });
+
+  it('says a change proposed for a pattern no replay can show goes to a canary, which decides', () => {
+    const body = ConfigPullRequestBody.of({
+      ...FACTS,
+      objective: 'pattern',
+      forCanary: { shows: 'The station never loads the skill release-notes' },
+    });
+
+    expect(body).toContain(
+      'Spotlight proposes it for a canary. No replay can prove a fix for the pattern it was asked to fix (The station never loads the skill release-notes)',
+    );
+    expect(body).not.toContain('Spotlight picked it because');
   });
 
   it('says why Spotlight picked the candidate, after the objective of the search', () => {

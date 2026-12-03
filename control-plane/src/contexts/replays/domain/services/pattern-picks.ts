@@ -182,3 +182,79 @@ export const patternPickOf = (
         : (declineFor(top) ?? 'no-candidate'),
   };
 };
+
+const canaryDeclineOf = (
+  candidate: Scored,
+  threshold: ReplayThreshold | null,
+  constraints: PickConstraints,
+): SearchPickDecline | null => {
+  const control = controlDeclineOf(
+    proofOf(constraints, candidate.candidateId),
+    false,
+  );
+
+  if (control) {
+    return control;
+  }
+  if (exceedsRegressionLimit(candidate.regressions, threshold)) {
+    return 'over-regression-limit';
+  }
+
+  const findings =
+    constraints.hiding.find((each) =>
+      each.candidateId.equals(candidate.candidateId),
+    )?.findings ?? [];
+
+  return leftToAPerson(findings, candidate.observability)
+    ? 'needs-a-person'
+    : null;
+};
+
+// Proposing for a canary, which proves the fix on live tasks: the candidate that succeeded most, unless it may hide the failure or lose badly on the control tasks. A bound too few tasks could power is only noted.
+export const canaryPickOf = (
+  scores: SearchScores,
+  threshold: ReplayThreshold | null,
+  constraints: PickConstraints,
+): SearchPick => {
+  if (constraints.stationGone) {
+    return { outcome: 'declined', reason: 'station-gone' };
+  }
+
+  const ranked = [...scores.candidates]
+    .filter((each) => each.finished)
+    .sort(
+      (one, other) =>
+        successOf(other) - successOf(one) ||
+        one.candidateId.value.localeCompare(other.candidateId.value),
+    );
+  const top = firstOf(ranked);
+
+  if (top === undefined) {
+    return { outcome: 'declined', reason: 'no-candidate' };
+  }
+
+  const passing = ranked.filter(
+    (each) => canaryDeclineOf(each, threshold, constraints) === null,
+  );
+  const fresh = passing.find(
+    (each) =>
+      !constraints.rejected.some((rejected) =>
+        rejected.equals(each.candidateId),
+      ),
+  );
+
+  if (fresh && constraints.pullRequestOpen) {
+    return { outcome: 'declined', reason: 'pull-request-open' };
+  }
+  if (fresh) {
+    return { outcome: 'picked', candidateId: fresh.candidateId };
+  }
+
+  return {
+    outcome: 'declined',
+    reason:
+      passing.length > 0
+        ? 'rejected-before'
+        : (canaryDeclineOf(top, threshold, constraints) ?? 'no-candidate'),
+  };
+};

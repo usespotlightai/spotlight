@@ -108,7 +108,14 @@ export interface ConfigPullRequestFacts {
   readonly found: readonly string[];
   readonly checks: CheckedCandidate;
   readonly proof: CandidateProof | null;
+  // The pattern no replay can show, when the search only proposed a change for a canary.
+  readonly forCanary: { readonly shows: string } | null;
 }
+
+const forCanaryOf = (facts: ConfigPullRequestFacts): string | null =>
+  facts.forCanary
+    ? `Spotlight proposes it for a canary. No replay can prove a fix for the pattern it was asked to fix (${defused(facts.forCanary.shows)}), so it replayed the change only on the station's other tasks, to bound how much success it could lose there. Once this pull request opens, Spotlight runs it as a canary on a share of the station's live tasks, if the line runs canaries; the canary decides.`
+    : null;
 
 const PICKED_BECAUSE: Readonly<Record<SearchObjective, string>> = {
   success:
@@ -510,7 +517,7 @@ export const ConfigPullRequestBody = {
     const { candidate, seed, currency } = facts;
 
     return fitBody([
-      `Spotlight searched for a better config of the \`${facts.stationKey}\` station on the \`${facts.lineKey}\` line and found \`${defused(facts.candidateName)}\`. ${PICKED_BECAUSE[facts.objective]} This changes the station as the candidate has it: ${[...new Set(facts.changes.map((each) => each.part))].map((each) => `\`${each}\``).join(', ')}.`,
+      `Spotlight searched for a better config of the \`${facts.stationKey}\` station on the \`${facts.lineKey}\` line and found \`${defused(facts.candidateName)}\`. ${forCanaryOf(facts) ?? PICKED_BECAUSE[facts.objective]} This changes the station as the candidate has it: ${[...new Set(facts.changes.map((each) => each.part))].map((each) => `\`${each}\``).join(', ')}.`,
       ...[describeOverfit(facts), describeRegressionLimit(facts)].flatMap(
         (each) => (nonEmpty(each) ? [each] : []),
       ),

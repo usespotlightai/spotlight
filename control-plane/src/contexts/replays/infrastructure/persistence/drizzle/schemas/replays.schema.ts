@@ -293,9 +293,11 @@ export interface StoredSearchAsk {
 export interface StoredPatternAim {
   readonly code: string;
   readonly shows: string;
-  readonly gate: 'yes' | 'conditional';
+  readonly gate: 'yes' | 'conditional' | 'no';
   readonly tasks: readonly string[];
   readonly runs: readonly { readonly runId: string; readonly taskId: string }[];
+  // Absent on aims kept before a search could propose for a canary.
+  readonly proof?: 'replay' | 'canary';
   readonly reproduction: {
     readonly tasks: number;
     readonly shown: number;

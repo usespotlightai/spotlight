@@ -44,10 +44,11 @@ export interface CanaryPlan {
   readonly currency: string;
 }
 
-// Who approved the config to run: a person in Spotlight, or a reviewer approving its pull request on GitHub.
+// Who approved the config to run: a person in Spotlight, a reviewer approving its pull request on GitHub, or Spotlight for a change no replay can prove.
 export type CanaryApproval =
   | { readonly by: 'person'; readonly userId: UserId }
-  | { readonly by: 'review'; readonly login: string };
+  | { readonly by: 'review'; readonly login: string }
+  | { readonly by: 'spotlight' };
 
 export interface CanaryEnd {
   readonly at: Date;

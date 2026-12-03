@@ -3,6 +3,7 @@ import {
   patternSignalOf,
   signalCodeOf,
 } from '@maintenance/domain/services/pattern-signal';
+import { FAILURE_MODES } from '@maintenance/domain/value-objects/failure-mode';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
@@ -10,46 +11,82 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 export interface SearchEvidence {
   readonly code: string;
   readonly shows: string;
-  readonly gate: 'yes' | 'conditional';
+  readonly gate: 'yes' | 'conditional' | 'no';
+  // replay: the search's seed replays the pattern's tasks to see whether replay can prove a fix. canary: no replay can, so the search proposes one change for a canary on live tasks.
+  readonly proof: 'replay' | 'canary';
   readonly tasks: readonly TaskId[];
   readonly runs: readonly { readonly runId: RunId; readonly taskId: TaskId }[];
 }
 
+const tasksOf = (pattern: Pattern): readonly TaskId[] => {
+  const { evidence } = pattern;
+
+  if (evidence.source !== 'usage') {
+    return [];
+  }
+
+  const { finding } = evidence;
+
+  return [
+    ...new Map(
+      [
+        ...finding.namedTasks.map((each) => each.taskId),
+        ...finding.examples.map((each) => each.taskId),
+      ].map((each) => [each.value, each]),
+    ).values(),
+  ];
+};
+
+const runsOf = (pattern: Pattern): SearchEvidence['runs'] =>
+  pattern.evidence.source === 'usage'
+    ? pattern.evidence.finding.examples.map((each) => ({
+        runId: each.runId,
+        taskId: each.taskId,
+      }))
+    : [];
+
 /**
- * Null when no replay can score a run on the pattern: its mode is not seen
- * in one run, or, for a correction pattern, the judge is not yet shown stable
- * on its claim. The search then compares on station success, as before.
+ * Null when the search compares on station success: a correction pattern
+ * whose judge is not yet shown stable on its claim, or a usage pattern whose
+ * signal it cannot read. A pattern no replay can show, by its mode or by a
+ * search that found it hits runs at random, is proposed for a canary.
  */
 export const searchEvidenceOf = (pattern: Pattern): SearchEvidence | null => {
   const { evidence } = pattern;
-  const defined = patternSignalOf(pattern);
 
+  if (evidence.source !== 'usage') {
+    return null;
+  }
+
+  const defined = patternSignalOf(pattern);
+  const rule = FAILURE_MODES[evidence.finding.detector];
+  const tasks = tasksOf(pattern);
+  const forCanary = pattern.searchEnd?.waitsFor === 'canary';
+
+  if (rule.gate === 'no') {
+    return {
+      code: JSON.stringify({ mode: evidence.finding.detector }),
+      shows: pattern.summary,
+      gate: 'no',
+      proof: 'canary',
+      tasks,
+      runs: runsOf(pattern),
+    };
+  }
   if (
-    evidence.source !== 'usage' ||
     !defined.observable ||
-    defined.gate === 'judge-stable'
+    defined.gate === 'judge-stable' ||
+    tasks.length === 0
   ) {
     return null;
   }
 
-  const { finding } = evidence;
-  const tasks = new Map(
-    [
-      ...finding.namedTasks.map((each) => each.taskId),
-      ...finding.examples.map((each) => each.taskId),
-    ].map((each) => [each.value, each]),
-  );
-
-  return tasks.size === 0
-    ? null
-    : {
-        code: signalCodeOf(defined.signal),
-        shows: defined.shows,
-        gate: defined.gate,
-        tasks: [...tasks.values()],
-        runs: finding.examples.map((each) => ({
-          runId: each.runId,
-          taskId: each.taskId,
-        })),
-      };
+  return {
+    code: signalCodeOf(defined.signal),
+    shows: defined.shows,
+    gate: defined.gate,
+    proof: forCanary ? 'canary' : 'replay',
+    tasks,
+    runs: runsOf(pattern),
+  };
 };

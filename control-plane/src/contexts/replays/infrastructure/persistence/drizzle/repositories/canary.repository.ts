@@ -38,9 +38,7 @@ const RUNNING_AT_STATION = 'canary_running_station_idx';
 type CanaryRow = typeof canary.$inferSelect;
 
 const approvalOf = (row: CanaryApprovalRow): CanaryApproval =>
-  row.by === 'person'
-    ? { by: 'person', userId: UserId.of(row.userId) }
-    : { by: 'review', login: row.login };
+  row.by === 'person' ? { by: 'person', userId: UserId.of(row.userId) } : row;
 
 const approvalRow = (approval: CanaryApproval): CanaryApprovalRow =>
   approval.by === 'person'

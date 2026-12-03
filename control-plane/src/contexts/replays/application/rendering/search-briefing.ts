@@ -37,7 +37,11 @@ interface PatternEvidence {
   readonly reproduction: string | null;
   // The pattern's runs on tasks the proposers may see; runs of held-out tasks are left out.
   readonly runs: readonly string[];
+  // No replay can show it: the search proposes one change for a canary on live tasks.
+  readonly provesOnCanary: boolean;
 }
+
+const CANARY_AIM = `## What counts as better\n\nThis search was asked to fix one pattern of the station that no replay can show, so a canary on the station's live tasks proves the fix, not these replays. Propose the one change that removes the pattern's cause. Spotlight replays it only on the station's other tasks, to bound how much success it could cost there; a change that loses badly there is out.`;
 
 const AIMS: Readonly<Record<SearchObjective, string>> = {
   success: `## What counts as better\n\nA candidate is better when it succeeds on more tasks. Where two succeed as often, the cheaper one per run is better.`,
@@ -135,7 +139,7 @@ export const SearchBriefing = {
     return [
       '# Searching for a better station',
       `You are iteration ${facts.iteration} of ${facts.iterations} of a search for a better config of the ${facts.stationName} station (\`${key}\`) on the \`${line}\` line. Spotlight replays each candidate you propose on the station's own past tasks and scores it with the station's own checks and judge. Work from what those replays actually did, not from guesses.`,
-      AIMS[facts.objective],
+      facts.pattern?.provesOnCanary ? CANARY_AIM : AIMS[facts.objective],
       ...patternOf(facts.pattern),
       ...askedOf(facts.asks),
       ...lessonsOf(facts.lessons),

@@ -104,7 +104,11 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
         hypothesis: textOf(command.hypothesis),
         seed,
         proposed: validated,
-        askedAbout: seen.asks.map((each) => each.hypothesis.value),
+        // A pattern no replay can show, such as a skill never used, is fixed by removing what it names.
+        askedAbout:
+          seen.aim?.gate === 'no'
+            ? []
+            : seen.asks.map((each) => each.hypothesis.value),
       });
 
       if (!proposal.ok || !validated.ok) {

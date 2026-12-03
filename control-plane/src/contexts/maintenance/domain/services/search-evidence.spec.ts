@@ -80,7 +80,54 @@ describe('what a station search compares on for a pattern', () => {
     });
   });
 
-  it('gives none for a pattern found on no named task, a mode no replay shows, or corrections', () => {
+  it('proposes a pattern of a mode no replay shows for a canary, with its tasks to leave out of the control tasks', () => {
+    expect(
+      searchEvidenceOf(
+        found({
+          detector: 'unused-skill',
+          subject: 'release-notes',
+          summary: 'Implementation never loads the skill release-notes',
+          examples: [],
+          runs: 30,
+          tasks: 2,
+        }),
+      ),
+    ).toEqual({
+      code: JSON.stringify({ mode: 'unused-skill' }),
+      shows: 'Implementation never loads the skill release-notes',
+      gate: 'no',
+      proof: 'canary',
+      tasks: [TaskId.of('task_a'), TaskId.of('task_b')],
+      runs: [],
+    });
+  });
+
+  it('proposes a pattern for a canary once a search found that it hits runs at random, and by replay before', () => {
+    const asked = found().claimedForSearch(NOW);
+    const ended = asked
+      .filedToSearch(NOW, NOW)
+      .searchEnded(
+        'A replay cannot prove a fix for this pattern.',
+        NOW,
+        'canary',
+      );
+
+    expect(searchEvidenceOf(found())?.proof).toBe('replay');
+    expect(searchEvidenceOf(ended)).toMatchObject({
+      gate: 'yes',
+      proof: 'canary',
+    });
+    expect(ended.searchesAutomatically(NOW)).toBe(true);
+    expect(
+      found()
+        .claimedForSearch(NOW)
+        .filedToSearch(NOW, NOW)
+        .searchEnded('No candidate did better.', NOW)
+        .searchesAutomatically(NOW),
+    ).toBe(false);
+  });
+
+  it('gives none for a pattern found on no named task, or corrections', () => {
     expect(
       searchEvidenceOf(found({ examples: [], namedTasks: [] })),
     ).toBeNull();

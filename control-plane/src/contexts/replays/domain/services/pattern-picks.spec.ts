@@ -2,7 +2,10 @@ import {
   catastropheBoundOf,
   controlSizingOf,
 } from '@replays/domain/services/catastrophe-bound';
-import { patternPickOf } from '@replays/domain/services/pattern-picks';
+import {
+  canaryPickOf,
+  patternPickOf,
+} from '@replays/domain/services/pattern-picks';
 import type { PatternDrop } from '@replays/domain/services/pattern-recurrence';
 import {
   NO_CONSTRAINTS,
@@ -191,5 +194,82 @@ describe('picking a candidate for a pattern', () => {
         NO_CONSTRAINTS,
       ),
     ).toEqual({ outcome: 'declined', reason: 'inconclusive', compared: 0 });
+  });
+});
+
+describe('picking a change to propose for a canary', () => {
+  it('picks the candidate that succeeded most, even on a bound too few control tasks could power', () => {
+    expect(
+      canaryPickOf(
+        scoresOf(
+          heldOut('less', { heldOutScore: 0.6 }),
+          heldOut('more', { heldOutScore: 0.8 }),
+        ),
+        null,
+        {
+          ...gated(
+            {
+              candidateId: CandidateId.of('less'),
+              pattern: null,
+              control: held(2),
+            },
+            {
+              candidateId: CandidateId.of('more'),
+              pattern: null,
+              control: held(2),
+            },
+          ),
+          requiresPower: true,
+        },
+      ),
+    ).toEqual({ outcome: 'picked', candidateId: CandidateId.of('more') });
+  });
+
+  it('declines a change that loses badly on the control tasks, or may hide the failure', () => {
+    const broken = catastropheBoundOf(
+      Array.from({ length: 10 }, (_, at) => ({
+        candidate: at < 5 ? 0 : 1,
+        baseline: 1,
+      })),
+      SIZING,
+    );
+
+    expect(
+      canaryPickOf(
+        scoresOf(heldOut('fix')),
+        null,
+        gated({
+          candidateId: CandidateId.of('fix'),
+          pattern: null,
+          control: broken,
+        }),
+      ),
+    ).toEqual({ outcome: 'declined', reason: 'catastrophic-loss' });
+    expect(
+      canaryPickOf(scoresOf(heldOut('fix')), null, {
+        ...gated({
+          candidateId: CandidateId.of('fix'),
+          pattern: null,
+          control: held(),
+        }),
+        hiding: [
+          {
+            candidateId: CandidateId.of('fix'),
+            findings: [
+              {
+                kind: 'removed-pattern-tool',
+                verdict: 'needs-a-person',
+                field: 'tools',
+                quote: 'release-notes',
+              },
+            ],
+          },
+        ],
+      }),
+    ).toEqual({ outcome: 'declined', reason: 'needs-a-person' });
+    expect(canaryPickOf(scoresOf(), null, NO_CONSTRAINTS)).toEqual({
+      outcome: 'declined',
+      reason: 'no-candidate',
+    });
   });
 });
