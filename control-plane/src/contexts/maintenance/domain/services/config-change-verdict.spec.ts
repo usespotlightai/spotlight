@@ -47,6 +47,7 @@ describe('the before/after verdict on a merged config change (B2)', () => {
       pValue: 0.25,
     });
     expect(verdictOf([0, 100], [0, 100]).kind).toBe('inconclusive');
+    expect(verdictOf([1, 100], [1, 100]).kind).toBe('inconclusive');
     expect(verdictOf([3, 0], [0, 100]).kind).toBe('inconclusive');
   });
 

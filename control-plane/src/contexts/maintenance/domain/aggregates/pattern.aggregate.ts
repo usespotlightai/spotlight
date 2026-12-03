@@ -141,7 +141,7 @@ export interface PatternFixRevert {
   readonly fix: PullRequestUrl | null;
 }
 
-// The config change a station search proposed for it merged: by which pull request, when, and Spotlight's before/after verdict once the window after the merge passed. Kept until the pattern is filed again or the change is undone, so the verdict outlives a reopen.
+// The config change a station search proposed for it merged: by which pull request, when, and Spotlight's before/after verdict once the window after the merge passed. Kept until the pattern goes to another search or the change is undone, so the verdict outlives a reopen and a fix by other means.
 export interface PatternSearchFix {
   readonly pullRequest: PullRequestUrl;
   readonly mergedAt: Date;
@@ -1357,18 +1357,18 @@ export class Pattern extends EventRecorder {
     );
   }
 
-  // A search fixes nothing until its config change merges, so the pattern is fixing since then.
+  // A search fixes nothing until its config change merges, so the pattern is fixing since then. Only a new search replaces the merged change of the last one, whose verdict is still due.
   private settledFiled(route: PatternRoute, now: Date): Pattern {
     const history = { ...this.s.history, filed: this.s.history.filed + 1 };
     const filed = this.with(
       route.kind === 'task'
-        ? { state: 'filed', route, history, searchFix: null }
+        ? { state: 'filed', route, history }
         : {
             state: 'fixing',
             route,
             fixingSince: route.kind === 'search' ? null : now,
             history,
-            searchFix: null,
+            ...(route.kind === 'search' ? { searchFix: null } : {}),
           },
     );
     filed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed'));
@@ -1398,7 +1398,6 @@ export class Pattern extends EventRecorder {
             unappliedParts: null,
           }
         : null,
-      searchFix: null,
       history: {
         ...history,
         filed: history.filed + 1,

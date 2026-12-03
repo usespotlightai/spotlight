@@ -8,6 +8,9 @@ export const CHANGE_FOLLOWED_FOR_MS = 90 * DAY_MS;
 
 const SIGNIFICANT = 0.05;
 
+// Fewer recurrences than this in both windows together say nothing about a change that did nothing.
+const NO_EFFECT_FROM = 5;
+
 export const CHANGE_VERDICT_KINDS = [
   'helped',
   'no-effect',
@@ -68,7 +71,7 @@ const binomialAtMost = (k: number, n: number, p: number): number => {
 /**
  * Compares the recurrence rates per run before and after a merged change with the conditional (binomial) test for two Poisson rates: given all recurrences, those after the merge follow Binomial(n, share of runs after) when the change did nothing.
  * - helped: significantly fewer after; worse: significantly more.
- * - no-effect: the rate after is no lower than before.
+ * - no-effect: the rate after is no lower than before, over enough recurrences to tell.
  * - inconclusive: lower but not significantly, or no runs or recurrences to compare.
  */
 export const changeVerdictOf = (
@@ -116,7 +119,8 @@ export const changeVerdictOf = (
     return verdict('worse', 'medium', more);
   }
 
-  return after.count / after.runs >= before.count / before.runs
+  return n >= NO_EFFECT_FROM &&
+    after.count / after.runs >= before.count / before.runs
     ? verdict('no-effect', 'medium', more)
     : verdict('inconclusive', 'low', fewer);
 };

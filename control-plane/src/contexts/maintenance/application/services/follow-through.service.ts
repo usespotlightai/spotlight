@@ -198,13 +198,10 @@ export class FollowThrough implements PendingJobsPort {
     }
 
     // A merged config change can be undone after its pattern resolved.
-    for (const pattern of await this.patterns.followingSearches(
+    for (const pattern of await this.patterns.resolvedBySearch(
       this.followedSince(),
     )) {
-      const next =
-        pattern.state === 'resolved'
-          ? await this.searchFollowed(pattern)
-          : pattern;
+      const next = await this.searchFollowed(pattern);
 
       if (next !== pattern) {
         await this.savedUnlessChanged(next);

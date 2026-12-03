@@ -6,6 +6,7 @@ import type {
   HostPullRequestKey,
 } from '@replays/domain/repositories/config-pull-request.repository';
 import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -91,23 +92,30 @@ export class FollowConfigPullRequests {
       await this.check(each.id);
     }
 
-    for (const each of await this.pullRequests.mergedOnLine(
+    const merged = await this.pullRequests.mergedOnLine(
       lineId,
       new Date(this.clock.now().getTime() - REVERT_WATCHED_FOR_MS),
-    )) {
-      await this.transaction.inTransaction(async () => {
-        const pullRequest = await this.pullRequests.find(each.id);
+    );
+    const live = new Map<string, StationFingerprint | null>();
 
-        if (!pullRequest) {
-          return;
-        }
+    for (const pullRequest of merged) {
+      const { stationId } = pullRequest.station;
 
-        const next = await this.liveSeen(pullRequest);
+      if (!live.has(stationId.value)) {
+        live.set(
+          stationId.value,
+          (await this.configs.live(lineId, stationId))?.fingerprint ?? null,
+        );
+      }
 
-        if (next !== pullRequest) {
-          await this.pullRequests.save(next);
-        }
-      });
+      const next = pullRequest.liveSeen(
+        live.get(stationId.value) ?? null,
+        this.clock.now(),
+      );
+
+      if (next !== pullRequest) {
+        await this.pullRequests.save(next);
+      }
     }
   }
 

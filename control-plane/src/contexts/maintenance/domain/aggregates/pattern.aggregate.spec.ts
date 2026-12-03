@@ -2893,7 +2893,7 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     expect(resolved.fixReverted(UNDONE, at(2)).state).toBe('surfaced');
   });
 
-  it('keeps one before/after verdict on its change, across a reopen, until it is filed again', () => {
+  it('keeps one before/after verdict on its change, across a reopen and a hand fix, until it goes to another search', () => {
     const verdict = {
       kind: 'helped',
       confidence: 'medium',
@@ -2912,6 +2912,9 @@ describe('a pattern following the config pull request of its search (B2)', () =>
 
     expect(reopened.searchFix?.verdict).toEqual(verdict);
     expect(reopened.filed({ kind: 'search' }, at(33)).searchFix).toBeNull();
+    expect(
+      reopened.fixedInConfig(UserId.of('user_1'), null, at(33)).searchFix,
+    ).toEqual(judged.searchFix);
     expect(Pattern.rehydrate(fieldsOf(judged)).searchFix).toEqual(
       judged.searchFix,
     );

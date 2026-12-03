@@ -66,6 +66,7 @@ describe('following maintenance through', () => {
     const following = new FollowThrough(
       partial<PatternRepository>({
         followingSearches: async () => [],
+        resolvedBySearch: async () => [],
         awaitingChangeVerdict: async () => [],
         fixing: async () => [changed, quiet],
         filedToTasks: async () => [],
@@ -110,10 +111,9 @@ describe('following maintenance through', () => {
         fixing: async () => [...patterns],
         filedToTasks: async () => [],
         awaitingChangeVerdict: async () => [],
+        resolvedBySearch: async () => [],
         followingSearches: async (_since, workspaceId) =>
-          patterns.filter(
-            (each) => !workspaceId || each.workspaceId.equals(workspaceId),
-          ),
+          patterns.filter((each) => each.workspaceId.equals(workspaceId)),
         save: async (pattern) => {
           saved.push(pattern);
         },
@@ -365,6 +365,7 @@ describe('following maintenance through', () => {
       const following = new FollowThrough(
         partial<PatternRepository>({
           followingSearches: async () => [],
+          resolvedBySearch: async () => [],
           awaitingChangeVerdict: async () => [],
           fixing: async () => [...patterns],
           filedToTasks: async () => [],
@@ -487,6 +488,7 @@ describe('following maintenance through', () => {
     new FollowThrough(
       partial<PatternRepository>({
         followingSearches: async () => [],
+        resolvedBySearch: async () => [],
         awaitingChangeVerdict: async () => [],
         fixing: async () => [fixing],
         filedToTasks: async () => [],
@@ -599,6 +601,7 @@ describe('following maintenance through', () => {
     const following = new FollowThrough(
       partial<PatternRepository>({
         followingSearches: async () => [],
+        resolvedBySearch: async () => [],
         awaitingChangeVerdict: async () => [],
         fixing: async () => [],
         filedToTasks: async () => [filed],
@@ -659,6 +662,7 @@ describe('following maintenance through', () => {
     const following = new FollowThrough(
       partial<PatternRepository>({
         followingSearches: async () => [],
+        resolvedBySearch: async () => [],
         awaitingChangeVerdict: async () => [],
         fixing: async () => [marked],
         filedToTasks: async () => [],
@@ -766,6 +770,7 @@ describe('following maintenance through', () => {
     const following = new FollowThrough(
       partial<PatternRepository>({
         followingSearches: async () => [],
+        resolvedBySearch: async () => [],
         awaitingChangeVerdict: async () => [],
         fixing: async () => [aFixingPattern('pattern_quiet', FIXED_AT)],
         filedToTasks: async () => [broken, stuck],
@@ -832,6 +837,7 @@ describe('following maintenance through', () => {
     const following = new FollowThrough(
       partial<PatternRepository>({
         followingSearches: async () => [],
+        resolvedBySearch: async () => [],
         awaitingChangeVerdict: async () => [],
         fixing: async () => [],
         filedToTasks: async () => [],
@@ -878,6 +884,7 @@ describe('following maintenance through', () => {
     const following = new FollowThrough(
       partial<PatternRepository>({
         followingSearches: async () => [],
+        resolvedBySearch: async () => [],
         awaitingChangeVerdict: async () => [],
         fixing: async () => {
           throw new Error('the patterns could not be read');
@@ -940,6 +947,8 @@ describe('following maintenance through', () => {
             input.patterns.filter((each) => each.state === 'fixing'),
           filedToTasks: async () => [],
           followingSearches: async () => [...input.patterns],
+          resolvedBySearch: async () =>
+            input.patterns.filter((each) => each.state === 'resolved'),
           awaitingChangeVerdict: async () =>
             input.patterns.filter((each) => each.searchFix !== null),
           save: async (pattern) => {

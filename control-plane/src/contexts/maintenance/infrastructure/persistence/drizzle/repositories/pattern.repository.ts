@@ -470,11 +470,11 @@ export class DrizzlePatternRepository implements PatternRepository {
 
   followingSearches(
     mergedSince: Date,
-    workspaceId?: WorkspaceId,
+    workspaceId: WorkspaceId,
   ): Promise<Pattern[]> {
     return this.where(
       and(
-        workspaceId ? eq(pattern.workspaceId, workspaceId.value) : undefined,
+        eq(pattern.workspaceId, workspaceId.value),
         eq(pattern.routeKind, 'search'),
         or(
           eq(pattern.state, 'fixing'),
@@ -483,6 +483,16 @@ export class DrizzlePatternRepository implements PatternRepository {
             gte(pattern.searchFixMergedAt, mergedSince),
           ),
         ),
+      ),
+    );
+  }
+
+  resolvedBySearch(mergedSince: Date): Promise<Pattern[]> {
+    return this.where(
+      and(
+        eq(pattern.state, 'resolved'),
+        eq(pattern.routeKind, 'search'),
+        gte(pattern.searchFixMergedAt, mergedSince),
       ),
     );
   }

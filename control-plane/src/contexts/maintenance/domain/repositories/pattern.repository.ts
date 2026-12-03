@@ -25,8 +25,10 @@ export interface PatternRepository {
   // Patterns filed to a station search that still follow it: fixing, or resolved once its config change merged since mergedSince, of one workspace or of all.
   followingSearches(
     mergedSince: Date,
-    workspaceId?: WorkspaceId,
+    workspaceId: WorkspaceId,
   ): Promise<Pattern[]>;
+  // Resolved patterns whose search's config change merged since mergedSince.
+  resolvedBySearch(mergedSince: Date): Promise<Pattern[]>;
   // Patterns whose search's config change merged and has no before/after verdict yet.
   awaitingChangeVerdict(): Promise<Pattern[]>;
   add(pattern: Pattern): Promise<void>;
