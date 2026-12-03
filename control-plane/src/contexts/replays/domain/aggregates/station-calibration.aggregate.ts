@@ -170,7 +170,14 @@ const fitsFigures = (rule: PassRule, figures: CalibrationFigures) =>
   (rule.passThreshold === null) === (rule.succeededAtThreshold === null);
 
 const samePassRule = (one: PassRule | null, other: PassRule | null) =>
-  JSON.stringify(one) === JSON.stringify(other);
+  one === null || other === null
+    ? one === other
+    : one.claims === other.claims &&
+      one.matchedRuns === other.matchedRuns &&
+      one.passThreshold === other.passThreshold &&
+      one.succeededAtThreshold === other.succeededAtThreshold &&
+      one.claimsMet.length === other.claimsMet.length &&
+      one.claimsMet.every((met, at) => met === other.claimsMet[at]);
 
 const sameFigures = (one: CalibrationFigures, other: CalibrationFigures) =>
   one.runs === other.runs &&

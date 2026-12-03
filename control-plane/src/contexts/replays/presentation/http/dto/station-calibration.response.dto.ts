@@ -42,7 +42,8 @@ export class CalibrationPassRuleResponseDto {
   @ApiProperty({
     nullable: true,
     type: Number,
-    description: 'Of all scored runs, those that would succeed at it',
+    description:
+      'Of all scored runs, those that would succeed at it. The threshold comes from these same runs, so at least 85% of the matched ones pass by construction: the next seed scored under it is what tests it',
   })
   readonly succeededAtThreshold: number | null;
 

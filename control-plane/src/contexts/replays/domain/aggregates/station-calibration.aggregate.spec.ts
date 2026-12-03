@@ -70,6 +70,42 @@ describe('StationCalibration', () => {
     ).toBe(calibration);
   });
 
+  it('changes nothing when its own replay reads the same pass rule, whatever order its fields were stored in', () => {
+    const kept = calibration.remeasured(
+      {
+        replayId: ReplayId.of('replay_1'),
+        figures: figures(12),
+        passRule: {
+          claims: 2,
+          matchedRuns: 20,
+          claimsMet: [20, 18],
+          passThreshold: 0.5,
+          succeededAtThreshold: 22,
+        },
+        at: later(1),
+      },
+      STANDARD,
+    );
+
+    expect(
+      kept.remeasured(
+        {
+          replayId: ReplayId.of('replay_1'),
+          figures: figures(12),
+          passRule: {
+            succeededAtThreshold: 22,
+            passThreshold: 0.5,
+            claimsMet: [20, 18],
+            matchedRuns: 20,
+            claims: 2,
+          },
+          at: later(2),
+        },
+        STANDARD,
+      ),
+    ).toBe(kept);
+  });
+
   it('changes nothing when its own replay reads the same', () => {
     expect(
       calibration.remeasured(
