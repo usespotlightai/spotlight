@@ -29,6 +29,7 @@ import {
   stationOfDispatch,
   taskOfDispatch,
 } from '@work/domain/value-objects/dispatch-subject';
+import type { DispatchVariant } from '@work/domain/value-objects/dispatch-variant';
 import type { StationConfig } from '@work/domain/value-objects/station-config.vo';
 
 export type DispatchStage = StateOf<
@@ -49,6 +50,7 @@ interface DispatchState {
   readonly briefing: string | null;
   readonly briefedMemories: BriefedMemories;
   readonly configuredAs: StationConfig | null;
+  readonly variant: DispatchVariant | null;
   readonly repositories: readonly Repository[];
   readonly toolsOnMarks: readonly Tool[];
   readonly orderedAt: Date;
@@ -63,6 +65,7 @@ type Ordering = Pick<
   DispatchState,
   'id' | 'workspaceId' | 'teamId' | 'subject' | 'configuredAs'
 > & {
+  readonly variant?: DispatchVariant | null;
   readonly briefedTask?: BriefedTask | null;
   readonly briefing?: string | null;
   readonly briefedMemories?: BriefedMemories;
@@ -109,6 +112,10 @@ const problemOf = (state: DispatchState): string | null => {
     )
   ) {
     return 'records a tool enabled on its task’s marks twice, or one its station config lists';
+  }
+
+  if (state.variant && (state.subject.kind !== 'task' || !state.configuredAs)) {
+    return 'runs a station variant without a task or a station config';
   }
 
   if (state.subject.kind === 'trial' && !state.configuredAs) {
@@ -207,6 +214,7 @@ export class Dispatch extends EventRecorder {
       briefing: input.briefing ?? null,
       briefedMemories: input.briefedMemories ?? BriefedMemories.none(),
       configuredAs: input.configuredAs,
+      variant: input.variant ?? null,
       repositories: [...(input.repositories ?? [])],
       toolsOnMarks: input.toolsOnMarks ?? [],
       orderedAt: input.now,
@@ -281,6 +289,10 @@ export class Dispatch extends EventRecorder {
 
   get configuredAs(): StationConfig | null {
     return this.state.configuredAs;
+  }
+
+  get variant(): DispatchVariant | null {
+    return this.state.variant;
   }
 
   // The repositories its task's run checks out, each by its full owner/name.

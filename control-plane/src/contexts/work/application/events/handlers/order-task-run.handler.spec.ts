@@ -15,6 +15,10 @@ import { OrderTaskRun } from '@work/application/events/handlers/order-task-run.h
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { DispatchTask } from '@work/application/services/dispatch-task.service';
 import type { OrderedRun } from '@work/application/services/ordered-run';
+import type {
+  VariantLines,
+  VariedLine,
+} from '@work/application/services/variant-lines.service';
 import type { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
@@ -25,6 +29,7 @@ import {
   lineMapOf,
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
+import { StationConfig } from '@work/domain/value-objects/station-config.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { describe, expect, it, vi } from 'vitest';
@@ -122,11 +127,12 @@ const ordering = (
     task?: Task;
     existing?: Dispatch | null;
     ordered?: OrderedRun | null;
+    varied?: VariedLine;
   } = {},
 ) => {
   const task = over.task ?? Task.rehydrate({ ...added(), currentRunId: RUN });
   const added_ = vi.fn<(dispatch: Dispatch) => Promise<void>>(async () => {});
-  const order = vi.fn(async () =>
+  const order = vi.fn(async (_input: { readonly line: unknown }) =>
     over.ordered === undefined ? ORDERED : over.ordered,
   );
   const handler = new OrderTaskRun(
@@ -141,6 +147,9 @@ const ordering = (
     } satisfies DispatchRepository,
     partial<DispatchTask>({ ordered: order }),
     { now: () => NOW, sleep: async () => {} },
+    partial<VariantLines>({
+      forTask: async (_task, line) => over.varied ?? { line, variant: null },
+    }),
   );
 
   return { handler, task, added: added_, order };
@@ -190,6 +199,49 @@ describe('OrderTaskRun', () => {
     await handler.on(handed(task));
 
     expect(added.mock.calls[0]?.[0]?.repositories).toEqual([API]);
+  });
+
+  it('orders the run against the line its station variant gives the task, and records the arm', async () => {
+    const VARIED = delivery('ws_1', 'station_1');
+    const config = StationConfig.rehydrate(
+      {
+        prompt: null,
+        harness: 'dev',
+        model: null,
+        effort: null,
+        profile: null,
+        image: null,
+        repositories: [],
+        skills: [],
+        tools: [],
+        decisions: false,
+        memories: false,
+      },
+      'c'.repeat(64),
+    );
+    const { handler, task, added, order } = ordering({
+      ordered: { ...ORDERED, configuredAs: config },
+      varied: { line: VARIED, variant: { id: 'canary_1', arm: 'variant' } },
+    });
+
+    await handler.on(handed(task));
+
+    expect(order.mock.calls[0]?.[0]).toMatchObject({ line: VARIED });
+    expect(added.mock.calls[0]?.[0]?.variant).toEqual({
+      id: 'canary_1',
+      arm: 'variant',
+    });
+  });
+
+  it('records no variant arm for a run its station could not order', async () => {
+    const { handler, task, added } = ordering({
+      ordered: null,
+      varied: { line: delivery(), variant: { id: 'canary_1', arm: 'live' } },
+    });
+
+    await handler.on(handed(task));
+
+    expect(added.mock.calls[0]?.[0]?.variant).toBeNull();
   });
 
   it('orders nothing twice', async () => {

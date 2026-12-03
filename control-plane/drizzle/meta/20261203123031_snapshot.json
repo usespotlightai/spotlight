@@ -1,5 +1,5 @@
 {
-  "id": "06bc966d-6901-4fd1-9150-227617149eb6",
+  "id": "7e729302-170d-48a2-bcdb-6f3a59b1dc6c",
   "prevId": "a4a4b01c-aa3b-48c1-ab64-8af5a4a420c4",
   "version": "7",
   "dialect": "postgresql",
@@ -10554,6 +10554,79 @@
       },
       "isRLSEnabled": false
     },
+    "public.station_variant": {
+      "name": "station_variant",
+      "schema": "",
+      "columns": {
+        "station_id": {
+          "name": "station_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line_id": {
+          "name": "line_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "block": {
+          "name": "block",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "share": {
+          "name": "share",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "opened_at": {
+          "name": "opened_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "station_variant_share_check": {
+          "name": "station_variant_share_check",
+          "value": "\"station_variant\".\"share\" >= 0.2 and \"station_variant\".\"share\" <= 0.5"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.correction": {
       "name": "correction",
       "schema": "",
@@ -11078,13 +11151,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "search_end_for_canary": {
-          "name": "search_end_for_canary",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "search_refused_at": {
           "name": "search_refused_at",
           "type": "timestamp (3) with time zone",
@@ -11337,7 +11403,7 @@
         },
         "pattern_search_end_while_surfaced": {
           "name": "pattern_search_end_while_surfaced",
-          "value": "(\"pattern\".\"search_ended_at\" is null) = (\"pattern\".\"search_end_reason\" is null) and (\"pattern\".\"search_ended_at\" is null or \"pattern\".\"state\" = 'surfaced') and (not \"pattern\".\"search_end_for_canary\" or \"pattern\".\"search_ended_at\" is not null)"
+          "value": "(\"pattern\".\"search_ended_at\" is null) = (\"pattern\".\"search_end_reason\" is null) and (\"pattern\".\"search_ended_at\" is null or \"pattern\".\"state\" = 'surfaced')"
         },
         "pattern_search_refusal_while_surfaced": {
           "name": "pattern_search_refusal_while_surfaced",
@@ -15343,12 +15409,6 @@
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
-        },
-        "aim": {
-          "name": "aim",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "split": {
           "name": "split",
@@ -20780,6 +20840,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "variant_id": {
+          "name": "variant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "variant_arm": {
+          "name": "variant_arm",
+          "type": "dispatch_variant_arm",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
         "repositories": {
           "name": "repositories",
           "type": "jsonb",
@@ -20948,6 +21021,22 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "dispatch_variant_idx": {
+          "name": "dispatch_variant_idx",
+          "columns": [
+            {
+              "expression": "variant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"dispatch\".\"variant_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -20955,6 +21044,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "dispatch_variant_check": {
+          "name": "dispatch_variant_check",
+          "value": "(\"dispatch\".\"variant_id\" is null) = (\"dispatch\".\"variant_arm\" is null) and (\"dispatch\".\"variant_id\" is null or (\"dispatch\".\"kind\" = 'task' and \"dispatch\".\"station_fingerprint\" is not null))"
+        },
         "dispatch_station_config_check": {
           "name": "dispatch_station_config_check",
           "value": "(\"dispatch\".\"station_config\" is null) = (\"dispatch\".\"station_fingerprint\" is null)"
@@ -24146,8 +24239,7 @@
       "schema": "public",
       "values": [
         "success",
-        "cost",
-        "pattern"
+        "cost"
       ]
     },
     "public.replay_search_reflection_result": {
@@ -24184,7 +24276,6 @@
         "seed-failed",
         "seed-unjudged",
         "replay-uncalibrated",
-        "not-replay-provable",
         "requested"
       ]
     },
@@ -24417,6 +24508,14 @@
         "no-order",
         "order-refused",
         "withdrawn"
+      ]
+    },
+    "public.dispatch_variant_arm": {
+      "name": "dispatch_variant_arm",
+      "schema": "public",
+      "values": [
+        "live",
+        "variant"
       ]
     },
     "public.inbox_request_form": {
