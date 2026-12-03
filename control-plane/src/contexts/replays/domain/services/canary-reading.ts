@@ -215,7 +215,7 @@ const decisionOf = (
   live: ArmTally,
   variant: ArmTally,
   guards: readonly GuardReading[],
-  wanted: number,
+  wanted: readonly CanaryGuard[],
   extraCostAtLeast: number,
   terms: CanaryTerms,
 ): CanaryDecision => {
@@ -238,7 +238,7 @@ const decisionOf = (
     return { kind: 'fail', on: worse.guard };
   }
 
-  return guards.length === wanted &&
+  return wanted.every((guard) => guards.some((each) => each.guard === guard)) &&
     guards.every((each) => each.upper < terms.margin)
     ? { kind: 'pass' }
     : { kind: 'continue' };
@@ -275,11 +275,12 @@ export const canaryReadingOf = (
     patternFrom: guards.some((each) => each.guard === 'pattern')
       ? patternFrom
       : null,
+    // The pattern guard decides only once both arms have runs it could read; the other guards always do.
     decision: decisionOf(
       live,
       variant,
       guards,
-      read.length,
+      read.filter((guard) => guard !== 'pattern'),
       extraCostAtLeast,
       terms,
     ),

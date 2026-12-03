@@ -3007,7 +3007,7 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     ).toBe(false);
   });
 
-  it('records a canary of its search’s pull request as helped or hurt at high confidence, once per pull request, until it goes to another search', () => {
+  it('records the newest canary of its search’s pull request as helped or hurt at high confidence, until it goes to another search', () => {
     const passed = searching().canaryConcluded({
       pullRequest: CONFIG_CHANGE,
       passed: true,
@@ -3024,9 +3024,16 @@ describe('a pattern following the config pull request of its search (B2)', () =>
       passed.canaryConcluded({
         pullRequest: CONFIG_CHANGE,
         passed: false,
-        at: at(6),
+        at: at(4),
       }),
     ).toBe(passed);
+    expect(
+      passed.canaryConcluded({
+        pullRequest: CONFIG_CHANGE,
+        passed: false,
+        at: at(6),
+      }).canaryVerdict,
+    ).toMatchObject({ kind: 'hurt', at: at(6) });
     expect(
       searching().canaryConcluded({
         pullRequest: CONFIG_CHANGE,

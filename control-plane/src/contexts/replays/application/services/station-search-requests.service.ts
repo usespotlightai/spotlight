@@ -101,7 +101,8 @@ export class StationSearchRequests implements StationSearchRequestsPort {
   ): Promise<StationSearchPullRequest> {
     const concluded = pullRequest
       ? (await this.canaries.ofPullRequest(pullRequest.id)).find(
-          (each) => each.current === 'passed' || each.current === 'failed',
+          (each) =>
+            each.end?.because === 'no-worse' || each.end?.because === 'worse',
         )
       : undefined;
 

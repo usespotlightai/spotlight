@@ -60,8 +60,12 @@ export class SearchSchedules {
   reverted(event: ConfigPullRequestReverted): Promise<void> {
     return this.transaction.inTransaction(async () => {
       const schedule = await this.schedules.locked(event.stationId);
+      const live = schedule
+        ? await this.configs.live(schedule.station.lineId, event.stationId)
+        : null;
 
-      if (schedule) {
+      // A revert after the live config moved on rejects nothing against the config now live.
+      if (schedule && live?.fingerprint.equals(event.basedOn) === true) {
         await this.schedules.save(
           schedule.configRejected(event.proposing, event.basedOn, event.at),
         );

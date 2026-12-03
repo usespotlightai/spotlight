@@ -46,6 +46,7 @@ import { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-requ
 import { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
 import { ConfigPullRequestReopened } from '@replays/domain/events/config-pull-request-reopened.event';
 import { ConfigPullRequestRequested } from '@replays/domain/events/config-pull-request-requested.event';
+import { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
 import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import {
   aSearch,
@@ -1024,5 +1025,45 @@ describe('following a config pull request after it opened', () => {
       rejected: [],
       lastRejectedAt: later(50),
     });
+  });
+
+  it('rejects a reverted config against the config it went back to, and nothing once the live config moved on (C1)', async () => {
+    const reverted = new ConfigPullRequestReverted(
+      ConfigPullRequestId.of('pr_1'),
+      search.workspaceId,
+      search.teamId,
+      STATION_VIEW.stationId,
+      null,
+      later(80),
+      FINGERPRINT,
+      PROPOSED,
+    );
+    const fresh = () =>
+      memory.schedules.set(
+        STATION_VIEW.stationId.value,
+        StationSearchSchedule.create({
+          station: search.station,
+          setId: search.setId,
+          at: NOW,
+        }),
+      );
+
+    fresh();
+    liveIs(FINGERPRINT);
+    await schedules().reverted(reverted);
+
+    expect(memory.schedules.get(STATION_VIEW.stationId.value)).toMatchObject({
+      rejected: [PROPOSED],
+      rejectedAgainst: FINGERPRINT,
+      lastRejectedAt: later(80),
+    });
+
+    fresh();
+    liveIs(StationFingerprint.of('c'.repeat(64)));
+    await schedules().reverted(reverted);
+
+    expect(
+      memory.schedules.get(STATION_VIEW.stationId.value)?.rejected,
+    ).toEqual([]);
   });
 });

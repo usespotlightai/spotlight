@@ -1599,15 +1599,18 @@ export class Pattern extends EventRecorder {
     return judged;
   }
 
-  // The canary of its search's config pull request passed or failed on the station's live tasks: recorded once per pull request, while the pattern still follows that search.
+  // The canary of its search's config pull request passed or failed on the station's live tasks: the newest one is kept, while the pattern still follows that search.
   canaryConcluded(canary: {
     readonly pullRequest: PullRequestUrl;
     readonly passed: boolean;
     readonly at: Date;
   }): Pattern {
+    const known = this.s.canaryVerdict;
+
     if (
       this.route?.kind !== 'search' ||
-      this.s.canaryVerdict?.pullRequest.equals(canary.pullRequest) === true
+      (known?.pullRequest.equals(canary.pullRequest) === true &&
+        known.at.getTime() >= canary.at.getTime())
     ) {
       return this;
     }

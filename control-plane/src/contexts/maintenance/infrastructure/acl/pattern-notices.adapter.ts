@@ -6,6 +6,7 @@ import type {
   SearchEndNotice,
 } from '@maintenance/application/ports/pattern-notices.port';
 import type { SurfacedEvidence } from '@maintenance/domain/events/pattern-surfaced.event';
+import { CHANGE_VERDICT_WINDOW_MS } from '@maintenance/domain/services/config-change-verdict';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { UsageDetector } from '@maintenance/domain/value-objects/usage-detector';
@@ -25,6 +26,10 @@ const DETECTOR_NAMES: Readonly<Record<UsageDetector, string>> = {
   rediscovery: 'Rediscovery',
   'wasted-order': 'Wasted order',
 };
+
+const VERDICT_DAYS = Math.round(
+  CHANGE_VERDICT_WINDOW_MS / (24 * 60 * 60 * 1000),
+);
 
 const subjectOf = (patternId: PatternId): string =>
   `pattern ${patternId.value}`;
@@ -132,7 +137,7 @@ export class PatternNotices implements PatternNoticesPort {
         : null,
       headline: `The config change${number === null ? '' : ` in #${number}`} looks worse: consider reverting it`,
       points: [
-        `The pattern came back ${notice.after} in the 28 days after the merge, against ${notice.before} before it.`,
+        `The pattern came back ${notice.after} in the ${VERDICT_DAYS} days after the merge, against ${notice.before} before it.`,
         'Spotlight does not revert it by itself. If you revert it, the station will not try this config again against the same live config.',
       ],
       autoResolve: false,
