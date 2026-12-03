@@ -71,6 +71,7 @@ export const improvedOnBestBefore = (
  * its set had an accepted change the judge could compare with. Every candidate
  * would then score nothing too. A judge that failed for another reason (an
  * error, an interruption) may judge the next replay, so that does not count.
+ * A seed stopped at its ceiling counts once none of its runs ended.
  */
 const lackedAReference = (reason: EntryReason): boolean =>
   reason.code === 'unjudged' && reason.detail === 'no-reference';
@@ -85,6 +86,15 @@ export const seedJudgedNone = (
   }
 
   const seed = replays.find((each) => each.id.equals(replayId));
+
+  if (seed?.current === 'ceiling-reached') {
+    return !seed.entries.some(
+      (each) =>
+        each.ending !== null &&
+        each.ending !== 'not-run' &&
+        each.ending !== 'unreplayable',
+    );
+  }
 
   return (
     seed?.current === 'finished' &&

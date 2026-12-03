@@ -1,4 +1,12 @@
-import { Body, Get, HttpStatus, Param, Post, Res } from '@nestjs/common';
+import {
+  Body,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Res,
+} from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
   ApiBody,
@@ -21,8 +29,12 @@ import {
   IDEMPOTENCY_KEY_HEADER,
   IDEMPOTENT_REPLAY_HEADER,
 } from '@platform/http/resources/resource-headers';
-import { respondCreated } from '@platform/http/resources/resource-responses';
+import {
+  respondCreated,
+  respondUpdated,
+} from '@platform/http/resources/resource-responses';
 import { StartReplayCheckCommand } from '@replays/application/commands/start-replay-check.command';
+import { StopReplayCheckCommand } from '@replays/application/commands/stop-replay-check.command';
 import type { ReplayCheckDto } from '@replays/application/dto/replay-checks.dto';
 import type {
   ChangedDependency,
@@ -41,6 +53,7 @@ import {
   ReplayCheckResponseDto,
   StartReplayCheckRequestDto,
 } from '@replays/presentation/http/dto/replay-checks.response.dto';
+import type { ResourceUpdated } from '@shared-kernel/application/dto/resource-outcomes.dto';
 import type { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
 import type { Principal } from '@shared-kernel/domain/value-objects/principal.vo';
 
@@ -219,6 +232,42 @@ export class ReplayChecksController {
     @CurrentPrincipal() principal: Principal,
   ): Promise<ReplayCheckResponseDto> {
     return this.toResponse(teamId, checkId, principal);
+  }
+
+  @Post('replay-checks/:checkId/stop')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    operationId: 'stopReplayCheck',
+    summary:
+      'Stop a running replay check: its queued replay runs are dropped, its runs in flight are cancelled, and it ends undecided because it was stopped',
+    description:
+      'Also stops the baseline replay the check started for itself, unless another running check measures against it. Replays a check reuses from a search are not stopped; stop that search instead. A stopped check can still read failed once a baseline it shares finishes, when the runs it got regressed past the threshold.',
+  })
+  @ApiParam({ name: 'checkId', type: String })
+  @ApiOkResponse({
+    type: ReplayCheckResponseDto,
+    description: 'The check after the stop, as a read returns it',
+  })
+  @ApiProblemResponse(
+    HttpStatus.CONFLICT,
+    'The check has already ended, waits only for judging or for a baseline other running checks share, or runs only on a search’s replays',
+  )
+  @ApiProblemResponse(
+    HttpStatus.FORBIDDEN,
+    'A caller who may read the team but not plan',
+  )
+  async stop(
+    @Param('teamId') teamId: string,
+    @Param('checkId') checkId: string,
+    @CurrentActor() actor: Actor,
+  ): Promise<ReplayCheckResponseDto> {
+    return respondUpdated(
+      KIND,
+      await this.commandBus.execute<StopReplayCheckCommand, ResourceUpdated>(
+        new StopReplayCheckCommand(teamId, checkId, actor),
+      ),
+      (id) => this.toResponse(teamId, id, actor.principal),
+    );
   }
 
   private async toResponse(

@@ -7,6 +7,7 @@ import type {
   HistoryNote,
   TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
+import type { TaskRunOutputsPort } from '@work/application/ports/task-run-outputs.port';
 import type { WorkTaskLookupPort } from '@work/application/ports/work-task-lookup.port';
 import { describe, expect, it } from 'vitest';
 
@@ -29,6 +30,7 @@ const work = (note: HistoryNote) =>
     partial<TaskHistoryPort>({ note: async () => note }),
     partial<WorkTaskLookupPort>({}),
     partial<FiledTasksPort>({}),
+    partial<TaskRunOutputsPort>({}),
   );
 
 describe('Work, the notes maintenance reads as corrections', () => {

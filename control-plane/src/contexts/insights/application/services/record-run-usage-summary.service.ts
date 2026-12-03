@@ -49,6 +49,26 @@ export interface RunUsageReceived {
   };
 }
 
+export const runUsageOf = (event: RunUsageReceived): RunUsage =>
+  RunUsage.of({
+    ms: event.ms,
+    steps: event.steps,
+    errors: event.errors,
+    changedLines: event.changedLines,
+    contextTokens: event.contextTokens,
+    contextWindow: event.contextWindow,
+    contextOverflowed: event.contextOverflowed,
+    harnessCost: event.harnessCost,
+    harnessCurrency: event.harnessCurrency,
+    metered: MeteredSpend.of(event.metered),
+    tokens: {
+      input: event.inputTokens,
+      output: event.outputTokens,
+      cacheRead: event.cacheReadTokens,
+      cacheWrite: event.cacheWriteTokens,
+    },
+  });
+
 export class RecordRunUsageSummary {
   constructor(
     private readonly work: WorkPort,
@@ -66,24 +86,7 @@ export class RecordRunUsageSummary {
       return;
     }
 
-    const usage = RunUsage.of({
-      ms: event.ms,
-      steps: event.steps,
-      errors: event.errors,
-      changedLines: event.changedLines,
-      contextTokens: event.contextTokens,
-      contextWindow: event.contextWindow,
-      contextOverflowed: event.contextOverflowed,
-      harnessCost: event.harnessCost,
-      harnessCurrency: event.harnessCurrency,
-      metered: MeteredSpend.of(event.metered),
-      tokens: {
-        input: event.inputTokens,
-        output: event.outputTokens,
-        cacheRead: event.cacheReadTokens,
-        cacheWrite: event.cacheWriteTokens,
-      },
-    });
+    const usage = runUsageOf(event);
 
     const tools = RunTools.of({
       servers: event.servers.map((each) => ({

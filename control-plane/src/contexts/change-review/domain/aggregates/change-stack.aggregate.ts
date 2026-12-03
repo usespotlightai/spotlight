@@ -1,6 +1,7 @@
 import type { StackCheck } from '@change-review/domain/aggregates/stack-check.aggregate';
 import { ChangeStackBecameReady } from '@change-review/domain/events/change-stack-became-ready.event';
 import { ChangeStackCompleted } from '@change-review/domain/events/change-stack-completed.event';
+import { ChangeStackHeld } from '@change-review/domain/events/change-stack-held.event';
 import { ChangeStackRedrafted } from '@change-review/domain/events/change-stack-redrafted.event';
 import { ChangeStackRedraftingEnded } from '@change-review/domain/events/change-stack-redrafting-ended.event';
 import { TrialStackSettled } from '@change-review/domain/events/trial-stack-settled.event';
@@ -123,6 +124,22 @@ const assertRevisedOnlyWithPrevious = (stack: {
 
 const PUSHED_OUTSIDE_TASK = 'comes from a push, yet belongs to no task';
 
+const assertHeldOnlyUndrafted = (stack: {
+  readonly held: boolean;
+  readonly progress: StackProgress;
+  readonly redrafting: boolean;
+}): void => {
+  if (
+    stack.held &&
+    (stack.progress.state !== 'generating' || stack.redrafting)
+  ) {
+    throw new InconsistentStateError(
+      'change stack',
+      'is held back from drafting, yet is already drafted',
+    );
+  }
+};
+
 const pushedOutsideTask = (
   origin: StackOrigin,
   owner: { readonly taskId: TaskId | null },
@@ -204,6 +221,8 @@ export class ChangeStack
     readonly previous: ChangeStackId | null,
     readonly removed: readonly RemovedLayer[],
     readonly problems: readonly StackProblem[],
+    /** Waits to be drafted until a person is about to look at it, so a change superseded before then costs no session. */
+    readonly held: boolean,
     readonly version: number,
   ) {
     super();
@@ -252,8 +271,12 @@ export class ChangeStack
       taskId: owner.taskId,
       repository,
     });
+    const held =
+      owner.taskId !== null &&
+      !owner.trial &&
+      placedHunks(input.facts).length > 0;
 
-    return new ChangeStack(
+    const started = new ChangeStack(
       input.id,
       input.origin,
       owner.taskId,
@@ -276,8 +299,15 @@ export class ChangeStack
       previous?.id ?? null,
       [],
       [],
+      held,
       0,
     );
+
+    if (owner.taskId && held) {
+      started.record(new ChangeStackHeld(input.id, owner.taskId));
+    }
+
+    return started;
   }
 
   static rehydrate(input: {
@@ -301,9 +331,11 @@ export class ChangeStack
     previous: ChangeStackId | null;
     removed: readonly RemovedLayer[];
     problems: readonly StackProblem[];
+    held: boolean;
     version: number;
   }): ChangeStack {
     assertComplete(input.progress, input.diff, input.cohorts);
+    assertHeldOnlyUndrafted(input);
     assertOneOwner('change stack', input);
     if (pushedOutsideTask(input.origin, input)) {
       throw new InconsistentStateError('change stack', PUSHED_OUTSIDE_TASK);
@@ -331,6 +363,7 @@ export class ChangeStack
       input.previous,
       input.removed,
       input.problems,
+      input.held,
       input.version,
     );
   }
@@ -359,12 +392,31 @@ export class ChangeStack
     return this.progress.completedAt;
   }
 
+  /** A trial's stack is read by no person, so no session drafts it: only its check counts. */
   get needsModel(): boolean {
-    return placedHunks(this.facts).length > 0;
+    return !this.trial && placedHunks(this.facts).length > 0;
   }
 
   get hasPendingJob(): boolean {
-    return this.state === 'generating' || this.redrafting;
+    return (this.state === 'generating' && !this.held) || this.redrafting;
+  }
+
+  /** Lets a held stack be drafted, because someone is about to look at it. */
+  want(): ChangeStack {
+    return this.held
+      ? this.with({ held: false, job: PendingJob.fresh() })
+      : this;
+  }
+
+  /** Whether it shows the same change as `other`, a stack of the same task and repository, so one draft serves both. */
+  sameChangeAs(other: ChangeStack): boolean {
+    return (
+      !other.id.equals(this.id) &&
+      this.taskId !== null &&
+      other.taskId?.equals(this.taskId) === true &&
+      RepositoryName.same(other.repository, this.repository) &&
+      PreviousStack.of(other, this).diffUnchanged
+    );
   }
 
   get jobExhausted(): boolean {
@@ -600,19 +652,48 @@ export class ChangeStack
     this.assertProposable();
 
     const previous = this.previousStack(options.previous);
-    const ready = StackProposal.accepted({
-      diff: this.diff,
-      facts: this.facts,
-      cohorts: this.arranged(cohorts),
-      previous,
-    });
 
+    return this.completed(
+      StackProposal.accepted({
+        diff: this.diff,
+        facts: this.facts,
+        cohorts: this.arranged(cohorts),
+        previous,
+      }),
+      previous,
+      now,
+    );
+  }
+
+  completeWithoutDraft(now: Date, options: Drafting = {}): ChangeStack {
+    if (this.needsModel) {
+      throw InvalidChangeStackError.because('needs a draft');
+    }
+    if (!this.trial) {
+      return this.propose([], now, options);
+    }
+
+    this.assertProposable();
+
+    return this.completed(
+      StackProposal.whole({ diff: this.diff, facts: this.facts }),
+      this.previousStack(options.previous),
+      now,
+    );
+  }
+
+  private completed(
+    ready: readonly StackCohort[],
+    previous: PreviousStack | null,
+    now: Date,
+  ): ChangeStack {
     const completed = this.with({
       cohorts: ready,
       removed: previous ? PreviousStack.removedFrom(previous, ready) : [],
       progress: this.progress.ready('propose', now),
       job: PendingJob.fresh(),
       problems: [],
+      held: false,
     });
 
     completed.record(
@@ -650,10 +731,35 @@ export class ChangeStack
     this.assertProposable();
     const basis = this.previousStack(previous);
 
-    if (!basis?.diffUnchanged) {
+    return basis?.diffUnchanged
+      ? this.proposedFrom(basis, now, previous)
+      : null;
+  }
+
+  /** Takes the layers of `twin`, a ready stack of the same change, so it needs no session of its own. */
+  copiedFrom(
+    twin: ChangeStack,
+    now: Date,
+    options: Drafting = {},
+  ): ChangeStack | null {
+    this.assertProposable();
+
+    if (twin.state !== 'ready' || !this.sameChangeAs(twin)) {
       return null;
     }
 
+    return this.proposedFrom(
+      PreviousStack.of(twin, this),
+      now,
+      options.previous,
+    );
+  }
+
+  private proposedFrom(
+    basis: PreviousStack,
+    now: Date,
+    previous: ChangeStack | null | undefined,
+  ): ChangeStack | null {
     try {
       return this.propose(PreviousStack.reusedCohorts(basis), now, {
         previous,
@@ -703,6 +809,7 @@ export class ChangeStack
       progress: this.progress.failed(failure, now),
       job: PendingJob.fresh(),
       problems: [],
+      held: false,
     });
 
     failed.recordTrialSettled();
@@ -732,6 +839,7 @@ export class ChangeStack
     usage?: ModelUsage;
     removed?: readonly RemovedLayer[];
     problems?: readonly StackProblem[];
+    held?: boolean;
   }): ChangeStack {
     const next = new ChangeStack(
       this.id,
@@ -754,9 +862,11 @@ export class ChangeStack
       this.previous,
       change.removed ?? this.removed,
       change.problems ?? this.problems,
+      change.held ?? this.held,
       this.version,
     );
 
+    assertHeldOnlyUndrafted(next);
     next.inheritEvents(this);
 
     return next;

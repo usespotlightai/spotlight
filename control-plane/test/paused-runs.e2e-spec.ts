@@ -570,7 +570,8 @@ describe('a run that asks a person', () => {
     expect(await awaitedTurnsOf(runId)).toEqual([
       { runId, taskId, attempt: 1, handsOver: true },
     ]);
-    expect((await deliveredTo(runId, TASK_TURN_AWAITED, 2)).sort()).toEqual([
+    expect((await deliveredTo(runId, TASK_TURN_AWAITED, 3)).sort()).toEqual([
+      'change-review.draft-settled-stacks-on-turn-awaited',
       'change-review.signal-review-awaited',
       'memory.check-proposed-memories-for-duplicates-when-run-waits',
     ]);

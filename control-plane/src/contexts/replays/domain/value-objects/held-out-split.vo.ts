@@ -12,6 +12,8 @@ const MIN_HELD_OUT = 2;
 
 const MIN_SEARCHED = 3;
 
+export const FEWEST_SEARCHED_TASKS = MIN_SEARCHED;
+
 interface SplitEntry {
   readonly runId: RunId;
   readonly taskId: TaskId;

@@ -3,6 +3,7 @@ import type { RunEndedIntegrationEvent } from '@shared-kernel/application/integr
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
+import type { ClaimEvidence } from '@work/application/services/claim-evidence.service';
 import {
   RunEndedFacts,
   type RunEndingReactions,
@@ -27,6 +28,7 @@ export class HandOver implements RunEndingReactions {
     private readonly routing: RunRouting,
     private readonly journals: RunJournalReaderPort,
     private readonly readings: RunJournalReadingsPort,
+    private readonly claims: ClaimEvidence,
   ) {}
 
   private readonly reactions: Record<
@@ -57,8 +59,9 @@ export class HandOver implements RunEndingReactions {
     const handed = RunEndedFacts.handover(event);
     const session = RunEndedFacts.session(event);
 
+    const outcome = RunEndedFacts.result(event);
     const handover = HandoverFor.after({
-      outcome: RunEndedFacts.result(event),
+      outcome,
       handover: handed,
       line,
       currentStation: task.stationId,
@@ -69,6 +72,9 @@ export class HandOver implements RunEndingReactions {
               task.lastPersonNoteAt,
             )
           : null,
+      unbacked: outcome.handsOver
+        ? await this.claims.unbackedIn(runId, handed)
+        : [],
     });
 
     const recorded = session

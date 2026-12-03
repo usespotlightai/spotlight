@@ -84,8 +84,8 @@ func newPathMemories(
 
 		headline, text := memoryTextOf(file)
 		memory := pathMemory{handle: file.Handle, headline: headline, text: text}
-		for _, each := range file.Paths {
-			memory.paths = append(memory.paths, folder+"/"+strings.Trim(filepath.ToSlash(each), "/"))
+		for _, each := range existingPaths(dir, folder, file.Repository.Owner, file.Repository.Name, file.Paths) {
+			memory.paths = append(memory.paths, joinedPath(folder, each))
 		}
 		index.memories = append(index.memories, memory)
 	}

@@ -13,12 +13,14 @@ import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { FailureCause } from '@replays/domain/value-objects/failure-cause.vo';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
+import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReflectedTask } from '@replays/domain/value-objects/reflected-task.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { isReplayEndState } from '@replays/domain/value-objects/replay-state';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
+import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchIteration } from '@replays/domain/value-objects/search-iteration.vo';
@@ -34,6 +36,7 @@ import {
   type StoredReflectedTask,
   type StoredSearchPick,
   type StoredSearchReplay,
+  type StoredSearchAsk,
   type StoredSearchRequest,
   type StoredSplitEntry,
 } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
@@ -190,6 +193,23 @@ const storedRequest = (request: SearchRequest): StoredSearchRequest => ({
   requestedBy: request.requestedBy.value,
 });
 
+const askOf = (stored: StoredSearchAsk): SearchAsk =>
+  SearchAsk.of({
+    id: CandidateId.of(stored.id),
+    name: CandidateName.searched(stored.name),
+    hypothesis: Hypothesis.of(stored.hypothesis),
+    requestedBy: UserId.of(stored.requestedBy),
+    from: stored.from,
+  });
+
+const storedAsk = (ask: SearchAsk): StoredSearchAsk => ({
+  id: ask.id.value,
+  name: ask.name.value,
+  hypothesis: ask.hypothesis.value,
+  requestedBy: ask.requestedBy.value,
+  from: ask.from,
+});
+
 const pickOf = (stored: StoredSearchPick | null): SearchPick | null =>
   stored &&
   (stored.outcome === 'picked'
@@ -248,6 +268,7 @@ const toSearch = (
       .map((each) => toIteration(each, row.ceilingCurrency)),
     requests: row.requests.map(requestOf),
     dropped: row.droppedRequests.map(requestOf),
+    asks: row.asks.map(askOf),
     heldOut: row.heldOut.map((each) => ({
       candidateId: CandidateId.of(each.candidateId),
       replay: searchReplayOf(each.replay, row.ceilingCurrency),
@@ -337,6 +358,12 @@ export class DrizzleSearchRepository implements SearchRepository {
   activeOfLine(lineId: LineId): Promise<readonly Search[]> {
     return this.withIterations(
       and(eq(replaySearch.lineId, lineId.value), active),
+    );
+  }
+
+  activeOfTeam(teamId: TeamId): Promise<readonly Search[]> {
+    return this.withIterations(
+      and(eq(replaySearch.teamId, teamId.value), active),
     );
   }
 
@@ -462,6 +489,7 @@ export class DrizzleSearchRepository implements SearchRepository {
       active: aggregate.isActive,
       requests: aggregate.requests.map(storedRequest),
       droppedRequests: aggregate.dropped.map(storedRequest),
+      asks: aggregate.asks.map(storedAsk),
       heldOut: aggregate.heldOut.map((each) => ({
         candidateId: each.candidateId.value,
         replay: storedReplay(each.replay),

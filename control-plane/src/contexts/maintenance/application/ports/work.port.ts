@@ -2,6 +2,7 @@ import type {
   MergedPullRequest,
   MergedTask,
 } from '@maintenance/domain/services/addressed-corrections';
+import type { ProducingRunCandidate } from '@maintenance/domain/services/producing-run';
 import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -54,6 +55,8 @@ export interface CorrectedRun {
   readonly stationId: StationId;
 }
 
+export interface ProducingRun extends CorrectedRun, ProducingRunCandidate {}
+
 export interface FiledMaintenanceTask {
   readonly lineId: LineId;
   readonly stationId: StationId;
@@ -84,6 +87,9 @@ export interface WorkPort {
   ): Promise<PersonNote | null>;
 
   agentRunBefore(taskId: TaskId, at: Date): Promise<CorrectedRun | null>;
+
+  // The agent runs of the task with what each committed and changed, the first ordered first.
+  producingRuns(taskId: TaskId): Promise<ProducingRun[]>;
 
   triggersOf(
     runIds: readonly RunId[],

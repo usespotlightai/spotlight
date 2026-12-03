@@ -132,6 +132,20 @@ export class DrizzleReplayCheckRepository implements ReplayCheckRepository {
     return found ?? null;
   }
 
+  async locked(id: ReplayCheckId): Promise<ReplayCheck | null> {
+    const found = firstOf(
+      (
+        await this.context.db
+          .select()
+          .from(replayCheck)
+          .where(eq(replayCheck.id, id.value))
+          .for('update')
+      ).map(toCheck),
+    );
+
+    return found ?? null;
+  }
+
   ofChange(
     stationId: StationId,
     change: CheckedChange,

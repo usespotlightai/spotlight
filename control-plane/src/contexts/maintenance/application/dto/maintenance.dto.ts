@@ -9,7 +9,10 @@ import type { MaintenanceMeasures } from '@maintenance/domain/services/maintenan
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import type { CorrectionUncheckable } from '@maintenance/domain/value-objects/correction-uncheckable';
 import type { CheckOutcome } from '@maintenance/domain/value-objects/history-check';
-import type { PatternRouteKind } from '@maintenance/domain/value-objects/pattern-route';
+import type {
+  PatternFilingKind,
+  PatternRouteKind,
+} from '@maintenance/domain/value-objects/pattern-route';
 import type { PatternType } from '@maintenance/domain/value-objects/pattern-type';
 import type { ConfigFixPartKind } from '@maintenance/domain/value-objects/run-config';
 import type { UsageDetector } from '@maintenance/domain/value-objects/usage-detector';
@@ -26,6 +29,7 @@ export interface PatternRouteDto {
   readonly taskId: string | null;
   readonly memoryId: string | null;
   readonly upkeepId: string | null;
+  readonly by: string | null;
 }
 
 export interface HistoryCheckDto {
@@ -115,7 +119,7 @@ interface PatternBaseDto {
   readonly fixProofs: readonly FixProofDto[];
   readonly dismissedUntil: string | null;
   readonly route: PatternRouteDto | null;
-  readonly filesTo: PatternRouteKind;
+  readonly filesTo: PatternFilingKind;
 }
 
 export interface CorrectionThresholdDto {
@@ -184,6 +188,7 @@ export interface PatternFromCorrectionsDetailDto {
   readonly source: 'corrections';
   readonly pattern: PatternFromCorrectionsDto;
   readonly filingBlock: FilingBlock | null;
+  readonly configChangedAt: string | null;
   readonly corrections: readonly CorrectionDto[];
 }
 
@@ -191,6 +196,7 @@ export interface PatternFromUsageDetailDto {
   readonly source: 'usage';
   readonly pattern: PatternFromUsageDto;
   readonly filingBlock: FilingBlock | null;
+  readonly configChangedAt: string | null;
 }
 
 export type PatternDetailDto =

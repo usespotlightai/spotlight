@@ -12,6 +12,10 @@ import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggre
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import { reviewedHandOverOf } from '@maintenance/domain/services/agent-review';
+import {
+  correctedWorkOf,
+  producingRunOf,
+} from '@maintenance/domain/services/producing-run';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
@@ -438,7 +442,9 @@ export class RecordCorrections {
     task: CorrectedTask,
     recorded: Recorded,
   ): Promise<void> {
-    const run = await this.work.agentRunBefore(task.id, recorded.at);
+    const run =
+      (await this.producingRun(task, recorded)) ??
+      (await this.work.agentRunBefore(task.id, recorded.at));
 
     if (run) {
       await this.recordedOn(task, run, recorded);
@@ -472,6 +478,20 @@ export class RecordCorrections {
     if (grouping && !grouping.pending) {
       await this.groupings.save(grouping.decidedAgain());
     }
+  }
+
+  // A correction about the pull request's code belongs to the run that wrote it, not to the run it was said during.
+  private async producingRun(
+    task: CorrectedTask,
+    recorded: Recorded,
+  ): Promise<CorrectedRun | null> {
+    const about = correctedWorkOf(recorded);
+    const run =
+      about && producingRunOf(await this.work.producingRuns(task.id), about);
+
+    return run
+      ? { runId: run.runId, lineId: run.lineId, stationId: run.stationId }
+      : null;
   }
 
   private fromNote(note: PersonNote, source: CorrectionSource): Recorded {

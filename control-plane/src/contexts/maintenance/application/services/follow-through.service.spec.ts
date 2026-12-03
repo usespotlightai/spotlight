@@ -1,4 +1,8 @@
 import type {
+  LinesPort,
+  MaintainedLine,
+} from '@maintenance/application/ports/lines.port';
+import type {
   RoutesPort,
   SearchAsk,
   SearchProgress,
@@ -8,6 +12,7 @@ import type {
   WorkPort,
 } from '@maintenance/application/ports/work.port';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
+import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
@@ -39,10 +44,13 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const quietLogger = partial<LoggerPort>({ warn: () => {} });
+
+const NO_LINES = partial<LinesPort>({ all: async () => [] });
 
 const FIXED_AT = new Date('2026-10-01T10:00:00.000Z');
 const LATER = new Date(FIXED_AT.getTime() + RESOLVED_AFTER_MS + 1);
@@ -69,6 +77,8 @@ describe('following maintenance through', () => {
       partial<WorkPort>({}),
       partial<RoutesPort>({}),
       partial<StationConfigChecks>({}),
+      NO_LINES,
+      partial<PatternFiling>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -110,6 +120,8 @@ describe('following maintenance through', () => {
         },
       }),
       partial<StationConfigChecks>({}),
+      NO_LINES,
+      partial<PatternFiling>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -169,6 +181,8 @@ describe('following maintenance through', () => {
         progress: async () => ({ state: 'ended', reason: ENDED_BECAUSE }),
       }),
       partial<StationConfigChecks>({}),
+      NO_LINES,
+      partial<PatternFiling>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -256,6 +270,8 @@ describe('following maintenance through', () => {
             return configFiles instanceof Error ? [] : configFiles;
           },
         }),
+        NO_LINES,
+        partial<PatternFiling>({}),
         { now: () => FIXED_AT, sleep: async () => {} },
         { inTransaction: (work) => work() },
         quietLogger,
@@ -350,6 +366,8 @@ describe('following maintenance through', () => {
             return read;
           },
         }),
+        NO_LINES,
+        partial<PatternFiling>({}),
         { now: () => now, sleep: async () => {} },
         { inTransaction: (work) => work() },
         quietLogger,
@@ -469,6 +487,8 @@ describe('following maintenance through', () => {
       }),
       partial<RoutesPort>({}),
       partial<StationConfigChecks>({}),
+      NO_LINES,
+      partial<PatternFiling>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -576,6 +596,8 @@ describe('following maintenance through', () => {
           return appliedAt;
         },
       }),
+      NO_LINES,
+      partial<PatternFiling>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -603,6 +625,63 @@ describe('following maintenance through', () => {
     expect(saved[0]?.configFix?.mergedAt).toEqual(
       new Date(FIXED_AT.getTime() + 60_000),
     );
+  });
+
+  const handFixSweep = (now: Date) => {
+    const marked = aSearchedPattern('pattern_marked', FIXED_AT)
+      .searchEnded(ENDED_BECAUSE, FIXED_AT)
+      .fixedInConfig(UserId.of('user_1'), FIXED_AT, FIXED_AT);
+    const dated: Date[] = [];
+    const read: Date[] = [];
+    const following = new FollowThrough(
+      partial<PatternRepository>({
+        fixing: async () => [marked],
+        filedToTasks: async () => [],
+        save: async () => {},
+      }),
+      partial<CorrectionRepository>({ ofTask: async () => [] }),
+      partial<RecordCorrections>({}),
+      partial<WorkPort>({}),
+      partial<RoutesPort>({}),
+      partial<StationConfigChecks>({
+        handFixAppliedAt: async (_pattern, _now, markedAt) => {
+          dated.push(markedAt ?? _now);
+          return EARLIER;
+        },
+        read: async (_pattern, mergedAt) => {
+          read.push(mergedAt);
+          return { before: null, since: [] };
+        },
+      }),
+      NO_LINES,
+      partial<PatternFiling>({}),
+      { now: () => now, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+      quietLogger,
+    );
+
+    return { following, dated, read };
+  };
+  const EARLIER = new Date(FIXED_AT.getTime() - 60 * 60 * 1000);
+
+  it('dates again on its sweep a hand fix dated when it was marked, from the evidence as it was then, and checks it from there (R8-26b)', async () => {
+    const { following, dated, read } = handFixSweep(COMPLETED_AT);
+
+    await following.processDue();
+
+    expect(dated).toEqual([FIXED_AT]);
+    expect(read).toEqual([EARLIER]);
+  });
+
+  it('leaves a hand fix dated when it was marked to its check once the check can fail it', async () => {
+    const { following, dated, read } = handFixSweep(
+      new Date(FIXED_AT.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS),
+    );
+
+    await following.processDue();
+
+    expect(dated).toEqual([]);
+    expect(read).toEqual([FIXED_AT]);
   });
 
   it('leaves a pattern filed while its task is open or has a pull request', async () => {
@@ -682,6 +761,8 @@ describe('following maintenance through', () => {
       }),
       partial<RoutesPort>({}),
       partial<StationConfigChecks>({ appliedBetween: async () => null }),
+      NO_LINES,
+      partial<PatternFiling>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
       partial<LoggerPort>({
@@ -698,5 +779,94 @@ describe('following maintenance through', () => {
       ['pattern_stuck', 'fixing'],
     ]);
     expect(warned).toHaveLength(1);
+  });
+
+  const lineFiling = (id: string, files: boolean): MaintainedLine => ({
+    id: LineId.of(id),
+    workspaceId: WorkspaceId.of('ws_1'),
+    teamId: TeamId.of('team_1'),
+    name: id,
+    repositories: [],
+    enabled: true,
+    files,
+    maxOpen: 2,
+    needsStation: false,
+    station: null,
+    stations: [],
+    source: null,
+  });
+
+  it('fills on its sweep the free slots of each line that files patterns itself, past a line it could not fill', async () => {
+    const filled: string[] = [];
+    const warned: unknown[] = [];
+    const following = new FollowThrough(
+      partial<PatternRepository>({
+        fixing: async () => [],
+        filedToTasks: async () => [],
+      }),
+      partial<CorrectionRepository>({}),
+      partial<RecordCorrections>({}),
+      partial<WorkPort>({}),
+      partial<RoutesPort>({}),
+      partial<StationConfigChecks>({}),
+      partial<LinesPort>({
+        all: async () => [
+          lineFiling('line_broken', true),
+          lineFiling('line_asks', false),
+          lineFiling('line_lab', true),
+        ],
+      }),
+      partial<PatternFiling>({
+        fillSlots: async (lineId) => {
+          if (lineId.value === 'line_broken') {
+            throw new Error('the line could not be read');
+          }
+          filled.push(lineId.value);
+        },
+      }),
+      { now: () => LATER, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+      partial<LoggerPort>({
+        warn: (context) => {
+          warned.push(context);
+        },
+      }),
+    );
+
+    await following.processDue();
+    await following.processDue();
+
+    expect(filled).toEqual(['line_lab']);
+    expect(warned).toHaveLength(1);
+  });
+
+  it('fills the slots on its sweep even when following the fixing patterns through failed', async () => {
+    const filled: string[] = [];
+    const following = new FollowThrough(
+      partial<PatternRepository>({
+        fixing: async () => {
+          throw new Error('the patterns could not be read');
+        },
+      }),
+      partial<CorrectionRepository>({}),
+      partial<RecordCorrections>({}),
+      partial<WorkPort>({}),
+      partial<RoutesPort>({}),
+      partial<StationConfigChecks>({}),
+      partial<LinesPort>({ all: async () => [lineFiling('line_lab', true)] }),
+      partial<PatternFiling>({
+        fillSlots: async (lineId) => {
+          filled.push(lineId.value);
+        },
+      }),
+      { now: () => LATER, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+      quietLogger,
+    );
+
+    await expect(following.processDue()).rejects.toThrow(
+      'the patterns could not be read',
+    );
+    expect(filled).toEqual(['line_lab']);
   });
 });

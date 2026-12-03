@@ -3,6 +3,7 @@ import { MoneyResponseDto } from '@platform/http/dto/money.response.dto';
 import type {
   CheckSideDto,
   ReplayCheckDto,
+  ReplayProgressDto,
   RunUsageChangeDto,
   RunUsageDto,
   SkippedHookDto,
@@ -334,6 +335,27 @@ export class RunUsageChangeResponseDto {
   }
 }
 
+export class ReplayProgressResponseDto {
+  @ApiProperty({
+    description: 'Replay runs planned, repeats included',
+  })
+  readonly runsPlanned: number;
+
+  @ApiProperty({
+    description: 'Planned runs that ended, ran or not, including skipped ones',
+  })
+  readonly runsEnded: number;
+
+  @ApiProperty({ description: 'Runs on a runner now' })
+  readonly runsInFlight: number;
+
+  constructor(progress: ReplayProgressDto) {
+    this.runsPlanned = progress.runsPlanned;
+    this.runsEnded = progress.runsEnded;
+    this.runsInFlight = progress.runsInFlight;
+  }
+}
+
 export class ReplayCheckSideResponseDto {
   @ApiProperty({
     enum: [...REPLAY_STATES, null],
@@ -373,12 +395,20 @@ export class ReplayCheckSideResponseDto {
     nullable: true,
     type: String,
     description:
-      'Why this side’s replay stopped: superseded by a later check of the same pull request, insufficient credits for the judge model, the search that ran it ended, or the live config moved on so it went stale',
+      'Why this side’s replay stopped: superseded by a later check of the same pull request, insufficient credits for the judge model, the search that ran it ended, the live config moved on so it went stale, its check failed, or someone asked to stop it (requested)',
   })
   readonly stoppedBecause: string | null;
 
   @ApiProperty({ type: RunUsageResponseDto, nullable: true })
   readonly usage: RunUsageResponseDto | null;
+
+  @ApiProperty({
+    type: ReplayProgressResponseDto,
+    nullable: true,
+    description:
+      'How far this side’s own replay got; null when it has none of its own',
+  })
+  readonly progress: ReplayProgressResponseDto | null;
 
   @ApiProperty({
     type: SkippedHookResponseDto,
@@ -399,6 +429,8 @@ export class ReplayCheckSideResponseDto {
     this.spent = side.spent && new MoneyResponseDto(side.spent);
     this.stoppedBecause = side.stoppedBecause;
     this.usage = side.usage && new RunUsageResponseDto(side.usage);
+    this.progress =
+      side.progress && new ReplayProgressResponseDto(side.progress);
     this.skippedHooks = side.skippedHooks.map(
       (each) => new SkippedHookResponseDto(each),
     );

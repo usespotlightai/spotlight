@@ -220,6 +220,8 @@ const MIXED_COST = partial<InsightsCost>({
   period: partial<InsightsPeriodResponseDto>({ name: '30d' }),
   cost: {
     spend: null,
+    runSpend: null,
+    byPurpose: [],
     meteredSpend: null,
     unpriced: 0,
     byHarness: [],

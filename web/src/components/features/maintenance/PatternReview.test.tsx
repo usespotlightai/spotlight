@@ -172,8 +172,9 @@ const showing = (
           pattern: shown,
           corrections: [correction],
           filingBlock,
+          configChangedAt: null,
         }
-      : { source: 'usage', pattern: shown, filingBlock };
+      : { source: 'usage', pattern: shown, filingBlock, configChangedAt: null };
   return render(
     <MemoryRouter>
       <PatternReview slug="acme" teamId="team_1" patternId="pattern_1" />
@@ -308,7 +309,13 @@ describe('PatternReview', () => {
     const fixing = {
       state: 'fixing',
       fixingSince: '2026-11-28T10:00:00.000Z',
-      route: { kind: 'search', taskId: null, memoryId: null, upkeepId: null },
+      route: {
+        kind: 'search',
+        taskId: null,
+        memoryId: null,
+        upkeepId: null,
+        by: null,
+      },
     } as const;
     const settled = (runs: number, waitingFor: UsageWaitingFor) =>
       showing(
@@ -398,7 +405,13 @@ describe('PatternReview', () => {
           filesTo: 'team',
           state: 'fixing',
           fixingSince: '2026-11-28T10:00:00.000Z',
-          route: { kind: 'team', taskId: null, memoryId: null, upkeepId: null },
+          route: {
+            kind: 'team',
+            taskId: null,
+            memoryId: null,
+            upkeepId: null,
+            by: null,
+          },
           settling: {
             window: 'time',
             runs,
@@ -437,6 +450,7 @@ describe('PatternReview', () => {
             taskId: 'task_fix',
             memoryId: null,
             upkeepId: null,
+            by: null,
           },
           settling: {
             window: 'time',
@@ -721,6 +735,7 @@ describe('PatternReview', () => {
       pattern: pattern({}),
       corrections: [correction],
       filingBlock: null,
+      configChangedAt: null,
     };
     render(
       <MemoryRouter>
@@ -754,6 +769,7 @@ describe('PatternReview', () => {
       pattern: pattern({ type: 'station', searchEnd: SEARCH_END }),
       corrections: [correction],
       filingBlock: null,
+      configChangedAt: null,
     };
     render(
       <MemoryRouter>
@@ -866,6 +882,7 @@ describe('PatternReview', () => {
       pattern: pattern({ fixRevert: FIX_REVERT }),
       corrections: [correction],
       filingBlock: null,
+      configChangedAt: null,
     };
     render(
       <MemoryRouter>
@@ -905,6 +922,7 @@ describe('PatternReview', () => {
           taskId: 'task_fix',
           memoryId: null,
           upkeepId: null,
+          by: null,
         },
       }),
     );
@@ -930,6 +948,7 @@ describe('PatternReview', () => {
           taskId: null,
           memoryId: 'memory_41',
           upkeepId: 'upkeep_1',
+          by: null,
         },
         settling: null,
       }),

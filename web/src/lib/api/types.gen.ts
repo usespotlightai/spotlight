@@ -5159,13 +5159,13 @@ export type FixProofResponseDto = {
 };
 
 /**
- * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about
+ * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about, config once a person changed the station config by hand to fix it
  */
-export type PatternRouteKind = 'task' | 'search' | 'memory' | 'team' | 'memory-change';
+export type PatternRouteKind = 'task' | 'search' | 'memory' | 'team' | 'memory-change' | 'config';
 
 export type PatternRouteResponseDto = {
   /**
-   * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about
+   * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about, config once a person changed the station config by hand to fix it
    */
   kind: PatternRouteKind;
   taskId: string | null;
@@ -5174,7 +5174,16 @@ export type PatternRouteResponseDto = {
    * The memory review the change waits in
    */
   upkeepId: string | null;
+  /**
+   * The person who changed the station config by hand
+   */
+  by: string | null;
 };
+
+/**
+ * Where filing it sends the fix
+ */
+export type PatternFilingKind = 'task' | 'search' | 'memory' | 'team' | 'memory-change';
 
 export type HistoryCheckResponseDto = {
   command: string;
@@ -5289,7 +5298,7 @@ export type PatternFromCorrectionsResponseDto = {
   /**
    * Where filing it sends the fix
    */
-  filesTo: PatternRouteKind;
+  filesTo: PatternFilingKind;
   /**
    * People or reviewing agents corrected the agents for the same thing
    */
@@ -5347,6 +5356,10 @@ export type PatternFromCorrectionsDetailResponseDto = {
    * What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
   filingBlock: 'not-waiting' | 'search-asked' | 'no-station' | 'slots-full' | null;
+  /**
+   * When the config of the pattern's station first changed since the pattern was last seen, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change
+   */
+  configChangedAt: string | null;
   corrections: Array<CorrectionResponseDto>;
 };
 
@@ -5487,7 +5500,7 @@ export type PatternFromUsageResponseDto = {
   /**
    * Where filing it sends the fix
    */
-  filesTo: PatternRouteKind;
+  filesTo: PatternFilingKind;
   /**
    * A detector found it in the runs
    */
@@ -5511,6 +5524,10 @@ export type PatternFromUsageDetailResponseDto = {
    * What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
   filingBlock: 'not-waiting' | 'search-asked' | 'no-station' | 'slots-full' | null;
+  /**
+   * When the config of the pattern's station first changed since the pattern was last seen, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change
+   */
+  configChangedAt: string | null;
 };
 
 export type MaintenanceMeasuresResponseDto = {
@@ -6619,11 +6636,11 @@ export type SpreadResponseDto = {
 
 export type HeadlineResponseDto = {
   /**
-   * What the stations’ runs and the Agent chats’ runs cost together, as on the Cost tab; none where nothing was priced or prices came in more than one currency
+   * Everything the team’s runs cost, as on the Cost tab: its stations’ and Agent chats’ runs, and the runs Spotlight ran for it, such as change stacks, judging, replays and searches; none where nothing was priced or prices came in more than one currency
    */
   spend: MoneyResponseDto | null;
   /**
-   * Runs, of stations or Agent chats, that ran with no price
+   * Runs that ran with no price
    */
   unpriced: number;
   /**
@@ -6651,7 +6668,7 @@ export type HeadlineResponseDto = {
    */
   mergeRate: number | null;
   /**
-   * Spend, Agent chats included, over merged pull requests
+   * All spend over merged pull requests
    */
   costPerMerge: MoneyResponseDto | null;
   /**
@@ -6759,7 +6776,7 @@ export type DayOutputResponseDto = {
    */
   runs: number;
   /**
-   * What the stations’ and the Agent chats’ runs spent that day
+   * What all the team’s runs spent that day
    */
   spend: MoneyResponseDto | null;
   /**
@@ -6782,6 +6799,25 @@ export type DayOutputResponseDto = {
    * Each time a station ran with a new config whose first run started that UTC day
    */
   changes: Array<ConfigMarkerResponseDto>;
+};
+
+export type PurposeSliceResponseDto = {
+  /**
+   * What the team paid for: task-runs at stations, agent-chats, change-review aids such as change stacks, judging of runs and changes, replays, replay searches, memory upkeep, maintenance, or other runs
+   */
+  purpose: 'task-runs' | 'agent-chats' | 'change-review' | 'judging' | 'replays' | 'searches' | 'memory' | 'maintenance' | 'other';
+  /**
+   * In the spend’s currency
+   */
+  amount: number;
+  /**
+   * Share of all spend, 0 to 1; none when the spend is zero
+   */
+  share: number | null;
+  /**
+   * Priced runs it took
+   */
+  runs: number;
 };
 
 export type SignalReadingResponseDto = {
@@ -6885,6 +6921,10 @@ export type InsightsOverviewResponseDto = {
    * Whether the period’s prices came in more than one currency
    */
   outputMixedCurrencies: boolean;
+  /**
+   * The headline spend by what it paid for, the most first; empty where it has none
+   */
+  spendByPurpose: Array<PurposeSliceResponseDto>;
   /**
    * Stations with at least three runs whose signals rose against the period before or trail the team, the most signals first. Runs that ended outside their station’s work count for none of them
    */
@@ -7286,7 +7326,7 @@ export type CostSliceResponseDto = {
    */
   amount: number;
   /**
-   * Share of the spend, 0 to 1; none when the spend is zero
+   * Share of the run spend, the stations’ and Agent chats’ runs, 0 to 1; none when it is zero
    */
   share: number | null;
   /**
@@ -7358,15 +7398,23 @@ export type StationCacheUseResponseDto = {
 
 export type CostBreakdownResponseDto = {
   /**
-   * Spend this period, of the stations’ runs and the Agent chats’ runs; none, and every slice empty, where nothing was priced or prices came in more than one currency
+   * Everything the team’s runs spent this period: its stations’ and Agent chats’ runs, and the runs Spotlight ran for it, such as change stacks, judging, replays and searches; none, and every slice empty, where nothing was priced or prices came in more than one currency
    */
   spend: MoneyResponseDto | null;
+  /**
+   * The part of spend the stations’ and Agent chats’ runs made, which the harness, model, station and repository slices and the flow split
+   */
+  runSpend: MoneyResponseDto | null;
+  /**
+   * Spend by what it paid for, the most first; adds up to spend
+   */
+  byPurpose: Array<PurposeSliceResponseDto>;
   /**
    * The part of spend that tools reported for the models they called; the rest is the agent harness
    */
   meteredSpend: MoneyResponseDto | null;
   /**
-   * Runs, of stations or Agent chats, that ran with no price
+   * Runs that ran with no price
    */
   unpriced: number;
   /**
@@ -7399,7 +7447,7 @@ export type InsightsCostResponseDto = {
   period: InsightsPeriodResponseDto;
   cost: CostBreakdownResponseDto;
   /**
-   * Spend, Agent chats too, against the period before, where both periods were priced in one currency
+   * All spend against the period before, where both periods were priced in one currency
    */
   spendChange: DeltaResponseDto | null;
 };
@@ -9054,6 +9102,21 @@ export type RunUsageResponseDto = {
   ms: number | null;
 };
 
+export type ReplayProgressResponseDto = {
+  /**
+   * Replay runs planned, repeats included
+   */
+  runsPlanned: number;
+  /**
+   * Planned runs that ended, ran or not, including skipped ones
+   */
+  runsEnded: number;
+  /**
+   * Runs on a runner now
+   */
+  runsInFlight: number;
+};
+
 export type SkippedHookResponseDto = {
   hook: string;
   because: string;
@@ -9078,10 +9141,14 @@ export type ReplayCheckSideResponseDto = {
   tasksScored: number;
   spent: MoneyResponseDto | null;
   /**
-   * Why this side’s replay stopped: superseded by a later check of the same pull request, insufficient credits for the judge model, the search that ran it ended, or the live config moved on so it went stale
+   * Why this side’s replay stopped: superseded by a later check of the same pull request, insufficient credits for the judge model, the search that ran it ended, the live config moved on so it went stale, its check failed, or someone asked to stop it (requested)
    */
-  stoppedBecause: 'superseded' | 'insufficient-credits' | 'search-ended' | 'stale' | 'check-failed' | null;
+  stoppedBecause: 'superseded' | 'insufficient-credits' | 'search-ended' | 'stale' | 'check-failed' | 'requested' | null;
   usage: RunUsageResponseDto | null;
+  /**
+   * How far this side’s own replay got; null when it has none of its own
+   */
+  progress: ReplayProgressResponseDto | null;
   /**
    * Hooks before run start that this side’s replay runs skipped, since a replay runs only hooks whose steps call read-only tools
    */
@@ -9959,6 +10026,31 @@ export type ReplayedCandidatesResponseDto = {
    * Stations with a candidate replayed in the period, newest first
    */
   stations: Array<ReplayedStationResponseDto>;
+};
+
+export type RunningSearchResponseDto = {
+  searchId: string;
+  lineId: string;
+  stationId: string;
+  state: 'seeding' | 'searching' | 'holding-out';
+  /**
+   * What started it: a schedule, an alert, or a person’s request
+   */
+  trigger: 'schedule' | 'alert' | 'request';
+  objective: 'success' | 'cost';
+  startedAt: string;
+  /**
+   * How far all its replays got so far
+   */
+  progress: ReplayProgressResponseDto;
+};
+
+export type RunningSearchesResponseDto = {
+  items: Array<RunningSearchResponseDto>;
+  /**
+   * How many replay runs Spotlight runs at once for the workspace, shared by every replay and search (2)
+   */
+  replayRunsAtOnce: number;
 };
 
 export type DiffHunkResponseDto = {
@@ -20026,6 +20118,41 @@ export type DismissPatternResponses = {
 
 export type DismissPatternResponse = DismissPatternResponses[keyof DismissPatternResponses];
 
+export type FixPatternInConfigData = {
+  body?: never;
+  path: {
+    teamId: string;
+    patternId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/maintenance/patterns/{patternId}/fixed-in-config';
+};
+
+export type FixPatternInConfigErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+  /**
+   * The pattern does not wait for the team, or is not about a station config or the code its agents write
+   */
+  422: unknown;
+};
+
+export type FixPatternInConfigResponses = {
+  200: ({
+    source: 'corrections';
+  } & PatternFromCorrectionsDetailResponseDto) | ({
+    source: 'usage';
+  } & PatternFromUsageDetailResponseDto);
+};
+
+export type FixPatternInConfigResponse = FixPatternInConfigResponses[keyof FixPatternInConfigResponses];
+
 export type ReadTaskMaintenanceData = {
   body?: never;
   path: {
@@ -22439,6 +22566,60 @@ export type ReadReplayCheckResponses = {
 
 export type ReadReplayCheckResponse = ReadReplayCheckResponses[keyof ReadReplayCheckResponses];
 
+export type StopReplayCheckData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    checkId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/replay-checks/{checkId}/stop';
+};
+
+export type StopReplayCheckErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * A caller who may read the team but not plan
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team, station or check for this caller
+   */
+  404: ProblemResponseDto;
+  /**
+   * The check has already ended, waits only for judging or for a baseline other running checks share, or runs only on a search’s replays
+   */
+  409: ProblemResponseDto;
+};
+
+export type StopReplayCheckError = StopReplayCheckErrors[keyof StopReplayCheckErrors];
+
+export type StopReplayCheckResponses = {
+  /**
+   * The check after the stop, as a read returns it
+   */
+  200: ReplayCheckResponseDto;
+};
+
+export type StopReplayCheckResponse = StopReplayCheckResponses[keyof StopReplayCheckResponses];
+
 export type ProposeSearchCandidateData = {
   body: ProposeSearchCandidateRequestDto;
   path: {
@@ -22589,6 +22770,102 @@ export type ReadReplayedCandidatesResponses = {
 };
 
 export type ReadReplayedCandidatesResponse = ReadReplayedCandidatesResponses[keyof ReadReplayedCandidatesResponses];
+
+export type ListRunningSearchesData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/searches';
+};
+
+export type ListRunningSearchesErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such team or search for this caller
+   */
+  404: ProblemResponseDto;
+};
+
+export type ListRunningSearchesError = ListRunningSearchesErrors[keyof ListRunningSearchesErrors];
+
+export type ListRunningSearchesResponses = {
+  200: RunningSearchesResponseDto;
+};
+
+export type ListRunningSearchesResponse = ListRunningSearchesResponses[keyof ListRunningSearchesResponses];
+
+export type StopSearchData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    searchId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/searches/{searchId}/stop';
+};
+
+export type StopSearchErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * A caller who may read the team but not plan
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team or search for this caller
+   */
+  404: ProblemResponseDto;
+  /**
+   * The search has already ended
+   */
+  409: ProblemResponseDto;
+};
+
+export type StopSearchError = StopSearchErrors[keyof StopSearchErrors];
+
+export type StopSearchResponses = {
+  /**
+   * The search stopped; it reads as stopped, with stop reason requested
+   */
+  204: void;
+};
+
+export type StopSearchResponse = StopSearchResponses[keyof StopSearchResponses];
 
 export type ListRunChangeStacksData = {
   body?: never;

@@ -11,6 +11,7 @@ import type {
   InsightsTraceResponseDto,
   InsightsTracesResponseDto,
   ListInsightsTracesData,
+  PurposeSliceResponseDto,
   SignalReadingResponseDto,
   StationCacheUseResponseDto,
   StationReportResponseDto,
@@ -256,6 +257,21 @@ const changesOfHeadline = (
   activePeople: changeOf(now.activePeople, before.activePeople, 'up'),
 });
 
+const purposesOf = (runs: readonly HistoryRun[]): PurposeSliceResponseDto[] => {
+  const spend = spendOf(runs);
+
+  return spend === null
+    ? []
+    : [
+        {
+          purpose: 'task-runs',
+          amount: spend,
+          share: shareOf(spend, spend),
+          runs: runs.filter((run) => run.cost !== null).length,
+        },
+      ];
+};
+
 export const overviewOf = (
   teamId: string,
   name: PeriodName,
@@ -287,6 +303,7 @@ export const overviewOf = (
     }),
     outputCurrency: runs.length > 0 ? 'USD' : null,
     outputMixedCurrencies: false,
+    spendByPurpose: purposesOf(runs),
     worthImproving: worthImprovingOf(teamId, span),
     leftOut: [],
     people: peopleNamed(headline.peopleIds),
@@ -859,6 +876,8 @@ export const costOf = (
     period: span.period,
     cost: {
       spend: moneyOf(spend),
+      runSpend: moneyOf(spend),
+      byPurpose: purposesOf(runs),
       meteredSpend: moneyOf(meteredOf(runs)),
       unpriced: runs.filter((run) => run.cost === null).length,
       mixedCurrencies: false,

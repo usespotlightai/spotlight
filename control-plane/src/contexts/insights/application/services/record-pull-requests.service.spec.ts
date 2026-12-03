@@ -1,6 +1,7 @@
 import { StationAlertStatesInMemory } from '@insights/alerts.fake-spec';
 import { chatsInMemory } from '@insights/application/ports/chats.fake-spec';
 import { deletionsInMemory } from '@insights/application/ports/deletions.fake-spec';
+import { teamRunSpendInMemory } from '@insights/application/ports/team-run-spend.fake-spec';
 import type { TaskRun, WorkPort } from '@insights/application/ports/work.port';
 import { DeleteInsights } from '@insights/application/services/delete-insights.service';
 import { FactRecorder } from '@insights/application/services/fact-recorder.service';
@@ -48,6 +49,7 @@ const repositoriesInMemory = () => ({
   pullRequests: new PullRequestRecordsInMemory(),
   alertStates: new StationAlertStatesInMemory(),
   chats: chatsInMemory(),
+  teamRunSpend: teamRunSpendInMemory(),
   outcomes: new ConfigChangeOutcomesInMemory(),
   outcomeComments: new ConfigChangeOutcomeCommentsInMemory(),
   deletions: deletionsInMemory(),

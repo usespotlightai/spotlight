@@ -8,6 +8,7 @@ import {
   SEARCH_CLAIM_MS,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
+import { CONFIG_FIX_TAKES_EFFECT_WITHIN_MS } from '@maintenance/domain/services/config-fix';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -298,6 +299,82 @@ describe('a pattern from corrections', () => {
     expect(waiting.searchEnded('stopped', NOW)).toBe(waiting);
     expect(byTask.searchEnded('stopped', NOW)).toBe(byTask);
     expect(() => fixing.searchEnded('  ', NOW)).toThrow(InvalidPatternError);
+  });
+
+  it('moves its corrections to the station that made the mistake, and leaves a search at the station they no longer point to (R8-22)', () => {
+    const fixing = surfacedStation().filed({ kind: 'search' }, NOW);
+    fixing.pullEvents();
+    const [first, second] = fixing.members.map(
+      (each) => each.correctionId.value,
+    );
+    const review = StationId.of('station_review');
+    const nameOf = (stationId: StationId) =>
+      stationId.equals(review) ? 'Code Review' : 'Build';
+    const one = fixing.reattributed(new Map([[first, review]]), nameOf, at(1));
+
+    expect(one.state).toBe('fixing');
+    expect(one.members.map((each) => each.stationId.value)).toEqual([
+      'station_review',
+      'station_build',
+      'station_build',
+    ]);
+
+    const moved = one.reattributed(new Map([[second, review]]), nameOf, at(1));
+
+    expect(moved.state).toBe('surfaced');
+    expect(moved.searchedStation).toEqual(review);
+    expect(moved.searchEnd).toEqual({
+      at: at(1),
+      reason:
+        'Its corrections are about work done at Code Review, not at Build, where it was searched.',
+    });
+    expect(moved.pullEvents()).toContainEqual(
+      expect.objectContaining({
+        kind: 'pattern.search-ended',
+        stationId: StationId.of('station_build'),
+      }),
+    );
+    expect(moved.reattributed(new Map(), nameOf, at(2))).toBe(moved);
+    expect(fixing.waitsForSearchAt(StationId.of('station_build'))).toBe(true);
+    expect(moved.waitsForSearchAt(StationId.of('station_build'))).toBe(false);
+  });
+
+  it('keeps its corrections where they are while it is being filed, or a filed task or config fix follows its station (R8-22)', () => {
+    const all = (pattern: Pattern) =>
+      new Map(
+        pattern.members.map(
+          (each) =>
+            [each.correctionId.value, StationId.of('elsewhere')] as const,
+        ),
+      );
+    const claimed = surfacedStation().claimedForSearch(NOW);
+    const byTask = surfaced().filed(TASK_ROUTE, NOW);
+    const merged = byTask.merged(NOW);
+
+    for (const kept of [claimed, byTask, merged]) {
+      expect(kept.reattributed(all(kept), () => 'Elsewhere', NOW)).toBe(kept);
+    }
+    expect(claimed.waitsForSearchAt(StationId.of('station_build'))).toBe(true);
+  });
+
+  it('says what its mistake is in, a change unless the grouper said the pull request’s text, and keeps it as it changes (R8-22b)', () => {
+    const titles = Pattern.ofCorrection({
+      id: PatternId.of('pattern_titles'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      lineId: LineId.of('line_1'),
+      key: 'pr-title-off-convention',
+      summary: 'The pull request title leaves out the area',
+      type: 'station',
+      concerns: 'pull-request',
+      member: member('task_1'),
+      surfaces: true,
+    })
+      .joined(member('task_2'), true)
+      .forgot(TaskId.of('task_1'));
+
+    expect(started().concerns).toBe('change');
+    expect(titles.concerns).toBe('pull-request');
   });
 
   it('goes to a station search only when it is about a station config', () => {
@@ -2377,5 +2454,198 @@ describe('a pattern whose fix changed the station config', () => {
       Pattern.rehydrate(fieldsOf(merged().stationConfigRead(OLD, at(3))))
         .configFix,
     ).toEqual(unapplied);
+  });
+});
+
+describe('the maintenance slot of a pattern', () => {
+  const filed = () => {
+    const pattern = surfaced().filed(TASK_ROUTE, NOW);
+    pattern.pullEvents();
+    return pattern;
+  };
+
+  it('frees once its task is dismissed, completes, or every correction is forgotten', () => {
+    const forgot = ['task_1', 'task_2']
+      .map(TaskId.of)
+      .reduce((left, taskId) => left.forgot(taskId), filed());
+
+    for (const freed of [
+      filed().abandoned(NOW),
+      filed().taskCompleted([], at(1), null),
+      forgot,
+    ]) {
+      expect(freed.holdsSlot && !freed.isWithdrawn).toBe(false);
+      expect(freed.pullEvents()).toContainEqual(
+        expect.objectContaining({
+          kind: 'pattern.slot-freed',
+          lineId: freed.lineId,
+        }),
+      );
+    }
+  });
+
+  it('frees nothing it did not hold', () => {
+    const pattern = surfaced();
+    pattern.pullEvents();
+
+    expect(kinds(pattern.dismissed(UserId.of('user_maya'), NOW))).not.toContain(
+      'pattern.slot-freed',
+    );
+    expect(kinds(surfaced().filed(TASK_ROUTE, NOW))).not.toContain(
+      'pattern.slot-freed',
+    );
+  });
+});
+
+describe('a pattern a person fixed in the station config by hand', () => {
+  const BY = UserId.of('user_1');
+  const ended = () => {
+    const waiting = surfacedStation()
+      .filed({ kind: 'search' }, NOW)
+      .searchEnded('No candidate beat the live config.', at(1));
+    waiting.pullEvents();
+    return waiting;
+  };
+  const OLD_RUN = { agentFingerprint: 'fp_old', config: null };
+  const ranOn = (fingerprint: string, days: number) => ({
+    beganAt: at(days),
+    agentFingerprint: fingerprint,
+    config: null,
+  });
+
+  it('is watched as a merged fix: fixing, by whom, with the config applied to check', () => {
+    const fixed = ended().fixedInConfig(BY, at(2), at(3));
+
+    expect(fixed.state).toBe('fixing');
+    expect(fixed.route).toEqual({ kind: 'config', by: BY });
+    expect(fixed.fixingSince).toEqual(at(3));
+    expect(fixed.searchEnd).toBeNull();
+    expect(fixed.configFix).toEqual({
+      mergedAt: at(2),
+      files: null,
+      unappliedAt: null,
+      unappliedParts: null,
+    });
+    expect(fixed.checksConfigFix).toBe(true);
+    expect(fixed.history).toEqual({
+      filed: 2,
+      merged: 1,
+      closed: 1,
+      dismissed: 0,
+    });
+    expect(fixed.pullEvents()).toMatchObject([
+      { kind: 'pattern.settled', state: 'filed' },
+    ]);
+    expect(Pattern.rehydrate(fieldsOf(fixed)).route).toEqual({
+      kind: 'config',
+      by: BY,
+    });
+  });
+
+  it('settles once a run shows the new config, and waits for the team again when the runs keep the old one', () => {
+    const fixed = ended().fixedInConfig(BY, at(2), at(3));
+    const took = fixed.stationConfigRead(
+      { before: OLD_RUN, since: [ranOn('fp_new', 2.5)] },
+      at(3),
+    );
+
+    expect(took.configFix).toBeNull();
+    expect(took.state).toBe('fixing');
+    expect(took.quiet(at(3 + RESOLVED_AFTER_MS / DAY_MS)).state).toBe(
+      'resolved',
+    );
+
+    const missed = fixed.stationConfigRead(
+      { before: OLD_RUN, since: [ranOn('fp_old', 6)] },
+      at(6),
+    );
+
+    expect(missed.state).toBe('surfaced');
+    expect(missed.configFix?.unappliedAt).toEqual(at(6));
+  });
+
+  it('opens again when the agents are corrected for it after the fix', () => {
+    const fixed = ended().fixedInConfig(BY, at(2), at(3));
+    fixed.pullEvents();
+    const again = fixed.joined(member('task_9', at(4)), true);
+
+    expect(again.state).toBe('surfaced');
+    expect(kinds(again)).toContain('pattern.reopened');
+  });
+
+  it('is watched without a config check when Spotlight cannot tell when the config changed', () => {
+    const fixed = ended().fixedInConfig(BY, null, at(3));
+
+    expect(fixed.state).toBe('fixing');
+    expect(fixed.configFix).toBeNull();
+    expect(fixed.checksConfigFix).toBe(false);
+    expect(fixed.quiet(at(3 + RESOLVED_AFTER_MS / DAY_MS)).state).toBe(
+      'resolved',
+    );
+  });
+
+  it('is first seen at its earliest correction in the window, and its finding starts it', () => {
+    const old = member('task_1', at(-1 - READY_WITHIN_MS / DAY_MS));
+    const pattern = started(old)
+      .joined(member('task_1', at(-3)), true)
+      .joined(member('task_2', at(-2)), true);
+
+    expect(pattern.firstSeenAt(NOW)).toEqual(at(-3));
+    expect(pattern.lastSeenAt).toEqual(at(-2));
+    expect(started(old).firstSeenAt(NOW)).toEqual(old.at);
+  });
+
+  it('dates again only a hand fix dated when it was marked, only earlier, and only before the check can fail it', () => {
+    const marked = ended().fixedInConfig(BY, at(3), at(3));
+    const dated = ended().fixedInConfig(BY, at(2), at(3));
+    const due = at(3 + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS / DAY_MS);
+
+    expect(marked.redatesHandFix(at(4))).toBe(true);
+    expect(marked.redatesHandFix(due)).toBe(false);
+    expect(dated.redatesHandFix(at(4))).toBe(false);
+    expect(marked.handFixRedated(at(2), at(4)).configFix?.mergedAt).toEqual(
+      at(2),
+    );
+    expect(marked.handFixRedated(at(2), at(4)).redatesHandFix(at(4))).toBe(
+      false,
+    );
+    expect(marked.handFixRedated(at(4), at(4))).toBe(marked);
+    expect(marked.handFixRedated(null, at(4))).toBe(marked);
+    expect(marked.handFixRedated(at(2), due)).toBe(marked);
+    expect(dated.handFixRedated(at(1), at(4))).toBe(dated);
+    expect(
+      surfaced()
+        .filed(TASK_ROUTE, NOW)
+        .merged(NOW, ['a.md'])
+        .handFixRedated(at(-1), at(1)).configFix?.mergedAt,
+    ).toEqual(NOW);
+  });
+
+  it('lets a watched pattern be fixed at once, and a code pattern too', () => {
+    const watched = started(member('task_1'), true, 'station');
+
+    expect(watched.fixedInConfig(BY, NOW, at(1)).state).toBe('fixing');
+    expect(watched.fixedInConfig(BY, NOW, at(1)).surfacedAt).toEqual(at(1));
+    expect(surfaced().fixedInConfig(BY, NOW, at(1)).state).toBe('fixing');
+  });
+
+  it('is refused while it does not wait for the team, while a search is asked for, or for a pattern no station config fixes', () => {
+    const fixing = surfacedStation().filed({ kind: 'search' }, NOW);
+    const claimed = surfacedStation().claimedForSearch(NOW);
+    const team = found(bounceOf());
+
+    expect(team.fixesInConfig).toBe(false);
+    expect(surfacedStation().fixesInConfig).toBe(true);
+    for (const refused of [fixing, claimed, team]) {
+      expect(() => refused.fixedInConfig(BY, NOW, NOW)).toThrow(
+        InvalidPatternError,
+      );
+    }
+    expect(() =>
+      Pattern.rehydrate({
+        ...fieldsOf(team.filed({ kind: 'team' }, NOW)),
+        route: { kind: 'config', by: BY },
+      }),
+    ).toThrow(InconsistentStateError);
   });
 });

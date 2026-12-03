@@ -52,9 +52,16 @@ const findingOf = (
   }
 
   const tree = repository ? evidence.treeOf(repository) : null;
-  const gone = tree
-    ? paths.map((each) => each.value).filter((each) => !exists(tree, each))
-    : [];
+  const gone =
+    tree && repository
+      ? paths
+          .filter((each) =>
+            each
+              .readingsIn(repository)
+              .every((reading) => !exists(tree, reading)),
+          )
+          .map((each) => each.value)
+      : [];
 
   if (repository && paths.length > 0 && gone.length === paths.length) {
     return {

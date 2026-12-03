@@ -1,5 +1,7 @@
+import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { RoutesPort } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
+import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import { lastRevertOf } from '@maintenance/domain/aggregates/correction.aggregate';
@@ -35,6 +37,8 @@ export class FollowThrough implements PendingJobsPort {
     private readonly work: WorkPort,
     private readonly routes: RoutesPort,
     private readonly configs: StationConfigChecks,
+    private readonly lines: LinesPort,
+    private readonly filing: PatternFiling,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
@@ -151,11 +155,23 @@ export class FollowThrough implements PendingJobsPort {
 
     this.#sweptAt = now;
 
+    // Slots are filled even when following a pattern through failed, since a missed event waits for the next sweep.
+    try {
+      await this.followedThrough(now);
+    } finally {
+      await this.slotsFilled();
+    }
+  }
+
+  private async followedThrough(now: Date): Promise<void> {
     for (const pattern of await this.patterns.fixing()) {
       // The config of a fix is read before the pattern counts as resolved, so that a fix that did not reach the runs does not resolve it.
       const next = (
         await this.configRead(
-          await this.fixRevertedEarlier(await this.searchEnded(pattern)),
+          await this.handFixDated(
+            await this.fixRevertedEarlier(await this.searchEnded(pattern)),
+            now,
+          ),
           now,
         )
       ).quiet(now);
@@ -184,6 +200,23 @@ export class FollowThrough implements PendingJobsPort {
         this.logger.warn(
           { err: error, patternId: pattern.id.value },
           'Not following through a pattern whose task may have completed',
+        );
+      }
+    }
+  }
+
+  private async slotsFilled(): Promise<void> {
+    for (const line of await this.lines.all()) {
+      if (!line.files) {
+        continue;
+      }
+
+      try {
+        await this.filing.fillSlots(line.id);
+      } catch (error) {
+        this.logger.warn(
+          { err: error, lineId: line.id.value },
+          'Not filing the waiting patterns of a line that files them itself',
         );
       }
     }
@@ -226,6 +259,18 @@ export class FollowThrough implements PendingJobsPort {
           givingUp,
         )
       : [];
+  }
+
+  // A hand fix dated when the person marked it, as before R8-26b, is dated earlier where the runs show the change, so the check does not compare the runs with the config the fix already made. It is never dropped here.
+  private async handFixDated(pattern: Pattern, now: Date): Promise<Pattern> {
+    const markedAt = pattern.fixingSince;
+
+    return markedAt && pattern.redatesHandFix(now)
+      ? pattern.handFixRedated(
+          await this.configs.handFixAppliedAt(pattern, now, markedAt),
+          now,
+        )
+      : pattern;
   }
 
   private async configRead(pattern: Pattern, now: Date): Promise<Pattern> {

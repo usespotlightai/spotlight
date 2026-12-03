@@ -18,11 +18,13 @@ import {
   type PickConstraints,
 } from '@replays/domain/services/search-picks';
 import { scoresOf } from '@replays/domain/services/search-scores';
+import { changedScoresOf } from '@replays/domain/services/unchanged-candidates';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import type { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 
 export class PickSearchCandidates {
@@ -51,6 +53,15 @@ export class PickSearchCandidates {
     }
 
     const standard = await this.healths.standardAt(seen.station);
+    const found = await this.candidates.findMany([
+      seen.seed.candidateId,
+      ...seen.proposals.map((each) => each.candidateId),
+    ]);
+    const seed = found.find((each) => each.id.equals(seen.seed.candidateId));
+
+    if (!seed) {
+      throw new InconsistentStateError('search', 'keeps its seed candidate');
+    }
     const stationGone =
       (await this.lines.station(
         seen.station.lineId,
@@ -64,11 +75,12 @@ export class PickSearchCandidates {
         return;
       }
 
-      const scores = scoresOf(
+      const all = scoresOf(
         search,
         (await this.replays.ofSearch(search.id)).map((each) => each.outcome()),
         standard.minGain,
       );
+      const scores = changedScoresOf(all, seed, found);
 
       const pick = autoPickOf(
         scores,

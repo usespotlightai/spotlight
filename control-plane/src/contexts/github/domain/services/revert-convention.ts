@@ -6,12 +6,30 @@ export type RevertTarget =
   | { readonly kind: 'title'; readonly title: string };
 
 const REVERTS_IN_BODY =
-  /^\s*Reverts\s+([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)#(\d+)\s*$/im;
+  /^[ \t]*Reverts[ \t]+(?:([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+))?#(\d+)(?=[.:]?(?:[ \t]|$))/im;
 
 const REVERT_TITLE = /^Revert\s+"(.+)"\s*$/;
 
 const REVERTS_LINES =
-  /^\s*Reverts\s+[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+#\d+\s*$/gim;
+  /^[ \t]*Reverts[ \t]+(?:[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)?#\d+(?=[.:]?(?:[ \t]|$))[.:]?[ \t]*/gim;
+
+// A squash merge ends its commit title with " (#N)", and a merge commit says "Merge pull request #N from …"; git revert quotes either.
+const NUMBERED_COMMIT_TITLE = [
+  /\s\(#(\d+)\)$/,
+  /^Merge pull request #(\d+) from \S+$/,
+];
+
+export const resolvedRevertTarget = (target: RevertTarget): RevertTarget => {
+  if (target.kind === 'number') {
+    return target;
+  }
+
+  const number = NUMBERED_COMMIT_TITLE.map(
+    (pattern) => pattern.exec(target.title.trim())?.[1],
+  ).find(nonEmpty);
+
+  return nonEmpty(number) ? { kind: 'number', number: Number(number) } : target;
+};
 
 export const revertTargetOf = (pullRequest: {
   readonly title: string;
@@ -24,24 +42,26 @@ export const revertTargetOf = (pullRequest: {
 
   const owner = named?.[1];
   const number = named?.[2];
+  const title = REVERT_TITLE.exec(pullRequest.title.trim())?.[1];
 
   if (
-    nonEmpty(owner) &&
     nonEmpty(number) &&
-    owner.toLowerCase() === pullRequest.repository.value.toLowerCase()
+    (nonEmpty(owner)
+      ? owner.toLowerCase() === pullRequest.repository.value.toLowerCase()
+      : nonEmpty(title))
   ) {
     return { kind: 'number', number: Number(number) };
   }
 
-  const title = REVERT_TITLE.exec(pullRequest.title.trim())?.[1];
-
-  return nonEmpty(title) ? { kind: 'title', title } : null;
+  return nonEmpty(title)
+    ? resolvedRevertTarget({ kind: 'title', title })
+    : null;
 };
 
 // The most of a revert's description kept as its reason. It is shown in a notice and quoted to the grouper, so a long description is cut.
 const MAX_REVERT_REASON = 1_000;
 
-// Why a revert reverts, as the person wrote it in its description: the description without GitHub's "Reverts owner/repo#N" line, cut to MAX_REVERT_REASON. Null when that line is all it says, or when the pull request reverts nothing.
+// Why a revert reverts, as the person wrote it in its description: the description without its "Reverts #N" or "Reverts owner/repo#N", cut to MAX_REVERT_REASON. Null when that line is all it says, or when the pull request reverts nothing.
 export const revertReasonOf = (pullRequest: {
   readonly title: string;
   readonly body: string | null;
