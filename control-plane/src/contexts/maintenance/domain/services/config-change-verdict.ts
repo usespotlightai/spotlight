@@ -48,7 +48,7 @@ export interface Recurrences {
  * Spotlight's verdict on a merged config change, from the pattern's own signal in the window before the merge and the window after.
  * - pValue: the one-sided p-value of the direction the verdict names (fewer recurrences per run after for helped or inconclusive, more for worse or no-effect); null when nothing was compared, or for an early verdict.
  * - before and after: null when the pattern has no count Spotlight can read back, as a usage pattern until its detectors count per run.
- * - afterDays: only on an early verdict, the whole days after the merge it read; absent, the whole window.
+ * - afterDays: only on an early verdict, the whole days after the merge it read; absent, the whole window. Its after counts the runs it tested on.
  */
 export interface ChangeVerdict {
   readonly kind: ChangeVerdictKind;
@@ -62,8 +62,27 @@ export interface ChangeVerdict {
   readonly afterDays?: number;
 }
 
-/** The runs since the merge while the window runs: their recurrences, and the runs a correction since the merge can come from. */
-export interface RecurrencesSoFar extends Recurrences {
+/** The windows of runs an early look counts: before the merge, since it until a correction lag ago, and since a correction lag before it. */
+export const earlyWindowsOf = (
+  mergedAt: Date,
+  now: Date,
+): readonly { readonly from: Date; readonly to: Date }[] => [
+  {
+    from: new Date(mergedAt.getTime() - CHANGE_VERDICT_WINDOW_MS),
+    to: mergedAt,
+  },
+  {
+    from: mergedAt,
+    to: new Date(
+      Math.max(mergedAt.getTime(), now.getTime() - CORRECTION_LAG_MS),
+    ),
+  },
+  { from: new Date(mergedAt.getTime() - CORRECTION_LAG_MS), to: now },
+];
+
+/** The recurrences since the merge while the window runs, and the runs they are read against. */
+export interface RecurrencesSoFar {
+  readonly count: number;
   // Runs since the merge that had the correction lag to be corrected.
   readonly settledRuns: number;
   // Runs since the correction lag before the merge, whose corrections may come after it.
@@ -156,11 +175,11 @@ export const earlyChangeVerdictOf = (
   }
 
   const was = rateBoundsOf(before, EACH_BOUND);
-  const verdict = (kind: 'helped' | 'worse'): ChangeVerdict => ({
+  const verdict = (kind: 'helped' | 'worse', runs: number): ChangeVerdict => ({
     kind,
     confidence: 'medium',
     before,
-    after: { count: after.count, runs: after.runs },
+    after: { count: after.count, runs },
     pValue: null,
     at,
     afterDays: Math.max(
@@ -174,7 +193,7 @@ export const earlyChangeVerdictOf = (
     after.count <= after.settledRuns &&
     rateSequenceOf(after.count, after.settledRuns, EACH_BOUND).upper < was.lower
   ) {
-    return verdict('helped');
+    return verdict('helped', after.settledRuns);
   }
   if (
     after.reachingRuns >= EARLY_FROM_RUNS &&
@@ -182,7 +201,7 @@ export const earlyChangeVerdictOf = (
     rateSequenceOf(after.count, after.reachingRuns, EACH_BOUND).lower >
       was.upper
   ) {
-    return verdict('worse');
+    return verdict('worse', after.reachingRuns);
   }
 
   return null;
@@ -190,7 +209,7 @@ export const earlyChangeVerdictOf = (
 
 /**
  * At the window end, compares the recurrence rates per run before and after a merged change with the conditional (binomial) test for two Poisson rates: given all recurrences, those after the merge follow Binomial(n, share of runs after) when the change did nothing.
- * Its share of the error rate is what the early looks left.
+ * Its share of the error rate is what the early looks left; a station's corrections have no early looks, so they keep all of it.
  * - helped: significantly fewer after; worse: significantly more.
  * - no-effect: the rate after is no lower than before, over enough recurrences to tell.
  * - inconclusive: lower but not significantly, or no runs or recurrences to compare.
@@ -199,6 +218,7 @@ export const changeVerdictOf = (
   before: Recurrences | null,
   after: Recurrences | null,
   at: Date,
+  significant = AT_END,
 ): ChangeVerdict => {
   if (!before || !after) {
     return {
@@ -233,10 +253,10 @@ export const changeVerdictOf = (
     pValue: number,
   ): ChangeVerdict => ({ kind, confidence, before, after, pValue, at });
 
-  if (fewer < AT_END) {
+  if (fewer < significant) {
     return verdict('helped', 'medium', fewer);
   }
-  if (more < AT_END) {
+  if (more < significant) {
     return verdict('worse', 'medium', more);
   }
 
@@ -255,7 +275,7 @@ export const stationHarmOf = (
   after: Recurrences,
   at: Date,
 ): ChangeVerdict => {
-  const verdict = changeVerdictOf(before, after, at);
+  const verdict = changeVerdictOf(before, after, at, SIGNIFICANT);
 
   return verdict.kind === 'worse'
     ? { ...verdict, counts: 'station-corrections' }

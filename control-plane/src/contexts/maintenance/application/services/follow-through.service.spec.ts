@@ -1512,7 +1512,7 @@ describe('following maintenance through', () => {
           patterns: [fixing()],
           progress: merged(),
           now: NOW,
-          runs: [3, 120, 100, 125],
+          runs: [3, 100, 125],
         });
 
         await service.processDue();
@@ -1522,7 +1522,6 @@ describe('following maintenance through', () => {
             from: new Date(MERGED_AT.getTime() - CHANGE_VERDICT_WINDOW_MS),
             to: MERGED_AT,
           },
-          { from: MERGED_AT, to: NOW },
           {
             from: MERGED_AT,
             to: new Date(NOW.getTime() - CORRECTION_LAG_MS),
@@ -1536,7 +1535,7 @@ describe('following maintenance through', () => {
           kind: 'helped',
           confidence: 'medium',
           before: { count: 3, runs: 3 },
-          after: { count: 0, runs: 120 },
+          after: { count: 0, runs: 100 },
           pValue: null,
           at: NOW,
           afterDays: 10,
@@ -1548,7 +1547,7 @@ describe('following maintenance through', () => {
           patterns: [fixing()],
           progress: merged(),
           now: NOW,
-          runs: [100, 30, 20, 40],
+          runs: [100, 20, 40],
         });
 
         await service.processDue();
@@ -1575,7 +1574,7 @@ describe('following maintenance through', () => {
           patterns: [back],
           progress: merged(),
           now: NOW,
-          runs: [100, 40, 30, 40],
+          runs: [100, 30, 40],
         });
 
         await service.processDue();
@@ -1616,7 +1615,7 @@ describe('following maintenance through', () => {
           patterns: [vouched],
           progress: merged(),
           now: NOW,
-          runs: [700, 700, 700, 700],
+          runs: [700, 700, 700],
           stationCorrections: [3, 300],
         });
 

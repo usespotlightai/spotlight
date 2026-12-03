@@ -86,6 +86,12 @@ describe('the station’s corrections after an unused skill’s removal merged w
       AT,
     );
 
+  it('keeps the whole 5% for itself, as it has no early looks (DOP-23)', () => {
+    // One-sided p of 0.031: past the 2.5% a pattern's window end keeps, within 5%.
+    expect(harmOf([0, 100], [5, 100]).kind).toBe('worse');
+    expect(verdictOf([0, 100], [5, 100]).kind).toBe('no-effect');
+  });
+
   it('says worse when the station’s runs were corrected significantly more often after it', () => {
     expect(harmOf([3, 700], [30, 700])).toMatchObject({
       kind: 'worse',
@@ -117,7 +123,6 @@ describe('an early look at a merged config change while its window runs (DOP-23)
       { count: before[0], runs: before[1] },
       {
         count: after.count,
-        runs: after.settled,
         settledRuns: after.settled,
         reachingRuns: after.reaching ?? after.settled,
       },
@@ -151,9 +156,12 @@ describe('an early look at a merged config change while its window runs (DOP-23)
   });
 
   it('says worse as soon as the pattern clearly comes back more often per run, and never no effect', () => {
-    expect(earlyOf([1, 100], { count: 30, settled: 40 })).toMatchObject({
+    expect(
+      earlyOf([1, 100], { count: 30, settled: 40, reaching: 50 }),
+    ).toMatchObject({
       kind: 'worse',
       confidence: 'medium',
+      after: { count: 30, runs: 50 },
       afterDays: 3,
     });
     expect(earlyOf([1, 100], { count: 3, settled: 40 })).toBeNull();
@@ -177,7 +185,7 @@ describe('an early look at a merged config change while its window runs (DOP-23)
     expect(
       earlyChangeVerdictOf(
         { count: 16, runs: 16 },
-        { count: 0, runs: 20, settledRuns: 20, reachingRuns: 20 },
+        { count: 0, settledRuns: 20, reachingRuns: 20 },
         new Date(AT.getTime() - 60 * 60 * 1000),
         AT,
       )?.afterDays,
@@ -185,40 +193,47 @@ describe('an early look at a merged config change while its window runs (DOP-23)
   });
 
   it('errs at most 2.5% each way over all its looks when the change did nothing', () => {
-    // A seeded generator, so that the test reads the same runs every time.
+    // Mulberry32, seeded, so that the test reads the same runs every time.
     let seed = 7;
     const random = () => {
-      seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31;
-      return seed / 2 ** 31;
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
     };
-    const rate = 0.2;
-    const tries = 400;
-    let wrong = 0;
+    const tries = 600;
 
-    for (let each = 0; each < tries; each += 1) {
-      let before = 0;
+    for (const rate of [0.05, 0.3]) {
+      const wrong = { helped: 0, worse: 0 };
 
-      for (let run = 0; run < 100; run += 1) {
-        before += random() < rate ? 1 : 0;
-      }
+      for (let each = 0; each < tries; each += 1) {
+        let before = 0;
 
-      let after = 0;
+        for (let run = 0; run < 100; run += 1) {
+          before += random() < rate ? 1 : 0;
+        }
 
-      for (let run = 1; run <= 400; run += 1) {
-        after += random() < rate ? 1 : 0;
+        let after = 0;
 
-        if (
-          run % 10 === 0 &&
-          earlyOf([before, 100], { count: after, settled: run }) !== null
-        ) {
-          wrong += 1;
-          break;
+        for (let run = 1; run <= 400; run += 1) {
+          after += random() < rate ? 1 : 0;
+
+          const verdict =
+            run % 10 === 0
+              ? earlyOf([before, 100], { count: after, settled: run })
+              : null;
+
+          if (verdict?.kind === 'helped' || verdict?.kind === 'worse') {
+            wrong[verdict.kind] += 1;
+            break;
+          }
         }
       }
-    }
 
-    expect(wrong / tries).toBeLessThanOrEqual(0.05);
-  });
+      expect(wrong.helped / tries).toBeLessThanOrEqual(0.025);
+      expect(wrong.worse / tries).toBeLessThanOrEqual(0.025);
+    }
+  }, 30_000);
 });
 
 describe('the look at the window end (DOP-23)', () => {
