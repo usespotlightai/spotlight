@@ -293,6 +293,16 @@ describe('a search for a better station config', () => {
     ).toBe(true);
 
     const block = await liveBlock();
+    const unchanged = (await proposing(agent, {
+      name: 'as-live',
+      hypothesis: 'The live config, proposed as a fix.',
+      station: block,
+    }).expect(422)) as Answer<Problem>;
+
+    expect(unchanged.body.errors).toEqual([
+      expect.objectContaining({ path: 'station', severity: 'error' }),
+    ]);
+
     const rejected = (await proposing(agent, {
       name: 'Not a slug',
       hypothesis: '',

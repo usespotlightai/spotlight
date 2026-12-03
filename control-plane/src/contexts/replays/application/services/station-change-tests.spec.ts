@@ -183,6 +183,19 @@ const validatedBlocks = (): unknown[] => {
   return validated;
 };
 
+// The config validates as one that runs as the live config does.
+const unchanged = (): void => {
+  const validate = suppliers.configs.validate.bind(suppliers.configs);
+
+  suppliers.configs.validate = async (...args) => {
+    const validated = await validate(...args);
+
+    return validated?.ok
+      ? { ...validated, hashes: validated.liveHashes }
+      : validated;
+  };
+};
+
 const searches = (): Search[] => [...memory.searches.values()];
 
 const finished = (id: string, spent: number): Search =>
@@ -387,6 +400,89 @@ describe('StationChangeTests', () => {
     expect(
       await asked({ name: 'second', requester: UserId.of('user_other') }),
     ).toMatchObject({ outcome: 'joined', iteration: 1, iterations: 2 });
+  });
+
+  it('starts a search that asks its agent to fix the problem when a search request changes nothing, with no candidate of its own', async () => {
+    unchanged();
+
+    expect(
+      await asked({ mode: 'search', name: 'pattern-p1', fields: {} }),
+    ).toMatchObject({ outcome: 'started', mode: 'search' });
+
+    const [search] = searches();
+
+    expect(search.trigger).toBe('request');
+    expect(search.requests).toEqual([]);
+    expect(search.proposals).toEqual([]);
+    expect(
+      search.asks.map((each) => ({
+        name: each.name.value,
+        hypothesis: each.hypothesis.value,
+        requestedBy: each.requestedBy.value,
+        from: each.from,
+      })),
+    ).toEqual([
+      {
+        name: 'pattern-p1',
+        hypothesis: 'Fewer missed tests.',
+        requestedBy: 'user_asking',
+        from: 1,
+      },
+    ]);
+    expect(
+      await asked({ mode: 'search', name: 'pattern-p1', fields: {} }),
+    ).toMatchObject({ outcome: 'started' });
+    expect(searches()[0]?.asks).toHaveLength(1);
+  });
+
+  it('adds an ask to a running search for the agent iteration after the waiting requested candidate, and answers a retry with the earlier answer', async () => {
+    await asked({ mode: 'search' });
+    unchanged();
+
+    const ask = {
+      mode: 'search' as const,
+      name: 'pattern-p2',
+      requester: UserId.of('user_other'),
+      fields: {},
+    };
+
+    expect(await asked(ask)).toMatchObject({ outcome: 'joined', iteration: 2 });
+    expect(await asked(ask)).toMatchObject({ outcome: 'joined', iteration: 2 });
+
+    const [search] = searches();
+
+    expect(search.requests.map((each) => each.name.value)).toEqual([
+      'shorter-prompt',
+    ]);
+    expect(search.asks.map((each) => each.name.value)).toEqual(['pattern-p2']);
+  });
+
+  it('refuses an ask at a station with no search agent to answer it', async () => {
+    suppliers.dispatch.invalidAgent = {
+      field: 'harness',
+      reason: 'is unknown',
+    };
+    unchanged();
+
+    expect(
+      await asked({ mode: 'search', name: 'pattern-p3', fields: {} }),
+    ).toMatchObject({ outcome: 'refused', code: 'no-agent' });
+    expect(searches()).toEqual([]);
+  });
+
+  it('rejects a test that changes nothing the station runs with', async () => {
+    unchanged();
+
+    expect(await asked({ fields: {} })).toMatchObject({
+      outcome: 'invalid',
+      problems: [
+        {
+          path: 'station',
+          reason: expect.stringContaining('changes nothing') as unknown,
+        },
+      ],
+    });
+    expect(searches()).toEqual([]);
   });
 
   it('checks search off before anything else', async () => {

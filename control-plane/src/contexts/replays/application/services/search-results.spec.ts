@@ -309,6 +309,7 @@ describe('PickSearchCandidates', () => {
 
     expect(search.current).toBe('finished');
     await memory.searchRepository.add(search);
+    await memory.candidateRepository.add(candidateOf('live'));
     memory.events.splice(0);
 
     await picking().searchEnded(ended(search, 'finished'));
@@ -334,6 +335,7 @@ describe('PickSearchCandidates', () => {
     const search = finishedWithNothing();
 
     await memory.searchRepository.add(search);
+    await memory.candidateRepository.add(candidateOf('live'));
     suppliers.lines.station = async () => null;
     await picking().searchEnded(ended(search, 'finished'));
 
