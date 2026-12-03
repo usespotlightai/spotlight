@@ -716,6 +716,47 @@ describe('PatternReview', () => {
     );
   });
 
+  it('marks a waiting pattern fixed by a change to the station config made by hand', async () => {
+    showing(pattern({ type: 'station', filesTo: 'search' }));
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Fixed in the station config' }),
+    );
+
+    expect(decide.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ decision: 'fixed-in-config' }),
+    );
+  });
+
+  it('asks whether the change to the station config since it surfaced fixed it', () => {
+    found.data = {
+      source: 'corrections',
+      pattern: pattern({ type: 'station', filesTo: 'search' }),
+      corrections: [correction],
+      filingBlock: null,
+      configChangedAt: '2026-12-03T05:02:40.226Z',
+    };
+    render(
+      <MemoryRouter>
+        <PatternReview slug="acme" teamId="team_1" patternId="pattern_1" />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByText(
+        /The station config changed on Dec 3, after this pattern surfaced/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('does not offer a fix in the station config for a pattern no station config fixes', () => {
+    showing(pattern({ type: 'process', filesTo: 'memory' }));
+
+    expect(
+      screen.queryByRole('button', { name: 'Fixed in the station config' }),
+    ).toBeNull();
+  });
+
   it('says how often people corrected it since the fix', () => {
     showing(
       pattern({
@@ -805,7 +846,7 @@ describe('PatternReview', () => {
 
     expect(
       screen.getByText(
-        'The last search of the station ended without a config change: Spotlight did not replay the candidate: the search reached its ceiling first. Change the station config by hand, or dismiss the pattern.',
+        'The last search of the station ended without a config change: Spotlight did not replay the candidate: the search reached its ceiling first. Change the station config by hand and mark the pattern fixed in the station config, or dismiss it.',
       ),
     ).toBeInTheDocument();
     expect(

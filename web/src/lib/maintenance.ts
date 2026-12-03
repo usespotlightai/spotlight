@@ -44,7 +44,7 @@ export type UsageExample = UsageFinding['examples'][number];
 
 type UsageSettling = NonNullable<PatternFromUsageResponseDto['settling']>;
 
-export type PatternDecision = 'file' | 'dismiss';
+export type PatternDecision = 'file' | 'dismiss' | 'fixed-in-config';
 
 export type PatternTaskDraft = PatternTaskDraftResponseDto;
 
@@ -54,6 +54,16 @@ export type PatternTaskEdit = FilePatternRequestDto;
 
 export const filesTask = (pattern: Pattern): boolean =>
   pattern.filesTo === 'task';
+
+// A person can say they fixed a pattern about a station config, or about code its agents write, by changing the station config by hand.
+export const fixesInConfig = (pattern: Pattern): boolean =>
+  pattern.filesTo === 'task' || pattern.filesTo === 'search';
+
+// The station config changed since the pattern surfaced: the person may say that change fixed it.
+export const configChangeOf = (detail: PatternDetail): string | null =>
+  detail.configChangedAt === null
+    ? null
+    : `The station config changed on ${dayOf(detail.configChangedAt)}, after this pattern surfaced. If that change fixes it, mark it fixed, and Spotlight checks that the runs take it.`;
 
 export const patternPath = (
   slug: string,
@@ -248,7 +258,7 @@ export const fileLabelOf = (pattern: Pattern): string => {
 // Why the last station search of a waiting pattern ended without a config change, or null. Searching again with nothing changed is likely to end the same way.
 export const searchEndedOf = (pattern: Pattern): string | null =>
   pattern.state === 'surfaced' && pattern.searchEnd !== null
-    ? `The last search of the station ended without a config change: ${pattern.searchEnd.reason} Change the station config by hand, or dismiss the pattern.`
+    ? `The last search of the station ended without a config change: ${pattern.searchEnd.reason} Change the station config by hand and mark the pattern fixed in the station config, or dismiss it.`
     : null;
 
 type ConfigFixPart = NonNullable<

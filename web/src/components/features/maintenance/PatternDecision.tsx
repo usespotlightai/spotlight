@@ -11,6 +11,7 @@ import {
   failedFixOf,
   filesNow,
   filesTask,
+  fixesInConfig,
   type PatternDecision as Decision,
   type PatternTaskEdit,
   waitsForTeam,
@@ -30,6 +31,8 @@ type PatternDecisionProps = {
   teamId: string;
   pattern: Pattern;
   blocked: string | null;
+  // The station config changed since the pattern surfaced, in words, or null.
+  configChange?: string | null;
   pending: boolean;
   onDecide: (decision: Decision) => void;
   onFileTask: (task: PatternTaskEdit) => Promise<unknown>;
@@ -43,6 +46,7 @@ export function PatternDecision({
   teamId,
   pattern,
   blocked,
+  configChange = null,
   pending,
   onDecide,
   onFileTask,
@@ -89,6 +93,15 @@ export function PatternDecision({
       Dismiss
     </Button>
   );
+  const fixedInConfig = waits && fixesInConfig(pattern) && (
+    <Button
+      variant="outline"
+      disabled={pending}
+      onClick={() => onDecide('fixed-in-config')}
+    >
+      Fixed in the station config
+    </Button>
+  );
   const linked = link && (
     <PatternLinks
       link={link}
@@ -100,10 +113,14 @@ export function PatternDecision({
   return (
     <div className="flex flex-col gap-3">
       <PatternFailedFix pattern={pattern} linked={link !== undefined} />
+      {waits && configChange !== null && (
+        <p className="text-muted-foreground text-sm">{configChange}</p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {filesFirst ? (
           <>
             {file}
+            {fixedInConfig}
             {dismiss}
             {linked}
           </>
@@ -112,6 +129,7 @@ export function PatternDecision({
             {linked}
             {fileable && (
               <>
+                {fixedInConfig}
                 {dismiss}
                 {file}
               </>

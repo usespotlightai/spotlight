@@ -14,7 +14,7 @@ import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { usePattern, useDecidePattern } from '@/hooks/api/useMaintenance';
 import { notFound } from '@/lib/error';
-import { addressedOf, filingBlockOf } from '@/lib/maintenance';
+import { addressedOf, configChangeOf, filingBlockOf } from '@/lib/maintenance';
 import { failed, loading } from '@/lib/query';
 
 type PatternReviewProps = {
@@ -89,6 +89,7 @@ export function PatternReview({
         teamId={teamId}
         pattern={pattern}
         blocked={filingBlockOf(detail)}
+        configChange={configChangeOf(detail)}
         pending={decide.isPending}
         onDecide={(decision) =>
           decide.mutate({ slug, teamId, patternId, decision })
