@@ -150,8 +150,13 @@ export const observabilityOf = (input: {
   readonly candidate: readonly EntryOutcome[];
   readonly seed: readonly EntryOutcome[];
   readonly objective: SearchObjective;
+  // A pattern whose signal is a failing tool call is fixed by fewer tool errors: the gate measures that cut, so the guard does not count it as hiding.
+  readonly signalCountsToolErrors?: boolean;
 }): ObservabilityCheck | null => {
-  const changes = WATCHED[input.objective].flatMap((measure) => {
+  const watched = WATCHED[input.objective].filter(
+    (measure) => !(input.signalCountsToolErrors && measure === 'tool-errors'),
+  );
+  const changes = watched.flatMap((measure) => {
     const change = changeOf(measure, input.candidate, input.seed);
 
     return change ? [change] : [];

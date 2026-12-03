@@ -363,6 +363,7 @@ export class DrizzleReplayedCandidatesReader implements ReplayedCandidatesReader
       startedAt: row.startedAt,
       current: row.state,
       objective: row.objective,
+      aim: row.aim && { countsToolErrors: row.aim.countsToolErrors ?? false },
       stopReason: row.stopReason,
       pick: pickOf(row.pick),
       budget: { ceiling: { currency: row.ceilingCurrency } },

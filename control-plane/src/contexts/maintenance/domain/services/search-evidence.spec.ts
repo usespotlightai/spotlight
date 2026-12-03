@@ -71,6 +71,7 @@ describe('what a station search compares on for a pattern', () => {
 
     expect(evidence).toMatchObject({
       gate: 'yes',
+      countsToolErrors: true,
       tasks: [TaskId.of('task_a'), TaskId.of('task_b')],
       runs: [{ runId: RunId.of('run_b'), taskId: TaskId.of('task_b') }],
     });
@@ -101,6 +102,7 @@ describe('what a station search compares on for a pattern', () => {
       tasks: [TaskId.of('task_a'), TaskId.of('task_b')],
       runs: [],
       recent: null,
+      countsToolErrors: false,
     });
   });
 

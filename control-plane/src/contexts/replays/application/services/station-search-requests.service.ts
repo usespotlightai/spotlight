@@ -122,6 +122,7 @@ const aimOf = (pattern: SearchedPattern): PatternAim =>
     proof: pattern.proof ?? 'replay',
     unusedSkills: pattern.unusedSkills ?? [],
     recent: pattern.recent ?? null,
+    countsToolErrors: pattern.countsToolErrors ?? false,
   });
 
 const canaryVerdictOf = (
