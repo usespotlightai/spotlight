@@ -217,7 +217,8 @@ func (s *session) startInTerminal(cmd *exec.Cmd, terminal ptyRequest) bool {
 	}()
 
 	go func() {
-		state, _ := cmd.Process.Wait()
+		var state *os.ProcessState
+		reap(cmd.Process.Pid, s.reaping, func() { state, _ = cmd.Process.Wait() })
 		select {
 		case <-output:
 		case <-time.After(ptyDrain):
@@ -258,7 +259,7 @@ func (s *session) startPiped(cmd *exec.Cmd) bool {
 	}()
 
 	go func() {
-		_ = cmd.Wait()
+		reap(cmd.Process.Pid, s.reaping, func() { _ = cmd.Wait() })
 		s.exited(cmd.ProcessState)
 	}()
 
@@ -292,6 +293,12 @@ func (s *session) exit(code uint32, signal string) {
 	}
 	_ = s.channel.CloseWrite()
 	_ = s.channel.Close()
+}
+
+func (s *session) reaping() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.process = nil
 }
 
 func (s *session) signal(signal syscall.Signal) bool {

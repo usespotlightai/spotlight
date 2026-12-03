@@ -415,3 +415,35 @@ func TestAStateItDoesNotKnowDoesNotKeepTheSessionBusy(t *testing.T) {
 		t.Fatal("an unknown state kept the session busy")
 	}
 }
+
+func TestATurnLeftWhenThePromptIsCancelledIsEnded(t *testing.T) {
+	client, seen := started(t, `{
+		"session/prompt": (m) => {
+			update("user_message", { messageId: "u1", content: [{ type: "text", text: "go" }] });
+			send({ jsonrpc: "2.0", id: m.id, result: { messageId: "u1" } });
+			state("running", { background: [] });
+		},
+	}`, nil)
+
+	ctx, cancel := context.WithCancel(within(t))
+	go func() {
+		for len(seen.of(protocol.EventTurnStarted)) == 0 {
+			time.Sleep(time.Millisecond)
+		}
+		cancel()
+	}()
+
+	if _, err := client.Prompt(ctx, "go"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("the prompt ended with %v", err)
+	}
+
+	ended := seen.of(protocol.EventTurnEnded)
+	if len(seen.of(protocol.EventTurnStarted)) != 1 || len(ended) != 1 {
+		t.Fatalf("started %d turns and ended %d", len(seen.of(protocol.EventTurnStarted)), len(ended))
+	}
+	var end protocol.TurnEnded
+	_ = json.Unmarshal(ended[0], &end)
+	if end.Stop != protocol.TurnStopFailed {
+		t.Errorf("the turn ended as %+v", end)
+	}
+}

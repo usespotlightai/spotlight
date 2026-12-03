@@ -51,21 +51,18 @@ func (h *Host) Reload(settings Settings) {
 // Restart stops claiming, lets the running sandboxes finish, and has Serve return ErrRestart.
 func (h *Host) Restart() {
 	h.mu.Lock()
-	h.restarting = true
+	err := h.advance(restartAsked)
 	stopClaiming := h.stopClaiming
 	h.mu.Unlock()
 
+	if err != nil {
+		h.log.Info("the host is already on its way out, so it does not restart", "error", err)
+		return
+	}
 	h.log.Info("the host restarts when its sandboxes finish")
 	if stopClaiming != nil {
 		stopClaiming()
 	}
-}
-
-func (h *Host) wasRestarted() bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	return h.restarting
 }
 
 type slots struct {

@@ -126,17 +126,16 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		run.Spec.HarnessSetup.Files = nil
 	}
 
-	lifecycle := &progress{state: Preparing}
+	lifecycle := &progress{state: Start()}
 
 	if opts.Unready != nil {
 		return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, opts.Unready)
 	}
 
 	secrets, err := opts.sandboxEnv(ctx, run)
-	var lost lostRun
-	if errors.As(err, &lost) && lost.RunNoLongerLeased() {
+	if RunLost(err) {
 		log.Info("the run is no longer leased by this runner, so it does not start", "error", err)
-		return err
+		return errors.Join(err, lifecycle.advance(LostLease(err)))
 	}
 	if err != nil {
 		return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
@@ -156,9 +155,15 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 	space := s.space
 
 	archiver := newArchiver(run, space, journal, opts.Journal, opts.Transport, log, opts.WorkingCopy)
-	// The host renews the lease only until the handover, and prepare and setup can outlast it.
-	stopLeasing := leasing(ctx, opts.Journal, run.ID, opts.heartbeat(), log)
-	defer stopLeasing()
+	ctx, held := holdLease(ctx, opts.Journal, run.ID, opts.heartbeat(), log)
+	defer held.end()
+	defer func() {
+		if lost, ok := held.lost(); ok && !RunLost(err) {
+			err = errors.Join(err, lost)
+		}
+	}()
+	lifecycle.lease = held
+	archiver.lease = held
 	defer func() { s.kept = new(archiver.keep()) }()
 	if s.kept == nil || archiver.replays() {
 		s.setUp = nil
@@ -279,8 +284,11 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 	}
 	unready := opts.setUp(ctx, space.Dir, run.Spec.Checkouts, secrets, s.setUp, journal, log)
 
-	if err := lifecycle.advance(WorkspaceReady); err != nil {
+	if err := lifecycle.advance(Prepared()); err != nil {
 		return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
+	}
+	if held.wasStopped() {
+		return haltedBeforeStart(ctx, run.ID, journal, lifecycle, archiver, opts.Journal, log)
 	}
 	journal.record(ctx, protocol.Event{Type: protocol.EventWorkingCopyReady, Message: space.Dir})
 	archiver.recordBaseline()
@@ -501,7 +509,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		archiver.archive(ctx)
 	}
 
-	if err := lifecycle.advance(AgentStarted); err != nil {
+	if err := lifecycle.advance(Started()); err != nil {
 		leave()
 		return finish(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
 	}
@@ -530,6 +538,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		archiver:  archiver,
 		sandbox:   opts.Sandbox,
 		lifecycle: lifecycle,
+		lease:     held,
 		takeHandover: func() *protocol.Handover {
 			if handover := channel.TakeHandover(); handover != nil {
 				return handover
@@ -552,9 +561,8 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 				log.Warn("could not keep the list of background tasks that stopped", "error", err)
 			}
 		},
-		lost:    space.TakeLostBackground(),
-		log:     log,
-		stopped: make(chan struct{}),
+		lost: space.TakeLostBackground(),
+		log:  log,
 	}
 	journal.record(ctx, protocol.HarnessEvent(protocol.EventHarnessConnected, protocol.HarnessConnected{
 		Protocol: harness.Protocol(),
@@ -563,18 +571,10 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		Reports:  harness.Reports(),
 	}))
 
-	stopLeasing()
-	err = talk.work(ctx, talk.opening(ctx))
+	err = talk.work(ctx)
 	_ = harness.Close()
-	if err != nil {
-		return err
-	}
-
-	lifecycle.note(AgentExited, log)
-	lifecycle.note(Drained, log)
-
 	log.Info("run finished", "state", lifecycle.state)
-	return nil
+	return err
 }
 
 func replays(run protocol.Run) bool {
@@ -922,6 +922,28 @@ func writing(text string) func(io.Writer) error {
 	}
 }
 
+func haltedBeforeStart(
+	ctx context.Context,
+	runID string,
+	journal *journalWriter,
+	lifecycle *progress,
+	archiver *archiver,
+	reporter Journal,
+	log *slog.Logger,
+) error {
+	if left, err := lifecycle.left(ctx); left {
+		return errors.Join(context.Cause(ctx), err)
+	}
+	if err := lifecycle.advance(HaltedBeforeStart()); err != nil {
+		return err
+	}
+	log.Info("a person requested a stop before the agent started")
+	journal.record(ctx, protocol.Event{Type: protocol.EventAgentStopped})
+	archiver.archive(ctx)
+	journal.drain(ctx)
+	return lifecycle.report(ctx, reporter, runID, turnReport{})
+}
+
 func setupFailed(
 	ctx context.Context,
 	runID string,
@@ -931,7 +953,7 @@ func setupFailed(
 	log *slog.Logger,
 	cause error,
 ) error {
-	return failed(ctx, runID, journal, lifecycle, reporter, log, cause, preparing(cause), true)
+	return failed(ctx, runID, journal, lifecycle, reporter, log, cause, NotPrepared, preparing(cause))
 }
 
 func unopened(
@@ -943,7 +965,7 @@ func unopened(
 	log *slog.Logger,
 	cause error,
 ) error {
-	return failed(ctx, runID, journal, lifecycle, reporter, log, cause, starting(cause), true)
+	return failed(ctx, runID, journal, lifecycle, reporter, log, cause, NotPrepared, starting(cause))
 }
 
 func finish(
@@ -955,7 +977,7 @@ func finish(
 	log *slog.Logger,
 	cause error,
 ) error {
-	return failed(ctx, runID, journal, lifecycle, reporter, log, cause, starting(cause), false)
+	return failed(ctx, runID, journal, lifecycle, reporter, log, cause, AgentFailed, starting(cause))
 }
 
 func failed(
@@ -966,30 +988,39 @@ func failed(
 	reporter Journal,
 	log *slog.Logger,
 	cause error,
+	ending func(string) Ending,
 	message string,
-	setupFailed bool,
 ) error {
-	if err := lifecycle.advance(Errored); err != nil {
-		log.Warn("could not mark the run failed", "error", err)
+	if left, err := lifecycle.left(ctx); left {
+		if lost, ok := lifecycle.lease.lost(); ok {
+			return errors.Join(cause, lost, err)
+		}
+		return errors.Join(cause, context.Cause(ctx), err)
 	}
 
 	cause = journal.redactedError(cause)
-	message = journal.redactor().Text(message)
+	if lifecycle.lease.wasStopped() {
+		if err := lifecycle.advance(FailedRun(Stopped(protocol.NotRun))); err != nil {
+			return errors.Join(cause, err)
+		}
+		log.Info("a person requested a stop before the run could start", "error", cause)
+		journal.append(protocol.Event{Type: protocol.EventAgentStopped})
+	} else {
+		message = journal.redactor().Text(message)
+		if err := lifecycle.advance(FailedRun(ending(message))); err != nil {
+			return errors.Join(cause, err)
+		}
+		journal.append(protocol.Event{
+			Type:    protocol.EventFailed,
+			Message: message,
+		})
+	}
 	telemetry.Report(cause, telemetry.Tags{"run": runID})
-
-	journal.append(protocol.Event{
-		Type:    protocol.EventFailed,
-		Message: message,
-	})
 	journal.drain(ctx)
 
-	if err := reporter.Complete(ctx, runID, protocol.Completion{
-		ExitCode:    -1,
-		Failed:      true,
-		SetupFailed: setupFailed,
-		Message:     message,
-	}); err != nil {
+	if err := lifecycle.report(ctx, reporter, runID, turnReport{}); err != nil {
 		log.Warn("could not report the failure", "error", err)
+		return errors.Join(cause, err)
 	}
 
 	return cause
@@ -1005,6 +1036,7 @@ func starting(cause error) string {
 
 type progress struct {
 	state State
+	lease *lease
 }
 
 func (p *progress) advance(trigger Trigger) error {
@@ -1016,10 +1048,54 @@ func (p *progress) advance(trigger Trigger) error {
 	return nil
 }
 
-func (p *progress) note(trigger Trigger, log *slog.Logger) {
-	if err := p.advance(trigger); err != nil {
-		log.Warn("the run's lifecycle went astray", "error", err)
+func (p *progress) left(ctx context.Context) (bool, error) {
+	if ctx.Err() == nil {
+		return false, nil
 	}
+	if lost, ok := p.lease.lost(); ok {
+		return true, p.advance(LostLease(lost))
+	}
+	return true, p.advance(Stopping())
+}
+
+type turnReport struct {
+	handover  *protocol.Handover
+	sessionID string
+	heads     []protocol.CheckoutHead
+}
+
+func (p *progress) report(ctx context.Context, reporter Journal, runID string, report turnReport) error {
+	ending, ok := p.state.Ending()
+	if !ok || p.state.Phase() != Reporting {
+		return fmt.Errorf("a run cannot report while %s", p.state)
+	}
+
+	if lost, ok := p.lease.lost(); ok {
+		return errors.Join(lost, p.advance(LostLease(lost)))
+	}
+	if err := p.lease.reporting(); err != nil {
+		if lost, ok := p.lease.lost(); ok {
+			return errors.Join(lost, p.advance(LostLease(lost)))
+		}
+		return errors.Join(err, p.advance(Refused(err)))
+	}
+	completion := ending.completion()
+	completion.Handover, completion.SessionID, completion.Heads = report.handover, report.sessionID, report.heads
+	if err := reporter.Complete(ctx, runID, completion); err != nil {
+		isTaken := RunLost(err)
+		if isTaken {
+			p.lease.refused(err)
+		}
+		refusedLease := p.lease.reportRefused()
+		if lost, ok := p.lease.lost(); ok {
+			return errors.Join(lost, p.advance(LostLease(lost)))
+		}
+		if isTaken {
+			return errors.Join(err, refusedLease, p.advance(LostLease(err)))
+		}
+		return errors.Join(err, refusedLease, p.advance(Refused(err)))
+	}
+	return errors.Join(p.lease.reported(), p.advance(Sent()))
 }
 
 // pastOf has a replay fetch from and push to a local copy of its remotes as they were when the replayed run started.

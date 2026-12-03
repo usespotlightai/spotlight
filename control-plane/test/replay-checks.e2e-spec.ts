@@ -997,6 +997,7 @@ describe('a replay check', () => {
           .select()
           .from(schema.configurationChange)
           .where(eq(schema.configurationChange.resourceId, check.id))
+          .orderBy(schema.configurationChange.seq)
       ).map((each) => [each.resource, each.action]),
     ).toEqual([
       ['replay-check', 'created'],

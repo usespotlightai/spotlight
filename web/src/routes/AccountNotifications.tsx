@@ -10,11 +10,9 @@ import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import {
-  type BrowserNotificationState,
-  useBrowserNotifications,
-} from '@/hooks/useBrowserNotifications';
+import { useBrowserNotifications } from '@/hooks/useBrowserNotifications';
 import { desktopApp, opensInDesktop, storeOpensInDesktop } from '@/lib/desktop';
+import type { BrowserNotificationState } from '@/lib/notifications';
 
 const DESCRIPTIONS: Record<
   Exclude<BrowserNotificationState, 'desktop'>,
@@ -51,7 +49,7 @@ export function AccountNotifications() {
       title="Notifications"
       description="Spotlight tells you when a new item comes into your inbox. Each browser has its own setting."
     >
-      {state === null && notifications.key.isError && (
+      {state !== 'desktop' && notifications.key.isError && (
         <SettingsSection>
           <CouldNotLoad
             what="Your notification settings"
@@ -106,7 +104,7 @@ export function AccountNotifications() {
         </SettingsSection>
       )}
 
-      {state !== null && state !== 'desktop' && (
+      {state !== null && state !== 'desktop' && !notifications.key.isError && (
         <SettingsSection title="This browser">
           <SettingsRow
             label="New inbox items"

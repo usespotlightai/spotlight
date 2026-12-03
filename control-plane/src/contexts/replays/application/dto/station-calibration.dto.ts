@@ -1,6 +1,15 @@
 import type { CalibrationStatus } from '@replays/domain/services/calibration-status';
 import type { CalibrationShortfall } from '@replays/domain/services/replay-calibration';
 
+export interface CalibrationPassRuleDto {
+  readonly claims: number;
+  readonly matchedRuns: number;
+  readonly claimsMet: readonly number[];
+  readonly passThreshold: number | null;
+  readonly succeededAtThreshold: number | null;
+  readonly successAtThreshold: number | null;
+}
+
 export interface CalibrationReadingDto {
   readonly replayId: string;
   readonly fingerprint: string;
@@ -12,6 +21,7 @@ export interface CalibrationReadingDto {
   readonly pairedTasks: number;
   readonly discordantTasks: number;
   readonly discordance: number | null;
+  readonly passRule: CalibrationPassRuleDto | null;
 }
 
 export interface StationCalibrationDto {

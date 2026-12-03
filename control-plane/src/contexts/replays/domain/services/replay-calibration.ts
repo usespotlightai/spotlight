@@ -1,6 +1,11 @@
+import {
+  type PassRule,
+  passRuleOf,
+} from '@replays/domain/services/accepted-pass-rule';
 import { repeatsByOriginal } from '@replays/domain/services/replay-results';
 import type { ScoredCandidate } from '@replays/domain/services/set-noise';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import type {
   EntryOutcome,
   ReplayOutcome,
@@ -84,6 +89,11 @@ export const calibrationFiguresOf = (
     discordantTasks: pairs.filter(Boolean).length,
   });
 };
+
+export const calibrationPassRuleOf = (
+  replay: ReplayOutcome,
+  verdictAt: (position: number) => JudgeVerdict | null,
+): PassRule | null => passRuleOf(replay.entries.filter(scored), verdictAt);
 
 export const isEnoughToCalibrate = (
   figures: CalibrationFigures,

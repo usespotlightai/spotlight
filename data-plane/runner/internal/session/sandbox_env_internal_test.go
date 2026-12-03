@@ -3,6 +3,8 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -143,4 +145,17 @@ func (s *sentToSpotlight) Remember(_ context.Context, _ string, remembered proto
 func (s *sentToSpotlight) ReplyToReviewComment(_ context.Context, _ string, reply protocol.ReviewCommentReply) error {
 	s.Replied = reply
 	return nil
+}
+
+func TestARedactedErrorStillSaysTheRunWasLost(t *testing.T) {
+	redactor := inject.NewRedactor(map[string]string{"KEY": "secret-value"})
+	lost := fmt.Errorf("setup printed secret-value: %w", &LeaseLostError{cause: errors.New("taken")})
+
+	redacted := redactedError(redactor, lost)
+	if !RunLost(redacted) || strings.Contains(redacted.Error(), "secret-value") {
+		t.Errorf("redacted %q, lost %t", redacted, RunLost(redacted))
+	}
+	if RunLost(redactedError(redactor, errors.New("secret-value"))) {
+		t.Error("a redacted error that lost nothing says the run was lost")
+	}
 }

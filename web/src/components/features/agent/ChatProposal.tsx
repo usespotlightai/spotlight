@@ -1,4 +1,4 @@
-import { type RefObject, useRef } from 'react';
+import { useRef } from 'react';
 
 import { ProposedTaskCard } from '@/components/features/agent/ProposedTaskCard';
 import { useAcceptProposal } from '@/hooks/api/useAcceptProposal';
@@ -6,6 +6,7 @@ import { useDismissProposal } from '@/hooks/api/useDismissProposal';
 import { useRestoreProposal } from '@/hooks/api/useRestoreProposal';
 import { useFocusAfterDecision } from '@/hooks/useFocusAfterDecision';
 import { useProposalOutcome } from '@/hooks/useProposalOutcome';
+import type { ProposalWaits } from '@/hooks/useProposalWaits';
 import type { Attachment } from '@/lib/attachment';
 import type { Proposal } from '@/lib/chat';
 
@@ -18,7 +19,7 @@ type ChatProposalProps = {
   blockerTitles?: readonly string[];
   replacement?: string | null;
   attachments: readonly Attachment[];
-  awaiting: RefObject<Set<number>>;
+  waits: ProposalWaits;
 };
 
 export function ChatProposal({
@@ -30,7 +31,7 @@ export function ChatProposal({
   blockerTitles = [],
   replacement = null,
   attachments,
-  awaiting,
+  waits,
 }: ChatProposalProps) {
   const accept = useAcceptProposal();
   const dismiss = useDismissProposal();
@@ -38,13 +39,10 @@ export function ChatProposal({
   const pending = accept.isPending || dismiss.isPending || restore.isPending;
   const card = useRef<HTMLElement>(null);
   const decided = useFocusAfterDecision(card, `${proposal.state}:${pending}`);
-  const { awaitOutcome, stopAwaiting } = useProposalOutcome(
-    slug,
-    teamId,
-    proposal,
-    card,
-    { awaiting, key: position },
-  );
+  const outcome = useProposalOutcome(slug, teamId, proposal, card, {
+    waits,
+    key: position,
+  });
 
   return (
     <ProposedTaskCard
@@ -58,8 +56,10 @@ export function ChatProposal({
       pending={pending}
       onCreate={() => {
         decided();
-        awaitOutcome();
-        accept.mutate({ teamId, chatId, position }, { onError: stopAwaiting });
+        outcome.sent();
+        void accept
+          .mutateAsync({ teamId, chatId, position })
+          .then(outcome.accepted, outcome.refused);
       }}
       onDismiss={() => {
         decided();

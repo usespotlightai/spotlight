@@ -1,4 +1,4 @@
-import { type RefObject, useRef } from 'react';
+import { useRef } from 'react';
 
 import { ProposedTaskCard } from '@/components/features/agent/ProposedTaskCard';
 import { useAcceptTaskProposal } from '@/hooks/api/useAcceptTaskProposal';
@@ -6,6 +6,7 @@ import { useDismissTaskProposal } from '@/hooks/api/useDismissTaskProposal';
 import { useRestoreTaskProposal } from '@/hooks/api/useRestoreTaskProposal';
 import { useFocusAfterDecision } from '@/hooks/useFocusAfterDecision';
 import { useProposalOutcome } from '@/hooks/useProposalOutcome';
+import type { ProposalWaits } from '@/hooks/useProposalWaits';
 import type { TaskProposal } from '@/lib/task-proposal';
 
 type TaskRunProposalProps = {
@@ -15,7 +16,7 @@ type TaskRunProposalProps = {
   entry: TaskProposal;
   blockerTitles: readonly string[];
   replacement?: string | null;
-  awaiting: RefObject<Set<number>>;
+  waits: ProposalWaits;
 };
 
 export function TaskRunProposal({
@@ -25,7 +26,7 @@ export function TaskRunProposal({
   entry: { number, proposal, attachments },
   blockerTitles,
   replacement = null,
-  awaiting,
+  waits,
 }: TaskRunProposalProps) {
   const accept = useAcceptTaskProposal();
   const dismiss = useDismissTaskProposal();
@@ -33,13 +34,10 @@ export function TaskRunProposal({
   const pending = accept.isPending || dismiss.isPending || restore.isPending;
   const card = useRef<HTMLElement>(null);
   const decided = useFocusAfterDecision(card, `${proposal.state}:${pending}`);
-  const { awaitOutcome, stopAwaiting } = useProposalOutcome(
-    slug,
-    teamId,
-    proposal,
-    card,
-    { awaiting, key: number },
-  );
+  const outcome = useProposalOutcome(slug, teamId, proposal, card, {
+    waits,
+    key: number,
+  });
   const about = { teamId, taskId, number };
 
   return (
@@ -54,8 +52,8 @@ export function TaskRunProposal({
       pending={pending}
       onCreate={() => {
         decided();
-        awaitOutcome();
-        accept.mutate(about, { onError: stopAwaiting });
+        outcome.sent();
+        void accept.mutateAsync(about).then(outcome.accepted, outcome.refused);
       }}
       onDismiss={() => {
         decided();

@@ -187,7 +187,7 @@ const completedRun = async (runId: string, failed: boolean): Promise<void> => {
       runId,
       HOLDER,
       failed ? 1 : 0,
-      failed,
+      failed ? 'failed' : 'ended',
       undefined,
       { next: 'review', note: 'Which queue?' },
       'session_1',
