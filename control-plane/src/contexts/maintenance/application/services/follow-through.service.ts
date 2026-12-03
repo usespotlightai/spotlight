@@ -263,9 +263,12 @@ export class FollowThrough implements PendingJobsPort {
 
   // A hand fix dated when the person marked it, as before R8-26b, is dated by the runs where they show the change, so the check does not compare the runs with the config the fix already made.
   private async handFixDated(pattern: Pattern, now: Date): Promise<Pattern> {
-    return pattern.checksHandFixFromMarking
+    const markedAt = pattern.fixingSince;
+
+    return markedAt && pattern.redatesHandFix(now)
       ? pattern.handFixRedated(
-          await this.configs.handFixAppliedAt(pattern, now),
+          await this.configs.handFixAppliedAt(pattern, now, markedAt),
+          now,
         )
       : pattern;
   }

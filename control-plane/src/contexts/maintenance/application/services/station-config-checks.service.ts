@@ -125,8 +125,12 @@ export class StationConfigChecks {
     return configChangeOf(before ?? null, runs, full);
   }
 
-  // When a hand fix to the pattern's station config was applied, or null when the runs cannot tell.
-  async handFixAppliedAt(pattern: Pattern, now: Date): Promise<Date | null> {
+  // When a hand fix to the pattern's station config was applied, or null when the runs cannot tell. markedAt: when the person marked it, which bounds the evidence read as its first sign.
+  async handFixAppliedAt(
+    pattern: Pattern,
+    now: Date,
+    markedAt = now,
+  ): Promise<Date | null> {
     const sinceLastSeen = await this.changedSince(
       pattern,
       pattern.lastSeenAt,
@@ -136,7 +140,7 @@ export class StationConfigChecks {
     return handFixAppliedAt(
       sinceLastSeen,
       sinceLastSeen.kind === 'unchanged'
-        ? await this.changedSince(pattern, pattern.firstSeenAt(now), now)
+        ? await this.changedSince(pattern, pattern.firstSeenAt(markedAt), now)
         : sinceLastSeen,
       now,
     );
@@ -148,27 +152,33 @@ export class StationConfigChecks {
     since: Date,
     now: Date,
   ): Promise<{ runs: readonly StationRun[]; full: boolean }> {
-    const runs: StationRun[] = [];
+    const read = new Map<string, StationRun>();
     let until = now;
 
-    while (runs.length < CONFIG_CHANGE_RUNS) {
+    while (read.size < CONFIG_CHANGE_RUNS) {
       const page = await this.runs.between(place, {
         after: since,
         until,
         count: CONFIG_FIX_RUNS,
       });
-      runs.push(...page);
+      const before = read.size;
+      page.forEach((each) => read.set(each.runId.value, each));
 
       const oldest = itemAt(page, page.length - 1);
 
       if (page.length < CONFIG_FIX_RUNS || !oldest) {
-        return { runs, full: false };
+        return { runs: [...read.values()], full: false };
       }
 
-      until = new Date(oldest.beganAt.getTime() - 1);
+      // The next page starts at the oldest run read, so runs that began in the same instant are not skipped.
+      if (read.size === before) {
+        break;
+      }
+
+      until = oldest.beganAt;
     }
 
-    return { runs, full: true };
+    return { runs: [...read.values()], full: true };
   }
 
   async read(

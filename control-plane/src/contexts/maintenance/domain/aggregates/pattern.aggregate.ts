@@ -11,6 +11,7 @@ import {
 } from '@maintenance/domain/events/pattern-surfaced.event';
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import {
+  CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
   configFixOutcomeOf,
   type StationConfigRead,
 } from '@maintenance/domain/services/config-fix';
@@ -796,21 +797,25 @@ export class Pattern extends EventRecorder {
     );
   }
 
-  // A hand fix dated when the person marked it, whose config Spotlight still checks: the runs may date the change earlier.
-  get checksHandFixFromMarking(): boolean {
+  // A hand fix dated when the person marked it, whose config Spotlight still checks before the check can fail it: the runs may date the change earlier.
+  redatesHandFix(now: Date): boolean {
+    const since = this.s.fixingSince;
+
     return (
       this.s.route?.kind === 'config' &&
       this.checksConfigFix &&
-      this.s.configFix?.mergedAt.getTime() === this.s.fixingSince?.getTime()
+      since !== null &&
+      this.s.configFix?.mergedAt.getTime() === since.getTime() &&
+      now.getTime() < since.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS
     );
   }
 
   // The runs date a hand fix earlier than when the person marked it, or cannot date it (null): the check then compares from that change, or is not made.
-  handFixRedated(appliedAt: Date | null): Pattern {
+  handFixRedated(appliedAt: Date | null, now: Date): Pattern {
     const fix = this.s.configFix;
 
     if (
-      !this.checksHandFixFromMarking ||
+      !this.redatesHandFix(now) ||
       !fix ||
       (appliedAt !== null && appliedAt.getTime() >= fix.mergedAt.getTime())
     ) {
