@@ -214,10 +214,7 @@ stateDiagram-v2
   [*] --> pending
   pending --> working: claim
   working --> working: claim
-  working --> working: takeStep
   working --> pending: wait
-  working --> working: match
-  working --> working: stopForLoop
   working --> pending: retry
   working --> done: complete
   working --> failed: fail
@@ -263,7 +260,6 @@ stateDiagram-v2
   surfaced --> fixing: fileToFix
   filed --> fixing: merge
   filed --> dismissed: abandon
-  fixing --> fixing: settle
   fixing --> surfaced: endSearch
   fixing --> surfaced: findUnapplied
   fixing --> resolved: resolve
@@ -281,7 +277,6 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
   [*] --> pending
-  pending --> pending: ask
   pending --> compared: compare
   pending --> failed: fail
   compared --> [*]
@@ -300,20 +295,6 @@ stateDiagram-v2
   approved --> lapsed: lapse
   rejected --> proposed: restore
   lapsed --> [*]
-```
-
-## memory: memory
-
-`MEMORY_LIFECYCLE` in `src/contexts/memory/domain/lifecycles/memory.lifecycle.ts`. Terminal: `superseded`.
-
-```mermaid
-stateDiagram-v2
-  [*] --> active
-  active --> active: correct
-  active --> retired: retire
-  active --> superseded: supersede
-  retired --> active: restore
-  superseded --> [*]
 ```
 
 ## memory: memory upkeep proposal

@@ -10,6 +10,7 @@ import type { InboundDeliveryId } from '@integrations/domain/value-objects/inbou
 import type { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import { deepFrozen } from '@shared-kernel/domain/deep-frozen';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -23,16 +24,15 @@ export type DeliveryHeaders = Readonly<
   Record<string, string | string[] | undefined>
 >;
 
-interface ProgressIn {
-  readonly pending: { readonly dueAt: Date };
-  readonly working: { readonly claimedAt: Date };
-  readonly done: { readonly at: Date };
-  readonly failed: { readonly at: Date };
-}
-
-export type InboundDeliveryProgress = {
-  readonly [K in InboundDeliveryState]: { readonly kind: K } & ProgressIn[K];
-}[InboundDeliveryState];
+export type InboundDeliveryProgress = StateOf<
+  InboundDeliveryState,
+  {
+    pending: { dueAt: Date; failure: string | null };
+    working: { claimedAt: Date; failure: string | null };
+    done: { at: Date; failure: string | null };
+    failed: { at: Date; failure: string };
+  }
+>;
 
 interface Received {
   readonly integration: IntegrationKey;
@@ -47,7 +47,6 @@ interface State extends Received {
   readonly receivedAt: Date;
   readonly progress: InboundDeliveryProgress;
   readonly attempts: number;
-  readonly failure: string | null;
   readonly version: number;
 }
 
@@ -63,9 +62,8 @@ export class InboundDelivery {
       ...input,
       headers: deepFrozen(structuredClone(input.headers)),
       receivedAt: now,
-      progress: { kind: 'pending', dueAt: now },
+      progress: { kind: 'pending', dueAt: now, failure: null },
       attempts: 0,
-      failure: null,
       version: 0,
     });
   }
@@ -82,13 +80,6 @@ export class InboundDelivery {
       throw new InconsistentStateError(
         'inbound delivery',
         `was attempted ${state.attempts} times`,
-      );
-    }
-
-    if (state.progress.kind === 'failed' && state.failure === null) {
-      throw new InconsistentStateError(
-        'inbound delivery',
-        `failed for no reason (${state.id.value})`,
       );
     }
 
@@ -146,7 +137,7 @@ export class InboundDelivery {
   }
 
   get failure(): string | null {
-    return this.state.failure;
+    return this.state.progress.failure;
   }
 
   get version(): number {
@@ -187,7 +178,9 @@ export class InboundDelivery {
       );
     }
 
-    return this.with({ progress: { kind, claimedAt: now } });
+    return this.with({
+      progress: { kind, claimedAt: now, failure: this.failure },
+    });
   }
 
   worked(now: Date): InboundDelivery {
@@ -195,6 +188,7 @@ export class InboundDelivery {
       progress: {
         kind: INBOUND_DELIVERY_LIFECYCLE.next('complete', this.kind),
         at: now,
+        failure: this.failure,
       },
       attempts: this.state.attempts + 1,
     });
@@ -211,10 +205,14 @@ export class InboundDelivery {
         ? {
             kind: INBOUND_DELIVERY_LIFECYCLE.next('retry', this.kind),
             dueAt: again,
+            failure: failure.reason,
           }
-        : { kind: INBOUND_DELIVERY_LIFECYCLE.next('fail', this.kind), at: now },
+        : {
+            kind: INBOUND_DELIVERY_LIFECYCLE.next('fail', this.kind),
+            at: now,
+            failure: failure.reason,
+          },
       attempts,
-      failure: failure.reason,
     });
   }
 
@@ -224,9 +222,9 @@ export class InboundDelivery {
       progress: {
         kind: INBOUND_DELIVERY_LIFECYCLE.next('redeliver', this.kind),
         dueAt: now,
+        failure: null,
       },
       attempts: 0,
-      failure: null,
     });
   }
 

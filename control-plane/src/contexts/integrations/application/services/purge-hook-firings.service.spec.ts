@@ -45,7 +45,11 @@ const FINISHED = HookFiring.rehydrate({
       },
     }),
   ),
-  progress: { kind: 'done', at: new Date(NOW.getTime() - 31 * 86_400_000) },
+  progress: {
+    kind: 'done',
+    at: new Date(NOW.getTime() - 31 * 86_400_000),
+    failure: null,
+  },
   version: 1,
 });
 

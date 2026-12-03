@@ -39,7 +39,6 @@ const stored = (
     receivedAt: delivery.receivedAt,
     progress: delivery.progress,
     attempts: over.attempts ?? delivery.attempts,
-    failure: delivery.failure,
     version: over.version ?? 1,
   });
 
@@ -47,7 +46,11 @@ describe('InboundDelivery', () => {
   it('waits to be read from the moment it is received', () => {
     const delivery = received();
 
-    expect(delivery.progress).toEqual({ kind: 'pending', dueAt: NOW });
+    expect(delivery.progress).toEqual({
+      kind: 'pending',
+      dueAt: NOW,
+      failure: null,
+    });
     expect(delivery.isNew).toBe(true);
     expect(delivery.causeFiringId).toBeNull();
   });
@@ -66,6 +69,7 @@ describe('InboundDelivery', () => {
     expect(stored(received()).claimed(NOW).progress).toEqual({
       kind: 'working',
       claimedAt: NOW,
+      failure: null,
     });
   });
 
@@ -78,13 +82,18 @@ describe('InboundDelivery', () => {
     expect(working.claimed(later(11 * 60_000)).progress).toEqual({
       kind: 'working',
       claimedAt: later(11 * 60_000),
+      failure: null,
     });
   });
 
   it('counts an attempt when it is read', () => {
     const done = stored(received()).claimed(NOW).worked(later(1_000));
 
-    expect(done.progress).toEqual({ kind: 'done', at: later(1_000) });
+    expect(done.progress).toEqual({
+      kind: 'done',
+      at: later(1_000),
+      failure: null,
+    });
     expect(done.attempts).toBe(1);
   });
 
@@ -93,7 +102,11 @@ describe('InboundDelivery', () => {
       .claimed(NOW)
       .failedWith(DeliveryFailure.transient('nope'), NOW);
 
-    expect(failed.progress).toEqual({ kind: 'pending', dueAt: later(16_000) });
+    expect(failed.progress).toEqual({
+      kind: 'pending',
+      dueAt: later(16_000),
+      failure: 'nope',
+    });
     expect(failed.attempts).toBe(4);
     expect(failed.failure).toBe('nope');
     expect(failed.gaveUp).toBe(false);
@@ -104,7 +117,11 @@ describe('InboundDelivery', () => {
       .claimed(NOW)
       .failedWith(DeliveryFailure.transient('still nope'), NOW);
 
-    expect(failed.progress).toEqual({ kind: 'failed', at: NOW });
+    expect(failed.progress).toEqual({
+      kind: 'failed',
+      at: NOW,
+      failure: 'still nope',
+    });
     expect(failed.gaveUp).toBe(true);
   });
 
@@ -113,7 +130,11 @@ describe('InboundDelivery', () => {
       .claimed(NOW)
       .failedWith(DeliveryFailure.permanent('never'), NOW);
 
-    expect(failed.progress).toEqual({ kind: 'failed', at: NOW });
+    expect(failed.progress).toEqual({
+      kind: 'failed',
+      at: NOW,
+      failure: 'never',
+    });
     expect(failed.failure).toBe('never');
     expect(failed.gaveUp).toBe(true);
   });
@@ -124,7 +145,11 @@ describe('InboundDelivery', () => {
       .failedWith(DeliveryFailure.transient('still nope'), NOW);
     const again = stored(failed, { version: 2 }).redelivered(later(60_000));
 
-    expect(again.progress).toEqual({ kind: 'pending', dueAt: later(60_000) });
+    expect(again.progress).toEqual({
+      kind: 'pending',
+      dueAt: later(60_000),
+      failure: null,
+    });
     expect(again.attempts).toBe(0);
     expect(again.failure).toBeNull();
     expect(again.gaveUp).toBe(false);

@@ -39,6 +39,7 @@ import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SkippedHook } from '@replays/domain/value-objects/skipped-hook.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { isUnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
+import { replayStageOf } from '@replays/infrastructure/persistence/drizzle/mappers/replay-stage.mapper';
 import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
 import {
   replay,
@@ -302,15 +303,12 @@ const toReplay = (row: ReplayRow, entries: readonly EntryRow[]): Replay =>
       ? ReplayId.of(row.pairwiseReferenceId)
       : null,
     searchId: nonEmpty(row.searchId) ? SearchId.of(row.searchId) : null,
-    state: row.state,
     entries: entries
       .filter((each) => each.replayId === row.id)
       .sort((one, other) => one.position - other.position)
       .map(toEntry),
+    stage: replayStageOf(row),
     startedAt: row.startedAt,
-    endedAt: row.endedAt,
-    stoppedAt: row.stoppedAt,
-    stoppedBecause: row.stoppedBecause,
     version: row.version,
   });
 

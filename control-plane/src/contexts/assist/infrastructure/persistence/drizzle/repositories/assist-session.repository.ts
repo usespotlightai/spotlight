@@ -1,13 +1,9 @@
-import {
-  type AssistProgress,
-  AssistSession,
-} from '@assist/domain/aggregates/assist-session.aggregate';
+import { AssistSession } from '@assist/domain/aggregates/assist-session.aggregate';
 import { AssistSessionVersionConflictError } from '@assist/domain/exceptions/assist-session-version-conflict.error';
 import type { AssistSessionRepository } from '@assist/domain/repositories/assist-session.repository';
-import { isAssistFailureReason } from '@assist/domain/value-objects/assist-failure-reason.vo';
 import { AssistPurpose } from '@assist/domain/value-objects/assist-purpose.vo';
-import { AssistSessionId } from '@assist/domain/value-objects/assist-session-id.vo';
 import { AssistSessionKey } from '@assist/domain/value-objects/assist-session-key.vo';
+import { toSession } from '@assist/infrastructure/persistence/drizzle/mappers/assist-session.mapper';
 import { assistSession } from '@assist/infrastructure/persistence/drizzle/schemas/assist-session.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
@@ -15,84 +11,22 @@ import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import type { ModelCall } from '@shared-kernel/domain/value-objects/model-usage.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, eq, inArray, type SQL } from 'drizzle-orm';
-
-type Row = typeof assistSession.$inferSelect;
-
-const inconsistent = (because: string): never => {
-  throw new InconsistentStateError('assist session', because);
-};
-
-const modelOf = (row: Row): string =>
-  row.model ?? inconsistent(`was ${row.status} without a model`);
-
-const progressOf = (row: Row): AssistProgress => {
-  switch (row.status) {
-    case 'ordered':
-      return { status: 'ordered' };
-    case 'running':
-      return { status: 'running', model: modelOf(row) };
-    case 'submitted':
-      return {
-        status: 'submitted',
-        model: modelOf(row),
-        result: row.result ?? inconsistent('was submitted without a result'),
-      };
-    case 'failed':
-      return nonEmpty(row.failure) && isAssistFailureReason(row.failure)
-        ? { status: 'failed', reason: row.failure }
-        : inconsistent(`failed for an unknown reason ${row.failure}`);
-    default:
-      return inconsistent(`has an unknown status ${row.status}`);
-  }
-};
-
-const usageOf = (row: Row): ModelCall | null =>
-  row.usageRecorded
-    ? {
-        inputTokens: row.inputTokens,
-        outputTokens: row.outputTokens,
-        cost:
-          row.cost !== null && row.currency !== null
-            ? { amount: row.cost, currency: row.currency }
-            : null,
-      }
-    : null;
-
-const toSession = (row: Row): AssistSession =>
-  AssistSession.rehydrate({
-    id: AssistSessionId.of(row.id),
-    workspaceId: WorkspaceId.of(row.workspaceId),
-    purpose: AssistPurpose.of(row.purpose),
-    key: AssistSessionKey.of(row.key),
-    basedOn: RunId.of(row.basedOnRunId),
-    run: RunId.of(row.runId),
-    resultSchema: row.resultSchema,
-    progress: progressOf(row),
-    usage: usageOf(row),
-    orderedAt: row.orderedAt,
-    settledAt: row.settledAt,
-    runEndedAt: row.runEndedAt,
-    version: row.version,
-  });
 
 const changeableColumnsOf = (session: AssistSession) => {
   const { progress, usage } = session;
 
   return {
-    status: progress.status,
+    status: progress.kind,
     model:
-      progress.status === 'running' || progress.status === 'submitted'
+      progress.kind === 'running' || progress.kind === 'submitted'
         ? progress.model
         : null,
-    result: progress.status === 'submitted' ? progress.result : null,
-    failure: progress.status === 'failed' ? progress.reason : null,
+    result: progress.kind === 'submitted' ? progress.result : null,
+    failure: progress.kind === 'failed' ? progress.reason : null,
     usageRecorded: usage !== null,
     inputTokens: usage?.inputTokens ?? null,
     outputTokens: usage?.outputTokens ?? null,

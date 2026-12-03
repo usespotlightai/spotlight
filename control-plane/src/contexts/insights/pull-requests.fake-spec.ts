@@ -122,8 +122,13 @@ export class PullRequestRecordsInMemory implements PullRequestRecordRepository {
 
   private async removed(record: PullRequestRecord): Promise<void> {
     const key = keyOf(record.workspaceId, record.pullRequest);
+    const existing = this.stored.get(key);
 
-    if (this.stored.get(key)?.version !== record.version) {
+    if (!existing) {
+      return;
+    }
+
+    if (existing.version !== record.version) {
       throw new PullRequestRecordVersionConflictError(record.pullRequest.value);
     }
     this.stored.delete(key);

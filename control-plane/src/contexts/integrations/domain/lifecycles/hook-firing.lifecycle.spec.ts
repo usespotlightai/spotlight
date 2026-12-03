@@ -15,7 +15,7 @@ describe('hook firing lifecycle', () => {
     expect(HOOK_FIRING_LIFECYCLE.can('claim', 'working')).toBe(true);
   });
 
-  it('takes steps, matches and ends only while working', () => {
+  it('leaves pending only by being claimed', () => {
     expect(HOOK_FIRING_LIFECYCLE.eventsFrom('pending')).toEqual(['claim']);
   });
 });

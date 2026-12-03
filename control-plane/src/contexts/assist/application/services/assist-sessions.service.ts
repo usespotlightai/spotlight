@@ -137,7 +137,7 @@ export class AssistSessions implements AssistSessionsPort {
   async enqueueRun(request: AssistRunRequest): Promise<void> {
     const session = await this.sessions.findByRun(RunId.of(request.runId));
 
-    if (session?.progress.status !== 'ordered') {
+    if (session?.progress.kind !== 'ordered') {
       return;
     }
 
