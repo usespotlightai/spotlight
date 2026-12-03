@@ -133,6 +133,17 @@ describe('Runner', () => {
     expect(working.hasEnded).toBe(true);
   });
 
+  it('takes no claim, heartbeat or second end once released, and records its release once', () => {
+    const released = aRunner().release(later(1));
+
+    expect(() => released.claim(RUN, later(2))).toThrow(RunnerEndedError);
+    expect(() => released.heartbeat(later(2))).toThrow(RunnerEndedError);
+    expect(() => released.register([], later(2))).toThrow(RunnerEndedError);
+    expect(released.ended(later(2))).toBe(released);
+    expect(released.release(later(2))).toBe(released);
+    expect(released.pullEvents()).toHaveLength(1);
+  });
+
   it('records its end once, with its pool, its work and the time it claimed the work', () => {
     const ended = aRunner()
       .claim(RUN, later(1))
@@ -195,7 +206,7 @@ describe('Runner', () => {
 
   it('does not read back a runner that claimed before it started, or ended before it claimed', () => {
     const working = aRunner().claim(RUN, later(1_000)).ended(later(2_000));
-    const state = (over: object) => ({
+    const state = (claimedAt: Date, endedAt: Date) => ({
       id: working.id,
       workspaceId: working.workspaceId,
       source: working.source,
@@ -208,21 +219,20 @@ describe('Runner', () => {
       proxyCredentialHash: null,
       installed: [],
       running: null,
-      work: RUN,
+      stage: aRunner().claim(RUN, claimedAt).ended(endedAt).stage,
       claimBy: working.claimBy,
       startedAt: STARTED_AT,
-      claimedAt: later(1_000),
-      lastHeartbeatAt: later(1_000),
-      endedAt: later(2_000),
+      lastHeartbeatAt: claimedAt,
       version: 1,
-      ...over,
     });
 
-    expect(() => Runner.rehydrate(state({}))).not.toThrow();
-    expect(() => Runner.rehydrate(state({ claimedAt: later(-1_000) }))).toThrow(
+    expect(() =>
+      Runner.rehydrate(state(later(1_000), later(2_000))),
+    ).not.toThrow();
+    expect(() => Runner.rehydrate(state(later(-1_000), later(2_000)))).toThrow(
       InconsistentStateError,
     );
-    expect(() => Runner.rehydrate(state({ endedAt: later(500) }))).toThrow(
+    expect(() => Runner.rehydrate(state(later(1_000), later(500)))).toThrow(
       InconsistentStateError,
     );
   });

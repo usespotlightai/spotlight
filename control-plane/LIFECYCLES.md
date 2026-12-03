@@ -449,7 +449,6 @@ stateDiagram-v2
   waiting --> working: claim
   waiting --> ended: end
   working --> ended: end
-  ended --> ended: end
   ended --> [*]
 ```
 
@@ -460,9 +459,6 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
   [*] --> open
-  open --> open: place
-  open --> open: hold
-  open --> open: retire
   open --> draining: drain
   open --> gone: lose
   draining --> gone: lose
@@ -520,11 +516,8 @@ stateDiagram-v2
 stateDiagram-v2
   [*] --> granted
   granted --> completed: complete
-  completed --> completed: complete
-  removed --> removed: completeAfterRemoval
   granted --> removed: remove
   completed --> removed: remove
-  removed --> removed: remove
   removed --> [*]
 ```
 

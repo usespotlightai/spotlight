@@ -18,7 +18,7 @@ import type {
 } from '@runners/domain/value-objects/runner-work.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import type { EventOf } from '@shared-kernel/domain/lifecycle';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
@@ -43,6 +43,23 @@ const ENDED_RETENTION_MS = 24 * 60 * 60_000;
 
 const RECORDS_AFTER_ENDING_MS = 2 * 60_000;
 
+export interface ClaimedWork {
+  readonly work: RunnerWork;
+  readonly at: Date;
+}
+
+export type RunnerStage = StateOf<
+  RunnerStatus,
+  {
+    waiting: object;
+    working: { claimed: ClaimedWork };
+    ended: { at: Date; claimed: ClaimedWork | null };
+  }
+>;
+
+const claimedIn = (stage: RunnerStage): ClaimedWork | null =>
+  stage.kind === 'waiting' ? null : stage.claimed;
+
 interface State {
   readonly id: RunnerId;
   readonly workspaceId: WorkspaceId;
@@ -57,12 +74,10 @@ interface State {
   readonly proxyCredentialHash: TokenHash | null;
   readonly installed: readonly InstalledHarness[];
   readonly running: RunningImage | null;
-  readonly work: RunnerWork | null;
+  readonly stage: RunnerStage;
   readonly claimBy: Date;
   readonly startedAt: Date;
-  readonly claimedAt: Date | null;
   readonly lastHeartbeatAt: Date | null;
-  readonly endedAt: Date | null;
   readonly version: number;
 }
 
@@ -133,12 +148,10 @@ export class Runner extends EventRecorder {
         proxyCredentialHash: input.proxyCredentialHash,
         installed: [...input.installed],
         running: input.running,
-        work: null,
+        stage: { kind: 'waiting' },
         claimBy: input.claimBy,
         startedAt: input.at,
-        claimedAt: null,
         lastHeartbeatAt: null,
-        endedAt: null,
         version: 0,
       },
       false,
@@ -153,28 +166,25 @@ export class Runner extends EventRecorder {
       );
     }
 
-    if (state.endedAt && state.endedAt < state.startedAt) {
+    const { stage } = state;
+    const endedAt = stage.kind === 'ended' ? stage.at : null;
+    const claimedAt = claimedIn(stage)?.at ?? null;
+
+    if (endedAt && endedAt < state.startedAt) {
       throw new InconsistentStateError('runner', 'ended before it started');
     }
 
-    if (state.claimedAt && state.claimedAt < state.startedAt) {
+    if (claimedAt && claimedAt < state.startedAt) {
       throw new InconsistentStateError(
         'runner',
         'claimed work before it started',
       );
     }
 
-    if (state.endedAt && state.claimedAt && state.endedAt < state.claimedAt) {
+    if (endedAt && claimedAt && endedAt < claimedAt) {
       throw new InconsistentStateError(
         'runner',
         'ended before it claimed work',
-      );
-    }
-
-    if ((state.work === null) !== (state.claimedAt === null)) {
-      throw new InconsistentStateError(
-        'runner',
-        'has a claim time without work, or work without a claim time',
       );
     }
 
@@ -236,8 +246,12 @@ export class Runner extends EventRecorder {
     return this.state.running;
   }
 
+  get stage(): RunnerStage {
+    return this.state.stage;
+  }
+
   get work(): RunnerWork | null {
-    return this.state.work;
+    return this.claimed?.work ?? null;
   }
 
   get claimBy(): Date {
@@ -249,7 +263,7 @@ export class Runner extends EventRecorder {
   }
 
   get claimedAt(): Date | null {
-    return this.state.claimedAt;
+    return this.claimed?.at ?? null;
   }
 
   get lastHeartbeatAt(): Date | null {
@@ -257,7 +271,9 @@ export class Runner extends EventRecorder {
   }
 
   get endedAt(): Date | null {
-    return this.state.endedAt;
+    const { stage } = this.state;
+
+    return stage.kind === 'ended' ? stage.at : null;
   }
 
   get version(): number {
@@ -265,15 +281,15 @@ export class Runner extends EventRecorder {
   }
 
   get hasEnded(): boolean {
-    return this.state.endedAt !== null;
+    return this.state.stage.kind === 'ended';
   }
 
   get status(): RunnerStatus {
-    if (this.hasEnded) {
-      return 'ended';
-    }
+    return this.state.stage.kind;
+  }
 
-    return this.state.work === null ? 'waiting' : 'working';
+  private get claimed(): ClaimedWork | null {
+    return claimedIn(this.state.stage);
   }
 
   get harnesses(): readonly HarnessId[] {
@@ -291,7 +307,8 @@ export class Runner extends EventRecorder {
   }
 
   private get leaseExpiresAt(): Date {
-    const { work, lastHeartbeatAt, claimBy } = this.state;
+    const { work } = this;
+    const { lastHeartbeatAt, claimBy } = this.state;
 
     return work !== null && lastHeartbeatAt
       ? new Date(lastHeartbeatAt.getTime() + HEARTBEAT_TIMEOUT_MS[work.kind])
@@ -308,12 +325,12 @@ export class Runner extends EventRecorder {
 
   authenticateEgressToken(now: Date): RunnerWork | null {
     return this.state.egressTokenHash !== null && this.isAlive(now)
-      ? this.state.work
+      ? this.work
       : null;
   }
 
   workForConnectionRecords(now: Date): RunnerWork | null {
-    const { endedAt, work } = this.state;
+    const { endedAt, work } = this;
     const recordsStill =
       this.isAlive(now) ||
       (endedAt !== null &&
@@ -326,13 +343,14 @@ export class Runner extends EventRecorder {
     return (
       this.state.hostId !== null &&
       this.state.enters === null &&
-      this.state.work === null &&
+      this.work === null &&
       this.isAlive(now)
     );
   }
 
   waitsInOneOf(sandboxes: readonly SandboxId[]): boolean {
-    const { enters, work } = this.state;
+    const { enters } = this.state;
+    const { work } = this;
 
     return (
       work === null &&
@@ -342,9 +360,7 @@ export class Runner extends EventRecorder {
   }
 
   claimsAt(now: Date): RunnerClaims {
-    return this.state.work === null && this.isAlive(now)
-      ? 'reserved'
-      : 'nothing';
+    return this.work === null && this.isAlive(now) ? 'reserved' : 'nothing';
   }
 
   register(installed: readonly InstalledHarness[], at: Date): Runner {
@@ -360,8 +376,12 @@ export class Runner extends EventRecorder {
   }
 
   claim(work: RunnerWork, at: Date): Runner {
-    RUNNER_LIFECYCLE.next('claim', this.status, () =>
-      this.state.work === null
+    if (this.isDiscarded) {
+      throw new RunnerEndedError(this.state.id.value);
+    }
+
+    const kind = RUNNER_LIFECYCLE.next('claim', this.status, () =>
+      this.work === null
         ? new RunnerEndedError(this.state.id.value)
         : new RunnerAlreadyClaimedError(this.state.id.value),
     );
@@ -370,16 +390,27 @@ export class Runner extends EventRecorder {
       throw new RunnerEndedError(this.state.id.value);
     }
 
-    return this.moved('claim', { work, claimedAt: at, lastHeartbeatAt: at });
+    return this.with({
+      stage: { kind, claimed: { work, at } },
+      lastHeartbeatAt: at,
+    });
   }
 
   ended(at: Date): Runner {
-    if (this.hasEnded) {
+    const { stage } = this.state;
+
+    if (this.isDiscarded || stage.kind === 'ended') {
       return this;
     }
 
     const end = this.endAt(at);
-    const ended = this.moved('end', { endedAt: end });
+    const ended = this.with({
+      stage: {
+        kind: RUNNER_LIFECYCLE.next('end', stage.kind),
+        at: end,
+        claimed: this.claimed,
+      },
+    });
 
     ended.recordEnded(end, this.isAlive(at) ? 'finished' : 'lost');
 
@@ -387,7 +418,11 @@ export class Runner extends EventRecorder {
   }
 
   release(at: Date): Runner {
-    if (this.state.work !== null) {
+    if (this.isDiscarded) {
+      return this;
+    }
+
+    if (this.work !== null) {
       return this.ended(at);
     }
 
@@ -402,7 +437,7 @@ export class Runner extends EventRecorder {
   }
 
   reservationDropped(at: Date): Runner {
-    return this.state.work === null ? this.release(at) : this;
+    return this.work === null ? this.release(at) : this;
   }
 
   // A runner that stopped sending heartbeats, or never claimed in time, ended when Spotlight last heard from it. Its work or its reservation can end much later, on another runner.
@@ -411,7 +446,8 @@ export class Runner extends EventRecorder {
       return at;
     }
 
-    const { lastHeartbeatAt, claimedAt, startedAt } = this.state;
+    const { claimedAt } = this;
+    const { lastHeartbeatAt, startedAt } = this.state;
     const lastHeard = lastHeartbeatAt ?? claimedAt ?? startedAt;
 
     return lastHeard.getTime() < at.getTime() ? lastHeard : at;
@@ -419,8 +455,8 @@ export class Runner extends EventRecorder {
 
   // The event says how long the runner ran, for which work, and through which pool or trust.
   private recordEnded(at: Date, ending: RunnerEnding): void {
-    const { id, workspaceId, source, platform, work, startedAt, claimedAt } =
-      this.state;
+    const { id, workspaceId, source, platform, startedAt } = this.state;
+    const { work, claimedAt } = this;
 
     this.record(
       new RunnerEnded(
@@ -438,21 +474,9 @@ export class Runner extends EventRecorder {
   }
 
   private assertNotEnded(): void {
-    if (RUNNER_LIFECYCLE.isTerminal(this.status)) {
+    if (this.isDiscarded || RUNNER_LIFECYCLE.isTerminal(this.status)) {
       throw new RunnerEndedError(this.state.id.value);
     }
-  }
-
-  private moved(
-    event: EventOf<typeof RUNNER_LIFECYCLE>,
-    part: Partial<State>,
-  ): Runner {
-    const to = RUNNER_LIFECYCLE.next(event, this.status);
-    const next = this.with(part);
-
-    RUNNER_LIFECYCLE.arrived(event, to, next.status);
-
-    return next;
   }
 
   private with(part: Partial<State>): Runner {
