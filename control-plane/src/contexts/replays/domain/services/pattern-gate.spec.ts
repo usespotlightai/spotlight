@@ -50,6 +50,20 @@ describe('gate (a) on a pattern', () => {
     });
   });
 
+  it('compares as many runs a side, so a seed replayed three times does not win against one candidate replay by its count alone', () => {
+    const seed = [
+      ...runs('a', false, true, true),
+      ...runs('b', false, false, true),
+    ];
+    const candidate = [...runs('a', false), ...runs('b', true)];
+
+    expect(gateTallyOf(AIM, seed, candidate)).toEqual({
+      wins: 0,
+      losses: 1,
+      ties: 1,
+    });
+  });
+
   it('passes on 6 held-out wins with 2 candidates gated, and flags a held-out drop under half the searched one', () => {
     const seed = TASKS.flatMap((task) => runs(task, true, true));
     const clear = (tasks: readonly string[]) =>

@@ -10,6 +10,8 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 interface TaskSignal {
   readonly shown: number;
   readonly scored: number;
+  // Each scored run, in replay order.
+  readonly runs: readonly boolean[];
 }
 
 const byTask = (
@@ -19,11 +21,16 @@ const byTask = (
   const tallies = new Map<string, TaskSignal>();
 
   for (const each of runs.filter((run) => aim.isPatternTask(run.taskId))) {
-    const tally = tallies.get(each.taskId.value) ?? { shown: 0, scored: 0 };
+    const tally = tallies.get(each.taskId.value) ?? {
+      shown: 0,
+      scored: 0,
+      runs: [],
+    };
 
     tallies.set(each.taskId.value, {
       shown: tally.shown + (each.shown ? 1 : 0),
       scored: tally.scored + 1,
+      runs: [...tally.runs, each.shown],
     });
   }
 
@@ -45,19 +52,22 @@ const pairedOf = (
   });
 };
 
-// Per pattern task both replayed: a win when the seed showed it in a replay and the candidate in none, a loss the other way round.
+// Per pattern task both replayed, on as many runs a side, so a candidate like the seed wins as often as it loses: a win when the seed showed it in a replay and the candidate in none, a loss the other way round.
 export const gateTallyOf = (
   aim: PatternAim,
   seed: readonly SignalledRun[],
   candidate: readonly SignalledRun[],
 ): SignTally => {
-  const paired = pairedOf(aim, seed, candidate);
-  const wins = paired.filter(
-    (each) => each.seed.shown > 0 && each.candidate.shown === 0,
-  ).length;
-  const losses = paired.filter(
-    (each) => each.seed.shown === 0 && each.candidate.shown > 0,
-  ).length;
+  const paired = pairedOf(aim, seed, candidate).map((each) => {
+    const runs = Math.min(each.seed.runs.length, each.candidate.runs.length);
+
+    return {
+      seed: each.seed.runs.slice(0, runs).some(Boolean),
+      candidate: each.candidate.runs.slice(0, runs).some(Boolean),
+    };
+  });
+  const wins = paired.filter((each) => each.seed && !each.candidate).length;
+  const losses = paired.filter((each) => !each.seed && each.candidate).length;
 
   return { wins, losses, ties: paired.length - wins - losses };
 };
