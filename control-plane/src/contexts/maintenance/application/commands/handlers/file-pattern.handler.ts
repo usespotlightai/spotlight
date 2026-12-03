@@ -3,6 +3,7 @@ import type { PatternFiling } from '@maintenance/application/services/pattern-fi
 import type { TeamPatterns } from '@maintenance/application/services/team-patterns.service';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
 export class FilePatternHandler implements CommandHandlerPort<
   FilePatternCommand,
@@ -17,7 +18,14 @@ export class FilePatternHandler implements CommandHandlerPort<
     try {
       const { viewer, pattern } = await this.patterns.seen(command);
 
-      await this.filing.file(pattern.id, viewer.by);
+      const { task } = command;
+
+      await this.filing.file(pattern.id, viewer.by, {
+        title: task.title,
+        description: task.description,
+        stationId:
+          task.stationId === null ? null : StationId.of(task.stationId),
+      });
     } catch (error) {
       rethrowAsApplicationError(error);
     }

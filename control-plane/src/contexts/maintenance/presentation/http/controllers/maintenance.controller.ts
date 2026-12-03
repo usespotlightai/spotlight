@@ -1,15 +1,24 @@
 import { DismissPatternCommand } from '@maintenance/application/commands/dismiss-pattern.command';
-import { FilePatternCommand } from '@maintenance/application/commands/file-pattern.command';
+import {
+  FilePatternCommand,
+  type FiledTaskEdit,
+} from '@maintenance/application/commands/file-pattern.command';
 import type {
+  GroupingSpendDto,
   LineMaintenanceDto,
   PatternDetailDto,
   PatternMatchDto,
+  PatternTaskDraftDto,
 } from '@maintenance/application/dto/maintenance.dto';
 import { ListLinePatternsQuery } from '@maintenance/application/queries/list-line-patterns.query';
+import { ReadGroupingSpendQuery } from '@maintenance/application/queries/read-grouping-spend.query';
+import { ReadPatternTaskDraftQuery } from '@maintenance/application/queries/read-pattern-task-draft.query';
 import { ReadPatternQuery } from '@maintenance/application/queries/read-pattern.query';
 import { ReadTaskMaintenanceQuery } from '@maintenance/application/queries/read-task-maintenance.query';
 import { SearchTeamPatternsQuery } from '@maintenance/application/queries/search-team-patterns.query';
+import { FilePatternRequestDto } from '@maintenance/presentation/http/dto/file-pattern.request.dto';
 import {
+  GroupingSpendResponseDto,
   PATTERN_DETAIL_SCHEMA,
   type PatternDetailResponseDto,
   PatternFromCorrectionsDetailResponseDto,
@@ -17,9 +26,12 @@ import {
   patternDetailToResponse,
   LineMaintenanceResponseDto,
   PatternMatchResponseDto,
+  PatternTaskDraftResponseDto,
   TaskMaintenanceResponseDto,
 } from '@maintenance/presentation/http/dto/maintenance.response.dto';
 import {
+  BadRequestException,
+  Body,
   Controller,
   Get,
   HttpCode,
@@ -30,6 +42,8 @@ import {
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
+  ApiBadRequestResponse,
+  ApiBody,
   ApiExtraModels,
   ApiConflictResponse,
   ApiNotFoundResponse,
@@ -43,6 +57,33 @@ import {
 } from '@nestjs/swagger';
 import type { AuthenticatedUser } from '@platform/http/authenticated-user';
 import { CurrentUser } from '@platform/http/decorators/current-user.decorator';
+
+const UNCLEAR_TASK =
+  'Sorry, the body must give title, description and stationId as text, if it gives them.';
+
+const textOrNone = (body: object, field: string): string | null => {
+  const value: unknown = Reflect.get(body, field);
+
+  if (value === undefined || value === null) {
+    return null;
+  }
+
+  if (typeof value !== 'string') {
+    throw new BadRequestException(UNCLEAR_TASK);
+  }
+
+  return value;
+};
+
+const taskEditOf = (raw: unknown): FiledTaskEdit => {
+  const body: object = typeof raw === 'object' && raw !== null ? raw : {};
+
+  return {
+    title: textOrNone(body, 'title'),
+    description: textOrNone(body, 'description'),
+    stationId: textOrNone(body, 'stationId'),
+  };
+};
 
 @ApiTags('maintenance')
 @ApiExtraModels(
@@ -77,6 +118,24 @@ export class MaintenanceController {
     return new LineMaintenanceResponseDto(
       await this.queryBus.execute<ListLinePatternsQuery, LineMaintenanceDto>(
         new ListLinePatternsQuery(teamId, lineId, user.id),
+      ),
+    );
+  }
+
+  @Get('maintenance/grouping-spend')
+  @ApiOperation({
+    operationId: 'readGroupingSpend',
+    summary:
+      'What grouping corrections cost the team this month, against the monthly cap of the team. All lines of the team share it',
+  })
+  @ApiOkResponse({ type: GroupingSpendResponseDto })
+  async groupingSpend(
+    @Param('teamId') teamId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<GroupingSpendResponseDto> {
+    return new GroupingSpendResponseDto(
+      await this.queryBus.execute<ReadGroupingSpendQuery, GroupingSpendDto>(
+        new ReadGroupingSpendQuery(teamId, user.id),
       ),
     );
   }
@@ -122,29 +181,61 @@ export class MaintenanceController {
     return this.patternOf(teamId, patternId, user.id);
   }
 
+  @Get('maintenance/patterns/:patternId/task-draft')
+  @ApiOperation({
+    operationId: 'readPatternTaskDraft',
+    summary:
+      'The maintenance task a codebase pattern would file: its title, its brief and the work stations it can go to, for a person to read and change before filing',
+  })
+  @ApiParam({ name: 'patternId', type: String })
+  @ApiOkResponse({ type: PatternTaskDraftResponseDto })
+  @ApiConflictResponse({
+    description: 'The pattern does not go to a task',
+  })
+  async taskDraft(
+    @Param('teamId') teamId: string,
+    @Param('patternId') patternId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<PatternTaskDraftResponseDto> {
+    return new PatternTaskDraftResponseDto(
+      await this.queryBus.execute<
+        ReadPatternTaskDraftQuery,
+        PatternTaskDraftDto
+      >(new ReadPatternTaskDraftQuery(teamId, patternId, user.id)),
+    );
+  }
+
   @Post('maintenance/patterns/:patternId/file')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     operationId: 'filePattern',
     summary:
       'Act on a pattern: a codebase pattern becomes a maintenance task, a station pattern a station search, a process pattern a proposed memory',
+    description:
+      'For a pattern that goes to a task, the body can change the title and description of the task, and the work station it goes to. A body that changes them for a pattern that goes elsewhere is refused.',
   })
   @ApiParam({ name: 'patternId', type: String })
+  @ApiBody({ type: FilePatternRequestDto, required: false })
   @ApiOkResponse({ schema: PATTERN_DETAIL_SCHEMA })
+  @ApiBadRequestResponse({
+    description: 'A title, description or station that is not text',
+  })
   @ApiConflictResponse({
     description:
-      'The line has its most open maintenance tasks, or the pattern cannot be routed',
+      'The line has its most open maintenance tasks, the pattern cannot be routed, or the station is not a work station of the line',
   })
   @ApiUnprocessableEntityResponse({
-    description: 'The pattern does not wait for the team',
+    description:
+      'The pattern does not wait for the team, or the title or description is not valid for a task',
   })
   async file(
     @Param('teamId') teamId: string,
     @Param('patternId') patternId: string,
+    @Body() body: FilePatternRequestDto | undefined,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<PatternDetailResponseDto> {
     await this.commandBus.execute<FilePatternCommand, void>(
-      new FilePatternCommand(teamId, patternId, user.id),
+      new FilePatternCommand(teamId, patternId, user.id, taskEditOf(body)),
     );
 
     return this.patternOf(teamId, patternId, user.id);

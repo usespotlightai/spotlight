@@ -14,25 +14,40 @@ import {
   filePattern,
   listLinePatterns,
   type PatternMatchResponseDto,
+  readGroupingSpend,
   readPattern,
+  readPatternTaskDraft,
   readTaskMaintenance,
   searchTeamPatterns,
   type TaskMaintenanceResponseDto,
 } from '@/lib/api';
 import type {
+  GroupingSpend,
   PatternDetail,
   LineMaintenance,
   PatternDecision,
+  PatternTaskDraft,
+  PatternTaskEdit,
 } from '@/lib/maintenance';
 import { nonEmpty } from '@/lib/non-empty';
 import { required } from '@/lib/required';
 
 const maintenanceKeys = {
   all: (teamId: string) => ['maintenance', teamId] as const,
+  spend: (teamId?: string) =>
+    ['maintenance', teamId ?? null, 'grouping-spend'] as const,
   line: (teamId?: string, lineId?: string) =>
     ['maintenance', teamId ?? null, 'line', lineId ?? null] as const,
   pattern: (teamId?: string, patternId?: string) =>
     ['maintenance', teamId ?? null, 'pattern', patternId ?? null] as const,
+  draft: (teamId?: string, patternId?: string) =>
+    [
+      'maintenance',
+      teamId ?? null,
+      'pattern',
+      patternId ?? null,
+      'task-draft',
+    ] as const,
   task: (teamId?: string, taskId?: string) =>
     ['maintenance', teamId ?? null, 'task', taskId ?? null] as const,
   searched: (teamId: string, search: string) =>
@@ -79,6 +94,22 @@ export function useLineMaintenance(
   });
 }
 
+export function useGroupingSpend(
+  teamId?: string,
+): UseQueryResult<GroupingSpend> {
+  return useQuery({
+    queryKey: maintenanceKeys.spend(teamId),
+    enabled: nonEmpty(teamId),
+    queryFn: async () => {
+      const { data } = await readGroupingSpend({
+        path: { teamId: required(teamId) },
+        throwOnError: true,
+      });
+      return data;
+    },
+  });
+}
+
 export function usePattern(
   teamId?: string,
   patternId?: string,
@@ -89,6 +120,24 @@ export function usePattern(
     queryFn: async () => {
       const { data } = await readPattern({
         path: { teamId: required(teamId), patternId: required(patternId) },
+        throwOnError: true,
+      });
+      return data;
+    },
+  });
+}
+
+export function usePatternTaskDraft(
+  teamId: string,
+  patternId: string,
+  enabled: boolean,
+): UseQueryResult<PatternTaskDraft> {
+  return useQuery({
+    queryKey: maintenanceKeys.draft(teamId, patternId),
+    enabled,
+    queryFn: async () => {
+      const { data } = await readPatternTaskDraft({
+        path: { teamId, patternId },
         throwOnError: true,
       });
       return data;
@@ -119,6 +168,7 @@ type DecidePatternInput = {
   teamId: string;
   patternId: string;
   decision: PatternDecision;
+  task?: PatternTaskEdit;
 };
 
 export function useDecidePattern(): UseMutationResult<
@@ -129,12 +179,23 @@ export function useDecidePattern(): UseMutationResult<
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ teamId, patternId, decision }: DecidePatternInput) => {
-      const decide = decision === 'file' ? filePattern : dismissPattern;
-      const { data } = await decide({
-        path: { teamId, patternId },
-        throwOnError: true,
-      });
+    mutationFn: async ({
+      teamId,
+      patternId,
+      decision,
+      task,
+    }: DecidePatternInput) => {
+      const { data } =
+        decision === 'file'
+          ? await filePattern({
+              path: { teamId, patternId },
+              body: task,
+              throwOnError: true,
+            })
+          : await dismissPattern({
+              path: { teamId, patternId },
+              throwOnError: true,
+            });
       return data;
     },
 

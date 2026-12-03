@@ -100,6 +100,9 @@ const TEXT = {
   strikethrough: 'line-through',
 };
 
+const SHOWN_CODE =
+  'inline-block max-w-full rounded bg-[#ececec] px-1 align-bottom font-mono wrap-anywhere dark:bg-muted';
+
 const SM: EditorThemeClasses = {
   code: 'my-2 block overflow-x-auto rounded-md bg-muted p-3 font-mono text-foreground text-xs leading-5',
   heading: {
@@ -151,6 +154,11 @@ const XS: EditorThemeClasses = {
 
 const THEMES = { sm: SM, xs: XS };
 
+const shownTheme = (theme: EditorThemeClasses): EditorThemeClasses => ({
+  ...theme,
+  text: { ...TEXT, code: SHOWN_CODE },
+});
+
 type ShownTextProps = {
   value: string;
   shortLines: boolean;
@@ -193,7 +201,7 @@ export function MarkdownEditor({
       namespace: 'markdown',
       editable: !readOnly,
       nodes: NODES,
-      theme: THEMES[size],
+      theme: readOnly ? shownTheme(THEMES[size]) : THEMES[size],
       register: (editor) =>
         editor.registerNodeTransform(TextNode, $dropTypedListMarker),
       dependencies: [

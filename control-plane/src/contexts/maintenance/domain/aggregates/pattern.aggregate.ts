@@ -30,6 +30,7 @@ import {
   isCorrectionPatternType,
   type PatternType,
 } from '@maintenance/domain/value-objects/pattern-type';
+import type { ConfigFixPart } from '@maintenance/domain/value-objects/run-config';
 import {
   COMEBACK_TIMES,
   comebackMeasureOf,
@@ -86,10 +87,15 @@ export interface PatternSearchEnd {
   readonly reason: string;
 }
 
-// A merged fix that changed files of the line's station config. While the pattern is fixing, Spotlight checks that the runs of its station took the new config. unappliedAt is when Spotlight found that they did not; it is kept while the pattern waits for the team.
+// A merged fix that changed files of the line's station config. While the pattern is fixing, Spotlight checks that the runs of its station took the new config.
+// - files: the files of the station config the fix changed, by their path in the folder of the line's Terraform. Null for a fix merged before Spotlight kept them, which is checked by the whole config of the station.
+// - unappliedAt: when Spotlight found that the runs did not take it; it is kept while the pattern waits for the team.
+// - unappliedParts: the parts of the config the fix changed that the runs still used from before it, when Spotlight knew the files.
 export interface PatternConfigFix {
   readonly mergedAt: Date;
+  readonly files: readonly string[] | null;
   readonly unappliedAt: Date | null;
+  readonly unappliedParts: readonly ConfigFixPart[] | null;
 }
 
 // A person reverted the merged fix of the task the pattern was filed to: when, by which pull request, and why when the revert says, and the pull request of the fix when it is known. Kept while the pattern waits for the team.
@@ -525,6 +531,19 @@ export class Pattern extends EventRecorder {
     ) {
       throw inconsistent(
         'keeps how its fix was reverted while it does not wait for the team, or does not go to a task',
+      );
+    }
+
+    if (
+      fix !== null &&
+      (fix.files?.length === 0 ||
+        (fix.unappliedParts !== null &&
+          (fix.unappliedAt === null ||
+            fix.files === null ||
+            fix.unappliedParts.length === 0)))
+    ) {
+      throw inconsistent(
+        'keeps a config fix without the files it changed, or names the parts the runs did not take without its files',
       );
     }
 
@@ -1113,8 +1132,8 @@ export class Pattern extends EventRecorder {
     return waiting;
   }
 
-  // changesConfig: the fix changed files of the line's station config, so Spotlight checks that the station took it.
-  merged(now: Date, changesConfig = false): Pattern {
+  // configFiles: the files of the line's station config the fix changed, so Spotlight checks that the station took it. None when the fix did not change the station config.
+  merged(now: Date, configFiles: readonly string[] = []): Pattern {
     if (!PATTERN_LIFECYCLE.can('merge', this.s.state)) {
       return this;
     }
@@ -1122,7 +1141,15 @@ export class Pattern extends EventRecorder {
     return this.with({
       state: PATTERN_LIFECYCLE.next('merge', this.s.state),
       fixingSince: now,
-      configFix: changesConfig ? { mergedAt: now, unappliedAt: null } : null,
+      configFix:
+        configFiles.length > 0
+          ? {
+              mergedAt: now,
+              files: configFiles,
+              unappliedAt: null,
+              unappliedParts: null,
+            }
+          : null,
       history: { ...this.s.history, merged: this.s.history.merged + 1 },
     });
   }
@@ -1135,7 +1162,9 @@ export class Pattern extends EventRecorder {
       return this;
     }
 
-    switch (configFixOutcomeOf(fix.mergedAt, read)) {
+    const outcome = configFixOutcomeOf(fix, read);
+
+    switch (outcome.kind) {
       case 'waiting':
         return this;
       case 'changed':
@@ -1143,7 +1172,11 @@ export class Pattern extends EventRecorder {
         return this.with({ configFix: null });
       case 'unchanged':
         return this.surfaced('findUnapplied', now).with({
-          configFix: { mergedAt: fix.mergedAt, unappliedAt: now },
+          configFix: {
+            ...fix,
+            unappliedAt: now,
+            unappliedParts: outcome.parts,
+          },
         });
     }
   }
@@ -1202,7 +1235,7 @@ export class Pattern extends EventRecorder {
   followed(
     pullRequests: readonly FixPullRequest[],
     now: Date,
-    changesConfig = false,
+    configFiles: readonly string[] = [],
   ): Pattern {
     if (
       pullRequests.length === 0 ||
@@ -1212,7 +1245,7 @@ export class Pattern extends EventRecorder {
     }
 
     return pullRequests.some((each) => each.merged)
-      ? this.merged(now, changesConfig)
+      ? this.merged(now, configFiles)
       : this.abandoned(now);
   }
 

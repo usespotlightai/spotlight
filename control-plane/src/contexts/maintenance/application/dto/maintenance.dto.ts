@@ -6,6 +6,7 @@ import type { CorrectionSource } from '@maintenance/domain/value-objects/correct
 import type { CheckOutcome } from '@maintenance/domain/value-objects/history-check';
 import type { PatternRouteKind } from '@maintenance/domain/value-objects/pattern-route';
 import type { PatternType } from '@maintenance/domain/value-objects/pattern-type';
+import type { ConfigFixPartKind } from '@maintenance/domain/value-objects/run-config';
 import type { UsageDetector } from '@maintenance/domain/value-objects/usage-detector';
 import type { RunsWaitingFor } from '@maintenance/domain/value-objects/usage-settling';
 
@@ -38,6 +39,8 @@ export interface UsageFindingDto {
     readonly runId: string;
     readonly beganAt: string;
     readonly note: string;
+    readonly output: string | null;
+    readonly failedTests: readonly string[];
   }[];
 }
 
@@ -46,9 +49,16 @@ export interface PatternSearchEndDto {
   readonly reason: string;
 }
 
+export interface ConfigFixPartDto {
+  readonly kind: ConfigFixPartKind;
+  readonly key: string | null;
+}
+
 export interface PatternConfigFixDto {
   readonly mergedAt: string;
+  readonly files: readonly string[] | null;
   readonly unappliedAt: string | null;
+  readonly unappliedParts: readonly ConfigFixPartDto[] | null;
 }
 
 export interface PatternFixRevertDto {
@@ -156,6 +166,14 @@ export type PatternDetailDto =
   | PatternFromCorrectionsDetailDto
   | PatternFromUsageDetailDto;
 
+export interface GroupingSpendDto {
+  readonly month: string;
+  readonly spentUsd: number;
+  readonly unpriced: number;
+  readonly estimated: number;
+  readonly capUsd: number;
+}
+
 export interface LineMaintenanceDto {
   readonly lineId: string;
   readonly enabled: boolean;
@@ -164,16 +182,16 @@ export interface LineMaintenanceDto {
   readonly open: number;
   readonly station: string | null;
   readonly needsStation: boolean;
-  readonly spend: {
-    readonly month: string;
-    readonly spentUsd: number;
-    readonly unpriced: number;
-    readonly estimated: number;
-    readonly capUsd: number;
-  };
   readonly measures: MaintenanceMeasures;
   readonly correctionRate: RateChangeDto;
   readonly patterns: readonly PatternDto[];
+}
+
+export interface PatternTaskDraftDto {
+  readonly title: string;
+  readonly description: string;
+  readonly stationId: string | null;
+  readonly stations: readonly { readonly id: string; readonly name: string }[];
 }
 
 export interface CheckCorrectionDto {

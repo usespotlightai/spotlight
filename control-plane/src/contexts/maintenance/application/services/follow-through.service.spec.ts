@@ -206,10 +206,14 @@ describe('following maintenance through', () => {
   describe('a fix that changed the station config', () => {
     const PULL_REQUEST = 'https://github.com/acme/api/pull/161';
 
-    const merging = (changesConfig: boolean) => {
+    const SKILL_FILE = 'skills/core/tidepool-conventions/SKILL.md';
+
+    const merging = (configFiles: readonly string[] | Error) => {
       const filed = aFiledPattern('pattern_config', FIXED_AT);
       const saved: Pattern[] = [];
       const asked: string[][] = [];
+      const givingUp: boolean[] = [];
+      let decided = 0;
       const following = new FollowThrough(
         partial<PatternRepository>({
           fixedIn: async () => filed,
@@ -218,32 +222,43 @@ describe('following maintenance through', () => {
           },
         }),
         partial<CorrectionRepository>({ ofTask: async () => [] }),
-        partial<RecordCorrections>({ decided: async () => {} }),
+        partial<RecordCorrections>({
+          decided: async () => {
+            decided += 1;
+          },
+        }),
         partial<WorkPort>({
           taskWithPullRequest: async () => TaskId.of('fix_pattern_config'),
           task: async () => null,
         }),
         partial<RoutesPort>({}),
         partial<StationConfigChecks>({
-          changesConfig: async (_pattern, merged) => {
+          configFilesOf: async (_pattern, merged, givesUp) => {
             asked.push([...merged]);
-            return changesConfig;
+            givingUp.push(givesUp);
+
+            if (configFiles instanceof Error && !givesUp) {
+              throw configFiles;
+            }
+
+            return configFiles instanceof Error ? [] : configFiles;
           },
         }),
         { now: () => FIXED_AT, sleep: async () => {} },
         { inTransaction: (work) => work() },
       );
 
-      return { following, saved, asked };
+      return { following, saved, asked, givingUp, decided: () => decided };
     };
 
     it('checks the config of a merged fix that changed files of the station config', async () => {
-      const { following, saved, asked } = merging(true);
+      const { following, saved, asked } = merging([SKILL_FILE]);
 
       await following.closed({
         workspaceId: WorkspaceId.of('ws_1'),
         pullRequest: PULL_REQUEST,
         merged: true,
+        recordedAt: FIXED_AT,
       });
 
       expect(asked).toEqual([[PULL_REQUEST]]);
@@ -252,17 +267,44 @@ describe('following maintenance through', () => {
       ]);
       expect(saved[0]?.configFix).toEqual({
         mergedAt: FIXED_AT,
+        files: [SKILL_FILE],
         unappliedAt: null,
+        unappliedParts: null,
       });
     });
 
+    it('lets the outbox deliver the close again while GitHub does not send the files, then follows the fix without checking its config', async () => {
+      const { following, saved, givingUp, decided } = merging(
+        new Error('GitHub is down'),
+      );
+      const closed = (recordedAt: Date) =>
+        following.closed({
+          workspaceId: WorkspaceId.of('ws_1'),
+          pullRequest: PULL_REQUEST,
+          merged: true,
+          recordedAt,
+        });
+
+      await expect(closed(FIXED_AT)).rejects.toThrow('GitHub is down');
+      expect([saved, decided()]).toEqual([[], 0]);
+
+      await closed(new Date(FIXED_AT.getTime() - 60 * 60 * 1000));
+
+      expect(givingUp).toEqual([false, true]);
+      expect(decided()).toBe(1);
+      expect(saved.map((each) => [each.state, each.configFix])).toEqual([
+        ['fixing', null],
+      ]);
+    });
+
     it('does not check the config of a merged fix of the code', async () => {
-      const { following, saved } = merging(false);
+      const { following, saved } = merging([]);
 
       await following.closed({
         workspaceId: WorkspaceId.of('ws_1'),
         pullRequest: PULL_REQUEST,
         merged: true,
+        recordedAt: FIXED_AT,
       });
 
       expect(saved.map((each) => [each.state, each.configFix])).toEqual([
@@ -302,10 +344,20 @@ describe('following maintenance through', () => {
     };
 
     const UP = new Date(FIXED_AT.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS);
+    // A config whose tidepool-conventions skill has the files named by the fingerprint.
+    const configOf = (fingerprint: string) => ({
+      agentFingerprint: fingerprint,
+      config: {
+        prompt: null,
+        skills: [{ key: 'tidepool-conventions', hash: fingerprint }],
+        settings: 'settings',
+      },
+    });
     const ran = (fingerprint: string, beganAt: Date) => ({
       beganAt,
-      fingerprint,
+      ...configOf(fingerprint),
     });
+    const BEFORE = configOf('fp_old');
     const SOON = new Date(FIXED_AT.getTime() + 60 * 60 * 1000);
 
     it('sends the pattern back to the team when the runs since the merge still use the old config', async () => {
@@ -314,7 +366,7 @@ describe('following maintenance through', () => {
           aConfigFixPattern('pattern_config', FIXED_AT),
           aFixingPattern('pattern_code', FIXED_AT),
         ],
-        { before: 'fp_old', since: [ran('fp_old', UP), ran('fp_old', SOON)] },
+        { before: BEFORE, since: [ran('fp_old', UP), ran('fp_old', SOON)] },
         UP,
       );
 
@@ -326,7 +378,9 @@ describe('following maintenance through', () => {
       ]);
       expect(saved[0]?.configFix).toEqual({
         mergedAt: FIXED_AT,
+        files: [SKILL_FILE],
         unappliedAt: UP,
+        unappliedParts: [{ kind: 'skill', key: 'tidepool-conventions' }],
       });
       expect(saved[0]?.pullEvents()).toContainEqual(
         expect.objectContaining({ kind: 'pattern.surfaced' }),
@@ -336,7 +390,7 @@ describe('following maintenance through', () => {
     it('sends the pattern back rather than resolving it when both are due', async () => {
       const { following, saved } = sweeping(
         [aConfigFixPattern('pattern_config', FIXED_AT)],
-        { before: 'fp_old', since: [ran('fp_old', UP)] },
+        { before: BEFORE, since: [ran('fp_old', UP)] },
         LATER,
       );
 
@@ -348,7 +402,7 @@ describe('following maintenance through', () => {
     it('stops checking once a run since the merge uses a new config', async () => {
       const { following, saved } = sweeping(
         [aConfigFixPattern('pattern_config', FIXED_AT)],
-        { before: 'fp_old', since: [ran('fp_new', UP), ran('fp_old', SOON)] },
+        { before: BEFORE, since: [ran('fp_new', UP), ran('fp_old', SOON)] },
         UP,
       );
 
@@ -362,7 +416,7 @@ describe('following maintenance through', () => {
     it('keeps checking while no run since the time was up shows the config', async () => {
       const { following, saved } = sweeping(
         [aConfigFixPattern('pattern_config', FIXED_AT)],
-        { before: 'fp_old', since: [ran('fp_old', SOON)] },
+        { before: BEFORE, since: [ran('fp_old', SOON)] },
         new Date(UP.getTime() + 24 * 60 * 60 * 1000),
       );
 

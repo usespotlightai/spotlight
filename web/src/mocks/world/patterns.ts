@@ -1,6 +1,8 @@
 import type {
   CorrectionResponseDto,
+  GroupingSpendResponseDto,
   LineMaintenanceResponseDto,
+  PatternTaskDraftResponseDto,
   PatternFromCorrectionsResponseDto,
   PatternFromUsageResponseDto,
 } from '@/lib/api';
@@ -308,16 +310,22 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_build_costly',
             beganAt: hoursAgo(3),
             note: '$3.10, accepted',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_retry',
             beganAt: hoursAgo(5),
             note: '$1.42, accepted',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_docs',
             beganAt: hoursAgo(9),
             note: '$0.97, accepted',
+            output: null,
+            failedTests: [],
           },
         ],
       },
@@ -348,11 +356,15 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_build_costly',
             beganAt: hoursAgo(3),
             note: 'Accepted, did not read our-migrations',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_retry',
             beganAt: hoursAgo(7),
             note: 'Not accepted, did not read our-migrations',
+            output: null,
+            failedTests: [],
           },
         ],
       },
@@ -386,11 +398,15 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_build_costly',
             beganAt: hoursAgo(3),
             note: '97% of a 200k token context window, accepted',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_retry',
             beganAt: hoursAgo(7),
             note: '91% of a 200k token context window, not accepted',
+            output: null,
+            failedTests: [],
           },
         ],
       },
@@ -426,16 +442,22 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_review_migration',
             beganAt: hoursAgo(11),
             note: '“The migration is missing, so the new column never ships.”',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_review_tests',
             beganAt: hoursAgo(15),
             note: '“## Review: send back **No tests for the new endpoint.** Add one for `POST /retries`…”',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_review_billing',
             beganAt: hoursAgo(19),
             note: 'Sent back with no reason given',
+            output: null,
+            failedTests: [],
           },
         ],
       },
@@ -458,13 +480,18 @@ const seed = (): Record<string, PatternRecord> => ({
       tasks: 4,
       finding: {
         proposal:
-          'Make the agents pass npm test before they hand over their work',
+          'Find out why the same tests fail on different tasks, and fix the tests or the code they test: test/db-owner.test.ts > incident owner columns > migrates an old-schema db, and is idempotent. Tests that fail on work that does not touch them often depend on time, order or machine load',
         facts: [
           { label: 'Check', value: 'npm test' },
           { label: 'Repository', value: 'acme/api' },
           {
             label: 'Failed after hand-over',
             value: '5 runs on 4 tasks in 14 days',
+          },
+          {
+            label: 'Failed tests',
+            value:
+              'test/db-owner.test.ts > incident owner columns > migrates an old-schema db, and is idempotent (on 3 tasks)',
           },
           {
             label: 'Tasks',
@@ -476,12 +503,27 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_build_webhooks',
             beganAt: hoursAgo(23),
-            note: 'Failed after hand-over on Nov 28',
+            note: 'Failed after hand-over',
+            output: [
+              'FAIL test/db-owner.test.ts > incident owner columns > migrates an old-schema db, and is idempotent',
+              'TestTimeoutError: Test timed out in 5000ms.',
+              '❯ test/db-owner.test.ts:92:3',
+              'Tests 1 failed | 763 passed (764)',
+            ].join('\n'),
+            failedTests: [
+              'test/db-owner.test.ts > incident owner columns > migrates an old-schema db, and is idempotent',
+            ],
           },
           {
             runId: 'run_build_billing',
             beganAt: hoursAgo(27),
-            note: 'Failed after hand-over on Nov 26',
+            note: 'Failed after hand-over. The output Spotlight keeps does not show the failure: it keeps only the end of the output',
+            output: [
+              '✓ src/contrast.test.ts (3 tests) 81ms',
+              'Test Files 12 passed (12)',
+              'Tests 284 passed (284)',
+            ].join('\n'),
+            failedTests: [],
           },
         ],
       },
@@ -535,12 +577,16 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_build_webhooks',
             beganAt: hoursAgo(31),
-            note: 'Failed on Nov 28, then 17 more steps and $0.62',
+            note: 'Failed, then 17 more steps and $0.62',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_billing',
             beganAt: hoursAgo(80),
-            note: 'Failed on Nov 26, then 11 more steps and $0.41',
+            note: 'Failed, then 11 more steps and $0.41',
+            output: null,
+            failedTests: [],
           },
         ],
       },
@@ -562,7 +608,12 @@ const seed = (): Record<string, PatternRecord> => ({
       seen: 6,
       tasks: 6,
       surfacedAt: hoursAgo(3),
-      configFix: { mergedAt: daysAgo(4), unappliedAt: hoursAgo(3) },
+      configFix: {
+        mergedAt: daysAgo(4),
+        files: ['skills/core/tidepool-conventions/SKILL.md'],
+        unappliedAt: hoursAgo(3),
+        unappliedParts: [{ kind: 'skill', key: 'tidepool-conventions' }],
+      },
       finding: {
         proposal:
           'Fix what makes bash fail in the runs: the tool config, a setup step, or how the repository says to use it',
@@ -630,12 +681,16 @@ const seed = (): Record<string, PatternRecord> => ({
           {
             runId: 'run_build_webhooks',
             beganAt: hoursAgo(31),
-            note: 'Called gh run view 7 times in a row on Nov 28, 10 calls in 2 loops and $0.37',
+            note: 'Called gh run view 7 times in a row, 10 calls in 2 loops and $0.37',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_billing',
             beganAt: hoursAgo(80),
-            note: 'Called gh run view 4 times in a row on Nov 26, 4 calls in 1 loop and $0.18',
+            note: 'Called gh run view 4 times in a row, 4 calls in 1 loop and $0.18',
+            output: null,
+            failedTests: [],
           },
         ],
       },
@@ -684,11 +739,15 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_build_billing',
             beganAt: hoursAgo(20),
             note: 'Read src/billing/invoices.ts, Grep "chargeCustomer" and docs/billing.md in 16 calls and $0.24 before its first change',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_webhooks',
             beganAt: hoursAgo(52),
             note: 'Read src/billing/invoices.ts and docs/billing.md in 11 calls and $0.17 before its first change',
+            output: null,
+            failedTests: [],
           },
         ],
       },
@@ -733,11 +792,15 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_build_billing',
             beganAt: hoursAgo(20),
             note: 'Searched Grep "chargeCustomer" at step 6, then Read docs/billing.md named it at step 17, after 11 calls and $0.13',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_webhooks',
             beganAt: hoursAgo(52),
             note: 'Searched Grep "chargeCustomer" at step 3, then Read docs/billing.md named it at step 10, after 7 calls and $0.08',
+            output: null,
+            failedTests: [],
           },
         ],
       },
@@ -782,16 +845,22 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_retries_2',
             beganAt: hoursAgo(2),
             note: 'Not accepted, briefed with it',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_retry',
             beganAt: hoursAgo(5),
             note: 'Not accepted, briefed with it',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_docs',
             beganAt: hoursAgo(9),
             note: 'Not accepted, briefed with it',
+            output: null,
+            failedTests: [],
           },
         ],
       },
@@ -841,16 +910,22 @@ const seed = (): Record<string, PatternRecord> => ({
             runId: 'run_build_webhooks',
             beganAt: hoursAgo(31),
             note: 'Setup took 4m 2s of 5m 10s, 78%',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_billing',
             beganAt: hoursAgo(80),
             note: 'Setup took 3m 48s of 6m 1s, 63%',
+            output: null,
+            failedTests: [],
           },
           {
             runId: 'run_build_settings',
             beganAt: hoursAgo(102),
             note: 'Setup took 3m 30s of 5m 2s, 70%',
+            output: null,
+            failedTests: [],
           },
         ],
       },
@@ -884,13 +959,6 @@ export const lineMaintenanceOf = (
     open: patterns.filter((each) => each.state === 'filed').length,
     station: needsStation ? null : 'Implementation',
     needsStation,
-    spend: {
-      month: '2026-11',
-      spentUsd: 0.42,
-      capUsd: 5,
-      unpriced: 0,
-      estimated: 0,
-    },
     correctionRate: noRunsBefore
       ? { before: null, after: 0.02, verdict: 'insufficient' }
       : { before: 0.31, after: 0.18, verdict: 'better' },
@@ -941,3 +1009,42 @@ export const patternDetailOf = (
         corrections: record.corrections,
       };
 };
+
+const TASK_TITLES: Partial<Record<string, string>> = {
+  'checks-after-hand-over': 'Stop handing over work that fails its check',
+  'failing-tool-call': 'Stop a tool call that keeps failing',
+  'retry-loop': 'Stop a retry loop',
+};
+
+const taskTitleOf = (pattern: Pattern): string =>
+  pattern.source === 'corrections'
+    ? `Stop a repeated correction: ${pattern.summary}`
+    : `${TASK_TITLES[pattern.detector] ?? 'Fix a usage pattern'}: ${pattern.summary}`;
+
+export const patternTaskDraftOf = (
+  record: PatternRecord,
+): PatternTaskDraftResponseDto => ({
+  title: taskTitleOf(record.pattern),
+  description: [
+    record.pattern.source === 'corrections'
+      ? `People corrected the agents on this line ${record.pattern.seen} times on ${record.pattern.tasks} tasks for the same thing:`
+      : 'The runs on this line show a usage pattern:',
+    record.pattern.summary,
+    '## What to change',
+    'Make the mistake impossible to repeat: a check that fails on it, a change to the code that removes the cause, or documentation in the repository.',
+  ].join('\n\n'),
+  stationId: BUILD_STATION_ID,
+  stations: [
+    { id: 'station_spec', name: 'Spec' },
+    { id: BUILD_STATION_ID, name: 'Implementation' },
+    { id: REVIEW_STATION_ID, name: 'Code Review' },
+  ],
+});
+
+export const groupingSpendOf = (): GroupingSpendResponseDto => ({
+  month: '2026-11',
+  spentUsd: 0.42,
+  capUsd: 5,
+  unpriced: 0,
+  estimated: 0,
+});

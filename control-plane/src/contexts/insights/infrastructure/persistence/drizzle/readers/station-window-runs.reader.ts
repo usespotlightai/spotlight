@@ -23,6 +23,7 @@ export class DrizzleStationWindowRuns implements StationWindowRunsPort {
         runId: runFact.runId,
         taskId: runFact.taskId,
         beganAt: runFact.beganAt,
+        fingerprint: runFact.fingerprint,
         agentFingerprint: runFact.agentFingerprint,
       })
       .from(runFact)

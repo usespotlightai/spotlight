@@ -3363,6 +3363,25 @@ export type NoteResumptionResponseDto = {
   summary: string | null;
 };
 
+export type NoteMoveResponseDto = {
+  /**
+   * The station the task moved to; null once it is gone
+   */
+  station: string | null;
+  /**
+   * Who moved the task: the line, when something happened in the world, a run, or a person
+   */
+  by: 'line' | 'person' | 'run';
+  /**
+   * The person who moved the task, when a person did
+   */
+  person: InboxAuthorResponseDto | null;
+  /**
+   * The reason given for the move, where one was given
+   */
+  why: string | null;
+};
+
 export type NoteResponseDto = {
   position: number;
   kind: 'asked' | 'passed' | 'answered' | 'message' | 'reopened';
@@ -3422,6 +3441,10 @@ export type NoteResponseDto = {
    * How a person handed the task back to the line, where the note says so
    */
   resumption: NoteResumptionResponseDto | null;
+  /**
+   * The move of the task that this note records, where it records one
+   */
+  move: NoteMoveResponseDto | null;
   /**
    * Whether the station suggests closing the task, on the question it put to a person
    */
@@ -5053,15 +5076,39 @@ export type PatternSearchEndResponseDto = {
   reason: string;
 };
 
+/**
+ * skill: the files of one skill. prompt: the station’s prompt. settings: what the Terraform itself sets, including which skills the station enables
+ */
+export type ConfigFixPartKind = 'skill' | 'prompt' | 'settings';
+
+export type ConfigFixPartResponseDto = {
+  /**
+   * skill: the files of one skill. prompt: the station’s prompt. settings: what the Terraform itself sets, including which skills the station enables
+   */
+  kind: ConfigFixPartKind;
+  /**
+   * The key of the skill, for a skill
+   */
+  key: string | null;
+};
+
 export type PatternConfigFixResponseDto = {
   /**
    * When the fix merged
    */
   mergedAt: string;
   /**
+   * The files of the station config the fix changed, by their path in the folder of the line’s Terraform. Null for a fix merged before Spotlight kept them
+   */
+  files: Array<string> | null;
+  /**
    * When Spotlight found that the runs of the station still used the config from before the fix. Null while Spotlight still checks
    */
   unappliedAt: string | null;
+  /**
+   * The parts of the config the fix changed that the runs still used from before it. Null while Spotlight still checks, or for a fix without its files
+   */
+  unappliedParts: Array<ConfigFixPartResponseDto> | null;
 };
 
 export type PatternFixRevertResponseDto = {
@@ -5290,6 +5337,14 @@ export type UsageExampleResponseDto = {
   runId: string;
   beganAt: string;
   note: string;
+  /**
+   * What the run printed that shows the pattern, as plain text lines, such as why a check failed. None when the pattern quotes no output
+   */
+  output: string | null;
+  /**
+   * The tests that failed in the run, as the test runner names them. Empty when the pattern is not about a failed check, or the output names no test
+   */
+  failedTests: Array<string>;
 };
 
 export type UsageFindingResponseDto = {
@@ -5383,20 +5438,6 @@ export type PatternFromUsageDetailResponseDto = {
   filingBlock: 'not-waiting' | 'search-asked' | 'no-station' | 'slots-full' | null;
 };
 
-export type GroupingSpendResponseDto = {
-  month: string;
-  spentUsd: number;
-  capUsd: number;
-  /**
-   * Sessions that ran with no price in USD, each charged 0.25 USD against the cap
-   */
-  unpriced: number;
-  /**
-   * Sessions whose cost was never reported, because they failed to finish, waited too long or their task was deleted, each charged 0.25 USD against the cap
-   */
-  estimated: number;
-};
-
 export type MaintenanceMeasuresResponseDto = {
   /**
    * Patterns filed as a maintenance task, a station search or a memory
@@ -5447,7 +5488,6 @@ export type LineMaintenanceResponseDto = {
    * Whether maintenance is off because the line has several work stations and names none for maintenance tasks
    */
   needsStation: boolean;
-  spend: GroupingSpendResponseDto;
   /**
    * Corrections per run on the line in the last 30 days against the 30 before
    */
@@ -5456,11 +5496,61 @@ export type LineMaintenanceResponseDto = {
   patterns: Array<PatternFromCorrectionsResponseDto | PatternFromUsageResponseDto>;
 };
 
+export type GroupingSpendResponseDto = {
+  month: string;
+  spentUsd: number;
+  capUsd: number;
+  /**
+   * Sessions that ran with no price in USD, each charged 0.25 USD against the cap
+   */
+  unpriced: number;
+  /**
+   * Sessions whose cost was never reported, because they failed to finish, waited too long or their task was deleted, each charged 0.25 USD against the cap
+   */
+  estimated: number;
+};
+
 export type PatternMatchResponseDto = {
   id: string;
   lineId: string;
   summary: string;
   state: PatternState;
+};
+
+export type PatternTaskStationResponseDto = {
+  id: string;
+  name: string;
+};
+
+export type PatternTaskDraftResponseDto = {
+  title: string;
+  /**
+   * The brief Spotlight writes for the task, in Markdown, with the evidence of the pattern
+   */
+  description: string;
+  /**
+   * The maintenance station of the line, where the task goes unless a person chooses another. None when the line names none
+   */
+  stationId: string | null;
+  /**
+   * The work stations of the line, in their order on the line
+   */
+  stations: Array<PatternTaskStationResponseDto>;
+};
+
+export type FilePatternRequestDto = {
+  /**
+   * The title of the maintenance task, when a person changed it. Without it, the task takes the title Spotlight wrote
+   */
+  title?: string;
+  /**
+   * The description of the maintenance task, in Markdown, when a person changed it. Without it, the task takes the brief Spotlight wrote
+   */
+  description?: string;
+  /**
+   * The work station of the line to file the maintenance task at. Without it, the task goes to the maintenance station of the line
+   */
+  stationId?: string;
 };
 
 export type TaskMaintenanceResponseDto = {
@@ -19642,6 +19732,32 @@ export type ListLinePatternsResponses = {
 
 export type ListLinePatternsResponse = ListLinePatternsResponses[keyof ListLinePatternsResponses];
 
+export type ReadGroupingSpendData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/maintenance/grouping-spend';
+};
+
+export type ReadGroupingSpendErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+};
+
+export type ReadGroupingSpendResponses = {
+  200: GroupingSpendResponseDto;
+};
+
+export type ReadGroupingSpendResponse = ReadGroupingSpendResponses[keyof ReadGroupingSpendResponses];
+
 export type SearchTeamPatternsData = {
   body?: never;
   path: {
@@ -19704,8 +19820,39 @@ export type ReadPatternResponses = {
 
 export type ReadPatternResponse = ReadPatternResponses[keyof ReadPatternResponses];
 
-export type FilePatternData = {
+export type ReadPatternTaskDraftData = {
   body?: never;
+  path: {
+    teamId: string;
+    patternId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/maintenance/patterns/{patternId}/task-draft';
+};
+
+export type ReadPatternTaskDraftErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+  /**
+   * The pattern does not go to a task
+   */
+  409: unknown;
+};
+
+export type ReadPatternTaskDraftResponses = {
+  200: PatternTaskDraftResponseDto;
+};
+
+export type ReadPatternTaskDraftResponse = ReadPatternTaskDraftResponses[keyof ReadPatternTaskDraftResponses];
+
+export type FilePatternData = {
+  body?: FilePatternRequestDto;
   path: {
     teamId: string;
     patternId: string;
@@ -19716,6 +19863,10 @@ export type FilePatternData = {
 
 export type FilePatternErrors = {
   /**
+   * A title, description or station that is not text
+   */
+  400: unknown;
+  /**
    * No valid session
    */
   401: unknown;
@@ -19724,11 +19875,11 @@ export type FilePatternErrors = {
    */
   404: unknown;
   /**
-   * The line has its most open maintenance tasks, or the pattern cannot be routed
+   * The line has its most open maintenance tasks, the pattern cannot be routed, or the station is not a work station of the line
    */
   409: unknown;
   /**
-   * The pattern does not wait for the team
+   * The pattern does not wait for the team, or the title or description is not valid for a task
    */
   422: unknown;
 };

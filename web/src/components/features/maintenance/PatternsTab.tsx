@@ -1,6 +1,7 @@
 import { Repeat } from 'lucide-react';
 
 import { OVERVIEW_LAYOUT } from '@/components/features/insights/overview-layout';
+import { GroupingSpendTiles } from '@/components/features/maintenance/GroupingSpendTiles';
 import { LinePatterns } from '@/components/features/maintenance/LinePatterns';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -45,6 +46,7 @@ export function PatternsTab({ slug, teamId }: PatternsTabProps) {
 
   return (
     <div className={OVERVIEW_LAYOUT}>
+      <GroupingSpendTiles teamId={teamId} />
       {lines.data.map((line) => (
         <LinePatterns
           key={line.id}

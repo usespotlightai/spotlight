@@ -64,6 +64,7 @@ const note = (position: number, at: string, station = 'Backlog'): Note => ({
   failure: null,
   connection: null,
   resumption: null,
+  move: null,
   suggestsClosing: false,
 });
 
@@ -537,5 +538,40 @@ describe('Conversation', () => {
 
     expect(screen.getByText('Leave billing paused')).toBeVisible();
     expectInOrder('note 0', 'Implementation', 'Leave billing paused');
+  });
+  it('names the person who moved the task under the move', () => {
+    const moved: Note = {
+      ...note(2, LATER, 'Implementation'),
+      kind: 'passed',
+      body: 'Moved to Backlog.',
+      move: {
+        station: 'Backlog',
+        by: 'person',
+        person: { id: 'user_ada', name: 'Ada Lovelace', image: null },
+        why: null,
+      },
+    };
+
+    showing([note(0, AT), moved]);
+
+    expect(screen.getByText('Ada Lovelace moved the task.')).toBeVisible();
+  });
+
+  it('names no person under a move the line made', () => {
+    showing([
+      {
+        ...note(2, LATER, 'Implementation'),
+        kind: 'passed',
+        body: 'Moved to Completed. The pull request merged.',
+        move: {
+          station: 'Completed',
+          by: 'line',
+          person: null,
+          why: 'The pull request merged.',
+        },
+      },
+    ]);
+
+    expect(screen.queryByText(/moved the task\./)).toBeNull();
   });
 });

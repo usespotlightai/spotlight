@@ -2,6 +2,7 @@ import type {
   CheckCorrectionDto,
   CheckCorrectionsDto,
   CorrectionDto,
+  GroupingSpendDto,
   HistoryCheckDto,
   LineMaintenanceDto,
   PatternDetailDto,
@@ -14,7 +15,9 @@ import type {
   PatternMatchDto,
   PatternRouteDto,
   PatternConfigFixDto,
+  ConfigFixPartDto,
   PatternSearchEndDto,
+  PatternTaskDraftDto,
   RateChangeDto,
   UsageFindingDto,
   UsageSettlingByRunsDto,
@@ -34,6 +37,7 @@ import {
 } from '@maintenance/domain/value-objects/history-check';
 import { PATTERN_ROUTE_KINDS } from '@maintenance/domain/value-objects/pattern-route';
 import { PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
+import { CONFIG_FIX_PART_KINDS } from '@maintenance/domain/value-objects/run-config';
 import { USAGE_DETECTORS } from '@maintenance/domain/value-objects/usage-detector';
 import { RUNS_WAITING_FOR } from '@maintenance/domain/value-objects/usage-settling';
 import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
@@ -85,12 +89,44 @@ class PatternSearchEndResponseDto {
   }
 }
 
+class ConfigFixPartResponseDto {
+  @ApiProperty({
+    enum: CONFIG_FIX_PART_KINDS,
+    enumName: 'ConfigFixPartKind',
+    description:
+      'skill: the files of one skill. prompt: the station’s prompt. settings: what the Terraform itself sets, including which skills the station enables',
+  })
+  readonly kind: ConfigFixPartDto['kind'];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'tidepool-conventions',
+    description: 'The key of the skill, for a skill',
+  })
+  readonly key: string | null;
+
+  constructor(part: ConfigFixPartDto) {
+    this.kind = part.kind;
+    this.key = part.key;
+  }
+}
+
 class PatternConfigFixResponseDto {
   @ApiProperty({
     example: '2026-12-02T03:26:17.052Z',
     description: 'When the fix merged',
   })
   readonly mergedAt: string;
+
+  @ApiProperty({
+    type: [String],
+    nullable: true,
+    example: ['skills/core/tidepool-conventions/SKILL.md'],
+    description:
+      'The files of the station config the fix changed, by their path in the folder of the line’s Terraform. Null for a fix merged before Spotlight kept them',
+  })
+  readonly files: readonly string[] | null;
 
   @ApiProperty({
     type: String,
@@ -101,9 +137,21 @@ class PatternConfigFixResponseDto {
   })
   readonly unappliedAt: string | null;
 
+  @ApiProperty({
+    type: [ConfigFixPartResponseDto],
+    nullable: true,
+    description:
+      'The parts of the config the fix changed that the runs still used from before it. Null while Spotlight still checks, or for a fix without its files',
+  })
+  readonly unappliedParts: readonly ConfigFixPartResponseDto[] | null;
+
   constructor(fix: PatternConfigFixDto) {
     this.mergedAt = fix.mergedAt;
+    this.files = fix.files;
     this.unappliedAt = fix.unappliedAt;
+    this.unappliedParts =
+      fix.unappliedParts?.map((each) => new ConfigFixPartResponseDto(each)) ??
+      null;
   }
 }
 
@@ -233,10 +281,31 @@ export class UsageExampleResponseDto {
   @ApiProperty({ example: '$2.10, accepted' })
   readonly note: string;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example:
+      'FAIL test/db.test.ts > migrates an old db\nTestTimeoutError: Test timed out in 5000ms.',
+    description:
+      'What the run printed that shows the pattern, as plain text lines, such as why a check failed. None when the pattern quotes no output',
+  })
+  readonly output: string | null;
+
+  @ApiProperty({
+    type: String,
+    isArray: true,
+    example: ['test/db.test.ts > migrates an old db'],
+    description:
+      'The tests that failed in the run, as the test runner names them. Empty when the pattern is not about a failed check, or the output names no test',
+  })
+  readonly failedTests: string[];
+
   constructor(example: UsageFindingDto['examples'][number]) {
     this.runId = example.runId;
     this.beganAt = example.beganAt;
     this.note = example.note;
+    this.output = example.output;
+    this.failedTests = [...example.failedTests];
   }
 }
 
@@ -787,7 +856,7 @@ export class GroupingSpendResponseDto {
   })
   readonly estimated: number;
 
-  constructor(spend: LineMaintenanceDto['spend']) {
+  constructor(spend: GroupingSpendDto) {
     this.month = spend.month;
     this.spentUsd = spend.spentUsd;
     this.capUsd = spend.capUsd;
@@ -874,9 +943,6 @@ export class LineMaintenanceResponseDto {
   })
   readonly needsStation: boolean;
 
-  @ApiProperty({ type: GroupingSpendResponseDto })
-  readonly spend: GroupingSpendResponseDto;
-
   @ApiProperty({
     type: CorrectionRateChangeResponseDto,
     description:
@@ -898,7 +964,6 @@ export class LineMaintenanceResponseDto {
     this.open = line.open;
     this.station = line.station;
     this.needsStation = line.needsStation;
-    this.spend = new GroupingSpendResponseDto(line.spend);
     this.measures = new MaintenanceMeasuresResponseDto(line.measures);
     this.correctionRate = new CorrectionRateChangeResponseDto(
       line.correctionRate,
@@ -1005,5 +1070,57 @@ export class CheckTallyResponseDto {
     this.missed = tally.missed;
     this.tooWide = tally.tooWide;
     this.notCheckable = tally.notCheckable;
+  }
+}
+
+export class PatternTaskStationResponseDto {
+  @ApiProperty({ example: 'station_build' })
+  readonly id: string;
+
+  @ApiProperty({ example: 'Implementation' })
+  readonly name: string;
+
+  constructor(station: PatternTaskDraftDto['stations'][number]) {
+    this.id = station.id;
+    this.name = station.name;
+  }
+}
+
+export class PatternTaskDraftResponseDto {
+  @ApiProperty({
+    example:
+      'Stop handing over work that fails its check: Implementation hands over work that fails npm test in api, on 3 tasks in 14 days',
+  })
+  readonly title: string;
+
+  @ApiProperty({
+    description:
+      'The brief Spotlight writes for the task, in Markdown, with the evidence of the pattern',
+  })
+  readonly description: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'station_build',
+    description:
+      'The maintenance station of the line, where the task goes unless a person chooses another. None when the line names none',
+  })
+  readonly stationId: string | null;
+
+  @ApiProperty({
+    type: PatternTaskStationResponseDto,
+    isArray: true,
+    description: 'The work stations of the line, in their order on the line',
+  })
+  readonly stations: PatternTaskStationResponseDto[];
+
+  constructor(draft: PatternTaskDraftDto) {
+    this.title = draft.title;
+    this.description = draft.description;
+    this.stationId = draft.stationId;
+    this.stations = draft.stations.map(
+      (each) => new PatternTaskStationResponseDto(each),
+    );
   }
 }

@@ -574,7 +574,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
       ]),
     );
     expect(surfaced.finding?.examples).toHaveLength(2);
-    expect(surfaced.finding?.examples[0]?.note).toMatch(/^Failed on /);
+    expect(surfaced.finding?.examples[0]?.note).toMatch(/^Failed, then /);
 
     const version = await versionOf(surfaced.id);
     await detection.sweep();
@@ -613,6 +613,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
       workspaceId: team.workspaceId,
       pullRequest: PULL_REQUEST,
       merged: true,
+      recordedAt: new Date(),
     });
     expect((await linePattern()).state).toBe('fixing');
     const fixedAt = clock.now().getTime();

@@ -8,6 +8,8 @@ export interface StationRun {
   readonly runId: RunId;
   readonly taskId: TaskId;
   readonly beganAt: Date;
+  // The fingerprint of the run's whole station config, and of the part its agent reads.
+  readonly fingerprint: string | null;
   readonly agentFingerprint: string | null;
 }
 

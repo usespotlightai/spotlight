@@ -16347,6 +16347,43 @@
         ]
       }
     },
+    "/teams/{teamId}/maintenance/grouping-spend": {
+      "get": {
+        "operationId": "readGroupingSpend",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupingSpendResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such team, line, task or pattern for this caller"
+          }
+        },
+        "summary": "What grouping corrections cost the team this month, against the monthly cap of the team. All lines of the team share it",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
     "/teams/{teamId}/maintenance/patterns": {
       "get": {
         "operationId": "searchTeamPatterns",
@@ -16455,8 +16492,57 @@
         ]
       }
     },
+    "/teams/{teamId}/maintenance/patterns/{patternId}/task-draft": {
+      "get": {
+        "operationId": "readPatternTaskDraft",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "patternId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternTaskDraftResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such team, line, task or pattern for this caller"
+          },
+          "409": {
+            "description": "The pattern does not go to a task"
+          }
+        },
+        "summary": "The maintenance task a codebase pattern would file: its title, its brief and the work stations it can go to, for a person to read and change before filing",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
     "/teams/{teamId}/maintenance/patterns/{patternId}/file": {
       "post": {
+        "description": "For a pattern that goes to a task, the body can change the title and description of the task, and the work station it goes to. A body that changes them for a pattern that goes elsewhere is refused.",
         "operationId": "filePattern",
         "parameters": [
           {
@@ -16476,6 +16562,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilePatternRequestDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -16501,6 +16597,9 @@
               }
             }
           },
+          "400": {
+            "description": "A title, description or station that is not text"
+          },
           "401": {
             "description": "No valid session"
           },
@@ -16508,10 +16607,10 @@
             "description": "No such team, line, task or pattern for this caller"
           },
           "409": {
-            "description": "The line has its most open maintenance tasks, or the pattern cannot be routed"
+            "description": "The line has its most open maintenance tasks, the pattern cannot be routed, or the station is not a work station of the line"
           },
           "422": {
-            "description": "The pattern does not wait for the team"
+            "description": "The pattern does not wait for the team, or the title or description is not valid for a task"
           }
         },
         "summary": "Act on a pattern: a codebase pattern becomes a maintenance task, a station pattern a station search, a process pattern a proposed memory",
@@ -32584,6 +32683,49 @@
           "summary"
         ]
       },
+      "NoteMoveResponseDto": {
+        "type": "object",
+        "properties": {
+          "station": {
+            "type": "string",
+            "nullable": true,
+            "example": "Backlog",
+            "description": "The station the task moved to; null once it is gone"
+          },
+          "by": {
+            "type": "string",
+            "enum": [
+              "line",
+              "person",
+              "run"
+            ],
+            "example": "person",
+            "description": "Who moved the task: the line, when something happened in the world, a run, or a person"
+          },
+          "person": {
+            "nullable": true,
+            "description": "The person who moved the task, when a person did",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InboxAuthorResponseDto"
+              }
+            ]
+          },
+          "why": {
+            "type": "string",
+            "nullable": true,
+            "example": "Wrong image.",
+            "description": "The reason given for the move, where one was given"
+          }
+        },
+        "required": [
+          "station",
+          "by",
+          "person",
+          "why"
+        ]
+      },
       "NoteResponseDto": {
         "type": "object",
         "properties": {
@@ -32730,6 +32872,16 @@
               }
             ]
           },
+          "move": {
+            "nullable": true,
+            "description": "The move of the task that this note records, where it records one",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NoteMoveResponseDto"
+              }
+            ]
+          },
           "suggestsClosing": {
             "type": "boolean",
             "example": false,
@@ -32756,6 +32908,7 @@
           "failure",
           "connection",
           "resumption",
+          "move",
           "suggestsClosing"
         ]
       },
@@ -36717,6 +36870,38 @@
           "reason"
         ]
       },
+      "ConfigFixPartKind": {
+        "type": "string",
+        "enum": [
+          "skill",
+          "prompt",
+          "settings"
+        ],
+        "description": "skill: the files of one skill. prompt: the station’s prompt. settings: what the Terraform itself sets, including which skills the station enables"
+      },
+      "ConfigFixPartResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "description": "skill: the files of one skill. prompt: the station’s prompt. settings: what the Terraform itself sets, including which skills the station enables",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConfigFixPartKind"
+              }
+            ]
+          },
+          "key": {
+            "type": "string",
+            "nullable": true,
+            "example": "tidepool-conventions",
+            "description": "The key of the skill, for a skill"
+          }
+        },
+        "required": [
+          "kind",
+          "key"
+        ]
+      },
       "PatternConfigFixResponseDto": {
         "type": "object",
         "properties": {
@@ -36725,16 +36910,37 @@
             "example": "2026-12-02T03:26:17.052Z",
             "description": "When the fix merged"
           },
+          "files": {
+            "nullable": true,
+            "example": [
+              "skills/core/tidepool-conventions/SKILL.md"
+            ],
+            "description": "The files of the station config the fix changed, by their path in the folder of the line’s Terraform. Null for a fix merged before Spotlight kept them",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "unappliedAt": {
             "type": "string",
             "nullable": true,
             "example": "2026-12-05T03:30:00.000Z",
             "description": "When Spotlight found that the runs of the station still used the config from before the fix. Null while Spotlight still checks"
+          },
+          "unappliedParts": {
+            "nullable": true,
+            "description": "The parts of the config the fix changed that the runs still used from before it. Null while Spotlight still checks, or for a fix without its files",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigFixPartResponseDto"
+            }
           }
         },
         "required": [
           "mergedAt",
-          "unappliedAt"
+          "files",
+          "unappliedAt",
+          "unappliedParts"
         ]
       },
       "PatternFixRevertResponseDto": {
@@ -37350,12 +37556,30 @@
           "note": {
             "type": "string",
             "example": "$2.10, accepted"
+          },
+          "output": {
+            "type": "string",
+            "nullable": true,
+            "example": "FAIL test/db.test.ts > migrates an old db\nTestTimeoutError: Test timed out in 5000ms.",
+            "description": "What the run printed that shows the pattern, as plain text lines, such as why a check failed. None when the pattern quotes no output"
+          },
+          "failedTests": {
+            "example": [
+              "test/db.test.ts > migrates an old db"
+            ],
+            "description": "The tests that failed in the run, as the test runner names them. Empty when the pattern is not about a failed check, or the output names no test",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "runId",
           "beganAt",
-          "note"
+          "note",
+          "output",
+          "failedTests"
         ]
       },
       "UsageFindingResponseDto": {
@@ -37605,40 +37829,6 @@
           "filingBlock"
         ]
       },
-      "GroupingSpendResponseDto": {
-        "type": "object",
-        "properties": {
-          "month": {
-            "type": "string",
-            "example": "2026-11"
-          },
-          "spentUsd": {
-            "type": "number",
-            "example": 1.25
-          },
-          "capUsd": {
-            "type": "number",
-            "example": 5
-          },
-          "unpriced": {
-            "type": "number",
-            "example": 0,
-            "description": "Sessions that ran with no price in USD, each charged 0.25 USD against the cap"
-          },
-          "estimated": {
-            "type": "number",
-            "example": 0,
-            "description": "Sessions whose cost was never reported, because they failed to finish, waited too long or their task was deleted, each charged 0.25 USD against the cap"
-          }
-        },
-        "required": [
-          "month",
-          "spentUsd",
-          "capUsd",
-          "unpriced",
-          "estimated"
-        ]
-      },
       "MaintenanceMeasuresResponseDto": {
         "type": "object",
         "properties": {
@@ -37716,9 +37906,6 @@
             "type": "boolean",
             "description": "Whether maintenance is off because the line has several work stations and names none for maintenance tasks"
           },
-          "spend": {
-            "$ref": "#/components/schemas/GroupingSpendResponseDto"
-          },
           "correctionRate": {
             "description": "Corrections per run on the line in the last 30 days against the 30 before",
             "allOf": [
@@ -37759,10 +37946,43 @@
           "open",
           "station",
           "needsStation",
-          "spend",
           "correctionRate",
           "measures",
           "patterns"
+        ]
+      },
+      "GroupingSpendResponseDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-11"
+          },
+          "spentUsd": {
+            "type": "number",
+            "example": 1.25
+          },
+          "capUsd": {
+            "type": "number",
+            "example": 5
+          },
+          "unpriced": {
+            "type": "number",
+            "example": 0,
+            "description": "Sessions that ran with no price in USD, each charged 0.25 USD against the cap"
+          },
+          "estimated": {
+            "type": "number",
+            "example": 0,
+            "description": "Sessions whose cost was never reported, because they failed to finish, waited too long or their task was deleted, each charged 0.25 USD against the cap"
+          }
+        },
+        "required": [
+          "month",
+          "spentUsd",
+          "capUsd",
+          "unpriced",
+          "estimated"
         ]
       },
       "PatternMatchResponseDto": {
@@ -37794,6 +38014,74 @@
           "summary",
           "state"
         ]
+      },
+      "PatternTaskStationResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "station_build"
+          },
+          "name": {
+            "type": "string",
+            "example": "Implementation"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "PatternTaskDraftResponseDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "Stop handing over work that fails its check: Implementation hands over work that fails npm test in api, on 3 tasks in 14 days"
+          },
+          "description": {
+            "type": "string",
+            "description": "The brief Spotlight writes for the task, in Markdown, with the evidence of the pattern"
+          },
+          "stationId": {
+            "type": "string",
+            "nullable": true,
+            "example": "station_build",
+            "description": "The maintenance station of the line, where the task goes unless a person chooses another. None when the line names none"
+          },
+          "stations": {
+            "description": "The work stations of the line, in their order on the line",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PatternTaskStationResponseDto"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "stationId",
+          "stations"
+        ]
+      },
+      "FilePatternRequestDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "Fix the migration tests that time out under load",
+            "description": "The title of the maintenance task, when a person changed it. Without it, the task takes the title Spotlight wrote"
+          },
+          "description": {
+            "type": "string",
+            "description": "The description of the maintenance task, in Markdown, when a person changed it. Without it, the task takes the brief Spotlight wrote"
+          },
+          "stationId": {
+            "type": "string",
+            "example": "station_build",
+            "description": "The work station of the line to file the maintenance task at. Without it, the task goes to the maintenance station of the line"
+          }
+        }
       },
       "TaskMaintenanceResponseDto": {
         "type": "object",

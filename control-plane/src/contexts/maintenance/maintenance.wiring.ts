@@ -80,6 +80,10 @@ import {
   type RoutesPort,
 } from '@maintenance/application/ports/routes.port';
 import {
+  RUN_CONFIGS,
+  type RunConfigsPort,
+} from '@maintenance/application/ports/run-configs.port';
+import {
   RUN_COUNTS,
   type RunCountsPort,
 } from '@maintenance/application/ports/run-counts.port';
@@ -106,11 +110,15 @@ import {
 import { WORK, type WorkPort } from '@maintenance/application/ports/work.port';
 import { ListLinePatternsHandler } from '@maintenance/application/queries/handlers/list-line-patterns.handler';
 import { ReadCheckCorrectionsHandler } from '@maintenance/application/queries/handlers/read-check-corrections.handler';
+import { ReadGroupingSpendHandler } from '@maintenance/application/queries/handlers/read-grouping-spend.handler';
+import { ReadPatternTaskDraftHandler } from '@maintenance/application/queries/handlers/read-pattern-task-draft.handler';
 import { ReadPatternHandler } from '@maintenance/application/queries/handlers/read-pattern.handler';
 import { ReadTaskMaintenanceHandler } from '@maintenance/application/queries/handlers/read-task-maintenance.handler';
 import { SearchTeamPatternsHandler } from '@maintenance/application/queries/handlers/search-team-patterns.handler';
 import { ListLinePatternsQuery } from '@maintenance/application/queries/list-line-patterns.query';
 import { ReadCheckCorrectionsQuery } from '@maintenance/application/queries/read-check-corrections.query';
+import { ReadGroupingSpendQuery } from '@maintenance/application/queries/read-grouping-spend.query';
+import { ReadPatternTaskDraftQuery } from '@maintenance/application/queries/read-pattern-task-draft.query';
 import { ReadPatternQuery } from '@maintenance/application/queries/read-pattern.query';
 import { ReadTaskMaintenanceQuery } from '@maintenance/application/queries/read-task-maintenance.query';
 import { SearchTeamPatternsQuery } from '@maintenance/application/queries/search-team-patterns.query';
@@ -157,6 +165,7 @@ import { Lines } from '@maintenance/infrastructure/acl/lines.adapter';
 import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.adapter';
 import { People } from '@maintenance/infrastructure/acl/people.adapter';
 import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
+import { RunConfigs } from '@maintenance/infrastructure/acl/run-configs.adapter';
 import { RunCounts } from '@maintenance/infrastructure/acl/run-counts.adapter';
 import { RunTrails } from '@maintenance/infrastructure/acl/run-trails.adapter';
 import { StationRuns } from '@maintenance/infrastructure/acl/station-runs.adapter';
@@ -230,6 +239,10 @@ import {
   NOTICES,
   type NoticesPort,
 } from '@work/application/ports/notices.port';
+import {
+  STATION_RUNS as WORK_STATION_RUNS,
+  type StationRunsPort as WorkStationRunsPort,
+} from '@work/application/ports/station-runs.port';
 import {
   TASK_HISTORY,
   type TaskHistoryPort,
@@ -324,6 +337,11 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: FIX_CHANGES,
     inject: [PULL_REQUESTS],
     useFactory: (pullRequests: PullRequestPort) => new FixChanges(pullRequests),
+  },
+  {
+    provide: RUN_CONFIGS,
+    inject: [WORK_STATION_RUNS],
+    useFactory: (runs: WorkStationRunsPort) => new RunConfigs(runs),
   },
   {
     provide: STATION_RUNS,
@@ -517,13 +535,14 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: StationConfigChecks,
-    inject: [LINES, FIX_CHANGES, STATION_RUNS, LOGGER],
+    inject: [LINES, FIX_CHANGES, STATION_RUNS, RUN_CONFIGS, LOGGER],
     useFactory: (
       lines: LinesPort,
       changes: FixChangesPort,
       runs: StationRunsPort,
+      configs: RunConfigsPort,
       logger: LoggerPort,
-    ) => new StationConfigChecks(lines, changes, runs, logger),
+    ) => new StationConfigChecks(lines, changes, runs, configs, logger),
   },
   {
     provide: FollowThrough,
@@ -664,8 +683,11 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     MaintenanceAccess,
     LINES,
     PATTERNS,
-    GROUPING_SPENDS,
     PatternViews,
+  ]),
+  ...bindQueryHandler(ReadGroupingSpendQuery, ReadGroupingSpendHandler, [
+    MaintenanceAccess,
+    GROUPING_SPENDS,
     CLOCK,
   ]),
   ...bindQueryHandler(SearchTeamPatternsQuery, SearchTeamPatternsHandler, [
@@ -675,6 +697,10 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   ...bindQueryHandler(ReadPatternQuery, ReadPatternHandler, [
     TeamPatterns,
     PatternViews,
+  ]),
+  ...bindQueryHandler(ReadPatternTaskDraftQuery, ReadPatternTaskDraftHandler, [
+    TeamPatterns,
+    PatternFiling,
   ]),
   ...bindQueryHandler(ReadTaskMaintenanceQuery, ReadTaskMaintenanceHandler, [
     MaintenanceAccess,

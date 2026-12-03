@@ -559,7 +559,7 @@ describe('maintenance from a tool call the agents repeat in a loop', () => {
     ).toBe('11 in 3 runs, 4 per run, median');
     expect(surfaced.finding?.examples).toHaveLength(3);
     expect(surfaced.finding?.examples[0]?.note).toMatch(
-      /^Called npm test 3 times in a row on /,
+      /^Called npm test 3 times in a row, /,
     );
 
     const version = await versionOf(surfaced.id);
@@ -601,6 +601,7 @@ describe('maintenance from a tool call the agents repeat in a loop', () => {
       workspaceId: team.workspaceId,
       pullRequest: PULL_REQUEST,
       merged: true,
+      recordedAt: new Date(),
     });
     expect((await linePattern()).state).toBe('fixing');
     const fixedAt = clock.now().getTime();
