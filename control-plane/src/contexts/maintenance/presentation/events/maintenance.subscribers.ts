@@ -365,6 +365,7 @@ export const maintenanceSubscribers = (
     'maintenance.file-waiting-patterns-into-free-slots',
     ['pattern.surfaced', 'pattern.slot-freed'],
     (event) => reactions.onSlotsMayFill(event),
+    { callsOut: true },
   ),
   subscribing<PatternSearchEnded>(
     'maintenance.notify-ended-pattern-search',
@@ -420,6 +421,16 @@ export const maintenanceSubscribers = (
         await erasing.lineDeleted(LineId.of(event.lineId));
       }
     },
+  ),
+  subscribing<LineChangedIntegrationEvent>(
+    'maintenance.fill-slots-of-changed-line',
+    [LINE_CHANGED],
+    async (event) => {
+      if (!event.deleted) {
+        await reactions.onLineChanged(LineId.of(event.lineId));
+      }
+    },
+    { callsOut: true },
   ),
   subscribing<TeamDeletedIntegrationEvent>(
     'maintenance.erase-maintenance-of-deleted-team',

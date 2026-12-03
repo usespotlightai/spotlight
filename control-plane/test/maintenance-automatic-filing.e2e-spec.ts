@@ -19,6 +19,7 @@ import {
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { INestApplication } from '@nestjs/common';
+import { EventOutbox } from '@platform/events/event-outbox';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { SystemClock } from '@platform/time/system-clock';
 import {
@@ -34,6 +35,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp } from './support/app';
 import { eventually } from './support/eventually';
+import { lineChangedOf } from './support/stations';
 import { type CreatedTeam, createTeam } from './support/team';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -219,5 +221,27 @@ describe('a line that searches by itself', () => {
       searchRefusal: { reason: 'The station is no longer on the line.' },
     });
     expect(filed).toHaveLength(tasksBefore);
+  }, 60_000);
+});
+
+describe('a line switched to filing by itself', () => {
+  it('fills its slots as soon as the line changes, without waiting for the sweep (DOP-2)', async () => {
+    maintained = maintained && {
+      ...maintained,
+      files: false,
+      searches: false,
+      maxOpen: 10,
+    };
+
+    const waiting = await surfaced(6);
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(await stateOf(waiting)).toBe('surfaced');
+
+    maintained = maintained && { ...maintained, files: true };
+    await app
+      .get(EventOutbox)
+      .record([await lineChangedOf(app.get(DRIZZLE), team.line.id.value, [])]);
+
+    await eventually(async () => (await stateOf(waiting)) === 'filed');
   }, 60_000);
 });

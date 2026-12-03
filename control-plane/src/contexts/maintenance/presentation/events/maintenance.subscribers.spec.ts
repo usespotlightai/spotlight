@@ -211,6 +211,47 @@ describe('maintenance erasing a deleted line', () => {
   });
 });
 
+const fillingLines = () => {
+  const onLineChanged = vi.fn(async () => {});
+  const subscriber = maintenanceSubscribers(
+    partial<RecordCorrections>({}),
+    partial<GroupCorrections>({}),
+    partial<FollowThrough>({}),
+    partial<PatternReactions>({ onLineChanged }),
+    partial<EraseMaintenance>({}),
+    partial<DigestRuns>({}),
+    partial<FixProofs>({}),
+  ).find((each) => each.name === 'maintenance.fill-slots-of-changed-line');
+
+  if (!subscriber) {
+    throw new Error('nobody fills the slots of a changed line');
+  }
+
+  return { subscriber, onLineChanged };
+};
+
+describe('maintenance filling the slots of a changed line', () => {
+  it('fills the slots of a line that changed', async () => {
+    const { subscriber, onLineChanged } = fillingLines();
+
+    const changed: LineChangedIntegrationEvent = { ...LINE, deleted: false };
+
+    await subscriber.handle(changed, anOutboxRecord());
+
+    expect(onLineChanged).toHaveBeenCalledWith(
+      expect.objectContaining({ value: 'line_1' }),
+    );
+  });
+
+  it('fills nothing on a deleted line', async () => {
+    const { subscriber, onLineChanged } = fillingLines();
+
+    await subscriber.handle(LINE, anOutboxRecord());
+
+    expect(onLineChanged).not.toHaveBeenCalled();
+  });
+});
+
 const RECORDED: RunUsageRecordedIntegrationEvent = {
   kind: 'runs.run-usage-recorded.v2',
   runId: 'run_1',
