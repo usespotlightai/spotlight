@@ -82,23 +82,12 @@ export function PatternDecision({
       )}
     </DisabledReasonTooltip>
   );
-  const dismiss = waits && (
-    <Button
-      variant="outline"
-      disabled={pending}
-      onClick={() => onDecide('dismiss')}
-    >
-      Dismiss
-    </Button>
-  );
-  const fixedInConfig = waits && pattern.fixesInConfig && (
-    <Button
-      variant="outline"
-      disabled={pending}
-      onClick={() => onDecide('fixed-in-config')}
-    >
-      Fixed in the station config
-    </Button>
+  const waiting = waits && (
+    <WaitingActions
+      fixesInConfig={pattern.fixesInConfig}
+      pending={pending}
+      onDecide={onDecide}
+    />
   );
   const linked = link && (
     <PatternLinks
@@ -118,8 +107,7 @@ export function PatternDecision({
         {filesFirst ? (
           <>
             {file}
-            {fixedInConfig}
-            {dismiss}
+            {waiting}
             {linked}
           </>
         ) : (
@@ -127,8 +115,7 @@ export function PatternDecision({
             {linked}
             {fileable && (
               <>
-                {fixedInConfig}
-                {dismiss}
+                {waiting}
                 {file}
               </>
             )}
@@ -145,6 +132,39 @@ export function PatternDecision({
         />
       )}
     </div>
+  );
+}
+
+type WaitingActionsProps = {
+  fixesInConfig: boolean;
+  pending: boolean;
+  onDecide: (decision: Decision) => void;
+};
+
+function WaitingActions({
+  fixesInConfig,
+  pending,
+  onDecide,
+}: WaitingActionsProps) {
+  return (
+    <>
+      {fixesInConfig && (
+        <Button
+          variant="outline"
+          disabled={pending}
+          onClick={() => onDecide('fixed-in-config')}
+        >
+          Fixed in the station config
+        </Button>
+      )}
+      <Button
+        variant="outline"
+        disabled={pending}
+        onClick={() => onDecide('dismiss')}
+      >
+        Dismiss
+      </Button>
+    </>
   );
 }
 
