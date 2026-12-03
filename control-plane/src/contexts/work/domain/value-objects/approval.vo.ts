@@ -1,18 +1,18 @@
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { sameOrBothNone } from '@shared-kernel/domain/same-or-both-none';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { InvalidApprovalAnswerError } from '@work/domain/exceptions/invalid-approval-answer.error';
+import {
+  APPROVAL_LIFECYCLE,
+  type ApprovalStatus,
+} from '@work/domain/lifecycles/approval.lifecycle';
 import type { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
 import type { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import type { ToolCall } from '@work/domain/value-objects/tool-call.vo';
 import type { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
-
-export const APPROVAL_STATUSES = ['pending', 'approved', 'dismissed'] as const;
-
-export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
 
 export type ApprovalDecision = Exclude<ApprovalStatus, 'pending'>;
 
@@ -23,6 +23,19 @@ export interface Decided {
   readonly at: Date;
   readonly reason: string;
 }
+
+export type ApprovalStage = StateOf<
+  ApprovalStatus,
+  {
+    pending: object;
+    approved: {
+      readonly decided: Decided;
+      readonly spent: boolean;
+      readonly edited: ToolCall | null;
+    };
+    dismissed: { readonly decided: Decided };
+  }
+>;
 
 const sameDecision = (a: Decided | null, b: Decided | null): boolean =>
   a === null || b === null
@@ -36,10 +49,7 @@ export class Approval {
     readonly subject: ApprovalSubject,
     readonly at: StationId,
     readonly because: string,
-    readonly status: ApprovalStatus,
-    readonly decided: Decided | null,
-    readonly spent: boolean,
-    readonly edited: ToolCall | null,
+    readonly stage: ApprovalStage,
     readonly intent: ApprovalIntent | null,
     readonly askedOf: UserId | null,
   ) {}
@@ -54,10 +64,7 @@ export class Approval {
       subject,
       at,
       needed.because,
-      'pending',
-      null,
-      false,
-      null,
+      { kind: 'pending' },
       intent,
       needed.askedOf,
     );
@@ -67,42 +74,15 @@ export class Approval {
     subject: ApprovalSubject;
     at: StationId;
     because: string;
-    status: ApprovalStatus;
-    decided: Decided | null;
-    spent: boolean;
-    edited: ToolCall | null;
+    stage: ApprovalStage;
     intent: ApprovalIntent | null;
     askedOf: UserId | null;
   }): Approval {
-    if ((input.status === 'pending') !== (input.decided === null)) {
-      throw new InconsistentStateError(
-        'approval',
-        `is ${input.status} ${input.decided ? 'with' : 'without'} a decision`,
-      );
-    }
-
-    if (input.edited && input.status !== 'approved') {
-      throw new InconsistentStateError(
-        'approval',
-        `carries edits while ${input.status}`,
-      );
-    }
-
-    if (input.spent && input.status !== 'approved') {
-      throw new InconsistentStateError(
-        'approval',
-        `was spent while ${input.status}`,
-      );
-    }
-
     return new Approval(
       input.subject,
       input.at,
       input.because,
-      input.status,
-      input.decided,
-      input.spent,
-      input.edited,
+      input.stage,
       input.intent,
       input.askedOf,
     );
@@ -112,12 +92,28 @@ export class Approval {
     return status === 'pending';
   }
 
+  get status(): ApprovalStatus {
+    return this.stage.kind;
+  }
+
+  get decided(): Decided | null {
+    return this.stage.kind === 'pending' ? null : this.stage.decided;
+  }
+
+  get spent(): boolean {
+    return this.stage.kind === 'approved' && this.stage.spent;
+  }
+
+  get edited(): ToolCall | null {
+    return this.stage.kind === 'approved' ? this.stage.edited : null;
+  }
+
   get open(): boolean {
     return Approval.isPending(this.status);
   }
 
   get grants(): boolean {
-    return this.status === 'approved' && !this.spent;
+    return this.stage.kind === 'approved' && !this.stage.spent;
   }
 
   grantedFor(askedOf: UserId | null): boolean {
@@ -149,11 +145,10 @@ export class Approval {
     decided: Decided,
     edits: ApprovalEdits | null = null,
   ): Approval {
-    if (!this.open) {
-      throw new InvalidApprovalAnswerError(
-        `Approval request was already ${this.status === 'approved' ? 'approved' : 'dismissed'}.`,
-      );
-    }
+    const kind = APPROVAL_LIFECYCLE.next(
+      decision === 'approved' ? 'approve' : 'dismiss',
+      this.stage.kind,
+    );
 
     if (
       decision === 'approved' &&
@@ -165,30 +160,22 @@ export class Approval {
       );
     }
 
-    return new Approval(
-      this.subject,
-      this.at,
-      this.because,
-      decision,
-      decided,
-      false,
-      edits ? this.grantedWith(decision, edits) : null,
-      this.intent,
-      this.askedOf,
-    );
-  }
+    if (kind === 'dismissed') {
+      if (edits) {
+        throw new InvalidApprovalAnswerError(
+          'A dismissed request cannot run with changes.',
+        );
+      }
 
-  private grantedWith(
-    decision: ApprovalDecision,
-    edits: ApprovalEdits,
-  ): ToolCall | null {
-    if (decision !== 'approved') {
-      throw new InvalidApprovalAnswerError(
-        'A dismissed request cannot run with changes.',
-      );
+      return this.with({ kind, decided });
     }
 
-    return this.changedBy(edits);
+    return this.with({
+      kind,
+      decided,
+      spent: false,
+      edited: edits ? this.changedBy(edits) : null,
+    });
   }
 
   changedBy(edits: ApprovalEdits): ToolCall | null {
@@ -214,30 +201,31 @@ export class Approval {
   }
 
   claimed(): Approval {
-    if (!this.grants) {
+    const { stage } = this;
+
+    if (stage.kind !== 'approved' || stage.spent) {
       throw new InvalidApprovalAnswerError(
         'Approval grants nothing. The tool cannot run.',
       );
     }
 
-    return this.withSpent(true);
+    return this.with({ ...stage, spent: true });
   }
 
   returned(): Approval {
-    return this.status === 'approved' && this.spent
-      ? this.withSpent(false)
+    const { stage } = this;
+
+    return stage.kind === 'approved' && stage.spent
+      ? this.with({ ...stage, spent: false })
       : this;
   }
 
-  private withSpent(spent: boolean): Approval {
+  private with(stage: ApprovalStage): Approval {
     return new Approval(
       this.subject,
       this.at,
       this.because,
-      this.status,
-      this.decided,
-      spent,
-      this.edited,
+      stage,
       this.intent,
       this.askedOf,
     );

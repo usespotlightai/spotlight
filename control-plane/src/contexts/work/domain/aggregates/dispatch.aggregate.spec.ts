@@ -7,7 +7,10 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
+import {
+  Dispatch,
+  type DispatchStage,
+} from '@work/domain/aggregates/dispatch.aggregate';
 import { DispatchEnded } from '@work/domain/events/dispatch-ended.event';
 import { InvalidDispatchTransitionError } from '@work/domain/exceptions/invalid-dispatch-transition.error';
 import { BriefedMemories } from '@work/domain/value-objects/briefed-memories.vo';
@@ -399,12 +402,12 @@ describe('Dispatch', () => {
   });
 
   it('refuses stored state that breaks its rules', () => {
+    const enqueued: DispatchStage = { kind: 'enqueued' };
     const stored = {
       id: RUN,
       workspaceId: WorkspaceId.of('ws_1'),
       teamId: null,
       subject: TASK,
-      order: null,
       briefedTask: null,
       briefing: null,
       briefedMemories: BriefedMemories.none(),
@@ -412,8 +415,7 @@ describe('Dispatch', () => {
       repositories: [],
       toolsOnMarks: [],
       orderedAt: NOW,
-      enqueued: true,
-      refused: null,
+      stage: enqueued,
       detachedAt: null,
       ending: ending('failed', 'exited'),
       superseded: false,
@@ -424,12 +426,6 @@ describe('Dispatch', () => {
     expect(() => Dispatch.rehydrate({ ...stored, superseded: true })).toThrow(
       InconsistentStateError,
     );
-    expect(() =>
-      Dispatch.rehydrate({ ...stored, enqueued: false, ending: null }),
-    ).toThrow(InconsistentStateError);
-    expect(() =>
-      Dispatch.rehydrate({ ...stored, refused: 'withdrawn' }),
-    ).toThrow(InconsistentStateError);
     expect(() =>
       Dispatch.rehydrate({
         ...stored,

@@ -159,21 +159,6 @@ stateDiagram-v2
   merged --> [*]
 ```
 
-## identity: user email
-
-`USER_EMAIL_LIFECYCLE` in `src/contexts/identity/domain/lifecycles/user-email.lifecycle.ts`. Terminal: `verified`.
-
-```mermaid
-stateDiagram-v2
-  [*] --> pending
-  pending --> expired: expire
-  pending --> pending: resend
-  expired --> pending: resend
-  pending --> verified: verify
-  verified --> verified: verify
-  verified --> [*]
-```
-
 ## identity: workspace invite
 
 `WORKSPACE_INVITE_LIFECYCLE` in `src/contexts/identity/domain/lifecycles/workspace-invite.lifecycle.ts`. Terminal: `accepted`, `revoked`.
@@ -181,13 +166,9 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
   [*] --> pending
-  pending --> expired: expire
   pending --> pending: resend
-  expired --> pending: resend
   pending --> accepted: accept
   pending --> revoked: revoke
-  expired --> revoked: revoke
-  revoked --> revoked: revoke
   accepted --> [*]
   revoked --> [*]
 ```
@@ -542,8 +523,20 @@ stateDiagram-v2
   lease_lost --> lease_lost: loseLease
   active --> ended: end
   lease_lost --> ended: end
-  ended --> ended: end
   ended --> [*]
+```
+
+## work: approval
+
+`APPROVAL_LIFECYCLE` in `src/contexts/work/domain/lifecycles/approval.lifecycle.ts`. Terminal: `approved`, `dismissed`.
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending
+  pending --> approved: approve
+  pending --> dismissed: dismiss
+  approved --> [*]
+  dismissed --> [*]
 ```
 
 ## work: dispatch
@@ -555,9 +548,7 @@ stateDiagram-v2
   [*] --> ordered
   [*] --> refused
   ordered --> enqueued: enqueue
-  enqueued --> enqueued: enqueue
   ordered --> refused: refuse
-  refused --> refused: refuse
   enqueued --> [*]
   refused --> [*]
 ```
@@ -569,32 +560,8 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
   [*] --> open
-  open --> open: takeTurn
-  open --> open: holdMove
   open --> ended: end
   ended --> [*]
-```
-
-## work: inbox request
-
-`INBOX_REQUEST_LIFECYCLE` in `src/contexts/work/domain/lifecycles/inbox-request.lifecycle.ts`. Terminal: none.
-
-```mermaid
-stateDiagram-v2
-  [*] --> open
-  open --> resolved: resolve
-  resolved --> open: reopen
-```
-
-## work: notice
-
-`NOTICE_LIFECYCLE` in `src/contexts/work/domain/lifecycles/notice.lifecycle.ts`. Terminal: none.
-
-```mermaid
-stateDiagram-v2
-  [*] --> open
-  open --> resolved: resolve
-  resolved --> open: reopen
 ```
 
 ## work: task proposal

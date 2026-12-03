@@ -189,32 +189,13 @@ describe('RunGrants', () => {
     expect(begun().grant(FIRST, [grant()]).delete().isDiscarded).toBe(true);
   });
 
-  it('is stored only at a version it could have been saved at, never granted past its lease', () => {
-    const record = {
-      lease: FIRST,
-      workspaceId: WORKSPACE,
-      fetcher: null,
-      leaseLost: false,
-      endedAt: null,
-    };
-
-    expect(() =>
-      RunGrants.rehydrate({ ...record, grants: [], version: -1 }),
-    ).toThrow(InconsistentStateError);
+  it('is stored only at a version it could have been saved at', () => {
     expect(() =>
       RunGrants.rehydrate({
-        ...record,
-        grants: [grant()],
-        endedAt: ENDED_AT,
-        version: 2,
-      }),
-    ).toThrow(InconsistentStateError);
-    expect(() =>
-      RunGrants.rehydrate({
-        ...record,
-        grants: [grant()],
-        leaseLost: true,
-        version: 2,
+        lease: FIRST,
+        workspaceId: WORKSPACE,
+        stage: begun().stage,
+        version: -1,
       }),
     ).toThrow(InconsistentStateError);
   });

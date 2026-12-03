@@ -1,6 +1,5 @@
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import type { EventOf } from '@shared-kernel/domain/lifecycle';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -9,10 +8,6 @@ import { NoticeReopened } from '@work/domain/events/notice-reopened.event';
 import { NoticeResolved } from '@work/domain/events/notice-resolved.event';
 import { InvalidNoticeError } from '@work/domain/exceptions/invalid-notice.error';
 import { NoticeAutoResolveError } from '@work/domain/exceptions/notice-auto-resolve.error';
-import {
-  NOTICE_LIFECYCLE,
-  type NoticeStatus,
-} from '@work/domain/lifecycles/notice.lifecycle';
 import type { NoticeExternalLink } from '@work/domain/value-objects/notice-external-link.vo';
 import type { NoticeForm } from '@work/domain/value-objects/notice-form';
 import type { NoticeId } from '@work/domain/value-objects/notice-id.vo';
@@ -120,12 +115,8 @@ export class Notice extends EventRecorder {
     );
   }
 
-  static statusOf(resolvedAt: Date | null): NoticeStatus {
-    return resolvedAt === null ? 'open' : 'resolved';
-  }
-
   static reopenable(resolvedAt: Date | null): boolean {
-    return NOTICE_LIFECYCLE.can('reopen', Notice.statusOf(resolvedAt));
+    return resolvedAt !== null;
   }
 
   // A person acts on a team notice who acts on the tasks of its team, and on a notice about the whole workspace who is an owner or admin of it.
@@ -151,7 +142,7 @@ export class Notice extends EventRecorder {
     return (
       Notice.actsOn(standing) &&
       !notice.autoResolve &&
-      NOTICE_LIFECYCLE.can('resolve', Notice.statusOf(notice.resolvedAt))
+      notice.resolvedAt === null
     );
   }
 
@@ -182,7 +173,7 @@ export class Notice extends EventRecorder {
   }
 
   static unread(resolvedAt: Date | null): boolean {
-    return Notice.statusOf(resolvedAt) === 'open';
+    return resolvedAt === null;
   }
 
   static rehydrate(state: NoticeState): Notice {
@@ -255,10 +246,6 @@ export class Notice extends EventRecorder {
     return this.state.resolvedAt;
   }
 
-  get status(): NoticeStatus {
-    return Notice.statusOf(this.state.resolvedAt);
-  }
-
   get version(): number {
     return this.state.version;
   }
@@ -296,11 +283,12 @@ export class Notice extends EventRecorder {
 
   // Spotlight resolves the notice, for example when the cause of a notice that resolves itself ends.
   resolve(at: Date): Notice {
-    if (!NOTICE_LIFECYCLE.can('resolve', this.status)) {
+    if (this.state.resolvedAt) {
       return this;
     }
 
-    const resolved = this.moved('resolve', { resolvedAt: at });
+    const resolved = new Notice({ ...this.state, resolvedAt: at });
+    resolved.inheritEvents(this);
     resolved.record(
       new NoticeResolved(
         this.state.id,
@@ -317,11 +305,12 @@ export class Notice extends EventRecorder {
   reopen(at: Date): Notice {
     this.assertChangedByPerson();
 
-    if (!NOTICE_LIFECYCLE.can('reopen', this.status)) {
+    if (!Notice.reopenable(this.state.resolvedAt)) {
       return this;
     }
 
-    const reopened = this.moved('reopen', { resolvedAt: null });
+    const reopened = new Notice({ ...this.state, resolvedAt: null });
+    reopened.inheritEvents(this);
     reopened.record(
       new NoticeReopened(
         reopened.state.id,
@@ -333,19 +322,6 @@ export class Notice extends EventRecorder {
     );
 
     return reopened;
-  }
-
-  private moved(
-    event: EventOf<typeof NOTICE_LIFECYCLE>,
-    change: Partial<NoticeState>,
-  ): Notice {
-    const to = NOTICE_LIFECYCLE.next(event, this.status);
-    const next = new Notice({ ...this.state, ...change });
-
-    next.inheritEvents(this);
-    NOTICE_LIFECYCLE.arrived(event, to, next.status);
-
-    return next;
   }
 
   private assertChangedByPerson(): void {

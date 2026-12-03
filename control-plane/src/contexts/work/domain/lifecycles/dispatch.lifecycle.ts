@@ -11,8 +11,8 @@ export const DISPATCH_LIFECYCLE = lifecycle(
     states: DISPATCH_STATUSES,
     initial: ['ordered', 'refused'],
     transitions: {
-      enqueue: { from: ['ordered', 'enqueued'], to: 'enqueued' },
-      refuse: { from: ['ordered', 'refused'], to: 'refused' },
+      enqueue: { from: ['ordered'], to: 'enqueued' },
+      refuse: { from: ['ordered'], to: 'refused' },
     },
   },
   ({ event, from }) =>
