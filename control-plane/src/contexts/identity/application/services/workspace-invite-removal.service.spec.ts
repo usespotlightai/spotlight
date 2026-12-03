@@ -28,9 +28,7 @@ const invite = (id: string) =>
     invitedBy: UserId.of('user_leon'),
     invitedAt: new Date('2026-11-01T09:00:00.000Z'),
     expiresAt: new Date('2026-11-15T09:00:00.000Z'),
-    acceptedAt: null,
-    acceptedBy: null,
-    revokedAt: null,
+    stage: { kind: 'pending' },
     version: 2,
   });
 

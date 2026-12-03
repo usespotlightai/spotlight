@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openDatabase, type TestDatabase } from './support/database';
 import { insertRuns } from './support/ended-runs';
 import {
+  RAN_IN,
   requestedByChat,
   requestedBySearch,
   requestedBySpec,
@@ -168,6 +169,7 @@ describe('the last run of each working copy', () => {
         ...requestedByTask(taskId, { teamId: 'team_line' }),
         id: first,
         state: 'completed',
+        ranIn: RAN_IN,
         startedAt: new Date('2026-11-14T10:00:00.000Z'),
         firstStartedAt: new Date('2026-11-14T10:00:00.000Z'),
         endedAt: new Date('2026-11-14T10:30:00.000Z'),
@@ -177,6 +179,7 @@ describe('the last run of each working copy', () => {
         ...requestedByTask(taskId, { teamId: 'team_line' }),
         id: last,
         state: 'completed',
+        ranIn: RAN_IN,
         startedAt: new Date('2026-11-14T11:00:00.000Z'),
         firstStartedAt: new Date('2026-11-14T11:00:00.000Z'),
         endedAt: new Date('2026-11-14T11:30:00.000Z'),
@@ -191,6 +194,7 @@ describe('the last run of each working copy', () => {
         ...requestedByTask(otherTaskId, { teamId: 'team_line' }),
         id: other,
         state: 'completed',
+        ranIn: RAN_IN,
         startedAt: new Date('2026-11-14T09:00:00.000Z'),
         firstStartedAt: new Date('2026-11-14T09:00:00.000Z'),
         endedAt: new Date('2026-11-14T13:00:00.000Z'),
@@ -199,6 +203,7 @@ describe('the last run of each working copy', () => {
       leasedRun({
         ...requestedByTask(otherTaskId, { teamId: 'team_line' }),
         state: 'completed',
+        ranIn: RAN_IN,
         startedAt: new Date('2026-11-14T10:00:00.000Z'),
         firstStartedAt: new Date('2026-11-14T10:00:00.000Z'),
         endedAt: new Date('2026-11-14T10:30:00.000Z'),

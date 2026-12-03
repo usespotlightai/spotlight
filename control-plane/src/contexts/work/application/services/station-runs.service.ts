@@ -62,7 +62,9 @@ export class StationRuns implements StationRunsPort {
       return null;
     }
 
-    const { earlier, config, ...run } = found;
+    const { earlier, config, variantArm, ...ran } = found;
+    // A run on its station's variant does not speak for the station's config.
+    const run = variantArm === 'variant' ? { ...ran, fingerprint: null } : ran;
 
     return {
       ...run,

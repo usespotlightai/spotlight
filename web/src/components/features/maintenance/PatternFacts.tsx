@@ -3,15 +3,14 @@ import { Link } from 'react-router';
 import { FixProofList } from '@/components/features/maintenance/FixProofList';
 import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
 import {
-  causeOf,
   fixOf,
   fixPathOf,
   fixProofsOf,
-  foundByOf,
   historyCheckOf,
   type Pattern,
   seenOf,
   stateOf,
+  waitsForTeam,
 } from '@/lib/maintenance';
 import { nonEmpty } from '@/lib/non-empty';
 
@@ -29,29 +28,23 @@ export function PatternFacts({ slug, teamId, pattern }: PatternFactsProps) {
 
   return (
     <dl data-slot="pattern-facts">
-      <FactRow wide>
-        <dt className={FACT_LABEL}>State</dt>
-        <dd className={FACT_VALUE}>
-          {fixedIn === null ? (
-            stateOf(pattern)
-          ) : (
-            <Link to={fixedIn} className="underline-offset-2 hover:underline">
-              {stateOf(pattern)}
-            </Link>
-          )}
-        </dd>
-      </FactRow>
+      {!waitsForTeam(pattern) && (
+        <FactRow wide>
+          <dt className={FACT_LABEL}>State</dt>
+          <dd className={FACT_VALUE}>
+            {fixedIn === null ? (
+              stateOf(pattern)
+            ) : (
+              <Link to={fixedIn} className="underline-offset-2 hover:underline">
+                {stateOf(pattern)}
+              </Link>
+            )}
+          </dd>
+        </FactRow>
+      )}
       <FactRow wide>
         <dt className={FACT_LABEL}>Seen</dt>
         <dd className={FACT_VALUE}>{seenOf(pattern)}</dd>
-      </FactRow>
-      <FactRow wide>
-        <dt className={FACT_LABEL}>Found by</dt>
-        <dd className={FACT_VALUE}>{foundByOf(pattern)}</dd>
-      </FactRow>
-      <FactRow wide>
-        <dt className={FACT_LABEL}>Cause</dt>
-        <dd className={FACT_VALUE}>{causeOf(pattern)}</dd>
       </FactRow>
       {nonEmpty(fix) && (
         <FactRow wide>

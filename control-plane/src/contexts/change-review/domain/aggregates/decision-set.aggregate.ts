@@ -5,7 +5,6 @@ import { DecisionsRecorded } from '@change-review/domain/events/decisions-record
 import { DecisionsRefusedError } from '@change-review/domain/exceptions/decisions-refused.error';
 import { InvalidDecisionError } from '@change-review/domain/exceptions/invalid-decision.error';
 import { UnknownDecisionError } from '@change-review/domain/exceptions/unknown-decision.error';
-import { DECISION_SET_LIFECYCLE } from '@change-review/domain/lifecycles/decision-set.lifecycle';
 import { DECISION_LIMITS } from '@change-review/domain/services/decision-policy';
 import type { DecisionDisputeId } from '@change-review/domain/value-objects/decision-dispute-id.vo';
 import type { DecisionId } from '@change-review/domain/value-objects/decision-id.vo';
@@ -93,11 +92,9 @@ export class DecisionSet extends EventRecorder {
       );
     }
 
-    DECISION_SET_LIFECYCLE.next(
-      'record',
-      this.status.state,
-      () => new DecisionsRefusedError('task-merged'),
-    );
+    if (this.status.isMerged) {
+      throw new DecisionsRefusedError('task-merged');
+    }
 
     const recorded = decisions.filter(
       (each, at, all) =>

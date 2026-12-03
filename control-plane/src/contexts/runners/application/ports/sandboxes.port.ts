@@ -1,4 +1,4 @@
-import type { SandboxStatus } from '@runners/domain/lifecycles/sandbox.lifecycle';
+import type { SandboxStatus } from '@runners/domain/aggregates/sandbox.aggregate';
 import type { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 
 export const SANDBOXES = Symbol('SANDBOXES');

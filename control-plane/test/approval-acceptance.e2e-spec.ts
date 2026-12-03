@@ -26,7 +26,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Answer, openApp, served, TEST_USER_HEADER } from './support/app';
 import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
-import { aDispatch, outcomeOf, requestedByTask } from './support/runs';
+import { aDispatch, outcomeOf, RAN_IN, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 import { createTeam } from './support/team';
 
@@ -138,6 +138,7 @@ beforeAll(async () => {
       },
       createdAt: ago(130),
       queuedAt: ago(130),
+      ranIn: RAN_IN,
       startedAt: ago(125),
       firstStartedAt: ago(125),
       queuedMs: 5 * MINUTE,

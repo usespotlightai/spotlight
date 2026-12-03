@@ -6,7 +6,6 @@ import { PushDiffNotLeasedError } from '@change-review/domain/exceptions/push-di
 import { PushDiffStateConflictError } from '@change-review/domain/exceptions/push-diff-state-conflict.error';
 import {
   PUSH_DIFF_LIFECYCLE,
-  type PushDiffEvent,
   type PushDiffStatus,
 } from '@change-review/domain/lifecycles/push-diff.lifecycle';
 import type { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
@@ -15,11 +14,13 @@ import type { Pusher } from '@change-review/domain/value-objects/pusher.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import {
   RunnerAssignment,
+  type RunnerHistory,
   waitExpiredSince,
 } from '@change-review/domain/value-objects/runner-assignment.vo';
 import type { RunnerClaim } from '@change-review/domain/value-objects/runner-claim.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import type { ProvisionFailure } from '@shared-kernel/domain/value-objects/provision-failure.vo';
 import type { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
@@ -43,9 +44,11 @@ export type PushSettlement =
   | 'task-gone'
   | { readonly refused: string };
 
-const outcomeOf = (
-  settlement: PushSettlement,
-): { readonly event: PushDiffEvent; readonly failure: string | null } => {
+type Outcome =
+  | { readonly event: 'fail'; readonly failure: string }
+  | { readonly event: 'diff' | 'supersede' };
+
+const outcomeOf = (settlement: PushSettlement): Outcome => {
   if (typeof settlement === 'object') {
     return { event: 'fail', failure: failureOf(settlement.refused) };
   }
@@ -57,9 +60,20 @@ const outcomeOf = (
   return {
     event:
       settlement === 'stacked' || settlement === 'shown' ? 'diff' : 'supersede',
-    failure: null,
   };
 };
+
+export type PushDiffStage = StateOf<
+  PushDiffStatus,
+  {
+    waiting: { assignment: RunnerAssignment };
+    diffed: { history: RunnerHistory };
+    superseded: { history: RunnerHistory };
+    failed: { history: RunnerHistory; failure: string };
+  }
+>;
+
+type Waiting = Extract<PushDiffStage, { kind: 'waiting' }>;
 
 export interface Push {
   readonly head: CommitSha;
@@ -77,9 +91,7 @@ export class PushDiff extends EventRecorder {
     readonly repository: RepositoryName,
     readonly push: Push,
     readonly placement: RunnerPlacement,
-    readonly status: PushDiffStatus,
-    readonly failure: string | null,
-    readonly assignment: RunnerAssignment,
+    readonly stage: PushDiffStage,
     readonly recordedAt: Date,
     readonly version: number,
   ) {
@@ -111,9 +123,7 @@ export class PushDiff extends EventRecorder {
       repository,
       input.push,
       input.placement,
-      'waiting',
-      null,
-      RunnerAssignment.none(),
+      { kind: 'waiting', assignment: RunnerAssignment.none() },
       input.now,
       0,
     );
@@ -130,34 +140,14 @@ export class PushDiff extends EventRecorder {
     repository: RepositoryName;
     push: Push;
     placement: RunnerPlacement;
-    status: PushDiffStatus;
-    failure: string | null;
-    claim: RunnerClaim;
-    reservation: RunnerReservation | null;
-    provisioning: Provisioning;
+    stage: PushDiffStage;
     recordedAt: Date;
     version: number;
   }): PushDiff {
-    if ((input.status === 'failed') !== (input.failure !== null)) {
-      throw new InconsistentStateError(
-        'push diff',
-        `is ${input.status} with ${input.failure === null ? 'no' : 'a'} failure`,
-      );
-    }
-
     if (!input.repository.isOf(input.pullRequest)) {
       throw new InconsistentStateError(
         'push diff',
         `is of repository ${input.repository.value}, not of its pull request`,
-      );
-    }
-
-    const assignment = RunnerAssignment.of(input);
-
-    if (input.status !== 'waiting' && assignment.holdsRunner) {
-      throw new InconsistentStateError(
-        'push diff',
-        `is ${input.status}, yet still holds a runner`,
       );
     }
 
@@ -169,12 +159,24 @@ export class PushDiff extends EventRecorder {
       input.repository,
       input.push,
       input.placement,
-      input.status,
-      input.failure,
-      assignment,
+      input.stage,
       input.recordedAt,
       input.version,
     );
+  }
+
+  get status(): PushDiffStatus {
+    return this.stage.kind;
+  }
+
+  get failure(): string | null {
+    return this.stage.kind === 'failed' ? this.stage.failure : null;
+  }
+
+  get assignment(): RunnerAssignment {
+    return this.stage.kind === 'waiting'
+      ? this.stage.assignment
+      : RunnerAssignment.after(this.stage.history);
   }
 
   get claim(): RunnerClaim {
@@ -191,9 +193,9 @@ export class PushDiff extends EventRecorder {
 
   claimableAt(now: Date, by: RunnerId | null = null): boolean {
     return (
-      this.status === 'waiting' &&
+      this.stage.kind === 'waiting' &&
       !this.waitExpiredAt(now) &&
-      this.assignment.claimableAt(now, by)
+      this.stage.assignment.claimableAt(now, by)
     );
   }
 
@@ -202,23 +204,31 @@ export class PushDiff extends EventRecorder {
   }
 
   claimedFor(runner: RunnerId, offer: RunnerOffer, now: Date): PushDiff {
-    if (!this.claimableBy(runner, offer, now)) {
+    const { stage } = this;
+
+    if (stage.kind !== 'waiting' || !this.claimableBy(runner, offer, now)) {
       throw new PushDiffStateConflictError(
         'is not waiting for a runner like this one to claim it',
       );
     }
 
-    const unreserved = this.assignment.isReservedFor(runner)
-      ? this
-      : this.droppingReservation();
-
-    return unreserved.with({
-      assignment: unreserved.assignment.claimedBy(runner, now),
+    const claimed = this.with({
+      ...stage,
+      assignment: stage.assignment.claimedBy(runner, now),
     });
+
+    if (!stage.assignment.isReservedFor(runner)) {
+      claimed.recordReservationDropped(stage.assignment.reservation);
+    }
+
+    return claimed;
   }
 
   beingDiffedBy(runner: RunnerId, now: Date): boolean {
-    return this.status === 'waiting' && this.assignment.isLeasedBy(runner, now);
+    return (
+      this.stage.kind === 'waiting' &&
+      this.stage.assignment.isLeasedBy(runner, now)
+    );
   }
 
   get settled(): boolean {
@@ -230,31 +240,39 @@ export class PushDiff extends EventRecorder {
   }
 
   renewedFor(runner: RunnerId, now: Date): PushDiff {
-    this.assertDiffedBy(runner, now);
+    const stage = this.diffedBy(runner, now);
 
-    return this.with({ assignment: this.assignment.renewed(now) });
+    return this.with({ ...stage, assignment: stage.assignment.renewed(now) });
   }
 
   unclaimedBy(runner: RunnerId, now: Date): PushDiff {
-    this.assertDiffedBy(runner, now);
+    const stage = this.diffedBy(runner, now);
 
-    return this.with({ assignment: this.assignment.unclaimed() });
+    return this.with({ ...stage, assignment: stage.assignment.unclaimed() });
   }
 
   settledBy(runner: RunnerId, settlement: PushSettlement, now: Date): PushDiff {
     if (this.settled) {
       return this;
     }
-    this.assertDiffedBy(runner, now);
 
-    const { event, failure } = outcomeOf(settlement);
+    const stage = this.diffedBy(runner, now);
+    const { history } = stage.assignment;
+    const outcome = outcomeOf(settlement);
 
     return this.leaseReleased(
-      this.with({
-        status: PUSH_DIFF_LIFECYCLE.next(event, this.status),
-        failure,
-        assignment: this.assignment.released(),
-      }),
+      this.with(
+        outcome.event === 'fail'
+          ? {
+              kind: PUSH_DIFF_LIFECYCLE.next(outcome.event, stage.kind),
+              history,
+              failure: outcome.failure,
+            }
+          : {
+              kind: PUSH_DIFF_LIFECYCLE.next(outcome.event, stage.kind),
+              history,
+            },
+      ),
     );
   }
 
@@ -262,35 +280,35 @@ export class PushDiff extends EventRecorder {
     if (this.settled) {
       return this;
     }
-    this.assertDiffedBy(runner, now);
 
-    const released = this.assignment.released();
+    const stage = this.diffedBy(runner, now);
+    const released = stage.assignment.released();
 
     return this.leaseReleased(
       released.claim.exhausted
         ? this.with({
-            status: PUSH_DIFF_LIFECYCLE.next('fail', this.status),
+            kind: PUSH_DIFF_LIFECYCLE.next('fail', stage.kind),
+            history: released.history,
             failure: failureOf(reason),
-            assignment: released,
           })
-        : this.with({ assignment: released }),
+        : this.with({ ...stage, assignment: released }),
     );
   }
 
   supersededAt(now: Date): PushDiff {
-    if (
-      !PUSH_DIFF_LIFECYCLE.can('supersede', this.status) ||
-      this.assignment.isLeasedAt(now)
-    ) {
+    const { stage } = this;
+
+    if (stage.kind !== 'waiting' || stage.assignment.isLeasedAt(now)) {
       return this;
     }
 
-    const dropped = this.droppingReservation();
-
-    return dropped.with({
-      status: PUSH_DIFF_LIFECYCLE.next('supersede', this.status),
-      assignment: dropped.assignment.released(),
+    const superseded = this.with({
+      kind: PUSH_DIFF_LIFECYCLE.next('supersede', stage.kind),
+      history: stage.assignment.history,
     });
+    superseded.recordReservationDropped(stage.assignment.reservation);
+
+    return superseded;
   }
 
   waitExpiredAt(now: Date): boolean {
@@ -302,31 +320,48 @@ export class PushDiff extends EventRecorder {
   }
 
   expireWait(now: Date): PushDiff {
-    if (!this.waitExpiredAt(now)) {
+    const { stage } = this;
+
+    if (stage.kind !== 'waiting' || !this.waitExpiredAt(now)) {
       throw new PushDiffStateConflictError(
         'has not waited past its limit, so nobody failed to make it yet',
       );
     }
 
-    const dropped = this.droppingReservation();
-
-    return dropped.with({
-      status: PUSH_DIFF_LIFECYCLE.next('expire', this.status),
-      assignment: dropped.assignment.released(),
+    const expired = this.with({
+      kind: PUSH_DIFF_LIFECYCLE.next('expire', stage.kind),
+      history: stage.assignment.history,
       failure: this.claim.exhausted
         ? 'No runner finished making the diff.'
         : 'No runner made the diff in time.',
     });
+    expired.recordReservationDropped(stage.assignment.reservation);
+
+    return expired;
   }
 
   delete(now: Date): PushDiff {
-    const deleted = this.droppingReservation();
+    const { stage } = this;
 
-    return this.assignment.isLeasedAt(now)
-      ? this.leaseReleased(
-          deleted.with({ assignment: deleted.assignment.released() }),
-        )
-      : deleted;
+    if (stage.kind !== 'waiting') {
+      return this;
+    }
+
+    const { assignment } = stage;
+    const leased = assignment.isLeasedAt(now);
+
+    if (!assignment.reservation && !leased) {
+      return this;
+    }
+
+    const kept = assignment.withoutReservation();
+    const deleted = this.with({
+      ...stage,
+      assignment: leased ? kept.released() : kept,
+    });
+    deleted.recordReservationDropped(assignment.reservation);
+
+    return leased ? this.leaseReleased(deleted) : deleted;
   }
 
   isReservedAt(now: Date): boolean {
@@ -348,21 +383,34 @@ export class PushDiff extends EventRecorder {
   }
 
   reservedFor(runner: RunnerId, pool: PoolId, now: Date): PushDiff {
-    if (!this.provisionableAt(now)) {
+    const { stage } = this;
+
+    if (stage.kind !== 'waiting' || !this.provisionableAt(now)) {
       throw new PushDiffStateConflictError(
         'cannot be reserved for a runner to be provisioned while it is not waiting for one',
       );
     }
 
     return this.with({
-      assignment: this.assignment.reservedFor(runner, pool, now),
+      ...stage,
+      assignment: stage.assignment.reservedFor(runner, pool, now),
     });
   }
 
   unreservedFor(runner: RunnerId): PushDiff {
-    return this.assignment.isReservedFor(runner)
-      ? this.droppingReservation()
-      : this;
+    const { stage } = this;
+
+    if (stage.kind !== 'waiting' || !stage.assignment.isReservedFor(runner)) {
+      return this;
+    }
+
+    const unreserved = this.with({
+      ...stage,
+      assignment: stage.assignment.withoutReservation(),
+    });
+    unreserved.recordReservationDropped(stage.assignment.reservation);
+
+    return unreserved;
   }
 
   provisionFailed(
@@ -370,37 +418,34 @@ export class PushDiff extends EventRecorder {
     failure: ProvisionFailure,
     now: Date,
   ): PushDiff {
-    if (!this.assignment.takesProvisionFailureFrom(runner, now)) {
+    const { stage } = this;
+
+    if (
+      stage.kind !== 'waiting' ||
+      !stage.assignment.takesProvisionFailureFrom(runner, now)
+    ) {
       return this;
     }
 
-    const dropped = this.droppingReservation();
-    const failed = dropped.with({
-      assignment: dropped.assignment.provisionFailedAt(failure, now),
-    });
-
-    return failed.provisioning.exhausted
-      ? failed.with({
-          status: PUSH_DIFF_LIFECYCLE.next('fail', failed.status),
+    const assignment = stage.assignment.provisionFailedAt(failure, now);
+    const failed = assignment.provisioning.exhausted
+      ? this.with({
+          kind: PUSH_DIFF_LIFECYCLE.next('fail', stage.kind),
+          history: assignment.history,
           failure: 'No runner could be provisioned to make the diff.',
-          assignment: failed.assignment.released(),
         })
-      : failed;
+      : this.with({ ...stage, assignment });
+    failed.recordReservationDropped(stage.assignment.reservation);
+
+    return failed;
   }
 
-  private droppingReservation(): PushDiff {
-    const { reservation } = this.assignment;
-
-    if (!reservation) {
-      return this;
+  private recordReservationDropped(
+    reservation: RunnerReservation | null,
+  ): void {
+    if (reservation) {
+      this.record(new PushDiffReservationDropped(this.id, reservation.runner));
     }
-
-    const dropped = this.with({
-      assignment: this.assignment.withoutReservation(),
-    });
-    dropped.record(new PushDiffReservationDropped(this.id, reservation.runner));
-
-    return dropped;
   }
 
   private leaseReleased(next: PushDiff): PushDiff {
@@ -409,17 +454,17 @@ export class PushDiff extends EventRecorder {
     return next;
   }
 
-  private assertDiffedBy(runner: RunnerId, now: Date): void {
-    if (!this.beingDiffedBy(runner, now)) {
+  private diffedBy(runner: RunnerId, now: Date): Waiting {
+    const { stage } = this;
+
+    if (stage.kind !== 'waiting' || !stage.assignment.isLeasedBy(runner, now)) {
       throw new PushDiffNotLeasedError(this.id);
     }
+
+    return stage;
   }
 
-  private with(change: {
-    status?: PushDiffStatus;
-    failure?: string | null;
-    assignment?: RunnerAssignment;
-  }): PushDiff {
+  private with(stage: PushDiffStage): PushDiff {
     const next = new PushDiff(
       this.id,
       this.workspaceId,
@@ -428,9 +473,7 @@ export class PushDiff extends EventRecorder {
       this.repository,
       this.push,
       this.placement,
-      change.status ?? this.status,
-      change.failure === undefined ? this.failure : change.failure,
-      change.assignment ?? this.assignment,
+      stage,
       this.recordedAt,
       this.version,
     );

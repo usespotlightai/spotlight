@@ -124,6 +124,14 @@ const listening = async (
   };
 };
 
+// Holds the port and drops each connection, so no server another test opens can answer on it.
+const unreachable = async (): ReturnType<typeof listening> => {
+  const endpoint = await listening(() => 202);
+  endpoint.server.on('connection', (socket) => socket.destroy());
+
+  return endpoint;
+};
+
 describe('runner pools (e2e)', () => {
   let app: INestApplication;
   let db: DrizzleDatabase;
@@ -1157,56 +1165,61 @@ describe('runner pools (e2e)', () => {
     });
 
     it('fails a run visibly, in its trace, when provision cannot be reached', async () => {
-      const endpoint = await listening(() => 202);
-      endpoint.server.close();
+      const endpoint = await unreachable();
 
-      await create({
-        key: 'sandboxes',
-        provision: { url: endpoint.url, secret: SECRET },
-      }).expect(201);
-      const runId = await queue();
+      try {
+        await create({
+          key: 'sandboxes',
+          provision: { url: endpoint.url, secret: SECRET },
+        }).expect(201);
+        const runId = await queue();
 
-      const failed = await eventually(async () => {
-        await db
-          .update(schema.run)
-          .set({ nextProvisionAttemptAt: null })
-          .where(and(eq(schema.run.id, runId), eq(schema.run.state, 'queued')));
+        const failed = await eventually(async () => {
+          await db
+            .update(schema.run)
+            .set({ nextProvisionAttemptAt: null })
+            .where(
+              and(eq(schema.run.id, runId), eq(schema.run.state, 'queued')),
+            );
 
-        const row = firstOf(
-          await db.select().from(schema.run).where(eq(schema.run.id, runId)),
+          const row = firstOf(
+            await db.select().from(schema.run).where(eq(schema.run.id, runId)),
+          );
+
+          return row?.state === 'failed' ? row : null;
+        }, 25_000);
+
+        const steps = await eventually(async () => {
+          const written = await db
+            .select()
+            .from(schema.runJournalEntry)
+            .where(eq(schema.runJournalEntry.runId, runId));
+
+          return written.length === 5 ? written : null;
+        });
+
+        expect(failed.detail).toContain('unreachable');
+        expect(failed.provisionAttempts).toBe(5);
+        expect(
+          steps
+            .map((each) => [
+              each.type,
+              parsedAs<{ readonly failure: string }>(
+                Buffer.from(each.data ?? '', 'base64').toString('utf8'),
+              ).failure,
+              each.seq,
+            ])
+            .sort((a, b) => Number(b[2]) - Number(a[2])),
+        ).toEqual(
+          [0, 1, 2, 3, 4].map((back) => [
+            'provision.failed',
+            'unreachable',
+            JournalSeq.firstControlPlane - back,
+          ]),
         );
-
-        return row?.state === 'failed' ? row : null;
-      }, 25_000);
-
-      const steps = await eventually(async () => {
-        const written = await db
-          .select()
-          .from(schema.runJournalEntry)
-          .where(eq(schema.runJournalEntry.runId, runId));
-
-        return written.length === 5 ? written : null;
-      });
-
-      expect(failed.detail).toContain('unreachable');
-      expect(failed.provisionAttempts).toBe(5);
-      expect(
-        steps
-          .map((each) => [
-            each.type,
-            parsedAs<{ readonly failure: string }>(
-              Buffer.from(each.data ?? '', 'base64').toString('utf8'),
-            ).failure,
-            each.seq,
-          ])
-          .sort((a, b) => Number(b[2]) - Number(a[2])),
-      ).toEqual(
-        [0, 1, 2, 3, 4].map((back) => [
-          'provision.failed',
-          'unreachable',
-          JournalSeq.firstControlPlane - back,
-        ]),
-      );
+      } finally {
+        endpoint.server.close();
+      }
     }, 30_000);
 
     it('provisions a runner for a waiting check, hands it that check, and releases it once the check is reported', async () => {
@@ -1271,45 +1284,50 @@ describe('runner pools (e2e)', () => {
     });
 
     it('skips a check no runner could be provisioned for, and says why', async () => {
-      const endpoint = await listening(() => 202);
-      endpoint.server.close();
+      const endpoint = await unreachable();
 
-      await create({
-        key: 'sandboxes',
-        provision: { url: endpoint.url, secret: SECRET },
-      }).expect(201);
-      const stackId = await awaitingCheck(db, workspaceId, []);
+      try {
+        await create({
+          key: 'sandboxes',
+          provision: { url: endpoint.url, secret: SECRET },
+        }).expect(201);
+        const stackId = await awaitingCheck(db, workspaceId, []);
 
-      const skipped = await eventually(async () => {
-        await db
-          .update(schema.stackCheck)
-          .set({ nextProvisionAttemptAt: null })
-          .where(
-            and(
-              eq(schema.stackCheck.stackId, stackId),
-              eq(schema.stackCheck.status, 'waiting'),
-            ),
+        const skipped = await eventually(async () => {
+          await db
+            .update(schema.stackCheck)
+            .set({ nextProvisionAttemptAt: null })
+            .where(
+              and(
+                eq(schema.stackCheck.stackId, stackId),
+                eq(schema.stackCheck.status, 'waiting'),
+              ),
+            );
+
+          const row = firstOf(
+            await db
+              .select()
+              .from(schema.stackCheck)
+              .where(eq(schema.stackCheck.stackId, stackId)),
           );
 
-        const row = firstOf(
-          await db
-            .select()
-            .from(schema.stackCheck)
-            .where(eq(schema.stackCheck.stackId, stackId)),
-        );
+          return row?.status === 'skipped' ? row : null;
+        }, 25_000);
 
-        return row?.status === 'skipped' ? row : null;
-      }, 25_000);
-
-      expect(skipped.provisionAttempts).toBe(5);
-      expect(skipped.outcome?.skip).toMatchObject({ code: 'provision-failed' });
-      expect(skipped.outcome?.skip?.detail).toContain('unreachable');
-      expect(await checkReadFor(skipped.runId)).toMatchObject({
-        status: 'skipped',
-        reason: expect.stringContaining(
-          'Spotlight couldn’t provision a runner to check the layers.',
-        ) as unknown,
-      });
+        expect(skipped.provisionAttempts).toBe(5);
+        expect(skipped.outcome?.skip).toMatchObject({
+          code: 'provision-failed',
+        });
+        expect(skipped.outcome?.skip?.detail).toContain('unreachable');
+        expect(await checkReadFor(skipped.runId)).toMatchObject({
+          status: 'skipped',
+          reason: expect.stringContaining(
+            'Spotlight couldn’t provision a runner to check the layers.',
+          ) as unknown,
+        });
+      } finally {
+        endpoint.server.close();
+      }
     }, 30_000);
 
     it('expires a check that no runner claimed within its hour, and releases the runner reserved for it', async () => {

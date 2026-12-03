@@ -16,9 +16,8 @@ export const WORKING_COPY_ARCHIVE_LIFECYCLE = lifecycle(
     states: WORKING_COPY_ARCHIVE_STATUSES,
     initial: ['granted'],
     transitions: {
-      complete: { from: ['granted', 'completed'], to: 'completed' },
-      completeAfterRemoval: { from: ['removed'], to: 'removed' },
-      remove: { from: ['granted', 'completed', 'removed'], to: 'removed' },
+      complete: { from: ['granted'], to: 'completed' },
+      remove: { from: ['granted', 'completed'], to: 'removed' },
     },
   },
   ({ event, from }) =>

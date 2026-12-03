@@ -1,4 +1,4 @@
-import type { LiveSandboxStatus } from '@runners/domain/lifecycles/sandbox.lifecycle';
+import type { LiveSandboxStatus } from '@runners/domain/aggregates/sandbox.aggregate';
 
 export type CredentialSourceDto =
   | {

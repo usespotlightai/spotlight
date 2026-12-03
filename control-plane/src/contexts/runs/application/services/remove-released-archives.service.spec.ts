@@ -120,7 +120,7 @@ const completedMeanwhile = (
     grantedTo: incomplete.grantedTo,
     location: incomplete.location,
     grantedAt: incomplete.grantedAt,
-    completedAt: later(DAY - 1),
+    stage: { kind: 'completed', at: later(DAY - 1) },
     version: incomplete.version + 1,
   });
 

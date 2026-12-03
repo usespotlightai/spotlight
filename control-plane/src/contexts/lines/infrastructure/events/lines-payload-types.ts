@@ -2,6 +2,7 @@ import { LineCreated } from '@lines/domain/events/line-created.event';
 import { LineDeleted } from '@lines/domain/events/line-deleted.event';
 import { LineUpdated } from '@lines/domain/events/line-updated.event';
 import { AgentPrompt } from '@lines/domain/value-objects/agent-prompt.vo';
+import { CanaryPolicy } from '@lines/domain/value-objects/canary-policy.vo';
 import { ConfigSource } from '@lines/domain/value-objects/config-source.vo';
 import { DefaultAssignee } from '@lines/domain/value-objects/default-assignee.vo';
 import { LinePlan } from '@lines/domain/value-objects/line-plan.vo';
@@ -42,6 +43,7 @@ export const LINES_PAYLOAD_TYPES = [
   Reaction,
   ReplayCheckPolicy,
   MaintenancePolicy,
+  CanaryPolicy,
   RepositorySetup,
   ReviewPolicy,
   SearchInterval,

@@ -2,6 +2,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { RunOrdersMapper } from '@work/application/mappers/run-orders.mapper';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { DispatchTask } from '@work/application/services/dispatch-task.service';
+import type { VariantLines } from '@work/application/services/variant-lines.service';
 import { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
 import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import type { DispatchRepository } from '@work/domain/repositories/dispatch.repository';
@@ -14,6 +15,7 @@ export class OrderTaskRun {
     private readonly dispatches: DispatchRepository,
     private readonly dispatching: DispatchTask,
     private readonly clock: ClockPort,
+    private readonly variants: VariantLines,
   ) {}
 
   async on(event: TaskRunAssigned): Promise<void> {
@@ -27,7 +29,9 @@ export class OrderTaskRun {
       return;
     }
 
-    const line = await this.lines.findByStation(task.stationId);
+    const live = await this.lines.findByStation(task.stationId);
+    const varied = live ? await this.variants.forTask(task, live) : null;
+    const line = varied?.line ?? null;
     const ordered = line
       ? await this.dispatching.ordered({ task, line, runId: event.runId })
       : null;
@@ -43,6 +47,7 @@ export class OrderTaskRun {
         driver: task.driverOf(event.runId),
       },
       configuredAs: ordered?.configuredAs ?? null,
+      variant: ordered?.configuredAs ? (varied?.variant ?? null) : null,
       repositories: ordered?.repositories ?? [],
       toolsOnMarks: ordered?.toolsOnMarks ?? [],
       briefedTask: ordered?.briefedTask ?? null,

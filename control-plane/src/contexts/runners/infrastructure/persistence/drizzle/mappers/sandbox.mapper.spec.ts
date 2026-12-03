@@ -1,0 +1,133 @@
+import { tokenHashOf } from '@runners/domain/aggregates/sandbox.fake-spec';
+import {
+  type SandboxRow,
+  toSandbox,
+} from '@runners/infrastructure/persistence/drizzle/mappers/sandbox.mapper';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { describe, expect, it } from 'vitest';
+
+const STARTED_AT = new Date('2026-01-01T00:00:00.000Z');
+
+const GONE_AT = new Date('2026-01-01T01:00:00.000Z');
+
+const WARM = {
+  lineId: 'line_1',
+  labelGroups: [['gpu']],
+  image: null,
+  checkouts: [{ path: 'widgets', setup: 'npm ci' }],
+  fingerprint: 'fingerprint_1',
+};
+
+const aRow = (over: Partial<SandboxRow> = {}): SandboxRow => ({
+  id: 'sandbox_1',
+  workspaceId: 'ws_1',
+  key: 'task-task_1',
+  hostId: '01J8ZQ4Y7N3K5V2W9X6RTBHCDE',
+  poolId: 'pool_1',
+  trustId: null,
+  tokenHash: tokenHashOf('sandbox_1').value,
+  state: 'open',
+  leases: [],
+  idleSince: STARTED_AT,
+  startedAt: STARTED_AT,
+  goneAt: null,
+  warm: null,
+  retiring: false,
+  version: 0,
+  ...over,
+});
+
+describe('toSandbox', () => {
+  it('reads an open sandbox placed on a host', () => {
+    const read = toSandbox(aRow());
+
+    expect(read.current).toBe('open');
+    expect(read.hostId?.value).toBe('01J8ZQ4Y7N3K5V2W9X6RTBHCDE');
+    expect(read.source?.poolId?.value).toBe('pool_1');
+    expect(read.tokenHash).toEqual(tokenHashOf('sandbox_1'));
+  });
+
+  it('reads a requested sandbox with no host, token or pool', () => {
+    const read = toSandbox(
+      aRow({ hostId: null, poolId: null, tokenHash: null }),
+    );
+
+    expect(read.isRequested).toBe(true);
+  });
+
+  it('reads a gone sandbox with the time it was gone and the warm part it had', () => {
+    const read = toSandbox(
+      aRow({ key: null, state: 'gone', goneAt: GONE_AT, warm: WARM }),
+    );
+
+    expect(read.goneAt).toEqual(GONE_AT);
+    expect(read.lostWhileWarm).toBe(true);
+  });
+
+  it('reads no sandbox with a host but no token or pool, or a token or pool with no host', () => {
+    expect(() => toSandbox(aRow({ poolId: null }))).toThrow(
+      'has a host with no token or pool, or a token or pool with no host',
+    );
+    expect(() => toSandbox(aRow({ tokenHash: null }))).toThrow(
+      InconsistentStateError,
+    );
+    expect(() => toSandbox(aRow({ hostId: null }))).toThrow(
+      InconsistentStateError,
+    );
+  });
+
+  it('reads no sandbox whose time it was gone does not match its state', () => {
+    expect(() => toSandbox(aRow({ state: 'gone' }))).toThrow(
+      'has a time it was gone that does not match its state',
+    );
+    expect(() => toSandbox(aRow({ goneAt: GONE_AT }))).toThrow(
+      InconsistentStateError,
+    );
+    expect(() =>
+      toSandbox(aRow({ state: 'draining', goneAt: GONE_AT })),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('reads no sandbox that retires while it drains or is gone', () => {
+    expect(() =>
+      toSandbox(aRow({ state: 'draining', retiring: true })),
+    ).toThrow('retires while it drains, is gone or has no key');
+    expect(() =>
+      toSandbox(aRow({ state: 'gone', goneAt: GONE_AT, retiring: true })),
+    ).toThrow(InconsistentStateError);
+    expect(toSandbox(aRow({ retiring: true })).isRetiring).toBe(true);
+  });
+
+  it('reads no sandbox in a state it does not know', () => {
+    expect(() => toSandbox(aRow({ state: 'paused' }))).toThrow(
+      'is in an unknown state (paused)',
+    );
+  });
+
+  it('reads no draining sandbox that no host started', () => {
+    expect(() =>
+      toSandbox(
+        aRow({
+          state: 'draining',
+          hostId: null,
+          poolId: null,
+          tokenHash: null,
+        }),
+      ),
+    ).toThrow(
+      'is draining or held by a run or an archive while no host started it',
+    );
+  });
+
+  it('reads no open warm sandbox that retires', () => {
+    expect(() =>
+      toSandbox(aRow({ key: null, warm: WARM, retiring: true })),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('reads no warm sandbox that drains', () => {
+    expect(() =>
+      toSandbox(aRow({ key: null, state: 'draining', warm: WARM })),
+    ).toThrow('is warm while it has a key, a lease or drains');
+  });
+});

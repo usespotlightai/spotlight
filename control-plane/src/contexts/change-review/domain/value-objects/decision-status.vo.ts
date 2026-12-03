@@ -1,10 +1,10 @@
-import {
-  DECISION_SET_LIFECYCLE,
-  type DecisionStatusValue,
-} from '@change-review/domain/lifecycles/decision-set.lifecycle';
 import type { DecisionMerge } from '@change-review/domain/value-objects/decision-merge.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+
+export const DECISION_STATUSES = ['proposed', 'merged'] as const;
+
+export type DecisionStatusValue = (typeof DECISION_STATUSES)[number];
 
 export class DecisionStatus {
   private constructor(readonly merges: readonly DecisionMerge[]) {}
@@ -59,16 +59,8 @@ export class DecisionStatus {
   }
 
   merged(merge: DecisionMerge): DecisionStatus {
-    const to = DECISION_SET_LIFECYCLE.next('merge', this.state);
-
-    if (this.mergeIn(merge.repository)) {
-      return this;
-    }
-
-    const next = new DecisionStatus([...this.merges, merge]);
-
-    DECISION_SET_LIFECYCLE.arrived('merge', to, next.state);
-
-    return next;
+    return this.mergeIn(merge.repository)
+      ? this
+      : new DecisionStatus([...this.merges, merge]);
   }
 }

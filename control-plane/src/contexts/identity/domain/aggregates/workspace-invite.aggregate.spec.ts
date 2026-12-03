@@ -69,9 +69,7 @@ const stored = (
     invitedBy: inviter,
     invitedAt: NOW,
     expiresAt: LATER,
-    acceptedAt: null,
-    acceptedBy: null,
-    revokedAt: null,
+    stage: { kind: 'pending' },
     version: 1,
     ...over,
   });
@@ -191,32 +189,20 @@ describe('WorkspaceInvite', () => {
   });
 
   it('counts as ended only once accepted or revoked, not once run out', () => {
-    expect(created().hasEndedAt(AFTER_IT_RUNS_OUT)).toBe(false);
-    expect(created().revoke(inviter, LATER).hasEndedAt(LATER)).toBe(true);
-    expect(acceptedBy(created()).hasEndedAt(LATER)).toBe(true);
-  });
-
-  it('does not rehydrate as both accepted and revoked', () => {
-    expect(() =>
-      stored({ acceptedAt: LATER, acceptedBy: ada, revokedAt: LATER }),
-    ).toThrow(/both accepted and revoked/);
+    expect(created().ended).toBe(false);
+    expect(created().revoke(inviter, LATER).ended).toBe(true);
+    expect(acceptedBy(created()).ended).toBe(true);
   });
 
   it('rehydrates as accepted by an account since deleted', () => {
-    const read = stored({ acceptedAt: LATER, acceptedBy: null });
+    const read = stored({ stage: { kind: 'accepted', at: LATER, by: null } });
 
     expect(read.statusAt(LATER)).toBe('accepted');
-    expect(read.hasEndedAt(LATER)).toBe(true);
+    expect(read.ended).toBe(true);
   });
 
   it('rehydrates with an inviter whose account was since deleted', () => {
     expect(stored({ invitedBy: null }).statusAt(NOW)).toBe('pending');
-  });
-
-  it('does not rehydrate as accepted by somebody at no time', () => {
-    expect(() => stored({ acceptedBy: ada })).toThrow(
-      /accepted by somebody at no time/,
-    );
   });
 
   it('does not rehydrate at a version it could never have been written at', () => {

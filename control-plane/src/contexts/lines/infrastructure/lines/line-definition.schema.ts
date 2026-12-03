@@ -152,6 +152,15 @@ const maintenanceSchema = z.object({
   maxOpen: z.number().optional(),
   file: z.string().optional(),
   search: z.string().optional(),
+  canary: z
+    .object({
+      enabled: z.boolean().optional(),
+      share: z.number().optional(),
+      window: z.string().optional(),
+      margin: z.number().optional(),
+      onPass: z.string().optional(),
+    })
+    .optional(),
 });
 
 const sourceSchema = z.object({

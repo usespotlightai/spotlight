@@ -1,6 +1,11 @@
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 
-export type MaintenanceField = 'station' | 'maxOpen' | 'file' | 'search';
+export type MaintenanceField =
+  | 'station'
+  | 'maxOpen'
+  | 'file'
+  | 'search'
+  | 'canary';
 
 export class InvalidMaintenancePolicyError extends DomainError {
   readonly kind = 'invalid' as const;
