@@ -8,13 +8,19 @@ import { partial } from '@/test/partial';
 
 const canaries = vi.fn<() => CanaryResponseDto[]>();
 const stop = vi.fn();
+const stopping = vi.fn(() => ({
+  mutate: stop,
+  isPending: false,
+  isError: false,
+  error: null as unknown,
+}));
 
 vi.mock('@/hooks/api/useCanaries', () => ({
   useCanaries: () => ({ data: canaries() }),
 }));
 
 vi.mock('@/hooks/api/useStopCanary', () => ({
-  useStopCanary: () => ({ mutate: stop, isPending: false }),
+  useStopCanary: () => stopping(),
 }));
 
 const CANARY = partial<CanaryResponseDto>({
@@ -23,13 +29,16 @@ const CANARY = partial<CanaryResponseDto>({
   state: 'running',
   share: 0.3,
   margin: 0.05,
+  startedAt: '2026-12-03T09:00:00.000Z',
   endsAt: '2026-12-17T09:00:00.000Z',
   ending: null,
   approvedBy: 'review:octocat',
   live: { runs: 70, settled: 60, costed: 60, spent: 60 },
   variant: { runs: 30, settled: 25, costed: 25, spent: 26 },
   extraCost: 1,
+  extraCostAtLeast: 0.5,
   ceiling: 10,
+  patternFrom: null,
   currency: 'USD',
   guards: [
     {
@@ -46,6 +55,12 @@ const CANARY = partial<CanaryResponseDto>({
 describe('StationCanary', () => {
   it('reads the running canary of the station, its guards and spend, and stops it', async () => {
     canaries.mockReturnValue([
+      {
+        ...CANARY,
+        canaryId: 'canary_old',
+        state: 'stopped',
+        startedAt: '2026-11-01T09:00:00.000Z',
+      },
       { ...CANARY, stationId: 'elsewhere', canaryId: 'canary_0' },
       CANARY,
     ]);
@@ -56,6 +71,11 @@ describe('StationCanary', () => {
     expect(screen.getByText('Sent back, held or failed')).toBeTruthy();
     expect(screen.getByText('8% of 25')).toBeTruthy();
     expect(screen.getByText('Not clear yet')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Extra spend on the new config: at least 0.50 of 10.00 USD, estimated 1.00.',
+      ),
+    ).toBeTruthy();
     expect(screen.getByText(/Approved by octocat on GitHub/)).toBeTruthy();
 
     await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
@@ -78,6 +98,22 @@ describe('StationCanary', () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+  });
+
+  it('says why a stop failed', () => {
+    canaries.mockReturnValue([CANARY]);
+    stopping.mockReturnValueOnce({
+      mutate: stop,
+      isPending: false,
+      isError: true,
+      error: { message: 'The canary has already ended.' },
+    });
+
+    render(<StationCanary teamId="team_1" stationId="station_1" />);
+
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Could not stop the canary. The canary has already ended.',
+    );
   });
 
   it('says when no canary has run at the station', () => {

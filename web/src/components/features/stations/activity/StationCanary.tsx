@@ -8,11 +8,15 @@ import {
   canaryStateLabel,
   guardLabel,
   guardStanding,
+  latestCanaryOf,
+  marginLabel,
   rateOf,
   shareLabel,
   signedPoints,
+  spendLabel,
 } from '@/lib/canary';
 import { formatDate } from '@/lib/date-format';
+import { messageOf } from '@/lib/error';
 
 const CANARY_TITLE = 'Canary';
 
@@ -34,7 +38,7 @@ type StationCanaryProps = {
 
 export function StationCanary({ teamId, stationId }: StationCanaryProps) {
   const canaries = useCanaries(teamId);
-  const latest = canaries.data?.find((each) => each.stationId === stationId);
+  const latest = latestCanaryOf(canaries.data ?? [], stationId);
 
   return (
     <TabSection title={CANARY_TITLE} description={CANARY_NOTE}>
@@ -59,6 +63,7 @@ function CanaryReading({
   const stopping = useStopCanary();
   const running = canary.state === 'running';
   const ending = canaryEndingNote(canary);
+  const spend = spendLabel(canary);
 
   return (
     <div className="flex flex-col gap-3 text-sm">
@@ -66,10 +71,10 @@ function CanaryReading({
         <p>
           <span className="font-medium">{canaryStateLabel(canary)}</span>
           <span className="text-muted-foreground">
-            {' · '}
-            {shareLabel(canary)}, until{' '}
-            {formatDate(new Date(canary.endsAt), DAY)} · margin{' '}
-            {Math.round(canary.margin * 100)} pts
+            {' '}
+            on {shareLabel(canary)} until{' '}
+            {formatDate(new Date(canary.endsAt), DAY)}, with a margin of{' '}
+            {marginLabel(canary)}
           </span>
         </p>
         {running && (
@@ -85,6 +90,11 @@ function CanaryReading({
           </Button>
         )}
       </div>
+      {stopping.isError && (
+        <p role="alert" className="text-destructive text-xs">
+          Could not stop the canary. {messageOf(stopping.error)}
+        </p>
+      )}
       {ending !== null && <p className="text-muted-foreground">{ending}</p>}
       {canary.variant && canary.live && (
         <p className="text-muted-foreground">
@@ -106,7 +116,7 @@ function CanaryReading({
           <tbody>
             {canary.guards.map((guard) => (
               <tr key={guard.guard}>
-                <td>{guardLabel(guard)}</td>
+                <td>{guardLabel(guard, canary.patternFrom)}</td>
                 <td>{rateOf(guard.variant)}</td>
                 <td>{rateOf(guard.live)}</td>
                 <td>{signedPoints(guard.difference)}</td>
@@ -116,10 +126,9 @@ function CanaryReading({
           </tbody>
         </table>
       )}
-      {canary.extraCost !== null && (
+      {spend !== null && (
         <p className="text-muted-foreground">
-          Extra spend on the new config: {canary.extraCost.toFixed(2)} of{' '}
-          {canary.ceiling} {canary.currency}.
+          Extra spend on the new config: {spend}.
         </p>
       )}
       <p className="text-muted-foreground">

@@ -10,7 +10,6 @@ export const canaryKeys = {
   ofTeam: (teamId: string | undefined) => ['canaries', teamId ?? null] as const,
 };
 
-// The team's canaries, running and recent, newest first.
 export function useCanaries(
   teamId: string | undefined,
 ): UseQueryResult<readonly CanaryResponseDto[]> {
