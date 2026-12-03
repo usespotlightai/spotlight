@@ -347,6 +347,12 @@ export class PatternViews {
             reason: pattern.searchEnd.reason,
           }
         : null,
+      searchRefusal: pattern.searchRefusal
+        ? {
+            at: pattern.searchRefusal.at.toISOString(),
+            reason: pattern.searchRefusal.reason,
+          }
+        : null,
       configFix: pattern.configFix
         ? {
             mergedAt: pattern.configFix.mergedAt.toISOString(),

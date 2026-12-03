@@ -82,7 +82,10 @@ let team: CreatedTeam;
 let patterns: PatternRepository;
 
 // A pattern of a tool call that fails on the given number of tasks: the more tasks, the higher it ranks.
-const surfaced = async (tasks: number): Promise<PatternId> => {
+const surfaced = async (
+  tasks: number,
+  error = 'bash exited with status 1',
+): Promise<PatternId> => {
   const now = clock.now();
   const key = randomUUID();
   const pattern = Pattern.ofFinding({
@@ -95,7 +98,7 @@ const surfaced = async (tasks: number): Promise<PatternId> => {
     finding: UsageFinding.of({
       detector: 'failing-tool-call',
       stationId: STATION.id,
-      subject: `["bash",null,"No such tool available: bash ${key}"]`,
+      subject: JSON.stringify(['bash', null, `${error} ${key}`]),
       proposal:
         'Fix what makes bash fail in the runs: the tool config, a setup step, or how the repository says to use it',
       summary: `Implementation runs fail bash on ${tasks} tasks in 14 days (${key})`,
@@ -151,6 +154,7 @@ beforeAll(async () => {
     repositories: ['acme/api'],
     enabled: true,
     files: true,
+    searches: false,
     maxOpen: 1,
     needsStation: false,
     station: STATION,
@@ -192,5 +196,28 @@ describe('a line that files maintenance tasks itself', () => {
     await new Promise((resolve) => setTimeout(resolve, 1_000));
     expect(filed).toHaveLength(3);
     expect(filed.every((each) => each.filedBy === null)).toBe(true);
+  }, 60_000);
+});
+
+describe('a line that searches by itself', () => {
+  it('asks a station search for a pattern about the station config as Spotlight, and keeps why the station refused it while the pattern waits', async () => {
+    maintained = maintained && { ...maintained, searches: true, maxOpen: 10 };
+    const tasksBefore = filed.length;
+
+    const missing = await surfaced(4, 'No such tool available: bash.');
+
+    await eventually(
+      async () => (await patterns.find(missing))?.searchRefusal !== null,
+    );
+
+    const waiting = await patterns.find(missing);
+
+    expect(waiting).toMatchObject({
+      type: 'station',
+      state: 'surfaced',
+      searchClaimedAt: null,
+      searchRefusal: { reason: 'The station is no longer on the line.' },
+    });
+    expect(filed).toHaveLength(tasksBefore);
   }, 60_000);
 });

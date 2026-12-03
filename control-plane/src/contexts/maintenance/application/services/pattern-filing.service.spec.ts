@@ -5,6 +5,8 @@ import type {
 import type {
   MemoryRoute,
   RoutesPort,
+  SearchProgress,
+  SearchRoute,
 } from '@maintenance/application/ports/routes.port';
 import type {
   FiledMaintenanceTask,
@@ -102,6 +104,7 @@ const filing = (pattern: Pattern) => {
       repositories: [],
       enabled: true,
       files: true,
+      searches: false,
       maxOpen: 0,
       needsStation: false,
       station: BUILD,
@@ -183,6 +186,7 @@ const CHECKS_LINE: MaintainedLine = {
   repositories: ['acme/api'],
   enabled: true,
   files: false,
+  searches: false,
   maxOpen: 1,
   needsStation: false,
   station: BUILD,
@@ -242,6 +246,7 @@ const checksFiling = (input: {
   const line = input.line ?? CHECKS_LINE;
   const patterns = partial<PatternRepository>({
     find: async (id) => stored.get(id.value) ?? null,
+    ofLine: async () => [...stored.values()],
     ofLineLocked: async () => [...stored.values()],
     save: async (pattern) => {
       stored.set(pattern.id.value, pattern);
@@ -788,5 +793,271 @@ describe('filing a pattern whose corrections a merged change possibly fixed', ()
     await service.file(pattern.id, UserId.of('user_1'));
 
     expect(filed[0]?.description).toContain('## Addressed before');
+  });
+});
+
+const toolPattern = (tool: string, error: string, surfacedAt = NOW): Pattern =>
+  Pattern.ofFinding({
+    id: PatternId.of(`pattern_${tool}`),
+    workspaceId: CHECKS_LINE.workspaceId,
+    teamId: CHECKS_LINE.teamId,
+    lineId: CHECKS_LINE.id,
+    finding: UsageFinding.found({
+      detector: 'failing-tool-call',
+      stationId: BUILD.id,
+      subject: JSON.stringify([tool, null, error]),
+      summary: `Implementation runs fail ${tool} on 3 tasks in 14 days: ${error}`,
+      proposal: `Fix what makes ${tool} fail in the runs`,
+      measure: { value: 3, threshold: 3, unit: 'tasks', currency: null },
+      runs: 3,
+      tasks: 3,
+      from: new Date(NOW.getTime() - 60 * 60_000),
+      to: NOW,
+      agentFingerprint: null,
+      facts: [{ label: 'Tool', value: tool }],
+      examples: [],
+      namedTasks: [],
+    }),
+    now: surfacedAt,
+    surfaces: true,
+  });
+
+const missingBash = (): Pattern =>
+  toolPattern(
+    'bash',
+    '<tool_use_error>Error: No such tool available: bash. Tool names are case-sensitive: call Bash instead.</tool_use_error>',
+  );
+
+const searchFiling = (input: {
+  patterns: Pattern[];
+  line?: Partial<MaintainedLine>;
+  refusal?: string;
+  progress?: SearchProgress['state'];
+}) => {
+  const stored = new Map(input.patterns.map((each) => [each.id.value, each]));
+  const asked: SearchRoute[] = [];
+  const filed: FiledMaintenanceTask[] = [];
+  const clock = { at: NOW };
+  const line: MaintainedLine = {
+    ...CHECKS_LINE,
+    files: true,
+    searches: true,
+    ...input.line,
+  };
+  const patterns = partial<PatternRepository>({
+    find: async (id) => stored.get(id.value) ?? null,
+    ofLine: async () => [...stored.values()],
+    ofLineLocked: async () => [...stored.values()],
+    save: async (pattern) => {
+      stored.set(pattern.id.value, pattern);
+    },
+  });
+  const routes = partial<RoutesPort>({
+    search: async (route) => {
+      asked.push(route);
+      return input.refusal === undefined
+        ? { outcome: 'requested' }
+        : { outcome: 'refused', reason: input.refusal };
+    },
+    progress: async (): Promise<SearchProgress> =>
+      input.progress === 'ended'
+        ? { state: 'ended', reason: 'nothing better' }
+        : { state: input.progress ?? 'searching' },
+  });
+
+  return {
+    stored,
+    asked,
+    filed,
+    clock,
+    service: new PatternFiling(
+      patterns,
+      partial<CorrectionRepository>({}),
+      { line: async () => line, all: async () => [line] },
+      partial<WorkPort>({
+        file: async (task) => {
+          filed.push(task);
+          return TaskId.of(`task_fix_${filed.length}`);
+        },
+      }),
+      routes,
+      { now: () => clock.at, sleep: async () => {} },
+      { inTransaction: (each) => each() },
+    ),
+  };
+};
+
+const searched = (pattern: Pattern): Pattern =>
+  pattern.claimedForSearch(NOW).filedToSearch(NOW, NOW);
+
+describe('filing station patterns to searches by itself', () => {
+  it('types a tool call that fails because the harness has no such tool as about the station, and asks a search for it as Spotlight', async () => {
+    const pattern = missingBash();
+    const { service, asked, stored } = searchFiling({ patterns: [pattern] });
+
+    expect(pattern.type).toBe('station');
+    expect(pattern.filesTo).toBe('search');
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({
+      patternId: pattern.id,
+      stationId: BUILD.id,
+      requester: null,
+    });
+    expect(asked[0].hypothesis).toContain(
+      'The agents call the tool bash, which the harness does not provide.',
+    );
+    expect(stored.get(pattern.id.value)).toMatchObject({
+      state: 'fixing',
+      route: { kind: 'search' },
+      searchRefusal: null,
+    });
+  });
+
+  it('leaves a pattern the station refused waiting with why, and asks again only an hour later', async () => {
+    const pattern = missingBash();
+    const { service, asked, stored, clock } = searchFiling({
+      patterns: [pattern],
+      refusal: 'Search is off for the station in the Terraform of the line.',
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(stored.get(pattern.id.value)).toMatchObject({
+      state: 'surfaced',
+      searchClaimedAt: null,
+      searchRefusal: {
+        at: NOW,
+        reason: 'Search is off for the station in the Terraform of the line.',
+      },
+    });
+
+    clock.at = new Date(NOW.getTime() + 59 * 60_000);
+    await service.fillSlots(CHECKS_LINE.id);
+    expect(asked).toHaveLength(1);
+
+    clock.at = new Date(NOW.getTime() + 60 * 60_000);
+    await service.fillSlots(CHECKS_LINE.id);
+    expect(asked).toHaveLength(2);
+  });
+
+  it('files the next waiting pattern when a station refuses the search', async () => {
+    const refused = missingBash();
+    const checks = checksPattern();
+    const { service, filed, stored } = searchFiling({
+      patterns: [refused, checks],
+      refusal: 'The station runs a search that takes no more.',
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(stored.get(refused.id.value)?.state).toBe('surfaced');
+    expect(filed).toHaveLength(1);
+    expect(stored.get(checks.id.value)?.state).toBe('filed');
+  });
+
+  it('waits for a person when the line does not search by itself, or files nothing by itself', async () => {
+    for (const line of [
+      { searches: false },
+      { files: false, searches: false },
+    ]) {
+      const pattern = missingBash();
+      const { service, asked, stored } = searchFiling({
+        patterns: [pattern],
+        line,
+      });
+
+      await service.fillSlots(CHECKS_LINE.id);
+
+      expect(asked).toEqual([]);
+      expect(stored.get(pattern.id.value)?.state).toBe('surfaced');
+    }
+  });
+
+  it('asks for a search with no maintenance station on the line, which only a task needs', async () => {
+    const pattern = missingBash();
+    const checks = checksPattern();
+    const { service, asked, filed } = searchFiling({
+      patterns: [pattern, checks],
+      line: { station: null },
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(asked).toHaveLength(1);
+    expect(filed).toEqual([]);
+  });
+
+  it('holds a slot while a pattern’s search still runs, and frees it once the search proposed a change', async () => {
+    const running = searched(
+      toolPattern('Skill', 'Unknown skill: release-notes'),
+    );
+    const checks = checksPattern();
+
+    const busy = searchFiling({ patterns: [running, checks] });
+    await busy.service.fillSlots(CHECKS_LINE.id);
+    expect(busy.filed).toEqual([]);
+
+    const proposed = searchFiling({
+      patterns: [running, checks],
+      progress: 'proposed',
+    });
+    await proposed.service.fillSlots(CHECKS_LINE.id);
+    expect(proposed.filed).toHaveLength(1);
+  });
+
+  it('holds a slot for a pattern another filling is filing to a search, so that two fillings at once do not pass the line’s most open', async () => {
+    const claimed = toolPattern(
+      'Skill',
+      'Unknown skill: release-notes',
+    ).claimedForSearch(NOW);
+    const checks = checksPattern();
+    const { service, filed, asked } = searchFiling({
+      patterns: [claimed, checks],
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(filed).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
+  it('fills every free slot with searches it asked for, and stops at the line’s most open', async () => {
+    const first = missingBash();
+    const second = toolPattern(
+      'Glob',
+      'Error: No such tool available: Glob. Glob is not available in this session',
+      new Date(NOW.getTime() - 60_000),
+    );
+    const third = toolPattern('Skill', 'Unknown skill: changelog');
+    const { service, asked } = searchFiling({
+      patterns: [first, second, third],
+      line: { maxOpen: 2 },
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(asked.map((each) => each.patternId)).toEqual([second.id, first.id]);
+  });
+
+  it('leaves a pattern whose search ended without a change to the team', async () => {
+    const ended = searched(missingBash()).searchEnded('nothing better', NOW);
+    const { service, asked } = searchFiling({ patterns: [ended] });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(asked).toEqual([]);
+  });
+
+  it('still needs a person to file a station pattern by hand', async () => {
+    const pattern = missingBash();
+    const { service, asked } = searchFiling({ patterns: [pattern] });
+
+    await expect(service.file(pattern.id, null)).rejects.toThrow(
+      'a station search needs a person to ask for it',
+    );
+    expect(asked).toEqual([]);
   });
 });

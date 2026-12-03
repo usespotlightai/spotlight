@@ -204,7 +204,8 @@ const askOf = (stored: StoredSearchAsk): SearchAsk =>
     id: CandidateId.of(stored.id),
     name: CandidateName.searched(stored.name),
     hypothesis: Hypothesis.of(stored.hypothesis),
-    requestedBy: UserId.of(stored.requestedBy),
+    requestedBy:
+      stored.requestedBy === null ? null : UserId.of(stored.requestedBy),
     from: stored.from,
   });
 
@@ -212,7 +213,7 @@ const storedAsk = (ask: SearchAsk): StoredSearchAsk => ({
   id: ask.id.value,
   name: ask.name.value,
   hypothesis: ask.hypothesis.value,
-  requestedBy: ask.requestedBy.value,
+  requestedBy: ask.requestedBy?.value ?? null,
   from: ask.from,
 });
 
