@@ -146,6 +146,10 @@ class FakeWork implements WorkPort {
   async mergedPullRequests() {
     return [];
   }
+
+  async tasksMergedAt() {
+    return [];
+  }
 }
 
 class FakeLines implements LinesPort {

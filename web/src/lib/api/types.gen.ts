@@ -5191,6 +5191,21 @@ export type CorrectionThresholdResponseDto = {
   withinDays: number;
 };
 
+export type AddressedCorrectionsResponseDto = {
+  /**
+   * The corrections of the pattern, all on one task
+   */
+  corrections: number;
+  /**
+   * The pull request of the corrected task that merged after its corrections
+   */
+  pullRequest: string;
+  /**
+   * The other tasks that merged at the pattern’s stations after that pull request. No one corrected the same mistake on them
+   */
+  tasksSince: number;
+};
+
 export type PatternFromCorrectionsResponseDto = {
   id: string;
   lineId: string;
@@ -5255,6 +5270,10 @@ export type PatternFromCorrectionsResponseDto = {
    * What surfaces the pattern for the team. Until then it is watched, and recentSeen and recentTasks count towards it
    */
   threshold: CorrectionThresholdResponseDto;
+  /**
+   * Set while the pattern proposes filing, all its corrections are on one task, a pull request of that task merged after them, and enough other tasks merged at its stations since with no new correction. The merged change possibly removed the cause: check it before filing
+   */
+  addressed: AddressedCorrectionsResponseDto | null;
 };
 
 export type CorrectionSource = 'message' | 'sent-back' | 'held' | 'review-comment' | 'push' | 'revert' | 'agent-review';
@@ -5555,6 +5574,10 @@ export type PatternTaskDraftResponseDto = {
    * The work stations of the line, in their order on the line
    */
   stations: Array<PatternTaskStationResponseDto>;
+  /**
+   * Set when the pull request of the corrected task possibly removed the cause, as on the pattern
+   */
+  addressed: AddressedCorrectionsResponseDto | null;
 };
 
 export type FilePatternRequestDto = {

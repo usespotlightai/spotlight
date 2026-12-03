@@ -1,3 +1,7 @@
+import type {
+  MergedPullRequest,
+  MergedTask,
+} from '@maintenance/domain/services/addressed-corrections';
 import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -84,4 +88,12 @@ export interface WorkPort {
   note(taskId: TaskId, text: string): Promise<void>;
 
   taskNames(taskIds: readonly TaskId[]): Promise<ReadonlyMap<string, string>>;
+
+  mergedPullRequests(taskIds: readonly TaskId[]): Promise<MergedPullRequest[]>;
+
+  // The tasks with a run at one of these stations that merged a pull request after `since`, each once, at its first such merge.
+  tasksMergedAt(
+    stationIds: readonly StationId[],
+    since: Date,
+  ): Promise<MergedTask[]>;
 }

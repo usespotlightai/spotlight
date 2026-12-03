@@ -108,11 +108,18 @@ export interface CorrectionThresholdDto {
   readonly withinDays: number;
 }
 
+export interface AddressedCorrectionsDto {
+  readonly corrections: number;
+  readonly pullRequest: string;
+  readonly tasksSince: number;
+}
+
 export interface PatternFromCorrectionsDto extends PatternBaseDto {
   readonly source: 'corrections';
   readonly threshold: CorrectionThresholdDto;
   readonly historyCheck: HistoryCheckDto | null;
   readonly fix: RateChangeDto | null;
+  readonly addressed: AddressedCorrectionsDto | null;
 }
 
 export interface UsageSettlingByRunsDto {
@@ -200,6 +207,7 @@ export interface PatternTaskDraftDto {
   readonly description: string;
   readonly stationId: string | null;
   readonly stations: readonly { readonly id: string; readonly name: string }[];
+  readonly addressed: AddressedCorrectionsDto | null;
 }
 
 export interface CheckCorrectionDto {

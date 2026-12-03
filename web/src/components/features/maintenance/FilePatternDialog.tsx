@@ -1,3 +1,4 @@
+import { AddressedWarning } from '@/components/features/maintenance/AddressedWarning';
 import { PatternTaskForm } from '@/components/features/maintenance/PatternTaskForm';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
@@ -53,11 +54,16 @@ function DraftBody({
   }
 
   return (
-    <PatternTaskForm
-      draft={draft.data}
-      onFile={onFile}
-      onCancel={() => onOpenChange(false)}
-    />
+    <>
+      {draft.data.addressed !== null && (
+        <AddressedWarning addressed={draft.data.addressed} />
+      )}
+      <PatternTaskForm
+        draft={draft.data}
+        onFile={onFile}
+        onCancel={() => onOpenChange(false)}
+      />
+    </>
   );
 }
 

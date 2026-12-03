@@ -6,15 +6,21 @@ import type {
   PersonNote,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
+import type {
+  MergedPullRequest,
+  MergedTask,
+} from '@maintenance/domain/services/addressed-corrections';
 import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { FiledTasksPort } from '@work/application/ports/filed-tasks.port';
 import type {
   AgentRun,
+  HistoryMergedPullRequest,
   HistoryNote,
   OrderingNote,
   TaskHistoryPort,
@@ -41,6 +47,12 @@ const triggerOf = (note: OrderingNote): RunTrigger =>
   note.kind === 'passed' && note.voice === 'station' && note.writtenBy
     ? { kind: 'hand-over', runId: note.writtenBy, stationId: note.stationId }
     : { kind: 'request' };
+
+const mergedOf = (merged: HistoryMergedPullRequest): MergedPullRequest => ({
+  taskId: merged.taskId,
+  url: merged.url,
+  mergedAt: merged.mergedAt,
+});
 
 export class Work implements WorkPort {
   constructor(
@@ -143,5 +155,20 @@ export class Work implements WorkPort {
 
   async note(taskId: TaskId, text: string): Promise<void> {
     await this.filed.note(taskId, text);
+  }
+
+  async mergedPullRequests(
+    taskIds: readonly TaskId[],
+  ): Promise<MergedPullRequest[]> {
+    return (await this.history.mergedPullRequests(taskIds)).map(mergedOf);
+  }
+
+  async tasksMergedAt(
+    stationIds: readonly StationId[],
+    since: Date,
+  ): Promise<MergedTask[]> {
+    return (await this.history.tasksMergedAt(stationIds, since)).map(
+      (each) => ({ taskId: each.taskId, mergedAt: each.mergedAt }),
+    );
   }
 }

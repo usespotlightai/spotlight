@@ -426,14 +426,15 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: PatternViews,
-    inject: [CORRECTIONS, PATTERNS, LINES, RUN_COUNTS, CLOCK],
+    inject: [CORRECTIONS, PATTERNS, LINES, RUN_COUNTS, WORK, CLOCK],
     useFactory: (
       corrections: CorrectionRepository,
       patterns: PatternRepository,
       lines: LinesPort,
       runs: RunCountsPort,
+      work: WorkPort,
       clock: ClockPort,
-    ) => new PatternViews(corrections, patterns, lines, runs, clock),
+    ) => new PatternViews(corrections, patterns, lines, runs, work, clock),
   },
   {
     provide: RecordCorrections,
