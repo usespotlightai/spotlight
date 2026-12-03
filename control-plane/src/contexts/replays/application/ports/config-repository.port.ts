@@ -87,6 +87,12 @@ export interface ConfigRepositoryPort {
     pullRequest: ConfigPullRequestAt,
   ): Promise<void>;
 
+  merged(
+    workspaceId: WorkspaceId,
+    pullRequest: ConfigPullRequestAt,
+    head: string,
+  ): Promise<void>;
+
   commented(
     workspaceId: WorkspaceId,
     pullRequest: ConfigPullRequestAt,

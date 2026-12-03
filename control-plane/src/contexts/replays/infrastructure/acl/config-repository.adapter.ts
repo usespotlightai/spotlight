@@ -137,6 +137,16 @@ export class ConfigRepository implements ConfigRepositoryPort {
     );
   }
 
+  async merged(
+    workspaceId: WorkspaceId,
+    pullRequest: ConfigPullRequestAt,
+    head: string,
+  ): Promise<void> {
+    await withRepositoryErrors(() =>
+      this.pullRequests.merge({ workspaceId, ...pullRequest }, head),
+    );
+  }
+
   async commented(
     workspaceId: WorkspaceId,
     pullRequest: ConfigPullRequestAt,

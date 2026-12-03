@@ -38,8 +38,9 @@ export class SearchSchedules {
     });
   }
 
+  // A person closed it, or its canary failed: the station does not take that config again against this live config.
   async rejected(event: ConfigPullRequestClosed): Promise<void> {
-    if (event.because !== 'by-person') {
+    if (event.because === 'stale') {
       return;
     }
 

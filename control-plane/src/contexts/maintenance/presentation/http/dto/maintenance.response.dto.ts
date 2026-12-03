@@ -567,6 +567,12 @@ class PatternBaseResponseDto {
   })
   readonly filesTo: PatternDto['filesTo'];
 
+  @ApiProperty({
+    description:
+      'Whether a person can mark it fixed by a change they made to the station config',
+  })
+  readonly fixesInConfig: boolean;
+
   constructor(pattern: PatternDto) {
     this.id = pattern.id;
     this.lineId = pattern.lineId;
@@ -602,6 +608,7 @@ class PatternBaseResponseDto {
       ? new PatternRouteResponseDto(pattern.route)
       : null;
     this.filesTo = pattern.filesTo;
+    this.fixesInConfig = pattern.fixesInConfig;
   }
 }
 

@@ -348,6 +348,7 @@ describe('a team, created through the resource API (e2e)', () => {
       'lines.erase-applied-commits-of-deleted-team',
       'maintenance.erase-maintenance-of-deleted-team',
       'memory.delete-memories-of-deleted-team',
+      'replays.delete-canaries-of-deleted-team',
       'replays.delete-candidates-of-deleted-team',
       'replays.delete-change-judgings-of-deleted-team',
       'replays.delete-config-pull-requests-of-deleted-team',

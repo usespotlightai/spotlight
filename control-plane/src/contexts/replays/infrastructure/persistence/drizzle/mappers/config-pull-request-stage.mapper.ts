@@ -125,6 +125,7 @@ const closedAsOf = (stored: Stored): ClosedAs => {
 
   switch (closedBecause) {
     case 'stale':
+    case 'canary-failed':
       return { closedBecause, closeFailure };
     case 'by-person':
       if (closeFailure !== null) {
@@ -190,11 +191,21 @@ export const configPullRequestStageOf = (
     case 'closing': {
       const onHost = onHostOf(stored);
 
+      const { closedBecause } = stored;
+
       refuseIf(stored.closeFailure !== null, CLOSE_FAILURE);
-      refuseIf(stored.closedBecause !== 'stale', CLOSE_REASON);
       refuseIf(stored.reason !== null, REASON);
 
-      return { kind: state, ...onHost, dueAt: dueAtOf(stored) };
+      if (closedBecause === null || closedBecause === 'by-person') {
+        throw inconsistent(CLOSE_REASON);
+      }
+
+      return {
+        kind: state,
+        ...onHost,
+        dueAt: dueAtOf(stored),
+        closingBecause: closedBecause,
+      };
     }
     case 'closed': {
       const onHost = onHostOf(stored);

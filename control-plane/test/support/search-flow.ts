@@ -173,6 +173,7 @@ export const github = {
   commits: [] as RepositoryCommit[],
   opened: [] as PullRequestOpening[],
   closed: [] as PullRequestAt[],
+  merged: [] as (PullRequestAt & { readonly head: string })[],
   comments: [] as { number: number; body: string }[],
   statuses: new Map<number, Pick<PullRequestStatusDto, 'state' | 'closedAt'>>(),
   failing: null as Error | null,
@@ -255,6 +256,14 @@ const pullRequests: PullRequestPort = {
 
     github.closed.push(at);
     github.statuses.set(at.number, { state: 'closed', closedAt: new Date() });
+  },
+  merge: async (at, head) => {
+    if (github.failing) {
+      throw github.failing;
+    }
+
+    github.merged.push({ ...at, head });
+    github.statuses.set(at.number, { state: 'merged', closedAt: new Date() });
   },
   comment: async (at, body) => {
     if (github.commentFailing) {
@@ -982,6 +991,7 @@ export const openSearchFlow = (
     github.commits.length = 0;
     github.opened.length = 0;
     github.closed.length = 0;
+    github.merged.length = 0;
     github.comments.length = 0;
     github.statuses.clear();
     github.failing = null;

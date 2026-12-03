@@ -69,6 +69,9 @@ const FILES_TO = {
   memory: 'memory-change',
 } as const;
 
+const fixesInConfig = (filesTo: Pattern['filesTo']): boolean =>
+  filesTo === 'task' || filesTo === 'search';
+
 export type PatternRecord = {
   pattern: Pattern;
   corrections: CorrectionResponseDto[];
@@ -97,6 +100,7 @@ const pattern = (
   dismissedUntil: null,
   route: null,
   filesTo: FILES_TO[over.type],
+  fixesInConfig: fixesInConfig(over.filesTo ?? FILES_TO[over.type]),
   threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
   fix: null,
@@ -136,6 +140,7 @@ const usagePattern = (
   dismissedUntil: null,
   route: null,
   filesTo: 'search',
+  fixesInConfig: fixesInConfig(over.filesTo ?? 'search'),
   settling: null,
   ...over,
 });

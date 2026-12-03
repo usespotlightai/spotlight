@@ -520,6 +520,7 @@ import {
   TURN_RETAKES,
   type TurnRetakesPort,
 } from '@work/application/ports/turn-retakes.port';
+import { VARIANT_RUNS } from '@work/application/ports/variant-runs.port';
 import { WORK_RUN_LOOKUP } from '@work/application/ports/work-run-lookup.port';
 import {
   WORK_STATIONS,
@@ -757,6 +758,7 @@ import { DrizzleTaskWorkspaces } from '@work/infrastructure/persistence/drizzle/
 import { DrizzleTaskReader } from '@work/infrastructure/persistence/drizzle/readers/task.reader';
 import { DrizzleTracedTaskReader } from '@work/infrastructure/persistence/drizzle/readers/traced-task.reader';
 import { DrizzleTrialFacts } from '@work/infrastructure/persistence/drizzle/readers/trial-facts.reader';
+import { DrizzleVariantRuns } from '@work/infrastructure/persistence/drizzle/readers/variant-runs.reader';
 import { DrizzleWorkArchiveHolders } from '@work/infrastructure/persistence/drizzle/readers/work-archive-holders.reader';
 import { DrizzleWorkTitlesReader } from '@work/infrastructure/persistence/drizzle/readers/work-titles.reader';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
@@ -835,6 +837,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       ),
   },
   { provide: DISPATCHED_RUNS, useClass: DrizzleDispatchedRuns },
+  { provide: VARIANT_RUNS, useClass: DrizzleVariantRuns },
 
   {
     provide: WORK_RUN_LOOKUP,

@@ -125,6 +125,7 @@ interface PatternBaseDto {
   readonly dismissedUntil: string | null;
   readonly route: PatternRouteDto | null;
   readonly filesTo: PatternFilingKind;
+  readonly fixesInConfig: boolean;
 }
 
 export interface CorrectionThresholdDto {

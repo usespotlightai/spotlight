@@ -8,6 +8,7 @@ import {
   SEVEN_TILES,
 } from '@/components/features/insights/overview-layout';
 import { OverviewSkeleton } from '@/components/features/insights/OverviewSkeleton';
+import { SpendByPurpose } from '@/components/features/insights/SpendByPurpose';
 import { WorthImprovingList } from '@/components/features/insights/WorthImprovingList';
 import { useInsightsOverview } from '@/hooks/api/useInsightsOverview';
 import {
@@ -42,6 +43,7 @@ export function OverviewTab({ slug, teamId, period, names }: OverviewTabProps) {
     output,
     outputCurrency,
     outputMixedCurrencies,
+    spendByPurpose,
     worthImproving,
     leftOut,
   } = overview.data;
@@ -62,7 +64,7 @@ export function OverviewTab({ slug, teamId, period, names }: OverviewTabProps) {
   return (
     <div className={OVERVIEW_LAYOUT}>
       <InsightsTiles label="Headline numbers" className={SEVEN_TILES}>
-        {headlineTiles(headline, changes).map((tile) => (
+        {headlineTiles(headline, changes, spendByPurpose).map((tile) => (
           <InsightsTile
             key={tile.id}
             label={tile.label}
@@ -84,6 +86,13 @@ export function OverviewTab({ slug, teamId, period, names }: OverviewTabProps) {
         noSpend={whyNoSpend(outputMixedCurrencies)}
         names={names}
       />
+
+      {headline.spend && (
+        <SpendByPurpose
+          purposes={spendByPurpose}
+          currency={headline.spend.currency}
+        />
+      )}
 
       <WorthImprovingList
         slug={slug}
