@@ -48,6 +48,7 @@ const aRow = (over: Partial<Row> = {}): Row => ({
   searchClaimedAt: null,
   searchEndedAt: null,
   searchEndReason: null,
+  searchEndForCanary: false,
   searchRefusedAt: null,
   searchRefusalReason: null,
   configFixMergedAt: null,

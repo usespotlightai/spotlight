@@ -314,7 +314,7 @@ describe('maintenance from an unused skill', () => {
     await following.searchSettled(team.workspaceId);
     expect((await usagePattern()).state).toBe('fixing');
 
-    progresses.set({ state: 'ended', reason: ENDED_BECAUSE });
+    progresses.set({ state: 'ended', reason: ENDED_BECAUSE, waitsFor: 'team' });
     await following.searchSettled(team.workspaceId);
     expect(await usagePattern()).toMatchObject({
       state: 'surfaced',

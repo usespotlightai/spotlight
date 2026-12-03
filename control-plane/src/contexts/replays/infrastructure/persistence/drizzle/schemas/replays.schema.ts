@@ -257,6 +257,21 @@ export interface StoredSearchAsk {
   readonly from: number;
 }
 
+export interface StoredPatternAim {
+  readonly code: string;
+  readonly shows: string;
+  readonly gate: 'yes' | 'conditional';
+  readonly tasks: readonly string[];
+  readonly runs: readonly { readonly runId: string; readonly taskId: string }[];
+  readonly reproduction: {
+    readonly tasks: number;
+    readonly shown: number;
+    readonly scored: number;
+    readonly otherShown: number;
+    readonly otherScored: number;
+  } | null;
+}
+
 export interface StoredReflectedTask {
   readonly taskId: string;
   readonly originalRunId: string;
@@ -614,6 +629,7 @@ export const replaySearch = pgTable(
     repeats: integer('repeats').notNull(),
     agentRuns: boolean('agent_runs').notNull(),
     objective: replaySearchObjective('objective').notNull(),
+    aim: jsonb('aim').$type<StoredPatternAim>(),
     split: jsonb('split').$type<StoredSplit>().notNull(),
     calibrates: boolean('calibrates').notNull(),
     seedCandidateId: text('seed_candidate_id').notNull(),

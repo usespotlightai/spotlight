@@ -33,7 +33,10 @@ import {
 } from '@replays/domain/value-objects/hiding-finding';
 import { REPLAY_STATES } from '@replays/domain/value-objects/replay-state';
 import { REPLAYED_PERIODS } from '@replays/domain/value-objects/replayed-period.vo';
-import { SEARCH_OBJECTIVES } from '@replays/domain/value-objects/search-objective';
+import {
+  SEARCH_OBJECTIVES,
+  type SearchObjective,
+} from '@replays/domain/value-objects/search-objective';
 import { SEARCH_PICK_DECLINES } from '@replays/domain/value-objects/search-pick';
 import { SEARCH_STATES } from '@replays/domain/value-objects/search-state';
 import { SEARCH_STOP_REASONS } from '@replays/domain/value-objects/search-stop-reason';
@@ -418,7 +421,7 @@ export class ReplayedSearchResponseDto {
     description:
       'What the search looks for, which decides whether this candidate is on its frontier',
   })
-  readonly objective: 'success' | 'cost';
+  readonly objective: SearchObjective;
 
   @ApiProperty({ example: '2026-09-30T08:00:00.000Z' })
   readonly startedAt: string;

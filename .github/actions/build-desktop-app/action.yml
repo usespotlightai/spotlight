@@ -8,7 +8,7 @@ inputs:
   channel:
     description: Empty for a release, which updates from the GitHub releases. `canary` for a staging build, which updates from the canary release.
     required: false
-    default: ''
+    default: ""
   certificate:
     description: The Developer ID Application certificate and key, as a base64 .p12.
     required: true

@@ -6,6 +6,10 @@ import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate'
 import { ReplaySetInUseError } from '@replays/domain/exceptions/replay-set-in-use.error';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import {
+  PATTERN_TASKS_PICKED_FROM,
+  withPatternTasks,
+} from '@replays/domain/services/pattern-set-refresh';
 import { tasksWithTaskCause } from '@replays/domain/services/reflected-tasks';
 import {
   isDueForRefresh,
@@ -20,6 +24,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 const DUE_PER_TICK = 20;
 
@@ -73,8 +78,12 @@ export class RefreshReplaySets implements PendingJobsPort {
     return due;
   }
 
-  refreshBefore(setId: ReplaySetId): Promise<boolean> {
-    return this.refresh(setId, null);
+  // Before a search; one for a pattern also brings in runs of the pattern's tasks.
+  refreshBefore(
+    setId: ReplaySetId,
+    patternTasks: readonly TaskId[] = [],
+  ): Promise<boolean> {
+    return this.refresh(setId, null, patternTasks);
   }
 
   /**
@@ -103,6 +112,7 @@ export class RefreshReplaySets implements PendingJobsPort {
   private async refresh(
     setId: ReplaySetId,
     due: RefreshCutoff | null,
+    patternTasks: readonly TaskId[] = [],
   ): Promise<boolean> {
     const seen = await this.sets.find(setId);
 
@@ -115,7 +125,23 @@ export class RefreshReplaySets implements PendingJobsPort {
       seen.station.stationId,
       REPLAY_SET_PICKED_FROM,
     );
-    const runs = [...seen.runs, ...recent.map((each) => each.runId)];
+    const patternRuns =
+      patternTasks.length === 0
+        ? []
+        : await this.trialableRuns.recentAt(
+            seen.workspaceId,
+            seen.station.stationId,
+            PATTERN_TASKS_PICKED_FROM,
+          );
+    const runs = [
+      ...seen.runs,
+      ...recent.map((each) => each.runId),
+      ...patternRuns
+        .filter((each) =>
+          patternTasks.some((task) => each.taskId?.equals(task) === true),
+        )
+        .map((each) => each.runId),
+    ];
     const references = await this.accepted.referencesOf(runs);
     const originals = {
       outcomes: await this.insights.originalOutcomes(runs),
@@ -140,9 +166,20 @@ export class RefreshReplaySets implements PendingJobsPort {
 
         const at = this.clock.now();
 
+        const changes = refreshOf(set, recent, originals, at, taskCaused);
+
         await this.sets.save(
           set.refresh(
-            refreshOf(set, recent, originals, at, taskCaused),
+            patternTasks.length === 0
+              ? changes
+              : withPatternTasks({
+                  set,
+                  changes,
+                  newestFirst: patternRuns,
+                  tasks: patternTasks,
+                  taskCaused,
+                  at,
+                }),
             at,
             await this.usage.of(set.id),
           ),

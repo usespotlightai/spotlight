@@ -25,6 +25,8 @@ import {
 } from '@replays/domain/lifecycles/search.lifecycle';
 import { frontierOf } from '@replays/domain/services/frontier';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
+import { patternHeldOutOf } from '@replays/domain/services/pattern-picks';
+import type { PatternDrop } from '@replays/domain/services/pattern-recurrence';
 import type { ReplayCharge } from '@replays/domain/services/replay-charge';
 import { rankedOf } from '@replays/domain/services/search-ranking';
 import type { SearchScores } from '@replays/domain/services/search-scores';
@@ -34,6 +36,10 @@ import { FailureCause } from '@replays/domain/value-objects/failure-cause.vo';
 import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import type { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import type {
+  PatternAim,
+  PatternReproduction,
+} from '@replays/domain/value-objects/pattern-aim.vo';
 import type { ReflectedTask } from '@replays/domain/value-objects/reflected-task.vo';
 import type { ReflectionResult } from '@replays/domain/value-objects/reflection-result';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -161,6 +167,7 @@ interface State {
   readonly agent: SearchAgent | null;
   readonly budget: SearchBudget;
   readonly objective: SearchObjective;
+  readonly aim: PatternAim | null;
   readonly split: HeldOutSplit;
   readonly calibrates: boolean;
   readonly seed: SearchSeed;
@@ -207,11 +214,24 @@ export class Search extends EventRecorder {
     trigger: SearchTrigger;
     requests: readonly SearchRequest[];
     asks?: readonly SearchAsk[];
+    aim?: PatternAim | null;
     at: Date;
     by: ChangeActor;
   }): Search {
     const { set, seed } = input;
     const asks = input.asks ?? [];
+    const aim = input.aim ?? null;
+
+    if ((input.objective === 'pattern') !== (aim !== null)) {
+      throw new InvalidSearchError(
+        'searches for fewer runs showing a pattern when, and only when, it aims at one',
+      );
+    }
+    if (aim !== null && (aim.reproduction !== null || asks.length === 0)) {
+      throw new InvalidSearchError(
+        'aims at a pattern only for an ask, before its seed is replayed',
+      );
+    }
 
     set.stillAtItsStation();
 
@@ -273,6 +293,7 @@ export class Search extends EventRecorder {
       agent: input.agent,
       budget: input.budget,
       objective: input.objective,
+      aim,
       split: input.split,
       calibrates: input.calibrates,
       seed: {
@@ -314,6 +335,12 @@ export class Search extends EventRecorder {
   }
 
   static rehydrate(state: State): Search {
+    if ((state.objective === 'pattern') !== (state.aim !== null)) {
+      throw new InconsistentStateError(
+        'search',
+        'searches for fewer runs showing a pattern when, and only when, it aims at one',
+      );
+    }
     if (state.iterations.some((each, place) => each.number !== place + 1)) {
       throw new InconsistentStateError(
         'search',
@@ -390,6 +417,39 @@ export class Search extends EventRecorder {
 
   get concurrency(): number {
     return this.state.budget.concurrency;
+  }
+
+  get aim(): PatternAim | null {
+    return this.state.aim;
+  }
+
+  // Its seed was replayed, and before anyone proposes, its replays must show whether they reproduce the pattern.
+  get awaitsReproduction(): boolean {
+    return (
+      this.state.stage.kind === 'seeding' &&
+      this.state.seed.replay.hasEnded &&
+      this.state.aim !== null &&
+      this.state.aim.reproduction === null
+    );
+  }
+
+  reproduced(
+    reproduction: PatternReproduction,
+    at: Date,
+    runIds: () => RunId,
+  ): Search {
+    const { aim } = this.state;
+
+    if (!this.awaitsReproduction || aim === null) {
+      return this;
+    }
+
+    const measured = aim.reproducedAs(reproduction);
+    const noted = this.with({ aim: measured });
+
+    return measured.failureKind === 'task-bound'
+      ? noted.searchingAt(at, runIds)
+      : noted.cutShort('not-replay-provable', at);
   }
 
   get split(): HeldOutSplit {
@@ -538,8 +598,10 @@ export class Search extends EventRecorder {
       : this.state.iterations.length + 1;
   }
 
+  // A search that aims at a pattern answers only its own ask.
   get takesRequests(): boolean {
     return (
+      this.state.aim === null &&
       isStillSearching(this.state.stage.kind) &&
       this.requestIteration <= this.state.budget.iterations &&
       this.requests.length < this.state.budget.perIteration &&
@@ -549,6 +611,7 @@ export class Search extends EventRecorder {
 
   get takesAsks(): boolean {
     return (
+      this.state.aim === null &&
       (this.state.stage.kind === 'seeding' ||
         this.state.stage.kind === 'searching') &&
       this.state.agent !== null &&
@@ -1201,12 +1264,11 @@ export class Search extends EventRecorder {
       ) {
         return noted.cutShort('replay-uncalibrated', at);
       }
-      if (end === 'finished') {
-        return noted.searchingAt(at, runIds);
-      }
-
-      if (end === 'ceiling-reached' && !judgedNone && noted.goesOnAfterSeed) {
-        return noted.searchingAt(at, runIds);
+      if (
+        end === 'finished' ||
+        (end === 'ceiling-reached' && !judgedNone && noted.goesOnAfterSeed)
+      ) {
+        return noted.awaitsReproduction ? noted : noted.searchingAt(at, runIds);
       }
 
       return end === 'ceiling-reached'
@@ -1295,10 +1357,12 @@ export class Search extends EventRecorder {
       : this;
   }
 
+  // drops: for a pattern search, how far each candidate's searched replays cut the pattern.
   heldOutFrom(
     scores: SearchScores,
     replayIds: () => ReplayId,
     at: Date,
+    drops: ReadonlyMap<string, PatternDrop> | null = null,
   ): Search {
     const { stage } = this.state;
 
@@ -1317,22 +1381,28 @@ export class Search extends EventRecorder {
     }
 
     const { objective } = this.state;
-    const chosen = rankedOf(
-      frontierOf([scores.seed, ...scores.candidates], objective).filter(
-        (each) =>
-          !each.seed &&
-          (objective === 'success' ||
-            cheaperThan(each.costPerRun, scores.seed.costPerRun)) &&
-          this.proposals.some(
-            (proposal) =>
-              proposal.candidateId.equals(each.candidateId) &&
-              proposal.replay.hasFinished,
-          ),
-      ),
-      objective,
-    ).slice(0, this.heldOutFunded);
+    const finished = (candidateId: CandidateId): boolean =>
+      this.proposals.some(
+        (proposal) =>
+          proposal.candidateId.equals(candidateId) &&
+          proposal.replay.hasFinished,
+      );
+    const chosen =
+      objective === 'pattern'
+        ? patternHeldOutOf(scores, drops ?? new Map(), finished)
+        : rankedOf(
+            frontierOf([scores.seed, ...scores.candidates], objective).filter(
+              (each) =>
+                !each.seed &&
+                (objective === 'success' ||
+                  cheaperThan(each.costPerRun, scores.seed.costPerRun)) &&
+                finished(each.candidateId),
+            ),
+            objective,
+          );
+    const funded = chosen.slice(0, this.heldOutFunded);
 
-    const heldOut = chosen.map((each) => ({
+    const heldOut = funded.map((each) => ({
       candidateId: each.candidateId,
       replay: SearchReplay.planned(replayIds()),
     }));

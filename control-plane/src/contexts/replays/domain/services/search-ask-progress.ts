@@ -1,5 +1,6 @@
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
 import {
@@ -10,7 +11,12 @@ import {
 
 // How a search ended without a config change for one candidate that a person or a context asked for.
 export type SearchEndWithoutChange =
-  | { readonly kind: 'stopped'; readonly reason: SearchCutShort }
+  | {
+      readonly kind: 'stopped';
+      readonly reason: SearchCutShort;
+      // The pattern the search aimed at, with what its seed's replays showed.
+      readonly aim: PatternAim | null;
+    }
   | {
       readonly kind: 'declined';
       readonly reason: SearchPickDecline;
@@ -52,7 +58,10 @@ const progressOf = (search: Search, name: string): SearchAskProgress => {
 
   if (pick === null) {
     return stopReason !== null && isCutShort(stopReason)
-      ? { state: 'ended', end: { kind: 'stopped', reason: stopReason } }
+      ? {
+          state: 'ended',
+          end: { kind: 'stopped', reason: stopReason, aim: search.aim },
+        }
       : { state: 'searching' };
   }
 

@@ -862,7 +862,7 @@ const searchFiling = (input: {
     progress: async (): Promise<SearchProgress> => {
       switch (input.progress) {
         case 'ended':
-          return { state: 'ended', reason: 'nothing better' };
+          return { state: 'ended', reason: 'nothing better', waitsFor: 'team' };
         case 'proposed':
           return { state: 'proposed', pullRequest: { state: 'open' } };
         case 'gone':

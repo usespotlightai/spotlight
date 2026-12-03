@@ -1,11 +1,19 @@
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
+import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import type { ReplaySpendChanged } from '@replays/domain/events/replay-spend-changed.event';
+import { PatternSignalsUnreadError } from '@replays/domain/exceptions/pattern-signals-unread.error';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import {
+  dropsPattern,
+  type PatternDrop,
+  reproductionOf,
+  type SignalledRun,
+} from '@replays/domain/services/pattern-recurrence';
 import { chargeOf } from '@replays/domain/services/replay-charge';
 import {
   improvedOnBestBefore,
@@ -34,12 +42,25 @@ export interface SearchRunEnded {
   readonly endedAt: Date;
 }
 
+interface PatternRead {
+  readonly seedRuns: readonly SignalledRun[] | null;
+  readonly drops: ReadonlyMap<string, PatternDrop> | null;
+}
+
+interface PatternWants {
+  readonly seed: boolean;
+  readonly drops: boolean;
+}
+
+const NO_PATTERN_READ: PatternRead = { seedRuns: null, drops: null };
+
 export class RecordSearchProgress {
   constructor(
     private readonly searches: SearchRepository,
     private readonly replays: ReplayRepository,
     private readonly healths: SetHealths,
     private readonly calibrations: ReplayCalibrations,
+    private readonly signalled: SignalledReplays,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -52,25 +73,34 @@ export class RecordSearchProgress {
       return Promise.resolve();
     }
 
-    return this.changing(searchId, async (search) => {
-      const replays = await this.replays.ofSearch(search.id);
-      const replay = replays.find((each) => each.id.equals(event.replayId));
-      const { minGain } = await this.healths.standardAt(search.station);
-      const outcomes = replays.map((each) => each.outcome());
+    return this.changing(
+      searchId,
+      async (search, read) => {
+        const replays = await this.replays.ofSearch(search.id);
+        const replay = replays.find((each) => each.id.equals(event.replayId));
+        const { minGain } = await this.healths.standardAt(search.station);
+        const outcomes = replays.map((each) => each.outcome());
 
-      return search.recordReplayEndState(
-        event.replayId,
-        event.state,
-        replay
-          ? chargeOf(replay)
-          : { spent: Money.none(search.budget.ceiling.currency), unpriced: 0 },
-        this.clock.now(),
-        this.runIds,
-        improvedOnBestBefore(search, event.replayId, outcomes, minGain),
-        seedJudgedNone(search, event.replayId, outcomes),
-        await this.seedUncalibrated(search, event.replayId, replays),
-      );
-    });
+        return search.recordReplayEndState(
+          event.replayId,
+          event.state,
+          replay
+            ? chargeOf(replay)
+            : {
+                spent: Money.none(search.budget.ceiling.currency),
+                unpriced: 0,
+              },
+          this.clock.now(),
+          this.runIds,
+          search.aim === null
+            ? improvedOnBestBefore(search, event.replayId, outcomes, minGain)
+            : this.cutPattern(search, event.replayId, read.drops),
+          seedJudgedNone(search, event.replayId, outcomes),
+          await this.seedUncalibrated(search, event.replayId, replays),
+        );
+      },
+      { seed: true, drops: true },
+    );
   }
 
   replaySpendChanged(event: ReplaySpendChanged): Promise<void> {
@@ -111,22 +141,26 @@ export class RecordSearchProgress {
   }
 
   reconcile(seen: Search, runs: readonly SeenRun[]): Promise<void> {
-    return this.changing(seen.id, async (fresh) => {
-      const replays = await this.replays.ofSearch(fresh.id);
-      const seed = replays.find((each) => fresh.seed.replay.is(each.id));
+    return this.changing(
+      seen.id,
+      async (fresh) => {
+        const replays = await this.replays.ofSearch(fresh.id);
+        const seed = replays.find((each) => fresh.seed.replay.is(each.id));
 
-      return reconciled(
-        fresh,
-        replays,
-        runs,
-        (await this.healths.standardAt(fresh.station)).minGain,
-        this.clock.now(),
-        this.runIds,
-        seed !== undefined &&
-          !seed.isDispatching &&
-          (await this.seedUncalibrated(fresh, seed.id, replays)),
-      );
-    });
+        return reconciled(
+          fresh,
+          replays,
+          runs,
+          (await this.healths.standardAt(fresh.station)).minGain,
+          this.clock.now(),
+          this.runIds,
+          seed !== undefined &&
+            !seed.isDispatching &&
+            (await this.seedUncalibrated(fresh, seed.id, replays)),
+        );
+      },
+      { seed: true, drops: false },
+    );
   }
 
   private seedUncalibrated(
@@ -141,10 +175,73 @@ export class RecordSearchProgress {
 
   private readonly runIds = (): RunId => RunId.of(this.ids.generate());
 
-  private changing(
+  // In a pattern search, a candidate improved when its searched replays cut the pattern against the seed's.
+  private cutPattern(
+    search: Search,
+    replayId: ReplayId,
+    drops: ReadonlyMap<string, PatternDrop> | null,
+  ): boolean {
+    const proposal = search.proposals.find((each) => each.replay.is(replayId));
+
+    if (!proposal) {
+      return false;
+    }
+    if (drops === null) {
+      throw new PatternSignalsUnreadError(search.id.value);
+    }
+
+    const drop = drops.get(proposal.candidateId.value);
+
+    return drop ? dropsPattern(drop) : false;
+  }
+
+  // Scored before the search is locked, so a slow signals read holds no lock: the seed's runs while the search may still wait for them, and how far each candidate cut the pattern.
+  private async patternReadOf(
     searchId: SearchId,
-    change: (search: Search) => Promise<Search>,
+    wants: PatternWants,
+  ): Promise<PatternRead> {
+    const seen = await this.searches.find(searchId);
+
+    if (!seen || seen.aim === null || (!wants.seed && !wants.drops)) {
+      return NO_PATTERN_READ;
+    }
+
+    const outcomes = (await this.replays.ofSearch(seen.id)).map((each) =>
+      each.outcome(),
+    );
+    const seed = outcomes.find((each) => seen.seed.replay.is(each.id)) ?? null;
+
+    return {
+      seedRuns:
+        wants.seed && seen.aim.reproduction === null
+          ? await this.signalled.of(seen, seed)
+          : null,
+      drops: wants.drops ? await this.signalled.dropsOf(seen, outcomes) : null,
+    };
+  }
+
+  // A search that aims at a pattern goes on only once its seed's replays reproduce it.
+  private reproducing(search: Search, read: PatternRead): Search {
+    const { aim } = search;
+
+    if (!search.awaitsReproduction || aim === null || read.seedRuns === null) {
+      return search;
+    }
+
+    return search.reproduced(
+      reproductionOf(aim, read.seedRuns),
+      this.clock.now(),
+      this.runIds,
+    );
+  }
+
+  private async changing(
+    searchId: SearchId,
+    change: (search: Search, read: PatternRead) => Promise<Search>,
+    wants: PatternWants = { seed: false, drops: false },
   ): Promise<void> {
+    const read = await this.patternReadOf(searchId, wants);
+
     return this.transaction.inTransaction(async () => {
       const search = await this.searches.locked(searchId);
 
@@ -152,7 +249,7 @@ export class RecordSearchProgress {
         return;
       }
 
-      const changed = await change(search);
+      const changed = this.reproducing(await change(search, read), read);
 
       if (changed !== search) {
         await this.searches.save(changed);

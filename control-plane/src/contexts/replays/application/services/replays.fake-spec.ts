@@ -54,6 +54,7 @@ import type {
   UnclaimedCancellation,
 } from '@replays/application/services/search-run-dispatch.service';
 import { SetUsage } from '@replays/application/services/set-usage.service';
+import { SignalledReplays } from '@replays/application/services/signalled-replays.service';
 import { StartSearchReplays } from '@replays/application/services/start-search-replays.service';
 import {
   type LiveConfig,
@@ -944,6 +945,28 @@ export const QUIET: LoggerPort = {
 };
 
 export const CLOCK: ClockPort = { now: () => NOW, sleep: async () => {} };
+
+// Scores the runs it was told showed the pattern as shown, the rest as clear, and none it was told left nothing to read.
+export const signalsShowing = (
+  shown: ReadonlySet<string> = new Set(),
+  unread: ReadonlySet<string> = new Set(),
+): SignalledReplays =>
+  new SignalledReplays(
+    {
+      scored: async (request) =>
+        new Map(
+          request.runs.map((each) => [
+            each.runId,
+            unread.has(each.runId)
+              ? 'unread'
+              : shown.has(each.runId)
+                ? 'shown'
+                : 'clear',
+          ]),
+        ),
+    },
+    QUIET,
+  );
 
 let id = 0;
 

@@ -5068,6 +5068,10 @@ export type PatternState = 'watching' | 'surfaced' | 'filed' | 'fixing' | 'resol
 export type PatternSearchEndResponseDto = {
   at: string;
   reason: string;
+  /**
+   * Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks.
+   */
+  waitsFor: 'team' | 'canary';
 };
 
 export type PatternSearchRefusalResponseDto = {
@@ -9789,7 +9793,7 @@ export type ReplayedSearchVerdictResponseDto = {
   /**
    * Why the search proposed no change; null unless declined
    */
-  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | 'needs-a-person' | null;
+  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | 'pattern-not-dropped' | 'success-regressed' | 'needs-a-person' | null;
   /**
    * The most tasks a candidate was compared with the live config on; null unless inconclusive
    */
@@ -9829,12 +9833,12 @@ export type ReplayedSearchResponseDto = {
   /**
    * What the search looks for, which decides whether this candidate is on its frontier
    */
-  objective: 'success' | 'cost';
+  objective: 'success' | 'cost' | 'pattern';
   startedAt: string;
   /**
    * Why the search stopped searching; null while it searches
    */
-  stopReason: 'iterations-spent' | 'ceiling-reached' | 'stalled' | 'turned-off' | 'station-gone' | 'seed-failed' | 'seed-unjudged' | 'replay-uncalibrated' | 'requested' | null;
+  stopReason: 'iterations-spent' | 'ceiling-reached' | 'stalled' | 'turned-off' | 'station-gone' | 'seed-failed' | 'seed-unjudged' | 'replay-uncalibrated' | 'not-replay-provable' | 'requested' | null;
   /**
    * How the search judged its candidates; null until it has
    */
@@ -10150,7 +10154,7 @@ export type RunningSearchResponseDto = {
    * What started it: a schedule, an alert, or a person’s request
    */
   trigger: 'schedule' | 'alert' | 'request';
-  objective: 'success' | 'cost';
+  objective: 'success' | 'cost' | 'pattern';
   startedAt: string;
   /**
    * How far all its replays got so far

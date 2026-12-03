@@ -183,7 +183,13 @@ const fixProofsOf = (row: Row): readonly PatternFixProof[] => {
 const stageOf = (row: Row): PatternStage => {
   const searchEnd =
     row.searchEndedAt !== null && nonEmpty(row.searchEndReason)
-      ? { at: row.searchEndedAt, reason: row.searchEndReason }
+      ? {
+          at: row.searchEndedAt,
+          reason: row.searchEndReason,
+          waitsFor: row.searchEndForCanary
+            ? ('canary' as const)
+            : ('team' as const),
+        }
       : null;
   const searchRefusal =
     row.searchRefusedAt !== null && nonEmpty(row.searchRefusalReason)

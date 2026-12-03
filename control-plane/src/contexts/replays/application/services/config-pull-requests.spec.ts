@@ -31,6 +31,7 @@ import {
   QUIET,
   STATION_VIEW,
   TRANSACTION,
+  signalsShowing,
 } from '@replays/application/services/replays.fake-spec';
 import { SearchFindings } from '@replays/application/services/search-findings.service';
 import { SearchSchedules } from '@replays/application/services/search-schedules.service';
@@ -244,6 +245,7 @@ const picking = () =>
       memory.replayRepository,
       memory.candidateRepository,
     ),
+    signalsShowing(),
     suppliers.lines,
     IDS,
     clock,
