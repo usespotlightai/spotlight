@@ -30,13 +30,14 @@ export const trayChoiceMachine = (
   switch (event.type) {
     case 'arrived': {
       const fresh = freshIn(choice, event.ids);
-      const left = [...choice.known].some((id) => !event.ids.includes(id));
+      const arrived = new Set(event.ids);
+      const left = [...choice.known].some((id) => !arrived.has(id));
 
       if (fresh === null && !left) {
         return choice;
       }
 
-      return { known: new Set(event.ids), at: fresh ?? choice.at };
+      return { known: arrived, at: fresh ?? choice.at };
     }
     case 'shown':
       return event.id === choice.at ? choice : { ...choice, at: event.id };
