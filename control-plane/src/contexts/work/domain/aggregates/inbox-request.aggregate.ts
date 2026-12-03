@@ -1,7 +1,6 @@
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import type { EventOf } from '@shared-kernel/domain/lifecycle';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -9,10 +8,6 @@ import { InboxRequestMarkedRead } from '@work/domain/events/inbox-request-marked
 import { InboxRequestOpened } from '@work/domain/events/inbox-request-opened.event';
 import { InboxRequestReopened } from '@work/domain/events/inbox-request-reopened.event';
 import { InboxRequestResolved } from '@work/domain/events/inbox-request-resolved.event';
-import {
-  INBOX_REQUEST_LIFECYCLE,
-  type InboxRequestStatus,
-} from '@work/domain/lifecycles/inbox-request.lifecycle';
 import type { ConversationStanding } from '@work/domain/services/conversation-audience';
 import { InboxRequestAsks } from '@work/domain/value-objects/inbox-request-asks.vo';
 import {
@@ -167,15 +162,8 @@ export class InboxRequest extends EventRecorder {
     );
   }
 
-  static statusOf(resolvedAt: Date | null): InboxRequestStatus {
-    return resolvedAt === null ? 'open' : 'resolved';
-  }
-
   static reopenable(resolvedAt: Date | null): boolean {
-    return INBOX_REQUEST_LIFECYCLE.can(
-      'reopen',
-      InboxRequest.statusOf(resolvedAt),
-    );
+    return resolvedAt !== null;
   }
 
   static assertActedOnBy(team: TeamStanding, unseen: () => Error): void {
@@ -183,10 +171,7 @@ export class InboxRequest extends EventRecorder {
   }
 
   static resolvableBy(team: TeamStanding, resolvedAt: Date | null): boolean {
-    return (
-      team.actsOnTasks &&
-      INBOX_REQUEST_LIFECYCLE.can('resolve', InboxRequest.statusOf(resolvedAt))
-    );
+    return team.actsOnTasks && resolvedAt === null;
   }
 
   static reopenableBy(team: TeamStanding, resolvedAt: Date | null): boolean {
@@ -253,17 +238,11 @@ export class InboxRequest extends EventRecorder {
     readonly readAt: Date | null;
     readonly resolvedAt: Date | null;
   }): boolean {
-    return (
-      seen.readAt === null && InboxRequest.statusOf(seen.resolvedAt) === 'open'
-    );
-  }
-
-  get status(): InboxRequestStatus {
-    return InboxRequest.statusOf(this.resolvedAt);
+    return seen.readAt === null && seen.resolvedAt === null;
   }
 
   get open(): boolean {
-    return this.status === 'open';
+    return this.resolvedAt === null;
   }
 
   unreadBy(viewer: UserId): boolean {
@@ -323,19 +302,17 @@ export class InboxRequest extends EventRecorder {
   }
 
   resolve(now: Date, byAPerson = false): InboxRequest {
-    if (!INBOX_REQUEST_LIFECYCLE.can('resolve', this.status)) {
+    if (!this.open) {
       return this;
     }
 
-    const resolved = this.moved('resolve', () =>
-      this.with(
-        { resolvedAt: now, resolvedByAPerson: byAPerson },
-        (event) =>
-          !(
-            event instanceof InboxRequestOpened ||
-            event instanceof InboxRequestReopened
-          ),
-      ),
+    const resolved = this.with(
+      { resolvedAt: now, resolvedByAPerson: byAPerson },
+      (event) =>
+        !(
+          event instanceof InboxRequestOpened ||
+          event instanceof InboxRequestReopened
+        ),
     );
 
     resolved.record(
@@ -346,31 +323,25 @@ export class InboxRequest extends EventRecorder {
   }
 
   reopen(now: Date): InboxRequest {
-    if (!INBOX_REQUEST_LIFECYCLE.can('reopen', this.status)) {
+    if (!InboxRequest.reopenable(this.resolvedAt)) {
       return this;
     }
 
-    const reopened = this.moved('reopen', () => {
-      const next = new InboxRequest(
-        this.id,
-        this.workspaceId,
-        this.taskId,
-        this.form,
-        this.about,
-        this.asks,
-        this.createdAt,
-        now,
-        [],
-        null,
-        false,
-        this.version,
-      );
-
-      next.inheritEvents(this);
-
-      return next;
-    });
-
+    const reopened = new InboxRequest(
+      this.id,
+      this.workspaceId,
+      this.taskId,
+      this.form,
+      this.about,
+      this.asks,
+      this.createdAt,
+      now,
+      [],
+      null,
+      false,
+      this.version,
+    );
+    reopened.inheritEvents(this);
     reopened.record(
       new InboxRequestReopened(
         reopened.id,
@@ -381,18 +352,6 @@ export class InboxRequest extends EventRecorder {
     );
 
     return reopened;
-  }
-
-  private moved(
-    event: EventOf<typeof INBOX_REQUEST_LIFECYCLE>,
-    build: () => InboxRequest,
-  ): InboxRequest {
-    const to = INBOX_REQUEST_LIFECYCLE.next(event, this.status);
-    const next = build();
-
-    INBOX_REQUEST_LIFECYCLE.arrived(event, to, next.status);
-
-    return next;
   }
 
   private with(

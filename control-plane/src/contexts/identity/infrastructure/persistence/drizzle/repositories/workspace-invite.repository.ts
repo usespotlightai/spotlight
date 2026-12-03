@@ -7,6 +7,7 @@ import { EmailAddress } from '@identity/domain/value-objects/email-address.vo';
 import { InviteId } from '@identity/domain/value-objects/invite-id.vo';
 import { InviteSpec } from '@identity/domain/value-objects/invite-spec.vo';
 import { WorkspaceRole } from '@identity/domain/value-objects/workspace-role.vo';
+import { inviteStageOf } from '@identity/infrastructure/persistence/drizzle/mappers/invite-stage.mapper';
 import {
   workspaceInvite,
   workspaceInviteTeam,
@@ -220,11 +221,7 @@ export class DrizzleWorkspaceInviteRepository implements WorkspaceInviteReposito
       invitedBy: nonEmpty(row.invitedById) ? UserId.of(row.invitedById) : null,
       invitedAt: row.invitedAt,
       expiresAt: row.expiresAt,
-      acceptedAt: row.acceptedAt,
-      acceptedBy: nonEmpty(row.acceptedById)
-        ? UserId.of(row.acceptedById)
-        : null,
-      revokedAt: row.revokedAt,
+      stage: inviteStageOf(row),
       version: row.version,
     });
   }

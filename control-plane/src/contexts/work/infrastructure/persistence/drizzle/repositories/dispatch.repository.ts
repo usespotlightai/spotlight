@@ -25,10 +25,10 @@ import { BriefedMemories } from '@work/domain/value-objects/briefed-memories.vo'
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { DispatchEnding } from '@work/domain/value-objects/dispatch-ending.vo';
-import { DispatchOrder } from '@work/domain/value-objects/dispatch-order.vo';
 import type { DispatchSubject } from '@work/domain/value-objects/dispatch-subject';
 import { StationConfig } from '@work/domain/value-objects/station-config.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
+import { dispatchStageOf } from '@work/infrastructure/persistence/drizzle/mappers/dispatch-stage.mapper';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import { and, eq } from 'drizzle-orm';
 
@@ -149,13 +149,6 @@ const toDispatch = (row: Row): Dispatch =>
     workspaceId: WorkspaceId.of(row.workspaceId),
     teamId: nonEmpty(row.teamId) ? TeamId.of(row.teamId) : null,
     subject: subjectOf(row),
-    order: row.order
-      ? DispatchOrder.of({
-          kind: DispatchOrder.kindFor(row.kind),
-          runId: RunId.of(row.id),
-          snapshot: row.order,
-        })
-      : null,
     briefedTask: row.briefedTask
       ? BriefedTask.rehydrate(row.briefedTask)
       : null,
@@ -165,8 +158,7 @@ const toDispatch = (row: Row): Dispatch =>
     repositories: row.repositories.map((each) => Repository.of(each)),
     toolsOnMarks: row.toolsOnMarks.map((each) => Tool.of(each)),
     orderedAt: row.orderedAt,
-    enqueued: row.enqueued,
-    refused: row.refused,
+    stage: dispatchStageOf(row),
     detachedAt: row.detachedAt,
     ending:
       row.endedAt && row.outcome

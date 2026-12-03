@@ -1,7 +1,7 @@
 import {
   USER_EMAIL_STATUSES,
   type UserEmailStatus,
-} from '@identity/domain/lifecycles/user-email.lifecycle';
+} from '@identity/domain/aggregates/user-email.aggregate';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class UserEmailResponseDto {

@@ -10,26 +10,34 @@ export const INVITE_STATUSES = [
 
 export type InviteStatus = (typeof INVITE_STATUSES)[number];
 
+const INVITE_STAGES = ['pending', 'accepted', 'revoked'] as const;
+
+export type InviteStageKind = (typeof INVITE_STAGES)[number];
+
 const NOT_PENDING_BECAUSE: Record<Exclude<InviteStatus, 'pending'>, string> = {
   accepted: 'has already been accepted',
   revoked: 'has been revoked',
   expired: 'has expired. Please request a new one',
 };
 
+export const inviteNotPending = (
+  status: Exclude<InviteStatus, 'pending'>,
+): InviteNotPendingError =>
+  new InviteNotPendingError(NOT_PENDING_BECAUSE[status]);
+
 export const WORKSPACE_INVITE_LIFECYCLE = lifecycle(
   {
     name: 'workspace invite',
-    states: INVITE_STATUSES,
+    states: INVITE_STAGES,
     initial: ['pending'],
     transitions: {
-      expire: { from: ['pending'], to: 'expired' },
-      resend: { from: ['pending', 'expired'], to: 'pending' },
+      resend: { from: ['pending'], to: 'pending' },
       accept: { from: ['pending'], to: 'accepted' },
-      revoke: { from: ['pending', 'expired', 'revoked'], to: 'revoked' },
+      revoke: { from: ['pending'], to: 'revoked' },
     },
   },
   ({ from }) =>
-    new InviteNotPendingError(
-      from === 'pending' ? 'is still pending' : NOT_PENDING_BECAUSE[from],
-    ),
+    from === 'pending'
+      ? new InviteNotPendingError('is still pending')
+      : inviteNotPending(from),
 );

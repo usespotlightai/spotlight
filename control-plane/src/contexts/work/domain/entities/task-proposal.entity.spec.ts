@@ -8,9 +8,9 @@ import { ProposalPosition } from '@work/domain/value-objects/proposal-position.v
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { describe, expect, it } from 'vitest';
 
-const stored = (state: 'open' | 'created', taskId: TaskId | null) =>
-  TaskProposal.rehydrate({
-    position: ProposalPosition.of(1),
+const opened = (position = 1) =>
+  TaskProposal.open({
+    position: ProposalPosition.of(position),
     placement: ProposalPlacement.of({
       lineId: LineId.of('line_1'),
       stationId: StationId.of('station_1'),
@@ -18,22 +18,11 @@ const stored = (state: 'open' | 'created', taskId: TaskId | null) =>
     title: TaskTitle.of('Back off exponentially'),
     description: null,
     base: null,
-    state,
-    taskId,
-    decidedAt: null,
   });
 
 describe('TaskProposal', () => {
-  it('names a task once, and only once, it has created it', () => {
-    expect(stored('created', TaskId.of('task_1')).taskId?.value).toBe('task_1');
-    expect(() => stored('created', null)).toThrow(InconsistentStateError);
-    expect(() => stored('open', TaskId.of('task_1'))).toThrow(
-      InconsistentStateError,
-    );
-  });
-
   it('names the proposal that replaced it, until it is restored', () => {
-    const replaced = stored('open', null).replace(
+    const replaced = opened().replace(
       ProposalPosition.of(4),
       new Date('2026-11-30T22:16:58.196Z'),
     );
@@ -44,30 +33,12 @@ describe('TaskProposal', () => {
   });
 
   it('is replaced only by a proposal that comes after it', () => {
-    expect(() =>
-      stored('open', null).replace(ProposalPosition.of(1), new Date()),
-    ).toThrow(InconsistentStateError);
-  });
-
-  it('names a proposal that replaced it only while it is replaced', () => {
-    const replacedBy = (state: 'open' | 'replaced') =>
-      TaskProposal.rehydrate({
-        position: ProposalPosition.of(1),
-        placement: ProposalPlacement.of({
-          lineId: LineId.of('line_1'),
-          stationId: StationId.of('station_1'),
-        }),
-        title: TaskTitle.of('Back off exponentially'),
-        description: null,
-        base: null,
-        state,
-        taskId: null,
-        decidedAt: null,
-        replacedBy: ProposalPosition.of(2),
-      });
-
-    expect(replacedBy('replaced').replacedBy).toEqual(ProposalPosition.of(2));
-    expect(() => replacedBy('open')).toThrow(InconsistentStateError);
+    expect(() => opened(2).replace(ProposalPosition.of(1), new Date())).toThrow(
+      new InconsistentStateError(
+        'task proposal',
+        'is replaced by a proposal that does not come after it',
+      ),
+    );
   });
 
   it('waits for each earlier proposal and task once, however often it is named', () => {
