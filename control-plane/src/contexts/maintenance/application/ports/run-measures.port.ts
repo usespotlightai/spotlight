@@ -1,10 +1,11 @@
+import type { RunContextReading } from '@maintenance/domain/services/pattern-signal';
 import type { SpentCost } from '@maintenance/domain/value-objects/run-trail';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 export const RUN_MEASURES = Symbol('MAINTENANCE_RUN_MEASURES');
 
 export interface RunMeasure {
-  readonly context: { readonly tokens: number; readonly window: number } | null;
+  readonly context: RunContextReading | null;
   readonly cost: SpentCost | null;
 }
 

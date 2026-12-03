@@ -15,7 +15,10 @@ import {
 } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { moneyOf } from '@maintenance/domain/services/usage-detectors/money';
 import { runEarlyReadsOf } from '@maintenance/domain/services/usage-detectors/rediscovery';
-import { runLoopsOf } from '@maintenance/domain/services/usage-detectors/retry-loop';
+import {
+  loopSubjectOf,
+  runLoopsOf,
+} from '@maintenance/domain/services/usage-detectors/retry-loop';
 import { runSetupOf } from '@maintenance/domain/services/usage-detectors/slow-setup';
 import { runWastedLookupsOf } from '@maintenance/domain/services/usage-detectors/wasted-order';
 import type { RunIdentity } from '@maintenance/domain/value-objects/digest-read';
@@ -186,73 +189,117 @@ export const patternSignalOf = (pattern: {
         'A judge marks the claim failed on the run',
       );
 
-// What one run left to score a signal on: its digested attempts, its last context reading and what it cost.
+// A run that overflowed its window counts as full, even before any reading.
+export interface RunContextReading {
+  readonly tokens: number | null;
+  readonly window: number | null;
+  readonly overflowed: boolean;
+}
+
+// What one run left to score a signal on: a digest of each recorded attempt, its last context reading and what it cost.
 export interface SignalRun {
   readonly run: RunIdentity;
   readonly digests: readonly RunDigest[];
-  readonly context: { readonly tokens: number; readonly window: number } | null;
+  readonly context: RunContextReading | null;
   readonly cost: SpentCost | null;
 }
 
-const digestedOf = (run: SignalRun): readonly RunDigest[] | null => {
-  const digested = run.digests.filter((each) => each.state === 'digested');
+const contextShows = (
+  context: RunContextReading | null,
+  share: number,
+): boolean | null => {
+  if (context?.overflowed === true) {
+    return true;
+  }
 
-  return digested.length === 0 ? null : digested;
+  if (
+    context === null ||
+    context.tokens === null ||
+    context.window === null ||
+    context.window <= 0
+  ) {
+    return null;
+  }
+
+  return context.tokens / context.window >= share;
 };
 
-const loopKeyOf = (loop: {
-  readonly tool: string;
-  readonly command: string | null;
-}): string => JSON.stringify([loop.tool, loop.command]);
+// From the attempts that could be read; a run with an attempt that could not is clear only when the others already show it.
+const fromJournal = (
+  run: SignalRun,
+  shows: (digests: readonly RunDigest[]) => boolean | null,
+): boolean | null => {
+  const digested = run.digests.filter((each) => each.state === 'digested');
+  const shown = digested.length === 0 ? null : shows(digested);
+
+  if (shown === true) {
+    return true;
+  }
+
+  return digested.length === run.digests.length ? shown : null;
+};
+
+const showsFromJournal = (
+  signal: Exclude<
+    PatternSignal,
+    { readonly mode: 'context-pressure' | 'cost-outlier' | 'judged-claim' }
+  >,
+  run: SignalRun,
+  digests: readonly RunDigest[],
+): boolean | null => {
+  switch (signal.mode) {
+    case 'failing-tool-call':
+      return runFailuresOf(run.run, digests).some(
+        (each) => toolFailureKeyOf(each) === signal.failure,
+      );
+    case 'retry-loop':
+      return runLoopsOf(run.run, digests).some(
+        (each) =>
+          loopSubjectOf(each) === signal.loop && each.longest >= signal.k,
+      );
+    case 'rediscovery': {
+      // As the detector, only a run that changed something counts.
+      const early = runEarlyReadsOf(digests);
+
+      return early?.changed === true
+        ? early.reads.some((each) =>
+            signal.reads.includes(earlyReadKeyOf(each)),
+          )
+        : null;
+    }
+    case 'wasted-order': {
+      const pairs = runWastedLookupsOf(digests);
+
+      return (
+        pairs && pairs.some((each) => wastedLookupKeyOf(each) === signal.pair)
+      );
+    }
+    case 'slow-setup': {
+      const setup = runSetupOf(digests);
+
+      return setup && setup.wallMs > 0
+        ? (setup.setupMs / setup.wallMs) * 100 >= signal.percent
+        : null;
+    }
+  }
+};
 
 /** Whether the run shows the pattern, or null when it left nothing to tell. A judged claim is never told from the journal. */
 export const showsSignal = (
   signal: PatternSignal,
   run: SignalRun,
 ): boolean | null => {
-  const digests = digestedOf(run);
-
   switch (signal.mode) {
     case 'failing-tool-call':
-      return (
-        digests &&
-        runFailuresOf(run.run, digests).some(
-          (each) => toolFailureKeyOf(each) === signal.failure,
-        )
-      );
     case 'retry-loop':
-      return (
-        digests &&
-        runLoopsOf(run.run, digests).some(
-          (each) => loopKeyOf(each) === signal.loop && each.longest >= signal.k,
-        )
+    case 'rediscovery':
+    case 'wasted-order':
+    case 'slow-setup':
+      return fromJournal(run, (digests) =>
+        showsFromJournal(signal, run, digests),
       );
-    case 'rediscovery': {
-      const early = digests && runEarlyReadsOf(digests);
-
-      return (
-        early &&
-        early.reads.some((each) => signal.reads.includes(earlyReadKeyOf(each)))
-      );
-    }
-    case 'wasted-order': {
-      const pairs = digests && runWastedLookupsOf(digests);
-
-      return (
-        pairs && pairs.some((each) => wastedLookupKeyOf(each) === signal.pair)
-      );
-    }
     case 'context-pressure':
-      return run.context && run.context.window > 0
-        ? run.context.tokens / run.context.window >= signal.share
-        : null;
-    case 'slow-setup': {
-      const setup = digests && runSetupOf(digests);
-
-      return setup && setup.wallMs > 0
-        ? (setup.setupMs / setup.wallMs) * 100 >= signal.percent
-        : null;
-    }
+      return contextShows(run.context, signal.share);
     case 'cost-outlier':
       return run.cost?.currency === signal.currency
         ? run.cost.amount >= signal.amount

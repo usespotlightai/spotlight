@@ -2,7 +2,6 @@ import type {
   RecordedAttempt,
   RunTrailRead,
 } from '@runs/application/contracts/run-journal.contract';
-import type { RunUsageFacts } from '@runs/application/ports/run-usage-reader.port';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -17,6 +16,14 @@ export interface RecordedTaskAttempt {
   readonly teamId: TeamId;
   readonly taskId: TaskId;
   readonly recordedAt: Date;
+}
+
+// What a run, a replay's too, used of its context window and what it cost; null where it was not measured.
+export interface RunMeasures {
+  readonly contextTokens: number | null;
+  readonly contextWindow: number | null;
+  readonly contextOverflowed: boolean;
+  readonly cost: { readonly amount: number; readonly currency: string } | null;
 }
 
 export interface TaskAttemptsPage {
@@ -35,10 +42,9 @@ export interface TaskRunTrailsPort {
 
   recordedAttemptsOf(runIds: readonly RunId[]): Promise<RecordedAttempt[]>;
 
-  // What any run, a replay's too, used and cost.
-  usagesOf(
+  measuresOf(
     runIds: readonly RunId[],
-  ): Promise<ReadonlyMap<string, RunUsageFacts>>;
+  ): Promise<ReadonlyMap<string, RunMeasures>>;
 
   recordedTaskAttemptsSince(
     since: Date,

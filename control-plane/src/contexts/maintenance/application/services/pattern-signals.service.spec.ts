@@ -81,6 +81,10 @@ const setup = (input: {
     trailOf: async (runId: RunId, attempt: number) => {
       read.push(`${runId.value}:${attempt}`);
 
+      if (runId.value === 'broken') {
+        throw new Error('journal could not be built');
+      }
+
       return input.trails[runId.value] ?? { kind: 'missing' };
     },
   });
@@ -139,16 +143,19 @@ describe('scoring runs on a pattern signal', () => {
     expect(read).toEqual(['hit:1', 'hit:2', 'clean:1']);
   });
 
-  it('leaves a run whose journal is missing unscored', async () => {
-    const { signals } = setup({ attempts: { gone: [1] }, trails: {} });
+  it('leaves a run whose journal is missing or cannot be read unscored, and scores the others', async () => {
+    const { signals } = setup({
+      attempts: { gone: [1], broken: [1], clean: [1] },
+      trails: { clean: { kind: 'read', trail: trailCalling('Bash', false) } },
+    });
 
-    expect(
-      (
-        await scoredOf(signals, { mode: 'failing-tool-call', failure: 'f' }, [
-          'gone',
-        ])
-      ).get('gone'),
-    ).toBeNull();
+    const scored = await scoredOf(
+      signals,
+      { mode: 'failing-tool-call', failure: 'f' },
+      ['gone', 'broken', 'clean'],
+    );
+
+    expect([...scored.values()]).toEqual([null, null, false]);
   });
 
   it('scores context and cost from what the run measured, without reading its journal', async () => {
@@ -156,8 +163,14 @@ describe('scoring runs on a pattern signal', () => {
       attempts: {},
       trails: {},
       measures: {
-        full: { context: { tokens: 150_000, window: 200_000 }, cost: null },
-        light: { context: { tokens: 20_000, window: 200_000 }, cost: null },
+        full: {
+          context: { tokens: 150_000, window: 200_000, overflowed: false },
+          cost: null,
+        },
+        light: {
+          context: { tokens: 20_000, window: 200_000, overflowed: false },
+          cost: null,
+        },
       },
     });
 

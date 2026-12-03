@@ -5,7 +5,10 @@ import type {
 import type { RunTrailsPort } from '@maintenance/application/ports/run-trails.port';
 import type { RunDigest } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { showsSignal } from '@maintenance/domain/services/pattern-signal';
-import { runDigestOf } from '@maintenance/domain/services/run-digests';
+import {
+  runDigestOf,
+  undigestibleDigestOf,
+} from '@maintenance/domain/services/run-digests';
 import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import type { PatternSignal } from '@maintenance/domain/value-objects/failure-mode';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -64,6 +67,7 @@ export class PatternSignals {
       scored.set(
         each.runId.value,
         showsSignal(read.signal, {
+          // Only the detectors' grouping reads when a run began.
           run: { ...each, beganAt: this.clock.now() },
           digests,
           context: measure.context,
@@ -83,29 +87,32 @@ export class PatternSignals {
     const digests: RunDigest[] = [];
 
     for (const attempt of attempts) {
-      const trail = await this.trails.trailOf(run.runId, attempt);
       const now = this.clock.now();
+      const recorded = {
+        runId: run.runId,
+        attempt,
+        workspaceId: read.workspaceId,
+        teamId: read.teamId,
+        taskId: run.taskId,
+        recordedAt: now,
+      };
+      const digesting = { digestedAt: now, shape: DIGEST_SHAPE };
 
       try {
+        const trail = await this.trails.trailOf(run.runId, attempt);
+
         digests.push(
           runDigestOf(
-            {
-              runId: run.runId,
-              attempt,
-              workspaceId: read.workspaceId,
-              teamId: read.teamId,
-              taskId: run.taskId,
-              recordedAt: now,
-              trail: trail.kind === 'read' ? trail.trail : null,
-            },
-            { digestedAt: now, shape: DIGEST_SHAPE },
+            { ...recorded, trail: trail.kind === 'read' ? trail.trail : null },
+            digesting,
           ),
         );
       } catch (error) {
         this.logger.warn(
           { err: error, runId: run.runId.value, attempt },
-          'Spotlight cannot read this run attempt for a pattern signal, so the attempt is left unscored.',
+          'Spotlight cannot read this run attempt for a pattern signal, so the run is scored without it.',
         );
+        digests.push(undigestibleDigestOf(recorded, digesting));
       }
     }
 

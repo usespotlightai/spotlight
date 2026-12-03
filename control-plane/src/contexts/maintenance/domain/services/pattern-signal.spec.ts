@@ -307,13 +307,17 @@ describe('the per-run signal of a pattern', () => {
     expect(
       showsSignal(
         { mode: 'context-pressure', share: 0.6 },
-        run({ context: { tokens: 130_000, window: 200_000 } }),
+        run({
+          context: { tokens: 130_000, window: 200_000, overflowed: false },
+        }),
       ),
     ).toBe(true);
     expect(
       showsSignal(
         { mode: 'context-pressure', share: 0.6 },
-        run({ context: { tokens: 100_000, window: 200_000 } }),
+        run({
+          context: { tokens: 100_000, window: 200_000, overflowed: false },
+        }),
       ),
     ).toBe(false);
     expect(
@@ -354,6 +358,54 @@ describe('the per-run signal of a pattern', () => {
       ),
     ).toBeNull();
     expect(showsSignal({ mode: 'judged-claim', claim: 'c' }, run())).toBeNull();
+  });
+
+  it('calls a run with an attempt it cannot read clear only when no attempt shows the pattern', () => {
+    const signal: PatternSignal = {
+      mode: 'failing-tool-call',
+      failure: FAILURE,
+    };
+    const unreadable = digest(
+      { state: 'unreadable', earlyReads: null, wastedLookups: null },
+      2,
+    );
+
+    expect(
+      showsSignal(signal, run({ digests: [digest(), unreadable] })),
+    ).toBeNull();
+    expect(
+      showsSignal(
+        signal,
+        run({ digests: [digest({ failures: [bashFailure] }), unreadable] }),
+      ),
+    ).toBe(true);
+  });
+
+  it('counts an overflowed run as full, and a run that changed nothing as no rediscovery evidence', () => {
+    expect(
+      showsSignal(
+        { mode: 'context-pressure', share: 0.6 },
+        run({ context: { tokens: null, window: null, overflowed: true } }),
+      ),
+    ).toBe(true);
+    expect(
+      showsSignal(
+        { mode: 'rediscovery', reads: [README] },
+        run({
+          digests: [
+            digest({
+              earlyReads: {
+                reads: [],
+                droppedReads: 0,
+                changed: false,
+                calls: 0,
+                cost: null,
+              },
+            }),
+          ],
+        }),
+      ),
+    ).toBeNull();
   });
 
   it('travels as a code that reads back as the same signal, and refuses any other text', () => {

@@ -64,7 +64,11 @@ const teamId = `team_${randomUUID()}`;
 
 const ran = async (
   events: readonly HarnessEvent[],
-  context: { readonly tokens: number; readonly window: number } | null = null,
+  context: {
+    readonly tokens: number | null;
+    readonly window: number | null;
+    readonly overflowed?: boolean;
+  } | null = null,
 ): Promise<string> => {
   const runId = `run_${randomUUID()}`;
   const beganAt = new Date();
@@ -102,7 +106,11 @@ const ran = async (
       attempt: 1,
       steps: events.length,
       ...(context
-        ? { contextTokens: context.tokens, contextWindow: context.window }
+        ? {
+            contextTokens: context.tokens,
+            contextWindow: context.window,
+            contextOverflowed: context.overflowed ?? false,
+          }
         : {}),
     }),
   );
@@ -162,17 +170,25 @@ describe('pattern signals read by the replays', () => {
     expect([...scored.values()]).toEqual(['shown', 'clear', 'unread']);
   });
 
-  it('scores context pressure from what the run measured', async () => {
+  it('scores context pressure from what the run measured, counting an overflowed run as full', async () => {
     const full = await ran([], { tokens: 150_000, window: 200_000 });
     const light = await ran([], { tokens: 20_000, window: 200_000 });
+    const overflowed = await ran([], {
+      tokens: 20_000,
+      window: 200_000,
+      overflowed: true,
+    });
 
     const scored = await app.get<PatternSignalsPort>(PATTERN_SIGNALS).scored({
       workspaceId,
       teamId,
       code: signalCodeOf({ mode: 'context-pressure', share: 0.6 }),
-      runs: [full, light].map((runId) => ({ runId, taskId: `task_${runId}` })),
+      runs: [full, light, overflowed].map((runId) => ({
+        runId,
+        taskId: `task_${runId}`,
+      })),
     });
 
-    expect([...scored.values()]).toEqual(['shown', 'clear']);
+    expect([...scored.values()]).toEqual(['shown', 'clear', 'shown']);
   });
 });
