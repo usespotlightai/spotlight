@@ -20,14 +20,24 @@ const TASK = TaskId.of('task-1');
 
 const holding = (
   stacks: readonly ChangeStack[],
-  over: { working?: boolean; task?: boolean; conflict?: boolean } = {},
+  over: {
+    working?: boolean;
+    task?: boolean;
+    conflicts?: number;
+    reloaded?: null;
+  } = {},
 ) => {
   const wanted: string[] = [];
+  let conflicts = over.conflicts ?? 0;
   const repository = partial<ChangeStackRepository>({
     ofTask: async () => stacks,
-    find: async (id) => stacks.find((each) => each.id.equals(id)) ?? null,
+    find: async (id) =>
+      over.reloaded === null
+        ? null
+        : (stacks.find((each) => each.id.equals(id)) ?? null),
     save: async (stack) => {
-      if (over.conflict) {
+      if (conflicts > 0) {
+        conflicts -= 1;
         throw new ChangeStackVersionConflictError(stack.id.value);
       }
       expect(stack.hasPendingJob).toBe(true);
@@ -85,10 +95,14 @@ describe('HeldStacks', () => {
     expect(wanted).toEqual(['second']);
   });
 
-  it('leaves a stack that changed meanwhile to whoever changed it', async () => {
-    const { held, wanted } = holding([latest], { conflict: true });
+  it('wants a stack again after a conflict when it is still held, and leaves one released meanwhile', async () => {
+    const stillHeld = holding([latest], { conflicts: 1 });
+    const released = holding([latest], { conflicts: 1, reloaded: null });
 
-    await expect(held.settled(TASK)).resolves.toBeUndefined();
-    expect(wanted).toEqual([]);
+    await stillHeld.held.settled(TASK);
+    await released.held.settled(TASK);
+
+    expect(stillHeld.wanted).toEqual(['second']);
+    expect(released.wanted).toEqual([]);
   });
 });

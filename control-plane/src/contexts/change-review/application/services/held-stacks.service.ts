@@ -63,6 +63,12 @@ export class HeldStacks {
         if (!(error instanceof ChangeStackVersionConflictError)) {
           throw error;
         }
+
+        const reloaded = await this.stacks.find(stack.id);
+
+        if (reloaded?.held) {
+          await this.stacks.save(reloaded.want());
+        }
       }
     }
   }
