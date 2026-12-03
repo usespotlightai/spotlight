@@ -808,3 +808,129 @@ describe('ProposeTaskToolUse on a task', () => {
     expect(answer).toMatchObject({ number: 1 });
   });
 });
+
+describe('TaskRunProposer.proposeRest (R8-11)', () => {
+  const RUN = RunId.of('run_7');
+  const PR = 'https://github.com/acme/widgets/pull/188';
+  const task = Task.add({
+    line: LINE,
+    at: StationId.of('station_3'),
+    title: TaskTitle.of('Show times in the EU zones'),
+    rank: TaskRank.between(null, null),
+    now: NOW,
+    newId: () => 'task_tz',
+  }).assignRun(RUN, LINE);
+  const context: TaskToolContext = {
+    kind: 'task',
+    runId: RUN,
+    workspaceId: WorkspaceId.of('ws_1'),
+    taskId: task.id,
+    stationId: StationId.of('station_3'),
+    requester: null,
+  };
+
+  const proposer = (stored: TaskProposalSet | null = null) => {
+    const save = vi.fn(async (_saved: TaskProposalSet) => undefined);
+    const tasks = partial<TaskRepository>({
+      find: async () => task,
+      blockersAmong: async () => [task],
+    });
+
+    return {
+      save,
+      proposer: new TaskRunProposer(
+        partial<TaskProposalSetRepository>({ find: async () => stored, save }),
+        LINES,
+        tasks,
+        new AttachmentCopies(partial<AttachmentStorePort>({})),
+        { generate: () => 'copy_1' },
+        partial<ClockPort>({ now: () => NOW }),
+      ),
+    };
+  };
+
+  it('proposes the rest at the station of the run, blocked by the task, naming the pull request', async () => {
+    const { proposer: rests, save } = proposer();
+
+    await expect(
+      rests.proposeRest(context, {
+        title: TaskTitle.of('CLI: --tz and TIDEPOOL_TZ'),
+        pullRequest: PR,
+      }),
+    ).resolves.toBe(1);
+
+    const entry = firstOf(save.mock.calls)?.[0].entryOf(1);
+    expect(entry?.runId).toEqual(RUN);
+    expect(entry?.proposal.title.value).toBe('CLI: --tz and TIDEPOOL_TZ');
+    expect(entry?.proposal.placement.stationId.value).toBe('station_3');
+    expect(entry?.proposal.blockedByTasks).toEqual([task.id]);
+    expect(entry?.proposal.description?.value).toBe(
+      `The rest of “Show times in the EU zones”, which ${PR} did only part of.`,
+    );
+  });
+
+  it('proposes the same rest once, however often the pull request is changed', async () => {
+    const first = proposer();
+    await first.proposer.proposeRest(context, {
+      title: TaskTitle.of('CLI: --tz'),
+      pullRequest: PR,
+    });
+    const stored = firstOf(first.save.mock.calls)?.[0] ?? null;
+    const again = proposer(stored);
+
+    await expect(
+      again.proposer.proposeRest(context, {
+        title: TaskTitle.of('CLI: --tz'),
+        pullRequest: PR,
+      }),
+    ).resolves.toBe(1);
+    expect(again.save).not.toHaveBeenCalled();
+  });
+
+  it('proposes nothing again for a rest a person already dismissed', async () => {
+    const first = proposer();
+    await first.proposer.proposeRest(context, {
+      title: TaskTitle.of('CLI: --tz'),
+      pullRequest: PR,
+    });
+    const dismissed =
+      firstOf(first.save.mock.calls)?.[0].dismiss(1, NOW) ?? null;
+    const again = proposer(dismissed);
+
+    await expect(
+      again.proposer.proposeRest(context, {
+        title: TaskTitle.of('CLI: --tz'),
+        pullRequest: PR,
+      }),
+    ).resolves.toBe(1);
+    expect(again.save).not.toHaveBeenCalled();
+  });
+
+  it('answers a run that no longer works the task with a refusal, even for a rest already proposed', async () => {
+    const first = proposer();
+    await first.proposer.proposeRest(context, {
+      title: TaskTitle.of('CLI: --tz'),
+      pullRequest: PR,
+    });
+    const stale = proposer(firstOf(first.save.mock.calls)?.[0] ?? null);
+
+    await expect(
+      stale.proposer.proposeRest(
+        { ...context, runId: RunId.of('run_old') },
+        { title: TaskTitle.of('CLI: --tz'), pullRequest: PR },
+      ),
+    ).rejects.toThrow(InvalidTaskProposalError);
+  });
+
+  it('proposes nothing for a run that no longer works the task', async () => {
+    const { proposer: rests, save } = proposer();
+
+    await expect(
+      rests.proposeRest(
+        { ...context, runId: RunId.of('run_old') },
+        { title: TaskTitle.of('CLI: --tz'), pullRequest: PR },
+      ),
+    ).rejects.toThrow(InvalidTaskProposalError);
+    expect(save).not.toHaveBeenCalled();
+  });
+});

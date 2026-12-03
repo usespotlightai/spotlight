@@ -6,6 +6,9 @@ import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-re
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
+/** What a check ran on: GitHub's merge of a pull request into its base, or the pushed commit alone. */
+export type TestedCommit = 'merge' | 'head';
+
 export interface FailedCheckDto {
   readonly name: string;
   readonly conclusion: string;
@@ -13,6 +16,10 @@ export interface FailedCheckDto {
   readonly step: string | null;
   readonly summary: string | null;
   readonly log: string | null;
+  // The failed tests its log names, and the lines that say why they failed.
+  readonly tests: readonly string[];
+  readonly failures: readonly string[];
+  readonly tested: TestedCommit | null;
 }
 
 interface CheckRunDto {
@@ -33,6 +40,15 @@ export interface HeadChecksDto extends HeadStateDto {
   readonly failed: readonly FailedCheckDto[];
 }
 
+/** A check run that Spotlight itself posts on a commit, complete with its verdict. */
+export interface PublishedCheckRunDto {
+  readonly name: string;
+  readonly head: string;
+  readonly conclusion: 'success' | 'failure' | 'neutral';
+  readonly title: string;
+  readonly summary: string;
+}
+
 export const CHECK_RUNS = Symbol('CHECK_RUNS');
 
 export interface CheckRunsPort {
@@ -47,9 +63,23 @@ export interface CheckRunsPort {
     pullRequest: PullRequestUrl,
   ): Promise<HeadStateDto>;
 
+  /** The state of the checks on the latest commit of a branch, as of the base of a pull request. */
+  branchState(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+  ): Promise<HeadStateDto>;
+
   failedInSuite(
     workspaceId: WorkspaceId,
     repository: Repository,
     suite: number,
   ): Promise<readonly FailedCheckDto[]>;
+
+  // Posts the check run on a commit of the pull request, as the GitHub App, which needs the repository permission Checks: read and write. A later run of the same name on the same commit replaces it on GitHub.
+  publish(
+    workspaceId: WorkspaceId,
+    pullRequest: PullRequestUrl,
+    check: PublishedCheckRunDto,
+  ): Promise<void>;
 }

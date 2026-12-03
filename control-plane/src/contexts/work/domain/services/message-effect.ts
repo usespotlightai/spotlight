@@ -15,6 +15,7 @@ export const MESSAGE_OUTCOMES = [
   'waits-for-chat',
   'message',
   'awaits-another',
+  'awaits-decision',
   'moved-on',
   'not-acting',
   'not-on-team',
@@ -64,6 +65,24 @@ export const MessageEffect = {
       currentRun: run.current,
       atTaskStation: run.stationId?.equals(taskStationId) ?? false,
     };
+  },
+
+  /** A message to the task answers the question its run waits on, as a message to that run does. */
+  toTask(task: Pick<MessagedTask, 'running' | 'pending'>): MessageAddress {
+    return task.running &&
+      task.pending !== null &&
+      ConversationAudience.answeredByMessage(task.pending.ask)
+      ? { toRun: true, currentRun: true, atTaskStation: true }
+      : TO_THE_TASK;
+  },
+
+  /** Its run waits on a decision, as on an approval, which a message cannot give. */
+  awaitsDecision(task: Pick<MessagedTask, 'running' | 'pending'>): boolean {
+    return (
+      task.running &&
+      task.pending !== null &&
+      !ConversationAudience.answeredByMessage(task.pending.ask)
+    );
   },
 
   stationOn(line: LineMap | null, stationId: StationId): StationFacts {
@@ -129,6 +148,10 @@ export const MessageEffect = {
 
     if (hold !== null) {
       return HoldRights.drives(hold, viewer) ? 'drives' : 'waits-for-chat';
+    }
+
+    if (!to.toRun && MessageEffect.awaitsDecision(task)) {
+      return 'awaits-decision';
     }
 
     if (MessageEffect.holds(task, to)) {

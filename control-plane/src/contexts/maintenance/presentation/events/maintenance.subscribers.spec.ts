@@ -1,6 +1,7 @@
 import type { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
 import type { DigestRuns } from '@maintenance/application/services/digest-runs.service';
 import type { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
+import type { FixProofs } from '@maintenance/application/services/fix-proofs.service';
 import type { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import type { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
@@ -28,6 +29,7 @@ const COMMENT: ReviewCommentReceivedIntegrationEvent = {
   byBot: false,
   outside: false,
   writtenAt: '2026-11-20T10:00:00.000Z',
+  commitId: 'abc1234',
 };
 
 const recordingComments = () => {
@@ -39,6 +41,7 @@ const recordingComments = () => {
     partial<PatternReactions>({}),
     partial<EraseMaintenance>({}),
     partial<DigestRuns>({}),
+    partial<FixProofs>({}),
   ).find(
     (each) => each.name === 'maintenance.record-correction-from-review-comment',
   );
@@ -84,6 +87,7 @@ const REVIEW: ReviewSubmittedIntegrationEvent = {
   byBot: false,
   outside: false,
   submittedAt: '2026-11-20T10:00:00.000Z',
+  commitId: 'abc1234',
 };
 
 const recordingReviews = () => {
@@ -95,6 +99,7 @@ const recordingReviews = () => {
     partial<PatternReactions>({}),
     partial<EraseMaintenance>({}),
     partial<DigestRuns>({}),
+    partial<FixProofs>({}),
   ).find((each) => each.name === 'maintenance.record-correction-from-review');
 
   if (!subscriber) {
@@ -115,9 +120,26 @@ describe('maintenance recording submitted reviews', () => {
         repository: 'acme/api',
         reviewId: 900,
         body: REVIEW.body,
+        approves: false,
         outside: false,
         at: new Date('2026-11-20T10:00:00.000Z'),
       }),
+    );
+  });
+
+  it('says when the review approves the change', async () => {
+    const { subscriber, reviewed } = recordingReviews();
+
+    const approval: ReviewSubmittedIntegrationEvent = {
+      ...REVIEW,
+      state: 'approved',
+      body: 'Looks good.',
+    };
+
+    await subscriber.handle(approval, anOutboxRecord());
+
+    expect(reviewed).toHaveBeenCalledWith(
+      expect.objectContaining({ approves: true }),
     );
   });
 
@@ -155,6 +177,7 @@ const erasingLines = () => {
     partial<PatternReactions>({}),
     partial<EraseMaintenance>({ lineDeleted }),
     partial<DigestRuns>({}),
+    partial<FixProofs>({}),
   ).find(
     (each) => each.name === 'maintenance.erase-maintenance-of-deleted-line',
   );
@@ -214,6 +237,7 @@ describe('maintenance digesting runs', () => {
       partial<PatternReactions>({}),
       partial<EraseMaintenance>({}),
       partial<DigestRuns>({ usageRecorded }),
+      partial<FixProofs>({}),
     ).find((each) => each.name === 'maintenance.digest-run-of-recorded-usage');
 
     if (!subscriber) {

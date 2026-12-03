@@ -23,7 +23,17 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, count, eq, gte, inArray, lt } from 'drizzle-orm';
+import {
+  and,
+  count,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  lt,
+  ne,
+  or,
+} from 'drizzle-orm';
 
 type Row = typeof correction.$inferSelect;
 
@@ -87,6 +97,7 @@ const toCorrection = (row: Row): Correction =>
             after: row.after,
           })
         : null,
+    reviewedHead: row.reviewedHead,
     notePosition: row.notePosition,
     author: nonEmpty(row.authorId) ? UserId.of(row.authorId) : null,
     at: row.at,
@@ -114,6 +125,7 @@ const columnsOf = (each: Correction) => {
     pairRepository: each.pair?.repository.value ?? null,
     before: each.pair?.before ?? null,
     after: each.pair?.after ?? null,
+    reviewedHead: each.reviewedHead,
     notePosition: each.notePosition,
     authorId: each.author?.value ?? null,
     at: each.at,
@@ -151,6 +163,21 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
         inArray(
           correction.taskId,
           taskIds.map((each) => each.value),
+        ),
+      )
+      .orderBy(correction.at);
+
+    return rows.map(toCorrection);
+  }
+
+  async awaitingAgentPush(taskId: TaskId): Promise<Correction[]> {
+    const rows = await this.context.db
+      .select()
+      .from(correction)
+      .where(
+        and(
+          eq(correction.taskId, taskId.value),
+          isNotNull(correction.reviewedHead),
         ),
       )
       .orderBy(correction.at);
@@ -203,6 +230,11 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
           eq(correction.stationId, stationId),
           gte(correction.at, from),
           lt(correction.at, to),
+          // As Correction.faultsItsRun: a message counts once it names a pattern.
+          or(
+            ne(correction.source, 'message'),
+            eq(correction.verdict, 'pattern'),
+          ),
         ),
       );
 

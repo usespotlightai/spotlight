@@ -1,3 +1,7 @@
+import type {
+  MergedPullRequest,
+  MergedTask,
+} from '@maintenance/domain/services/addressed-corrections';
 import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -20,6 +24,13 @@ export interface CorrectedTask {
     readonly merged: boolean;
     readonly closed: boolean;
   }[];
+}
+
+// A task at the completed station of its line: when it was opened and completed, and its pull requests.
+export interface CompletedTask {
+  readonly openedAt: Date;
+  readonly completedAt: Date;
+  readonly pullRequests: CorrectedTask['pullRequests'];
 }
 
 export interface PersonNote {
@@ -56,6 +67,9 @@ export interface FiledMaintenanceTask {
 export interface WorkPort {
   task(taskId: TaskId): Promise<CorrectedTask | null>;
 
+  // Null when the task is not completed, or is gone.
+  completedTask(taskId: TaskId): Promise<CompletedTask | null>;
+
   taskWithPullRequest(
     workspaceId: WorkspaceId,
     pullRequest: string,
@@ -84,4 +98,12 @@ export interface WorkPort {
   note(taskId: TaskId, text: string): Promise<void>;
 
   taskNames(taskIds: readonly TaskId[]): Promise<ReadonlyMap<string, string>>;
+
+  mergedPullRequests(taskIds: readonly TaskId[]): Promise<MergedPullRequest[]>;
+
+  // The tasks with a run at one of these stations that merged a pull request after `since`, each once, at its first such merge.
+  tasksMergedAt(
+    stationIds: readonly StationId[],
+    since: Date,
+  ): Promise<MergedTask[]>;
 }

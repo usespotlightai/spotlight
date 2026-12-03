@@ -16,6 +16,7 @@ const ONCE_MORE = Retry.backoff({
 export const JUDGING_FAILURE_CODES = [
   'no-evidence',
   'no-reference',
+  'unlike-pair',
   'request-failed',
   'insufficient-credits',
   'unreadable',
@@ -30,6 +31,7 @@ export type JudgingFailureCode = (typeof JUDGING_FAILURE_CODES)[number];
 const JUDGING_FAILURES: Readonly<Record<JudgingFailureCode, Retry>> = {
   'no-evidence': Retry.never(),
   'no-reference': Retry.never(),
+  'unlike-pair': Retry.never(),
   'request-failed': AGAIN,
   'insufficient-credits': Retry.never(),
   unreadable: ONCE_MORE,

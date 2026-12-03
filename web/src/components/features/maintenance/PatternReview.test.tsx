@@ -9,7 +9,12 @@ import type {
   PatternFromUsageResponseDto,
   UsageWaitingFor,
 } from '@/lib/api';
-import type { Correction, Pattern, PatternDetail } from '@/lib/maintenance';
+import type {
+  AddressedCorrections,
+  Correction,
+  Pattern,
+  PatternDetail,
+} from '@/lib/maintenance';
 
 const found = {
   data: undefined as PatternDetail | undefined,
@@ -24,6 +29,7 @@ const draft = {
     title: 'Stop a repeated correction: Agents read optional settings',
     description: 'People corrected the agents on this line 3 times.',
     stationId: 'station_build',
+    addressed: null as AddressedCorrections | null,
     stations: [
       { id: 'station_spec', name: 'Spec' },
       { id: 'station_build', name: 'Implementation' },
@@ -78,12 +84,14 @@ const pattern = (
   searchEnd: null,
   configFix: null,
   fixRevert: null,
+  fixProofs: [],
   dismissedUntil: null,
   route: null,
   filesTo: FILES_TO[over.type ?? 'codebase'],
   threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
   fix: null,
+  addressed: null,
   ...over,
 });
 
@@ -111,6 +119,7 @@ const usage = (
   searchEnd: null,
   configFix: null,
   fixRevert: null,
+  fixProofs: [],
   dismissedUntil: null,
   route: null,
   filesTo: 'search',
@@ -173,9 +182,24 @@ const showing = (
 };
 
 beforeEach(() => {
+  draft.data.addressed = null;
   decide.mutate.mockReset();
   decide.mutateAsync.mockClear();
 });
+
+// Other status regions render beside the warning, so find it by its words.
+const addressedWarning = () =>
+  screen
+    .queryAllByRole('status')
+    .find((each) => each.textContent.startsWith('Its ')) ?? null;
+
+const theAddressedWarning = (): HTMLElement => {
+  const warning = addressedWarning();
+  if (warning === null) {
+    throw new Error('No warning that a merged change possibly fixed it');
+  }
+  return warning;
+};
 
 describe('PatternReview', () => {
   it('shows the corrections behind a pattern', () => {
@@ -497,6 +521,65 @@ describe('PatternReview', () => {
     expect(
       await screen.findByRole('dialog', { name: 'File a task' }),
     ).toBeInTheDocument();
+  });
+
+  it('warns that a merged change possibly fixed the correction, and in the task it would file', async () => {
+    const addressed = {
+      corrections: 1,
+      pullRequest: 'https://github.com/acme/api/pull/135',
+      tasksSince: 5,
+    };
+    draft.data.addressed = addressed;
+    showing(
+      pattern({
+        state: 'watching',
+        seen: 1,
+        tasks: 1,
+        recentSeen: 1,
+        recentTasks: 1,
+        surfacedAt: null,
+        addressed,
+      }),
+    );
+
+    const warning = theAddressedWarning();
+    expect(warning).toHaveTextContent(
+      'Its correction was fixed on #135. No one has corrected the same mistake on the 5 tasks merged since. Check whether #135 removed the cause before you file it.',
+    );
+    expect(
+      within(warning).getAllByRole('link', {
+        name: 'Pull request 135 in acme/api',
+      })[0],
+    ).toHaveAttribute('href', 'https://github.com/acme/api/pull/135');
+
+    await userEvent.click(screen.getByRole('button', { name: 'File a task' }));
+    const dialog = await screen.findByRole('dialog', { name: 'File a task' });
+
+    expect(within(dialog).getByRole('status')).toHaveTextContent(
+      'Its correction was fixed on #135',
+    );
+  });
+
+  it('counts several corrections on the one task', () => {
+    showing(
+      pattern({
+        addressed: {
+          corrections: 2,
+          pullRequest: 'https://github.com/acme/api/pull/7',
+          tasksSince: 3,
+        },
+      }),
+    );
+
+    expect(theAddressedWarning()).toHaveTextContent(
+      'Its 2 corrections were fixed on #7. No one has corrected the same mistake on the 3 tasks merged since.',
+    );
+  });
+
+  it('warns about nothing when the pattern was not possibly fixed', () => {
+    showing(pattern({}));
+
+    expect(addressedWarning()).toBeNull();
   });
 
   it('offers nothing for a watched usage pattern', () => {

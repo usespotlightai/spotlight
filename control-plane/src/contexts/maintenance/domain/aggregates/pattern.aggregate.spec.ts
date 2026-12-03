@@ -625,6 +625,41 @@ describe('a pattern from corrections', () => {
     expect(filed.followed([closed, closed], NOW).state).toBe('dismissed');
   });
 
+  it('watches a fix made without a pull request once its task completed, and frees its slot', () => {
+    const filed = surfaced().filed(TASK_ROUTE, NOW);
+    const fixing = filed.taskCompleted([], at(1), null);
+
+    expect(filed.holdsSlot).toBe(true);
+    expect(fixing.state).toBe('fixing');
+    expect(fixing.fixingSince).toEqual(at(1));
+    expect(fixing.holdsSlot).toBe(false);
+    expect(fixing.configFix).toBeNull();
+    expect(fixing.history.merged).toBe(1);
+    expect(Pattern.rehydrate(fieldsOf(fixing)).state).toBe('fixing');
+    expect(
+      filed.taskCompleted([{ merged: true, closed: true }], at(1), null),
+    ).toBe(filed);
+    expect(fixing.taskCompleted([], at(2), null)).toBe(fixing);
+    expect(surfaced().taskCompleted([], at(1), null).state).toBe('surfaced');
+  });
+
+  it('checks the station took a config applied by hand before its task completed', () => {
+    const fixing = surfaced()
+      .filed(TASK_ROUTE, NOW)
+      .taskCompleted([], at(2), at(1));
+
+    expect(fixing.configFix).toEqual({
+      mergedAt: at(1),
+      files: null,
+      unappliedAt: null,
+      unappliedParts: null,
+    });
+    expect(fixing.checksConfigFix).toBe(true);
+    expect(Pattern.rehydrate(fieldsOf(fixing)).configFix?.mergedAt).toEqual(
+      at(1),
+    );
+  });
+
   it('withdraws a pattern whose every correction came from a deleted task', () => {
     const pattern = surfaced();
     pattern.pullEvents();
@@ -2319,6 +2354,7 @@ describe('a pattern whose fix changed the station config', () => {
       stage: {
         ...fixingOf(fixing),
         route: TASK_ROUTE,
+        fixProofs: [],
         configFix: {
           mergedAt: NOW,
           files: null,
@@ -2390,6 +2426,7 @@ describe('a pattern whose fix changed the station config', () => {
         stage: {
           ...fixingOf(fixing),
           route: TASK_ROUTE,
+          fixProofs: [],
           configFix: {
             mergedAt: NOW,
             files: [],

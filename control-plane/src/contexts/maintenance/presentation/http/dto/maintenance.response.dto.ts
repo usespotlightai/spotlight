@@ -1,8 +1,10 @@
 import type {
+  AddressedCorrectionsDto,
   CheckCorrectionDto,
   CheckCorrectionsDto,
   CorrectionDto,
   CorrectionThresholdDto,
+  FixProofDto,
   GroupingSpendDto,
   HistoryCheckDto,
   LineMaintenanceDto,
@@ -31,7 +33,9 @@ import {
   FILING_BLOCKS,
   type FilingBlock,
 } from '@maintenance/domain/services/filing-block';
+import { FIX_PROOF_KINDS } from '@maintenance/domain/services/fix-proof';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
+import { CORRECTION_UNCHECKABLE_REASONS } from '@maintenance/domain/value-objects/correction-uncheckable';
 import {
   CHECK_OUTCOMES,
   type CheckTally,
@@ -196,6 +200,53 @@ class PatternFixRevertResponseDto {
     this.reason = revert.reason;
     this.fix = revert.fix;
     this.fixNumber = revert.fixNumber;
+  }
+}
+
+class FixProofResponseDto {
+  @ApiProperty({ example: 'https://github.com/acme/api/pull/7' })
+  readonly pullRequest: string;
+
+  @ApiProperty({
+    example: '3f9c2a1b7d4e5f60718293a4b5c6d7e8f9012345',
+    description: 'The head commit the verdict is about',
+  })
+  readonly head: string;
+
+  @ApiProperty({
+    enum: FIX_PROOF_KINDS,
+    enumName: 'FixProofKind',
+    description:
+      'proved: a History check on the head caught a correction and missed none. missed, too-wide: it ran on the head and does not tell the mistake apart. not-checked: no History check ran on the head. nothing-checkable: it could check no correction. after-config-apply, after-settling: a usage pattern, shown by its detector after the merge',
+  })
+  readonly kind: FixProofDto['kind'];
+
+  @ApiProperty({
+    enum: ['success', 'failure', 'neutral'],
+    enumName: 'FixProofConclusion',
+    description: 'How the check on GitHub shows it',
+  })
+  readonly conclusion: FixProofDto['conclusion'];
+
+  @ApiProperty({
+    example: 'No History check ran on this commit',
+  })
+  readonly title: string;
+
+  @ApiProperty()
+  readonly summary: string;
+
+  @ApiProperty({ example: '2026-12-02T10:23:16.000Z' })
+  readonly at: string;
+
+  constructor(proof: FixProofDto) {
+    this.pullRequest = proof.pullRequest;
+    this.head = proof.head;
+    this.kind = proof.kind;
+    this.conclusion = proof.conclusion;
+    this.title = proof.title;
+    this.summary = proof.summary;
+    this.at = proof.at;
   }
 }
 
@@ -446,6 +497,14 @@ class PatternBaseResponseDto {
   })
   readonly fixRevert: PatternFixRevertResponseDto | null;
 
+  @ApiProperty({
+    type: FixProofResponseDto,
+    isArray: true,
+    description:
+      'Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”',
+  })
+  readonly fixProofs: readonly FixProofResponseDto[];
+
   @ApiProperty({ type: String, nullable: true })
   readonly dismissedUntil: string | null;
 
@@ -488,11 +547,42 @@ class PatternBaseResponseDto {
     this.fixRevert = pattern.fixRevert
       ? new PatternFixRevertResponseDto(pattern.fixRevert)
       : null;
+    this.fixProofs = pattern.fixProofs.map(
+      (each) => new FixProofResponseDto(each),
+    );
     this.dismissedUntil = pattern.dismissedUntil;
     this.route = pattern.route
       ? new PatternRouteResponseDto(pattern.route)
       : null;
     this.filesTo = pattern.filesTo;
+  }
+}
+
+export class AddressedCorrectionsResponseDto {
+  @ApiProperty({
+    example: 1,
+    description: 'The corrections of the pattern, all on one task',
+  })
+  readonly corrections: number;
+
+  @ApiProperty({
+    example: 'https://github.com/acme/api/pull/135',
+    description:
+      'The pull request of the corrected task that merged after its corrections',
+  })
+  readonly pullRequest: string;
+
+  @ApiProperty({
+    example: 5,
+    description:
+      'The other tasks that merged at the pattern’s stations after that pull request. No one corrected the same mistake on them',
+  })
+  readonly tasksSince: number;
+
+  constructor(addressed: AddressedCorrectionsDto) {
+    this.corrections = addressed.corrections;
+    this.pullRequest = addressed.pullRequest;
+    this.tasksSince = addressed.tasksSince;
   }
 }
 
@@ -548,9 +638,20 @@ class PatternFromCorrectionsResponseDto extends PatternBaseResponseDto {
   })
   readonly threshold: CorrectionThresholdResponseDto;
 
+  @ApiProperty({
+    type: AddressedCorrectionsResponseDto,
+    nullable: true,
+    description:
+      'Set while the pattern proposes filing, all its corrections are on one task, a pull request of that task merged after them, and enough other tasks merged at its stations since with no new correction. The merged change possibly removed the cause: check it before filing',
+  })
+  readonly addressed: AddressedCorrectionsResponseDto | null;
+
   constructor(pattern: PatternFromCorrectionsDto) {
     super(pattern);
     this.threshold = new CorrectionThresholdResponseDto(pattern.threshold);
+    this.addressed = pattern.addressed
+      ? new AddressedCorrectionsResponseDto(pattern.addressed)
+      : null;
     this.historyCheck = pattern.historyCheck
       ? new HistoryCheckResponseDto(pattern.historyCheck)
       : null;
@@ -1045,6 +1146,15 @@ export class CheckCorrectionResponseDto {
   @ApiProperty({ type: String, nullable: true })
   readonly after: string | null;
 
+  @ApiProperty({
+    enum: CORRECTION_UNCHECKABLE_REASONS,
+    enumName: 'CorrectionUncheckable',
+    nullable: true,
+    description:
+      'Why a history check cannot check the correction, or null when it has a commit pair',
+  })
+  readonly uncheckable: CheckCorrectionDto['uncheckable'];
+
   constructor(correction: CheckCorrectionDto) {
     this.id = correction.id;
     this.source = correction.source;
@@ -1056,6 +1166,7 @@ export class CheckCorrectionResponseDto {
       : null;
     this.before = correction.before;
     this.after = correction.after;
+    this.uncheckable = correction.uncheckable;
   }
 }
 
@@ -1150,6 +1261,14 @@ export class PatternTaskDraftResponseDto {
   })
   readonly stations: PatternTaskStationResponseDto[];
 
+  @ApiProperty({
+    type: AddressedCorrectionsResponseDto,
+    nullable: true,
+    description:
+      'Set when the pull request of the corrected task possibly removed the cause, as on the pattern',
+  })
+  readonly addressed: AddressedCorrectionsResponseDto | null;
+
   constructor(draft: PatternTaskDraftDto) {
     this.title = draft.title;
     this.description = draft.description;
@@ -1157,5 +1276,8 @@ export class PatternTaskDraftResponseDto {
     this.stations = draft.stations.map(
       (each) => new PatternTaskStationResponseDto(each),
     );
+    this.addressed = draft.addressed
+      ? new AddressedCorrectionsResponseDto(draft.addressed)
+      : null;
   }
 }

@@ -67,6 +67,15 @@ export const BUILT_IN_TOOLS: readonly BuiltInTool[] = [
           defaulted: false,
           stdin: false,
         },
+        {
+          name: 'rest',
+          schema: InputSchema.ofType('string'),
+          description:
+            'Where it does only part of the task and the rest follows in another pull request: the rest, in a line. Spotlight proposes it as a task blocked by this one, for a person to create',
+          required: false,
+          defaulted: false,
+          stdin: false,
+        },
       ],
     }),
   },

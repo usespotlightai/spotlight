@@ -1,6 +1,7 @@
 import {
   Pattern,
   type PatternEvidence,
+  type PatternFixProof,
   type PatternMember,
   type PatternStage,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
@@ -83,6 +84,7 @@ const historyCheckOf = (row: Row): HistoryCheck | null =>
           paths: each.paths,
           pathsOmitted: each.pathsOmitted,
         })),
+        commits: row.checkCommits ?? [],
       })
     : null;
 
@@ -149,6 +151,27 @@ const evidenceOf = (
       finding: row.finding,
     }),
   };
+};
+
+const fixProofsOf = (row: Row): readonly PatternFixProof[] => {
+  if (
+    new Set(row.fixProofs.map((each) => each.pullRequest)).size !==
+    row.fixProofs.length
+  ) {
+    throw inconsistent('keeps more than one verdict on a pull request');
+  }
+
+  return row.fixProofs.map((each) => ({
+    pullRequest: each.pullRequest,
+    head: each.head,
+    proof: {
+      kind: each.kind,
+      tally: each.tally,
+      checkedCommit: each.checkedCommit,
+      changesConfig: each.changesConfig,
+    },
+    at: new Date(each.at),
+  }));
 };
 
 const stageOf = (row: Row): PatternStage => {
@@ -223,6 +246,15 @@ const stageOf = (row: Row): PatternStage => {
 
   const route = routeOf(row);
   const { surfacedAt, fixingSince } = row;
+  const fixProofs = fixProofsOf(row);
+
+  if (
+    fixProofs.length > 0 &&
+    ((row.state !== 'filed' && row.state !== 'fixing') ||
+      route?.kind !== 'task')
+  ) {
+    throw inconsistent('keeps a verdict on its fix while no task fixes it');
+  }
 
   if (
     route !== null &&
@@ -291,6 +323,7 @@ const stageOf = (row: Row): PatternStage => {
           kind: row.state,
           ...fixed,
           route: fixedBy,
+          fixProofs,
           configFix:
             mergedAt === null
               ? null
@@ -311,7 +344,7 @@ const stageOf = (row: Row): PatternStage => {
         throw inconsistent('is filed without its task');
       }
 
-      return { kind: row.state, surfacedAt: surfacedAtOf(), route };
+      return { kind: row.state, surfacedAt: surfacedAtOf(), route, fixProofs };
     case 'dismissed':
       if (dismissal === null) {
         throw inconsistent(

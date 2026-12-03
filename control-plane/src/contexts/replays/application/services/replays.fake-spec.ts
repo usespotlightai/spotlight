@@ -96,7 +96,10 @@ import type { ReplayRepository } from '@replays/domain/repositories/replay.repos
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
 import type { OriginalOutcome } from '@replays/domain/services/composition';
-import type { JudgedHunk } from '@replays/domain/services/judge-evidence';
+import type {
+  JudgedHandover,
+  JudgedHunk,
+} from '@replays/domain/services/judge-evidence';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { StackStatus } from '@replays/domain/value-objects/change-checks.vo';
 import { ChangeStackId } from '@replays/domain/value-objects/change-stack-id.vo';
@@ -921,6 +924,7 @@ const hunkOf = (id: string): JudgedHunk => ({
 
 export class FakeJudgedRuns implements JudgedRunsPort {
   readonly unchanged = new Set<string>();
+  readonly handovers = new Map<string, JudgedHandover>();
 
   async of(run: RunId): Promise<JudgedRun> {
     return {
@@ -931,6 +935,7 @@ export class FakeJudgedRuns implements JudgedRunsPort {
       taskBranch: null,
       baseBranch: null,
       blockedTools: [],
+      handover: this.handovers.get(run.value) ?? null,
     };
   }
 }

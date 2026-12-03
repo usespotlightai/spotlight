@@ -1,3 +1,5 @@
+import { PatternChecked } from '@maintenance/domain/events/pattern-checked.event';
+import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
 import { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
 import { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
@@ -17,6 +19,10 @@ import {
   configFixOutcomeOf,
   type StationConfigRead,
 } from '@maintenance/domain/services/config-fix';
+import {
+  type FixProof,
+  sameFixProof,
+} from '@maintenance/domain/services/fix-proof';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -126,6 +132,14 @@ export interface PatternFixRevert {
   readonly fix: PullRequestUrl | null;
 }
 
+// Spotlight's verdict on the head of an open pull request of the pattern's fix: whether it shows that the fix removes the cause. Kept while the fix is filed or fixing.
+export interface PatternFixProof {
+  readonly pullRequest: string;
+  readonly head: string;
+  readonly proof: FixProof;
+  readonly at: Date;
+}
+
 export interface PatternHistory {
   readonly filed: number;
   readonly merged: number;
@@ -195,7 +209,11 @@ interface Fixed {
 }
 
 type FixingRoute =
-  | { route: TaskRoute; configFix: CheckedConfigFix | null }
+  | {
+      route: TaskRoute;
+      configFix: CheckedConfigFix | null;
+      fixProofs: readonly PatternFixProof[];
+    }
   | { route: Exclude<PatternRoute, TaskRoute>; configFix: null };
 
 export type PatternStage = StateOf<
@@ -203,7 +221,11 @@ export type PatternStage = StateOf<
   {
     watching: object;
     surfaced: WaitingForTheTeam & { surfacedAt: Date };
-    filed: { surfacedAt: Date; route: TaskRoute };
+    filed: {
+      surfacedAt: Date;
+      route: TaskRoute;
+      fixProofs: readonly PatternFixProof[];
+    };
     fixing: Fixed & FixingRoute;
     resolved: Fixed;
     dismissed: { surfacedAt: Date | null; dismissal: PatternDismissal };
@@ -677,6 +699,12 @@ export class Pattern extends EventRecorder {
     return stage.kind === 'fixing' || stage.kind === 'surfaced'
       ? stage.configFix
       : null;
+  }
+
+  get fixProofs(): readonly PatternFixProof[] {
+    const { stage } = this.s;
+
+    return 'fixProofs' in stage ? stage.fixProofs : [];
   }
 
   // The fix merged and changed the station config, and Spotlight has not yet seen whether the runs of the station took it.
@@ -1156,6 +1184,7 @@ export class Pattern extends EventRecorder {
               kind: PATTERN_LIFECYCLE.next('fileToTask', waiting.kind),
               surfacedAt,
               route,
+              fixProofs: [],
             }
           : {
               kind: PATTERN_LIFECYCLE.next('fileToFix', waiting.kind),
@@ -1202,6 +1231,51 @@ export class Pattern extends EventRecorder {
     return waiting;
   }
 
+  // Spotlight's verdict on the head of an open pull request of the filed fix. A new verdict, or one on a new head, is recorded, so that GitHub and the task show it before the pull request merges.
+  judged(
+    pullRequest: string,
+    head: string,
+    proof: FixProof,
+    now: Date,
+  ): Pattern {
+    const { stage } = this.s;
+
+    if (stage.kind !== 'filed') {
+      return this;
+    }
+
+    const before = stage.fixProofs.find(
+      (each) => each.pullRequest === pullRequest,
+    );
+
+    if (before?.head === head && sameFixProof(before.proof, proof)) {
+      return this;
+    }
+
+    const judged = this.with({
+      stage: {
+        ...stage,
+        fixProofs: [
+          ...stage.fixProofs.filter((each) => each.pullRequest !== pullRequest),
+          { pullRequest, head, proof, at: now },
+        ],
+      },
+    });
+    judged.record(
+      new PatternFixJudged(
+        this.s.id,
+        this.s.workspaceId,
+        this.s.teamId,
+        stage.route.taskId,
+        pullRequest,
+        head,
+        proof,
+        before?.proof.kind ?? null,
+      ),
+    );
+    return judged;
+  }
+
   // configFiles: the files of the line's station config the fix changed, so Spotlight checks that the station took it. None when the fix did not change the station config.
   merged(now: Date, configFiles: readonly string[] = []): Pattern {
     const { stage } = this.s;
@@ -1216,6 +1290,7 @@ export class Pattern extends EventRecorder {
         surfacedAt: stage.surfacedAt,
         route: stage.route,
         fixingSince: now,
+        fixProofs: stage.fixProofs,
         configFix:
           configFiles.length > 0
             ? {
@@ -1334,6 +1409,39 @@ export class Pattern extends EventRecorder {
       : this.abandoned(now);
   }
 
+  // The task it was filed to completed without a pull request: a person fixed it by hand, often in the station config, or found it fixed already. It is watched as any fix is.
+  // configAppliedAt: when the line's config was first applied after filing, so Spotlight checks that the station's runs took it; null when it was not.
+  taskCompleted(
+    pullRequests: readonly FixPullRequest[],
+    now: Date,
+    configAppliedAt: Date | null,
+  ): Pattern {
+    const { stage } = this.s;
+
+    if (stage.kind !== 'filed' || pullRequests.length > 0) {
+      return this;
+    }
+
+    return this.with({
+      stage: {
+        kind: PATTERN_LIFECYCLE.next('merge', stage.kind),
+        surfacedAt: stage.surfacedAt,
+        route: stage.route,
+        fixingSince: now,
+        fixProofs: stage.fixProofs,
+        configFix: configAppliedAt
+          ? {
+              mergedAt: configAppliedAt,
+              files: null,
+              unappliedAt: null,
+              unappliedParts: null,
+            }
+          : null,
+      },
+      history: { ...this.s.history, merged: this.s.history.merged + 1 },
+    });
+  }
+
   withdrawn(): Pattern {
     if (this.isWithdrawn) {
       return this;
@@ -1436,7 +1544,16 @@ export class Pattern extends EventRecorder {
 
     this.assertOwnCorrections(check);
 
-    return this.with({ evidence: { ...evidence, historyCheck: check } });
+    const checked = this.with({
+      evidence: { ...evidence, historyCheck: check },
+    });
+    const taskId = this.fixedIn;
+
+    if (taskId) {
+      checked.record(new PatternChecked(this.s.id, taskId));
+    }
+
+    return checked;
   }
 
   assertReplayCheck(check: HistoryCheck, asOf: Date): void {

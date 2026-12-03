@@ -42,6 +42,7 @@ const evidenceColumnsOf = (evidence: PatternEvidence) => {
       checkCommand: null,
       checkedAt: null,
       checkResults: null,
+      checkCommits: null,
     };
   }
 
@@ -63,6 +64,11 @@ const evidenceColumnsOf = (evidence: PatternEvidence) => {
         outcome: each.outcome,
         paths: [...each.paths],
         pathsOmitted: each.pathsOmitted,
+      })) ?? null,
+    checkCommits:
+      check?.commits.map((each) => ({
+        repository: each.repository,
+        commit: each.commit,
       })) ?? null,
   };
 };
@@ -103,6 +109,15 @@ const columnsOf = (written: Pattern) => {
     configFixUnappliedParts: written.configFix?.unappliedParts
       ? [...written.configFix.unappliedParts]
       : null,
+    fixProofs: written.fixProofs.map((each) => ({
+      pullRequest: each.pullRequest,
+      head: each.head,
+      kind: each.proof.kind,
+      tally: each.proof.tally,
+      checkedCommit: each.proof.checkedCommit,
+      changesConfig: each.proof.changesConfig,
+      at: each.at.toISOString(),
+    })),
     dismissedBy: written.dismissal?.by?.value ?? null,
     dismissedAt: written.dismissal?.at ?? null,
     dismissedUntil: written.dismissal?.until ?? null,
@@ -194,6 +209,12 @@ export class DrizzlePatternRepository implements PatternRepository {
 
   fixing(): Promise<Pattern[]> {
     return this.where(eq(pattern.state, 'fixing'));
+  }
+
+  filedToTasks(): Promise<Pattern[]> {
+    return this.where(
+      and(eq(pattern.state, 'filed'), eq(pattern.routeKind, 'task')),
+    );
   }
 
   fixingBySearch(workspaceId: WorkspaceId): Promise<Pattern[]> {

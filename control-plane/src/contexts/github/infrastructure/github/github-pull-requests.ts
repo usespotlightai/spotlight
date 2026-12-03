@@ -43,7 +43,7 @@ interface Opened {
   readonly closed_at?: string | null;
   readonly mergeable?: boolean | null;
   readonly merge_commit_sha?: string | null;
-  readonly head?: { readonly ref?: string };
+  readonly head?: { readonly ref?: string; readonly sha?: string };
   readonly base?: {
     readonly ref?: string;
     readonly repo?: { readonly full_name?: string };
@@ -151,6 +151,7 @@ export class GitHubPullRequests implements PullRequestPort {
     const known = {
       gitHubId: found.id ?? null,
       mergeCommit: found.merge_commit_sha ?? null,
+      head: found.head?.sha ?? null,
     };
 
     if (state === 'merged') {

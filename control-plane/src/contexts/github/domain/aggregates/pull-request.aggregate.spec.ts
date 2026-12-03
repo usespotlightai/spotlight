@@ -282,7 +282,11 @@ describe('PullRequest', () => {
     });
 
     it('says what a person wrote in a review, once', () => {
-      const said = { body: 'List every page', outside: false };
+      const said = {
+        body: 'List every page',
+        outside: false,
+        commitId: 'abc1234',
+      };
       const reviewing = opened().recordReview(
         review(1, 'changes-requested', 9),
         said,
@@ -302,6 +306,7 @@ describe('PullRequest', () => {
           byBot: false,
           outside: false,
           submittedAt: review(1, 'changes-requested', 9).at,
+          commitId: 'abc1234',
         },
       ]);
       const reviewed = stored(reviewing);
@@ -314,7 +319,11 @@ describe('PullRequest', () => {
     it('says nothing of a review with an empty body', () => {
       expect(
         opened()
-          .recordReview(review(1, 'approved', 9), { body: ' ', outside: false })
+          .recordReview(review(1, 'approved', 9), {
+            body: ' ',
+            outside: false,
+            commitId: null,
+          })
           .pullEvents()
           .some((each) => each instanceof PullRequestReviewSubmitted),
       ).toBe(false);
@@ -831,6 +840,7 @@ describe('PullRequest', () => {
       body: 'Why not a constant?',
       outside: false,
       writtenAt: at(1),
+      commitId: 'abc1234',
     };
 
     it('closes when GitHub says so, and says it was closed, and how, once', () => {

@@ -264,7 +264,7 @@ export type StationResponseDto = {
    */
   judge: StationJudgeResponseDto | null;
   /**
-   * The question the judge asks of every replay of the station, before its claims. Null for a backlog or the completed station.
+   * The question the judge asks of every replay of the station, before its claims: of the change, or, where the run people accepted changed no file, of the note it handed the task over with. Null for a backlog or the completed station.
    */
   referenceQuestion: string | null;
   /**
@@ -4082,7 +4082,7 @@ export type TaskResponseDto = {
   /**
    * What a message from you to the task does. A message to the task puts nothing on hold, so it is never holds, not-on-team or moved-on. answer: it answers the open question. drives: it drives the next turn while a person holds the task. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message, and starts a run that did not start. awaits-another: it is refused, because the question waits for another person. not-acting: it is refused, because you do not act on the tasks of the team.
    */
-  yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'moved-on' | 'not-acting' | 'not-on-team';
+  yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'awaits-decision' | 'moved-on' | 'not-acting' | 'not-on-team';
   /**
    * Whether the line finished the task. A message to a finished task sends it back to its station, unless it finished at the completed station.
    */
@@ -4233,7 +4233,7 @@ export type TeamRunResponseDto = {
   /**
    * What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team.
    */
-  yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'moved-on' | 'not-acting' | 'not-on-team';
+  yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'awaits-decision' | 'moved-on' | 'not-acting' | 'not-on-team';
   /**
    * Whether you may stop it while it is in progress: it works at a station of its task, and you act on the tasks of the team
    */
@@ -4349,7 +4349,7 @@ export type LatestRunResponseDto = {
   /**
    * What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team.
    */
-  yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'moved-on' | 'not-acting' | 'not-on-team';
+  yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'awaits-decision' | 'moved-on' | 'not-acting' | 'not-on-team';
   /**
    * Whether you may stop it while it is in progress: it works at a station of its task, and you act on the tasks of the team
    */
@@ -4493,7 +4493,7 @@ export type TaskRunResponseDto = {
   /**
    * What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team.
    */
-  yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'moved-on' | 'not-acting' | 'not-on-team';
+  yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'awaits-decision' | 'moved-on' | 'not-acting' | 'not-on-team';
   /**
    * Whether you may stop it while it is in progress: it works at a station of its task, and you act on the tasks of the team
    */
@@ -5130,6 +5130,35 @@ export type PatternFixRevertResponseDto = {
 };
 
 /**
+ * proved: a History check on the head caught a correction and missed none. missed, too-wide: it ran on the head and does not tell the mistake apart. not-checked: no History check ran on the head. nothing-checkable: it could check no correction. after-config-apply, after-settling: a usage pattern, shown by its detector after the merge
+ */
+export type FixProofKind = 'proved' | 'missed' | 'too-wide' | 'not-checked' | 'nothing-checkable' | 'after-config-apply' | 'after-settling';
+
+/**
+ * How the check on GitHub shows it
+ */
+export type FixProofConclusion = 'success' | 'failure' | 'neutral';
+
+export type FixProofResponseDto = {
+  pullRequest: string;
+  /**
+   * The head commit the verdict is about
+   */
+  head: string;
+  /**
+   * proved: a History check on the head caught a correction and missed none. missed, too-wide: it ran on the head and does not tell the mistake apart. not-checked: no History check ran on the head. nothing-checkable: it could check no correction. after-config-apply, after-settling: a usage pattern, shown by its detector after the merge
+   */
+  kind: FixProofKind;
+  /**
+   * How the check on GitHub shows it
+   */
+  conclusion: FixProofConclusion;
+  title: string;
+  summary: string;
+  at: string;
+};
+
+/**
  * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about
  */
 export type PatternRouteKind = 'task' | 'search' | 'memory' | 'team' | 'memory-change';
@@ -5191,6 +5220,21 @@ export type CorrectionThresholdResponseDto = {
   withinDays: number;
 };
 
+export type AddressedCorrectionsResponseDto = {
+  /**
+   * The corrections of the pattern, all on one task
+   */
+  corrections: number;
+  /**
+   * The pull request of the corrected task that merged after its corrections
+   */
+  pullRequest: string;
+  /**
+   * The other tasks that merged at the pattern’s stations after that pull request. No one corrected the same mistake on them
+   */
+  tasksSince: number;
+};
+
 export type PatternFromCorrectionsResponseDto = {
   id: string;
   lineId: string;
@@ -5233,6 +5277,10 @@ export type PatternFromCorrectionsResponseDto = {
    * When and how a person reverted the merged fix of the task the pattern was filed to, while the pattern waits for the team
    */
   fixRevert: PatternFixRevertResponseDto | null;
+  /**
+   * Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”
+   */
+  fixProofs: Array<FixProofResponseDto>;
   dismissedUntil: string | null;
   /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
@@ -5255,6 +5303,10 @@ export type PatternFromCorrectionsResponseDto = {
    * What surfaces the pattern for the team. Until then it is watched, and recentSeen and recentTasks count towards it
    */
   threshold: CorrectionThresholdResponseDto;
+  /**
+   * Set while the pattern proposes filing, all its corrections are on one task, a pull request of that task merged after them, and enough other tasks merged at its stations since with no new correction. The merged change possibly removed the cause: check it before filing
+   */
+  addressed: AddressedCorrectionsResponseDto | null;
 };
 
 export type CorrectionSource = 'message' | 'sent-back' | 'held' | 'review-comment' | 'push' | 'revert' | 'agent-review';
@@ -5423,6 +5475,10 @@ export type PatternFromUsageResponseDto = {
    * When and how a person reverted the merged fix of the task the pattern was filed to, while the pattern waits for the team
    */
   fixRevert: PatternFixRevertResponseDto | null;
+  /**
+   * Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”
+   */
+  fixProofs: Array<FixProofResponseDto>;
   dismissedUntil: string | null;
   /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
@@ -5555,6 +5611,10 @@ export type PatternTaskDraftResponseDto = {
    * The work stations of the line, in their order on the line
    */
   stations: Array<PatternTaskStationResponseDto>;
+  /**
+   * Set when the pull request of the corrected task possibly removed the cause, as on the pattern
+   */
+  addressed: AddressedCorrectionsResponseDto | null;
 };
 
 export type FilePatternRequestDto = {
@@ -5584,6 +5644,11 @@ export type CheckLinesResponseDto = {
   end: number;
 };
 
+/**
+ * Why a history check cannot check the correction, or null when it has a commit pair
+ */
+export type CorrectionUncheckable = 'message' | 'revert' | 'awaiting-agent-push' | 'unknown-reviewed-commit';
+
 export type CheckCorrectionResponseDto = {
   id: string;
   source: CorrectionSource;
@@ -5593,6 +5658,10 @@ export type CheckCorrectionResponseDto = {
   lines: CheckLinesResponseDto | null;
   before: string | null;
   after: string | null;
+  /**
+   * Why a history check cannot check the correction, or null when it has a commit pair
+   */
+  uncheckable: CorrectionUncheckable | null;
 };
 
 export type CheckCorrectionsResponseDto = {
@@ -5620,9 +5689,18 @@ export type CheckedCorrectionRequestDto = {
   pathsOmitted: number;
 };
 
+export type CheckedCommitRequestDto = {
+  repository: string;
+  commit: string;
+};
+
 export type HistoryCheckRequestDto = {
   command: string;
   results: Array<CheckedCorrectionRequestDto>;
+  /**
+   * The commit the check ran on in each repository whose clone had nothing uncommitted. Spotlight shows the check on a pull request only while one of these is its head.
+   */
+  commits?: Array<CheckedCommitRequestDto>;
 };
 
 export type CheckTallyResponseDto = {
@@ -19003,7 +19081,7 @@ export type SendTaskMessageErrors = {
    */
   404: unknown;
   /**
-   * The message answers a question that another person is the assignee of
+   * The message answers a question that another person is the assignee of, or the task’s run waits on a decision, such as an approval, that a message cannot give (type urn:spotlight:problem:run-awaits-decision)
    */
   409: unknown;
 };

@@ -1,0 +1,136 @@
+import { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
+import type { FixChecksPort } from '@maintenance/application/ports/fix-checks.port';
+import type { LinesPort } from '@maintenance/application/ports/lines.port';
+import type { PatternNoticesPort } from '@maintenance/application/ports/pattern-notices.port';
+import type { WorkPort } from '@maintenance/application/ports/work.port';
+import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
+import type {
+  FixProof,
+  FixProofKind,
+} from '@maintenance/domain/services/fix-proof';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { describe, expect, it, vi } from 'vitest';
+
+const PR = 'https://github.com/acme/api/pull/7';
+
+const judged = (
+  proof: FixProof,
+  before: FixProofKind | null,
+): PatternFixJudged =>
+  new PatternFixJudged(
+    PatternId.of('pattern_1'),
+    WorkspaceId.of('ws_1'),
+    TeamId.of('team_1'),
+    TaskId.of('task_1'),
+    PR,
+    'abc1234def',
+    proof,
+    before,
+  );
+
+const MISSED: FixProof = {
+  kind: 'missed',
+  tally: { caught: 1, missed: 2, tooWide: 0, notCheckable: 0 },
+  checkedCommit: 'abc1234def',
+  changesConfig: false,
+};
+
+const reactionsWith = (publish: FixChecksPort['publish']) => {
+  const note = vi.fn(async () => {});
+  const warn = vi.fn();
+  const reactions = new PatternReactions(
+    partial<PatternNoticesPort>({}),
+    partial<PatternFiling>({}),
+    partial<WorkPort>({ note }),
+    partial<LinesPort>({}),
+    partial<FixChecksPort>({ publish }),
+    partial<LoggerPort>({ warn }),
+  );
+
+  return { reactions, note, warn };
+};
+
+describe('showing the verdict on a maintenance fix', () => {
+  it('posts it as a check on the head, and notes a changed verdict on the task', async () => {
+    const publish = vi.fn(async () => {});
+    const { reactions, note } = reactionsWith(publish);
+
+    await reactions.onFixJudged(judged(MISSED, 'not-checked'));
+    expect(note).not.toHaveBeenCalled();
+    await reactions.onFixVerdictChanged(judged(MISSED, 'not-checked'));
+
+    expect(publish).toHaveBeenCalledWith(
+      WorkspaceId.of('ws_1'),
+      PR,
+      expect.objectContaining({
+        name: 'Spotlight: fix removes the cause',
+        head: 'abc1234def',
+        conclusion: 'failure',
+        title: 'The History check misses the pattern on this commit',
+      }),
+    );
+    expect(JSON.stringify(publish.mock.calls[0])).toContain(
+      'missed 2 corrections',
+    );
+    expect(note).toHaveBeenCalledWith(
+      TaskId.of('task_1'),
+      expect.stringContaining(
+        'Does this fix remove the pattern’s cause? The History check misses the pattern on this commit',
+      ),
+    );
+  });
+
+  it('does not note the same verdict again on a new head', async () => {
+    const { reactions, note } = reactionsWith(vi.fn(async () => {}));
+
+    await reactions.onFixVerdictChanged(judged(MISSED, 'missed'));
+
+    expect(note).not.toHaveBeenCalled();
+  });
+
+  it('says the App needs the permission when GitHub refuses the check, without noting the task', async () => {
+    const { reactions, note, warn } = reactionsWith(async () => {
+      throw new UpstreamError(
+        'GitHub would not take the check',
+        'Resource not accessible by integration',
+        403,
+        false,
+      );
+    });
+
+    await expect(
+      reactions.onFixJudged(judged(MISSED, null)),
+    ).resolves.toBeUndefined();
+
+    expect(warn).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining('Checks: read and write'),
+    );
+    expect(note).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a server error', new UpstreamError('post', 'Bad gateway', 502, true)],
+    ['a rate limit', new UpstreamError('post', 'rate limit', 403, true)],
+    ['no answer', new Error('fetch failed')],
+  ])(
+    'lets %s reach the delivery so that it posts the check again',
+    async (_, failure) => {
+      const { reactions, warn } = reactionsWith(async () => {
+        throw failure;
+      });
+
+      await expect(reactions.onFixJudged(judged(MISSED, null))).rejects.toBe(
+        failure,
+      );
+      expect(warn).not.toHaveBeenCalled();
+    },
+  );
+});

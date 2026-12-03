@@ -3,6 +3,7 @@ import {
   RUN_DIGEST_STATES,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { PATTERN_STATES } from '@maintenance/domain/lifecycles/pattern.lifecycle';
+import type { FIX_PROOF_KINDS } from '@maintenance/domain/services/fix-proof';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
 import { CHECK_OUTCOMES } from '@maintenance/domain/value-objects/history-check';
 import { PATTERN_ROUTE_KINDS } from '@maintenance/domain/value-objects/pattern-route';
@@ -55,6 +56,26 @@ export type ConfigFixPartColumn =
   | { readonly kind: 'skill'; readonly key: string }
   | { readonly kind: 'prompt' | 'settings' };
 
+export interface FixProofColumn {
+  readonly pullRequest: string;
+  readonly head: string;
+  readonly kind: (typeof FIX_PROOF_KINDS)[number];
+  readonly tally: {
+    readonly caught: number;
+    readonly missed: number;
+    readonly tooWide: number;
+    readonly notCheckable: number;
+  } | null;
+  readonly checkedCommit: string | null;
+  readonly changesConfig: boolean;
+  readonly at: string;
+}
+
+export interface CheckedCommitColumn {
+  readonly repository: string;
+  readonly commit: string;
+}
+
 export interface UsageFindingColumn {
   readonly subject: string | null;
   readonly proposal: string | null;
@@ -106,6 +127,8 @@ export const correction = pgTable(
     pairRepository: text('pair_repository'),
     before: text('before'),
     after: text('after'),
+    // The agent's commit a review comment was on, until the agent's next push pairs it into before and after.
+    reviewedHead: text('reviewed_head'),
     notePosition: integer('note_position'),
     authorId: text('author_id'),
     at: timestamptz('at').notNull(),
@@ -122,6 +145,10 @@ export const correction = pgTable(
     check(
       'correction_pair_whole',
       sql`(${table.before} is null) = (${table.after} is null) and (${table.before} is null) = (${table.pairRepository} is null)`,
+    ),
+    check(
+      'correction_reviewed_head_unpaired',
+      sql`${table.reviewedHead} is null or (${table.source} = 'review-comment' and ${table.before} is null)`,
     ),
     check(
       'correction_pattern_classified',
@@ -177,6 +204,13 @@ export const pattern = pgTable(
     checkCommand: text('check_command'),
     checkedAt: timestamptz('checked_at'),
     checkResults: jsonb('check_results').$type<CheckedCorrectionColumn[]>(),
+    // The commits the History check ran on, one per repository whose clone had nothing uncommitted.
+    checkCommits: jsonb('check_commits').$type<CheckedCommitColumn[]>(),
+    // Spotlight's verdict on the head of each open pull request of the fix, while it is filed or fixing.
+    fixProofs: jsonb('fix_proofs')
+      .$type<FixProofColumn[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     filedCount: integer('filed_count').notNull().default(0),
     mergedCount: integer('merged_count').notNull().default(0),
     closedCount: integer('closed_count').notNull().default(0),

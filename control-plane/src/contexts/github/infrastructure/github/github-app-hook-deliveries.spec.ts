@@ -130,6 +130,32 @@ describe('GitHubAppHookDeliveries', () => {
     expect(init.method).toBe('POST');
   });
 
+  it('reads a delivery back as GitHub sent it, with the bytes it signed', async () => {
+    const payload = {
+      action: 'submitted',
+      review: { id: 3_857_433_992, body: 'Use `?q=` <b> & é 🚀' },
+    };
+    const fetching = answering(
+      200,
+      `{"id":${ID},"guid":"g-1","request":{"headers":{"X-GitHub-Event":"pull_request_review","X-Hub-Signature-256":"sha256=ab"},"payload":${JSON.stringify(payload)}},"response":{}}`,
+    );
+    vi.stubGlobal('fetch', fetching);
+
+    const request = await new GitHubAppHookDeliveries(env).requestOf(ID);
+
+    expect(fetching.mock.calls[0]?.[0]).toBe(
+      `https://api.github.com/app/hook/deliveries/${ID}`,
+    );
+    expect(request).toEqual({
+      headers: {
+        'x-github-event': 'pull_request_review',
+        'x-hub-signature-256': 'sha256=ab',
+      },
+      body: payload,
+      raw: Buffer.from(JSON.stringify(payload)),
+    });
+  });
+
   it('fails where GitHub refuses', async () => {
     vi.stubGlobal('fetch', answering(422, { message: 'Too old' }));
 

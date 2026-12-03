@@ -883,6 +883,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       RUN_JOURNAL_READER,
       DISPATCH_REPOSITORY,
       RUN_JOURNAL_READINGS,
+      LINE_MAPS,
     ],
     useFactory: (
       runs: RunFactsPort,
@@ -890,7 +891,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       journals: RunJournalReaderPort,
       dispatches: DispatchRepository,
       readings: RunJournalReadingsPort,
-    ) => new RunEvidences(runs, tasks, journals, dispatches, readings),
+      lines: LineMapsPort,
+    ) => new RunEvidences(runs, tasks, journals, dispatches, readings, lines),
   },
 
   {
@@ -2729,39 +2731,43 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       openingHook: PullRequestOpeningHook,
       settings: RepositorySettingsPort,
       proposalSets: TaskProposalSetRepository,
-    ): readonly BuiltInToolUse[] => [
-      new PullRequestToolUse(opening),
-      new ChecksToolUse(tasks, checkRuns),
-      new OpenTasksToolUse(lines, openTasks),
-      new ProposeTaskToolUse(
-        new ChatTaskProposer(chats, lines, taskRepository, copies, clock),
-        new TaskRunProposer(
-          proposalSets,
-          lines,
+    ): readonly BuiltInToolUse[] => {
+      const proposer = new TaskRunProposer(
+        proposalSets,
+        lines,
+        taskRepository,
+        copies,
+        ids,
+        clock,
+      );
+
+      return [
+        new PullRequestToolUse(opening, proposer),
+        new ChecksToolUse(tasks, checkRuns),
+        new OpenTasksToolUse(lines, openTasks),
+        new ProposeTaskToolUse(
+          new ChatTaskProposer(chats, lines, taskRepository, copies, clock),
+          proposer,
+        ),
+        new SetupPullRequestToolUse(chats, pullRequests, transaction, clock),
+        new ChatPullRequestToolUse(
+          chats,
           taskRepository,
-          copies,
+          lines,
+          placements,
+          access,
+          createTask,
+          pullRequests,
+          openingHook,
+          transaction,
+          settings,
           ids,
           clock,
         ),
-      ),
-      new SetupPullRequestToolUse(chats, pullRequests, transaction, clock),
-      new ChatPullRequestToolUse(
-        chats,
-        taskRepository,
-        lines,
-        placements,
-        access,
-        createTask,
-        pullRequests,
-        openingHook,
-        transaction,
-        settings,
-        ids,
-        clock,
-      ),
-      new ReviewCommentToolUse(reviewing),
-      new ReviewToolUse(reviewing),
-    ],
+        new ReviewCommentToolUse(reviewing),
+        new ReviewToolUse(reviewing),
+      ];
+    },
   },
 
   {

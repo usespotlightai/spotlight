@@ -11,6 +11,7 @@ export const TASK_HISTORY = Symbol('TASK_HISTORY');
 export interface HistoryNote {
   readonly position: number;
   readonly kind: string;
+  readonly form: string;
   readonly voice: 'station' | 'person' | 'world';
   readonly author: UserId | null;
   readonly text: string;
@@ -51,7 +52,18 @@ export interface HistoryTask {
   readonly stationId: StationId;
   readonly stationKind: 'backlog' | 'work' | 'completed';
   readonly title: string;
+  readonly createdAt: Date;
+  readonly finishedAt: Date | null;
   readonly pullRequests: readonly HistoryPullRequest[];
+}
+
+export interface HistoryMergedTask {
+  readonly taskId: TaskId;
+  readonly mergedAt: Date;
+}
+
+export interface HistoryMergedPullRequest extends HistoryMergedTask {
+  readonly url: string;
 }
 
 export interface TaskHistoryPort {
@@ -72,4 +84,15 @@ export interface TaskHistoryPort {
   orderedOn(runIds: readonly RunId[]): Promise<readonly OrderingNote[]>;
 
   pushedHead(taskId: TaskId, repository: string): Promise<string | null>;
+
+  // The pull requests of these tasks that merged, each with the time it merged.
+  mergedPullRequests(
+    taskIds: readonly TaskId[],
+  ): Promise<HistoryMergedPullRequest[]>;
+
+  // The tasks with a run dispatched to one of these stations that merged a pull request after `since`, each once, at its first such merge.
+  tasksMergedAt(
+    stationIds: readonly StationId[],
+    since: Date,
+  ): Promise<HistoryMergedTask[]>;
 }

@@ -1,3 +1,7 @@
+export type TaskMessageSent =
+  | { readonly kind: 'sent' }
+  | { readonly kind: 'awaits-decision'; readonly runId: string };
+
 export class SendTaskMessageCommand {
   constructor(
     readonly teamId: string,

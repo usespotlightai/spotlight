@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { AgentPushNotKeptError } from '@maintenance/application/errors/agent-push-not-kept.error';
 import {
   CORRECTION_GROUPER,
   type CorrectionGrouperPort,
@@ -17,6 +18,7 @@ import {
   type SearchRoute,
 } from '@maintenance/application/ports/routes.port';
 import {
+  type CompletedTask,
   type CorrectedTask,
   type FiledMaintenanceTask,
   type HandoverNote,
@@ -29,6 +31,7 @@ import { FollowThrough } from '@maintenance/application/services/follow-through.
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import {
   ESTIMATED_SESSION_USD,
   MONTHLY_GROUPING_CAP_USD,
@@ -42,7 +45,15 @@ import {
   PATTERNS,
   type PatternRepository,
 } from '@maintenance/domain/repositories/pattern.repository';
-import { patternClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
+import type {
+  MergedPullRequest,
+  MergedTask,
+} from '@maintenance/domain/services/addressed-corrections';
+import {
+  NOT_A_PATTERN,
+  patternClassification,
+} from '@maintenance/domain/value-objects/correction-classification.vo';
+import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -105,6 +116,7 @@ interface DetailBody {
 
 class FakeWork implements WorkPort {
   readonly tasks = new Map<string, CorrectedTask>();
+  readonly completed = new Map<string, CompletedTask>();
   readonly notes = new Map<string, PersonNote>();
   readonly filed: FiledMaintenanceTask[] = [];
   readonly filedIds: TaskId[] = [];
@@ -116,6 +128,10 @@ class FakeWork implements WorkPort {
 
   async task(taskId: TaskId): Promise<CorrectedTask | null> {
     return this.tasks.get(taskId.value) ?? null;
+  }
+
+  async completedTask(taskId: TaskId): Promise<CompletedTask | null> {
+    return this.completed.get(taskId.value) ?? null;
   }
 
   async taskWithPullRequest(
@@ -176,8 +192,10 @@ class FakeWork implements WorkPort {
     });
   }
 
+  head: string | null = null;
+
   async pushedHead(): Promise<string | null> {
-    return null;
+    return this.head;
   }
 
   async file(task: FiledMaintenanceTask): Promise<TaskId> {
@@ -189,6 +207,26 @@ class FakeWork implements WorkPort {
 
   async note(taskId: TaskId, text: string): Promise<void> {
     this.noted.push({ taskId: taskId.value, text });
+  }
+
+  readonly merged: MergedPullRequest[] = [];
+  readonly mergedAtStations: MergedPullRequest[] = [];
+
+  async tasksMergedAt(
+    _stationIds: readonly StationId[],
+    since: Date,
+  ): Promise<MergedTask[]> {
+    return this.mergedAtStations.filter(
+      (each) => each.mergedAt.getTime() > since.getTime(),
+    );
+  }
+
+  async mergedPullRequests(
+    taskIds: readonly TaskId[],
+  ): Promise<MergedPullRequest[]> {
+    return this.merged.filter((each) =>
+      taskIds.some((taskId) => taskId.equals(each.taskId)),
+    );
   }
 }
 
@@ -447,6 +485,52 @@ describe('maintenance from corrections', () => {
     expect(kept.map((each) => each.notePosition)).toEqual([2]);
   });
 
+  it('pairs a review comment with the agent push after it, so a history check can check it', async () => {
+    const taskId = correctedTask();
+    const pullRequest = `https://github.com/acme/api/pull/${randomUUID().slice(0, 4)}`;
+    work.pullRequests.set(pullRequest, taskId);
+    const pushed = (head: string, at = new Date()) =>
+      recording.agentPushed({
+        workspaceId: team.workspaceId,
+        pullRequest,
+        repository: 'acme/api',
+        head,
+        at,
+      });
+
+    work.head = 'fed9876';
+    await recording.commented({
+      workspaceId: team.workspaceId,
+      pullRequest,
+      repository: 'acme/api',
+      commentId: 4100,
+      body: 'Read the timeout from the settings helper',
+      path: 'src/timeout.ts',
+      lines: { start: 3, end: 4 },
+      outside: false,
+      reviewedHead: 'abc1234',
+      at: AT,
+    });
+    const waiting = firstOf(await corrections.ofTask(taskId));
+    expect(waiting?.uncheckable).toBe('awaiting-agent-push');
+
+    await expect(pushed('cde3456')).rejects.toThrow(AgentPushNotKeptError);
+    await pushed('cde3456', AT);
+    expect(firstOf(await corrections.ofTask(taskId))?.pair).toBeNull();
+
+    work.head = 'bcd2345';
+    await pushed('bcd2345');
+    work.head = null;
+
+    const paired = firstOf(await corrections.ofTask(taskId));
+    expect(paired?.pair).toMatchObject({
+      before: 'abc1234',
+      after: 'bcd2345',
+    });
+    expect(paired?.reviewedHead).toBeNull();
+    expect(paired?.uncheckable).toBeNull();
+  });
+
   it('surfaces a repeated correction, files it as a task and follows it through', async () => {
     const first = correctedTask();
     const second = correctedTask();
@@ -600,6 +684,81 @@ describe('maintenance from corrections', () => {
     );
   });
 
+  it('follows a fix made without a pull request once its task completed, and frees its slot', async () => {
+    classifiedAs = 'relative-bundle-path';
+    try {
+      const first = correctedTask();
+      const second = correctedTask();
+      await said(first, 1, team.owner.value, 'Name the bundle path in full');
+      await said(second, 1, team.owner.value, 'The bundle path is relative');
+      await grouped(first, second);
+      const watched = (await linePatterns()).patterns.find(
+        (each) => each.key === 'relative-bundle-path',
+      );
+      if (!watched) {
+        throw new Error('the pattern is not watched');
+      }
+      const open = (await linePatterns()).open;
+      await served(app)
+        .post(
+          `/api/teams/${team.teamId.value}/maintenance/patterns/${watched.id}/file`,
+        )
+        .set(TEST_USER_HEADER, team.owner.value)
+        .expect(200);
+      const fixTask =
+        itemAt(work.filedIds, work.filedIds.length - 1) ?? never();
+      expect((await linePatterns()).open).toBe(open + 1);
+
+      const appliedAt = new Date(Date.now() - 30_000);
+      await db.insert(schema.appliedCommit).values({
+        lineId,
+        lineVersion: 2,
+        stationId: work.stationId.value,
+        workspaceId: team.workspaceId.value,
+        teamId: team.teamId.value,
+        repository: 'acme/config',
+        sha: 'c0ffee',
+        appliedAt,
+      });
+      await app.get(FollowThrough).taskCompleted(fixTask);
+      expect(
+        (await linePatterns()).patterns.find((each) => each.id === watched.id)
+          ?.state,
+      ).toBe('filed');
+
+      work.completed.set(fixTask.value, {
+        openedAt: new Date(Date.now() - 60_000),
+        completedAt: new Date(),
+        pullRequests: [],
+      });
+      await app.get(FollowThrough).taskCompleted(fixTask);
+
+      const line = await linePatterns();
+      expect(line.patterns.find((each) => each.id === watched.id)?.state).toBe(
+        'fixing',
+      );
+      expect(line.open).toBe(open);
+      expect(
+        await db
+          .select({
+            fixingSince: schema.pattern.fixingSince,
+            configFixMergedAt: schema.pattern.configFixMergedAt,
+            configFixFiles: schema.pattern.configFixFiles,
+          })
+          .from(schema.pattern)
+          .where(eq(schema.pattern.id, watched.id)),
+      ).toEqual([
+        {
+          fixingSince: expect.any(Date) as unknown,
+          configFixMergedAt: appliedAt,
+          configFixFiles: null,
+        },
+      ]);
+    } finally {
+      classifiedAs = 'missing-null-check';
+    }
+  });
+
   it('refuses to file a pattern for someone outside the team', async () => {
     const { patterns } = await linePatterns();
 
@@ -654,6 +813,72 @@ describe('maintenance from corrections', () => {
       );
     } finally {
       classifiedAs = 'missing-null-check';
+    }
+  });
+
+  it('says a watched pattern was possibly addressed once its task merged and 3 more tasks merged without the mistake, and warns in its draft', async () => {
+    classifiedAs = 'slow-migration-tests-time-out-under-load';
+    try {
+      const corrected = correctedTask();
+      await said(corrected, 1, team.owner.value, 'Migration tests time out');
+      await grouped(corrected);
+
+      const watched = (await linePatterns()).patterns.find(
+        (each) => each.key === 'slow-migration-tests-time-out-under-load',
+      );
+      if (!watched) {
+        throw new Error('the pattern is not watched');
+      }
+      const path = `/api/teams/${team.teamId.value}/maintenance/patterns/${watched.id}`;
+      const read = async () =>
+        bodyOf<{ pattern: { addressed: unknown } }>(
+          await served(app)
+            .get(path)
+            .set(TEST_USER_HEADER, team.owner.value)
+            .expect(200),
+        ).pattern.addressed;
+      const mergedAt = (minutes: number) =>
+        new Date(AT.getTime() + minutes * 60_000);
+
+      work.merged.push({
+        taskId: corrected,
+        url: 'https://github.com/acme/api/pull/135',
+        mergedAt: mergedAt(1),
+      });
+      for (const minutes of [2, 3]) {
+        work.mergedAtStations.push({
+          taskId: TaskId.of(randomUUID()),
+          url: `https://github.com/acme/api/pull/${200 + minutes}`,
+          mergedAt: mergedAt(minutes),
+        });
+      }
+
+      expect(await read()).toBeNull();
+
+      work.mergedAtStations.push({
+        taskId: TaskId.of(randomUUID()),
+        url: 'https://github.com/acme/api/pull/204',
+        mergedAt: mergedAt(4),
+      });
+      const addressed = {
+        corrections: 1,
+        pullRequest: 'https://github.com/acme/api/pull/135',
+        tasksSince: 3,
+      };
+
+      expect(await read()).toEqual(addressed);
+      const draft = bodyOf<{ addressed: unknown; description: string }>(
+        await served(app)
+          .get(`${path}/task-draft`)
+          .set(TEST_USER_HEADER, team.owner.value)
+          .expect(200),
+      );
+      expect(draft.addressed).toEqual(addressed);
+      expect(draft.description).toContain('## Addressed before');
+    } finally {
+      classifiedAs = 'missing-null-check';
+      work.merged.length = 0;
+      work.mergedAtStations.length = 0;
     }
   });
 
@@ -1005,5 +1230,58 @@ describe('maintenance from corrections', () => {
     });
     expect(await linePatterns()).not.toHaveProperty('spend');
     await served(app).get(path).set(TEST_USER_HEADER, randomUUID()).expect(404);
+  });
+
+  it('counts a message at a station only once it names a pattern, as a run it faults', async () => {
+    const stationId = StationId.of(randomUUID());
+    const at = new Date('2001-02-03T04:05:06.000Z');
+    const noted = (source: 'message' | 'review-comment', key: string) => {
+      const taskId = correctedTask();
+
+      return Correction.noted({
+        id: CorrectionId.of(randomUUID()),
+        workspaceId: team.workspaceId,
+        teamId: team.teamId,
+        lineId: work.lineId,
+        stationId,
+        taskId,
+        runId: RunId.of(`run-of-${taskId.value}`),
+        source,
+        key,
+        text: 'Decisions: keep 365 days',
+        place: null,
+        pair: null,
+        reviewedHead: null,
+        notePosition: source === 'message' ? 1 : null,
+        author: null,
+        at,
+      });
+    };
+    const unclassified = noted('message', 'note:1');
+    const answer = noted('message', 'note:1');
+    const mistake = noted('message', 'note:1');
+    const review = noted('review-comment', 'review:1');
+
+    for (const each of [unclassified, answer, mistake, review]) {
+      await corrections.add(each);
+    }
+    await corrections.save(answer.classifiedAs(NOT_A_PATTERN));
+    await corrections.save(
+      mistake.classifiedAs(
+        patternClassification({
+          key: 'missing-null-check',
+          summary: 'Leaves out a null check',
+          type: 'codebase',
+        }),
+      ),
+    );
+
+    expect(
+      await corrections.countAtStation(
+        stationId.value,
+        at,
+        new Date(at.getTime() + 1),
+      ),
+    ).toBe(2);
   });
 });

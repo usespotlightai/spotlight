@@ -4,16 +4,21 @@ import {
   NOT_A_PATTERN,
 } from '@maintenance/domain/value-objects/correction-classification.vo';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
-import type { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
+import {
+  CorrectionPair,
+  commitOf,
+} from '@maintenance/domain/value-objects/correction-pair.vo';
 import type { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
 import {
   type CorrectionRevert,
   revertOf,
 } from '@maintenance/domain/value-objects/correction-revert';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
+import type { CorrectionUncheckable } from '@maintenance/domain/value-objects/correction-uncheckable';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -46,6 +51,8 @@ interface CorrectionFields {
   readonly text: string | null;
   readonly place: CorrectionPlace | null;
   readonly pair: CorrectionPair | null;
+  // The agent's commit that a review comment was on, until the agent's next push pairs it with the fix.
+  readonly reviewedHead: string | null;
   readonly notePosition: number | null;
   readonly author: UserId | null;
   readonly at: Date;
@@ -82,8 +89,24 @@ const checked = (fields: CorrectionFields): CorrectionFields => {
     );
   }
 
-  if (fields.source !== 'push' && fields.pair) {
-    throw new InvalidCorrectionError('pairs commits only when it is a push');
+  if (
+    fields.source !== 'push' &&
+    fields.source !== 'review-comment' &&
+    fields.pair
+  ) {
+    throw new InvalidCorrectionError(
+      'pairs commits only when it is a push or a review comment',
+    );
+  }
+
+  if (fields.reviewedHead !== null) {
+    if (fields.source !== 'review-comment' || fields.pair) {
+      throw new InvalidCorrectionError(
+        'waits for the agent’s next push only when it is a review comment without a commit pair',
+      );
+    }
+
+    commitOf(fields.reviewedHead, 'reviewed commit');
   }
 
   if (
@@ -103,6 +126,10 @@ export class Correction {
     return new Correction(
       checked({
         ...input,
+        reviewedHead:
+          input.reviewedHead === null
+            ? null
+            : commitOf(input.reviewedHead, 'reviewed commit'),
         text: textOf(input.text),
         classification: null,
         version: 0,
@@ -166,6 +193,33 @@ export class Correction {
     return this.s.pair;
   }
 
+  get reviewedHead(): string | null {
+    return this.s.reviewedHead;
+  }
+
+  // Why a history check cannot check it, or null when it has a commit pair.
+  get uncheckable(): CorrectionUncheckable | null {
+    if (this.s.pair) {
+      return null;
+    }
+
+    switch (this.s.source) {
+      case 'message':
+      case 'sent-back':
+      case 'held':
+      case 'agent-review':
+        return 'message';
+      case 'revert':
+        return 'revert';
+      case 'review-comment':
+        return this.s.reviewedHead === null
+          ? 'unknown-reviewed-commit'
+          : 'awaiting-agent-push';
+      case 'push':
+        return null;
+    }
+  }
+
   // The revert this correction records, or null when it records something else.
   get revert(): CorrectionRevert | null {
     return this.s.source === 'revert' ? revertOf(this.s) : null;
@@ -224,6 +278,25 @@ export class Correction {
     }
 
     return new Correction({ ...this.s, source });
+  }
+
+  // The agent pushed after the review comment: the commit the comment was on and the pushed head pair into the mistake and its fix.
+  answered(repository: Repository, head: string): Correction {
+    const reviewed = this.s.reviewedHead;
+
+    if (
+      reviewed === null ||
+      !(this.s.place?.repository.equals(repository) ?? false) ||
+      commitOf(head, 'pushed commit') === reviewed
+    ) {
+      return this;
+    }
+
+    return new Correction({
+      ...this.s,
+      reviewedHead: null,
+      pair: CorrectionPair.of({ repository, before: reviewed, after: head }),
+    });
   }
 
   classifiedAs(classification: CorrectionClassification): Correction {

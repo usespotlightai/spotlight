@@ -7,7 +7,7 @@ import type { Verdict } from '@replays/domain/services/grounded-verdict';
 import type {
   JudgedHunk,
   JudgedStep,
-  ReferenceChange,
+  JudgedReference,
 } from '@replays/domain/services/judge-evidence';
 import type { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 
@@ -23,7 +23,7 @@ export interface ChangeJudgeRequest {
   readonly stepsLeftOut: number;
   readonly hunks: readonly JudgedHunk[];
   readonly hunksLeftOut: number;
-  readonly reference: ReferenceChange;
+  readonly reference: JudgedReference;
   readonly guidanceRequested: boolean;
   readonly blockedTools: readonly string[];
 }

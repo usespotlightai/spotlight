@@ -18,6 +18,7 @@ import {
   INSTALLATIONS,
   type InstallationsPort,
 } from '@github/application/ports/installations.port';
+import { MISSED_HOOK_DELIVERIES } from '@github/application/ports/missed-hook-deliveries.port';
 import { PULL_REQUEST_COMMENTS } from '@github/application/ports/pull-request-comments.port';
 import { PULL_REQUEST_REACTIONS } from '@github/application/ports/pull-request-reactions.port';
 import { PULL_REQUEST_RECONCILIATION } from '@github/application/ports/pull-request-reconciliation.port';
@@ -260,6 +261,8 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
       telemetry: TelemetryPort,
     ) => new HookRedeliveries(deliveries, clock, logger, telemetry),
   },
+
+  { provide: MISSED_HOOK_DELIVERIES, useExisting: HookRedeliveries },
 
   {
     provide: RedeliverHookDeliveriesWorker,

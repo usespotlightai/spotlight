@@ -1,5 +1,6 @@
 import { toPattern } from '@maintenance/infrastructure/persistence/drizzle/mappers/pattern.mapper';
 import type {
+  FixProofColumn,
   pattern,
   patternMember,
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
@@ -60,6 +61,8 @@ const aRow = (over: Partial<Row> = {}): Row => ({
   checkCommand: null,
   checkedAt: null,
   checkResults: null,
+  checkCommits: null,
+  fixProofs: [],
   filedCount: 1,
   mergedCount: 0,
   closedCount: 0,
@@ -260,6 +263,41 @@ describe('toPattern', () => {
       );
     },
   );
+
+  it('reads the verdicts on the fix of a pattern its task fixes', () => {
+    const proof: FixProofColumn = {
+      pullRequest: 'https://github.com/acme/api/pull/7',
+      head: 'abc1234',
+      kind: 'proved',
+      tally: null,
+      checkedCommit: null,
+      changesConfig: false,
+      at: LATER.toISOString(),
+    };
+
+    expect(read({ fixProofs: [proof] })().fixProofs).toEqual([
+      {
+        pullRequest: proof.pullRequest,
+        head: proof.head,
+        proof: {
+          kind: 'proved',
+          tally: null,
+          checkedCommit: null,
+          changesConfig: false,
+        },
+        at: LATER,
+      },
+    ]);
+    expect(read({ fixProofs: [proof, proof] })).toThrow(
+      rejection('keeps more than one verdict on a pull request'),
+    );
+    expect(read({ state: 'resolved', fixProofs: [proof] })).toThrow(
+      rejection('keeps a verdict on its fix while no task fixes it'),
+    );
+    expect(
+      read({ routeKind: 'search', routeTaskId: null, fixProofs: [proof] }),
+    ).toThrow(rejection('keeps a verdict on its fix while no task fixes it'));
+  });
 
   it('rejects a filed pattern without its task', () => {
     expect(
