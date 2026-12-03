@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 import { ATTENTION_TITLE } from '@/components/features/stations/activity/attention';
 import { StationFailureReasons } from '@/components/features/stations/activity/StationFailureReasons';
 import { StationOpenWork } from '@/components/features/stations/activity/StationOpenWork';
@@ -16,7 +18,7 @@ import {
   comparedPeriodOf,
   LIVE_CONFIG,
 } from '@/lib/station';
-import { anythingOpen } from '@/lib/station-open-work';
+import { notKnownHealthy } from '@/lib/station-open-work';
 
 type StationAttentionProps = {
   line: LineResponseDto;
@@ -32,6 +34,7 @@ export function StationAttention({
   period,
 }: StationAttentionProps) {
   const compared = comparedPeriodOf(period);
+  const [retrying, setRetrying] = useState(false);
   const maintenance = useLineMaintenance(at.teamId, line.id);
   const running = useStationRunningReplays(at.teamId, line.id, station.id);
   const targetStation = {
@@ -56,17 +59,20 @@ export function StationAttention({
         maintenance={maintenance.data}
         running={running.data}
         failed={failed(maintenance) || failed(running)}
-        retrying={maintenance.isFetching || running.isFetching}
+        retrying={retrying}
         onRetry={() => {
-          void maintenance.refetch();
-          void running.refetch();
+          setRetrying(true);
+          void Promise.allSettled([
+            maintenance.refetch(),
+            running.refetch(),
+          ]).finally(() => setRetrying(false));
         }}
       />
       <WorthImproving
         teamId={at.teamId}
         stationId={station.id}
         period={compared}
-        othersOpen={anythingOpen(maintenance.data, running.data, station.id)}
+        othersOpen={notKnownHealthy(maintenance.data, running.data, station.id)}
         action={
           <ImproveStationLink
             slug={at.slug}

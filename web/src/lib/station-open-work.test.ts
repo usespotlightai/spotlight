@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { LineMaintenance, Pattern } from '@/lib/maintenance';
 import {
-  anythingOpen,
+  notKnownHealthy,
   checkTitleOf,
   openPatternsAt,
   type RunningSearch,
@@ -65,20 +65,20 @@ describe('openPatternsAt', () => {
   });
 });
 
-describe('anythingOpen', () => {
+describe('notKnownHealthy', () => {
   it('is false only once both have loaded and nothing is open', () => {
-    expect(anythingOpen(line([]), NOTHING, STATION)).toBe(false);
-    expect(anythingOpen(undefined, NOTHING, STATION)).toBe(true);
-    expect(anythingOpen(line([]), undefined, STATION)).toBe(true);
+    expect(notKnownHealthy(line([]), NOTHING, STATION)).toBe(false);
+    expect(notKnownHealthy(undefined, NOTHING, STATION)).toBe(true);
+    expect(notKnownHealthy(line([]), undefined, STATION)).toBe(true);
   });
 
   it('is true for an open pattern, a running search or a running check', () => {
-    expect(anythingOpen(line(['surfaced']), NOTHING, STATION)).toBe(true);
+    expect(notKnownHealthy(line(['surfaced']), NOTHING, STATION)).toBe(true);
     expect(
-      anythingOpen(line([]), { ...NOTHING, search: SEARCH }, STATION),
+      notKnownHealthy(line([]), { ...NOTHING, search: SEARCH }, STATION),
     ).toBe(true);
     expect(
-      anythingOpen(
+      notKnownHealthy(
         line([]),
         {
           ...NOTHING,

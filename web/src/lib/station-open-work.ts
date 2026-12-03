@@ -1,6 +1,6 @@
 import type {
   RunningReplayCheckResponseDto,
-  RunningSearchResponseDto,
+  StationRunningSearchResponseDto,
   StationRunningReplaysResponseDto,
 } from '@/lib/api';
 import { formatDate } from '@/lib/date-format';
@@ -9,7 +9,7 @@ import type { LineMaintenance, Pattern } from '@/lib/maintenance';
 
 export type StationRunningReplays = StationRunningReplaysResponseDto;
 
-export type RunningSearch = RunningSearchResponseDto;
+export type RunningSearch = StationRunningSearchResponseDto;
 
 export type RunningCheck = RunningReplayCheckResponseDto;
 
@@ -21,7 +21,6 @@ const OPEN_STATES: readonly Pattern['state'][] = [
   'fixing',
 ];
 
-// Patterns about the station that wait for the team or whose fix is under way.
 export const openPatternsAt = (
   line: LineMaintenance,
   stationId: string,
@@ -68,8 +67,7 @@ export const checkTitleOf = (check: RunningCheck): string => {
 export const checkDetailOf = (check: RunningCheck): string =>
   `Started ${startedOf(check.startedAt)}, replaying`;
 
-// Whether the station has anything open: unknown counts as open, so the page never calls it healthy before both have loaded.
-export const anythingOpen = (
+export const notKnownHealthy = (
   maintenance: LineMaintenance | undefined,
   running: StationRunningReplays | undefined,
   stationId: string,

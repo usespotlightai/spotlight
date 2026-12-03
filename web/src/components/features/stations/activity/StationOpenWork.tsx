@@ -48,7 +48,6 @@ function Row({
   );
 }
 
-// Patterns about the station that are still open, and what Spotlight is replaying for it now.
 export function StationOpenWork({
   slug,
   teamId,

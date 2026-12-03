@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -221,6 +221,8 @@ vi.mock('@/hooks/api/useInsightsOverview', () => ({
 const maintenance = vi.fn<(...args: unknown[]) => unknown>();
 const running = vi.fn<(...args: unknown[]) => unknown>();
 const runningFailing = vi.fn<() => boolean>();
+const runningFetching = vi.fn<() => boolean>();
+const refetchRunning = vi.fn<() => Promise<unknown>>();
 
 vi.mock('@/hooks/api/useMaintenance', () => ({
   useLineMaintenance: () => ({
@@ -237,8 +239,8 @@ vi.mock('@/hooks/api/useStationRunningReplays', () => ({
     data: running(),
     isPending: running() === undefined,
     errorUpdateCount: runningFailing() ? 1 : 0,
-    isFetching: false,
-    refetch: vi.fn(),
+    isFetching: runningFetching(),
+    refetch: refetchRunning,
   }),
 }));
 
@@ -394,6 +396,8 @@ beforeEach(() => {
   maintenance.mockReturnValue(lineMaintenanceOf(DELIVERY_ID, []));
   running.mockReturnValue(NOTHING_RUNNING);
   runningFailing.mockReturnValue(false);
+  runningFetching.mockReturnValue(false);
+  refetchRunning.mockResolvedValue(undefined);
   localStorage.clear();
 });
 
@@ -955,6 +959,47 @@ describe('Station', () => {
         'The station’s patterns and tests could not be loaded.',
       );
       expect(attention).not.toHaveTextContent('All signals are healthy');
+    });
+
+    it('keeps Try again ready while the tests poll in the background', () => {
+      running.mockReturnValue(undefined);
+      runningFailing.mockReturnValue(true);
+      runningFetching.mockReturnValue(true);
+
+      renderAt('station_2');
+
+      expect(
+        within(sectionTitled('What needs attention')).getByRole('button', {
+          name: 'Try again',
+        }),
+      ).toBeEnabled();
+    });
+
+    it('waits on Try again until the patterns and tests are fetched again', async () => {
+      const user = userEvent.setup();
+      let fetched = (): void => undefined;
+      refetchRunning.mockReturnValue(
+        new Promise((resolve) => {
+          fetched = () => resolve(undefined);
+        }),
+      );
+      running.mockReturnValue(undefined);
+      runningFailing.mockReturnValue(true);
+
+      renderAt('station_2');
+
+      const again = within(sectionTitled('What needs attention')).getByRole(
+        'button',
+        { name: 'Try again' },
+      );
+      await user.click(again);
+
+      expect(refetchRunning).toHaveBeenCalled();
+      expect(again).toBeDisabled();
+
+      fetched();
+
+      await waitFor(() => expect(again).toBeEnabled());
     });
 
     it('does not call the station healthy while its patterns and tests load', () => {
