@@ -23,7 +23,17 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, count, eq, gte, inArray, isNotNull, lt } from 'drizzle-orm';
+import {
+  and,
+  count,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  lt,
+  ne,
+  or,
+} from 'drizzle-orm';
 
 type Row = typeof correction.$inferSelect;
 
@@ -220,6 +230,11 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
           eq(correction.stationId, stationId),
           gte(correction.at, from),
           lt(correction.at, to),
+          // As Correction.faultsItsRun: a message counts once it names a pattern.
+          or(
+            ne(correction.source, 'message'),
+            eq(correction.verdict, 'pattern'),
+          ),
         ),
       );
 

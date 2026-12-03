@@ -211,6 +211,7 @@ export const maintenanceSubscribers = (
         repository: repository.value,
         reviewId: event.reviewId,
         body: event.body,
+        approves: event.state === 'approved',
         outside: event.outside,
         reviewedHead: event.commitId,
         at: nonEmpty(event.submittedAt)

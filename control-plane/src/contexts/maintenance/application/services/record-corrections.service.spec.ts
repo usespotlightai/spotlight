@@ -60,6 +60,7 @@ const REVIEW: SubmittedReview = {
   repository: 'acme/api',
   reviewId: 900,
   body: 'The README must list every page and endpoint',
+  approves: false,
   outside: false,
   reviewedHead: 'abc1234',
   at: AT,
@@ -259,6 +260,18 @@ describe('recording review feedback as corrections', () => {
     expect(added).toEqual([]);
     expect(info).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'review:900', reason: 'outside-author' }),
+      'Did not record review feedback as a correction',
+    );
+  });
+
+  it('leaves out an approving review, whatever its body says', async () => {
+    const { service, added, info } = recording();
+
+    await service.reviewed({ ...REVIEW, body: 'Looks good.', approves: true });
+
+    expect(added).toEqual([]);
+    expect(info).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'review:900', reason: 'approval' }),
       'Did not record review feedback as a correction',
     );
   });
