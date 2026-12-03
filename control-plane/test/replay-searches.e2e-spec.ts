@@ -397,6 +397,7 @@ describe('replays, candidates and sets a search stores', () => {
         searchId,
         iteration: 1,
         hypothesis: Hypothesis.of('Shorter keeps it on task.'),
+        hiding: [],
       },
     });
 

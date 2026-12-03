@@ -186,6 +186,7 @@ export class DrizzleCandidateRepository implements CandidateRepository {
           searchId: added.search?.searchId.value ?? null,
           iteration: added.search?.iteration ?? null,
           hypothesis: added.search?.hypothesis.value ?? null,
+          hiding: added.search?.hiding.map((each) => ({ ...each })) ?? [],
           referenceCommit: added.ref?.commit ?? null,
           referencePullRequest: added.ref?.pullRequest ?? null,
           createdAt: added.createdAt,

@@ -1,4 +1,5 @@
 import type {
+  CandidateChecksResponseDto,
   ReplayedCandidatesResponseDto,
   ReplayedPeriodResponseDto,
   ReplayedStationResponseDto,
@@ -8,6 +9,12 @@ import { world } from '@/mocks/world';
 import { comparedUsage, usageOf } from '@/mocks/world/replay-usage';
 
 type Period = ReplayedPeriodResponseDto['name'];
+
+const UNFLAGGED: CandidateChecksResponseDto = {
+  hiding: [],
+  observability: null,
+  needsAPerson: false,
+};
 
 const PERIOD_DAYS: Record<Period, number> = { '7d': 7, '30d': 30, '90d': 90 };
 
@@ -212,6 +219,7 @@ const STATIONS = (): Readonly<
                 url: 'https://github.com/acme/config/pull/58',
                 reason: null,
               },
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -328,6 +336,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -433,6 +442,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -538,6 +548,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -697,6 +708,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -803,6 +815,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'unfinished',
               shown: {
                 basis: 'compared',
@@ -972,6 +985,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -1077,6 +1091,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -1189,6 +1204,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -1371,6 +1387,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -1472,6 +1489,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -1573,6 +1591,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -1731,6 +1750,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -1836,6 +1856,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -2021,6 +2042,7 @@ const STATIONS = (): Readonly<
                 url: 'https://github.com/acme/config/pull/66',
                 reason: null,
               },
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -2126,6 +2148,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -2231,6 +2254,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -2405,6 +2429,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -2510,6 +2535,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
