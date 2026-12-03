@@ -10,5 +10,5 @@ ALTER TABLE "config_pull_request" ALTER COLUMN "closed_because" SET DATA TYPE te
 UPDATE "config_pull_request" SET "closed_because" = 'stale' WHERE "closed_because" = 'canary-no-effect';--> statement-breakpoint
 DROP TYPE "public"."config_pull_request_close_reason";--> statement-breakpoint
 CREATE TYPE "public"."config_pull_request_close_reason" AS ENUM('stale', 'by-person', 'canary-failed');--> statement-breakpoint
-ALTER TABLE "config_pull_request" ALTER COLUMN "closed_because" SET DATA TYPE "public"."config_pull_request_close_reason" USING "closed_because"::"public"."config_pull_request_close_reason";;--> statement-breakpoint
+ALTER TABLE "config_pull_request" ALTER COLUMN "closed_because" SET DATA TYPE "public"."config_pull_request_close_reason" USING "closed_because"::"public"."config_pull_request_close_reason";--> statement-breakpoint
 UPDATE "pattern" SET "canary_verdict" = jsonb_set("canary_verdict", '{kind}', '"inconclusive"') WHERE "canary_verdict"->>'kind' = 'no-effect';
