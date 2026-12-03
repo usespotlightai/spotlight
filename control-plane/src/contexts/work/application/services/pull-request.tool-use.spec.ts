@@ -7,6 +7,7 @@ import type { TaskToolContext } from '@work/application/ports/integration-tools.
 import type { OpenPullRequest } from '@work/application/services/open-pull-request.service';
 import { PullRequestToolUse } from '@work/application/services/pull-request.tool-use';
 import { InvalidPullRequestTitleError } from '@work/domain/exceptions/invalid-pull-request-title.error';
+import { InvalidTaskProposalError } from '@work/domain/exceptions/invalid-task-proposal.error';
 import { InvalidTaskTitleError } from '@work/domain/exceptions/invalid-task-title.error';
 import { InvalidToolInputError } from '@work/domain/exceptions/invalid-tool-input.error';
 import {
@@ -30,7 +31,7 @@ const CONTEXT: TaskToolContext = {
   requester: null,
 };
 
-const using = () => {
+const using = (refused: string | null = null) => {
   const opened: { target: PullRequestFor; input: PullRequestInput }[] = [];
   const opening = partial<OpenPullRequest>({
     open: async (target: PullRequestFor, wanted: PullRequestInput) => {
@@ -45,6 +46,9 @@ const using = () => {
       _context: TaskToolContext,
       rest: { title: TaskTitle; pullRequest: string },
     ) => {
+      if (refused !== null) {
+        throw new InvalidTaskProposalError(refused);
+      }
       rests.push({ title: rest.title.value, pullRequest: rest.pullRequest });
       return 2;
     },
@@ -165,5 +169,24 @@ describe('PullRequestToolUse', () => {
       ),
     ).rejects.toThrow(InvalidTaskTitleError);
     expect(opened).toEqual([]);
+  });
+
+  it('says why the rest was not proposed, without failing the pull request it opened', async () => {
+    const { tool, opened } = using(
+      'Only the run working task task_1 can propose tasks.',
+    );
+
+    await expect(
+      tool.call(
+        CONTEXT,
+        ToolInputs.of({ title: 'Fix the queue', rest: 'CLI' }),
+      ),
+    ).resolves.toEqual({
+      url: 'https://github.com/acme/widgets/pull/7',
+      rest: {
+        notProposed: 'Only the run working task task_1 can propose tasks.',
+      },
+    });
+    expect(opened).toHaveLength(1);
   });
 });

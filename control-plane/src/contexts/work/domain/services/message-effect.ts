@@ -15,6 +15,7 @@ export const MESSAGE_OUTCOMES = [
   'waits-for-chat',
   'message',
   'awaits-another',
+  'awaits-decision',
   'moved-on',
   'not-acting',
   'not-on-team',
@@ -147,6 +148,10 @@ export const MessageEffect = {
 
     if (hold !== null) {
       return HoldRights.drives(hold, viewer) ? 'drives' : 'waits-for-chat';
+    }
+
+    if (!to.toRun && MessageEffect.awaitsDecision(task)) {
+      return 'awaits-decision';
     }
 
     if (MessageEffect.holds(task, to)) {

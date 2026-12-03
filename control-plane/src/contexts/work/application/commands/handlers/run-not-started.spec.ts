@@ -314,6 +314,17 @@ describe('a message to a task whose run waits on a person (R8-7)', () => {
     expect(saved?.currentRunId).toEqual(RUN);
   });
 
+  it('refuses a message from a member the question does not wait for, as the run chat does', async () => {
+    const asked = running()
+      .assign(OWNER, TeamMembers.of([OWNER, BOB]))
+      .putToAPerson(RUN, asking('Which queue?'));
+
+    await expect(
+      world(asked).send('The default one.', BOB.value),
+    ).rejects.toThrow('Task task_1 is assigned to another person.');
+    expect(saved).toBeUndefined();
+  });
+
   it('refuses, naming the run, where the run waits on an approval, and keeps nothing', async () => {
     const call = ApprovalSubject.toolCall(
       ToolCall.of(Tool.of('linear.comment'), ToolInputs.of({ issue: 'ENG-1' })),

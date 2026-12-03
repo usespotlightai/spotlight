@@ -71,8 +71,8 @@ export class TaskRunProposer {
       task.attachmentsOf(request.attach),
       (place) => `${copied}-${place}`,
     );
-    const proposed = await this.saved(task, set, (current) =>
-      current.propose({
+    const proposed = await this.saved(task, set, async (current) => {
+      const next = current.propose({
         by: task,
         runId,
         placement,
@@ -84,8 +84,10 @@ export class TaskRunProposer {
         blockedByTasks,
         attachments,
         at: this.clock.now(),
-      }),
-    );
+      });
+      await this.proposalSets.save(next);
+      return next;
+    });
 
     return {
       ...ProposalList.answered(proposed.proposals, request.replaces),
@@ -106,6 +108,10 @@ export class TaskRunProposer {
       throw new UnknownTaskError(taskId.value);
     }
 
+    const set = await this.setOf(task);
+
+    set.assertProposableBy(task, runId);
+
     const blockedByTasks = await ProposalRequests.openTasksAmong(
       PULL_REQUEST,
       { tasks: this.tasks, lines: this.lines },
@@ -116,49 +122,38 @@ export class TaskRunProposer {
       lineId: line.id,
       stationId: line.stationAt(stationId) ? stationId : task.stationId,
     });
-    const set = await this.setOf(task);
-    const already = set.proposals.find(
-      ({ proposal }) => proposal.isOpen && proposal.title.equals(rest.title),
-    );
 
-    if (already) {
-      return already.number;
-    }
+    return this.saved(task, set, async (current) => {
+      const already = current.numberTitled(rest.title);
 
-    set.assertProposableBy(task, runId);
+      if (already !== null) {
+        return already;
+      }
 
-    const proposed = await this.saved(task, set, (current) =>
-      current.propose({
+      const next = current.propose({
         by: task,
         runId,
         placement,
         title: rest.title,
-        description: TaskDescription.of(
-          `The rest of “${task.title.value}”, which ${rest.pullRequest} did only part of.`,
-        ),
+        description: TaskDescription.restOf(task.title, rest.pullRequest),
         base: null,
         blockedByTasks,
         at: this.clock.now(),
-      }),
-    );
+      });
+      await this.proposalSets.save(next);
 
-    return proposed.nextNumber - 1;
+      return next.nextNumber - 1;
+    });
   }
 
-  private async saved(
+  private async saved<T>(
     task: Task,
     set: TaskProposalSet,
-    propose: (current: TaskProposalSet) => TaskProposalSet,
-  ): Promise<TaskProposalSet> {
-    const save = async (current: TaskProposalSet) => {
-      const next = propose(current);
-      await this.proposalSets.save(next);
-      return next;
-    };
-
-    return save(set).catch(async (error: unknown) => {
+    attempt: (current: TaskProposalSet) => Promise<T>,
+  ): Promise<T> {
+    return attempt(set).catch(async (error: unknown) => {
       if (error instanceof TaskProposalVersionConflictError) {
-        return save(await this.setOf(task));
+        return attempt(await this.setOf(task));
       }
       throw error;
     });

@@ -1899,13 +1899,7 @@ export class Task extends EventRecorder {
       );
     }
 
-    if (
-      by === null &&
-      at === null &&
-      outcome === 'message' &&
-      this.currentRunId &&
-      MessageEffect.awaitsDecision(this.messagedOn(null))
-    ) {
+    if (outcome === 'awaits-decision' && this.currentRunId) {
       throw new RunAwaitsDecisionError(this.id.value, this.currentRunId.value);
     }
 

@@ -887,6 +887,41 @@ describe('TaskRunProposer.proposeRest (R8-11)', () => {
     expect(again.save).not.toHaveBeenCalled();
   });
 
+  it('proposes nothing again for a rest a person already dismissed', async () => {
+    const first = proposer();
+    await first.proposer.proposeRest(context, {
+      title: TaskTitle.of('CLI: --tz'),
+      pullRequest: PR,
+    });
+    const dismissed =
+      firstOf(first.save.mock.calls)?.[0].dismiss(1, NOW) ?? null;
+    const again = proposer(dismissed);
+
+    await expect(
+      again.proposer.proposeRest(context, {
+        title: TaskTitle.of('CLI: --tz'),
+        pullRequest: PR,
+      }),
+    ).resolves.toBe(1);
+    expect(again.save).not.toHaveBeenCalled();
+  });
+
+  it('answers a run that no longer works the task with a refusal, even for a rest already proposed', async () => {
+    const first = proposer();
+    await first.proposer.proposeRest(context, {
+      title: TaskTitle.of('CLI: --tz'),
+      pullRequest: PR,
+    });
+    const stale = proposer(firstOf(first.save.mock.calls)?.[0] ?? null);
+
+    await expect(
+      stale.proposer.proposeRest(
+        { ...context, runId: RunId.of('run_old') },
+        { title: TaskTitle.of('CLI: --tz'), pullRequest: PR },
+      ),
+    ).rejects.toThrow(InvalidTaskProposalError);
+  });
+
   it('proposes nothing for a run that no longer works the task', async () => {
     const { proposer: rests, save } = proposer();
 

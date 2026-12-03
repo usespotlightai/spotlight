@@ -221,6 +221,20 @@ describe('MessageEffect', () => {
       }
     });
 
+    it('refuses a message to the task itself while its run waits on an approval, but keeps it for a hold (R8-7)', () => {
+      expect(
+        outcome(task({ pending: approvalOfBen }), BEN, member, TO_THE_TASK),
+      ).toBe('awaits-decision');
+      expect(
+        outcome(
+          task({ pending: approvalOfBen, hold: turnsHold }),
+          BEN,
+          member,
+          TO_THE_TASK,
+        ),
+      ).not.toBe('awaits-decision');
+    });
+
     it('adds a message to an older run while a question waits on the current run, and holds nothing', () => {
       for (const [person, team] of [
         [ANA, member],

@@ -54,6 +54,30 @@ describe('TaskWaits', () => {
     ).toEqual({ waitingForYou: false, yourMessage: 'awaits-another' });
   });
 
+  it('tells what a message to a running task does: it answers the run waiting on Alice, and cannot give an approval (R8-7)', () => {
+    expect(
+      TaskWaits.forViewer(task({ running: true }), {
+        person: ALICE,
+        team: member,
+      }).yourMessage,
+    ).toBe('answer');
+    expect(
+      TaskWaits.forViewer(
+        task({
+          running: true,
+          pending: {
+            assignee: ALICE,
+            ask: {
+              approval: { open: true, askedOf: ALICE },
+              connectionAsk: null,
+            },
+          },
+        }),
+        { person: ALICE, team: member },
+      ).yourMessage,
+    ).toBe('awaits-decision');
+  });
+
   it('waits for nobody while nothing is asked, and a message to the task holds nothing, from a member or an admin off the team', () => {
     const quiet = task({ pending: null });
 

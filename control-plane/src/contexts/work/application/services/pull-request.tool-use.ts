@@ -1,3 +1,4 @@
+import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { BuiltInToolUse } from '@work/application/ports/built-in-tool-uses.port';
 import type { TaskToolContext } from '@work/application/ports/integration-tools.port';
@@ -33,17 +34,33 @@ export class PullRequestToolUse implements BuiltInToolUse<TaskToolContext> {
       return { url: opened.url };
     }
 
-    const proposal = await this.proposer.proposeRest(context, {
-      title: restTitle,
-      pullRequest: opened.url,
-    });
-
     return {
       url: opened.url,
-      rest: {
+      rest: await this.rest(context, restTitle, opened.url),
+    };
+  }
+
+  // The pull request is open by now, so a rest that cannot be proposed is said, not thrown.
+  private async rest(
+    context: TaskToolContext,
+    title: TaskTitle,
+    pullRequest: string,
+  ): Promise<unknown> {
+    try {
+      const proposal = await this.proposer.proposeRest(context, {
+        title,
+        pullRequest,
+      });
+
+      return {
         proposal,
         next: 'The rest is proposed as a task blocked by this one. A person decides whether to create it. Carry on and hand over as usual.',
-      },
-    };
+      };
+    } catch (error) {
+      if (error instanceof DomainError && error.isRefusal()) {
+        return { notProposed: error.message };
+      }
+      throw error;
+    }
   }
 }

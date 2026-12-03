@@ -30,6 +30,16 @@ export class TaskDescription {
     return new TaskDescription(trimmed.slice(0, MAX_LENGTH).trimEnd());
   }
 
+  /** What a task proposed for the rest of another says, where one pull request did only part of it. */
+  static restOf(
+    title: { readonly value: string },
+    pullRequest: string,
+  ): TaskDescription {
+    return TaskDescription.clamp(
+      `The rest of “${title.value}”, which ${pullRequest} did only part of.`,
+    );
+  }
+
   equals(other: TaskDescription): boolean {
     return this.value === other.value;
   }

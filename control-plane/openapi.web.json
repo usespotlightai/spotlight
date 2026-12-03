@@ -12678,6 +12678,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"
@@ -13066,6 +13067,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"
@@ -13403,6 +13405,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"
@@ -13790,6 +13793,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"
